@@ -23,7 +23,7 @@ module.exports = async function handler(req, res) {
   }
 
   // Auth
-  const apiKey = req.headers["x-api-key"];
+  const apiKey = req.headers["x-api-key"] || req.query.apikey;
   if (!apiKey || apiKey !== process.env.API_KEY) {
     console.log("[INGEST] Rejected — invalid x-api-key");
     return res.status(401).json({ success: false, error: "Unauthorized — invalid or missing x-api-key" });
