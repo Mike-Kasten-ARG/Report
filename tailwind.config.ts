@@ -9,15 +9,11 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        'm-dark': '#1a1024',
-        'm-card': '#2d1b4e',
-        'm-card-hover': '#3d2b5e',
-        'm-accent': '#c2185b',
-        'm-accent-light': '#e91e63',
-        'm-sidebar': '#1e1033',
-        'm-border': '#3d2b5e',
-        'm-text': '#e0e0e0',
-        'm-text-muted': '#9e9e9e',
+        primary: "#c2185b",
+        "dark-bg": "#1a1024",
+        "dark-card": "#1e1533",
+        "dark-border": "#2d2145",
+        "dark-text": "#e0d6f0",
       },
     },
   },
