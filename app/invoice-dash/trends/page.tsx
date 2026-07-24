@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
+import DataTable from "../../components/DataTable";
 
 export default function InvoiceTrends() {
   const [trends, setTrends] = useState<any>(null);
