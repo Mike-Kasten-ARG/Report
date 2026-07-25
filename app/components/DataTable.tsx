@@ -34,21 +34,20 @@ export default function DataTable({ columns, data, pageSize = 20 }: DataTablePro
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-m-border">
+            <tr className="border-b border-dark-border">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => { setSortKey(col.key); setSortDir(sortKey === col.key && sortDir === "asc" ? "desc" : "asc"); }}
-                  className="px-4 py-3 text-left text-m-text-muted font-medium cursor-pointer hover:text-white"
+                  className="px-4 py-3 text-left text-dark-text font-medium cursor-pointer hover:text-white"
                 >
                   {col.label} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
                 </th>
               ))}
-            </tr>
           </thead>
           <tbody>
             {paged.map((row, i) => (
-              <tr key={i} className="border-b border-m-border/50 hover:bg-m-card/50">
+              <tr key={i} className="border-b border-dark-border<50 hover:bg-dark-card/50">
                 {columns.map((col) => (
                   <td key={col.key} className="px-4 py-3">
                     {col.format ? col.format(row[col.key]) : row[col.key]}
@@ -61,10 +60,10 @@ export default function DataTable({ columns, data, pageSize = 20 }: DataTablePro
       </div>
       {totalPages > 1 && (
         <div className="flex justify-between items-center mt-4 px-4">
-          <span className="text-sm text-m-text-muted">Page {page + 1} of {totalPages}</span>
+          <span className="text-sm text-dark-text">Page {page + 1} of {totalPages}</span>
           <div className="flex gap-2">
-            <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="px-3 py-1 bg-m-card rounded text-sm disabled:opacity-50">Prev</button>
-            <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="px-3 py-1 bg-m-card rounded text-sm disabled:opacity-50">Next</button>
+            <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="px-3 py-1 bg-dark-card rounded text-sm disabled:opacity-50">Prev</button>
+            <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="px-3 py-1 bg-dark-card rounded text-sm disabled:opacity-50">Next</button>
           </div>
         </div>
       )}
