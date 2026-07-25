@@ -30,7 +30,6 @@ export default function InvoiceDetail() {
         <KPICard title="Avg Value" value={fmt(data?.avgInvoiceValue)} />
         <KPICard title="GP %" value={data?.grossProfitPct ? data.grossProfitPct + "%" : "0%"} />
       </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Invoice Forecast">
           <div className="h-64 flex items-end gap-1 px-4">
@@ -45,7 +44,6 @@ export default function InvoiceDetail() {
             })}
           </div>
         </ChartContainer>
-
         <ChartContainer title="Key Metrics Over Time">
           <div className="p-4 text-m-text-muted text-sm">
             <p>Revenue trend: {data?.revenueTrend || "N/A"}</p>
@@ -54,7 +52,6 @@ export default function InvoiceDetail() {
           </div>
         </ChartContainer>
       </div>
-
       <div className="bg-m-card rounded-lg p-5 border border-m-border">
         <h3 className="text-sm font-medium text-m-text-muted mb-4">Month-to-Month Comparison</h3>
         <DataTable

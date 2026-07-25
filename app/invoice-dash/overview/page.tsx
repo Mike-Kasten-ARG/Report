@@ -35,7 +35,6 @@ export default function InvoiceOverview() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
-
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} />
         <KPICard title="Invoice Count" value={kpis?.invoiceCount?.toLocaleString() || "0"} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} />
@@ -43,7 +42,6 @@ export default function InvoiceOverview() {
         <KPICard title="Active Customers" value={kpis?.activeCustomers?.toLocaleString() || "0"} />
         <KPICard title="Gross Profit %" value={kpis?.grossProfitPct ? kpis.grossProfitPct + "%" : "0%"} />
       </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Sales Trend by Salesman">
           <div className="h-64 flex items-end gap-2 px-4">
@@ -56,7 +54,6 @@ export default function InvoiceOverview() {
             ))}
           </div>
         </ChartContainer>
-
         <ChartContainer title="Monthly Revenue">
           <div className="h-64 flex items-end gap-1 px-4">
             {(kpis?.monthlyRevenue || []).slice(0, 12).map((m: any, i: number) => {
@@ -71,7 +68,6 @@ export default function InvoiceOverview() {
           </div>
         </ChartContainer>
       </div>
-
       <div className="bg-m-card rounded-lg p-5 border border-m-border">
         <h3 className="text-sm font-medium text-m-text-muted mb-4">Sales by Salesman</h3>
         <DataTable

@@ -31,7 +31,7 @@ export default function ShipVia() {
               const colors = ["bg-m-accent", "bg-green-500", "bg-blue-500", "bg-yellow-500", "bg-purple-500", "bg-pink-500", "bg-orange-500"];
               return (
                 <div key={i} className="flex items-center gap-2">
-                  <div className={`w-3 h-3 rounded-full ${colors[i % colors.length]}`}></div>
+                  <div className={`w-3 h-3 rounded-full ${colors[i % colors.length]}`} />
                   <span className="text-sm text-m-text">{s.ship_via || s.label}: {pct}%</span>
                 </div>
               );
@@ -40,7 +40,15 @@ export default function ShipVia() {
         </ChartContainer>
         <ChartContainer title="Ship Via Summary">
           <div className="p-4">
-            <DataTable columns={[{ key: "ship_via", label: "Ship Via" }, { key: "total", label: "Total", format: (v: number) => fmt(v) }, { key: "count", label: "Count" }]} data={shipVia} pageSize={5} />
+            <DataTable
+              columns={[
+                { key: "ship_via", label: "Ship Via" },
+                { key: "total", label: "Total", format: (v: number) => fmt(v) },
+                { key: "count", label: "Count" },
+              ]}
+              data={shipVia}
+              pageSize={5}
+            />
           </div>
         </ChartContainer>
       </div>
