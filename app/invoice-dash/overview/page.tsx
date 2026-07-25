@@ -6,7 +6,7 @@ import DataTable from "../../components/DataTable";
 
 export default function InvoiceOverview() {
   const [kpis, setKpis] = useState<any>(null);
-  const [sales, setSales] = useState<any[]>([]);
+  const [sales, setSales] = useState<any>[]([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -35,6 +35,7 @@ export default function InvoiceOverview() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} />
         <KPICard title="Invoice Count" value={kpis?.invoiceCount?.toLocaleString() || "0"} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} />
@@ -45,7 +46,7 @@ export default function InvoiceOverview() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Sales Trend by Salesman">
           <div className="h-64 flex items-end gap-2 px-4">
-            {sales.slice(0, 10).map((s: any, i: number) => (
+             {sales.slice(0, 10).map((s: any, i: number) => (
               <div key={i} className="flex-1 flex flex-col items-center">
                 <div className="w-full bg-m-accent rounded-t" style={{ height: `${Math.min((s.total / (sales[0]?.total || 1)) * 200, 200)}px` }}></div>
                 <span className="text-xs text-m-text-muted mt-2 truncate w-full text-center">{s.salesman || s.label}</span>
@@ -56,7 +57,7 @@ export default function InvoiceOverview() {
         </ChartContainer>
         <ChartContainer title="Monthly Revenue">
           <div className="h-64 flex items-end gap-1 px-4">
-            {(kpis?.monthlyRevenue || []).slice(0, 12).map((m: any, i: number) => {
+             {(kpis?.monthlyRevenue || []).slice(0, 12).map((m: any, i: number) => {
               const maxVal = Math.max(...(kpis?.monthlyRevenue || []).map((x: any) => x.revenue || 0));
               return (
                 <div key={i} className="flex-1 flex flex-col items-center">
