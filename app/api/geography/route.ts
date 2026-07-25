@@ -6,16 +6,16 @@ export async function GET() {
     const sql = neon(process.env.DATABASE_URL!);
     const result = await sql`
       SELECT 
-        "ShipState" as state,
-        COUNT(DISTINCT "SalesOrder") as count,
-        SUM(CAST("ShipQty" AS numeric) * CAST("UnitPrice" AS numeric)) as total,
-        COUNT(DISTINCT "SoldTo") as customer_count,
-        CASE WHEN COUNT(DISTINCT "SalesOrder") > 0 
-          THEN SUM(CAST("ShipQty" AS numeric) * CAST("UnitPrice" AS numeric)) / COUNT(DISTINCT "SalesOrder")
+        "LINE.ITEM.WHSE" as state,
+        COUNT(DISTINCT "ORDER#") as count,
+        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
+        COUNT(DISTINCT "PROD") as customer_count,
+        CASE WHEN COUNT(DISTINCT "ORDER#") > 0 
+          THEN SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) / COUNT(DISTINCT "ORDER#")
           ELSE 0 END as avg
       FROM nte_so_d
-      WHERE "ShipState" IS NOT NULL AND "ShipQty" IS NOT NULL
-      GROUP BY "ShipState"
+      WHERE "LINE.ITEM.WHSE" IS NOT NULL AND "QTYORD" IS NOT NULL
+      GROUP BY "LINE.ITEM.WHSE"
       ORDER BY total DESC NULLS LAST
       LIMIT 50
     `;

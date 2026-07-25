@@ -6,13 +6,13 @@ export async function GET() {
     const sql = neon(process.env.DATABASE_URL!);
     const result = await sql`
       SELECT 
-        "ShipVia" as ship_via,
-        COUNT(DISTINCT "SalesOrder") as count,
-        SUM(CAST("ShipQty" AS numeric) * CAST("UnitPrice" AS numeric)) as total,
-        SUM(CAST("ShipQty" AS numeric)) as qty
+        "TRNS.SVIA" as ship_via,
+        COUNT(DISTINCT "ORDER#") as count,
+        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
+        SUM(CAST("QTYORD" AS numeric)) as qty
       FROM nte_so_d
-      WHERE "ShipVia" IS NOT NULL AND "ShipQty" IS NOT NULL
-      GROUP BY "ShipVia"
+      WHERE "TRNS.SVIA" IS NOT NULL AND "QTYORD" IS NOT NULL
+      GROUP BY "TRNS.SVIA"
       ORDER BY total DESC NULLS LAST
       LIMIT 10
     `;

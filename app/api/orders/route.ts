@@ -7,17 +7,17 @@ export async function GET() {
   try {
     const result = await sql`
       SELECT 
-        "SalesOrder",
-        "SoldTo",
+        "ORDER#",
+        "PROD",
         "ShipToName",
         "ShipCity",
-        "ShipState",
+        "LINE.ITEM.WHSE",
         "OrderDate",
         "ShipDate",
-        SUM(CAST("ShipQty" AS numeric) * CAST("UnitPrice" AS numeric)) as order_total
+        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as order_total
       FROM nte_so_d
-      WHERE "ShipQty" IS NOT NULL
-      GROUP BY "SalesOrder", "SoldTo", "ShipToName", "ShipCity", "ShipState", "OrderDate", "ShipDate"
+      WHERE "QTYORD" IS NOT NULL
+      GROUP BY "ORDER#", "PROD", "ShipToName", "ShipCity", "LINE.ITEM.WHSE", "OrderDate", "ShipDate"
       ORDER BY "OrderDate" DESC NULLS LAST
       LIMIT 50
     `;

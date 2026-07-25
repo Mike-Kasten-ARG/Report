@@ -7,14 +7,14 @@ export async function GET() {
     const result = await sql`
       SELECT 
         "Salesman" as salesman,
-        SUM(CAST("ShipQty" AS numeric) * CAST("UnitPrice" AS numeric)) as total,
-        COUNT(DISTINCT "SalesOrder") as count,
-        SUM(CAST("ShipQty" AS numeric)) as qty,
-        CASE WHEN COUNT(DISTINCT "SalesOrder") > 0 
-          THEN SUM(CAST("ShipQty" AS numeric) * CAST("UnitPrice" AS numeric)) / COUNT(DISTINCT "SalesOrder")
+        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
+        COUNT(DISTINCT "ORDER#") as count,
+        SUM(CAST("QTYORD" AS numeric)) as qty,
+        CASE WHEN COUNT(DISTINCT "ORDER#") > 0 
+          THEN SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) / COUNT(DISTINCT "ORDER#")
           ELSE 0 END as avg
       FROM nte_so_d
-      WHERE "ShipQty" IS NOT NULL
+      WHERE "QTYORD" IS NOT NULL
       GROUP BY "Salesman"
       ORDER BY total DESC NULLS LAST
       LIMIT 20

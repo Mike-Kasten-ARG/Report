@@ -7,17 +7,17 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const sort = searchParams.get("sort") || "top";
     const limit = parseInt(searchParams.get("limit") || "20");
-    
+
     const orderDir = sort === "bottom" ? "ASC" : "DESC";
-    
+
     const result = await sql`
       SELECT 
         COALESCE("VendorNo", 'Unknown') as vendor,
-        SUM(CAST("ShipQty" AS numeric) * CAST("UnitPrice" AS numeric)) as total,
+        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
         COUNT(*) as count,
-        SUM(CAST("ShipQty" AS numeric)) as quantity
+        SUM(CAST("QTYORD" AS numeric)) as quantity
       FROM nte_so_d
-      WHERE "ShipQty" IS NOT NULL
+      WHERE "QTYORD" IS NOT NULL
       GROUP BY "VendorNo"
       ORDER BY total ${orderDir} NULLS LAST
       LIMIT ${limit}
