@@ -6,7 +6,7 @@ import DataTable from "../../components/DataTable";
 
 export default function InvoiceOverview() {
   const [kpis, setKpis] = useState<any>(null);
-  const [sales, setSales] = useState<any>[]([]);
+  const [sales, setSales] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
