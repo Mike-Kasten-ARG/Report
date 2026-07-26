@@ -8,7 +8,7 @@ export async function GET() {
       SELECT 
         "TRNS.SVIA" as ship_via,
         COUNT(DISTINCT "ORDER#") as count,
-        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
+        SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) as total,
         SUM(CAST("QTYORD" AS numeric)) as qty
       FROM nte_so_d
       WHERE "TRNS.SVIA" IS NOT NULL AND "QTYORD" IS NOT NULL
