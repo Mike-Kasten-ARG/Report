@@ -7,20 +7,18 @@ export async function GET() {
     const result = await sql`
       SELECT 
         "TRNS.SVIA" as ship_via,
-        COUNT(DISTINCT "ORDER#") as count,
-        SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) as total,
-        SUM(CAST("QTYORD" AS numeric)) as qty
+        SUM(CAST("NET.PRICE" AS numeric)) as total,
+        COUNT(DISTINCT "ORDER#") as count
       FROM nte_so_d
-      WHERE "TRNS.SVIA" IS NOT NULL AND "QTYORD" IS NOT NULL
+      WHERE "TRNS.SVIA" IS NOT NULL
       GROUP BY "TRNS.SVIA"
       ORDER BY total DESC NULLS LAST
-      LIMIT 10
+      LIMIT 20
     `;
     return NextResponse.json(result.map((r: any) => ({
       ship_via: r.ship_via || "Unknown",
       total: Number(r.total || 0),
-      count: Number(r.count || 0),
-      qty: Number(r.qty || 0)
+      count: Number(r.count || 0)
     })));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
