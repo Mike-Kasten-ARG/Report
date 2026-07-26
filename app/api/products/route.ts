@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   try {
     const sql = neon(process.env.DATABASE_URL!);
@@ -8,20 +10,18 @@ export async function GET(request: Request) {
     const sort = searchParams.get("sort") || "top";
     const limit = parseInt(searchParams.get("limit") || "20");
 
-    const orderDir = sort === "bottom" ? "ASC" : "DESC";
+    const result = sort === "bottom"
+      ? await sql`
+          SELECT "PROD" as product, SUM("NET.PRICE"::numeric) as total, COUNT(DISTINCT "ORDER#") as count, SUM("QTYORD"::numeric) as quantity
+          FROM nte_so_d WHERE "NET.PRICE" IS NOT NULL
+          GROUP BY "PROD" ORDER BY SUM("NET.PRICE"::numeric) ASC NULLS LAST LIMIT ${limit}
+        `
+      : await sql`
+          SELECT "PROD" as product, SUM("NET.PRICE"::numeric) as total, COUNT(DISTINCT "ORDER#") as count, SUM("QTYORD"::numeric) as quantity
+          FROM nte_so_d WHERE "NET.PRICE" IS NOT NULL
+          GROUP BY "PROD" ORDER BY SUM("NET.PRICE"::numeric) DESC NULLS LAST LIMIT ${limit}
+        `;
 
-    const result = await sql`
-      SELECT 
-        "PROD" as product,
-        SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) as total,
-        COUNT(DISTINCT "ORDER#") as count,
-        SUM(CAST("QTYORD" AS numeric)) as quantity
-      FROM nte_so_d
-      WHERE "QTYORD" IS NOT NULL
-      GROUP BY "PROD"
-      ORDER BY total ${orderDir} NULLS LAST
-      LIMIT ${limit}
-    `;
     return NextResponse.json(result.map((r: any) => ({
       product: r.product || "Unknown",
       total: Number(r.total || 0),

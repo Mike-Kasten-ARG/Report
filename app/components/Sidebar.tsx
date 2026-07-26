@@ -30,6 +30,8 @@ export default function Sidebar() {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState<string | null>("Invoice Dash");
   const [collapsed, setCollapsed] = useState(false);
+  const [selectedYear, setSelectedYear] = useState("all");
+  const [selectedMonth, setSelectedMonth] = useState("all");
 
   return (
     <aside className={`fixed top-0 left-0 h-full bg-m-dark border-r border-m-border flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-64"} z-50`}>
@@ -81,6 +83,40 @@ export default function Sidebar() {
           </div>
         ))}
       </nav>
+      {!collapsed && (
+        <div className="p-4 border-t border-m-border">
+          <p className="text-xs text-m-text-muted mb-2 font-medium uppercase tracking-wide">Filters</p>
+          <select
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(e.target.value)}
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
+          >
+            <option value="all">All Years</option>
+            <option value="2026">2026</option>
+            <option value="2025">2025</option>
+            <option value="2024">2024</option>
+          </select>
+          <select
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]"
+          >
+            <option value="all">All Months</option>
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+        </div>
+      )}
       <div className="p-4 border-t border-m-border">
         {!collapsed && <p className="text-xs text-m-text">MCubed BI v1.0</p>}
       </div>

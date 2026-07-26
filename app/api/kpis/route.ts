@@ -5,19 +5,19 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
-    
+
     const result = await sql`
       SELECT 
         SUM("NET.PRICE"::numeric) as total_revenue,
         COUNT(DISTINCT "ORDER#") as invoice_count,
-        AVG("NET.PRICE"::numeric) as avg_invoice_value,
+        ROUND(AVG("NET.PRICE"::numeric), 2) as avg_invoice_value,
         COUNT(DISTINCT "TRNS.SVIA") as active_salesmen,
         CASE WHEN SUM("NET.PRICE"::numeric) > 0 
-          THEN ROUND(SUM("GP.DOLLARS"::numeric) / SUM("NET.PRICE"::numeric) * 100, 1)
+          THEN ROUND(COALESCE(SUM("GP.DOLLARS"::numeric), 0) / SUM("NET.PRICE"::numeric) * 100, 1)
           ELSE 0 END as gross_profit_pct
       FROM nte_so_d
     `;
-    
+
     const monthly = await sql`
       SELECT 
         TO_CHAR(loaded_at, 'YYYY-MM') as month,
@@ -28,7 +28,7 @@ export async function GET() {
       ORDER BY month DESC
       LIMIT 12
     `;
-    
+
     return NextResponse.json({
       totalRevenue: Number(result[0]?.total_revenue || 0),
       invoiceCount: Number(result[0]?.invoice_count || 0),
