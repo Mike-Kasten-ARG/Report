@@ -1,30 +1,8 @@
-import { NextResponse } from "next/server";
-import { neon } from "@neondatabase/serverless";
-
+import { neon } from '@neondatabase/serverless';
 export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
-    const result = await sql`
-      SELECT 
-        "LINE.ITEM.WHSE" as state,
-        SUM(CAST("NET.PRICE" AS numeric)) as total,
-        COUNT(DISTINCT "ORDER#") as count,
-        CASE WHEN COUNT(DISTINCT "ORDER#") > 0 
-          THEN SUM(CAST("NET.PRICE" AS numeric)) / COUNT(DISTINCT "ORDER#")
-          ELSE 0 END as avg
-      FROM nte_so_d
-      WHERE "LINE.ITEM.WHSE" IS NOT NULL
-      GROUP BY "LINE.ITEM.WHSE"
-      ORDER BY total DESC NULLS LAST
-      LIMIT 50
-    `;
-    return NextResponse.json(result.map((r: any) => ({
-      state: r.state || "Unknown",
-      total: Number(r.total || 0),
-      count: Number(r.count || 0),
-      avg: Number(r.avg || 0)
-    })));
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
-  }
+    const r = await sql`SELECT "SHIPTO.STATE" as state, SUM("MDSE.TOT") as revenue, COUNT(DISTINCT "ORD#") as orders FROM "NTE_SO_H" WHERE "SHIPTO.STATE" IS NOT NULL AND TRIM("SHIPTO.STATE")!='' GROUP BY "SHIPTO.STATE" ORDER BY revenue DESC LIMIT 20`;
+    return Response.json(r);
+  } catch(e) { return Response.json({error:String(e)},{status:500}); }
 }
