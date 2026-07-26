@@ -12,13 +12,13 @@ export async function GET(request: Request) {
 
     const result = await sql`
       SELECT 
-        "ProductLine" as product,
-        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
-        COUNT(DISTINCT "ProductCode") as count,
+        "PROD" as product,
+        SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) as total,
+        COUNT(DISTINCT "ORDER#") as count,
         SUM(CAST("QTYORD" AS numeric)) as quantity
       FROM nte_so_d
       WHERE "QTYORD" IS NOT NULL
-      GROUP BY "ProductLine"
+      GROUP BY "PROD"
       ORDER BY total ${orderDir} NULLS LAST
       LIMIT ${limit}
     `;

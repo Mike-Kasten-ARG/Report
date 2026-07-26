@@ -6,16 +6,16 @@ export async function GET() {
     const sql = neon(process.env.DATABASE_URL!);
     const result = await sql`
       SELECT 
-        "Salesman" as salesman,
-        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
+        "TRNS.SVIA" as salesman,
+        SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) as total,
         COUNT(DISTINCT "ORDER#") as count,
         SUM(CAST("QTYORD" AS numeric)) as qty,
         CASE WHEN COUNT(DISTINCT "ORDER#") > 0 
-          THEN SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) / COUNT(DISTINCT "ORDER#")
+          THEN SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) / COUNT(DISTINCT "ORDER#")
           ELSE 0 END as avg
       FROM nte_so_d
       WHERE "QTYORD" IS NOT NULL
-      GROUP BY "Salesman"
+      GROUP BY "TRNS.SVIA"
       ORDER BY total DESC NULLS LAST
       LIMIT 20
     `;

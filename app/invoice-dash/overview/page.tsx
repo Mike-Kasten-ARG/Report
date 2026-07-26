@@ -12,11 +12,11 @@ export default function InvoiceOverview() {
   useEffect(() => {
     Promise.all([
       fetch("/api/kpis").then((r) => r.json()),
-      fetch("/api/sales?groupBy=salesman").then((r) => r.json()),
+      fetch("/api/sales").then((r) => r.json()),
     ])
       .then(([k, s]) => {
         setKpis(k);
-        setSales(s.data || []);
+        setSales(Array.isArray(s) ? s : s.data || []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -51,8 +51,8 @@ export default function InvoiceOverview() {
                 <div className="w-full bg-m-accent rounded-t" style={{ height: `${Math.min((s.total / (sales[0]?.total || 1)) * 200, 200)}px` }}></div>
                 <span className="text-xs text-m-text-muted mt-2 truncate w-full text-center">{s.salesman || s.label}</span>
                 <span className="text-xs text-white">{fmt(s.total)}</span>
-              </div>
-            ))}
+             </div>
+           ))}
           </div>
         </ChartContainer>
         <ChartContainer title="Monthly Revenue">
