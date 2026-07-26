@@ -12,13 +12,13 @@ export async function GET(request: Request) {
 
     const result = await sql`
       SELECT 
-        COALESCE("VendorNo", 'Unknown') as vendor,
-        SUM(CAST("QTYORD" AS numeric) * CAST("PRICE" AS numeric)) as total,
+        COALESCE("PROD", 'Unknown') as vendor,
+        SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) as total,
         COUNT(*) as count,
         SUM(CAST("QTYORD" AS numeric)) as quantity
       FROM nte_so_d
       WHERE "QTYORD" IS NOT NULL
-      GROUP BY "VendorNo"
+      GROUP BY "PROD"
       ORDER BY total ${orderDir} NULLS LAST
       LIMIT ${limit}
     `;
