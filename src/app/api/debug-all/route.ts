@@ -1,37 +1,54 @@
-import { neon } from '@neondatabase/serverless';
 import { NextResponse } from 'next/server';
-
-export const dynamic = 'force-dynamic';
+import { neon } from '@neondatabase/serverless';
 
 export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
     
-    // Get column names for invoice header
-    const invHCols = await sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'nte_invoice_h' ORDER BY ordinal_position`;
-    
-    // Get column names for invoice detail
-    const invDCols = await sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'nte_invoice_d' ORDER BY ordinal_position`;
-    
-    // Count rows
-    const invHCount = await sql`SELECT COUNT(*) as cnt FROM nte_invoice_h`;
-    const invDCount = await sql`SELECT COUNT(*) as cnt FROM nte_invoice_d`;
-    
-    // Sample row from header
-    const sampleH = await sql`SELECT * FROM nte_invoice_h LIMIT 1`;
-    
+    // Get ALL NTE_ table names and their columns from information_schema
+    const columns = await sql(`
+      SELECT table_name, column_name, data_type, ordinal_position
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+      AND table_name LIKE 'nte_%'
+      ORDER BY table_name, ordinal_position
+    `);
+
+    // Get row counts from each NTE_ table
+    const tables = await sql(`
+      SELECT tablename FROM pg_tables
+      WHERE schemaname = 'public' AND tablename LIKE 'nte_%'
+      ORDER BY tablename
+    `);
+
+    const counts: Record<string, number> = {};
+    for (const t of tables) {
+      try {
+        const r = await sql(`SELECT count(*) as cnt FROM "${t.tablename}"`);
+        counts[t.tablename] = Number(r[0]?.cnt ?? 0);
+      } catch {
+        counts[t.tablename] = -1;
+      }
+    }
+
+    // Get 1 sample row from each NTE_ table
+    const samples: Record<string, any> = {};
+    for (const t of tables) {
+      try {
+        const r = await sql(`SELECT * FROM "${t.tablename}" LIMIT 1`);
+        samples[t.tablename] = r[0] ?? null;
+      } catch {
+        samples[t.tablename] = null;
+      }
+    }
+
     return NextResponse.json({
-      tables: {
-        nte_invoice_h: Number(invHCount[0]?.cnt) || 0,
-        nte_invoice_d: Number(invDCount[0]?.cnt) || 0
-      },
-      columns: {
-        nte_invoice_h: invHCols.map((c: any) => c.column_name),
-        nte_invoice_d: invDCols.map((c: any) => c.column_name)
-      },
-      sample_row: sampleH[0] || null
+      tables_found: tables.map(t => t.tablename),
+      row_counts: counts,
+      columns: columns,
+      sample_rows: samples
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
