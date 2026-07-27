@@ -1,28 +1,28 @@
-import { NextResponse } from "next/server";
-import { neon } from "@neondatabase/serverless";
+import { NextResponse } from 'next/server';
+import { neon } from '@neondatabase/serverless';
 
 export async function GET(request: Request) {
   try {
     const sql = neon(process.env.DATABASE_URL!);
     const { searchParams } = new URL(request.url);
-    const sort = searchParams.get("sort") || "top";
-    const limit = parseInt(searchParams.get("limit") || "20");
-    const orderDir = sort === "bottom" ? "ASC" : "DESC";
+    const sort = searchParams.get('sort') || 'top';
+    const limit = parseInt(searchParams.get('limit') || '20');
+    const orderDir = sort === 'bottom' ? 'ASC' : 'DESC';
 
     const result = await sql`
-      SELECT 
-        "PROD" as vendor,
-        SUM(CAST("NET.PRICE" AS numeric)) as total,
-        COUNT(DISTINCT "ORDER#") as count,
-        SUM(CAST("QTYORD" AS numeric)) as quantity
-      FROM nte_so_d
-      WHERE "PROD" IS NOT NULL
-      GROUP BY "PROD"
+      SELECT
+        "VENDOR" as vendor,
+        SUM("LINE.EXT") as total,
+        COUNT(*) as count,
+        SUM("QTY") as quantity
+      FROM "NTE_INVOICE_D"
+      WHERE "VENDOR" IS NOT NULL
+      GROUP BY "VENDOR"
       ORDER BY total ${orderDir} NULLS LAST
       LIMIT ${limit}
     `;
     return NextResponse.json(result.map((r: any) => ({
-      vendor: r.vendor || "Unknown",
+      vendor: r.vendor || 'Unknown',
       total: Number(r.total || 0),
       count: Number(r.count || 0),
       quantity: Number(r.quantity || 0)

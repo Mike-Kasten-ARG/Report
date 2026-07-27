@@ -3,24 +3,27 @@ import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const sql = neon(process.env.DATABASE_URL!);
+    const { searchParams } = new URL(request.url);
+    const sort = searchParams.get('sort') || 'top';
+    const limit = parseInt(searchParams.get('limit') || '20');
+    const orderDir = sort === 'bottom' ? 'ASC' : 'DESC';
+
     const result = await sql`
-      SELECT 
+      SELECT
         COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
-        SUM("QTY") as quantity,
-        SUM("LINE.EXT") as revenue,
-        SUM("GP$") as gp
+        SUM("LINE.EXT") as total,
+        SUM("QTY") as quantity
       FROM "NTE_INVOICE_D"
       WHERE "LINE.EXT" IS NOT NULL
       GROUP BY "PROD.DESC"
-      ORDER BY revenue DESC
-      LIMIT 20
+      ORDER BY total ${orderDir} NULLS LAST
+      LIMIT ${limit}
     `;
     return NextResponse.json(result);
   } catch (error: any) {
-    console.error('Products error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
