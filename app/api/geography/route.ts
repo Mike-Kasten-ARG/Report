@@ -1,8 +1,25 @@
 import { neon } from '@neondatabase/serverless';
+import { NextResponse } from 'next/server';
+
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
-    const r = await sql`SELECT "SHIPTO.STATE" as state, SUM("MDSE.TOT") as revenue, COUNT(DISTINCT "ORD#") as orders FROM "NTE_SO_H" WHERE "SHIPTO.STATE" IS NOT NULL AND TRIM("SHIPTO.STATE")!='' GROUP BY "SHIPTO.STATE" ORDER BY revenue DESC LIMIT 20`;
-    return Response.json(r);
-  } catch(e) { return Response.json({error:String(e)},{status:500}); }
+    const result = await sql`
+      SELECT 
+        COALESCE(NULLIF(TRIM("SHIPTO.STATE"), ''), 'Unknown') as state,
+        SUM("INV.AMOUNT") as revenue,
+        COUNT("INVOICE#") as orders
+      FROM "NTE_INVOICE_H"
+      WHERE "INV.AMOUNT" IS NOT NULL AND "SHIPTO.STATE" IS NOT NULL
+      GROUP BY "SHIPTO.STATE"
+      ORDER BY revenue DESC
+      LIMIT 20
+    `;
+    return NextResponse.json(result);
+  } catch (error: any) {
+    console.error('Geography error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 }
