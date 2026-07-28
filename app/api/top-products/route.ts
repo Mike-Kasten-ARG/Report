@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const sql = neon(process.env.DATABASE_URL!);
+    const sql = neon(process.env.DATABASE_URL);
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,

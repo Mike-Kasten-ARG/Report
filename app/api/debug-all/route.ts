@@ -5,8 +5,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const sql = neon(process.env.DATABASE_URL!);
-    
+    const sql = neon(process.env.DATABASE_URL);
+
     const columns = await sql`
       SELECT table_name, column_name, data_type
       FROM information_schema.columns
@@ -25,7 +25,7 @@ export async function GET() {
     const samples: Record<string, any> = {};
     for (const t of tables) {
       try {
-        const r = await sql`SELECT count(*) as cnt FROM ${sql(t.tablename)}`;
+        const r = await sql`SELECT COUNT(*) as cnt FROM ${sql(t.tablename)}`;
         counts[t.tablename] = Number(r[0]?.cnt ?? 0);
       } catch { counts[t.tablename] = -1; }
       try {
