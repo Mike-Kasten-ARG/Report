@@ -6,38 +6,41 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
+    
+    const columns = await sql`
+      SELECT table_name, column_name, data_type
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+      AND table_name LIKE 'nte_%'
+      ORDER BY table_name, ordinal_position
+    `;
 
-    // Row counts
-    const hCount = await sql`SELECT COUNT(*) as cnt FROM "NTE_INVOICE_H"`;
-    const dCount = await sql`SELECT COUNT(*) as cnt FROM "NTE_INVOICE_D"`;
+    const tables = await sql`
+      SELECT tablename FROM pg_tables
+      WHERE schemaname = 'public' AND tablename LIKE 'nte_%'
+      ORDER BY tablename
+    `;
 
-    // Distinct invoices in header
-    const hDistinct = await sql`SELECT COUNT(DISTINCT "INVOICE#") as cnt FROM "NTE_INVOICE_H"`;
-
-    // Column names
-    const hCols = await sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND lower(table_name) = 'nte_invoice_h' ORDER BY ordinal_position`;
-    const dCols = await sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND lower(table_name) = 'nte_invoice_d' ORDER BY ordinal_position`;
-
-    // Sum checks
-    const sums = await sql`SELECT SUM("MDSE.AMT") as sum_mdse, SUM("INV.AMOUNT") as sum_inv_amt, SUM("GP$") as sum_gp FROM "NTE_INVOICE_H"`;
-
-    // Sample row
-    const sample = await sql`SELECT * FROM "NTE_INVOICE_H" LIMIT 1`;
+    const counts: Record<string, number> = {};
+    const samples: Record<string, any> = {};
+    for (const t of tables) {
+      try {
+        const r = await sql`SELECT count(*) as cnt FROM ${sql(t.tablename)}`;
+        counts[t.tablename] = Number(r[0]?.cnt ?? 0);
+      } catch { counts[t.tablename] = -1; }
+      try {
+        const r = await sql`SELECT * FROM ${sql(t.tablename)} LIMIT 1`;
+        samples[t.tablename] = r[0] ?? null;
+      } catch { samples[t.tablename] = null; }
+    }
 
     return NextResponse.json({
-      row_counts: {
-        nte_invoice_h: Number(hCount[0]?.cnt) || 0,
-        nte_invoice_d: Number(dCount[0]?.cnt) || 0,
-        distinct_invoices_in_header: Number(hDistinct[0]?.cnt) || 0
-      },
-      sums: sums[0] || null,
-      columns: {
-        nte_invoice_h: hCols.map((c: any) => `${c.column_name} (${c.data_type})`),
-        nte_invoice_d: dCols.map((c: any) => `${c.column_name} (${c.data_type})`)
-      },
-      sample_header_row: sample[0] || null
+      tables: tables.map(t => t.tablename),
+      counts,
+      columns,
+      samples
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
