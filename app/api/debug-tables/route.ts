@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const sql = neon(process.env.DATABASE_URL);
+    const sql = neon(process.env.DATABASE_URL!);
     const so_h = await sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'NTE_SO_H' ORDER BY ordinal_position`;
     const so_d = await sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'NTE_SO_D' ORDER BY ordinal_position`;
     const inv_h = await sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'NTE_INVOICE_H' ORDER BY ordinal_position`;
