@@ -11,13 +11,13 @@ export async function GET() {
       SELECT table_name, column_name, data_type
       FROM information_schema.columns
       WHERE table_schema = 'public'
-      AND table_name LIKE 'nte_%'
+      AND table_name LIKE 'NTE_%'
       ORDER BY table_name, ordinal_position
     `;
 
     const tables = await sql`
       SELECT tablename FROM pg_tables
-      WHERE schemaname = 'public' AND tablename LIKE 'nte_%'
+      WHERE schemaname = 'public' AND tablename LIKE 'NTE_%'
       ORDER BY tablename
     `;
 
