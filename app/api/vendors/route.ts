@@ -15,7 +15,7 @@ export async function GET(request: Request) {
         SUM("LINE.EXT") as total,
         COUNT(*) as count,
         SUM("QTY") as quantity
-      FROM "NTE_INVOICE_D"
+      FROM public.nte_invoice_d
       WHERE "VENDOR" IS NOT NULL
       GROUP BY "VENDOR"
       ORDER BY total ${orderDir} NULLS LAST

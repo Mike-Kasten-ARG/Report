@@ -12,7 +12,7 @@ export async function GET() {
         SUM("MDSE.AMT") as total,
         COUNT("INVOICE#") as count,
         ROUND(SUM("MDSE.AMT") / COUNT("INVOICE#"), 2) as avg
-      FROM "NTE_INVOICE_H"
+      FROM public.nte_invoice_h
       WHERE "MDSE.AMT" IS NOT NULL
       GROUP BY "SLMN.NAME.FULL"
       ORDER BY total DESC

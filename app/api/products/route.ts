@@ -16,7 +16,7 @@ export async function GET(request: Request) {
         COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
         SUM("LINE.EXT") as total,
         SUM("QTY") as quantity
-      FROM "NTE_INVOICE_D"
+      FROM public.nte_invoice_d
       WHERE "LINE.EXT" IS NOT NULL
       GROUP BY "PROD.DESC"
       ORDER BY total ${orderDir} NULLS LAST
