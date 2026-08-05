@@ -9,11 +9,11 @@ export async function GET() {
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM("SHIPTO.STATE"), ''), 'Unknown') as state,
-        SUM("MDSE.AMT") as total,
+        SUM(mdse_amt) as total,
         COUNT("INVOICE#") as count,
-        ROUND(SUM("MDSE.AMT") / COUNT("INVOICE#"), 2) as avg
+        ROUND(SUM(mdse_amt) / COUNT("INVOICE#"), 2) as avg
       FROM public.nte_invoice_h
-      WHERE "MDSE.AMT" IS NOT NULL AND "SHIPTO.STATE" IS NOT NULL
+      WHERE mdse_amt IS NOT NULL AND "SHIPTO.STATE" IS NOT NULL
       GROUP BY "SHIPTO.STATE"
       ORDER BY total DESC
       LIMIT 20
