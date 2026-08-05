@@ -12,9 +12,9 @@ export async function GET(request: Request) {
     const result = await sql`
       SELECT
         "VENDOR" as vendor,
-        SUM("LINE.EXT") as total,
+        SUM("LINE.EXT"::numeric) as total,
         COUNT(*) as count,
-        SUM("QTY") as quantity
+        SUM("QTY"::numeric) as quantity
       FROM public.nte_invoice_d
       WHERE "VENDOR" IS NOT NULL
       GROUP BY "VENDOR"
