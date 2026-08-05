@@ -20,7 +20,7 @@ export async function GET(request: Request) {
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
           ORDER BY total ASC NULLS LAST
-          LIMIT ${sql`${limit}`}
+          LIMIT ${limit}
         `
       : await sql`
           SELECT
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
           ORDER BY total DESC NULLS LAST
-          LIMIT ${sql`${limit}`}
+          LIMIT ${limit}
         `;
     return NextResponse.json(result.map((r: any) => ({
       vendor: r.vendor || 'Unknown',

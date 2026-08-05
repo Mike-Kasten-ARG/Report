@@ -21,7 +21,7 @@ export async function GET(request: Request) {
           WHERE "LINE.EXT" IS NOT NULL
           GROUP BY "PROD.DESC"
           ORDER BY total ASC NULLS LAST
-          LIMIT ${sql`${limit}`}
+          LIMIT ${limit}
         `
       : await sql`
           SELECT
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
           WHERE "LINE.EXT" IS NOT NULL
           GROUP BY "PROD.DESC"
           ORDER BY total DESC NULLS LAST
-          LIMIT ${sql`${limit}`}
+          LIMIT ${limit}
         `;
     return NextResponse.json(result);
   } catch (error: any) {
