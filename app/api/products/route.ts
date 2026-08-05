@@ -11,8 +11,8 @@ export async function GET(request: Request) {
     const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
     const limit = Math.max(1, Math.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
 
-    const result = sort === 'bottom'
-      ? await sql`
+    const query = sort === 'bottom'
+      ? `
           SELECT
             COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
             SUM("LINE.EXT"::numeric) as total,
@@ -21,9 +21,9 @@ export async function GET(request: Request) {
           WHERE "LINE.EXT" IS NOT NULL
           GROUP BY "PROD.DESC"
           ORDER BY total ASC NULLS LAST
-          LIMIT ${limit}
+          LIMIT $1
         `
-      : await sql`
+      : `
           SELECT
             COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
             SUM("LINE.EXT"::numeric) as total,
@@ -32,8 +32,10 @@ export async function GET(request: Request) {
           WHERE "LINE.EXT" IS NOT NULL
           GROUP BY "PROD.DESC"
           ORDER BY total DESC NULLS LAST
-          LIMIT ${limit}
+          LIMIT $1
         `;
+
+    const result = await sql.query(query, [limit]);
     return NextResponse.json(result);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

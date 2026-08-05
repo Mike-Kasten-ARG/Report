@@ -9,8 +9,8 @@ export async function GET(request: Request) {
     const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
     const limit = Math.max(1, Math.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
 
-    const result = sort === 'bottom'
-      ? await sql`
+    const query = sort === 'bottom'
+      ? `
           SELECT
             "VENDOR" as vendor,
             SUM("LINE.EXT"::numeric) as total,
@@ -20,9 +20,9 @@ export async function GET(request: Request) {
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
           ORDER BY total ASC NULLS LAST
-          LIMIT ${limit}
+          LIMIT $1
         `
-      : await sql`
+      : `
           SELECT
             "VENDOR" as vendor,
             SUM("LINE.EXT"::numeric) as total,
@@ -32,8 +32,10 @@ export async function GET(request: Request) {
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
           ORDER BY total DESC NULLS LAST
-          LIMIT ${limit}
+          LIMIT $1
         `;
+
+    const result = await sql.query(query, [limit]);
     return NextResponse.json(result.map((r: any) => ({
       vendor: r.vendor || 'Unknown',
       total: Number(r.total || 0),
