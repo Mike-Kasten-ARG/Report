@@ -6,7 +6,8 @@ export async function GET(request: Request) {
     const sql = neon(process.env.DATABASE_URL!);
     const { searchParams } = new URL(request.url);
     const sort = searchParams.get('sort') || 'top';
-    const limit = parseInt(searchParams.get('limit') || '20');
+    const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
+    const limit = Math.max(1, Math.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
 
     const result = sort === 'bottom'
       ? await sql`
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
           ORDER BY total ASC NULLS LAST
-          LIMIT ${limit}
+          LIMIT ${sql`${limit}`}
         `
       : await sql`
           SELECT
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
           ORDER BY total DESC NULLS LAST
-          LIMIT ${limit}
+          LIMIT ${sql`${limit}`}
         `;
     return NextResponse.json(result.map((r: any) => ({
       vendor: r.vendor || 'Unknown',
