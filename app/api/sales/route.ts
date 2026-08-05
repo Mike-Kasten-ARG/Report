@@ -8,13 +8,13 @@ export async function GET() {
     const sql = neon(process.env.DATABASE_URL!);
     const result = await sql`
       SELECT
-        COALESCE(NULLIF(TRIM("SLMN.NAME.FULL"), ''), 'Unknown') as salesman,
+        COALESCE(NULLIF(TRIM(slmn_name_full), ''), 'Unknown') as salesman,
         SUM(mdse_amt) as total,
         COUNT("INVOICE#") as count,
         ROUND(SUM(mdse_amt) / COUNT("INVOICE#"), 2) as avg
       FROM public.nte_invoice_h
       WHERE mdse_amt IS NOT NULL
-      GROUP BY "SLMN.NAME.FULL"
+      GROUP BY slmn_name_full
       ORDER BY total DESC
       LIMIT 20
     `;
