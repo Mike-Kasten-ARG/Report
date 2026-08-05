@@ -7,20 +7,32 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const sort = searchParams.get('sort') || 'top';
     const limit = parseInt(searchParams.get('limit') || '20');
-    const orderDir = sort === 'bottom' ? 'ASC' : 'DESC';
 
-    const result = await sql`
-      SELECT
-        "VENDOR" as vendor,
-        SUM("LINE.EXT"::numeric) as total,
-        COUNT(*) as count,
-        SUM("QTY"::numeric) as quantity
-      FROM public.nte_invoice_d
-      WHERE "VENDOR" IS NOT NULL
-      GROUP BY "VENDOR"
-      ORDER BY total ${orderDir} NULLS LAST
-      LIMIT ${limit}
-    `;
+    const result = sort === 'bottom'
+      ? await sql`
+          SELECT
+            "VENDOR" as vendor,
+            SUM("LINE.EXT"::numeric) as total,
+            COUNT(*) as count,
+            SUM("ORIG.ORD.QTY"::numeric) as quantity
+          FROM public.nte_invoice_d
+          WHERE "VENDOR" IS NOT NULL
+          GROUP BY "VENDOR"
+          ORDER BY total ASC NULLS LAST
+          LIMIT ${limit}
+        `
+      : await sql`
+          SELECT
+            "VENDOR" as vendor,
+            SUM("LINE.EXT"::numeric) as total,
+            COUNT(*) as count,
+            SUM("ORIG.ORD.QTY"::numeric) as quantity
+          FROM public.nte_invoice_d
+          WHERE "VENDOR" IS NOT NULL
+          GROUP BY "VENDOR"
+          ORDER BY total DESC NULLS LAST
+          LIMIT ${limit}
+        `;
     return NextResponse.json(result.map((r: any) => ({
       vendor: r.vendor || 'Unknown',
       total: Number(r.total || 0),

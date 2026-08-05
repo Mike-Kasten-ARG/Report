@@ -10,7 +10,7 @@ export async function GET() {
       SELECT
         COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
         COALESCE(SUM("LINE.EXT"::numeric), 0) as total,
-        COALESCE(SUM("QTY"::numeric), 0) as quantity
+        COALESCE(SUM("ORIG.ORD.QTY"::numeric), 0) as quantity
       FROM public.nte_invoice_d
       WHERE "LINE.EXT" IS NOT NULL
       GROUP BY "PROD.DESC"
