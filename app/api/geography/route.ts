@@ -8,13 +8,13 @@ export async function GET() {
     const sql = neon(process.env.DATABASE_URL!);
     const result = await sql`
       SELECT
-        COALESCE(NULLIF(TRIM("SHIPTO.STATE"), ''), 'Unknown') as state,
+        COALESCE(NULLIF(TRIM(shipto_state), ''), 'Unknown') as state,
         SUM(mdse_amt) as total,
-        COUNT("INVOICE#") as count,
-        ROUND(SUM(mdse_amt) / COUNT("INVOICE#"), 2) as avg
+        COUNT(invoice_num) as count,
+        ROUND(SUM(mdse_amt) / COUNT(invoice_num), 2) as avg
       FROM public.nte_invoice_h
-      WHERE mdse_amt IS NOT NULL AND "SHIPTO.STATE" IS NOT NULL
-      GROUP BY "SHIPTO.STATE"
+      WHERE mdse_amt IS NOT NULL AND shipto_state IS NOT NULL
+      GROUP BY shipto_state
       ORDER BY total DESC
       LIMIT 20
     `;
