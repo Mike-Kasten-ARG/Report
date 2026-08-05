@@ -10,8 +10,8 @@ export async function GET() {
       SELECT
         COALESCE(NULLIF(TRIM(slmn_name_full), ''), 'Unknown') as salesman,
         SUM(mdse_amt::numeric) as total,
-        COUNT("INVOICE#") as count,
-        ROUND(SUM(mdse_amt::numeric) / COUNT("INVOICE#"), 2) as avg
+        COUNT(*) as count,
+        ROUND(SUM(mdse_amt::numeric) / COUNT(*), 2) as avg
       FROM public.nte_invoice_h
       WHERE mdse_amt IS NOT NULL
       GROUP BY slmn_name_full
