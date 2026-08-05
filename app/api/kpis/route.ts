@@ -6,9 +6,9 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
-    const kpi = await sql`SELECT COUNT(*) as invoice_count, COALESCE(SUM(mdse_amt::numeric),0) as total_revenue, COUNT(DISTINCT cust_num) as active_customers FROM public.nte_invoice_h`;
+    const kpi = await sql`SELECT COUNT(*) as invoice_count, COALESCE(SUM(inv_amount::numeric),0) as total_revenue, COUNT(DISTINCT cust_num) as active_customers FROM public.nte_invoice_h`;
     const gp = await sql`SELECT COALESCE(SUM(gp_dollar::numeric),0) as total_gp FROM public.nte_invoice_h`;
-    const m = await sql`SELECT TO_CHAR(inv_date::date, 'YYYY-MM') as month, COALESCE(SUM(mdse_amt::numeric),0) as revenue FROM public.nte_invoice_h WHERE inv_date IS NOT NULL GROUP BY TO_CHAR(inv_date::date, 'YYYY-MM') ORDER BY month DESC`;
+    const m = await sql`SELECT TO_CHAR(inv_date::date, 'YYYY-MM') as month, COALESCE(SUM(inv_amount::numeric),0) as revenue FROM public.nte_invoice_h WHERE inv_date IS NOT NULL GROUP BY TO_CHAR(inv_date::date, 'YYYY-MM') ORDER BY month DESC`;
     const totalRev = Number(kpi[0]?.total_revenue) || 0;
     const invCount = Number(kpi[0]?.invoice_count) || 0;
     const totalGp = Number(gp[0]?.total_gp) || 0;

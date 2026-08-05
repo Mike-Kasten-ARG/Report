@@ -9,11 +9,11 @@ export async function GET() {
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM(slmn_name_full), ''), 'Unknown') as salesman,
-        SUM(mdse_amt::numeric) as total,
+        SUM(inv_amount::numeric) as total,
         COUNT(*) as count,
-        ROUND(SUM(mdse_amt::numeric) / COUNT(*), 2) as avg
+        ROUND(SUM(inv_amount::numeric) / COUNT(*), 2) as avg
       FROM public.nte_invoice_h
-      WHERE mdse_amt IS NOT NULL
+      WHERE inv_amount IS NOT NULL
       GROUP BY slmn_name_full
       ORDER BY total DESC
       LIMIT 20
