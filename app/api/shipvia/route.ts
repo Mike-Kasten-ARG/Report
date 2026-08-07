@@ -7,7 +7,7 @@ export async function GET() {
     const result = await sql`
       SELECT 
         "TRNS.SVIA" as ship_via,
-        SUM(CAST("NET.PRICE" AS numeric)) as total,
+        SUM(CAST(regexp_replace("NET.PRICE", ',', '', 'g') AS numeric)) as total,
         COUNT(DISTINCT "ORDER#") as count
       FROM nte_so_d
       WHERE "TRNS.SVIA" IS NOT NULL

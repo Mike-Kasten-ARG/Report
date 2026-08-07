@@ -10,8 +10,8 @@ export async function GET() {
         "PROD",
         "LINE.ITEM.WHSE",
         "TRNS.SVIA",
-        SUM(CAST("QTYORD" AS numeric) * CAST("NET.PRICE" AS numeric)) as order_total,
-        SUM(CAST("QTYORD" AS numeric)) as qty,
+        SUM(CAST(regexp_replace("QTYORD", ',', '', 'g') AS numeric) * CAST(regexp_replace("NET.PRICE", ',', '', 'g') AS numeric)) as order_total,
+        SUM(CAST(regexp_replace("QTYORD", ',', '', 'g') AS numeric)) as qty,
         MIN(loaded_at) as order_date
       FROM nte_so_d
       WHERE "QTYORD" IS NOT NULL
