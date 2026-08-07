@@ -9,9 +9,9 @@ export async function GET() {
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM(slmn_name_full), ''), 'Unknown') as salesman,
-        SUM(regexp_replace(inv_amount, ',', '', 'g')::numeric) as total,
+        SUM(NULLIF(regexp_replace(inv_amount, E'[, \t\n]', '', 'g'), '')::numeric) as total,
         COUNT(*) as count,
-        ROUND(SUM(regexp_replace(inv_amount, ',', '', 'g')::numeric) / COUNT(*), 2) as avg
+        ROUND(SUM(NULLIF(regexp_replace(inv_amount, E'[, \t\n]', '', 'g'), '')::numeric) / COUNT(*), 2) as avg
       FROM public.nte_invoice_h
       WHERE inv_amount IS NOT NULL
       GROUP BY slmn_name_full

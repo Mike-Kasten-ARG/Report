@@ -9,8 +9,8 @@ export async function GET() {
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
-        COALESCE(SUM(regexp_replace("LINE.EXT", ',', '', 'g')::numeric), 0) as total,
-        COALESCE(SUM(regexp_replace("ORIG.ORD.QTY", ',', '', 'g')::numeric), 0) as quantity
+        COALESCE(SUM(NULLIF(regexp_replace("LINE.EXT", E'[, \t\n]', '', 'g'), '')::numeric), 0) as total,
+        COALESCE(SUM(NULLIF(regexp_replace("ORIG.ORD.QTY", E'[, \t\n]', '', 'g'), '')::numeric), 0) as quantity
       FROM public.nte_invoice_d
       WHERE "LINE.EXT" IS NOT NULL
       GROUP BY "PROD.DESC"
