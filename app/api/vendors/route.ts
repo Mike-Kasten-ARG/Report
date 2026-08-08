@@ -7,7 +7,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const sort = searchParams.get('sort') || 'top';
     const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
-    const limit = Math.max(1, Matg.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
+    const limit = Math.max(1, Math.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
 
     const query = sort === 'bottom'
       ? `
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
           LIMIT $1
         `;
 
-    const result = await sql.query(query, [limit]);
+    const result = await sql(query, [limit]);
     return NextResponse.json(result.map((r: any) => ({
       vendor: r.vendor || 'Unknown',
       total: Number(r.total || 0),

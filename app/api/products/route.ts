@@ -35,7 +35,7 @@ export async function GET(request: Request) {
           LIMIT $1
         `;
 
-    const result = await sql.query(query, [limit]);
+    const result = await sql(query, [limit]);
     return NextResponse.json(result);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
