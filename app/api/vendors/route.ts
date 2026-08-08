@@ -7,15 +7,15 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const sort = searchParams.get('sort') || 'top';
     const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
-    const limit = Math.max(1, Math.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
+    const limit = Math.max(1, Matg.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
 
     const query = sort === 'bottom'
       ? `
           SELECT
             "VENDOR" as vendor,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("LINE.EXT"), ',', ''), ' ', ''), '')::numeric) as total,
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
             COUNT(*) as count,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric) as quantity
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
           FROM public.nte_invoice_d
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
@@ -25,9 +25,9 @@ export async function GET(request: Request) {
       : `
           SELECT
             "VENDOR" as vendor,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("LINE.EXT"), ',', ''), ' ', ''), '')::numeric) as total,
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
             COUNT(*) as count,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric) as quantity
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
           FROM public.nte_invoice_d
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"

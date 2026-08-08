@@ -15,8 +15,8 @@ export async function GET(request: Request) {
       ? `
           SELECT
             COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("LINE.EXT"), ',', ''), ' ', ''), '')::numeric) as total,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric) as quantity
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
           FROM public.nte_invoice_d
           WHERE "LINE.EXT" IS NOT NULL
           GROUP BY "PROD.DESC"
@@ -26,8 +26,8 @@ export async function GET(request: Request) {
       : `
           SELECT
             COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("LINE.EXT"), ',', ''), ' ', ''), '')::numeric) as total,
-            SUM(NULLIF(REPLACE(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric) as quantity
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+            SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
           FROM public.nte_invoice_d
           WHERE "LINE.EXT" IS NOT NULL
           GROUP BY "PROD.DESC"
