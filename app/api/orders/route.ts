@@ -10,8 +10,8 @@ export async function GET() {
         "PROD",
         "LINE.ITEM.WHSE",
         "TRNS.SVIA",
-        SUM(NULLIF(REPLACE(TRIM("QTYORD"), ',', ''), '')::numeric * NULLIF(REPLACE(TRIM("NET.PRICE"), ',', ''), '')::numeric) as order_total,
-        SUM(NULLIF(REPLACE(TRIM("QTYORD"), ',', ''), '')::numeric) as qty,
+        SUM(NULLIF(REPLACE(REPLACE(TRIM("QTYORD"), ',', ''), ' ', ''), '')::numeric * NULLIF(REPLACE(REPLACE(TRIM("NET.PRICE"), ',', ''), ' ', ''), '')::numeric) as order_total,
+        SUM(NULLIF(REPLACE(REPLACE(TRIM("QTYORD"), ',', ''), ' ', ''), '')::numeric) as qty,
         MIN(loaded_at) as order_date
       FROM nte_so_d
       WHERE "QTYORD" IS NOT NULL

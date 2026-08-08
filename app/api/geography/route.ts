@@ -9,9 +9,9 @@ export async function GET() {
     const result = await sql`
       SELECT 
         COALESCE(NULLIF(TRIM(shipto_state), ''), 'Unknown') as state,
-        SUM(NULLIF(REPLACE(TRIM(inv_amount), ',', ''), '')::numeric) as total,
+        SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric) as total,
         COUNT(invoice_num) as count,
-        ROUND(SUM(NULLIF(REPLACE(TRIM(inv_amount), ',', ''), '')::numeric) / COUNT(invoice_num), 2) as avg
+        ROUND(SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric) / COUNT(invoice_num), 2) as avg
       FROM public.nte_invoice_h
       WHERE inv_amount IS NOT NULL AND shipto_state IS NOT NULL
       GROUP BY shipto_state

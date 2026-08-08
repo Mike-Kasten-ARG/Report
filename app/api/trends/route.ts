@@ -8,7 +8,7 @@ export async function GET() {
     const topOrders = await sql`
       SELECT 
         "ORDER#" as order_id,
-        SUM(NULLIF(REPLACE(TRIM("NET.PRICE"), ',', ''), '')::numeric) as amount
+        SUM(NULLIF(REPLACE(REPLACE(TRIM("NET.PRICE"), ',', ''), ' ', ''), '')::numeric) as amount
       FROM nte_so_d
       WHERE "ORDER#" IS NOT NULL
       GROUP BY "ORDER#"
@@ -20,7 +20,7 @@ export async function GET() {
       SELECT 
         TO_CHAR(loaded_at, 'YYYY') as year,
         TO_CHAR(loaded_at, 'YYYY-MM') as month,
-        SUM(NULLIF(REPLACE(TRIM("NET.PRICE"), ',', ''), '')::numeric) as revenue
+        SUM(NULLIF(REPLACE(REPLACE(TRIM("NET.PRICE"), ',', ''), ' ', ''), '')::numeric) as revenue
       FROM nte_so_d
       WHERE loaded_at IS NOT NULL
       GROUP BY TO_CHAR(loaded_at, 'YYYY'), TO_CHAR(loaded_at, 'YYYY-MM')

@@ -13,9 +13,9 @@ export async function GET(request: Request) {
       ? `
           SELECT
             "VENDOR" as vendor,
-            SUM(NULLIF(REPLACE(TRIM("LINE.EXT"), ',', ''), '')::numeric) as total,
+            SUM(NULLIF(REPLACE(REPLACE(TRIM("LINE.EXT"), ',', ''), ' ', ''), '')::numeric) as total,
             COUNT(*) as count,
-            SUM(NULLIF(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), '')::numeric) as quantity
+            SUM(NULLIF(REPLACE(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric) as quantity
           FROM public.nte_invoice_d
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
@@ -25,9 +25,9 @@ export async function GET(request: Request) {
       : `
           SELECT
             "VENDOR" as vendor,
-            SUM(NULLIF(REPLACE(TRIM("LINE.EXT"), ',', ''), '')::numeric) as total,
+            SUM(NULLIF(REPLACE(REPLACE(TRIM("LINE.EXT"), ',', ''), ' ', ''), '')::numeric) as total,
             COUNT(*) as count,
-            SUM(NULLIF(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), '')::numeric) as quantity
+            SUM(NULLIF(REPLACE(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric) as quantity
           FROM public.nte_invoice_d
           WHERE "VENDOR" IS NOT NULL
           GROUP BY "VENDOR"
