@@ -4,29 +4,29 @@ import { neon } from "@neondatabase/serverless";
 export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
-    
+
     const topOrders = await sql`
       SELECT 
         "ORDER#" as order_id,
-        SUM(CAST(NULLIF(regexp_replace("NET.PRICE", E'[, \t\n]', '', 'g'), '') AS numeric)) as amount
+        SUM(NULLIF(REPLACE(TRIM("NET.PRICE"), ',', ''), '')::numeric) as amount
       FROM nte_so_d
       WHERE "ORDER#" IS NOT NULL
       GROUP BY "ORDER#"
       ORDER BY amount DESC
       LIMIT 20
     `;
-    
+
     const monthly = await sql`
       SELECT 
         TO_CHAR(loaded_at, 'YYYY') as year,
         TO_CHAR(loaded_at, 'YYYY-MM') as month,
-        SUM(CAST(NULLIF(regexp_replace("NET.PRICE", E'[, \t\n]', '', 'g'), '') AS numeric)) as revenue
+        SUM(NULLIF(REPLACE(TRIM("NET.PRICE"), ',', ''), '')::numeric) as revenue
       FROM nte_so_d
       WHERE loaded_at IS NOT NULL
       GROUP BY TO_CHAR(loaded_at, 'YYYY'), TO_CHAR(loaded_at, 'YYYY-MM')
       ORDER BY month
     `;
-    
+
     const yearOverYear: any[] = [];
     const yearMap: Record<string, number> = {};
     monthly.forEach((m: any) => {

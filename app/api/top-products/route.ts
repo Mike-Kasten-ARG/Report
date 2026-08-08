@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
 
 export const dynamic = 'force-dynamic';
 
@@ -7,10 +7,10 @@ export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
     const result = await sql`
-      SELECT
+      SELECT 
         COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
-        COALESCE(SUM(NULLIF(regexp_replace("LINE.EXT", E'[, \t\n]', '', 'g'), '')::numeric), 0) as total,
-        COALESCE(SUM(NULLIF(regexp_replace("ORIG.ORD.QTY", E'[, \t\n]', '', 'g'), '')::numeric), 0) as quantity
+        COALESCE(SUM(NULLIF(REPLACE(TRIM("LINE.EXT"), ',', ''), '')::numeric), 0) as total,
+        COALESCE(SUM(NULLIF(REPLACE(TRIM("ORIG.ORD.QTY"), ',', ''), '')::numeric), 0) as quantity
       FROM public.nte_invoice_d
       WHERE "LINE.EXT" IS NOT NULL
       GROUP BY "PROD.DESC"

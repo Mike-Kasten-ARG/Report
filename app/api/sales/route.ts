@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
 
 export const dynamic = 'force-dynamic';
 
@@ -7,11 +7,11 @@ export async function GET() {
   try {
     const sql = neon(process.env.DATABASE_URL!);
     const result = await sql`
-      SELECT
+      SELECT 
         COALESCE(NULLIF(TRIM(slmn_name_full), ''), 'Unknown') as salesman,
-        SUM(NULLIF(regexp_replace(inv_amount, E'[, \t\n]', '', 'g'), '')::numeric) as total,
+        SUM(NULLIF(REPLACE(TRIM(inv_amount), ',', ''), '')::numeric) as total,
         COUNT(*) as count,
-        ROUND(SUM(NULLIF(regexp_replace(inv_amount, E'[, \t\n]', '', 'g'), '')::numeric) / COUNT(*), 2) as avg
+        ROUND(SUM(NULLIF(REPLACE(TRIM(inv_amount), ',', ''), '')::numeric) / COUNT(*), 2) as avg
       FROM public.nte_invoice_h
       WHERE inv_amount IS NOT NULL
       GROUP BY slmn_name_full
