@@ -14,24 +14,24 @@ export async function GET(request: Request) {
     const query = sort === 'bottom'
       ? `
           SELECT
-            COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
-            SUM(NULLIF(REGEXP_REPLACE(TRIM("LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+            COALESCE(NULLIF(TRIM("PROD"), ''), 'Unknown') as product,
+            COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as description,
             SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
           FROM public.nte_invoice_d
-          WHERE "LINE.EXT" IS NOT NULL
-          GROUP BY "PROD.DESC"
-          ORDER BY total ASC NULLS LAST
+          WHERE "ORIG.ORD.QTY" IS NOT NULL
+          GROUP BY "PROD", "PROD.DESC"
+          ORDER BY quantity ASC NULLS LAST
           LIMIT $1
         `
       : `
           SELECT
-            COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as product,
-            SUM(NULLIF(REGEXP_REPLACE(TRIM("LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+            COALESCE(NULLIF(TRIM("PROD"), ''), 'Unknown') as product,
+            COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as description,
             SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
           FROM public.nte_invoice_d
-          WHERE "LINE.EXT" IS NOT NULL
-          GROUP BY "PROD.DESC"
-          ORDER BY total DESC NULLS LAST
+          WHERE "ORIG.ORD.QTY" IS NOT NULL
+          GROUP BY "PROD", "PROD.DESC"
+          ORDER BY quantity DESC NULLS LAST
           LIMIT $1
         `;
 
