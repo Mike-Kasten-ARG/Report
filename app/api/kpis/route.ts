@@ -3,12 +3,34 @@ import { NextResponse } from "next/server";
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const year = searchParams.get("year");
+    const month = searchParams.get("month");
+
     const sql = neon(process.env.DATABASE_URL!);
-    const kpi = await sql`SELECT COUNT(*) as invoice_count, COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric),0) as total_revenue, COUNT(DISTINCT cust_num) AS active_customers FROM public.nte_invoice_h`;
-    const gp = await sql`SELECT COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(gp_dollar), ',', ''), ' ', ''), '')::numeric),0) as total_gp FROM public.nte_invoice_h`;
-    const m = await sql`SELECT TO_CHAR(inv_date::date, 'YYYY-MM') as month, COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric),0) as revenue FROM public.nte_invoice_h WHERE inv_date IS NOT NULL GROUP BY TO_CHAR(inv_date::date, 'YYYY-MM') ORDER BY month DESC`;
+
+    const yearFrag = year ? sql`EXTRACT(YEAR FROM "INV_DATE"::date) = ${parseInt(year)}` : null;
+    const monthFrag = month ? sql`EXTRACT(MONTH FROM "INV_DATE"::date) = ${parseInt(month)}` : null;
+
+    let dateFilter = sql``;
+    if (yearFrag && monthFrag) {
+      dateFilter = sql`WHERE ${yearFrag} AND ${monthFrag}`;
+    } else if (yearFrag) {
+      dateFilter = sql`WHERE ${yearFrag}`;
+    } else if (monthFrag) {
+      dateFilter = sql`WHERE ${monthFrag}`;
+    }
+
+    const kpi = await sql`SELECT COUNT(*) as invoice_count, COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric),0) as total_revenue, COUNT(DISTINCT cust_num) AS active_customers FROM public.nte_invoice_h ${dateFilter}`;
+    const gp = await sql`SELECT COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(gp_dollar), ',', ''), ' ', ''), '')::numeric),0) as total_gp FROM public.nte_invoice_h ${dateFilter}`;
+
+    const yearMonth = year ? sql`AND EXTRACT(YEAR FROM "INV_DATE"::date) = ${parseInt(year)}` : sql``;
+    const monthMonth = month ? sql`AND EXTRACT(MONTH FROM "INV_DATE"::date) = ${parseInt(month)}` : sql``;
+
+    const m = await sql`SELECT TO_CHAR("INV_DATE"::date, 'YYYY-MM') as month, COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric),0) as revenue FROM public.nte_invoice_h WHERE "INV_DATE" IS NOT NULL ${yearMonth} ${monthMonth} GROUP BY TO_CHAR("INV_DATE"::date, 'YYYY-MM') ORDER BY month DESC`;
+
     const totalRev = Number(kpi[0]?.total_revenue) || 0;
     const invCount = Number(kpi[0]?.invoice_count) || 0;
     const totalGp = Number(gp[0]?.total_gp) || 0;

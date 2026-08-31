@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useSearchParams, useRouter } from "next/navigation";
+import { useState, useCallback } from "react";
 
 const dashboards = [
   {
@@ -28,10 +28,27 @@ const dashboards = [
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>("Invoice Dash");
   const [collapsed, setCollapsed] = useState(false);
-  const [selectedYear, setSelectedYear] = useState("all");
-  const [selectedMonth, setSelectedMonth] = useState("all");
+
+  const selectedYear = searchParams.get("year") || "all";
+  const selectedMonth = searchParams.get("month") || "all";
+
+  const updateFilter = useCallback(
+    (key: string, value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value === "all") {
+        params.delete(key);
+      } else {
+        params.set(key, value);
+      }
+      const qs = params.toString();
+      router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+    },
+    [searchParams, pathname, router]
+  );
 
   return (
     <aside className={`fixed top-0 left-0 h-full bg-m-dark border-r border-m-border flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-64"} z-50`}>
@@ -88,7 +105,7 @@ export default function Sidebar() {
           <p className="text-xs text-m-text-muted mb-2 font-medium uppercase tracking-wide">Filters</p>
           <select
             value={selectedYear}
-            onChange={(e) => setSelectedYear(e.target.value)}
+            onChange={(e) => updateFilter("year", e.target.value)}
             className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
           >
             <option value="all">All Years</option>
@@ -98,7 +115,7 @@ export default function Sidebar() {
           </select>
           <select
             value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+            onChange={(e) => updateFilter("month", e.target.value)}
             className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]"
           >
             <option value="all">All Months</option>

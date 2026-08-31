@@ -1,18 +1,28 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 
 export default function InvoiceOverview() {
+  const searchParams = useSearchParams();
+  const year = searchParams.get("year") || "";
+  const month = searchParams.get("month") || "";
   const [kpis, setKpis] = useState<any>(null);
   const [sales, setSales] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const params = new URLSearchParams();
+    if (year) params.set("year", year);
+    if (month) params.set("month", month);
+    const qs = params.toString();
+
+    setLoading(true);
     Promise.all([
-      fetch("/api/kpis").then((r) => r.json()),
-      fetch("/api/sales").then((r) => r.json()),
+      fetch(`/api/kpis${qs ? "?" + qs : ""}`).then((r) => r.json()),
+      fetch(`/api/sales${qs ? "?" + qs : ""}`).then((r) => r.json()),
     ])
       .then(([k, s]) => {
         setKpis(k);
@@ -20,7 +30,7 @@ export default function InvoiceOverview() {
         setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, []);
+  }, [year, month]);
 
   const fmt = (n: number) =>
     n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
