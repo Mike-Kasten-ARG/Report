@@ -50,6 +50,17 @@ export default function Sidebar() {
     [searchParams, pathname, router]
   );
 
+  const buildHref = useCallback(
+    (path: string) => {
+      const params = new URLSearchParams();
+      if (selectedYear !== "all") params.set("year", selectedYear);
+      if (selectedMonth !== "all") params.set("month", selectedMonth);
+      const qs = params.toString();
+      return qs ? `${path}?${qs}` : path;
+    },
+    [selectedYear, selectedMonth]
+  );
+
   return (
     <aside className={`fixed top-0 left-0 h-full bg-m-dark border-r border-m-border flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-64"} z-50`}>
       <div className="p-4 border-b border-m-border flex items-center justify-between">
@@ -85,7 +96,7 @@ export default function Sidebar() {
                 {dash.subtabs.map((tab) => (
                   <Link
                     key={tab.path}
-                    href={tab.path}
+                    href={buildHref(tab.path)}
                     className={`block px-12 py-2 text-sm transition-colors ${
                       pathname === tab.path
                         ? "text-[#c2185b] font-medium"

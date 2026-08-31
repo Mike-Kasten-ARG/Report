@@ -20,7 +20,9 @@ export default function RootLayout({
           <Sidebar />
         </Suspense>
         <main className="flex-1 ml-64 p-6 bg-m-dark overflow-auto">
-          {children}
+          <Suspense fallback={null}>
+            {children}
+          </Suspense>
         </main>
       </body>
     </html>
