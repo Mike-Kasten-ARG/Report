@@ -6,13 +6,19 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const year = searchParams.get("year");
-    const month = searchParams.get("month");
+    const yearRaw = searchParams.get("year");
+    const monthRaw = searchParams.get("month");
 
     const sql = neon(process.env.DATABASE_URL!);
 
-    const yearFrag = year ? sql`AND EXTRACT(YEAR FROM "INV_DATE"::date) = ${parseInt(year)}` : sql``;
-    const monthFrag = month ? sql`AND EXTRACT(MONTH FROM "INV_DATE"::date) = ${parseInt(month)}` : sql``;
+    // Validate year/month inputs
+    const yearParsed = yearRaw ? parseInt(yearRaw, 10) : NaN;
+    const monthParsed = monthRaw ? parseInt(monthRaw, 10) : NaN;
+    const validYear = Number.isInteger(yearParsed) && yearParsed >= 1900 && yearParsed <= 2100 ? yearParsed : null;
+    const validMonth = Number.isInteger(monthParsed) && monthParsed >= 1 && monthParsed <= 12 ? monthParsed : null;
+
+    const yearFrag = validYear ? sql`AND EXTRACT(YEAR FROM "INV_DATE"::date) = ${validYear}` : sql``;
+    const monthFrag = validMonth ? sql`AND EXTRACT(MONTH FROM "INV_DATE"::date) = ${validMonth}` : sql``;
 
     const result = await sql`
       SELECT 
