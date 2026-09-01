@@ -12,6 +12,7 @@ export default function InvoiceOverview() {
   const [kpis, setKpis] = useState<any>(null);
   const [sales, setSales] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -20,16 +21,30 @@ export default function InvoiceOverview() {
     const qs = params.toString();
 
     setLoading(true);
+    setError(null);
     Promise.all([
       fetch(`/api/kpis${qs ? "?" + qs : ""}`).then((r) => r.json()),
       fetch(`/api/sales${qs ? "?" + qs : ""}`).then((r) => r.json()),
     ])
       .then(([k, s]) => {
-        setKpis(k);
-        setSales(Array.isArray(s) ? s : s.data || []);
+        if (k?.error) {
+          setError(k.error);
+          setKpis(null);
+          setSales([]);
+        } else if (s?.error) {
+          setError(s.error);
+          setKpis(null);
+          setSales([]);
+        } else {
+          setKpis(k);
+          setSales(Array.isArray(s) ? s : s.data || []);
+        }
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
   }, [year, month]);
 
   const fmt = (n: number) =>
@@ -39,6 +54,17 @@ export default function InvoiceOverview() {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+
+  if (error)
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
       </div>
     );
 
