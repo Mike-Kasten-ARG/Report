@@ -1,41 +1,47 @@
-import { neon } from '@neondatabase/serverless';
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
+import { getSql, headerDateBounds, parseYearMonth } from "../../lib/db";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const sql = neon(process.env.DATABASE_URL!);
+    const sql = getSql();
     const { searchParams } = new URL(request.url);
-    const sort = searchParams.get('sort') || 'top';
-    const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
-    const limit = Math.max(1, Math.min(isNaN(rawLimit) ? 20 : rawLimit, 100));
+    const sort = searchParams.get("sort") || "top";
+    const rawLimit = parseInt(searchParams.get("limit") || "20", 10);
+    const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 20 : rawLimit, 100));
+    const { startDate, endDate } = parseYearMonth(request);
+    const dateBounds = headerDateBounds(sql, startDate, endDate);
 
-    const query = sort === 'bottom'
-      ? `
-          SELECT
-            COALESCE(NULLIF(TRIM("PROD"), ''), 'Unknown') as product,
-            COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as description,
-            SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
-          FROM public.nte_invoice_d
-          WHERE "ORIG.ORD.QTY" IS NOT NULL
-          GROUP BY "PROD", "PROD.DESC"
-          ORDER BY quantity ASC NULLS LAST
-          LIMIT $1
-        `
-      : `
-          SELECT
-            COALESCE(NULLIF(TRIM("PROD"), ''), 'Unknown') as product,
-            COALESCE(NULLIF(TRIM("PROD.DESC"), ''), 'Unknown') as description,
-            SUM(NULLIF(REGEXP_REPLACE(TRIM("ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as quantity
-          FROM public.nte_invoice_d
-          WHERE "ORIG.ORD.QTY" IS NOT NULL
-          GROUP BY "PROD", "PROD.DESC"
-          ORDER BY quantity DESC NULLS LAST
-          LIMIT $1
-        `;
+    const result =
+      sort === "bottom"
+        ? await sql`
+            SELECT
+              COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
+              COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), 'Unknown') as description,
+              COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total,
+              COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as quantity
+            FROM public.nte_invoice_d d
+            INNER JOIN public.nte_invoice_h h ON h."INVOICE#" = d."INVOICE#"
+            WHERE ${dateBounds}
+            GROUP BY d."PROD", d."PROD.DESC"
+            ORDER BY total ASC NULLS LAST
+            LIMIT ${limit}
+          `
+        : await sql`
+            SELECT
+              COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
+              COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), 'Unknown') as description,
+              COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total,
+              COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as quantity
+            FROM public.nte_invoice_d d
+            INNER JOIN public.nte_invoice_h h ON h."INVOICE#" = d."INVOICE#"
+            WHERE ${dateBounds}
+            GROUP BY d."PROD", d."PROD.DESC"
+            ORDER BY total DESC NULLS LAST
+            LIMIT ${limit}
+          `;
 
-    const result = await sql(query, [limit]);
     return NextResponse.json(result);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

@@ -1,22 +1,28 @@
-import { neon } from '@neondatabase/serverless';
 import { NextResponse } from "next/server";
+import { getSql, headerDateBounds, parseYearMonth } from "../../lib/db";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const sql = neon(process.env.DATABASE_URL!);
+    const sql = getSql();
+    const { startDate, endDate } = parseYearMonth(request);
+    const dateBounds = headerDateBounds(sql, startDate, endDate);
+
     const result = await sql`
-      SELECT 
-        COALESCE(NULLIF(TRIM(shipto_state), ''), 'Unknown') as state,
-        SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric) as total,
-        COUNT(invoice_num) as count,
-        ROUND(SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric) / COUNT(invoice_num), 2) as avg
-      FROM public.nte_invoice_h
-      WHERE inv_amount IS NOT NULL AND shipto_state IS NOT NULL
-      GROUP BY shipto_state
-      ORDER BY total DESC
-      LIMIT 20
+      SELECT
+        COALESCE(NULLIF(TRIM(h."SHIPTO.STATE"), ''), 'Unknown') as state,
+        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+        COUNT(*) as count,
+        ROUND(
+          SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) / COUNT(*),
+          2
+        ) as avg
+      FROM public.nte_invoice_h h
+      WHERE h."MDSE.AMT" IS NOT NULL AND ${dateBounds}
+      GROUP BY h."SHIPTO.STATE"
+      ORDER BY total DESC NULLS LAST
+      LIMIT 50
     `;
     return NextResponse.json(result);
   } catch (error: any) {

@@ -1,30 +1,23 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function InvoiceOverview() {
-  const searchParams = useSearchParams();
-  const year = searchParams.get("year") || "";
-  const month = searchParams.get("month") || "";
+  const { year, month, suffix } = useInvoiceQuery();
   const [kpis, setKpis] = useState<any>(null);
   const [sales, setSales] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (year) params.set("year", year);
-    if (month) params.set("month", month);
-    const qs = params.toString();
-
     setLoading(true);
     setError(null);
     Promise.all([
-      fetch(`/api/kpis${qs ? "?" + qs : ""}`).then((r) => r.json()),
-      fetch(`/api/sales${qs ? "?" + qs : ""}`).then((r) => r.json()),
+      fetch(`/api/kpis${suffix}`).then((r) => r.json()),
+      fetch(`/api/sales${suffix}`).then((r) => r.json()),
     ])
       .then(([k, s]) => {
         if (k?.error) {
@@ -45,7 +38,7 @@ export default function InvoiceOverview() {
         setError(err.message || "Failed to fetch data");
         setLoading(false);
       });
-  }, [year, month]);
+  }, [year, month, suffix]);
 
   const fmt = (n: number) =>
     n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";

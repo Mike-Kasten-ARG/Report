@@ -3,21 +3,50 @@ import { useEffect, useState } from "react";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function InvoiceDetail() {
+  const { year, month, suffix } = useInvoiceQuery();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/kpis")
+    setLoading(true);
+    setError(null);
+    fetch(`/api/kpis${suffix}`)
       .then((r) => r.json())
-      .then((d) => { setData(d); setLoading(false); })
-      .catch(() => setLoading(false));
-  }, []);
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [year, month, suffix]);
 
-  const fmt = (n: number) => n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
+  const fmt = (n: number) =>
+    n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
 
-  if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div></div>;
+  if (loading)
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+
+  if (error)
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
 
   const monthly = data?.monthlyRevenue || [];
 
@@ -25,8 +54,8 @@ export default function InvoiceDetail() {
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-        <KPICard title="MTD Revenue" value={fmt(data?.totalRevenue)} />
-        <KPICard title="MTD Invoices" value={data?.invoiceCount?.toLocaleString() || "0"} />
+        <KPICard title="Revenue" value={fmt(data?.totalRevenue)} />
+        <KPICard title="Invoices" value={data?.invoiceCount?.toLocaleString() || "0"} />
         <KPICard title="Avg Value" value={fmt(data?.avgInvoiceValue)} />
         <KPICard title="GP %" value={data?.grossProfitPct ? data.grossProfitPct + "%" : "0%"} />
       </div>
