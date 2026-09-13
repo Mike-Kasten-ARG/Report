@@ -17,18 +17,18 @@ export async function GET(request: Request) {
     const validYear = Number.isInteger(yearParsed) && yearParsed >= 1900 && yearParsed <= 2100 ? yearParsed : null;
     const validMonth = Number.isInteger(monthParsed) && monthParsed >= 1 && monthParsed <= 12 ? monthParsed : null;
 
-    const yearFrag = validYear ? sql`AND EXTRACT(YEAR FROM "INV_DATE"::date) = ${validYear}` : sql``;
-    const monthFrag = validMonth ? sql`AND EXTRACT(MONTH FROM "INV_DATE"::date) = ${validMonth}` : sql``;
+    const startDate = validYear ? `${validYear}-${String(validMonth || 1).padStart(2, "0")}-01` : null;
+    const endDate = validYear ? (validMonth ? new Date(Date.UTC(validYear, validMonth, 0)).toISOString().slice(0, 10) : `${validYear}-12-31`) : null;
+    const dateBounds = sql`(${startDate}::date IS NULL OR "INV_DATE"::date BETWEEN ${startDate}::date AND ${endDate}::date)`;
 
     const r = await sql`
       SELECT
         TO_CHAR("INV_DATE"::date, 'YYYY-MM') as month,
         SUM(NULLIF(REPLACE(REPLACE(TRIM(inv_amount), ',', ''), ' ', ''), '')::numeric) as revenue,
         COUNT(DISTINCT invoice_num) as orders
-      FROM public.nte_invoice_h
+      FROM public.nte_invoice_d
       WHERE "INV_DATE" IS NOT NULL
-      ${yearFrag}
-      ${monthFrag}
+      ${dateBounds}
       GROUP BY TO_CHAR("INV_DATE"::date, 'YYYY-MM')
       ORDER BY month DESC
       LIMIT 24
