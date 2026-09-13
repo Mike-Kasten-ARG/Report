@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       FROM (
         SELECT
           (CURRENT_DATE - h."DUE.DATE"::date) as days_past_due,
-          NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric as amt
+          NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric as amt
         FROM public.nte_invoice_h h
         WHERE h."DUE.DATE" IS NOT NULL AND ${dateBounds}
       ) aging

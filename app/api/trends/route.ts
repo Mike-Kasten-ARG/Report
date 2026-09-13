@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const topOrders = await sql`
       SELECT
         COALESCE(NULLIF(TRIM(h."INVOICE#"), ''), 'Unknown') as order_id,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as amount
+        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as amount
       FROM public.nte_invoice_h h
       WHERE h."INVOICE#" IS NOT NULL AND ${dateBounds}
       GROUP BY h."INVOICE#"
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const bottomOrders = await sql`
       SELECT
         COALESCE(NULLIF(TRIM(h."INVOICE#"), ''), 'Unknown') as order_id,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as amount
+        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as amount
       FROM public.nte_invoice_h h
       WHERE h."INVOICE#" IS NOT NULL AND ${dateBounds}
       GROUP BY h."INVOICE#"
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       SELECT
         TO_CHAR(h."INV.DATE"::date, 'YYYY') as year,
         TO_CHAR(h."INV.DATE"::date, 'YYYY-MM') as month,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as revenue
+        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as revenue
       FROM public.nte_invoice_h h
       WHERE h."INV.DATE" IS NOT NULL AND ${dateBounds}
       GROUP BY TO_CHAR(h."INV.DATE"::date, 'YYYY'), TO_CHAR(h."INV.DATE"::date, 'YYYY-MM')

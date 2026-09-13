@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const r = await sql`
       SELECT
         TO_CHAR(h."INV.DATE"::date, 'YYYY-MM') as month,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as revenue,
+        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as revenue,
         COUNT(*) as orders
       FROM public.nte_invoice_h h
       WHERE h."INV.DATE" IS NOT NULL AND ${dateBounds}

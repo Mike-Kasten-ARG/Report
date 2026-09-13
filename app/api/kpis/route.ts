@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const kpi = await sql`
       SELECT
         COUNT(*) as invoice_count,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_revenue,
+        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_revenue,
         COUNT(DISTINCT NULLIF(TRIM(h."CUST#"), '')) AS active_customers
       FROM public.nte_invoice_h h
       WHERE ${dateBounds}
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     const m = await sql`
       SELECT
         TO_CHAR(h."INV.DATE"::date, 'YYYY-MM') as month,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MDSE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
+        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
       FROM public.nte_invoice_h h
       WHERE h."INV.DATE" IS NOT NULL AND ${dateBounds}
       GROUP BY TO_CHAR(h."INV.DATE"::date, 'YYYY-MM')
