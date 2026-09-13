@@ -16,7 +16,7 @@ export async function GET(request: Request) {
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total,
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as quantity
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h."INVOICE#" = d."INVOICE#"
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
       WHERE ${dateBounds}
       GROUP BY d."PROD", d."PROD.DESC"
       ORDER BY total DESC NULLS LAST

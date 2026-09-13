@@ -43,5 +43,5 @@ export function headerDateBounds(
   startDate: string | null,
   endDate: string | null
 ) {
-  return sql`(${startDate}::date IS NULL OR h."INV.DATE"::date BETWEEN ${startDate}::date AND ${endDate}::date)`;
+  return sql`(${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)`;
 }

@@ -12,24 +12,24 @@ export async function GET(request: Request) {
     const kpi = await sql`
       SELECT
         COUNT(*) as invoice_count,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_revenue,
-        COUNT(DISTINCT NULLIF(TRIM(h."CUST#"), '')) AS active_customers
+        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_revenue,
+        COUNT(DISTINCT NULLIF(TRIM(h.cust_num), '')) AS active_customers
       FROM public.nte_invoice_h h
       WHERE ${dateBounds}
     `;
     const gp = await sql`
       SELECT
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h."INV.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_gp
+        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_gp
       FROM public.nte_invoice_h h
       WHERE ${dateBounds}
     `;
     const m = await sql`
       SELECT
-        TO_CHAR(h."INV.DATE"::date, 'YYYY-MM') as month,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
+        TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
+        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
       FROM public.nte_invoice_h h
-      WHERE h."INV.DATE" IS NOT NULL AND ${dateBounds}
-      GROUP BY TO_CHAR(h."INV.DATE"::date, 'YYYY-MM')
+      WHERE h.inv_date IS NOT NULL AND ${dateBounds}
+      GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month DESC
     `;
 

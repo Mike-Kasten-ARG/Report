@@ -11,12 +11,12 @@ export async function GET(request: Request) {
 
     const result = await sql`
       SELECT
-        COALESCE(NULLIF(TRIM(h."SVIA.DESC"), ''), NULLIF(TRIM(h."SHPVIA"), ''), 'Unknown') as ship_via,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+        COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') as ship_via,
+        SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric) as total,
         COUNT(*) as count
       FROM public.nte_invoice_h h
       WHERE ${dateBounds}
-      GROUP BY h."SVIA.DESC", h."SHPVIA"
+      GROUP BY h.svia_desc, h.shpvia
       ORDER BY total DESC NULLS LAST
       LIMIT 20
     `;

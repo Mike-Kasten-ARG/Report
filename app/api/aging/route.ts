@@ -17,10 +17,10 @@ export async function GET(request: Request) {
         COALESCE(SUM(CASE WHEN days_past_due > 90 THEN amt ELSE 0 END), 0) as d90_plus
       FROM (
         SELECT
-          (CURRENT_DATE - h."DUE.DATE"::date) as days_past_due,
-          NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric as amt
+          (CURRENT_DATE - h.due_date::date) as days_past_due,
+          NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric as amt
         FROM public.nte_invoice_h h
-        WHERE h."DUE.DATE" IS NOT NULL AND ${dateBounds}
+        WHERE h.due_date IS NOT NULL AND ${dateBounds}
       ) aging
     `;
 

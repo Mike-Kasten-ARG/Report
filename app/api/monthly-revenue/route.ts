@@ -11,12 +11,12 @@ export async function GET(request: Request) {
 
     const r = await sql`
       SELECT
-        TO_CHAR(h."INV.DATE"::date, 'YYYY-MM') as month,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h."MSDE.AMT"), '[,[:space:]]', '', 'g'), '')::numeric) as revenue,
+        TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
+        SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric) as revenue,
         COUNT(*) as orders
       FROM public.nte_invoice_h h
-      WHERE h."INV.DATE" IS NOT NULL AND ${dateBounds}
-      GROUP BY TO_CHAR(h."INV.DATE"::date, 'YYYY-MM')
+      WHERE h.inv_date IS NOT NULL AND ${dateBounds}
+      GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month DESC
       LIMIT 24
     `;

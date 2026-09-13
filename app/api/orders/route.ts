@@ -14,15 +14,15 @@ export async function GET(request: Request) {
         d."INVOICE#",
         d."PROD",
         d."LINE.ITEM.WHSE",
-        h."SHPVIA",
+        h.shpvia,
         SUM(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric) as order_total,
         SUM(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as qty,
-        MIN(h."INV.DATE") as order_date
+        MIN(h.inv_date) as order_date
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h."INVOICE#" = d."INVOICE#"
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
       WHERE ${dateBounds}
-      GROUP BY d."INVOICE#", d."PROD", d."LINE.ITEM.WHSE", h."SHPVIA"
-      ORDER BY MIN(h."INV.DATE") DESC NULLS LAST
+      GROUP BY d."INVOICE#", d."PROD", d."LINE.ITEM.WHSE", h.shpvia
+      ORDER BY MIN(h.inv_date) DESC NULLS LAST
       LIMIT 50
     `;
     return NextResponse.json(
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
         orderNumber: r["INVOICE#"],
         product: r["PROD"],
         warehouse: r["LINE.ITEM.WHSE"],
-        shipVia: r["SHPVIA"],
+        shipVia: r.shpvia,
         orderTotal: Number(r.order_total || 0),
         quantity: Number(r.qty || 0),
         orderDate: r.order_date,
