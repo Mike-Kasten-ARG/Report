@@ -5,6 +5,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -30,6 +31,21 @@ function typicalLabel(avg: number) {
 function pct(part: number, whole: number) {
   if (!(whole > 0)) return "—";
   return Math.round((part / whole) * 100) + "%";
+}
+
+function CycleTooltip({ active, payload }: { active?: boolean; payload?: any[] }) {
+  if (!active || !payload || !payload.length) return null;
+  const row = payload[0].payload || {};
+  return (
+    <div className="rounded-md border border-m-border bg-m-card px-3 py-2 text-xs shadow-lg">
+      <p className="font-semibold text-white">Invoice {row.orderNum}</p>
+      <p className="text-m-text mt-1">{row.customer}</p>
+      <p className="text-m-text-muted mt-1">
+        {Number(row.days || 0).toFixed(0)} days · WHSE {row.warehouse || "—"}
+        {row.writer ? " · " + row.writer : ""}
+      </p>
+    </div>
+  );
 }
 
 export default function OpsCycleTimesPage() {
@@ -80,7 +96,14 @@ export default function OpsCycleTimesPage() {
   const typicalN = Number(kpis.typicalN || 0);
   const sameDayN = Number(kpis.sameDayN || 0);
   const typicalAvg = Number(kpis.typicalAvg || 0);
-  const largest = (data?.largest || []).filter((row: any) => Number(row.days || 0) > 0);
+  const largest = (data?.largest || []).filter((row: any) => Number(row.days || 0) > 0).slice(0, 10);
+  const largestMax = largest.reduce((m: number, row: any) => Math.max(m, Number(row.days || 0)), 0);
+  const largestXMax = Math.max(5, Math.ceil(largestMax / 5) * 5);
+  const largestRows = largest.map((row: any) => ({
+    ...row,
+    label: clip(String(row.customer || "Unknown"), 22),
+    daysLabel: Number(row.days || 0).toFixed(0) + "d",
+  }));
   const buckets = [
     { label: "Same day", value: sameDayN },
     { label: "1–3 days", value: Number(kpis.d1to3 || 0) },
@@ -160,8 +183,8 @@ export default function OpsCycleTimesPage() {
             </ResponsiveContainer>
           </div>
         </ChartContainer>
-        <ChartContainer title="Longest cycles (30 days or less)">
-          {!largest.length ? (
+        <ChartContainer title="Largest Shipping Cycle Times (≤ 30 days)">
+          {!largestRows.length ? (
             <p className="text-sm text-m-text-muted">
               {sameDayN
                 ? compactCount(sameDayN) + " invoices shipped the same day as invoice/post. None in this window took 1–30 days."
@@ -169,39 +192,34 @@ export default function OpsCycleTimesPage() {
             </p>
           ) : (
             <div>
-              <p className="text-[10px] text-m-text-muted mb-2">Longest invoice-to-ship/post times still inside 30 days.</p>
-              <div className="h-48 mb-3">
+              <p className="text-[11px] text-m-text-muted mb-3">
+                Longest invoice-to-ship times still inside 30 days, ranked by customer.
+              </p>
+              <div style={{ height: Math.max(280, largestRows.length * 42) }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
-                    data={largest.slice().reverse()}
+                    data={largestRows}
                     layout="vertical"
-                    margin={{ top: 4, right: 36, left: 8, bottom: 4 }}
+                    margin={{ top: 4, right: 52, left: 8, bottom: 8 }}
+                    barCategoryGap={12}
                   >
-                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                    <XAxis type="number" tick={TICK} domain={[0, 30]} />
-                    <YAxis type="category" dataKey="orderNum" tick={TICK} width={72} interval={0} />
-                    <Tooltip
-                      formatter={(v: any) => [Number(v || 0).toFixed(0) + " days", "Cycle"]}
-                      labelFormatter={(_, payload: any) => {
-                        const row = payload && payload[0] && payload[0].payload;
-                        if (!row) return "";
-                        return row.orderNum + " · " + clip(String(row.customer || ""), 40);
-                      }}
+                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" horizontal={false} />
+                    <XAxis
+                      type="number"
+                      tick={TICK}
+                      domain={[0, largestXMax]}
+                      tickCount={6}
+                      unit="d"
+                      label={{ value: "Days", position: "insideBottomRight", offset: -4, fill: "#9e8fb8", fontSize: 11 }}
                     />
-                    <Bar dataKey="days" name="Days" fill="#7dd3fc" radius={[0, 4, 4, 0]} />
+                    <YAxis type="category" dataKey="label" tick={TICK} width={158} interval={0} />
+                    <Tooltip content={<CycleTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
+                    <Bar dataKey="days" name="Days" fill="#c2185b" radius={[0, 6, 6, 0]} barSize={22}>
+                      <LabelList dataKey="daysLabel" position="right" fill="#e5e7eb" fontSize={11} />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <DataTable
-                pageSize={8}
-                columns={[
-                  { key: "orderNum", label: "Invoice #" },
-                  { key: "customer", label: "Customer", format: (v) => clip(String(v || ""), 28) },
-                  { key: "warehouse", label: "Warehouse" },
-                  { key: "days", label: "Days", format: (v) => Number(v || 0).toFixed(0) },
-                ]}
-                data={largest}
-              />
             </div>
           )}
         </ChartContainer>
