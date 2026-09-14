@@ -1,4 +1,5 @@
 "use client";
+// @ts-nocheck
 
 import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";

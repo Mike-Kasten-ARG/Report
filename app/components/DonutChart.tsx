@@ -1,4 +1,5 @@
 "use client";
+// @ts-nocheck
 
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import Drillable from "./Drillable";

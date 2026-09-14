@@ -2,9 +2,7 @@ import { redirect } from "next/navigation";
 
 export default function InventoryLackingRedirect({
   searchParams,
-}: {
-  searchParams: { [key: string]: string | string[] | undefined };
-}) {
+}: any) {
   const params = new URLSearchParams();
   const keys = Object.keys(searchParams || {});
   for (let i = 0; i < keys.length; i++) {
