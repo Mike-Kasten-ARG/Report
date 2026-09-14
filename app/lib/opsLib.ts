@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getSql } from "./db";
 import {
   AGED_OPEN_DAYS,

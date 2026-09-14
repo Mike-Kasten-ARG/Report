@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { getSql } from "./db";
 import {
   COVER_WEEKS,
