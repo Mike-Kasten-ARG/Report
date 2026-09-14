@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback } from "react";
+import AskMike from "./AskMike";
 
 const dashboards = [
   {
@@ -31,6 +32,7 @@ export default function Sidebar() {
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>("Invoice Dash");
   const [collapsed, setCollapsed] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
@@ -61,6 +63,7 @@ export default function Sidebar() {
   );
 
   return (
+    <>
     <aside className={`fixed top-0 left-0 h-full bg-m-dark border-r border-m-border flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-64"} z-50`}>
       <div className="p-4 border-b border-m-border flex items-center justify-between">
         {!collapsed && <h1 className="text-xl font-bold text-[#c2185b]">MCubed BI</h1>}
@@ -145,8 +148,22 @@ export default function Sidebar() {
         </div>
       )}
       <div className="p-4 border-t border-m-border">
+        <button
+          onClick={() => setAskOpen(true)}
+          className="w-full mb-3 px-3 py-2 rounded bg-[#c2185b] text-white text-sm font-medium hover:opacity-90"
+          title="Ask Mike"
+        >
+          {collapsed ? "AI" : "Ask Mike"}
+        </button>
         {!collapsed && <p className="text-xs text-m-text">MCubed BI v1.0</p>}
       </div>
     </aside>
+    <AskMike
+      open={askOpen}
+      onClose={() => setAskOpen(false)}
+      year={selectedYear}
+      month={selectedMonth}
+    />
+    </>
   );
 }

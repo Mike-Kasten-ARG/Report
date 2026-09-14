@@ -1,0 +1,192 @@
+import { NextResponse } from "next/server";
+import { getSql } from "../../lib/db";
+import { assertSafeSelect } from "../../lib/askSql";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+type ChatMsg = { role: "user" | "assistant"; content: string };
+
+const TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "run_sql",
+      description:
+        "Run a read-only SELECT on nte_invoice_h and/or nte_invoice_d. Always include LIMIT. Use mdse_amt for merchandise dollars.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string" },
+        },
+        required: ["query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "show_chart",
+      description:
+        "Render a chart from the latest SQL rows. Call after run_sql. xKey and yKey must match column names in those rows.",
+      parameters: {
+        type: "object",
+        properties: {
+          type: { type: "string", enum: ["bar", "line", "pie"] },
+          title: { type: "string" },
+          xKey: { type: "string" },
+          yKey: { type: "string" },
+        },
+        required: ["type", "title", "xKey", "yKey"],
+      },
+    },
+  },
+];
+
+function systemPrompt(year: string, month: string) {
+  return `You are Mike, the MCubed BI analyst for Invoice Dash. Answer only from invoice data you query.
+
+Tables:
+- public.nte_invoice_h (one row per invoice). Snake_case columns: invoice_num, inv_date, cust_num, cust_nm, slsman, slmn_name_full, shpvia, svia_desc, shipto_state, shipto_city, mdse_amt (MDSE.AMT merchandise $), inv_amount, inv_net_gp_dollar, gp_dollar, due_date, branch, whse, fiscal, order_type, loaded_at.
+- public.nte_invoice_d (line items). Quoted ERP names: "INVOICE#", "PROD", "PROD.DESC", "LINE.EXT" (line sales $), "ORIG.ORD.QTY", "MAIN.VNAME", "PRIMARY.VENDOR", "LINE.ITEM.WHSE", "LINE.GP$".
+Join: h.invoice_num = d."INVOICE#".
+
+Amount columns are often text. Cast with:
+NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric
+
+Sidebar filters now: year=${year || "all"}, month=${month || "all"}. Apply them on h.inv_date when the user did not override.
+
+For rankings, totals, trends, or breakdowns, call run_sql then show_chart (bar, line, or pie). Keep answers short. If SQL fails, fix and retry.`;
+}
+
+async function runSql(query: string) {
+  const safe = assertSafeSelect(query);
+  const sql = getSql() as any;
+  const rows = typeof sql.query === "function" ? await sql.query(safe) : await sql(safe, []);
+  return { query: safe, rows: Array.isArray(rows) ? rows : rows?.rows || [] };
+}
+
+function parseArgs(raw: string) {
+  try {
+    return JSON.parse(raw || "{}");
+  } catch {
+    return {};
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Ask Mike is not configured. Add OPENAI_API_KEY in Vercel env vars." },
+        { status: 503 }
+      );
+    }
+
+    const body = await request.json();
+    const question = String(body.question || "").trim();
+    if (!question) {
+      return NextResponse.json({ error: "Ask a question first." }, { status: 400 });
+    }
+    const year = String(body.year || "all");
+    const month = String(body.month || "all");
+    const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
+
+    const messages: any[] = [
+      { role: "system", content: systemPrompt(year, month) },
+      ...history.map((m) => ({ role: m.role, content: m.content })),
+      { role: "user", content: question },
+    ];
+
+    let lastRows: any[] = [];
+    let chart: any = null;
+    let answer = "";
+
+    for (let i = 0; i < 6; i++) {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+          temperature: 0.1,
+          messages,
+          tools: TOOLS,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return NextResponse.json(
+          { error: data.error?.message || "OpenAI request failed" },
+          { status: 500 }
+        );
+      }
+
+      const msg = data.choices?.[0]?.message;
+      if (!msg) {
+        return NextResponse.json({ error: "No response from Mike" }, { status: 500 });
+      }
+
+      if (msg.tool_calls?.length) {
+        messages.push({ role: "assistant", content: msg.content || "", tool_calls: msg.tool_calls });
+        for (const call of msg.tool_calls) {
+          const args = parseArgs(call.function?.arguments);
+          if (call.function?.name === "run_sql") {
+            try {
+              const result = await runSql(String(args.query || ""));
+              lastRows = result.rows;
+              messages.push({
+                role: "tool",
+                tool_call_id: call.id,
+                content: JSON.stringify({ query: result.query, rowCount: lastRows.length, rows: lastRows }),
+              });
+            } catch (e: any) {
+              messages.push({
+                role: "tool",
+                tool_call_id: call.id,
+                content: JSON.stringify({ error: e.message }),
+              });
+            }
+          } else if (call.function?.name === "show_chart") {
+            chart = {
+              type: args.type === "line" || args.type === "pie" ? args.type : "bar",
+              title: String(args.title || "Chart"),
+              xKey: String(args.xKey || ""),
+              yKey: String(args.yKey || ""),
+              data: lastRows,
+            };
+            messages.push({
+              role: "tool",
+              tool_call_id: call.id,
+              content: JSON.stringify({ ok: true, points: lastRows.length }),
+            });
+          } else {
+            messages.push({
+              role: "tool",
+              tool_call_id: call.id,
+              content: JSON.stringify({ error: "Unknown tool" }),
+            });
+          }
+        }
+        continue;
+      }
+
+      answer = String(msg.content || "").trim();
+      break;
+    }
+
+    if (!answer && chart) {
+      answer = "Here is the chart from the invoice data.";
+    }
+    if (!answer) {
+      answer = "I could not complete that question. Try asking for a specific total, ranking, or trend.";
+    }
+
+    return NextResponse.json({ answer, chart });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}

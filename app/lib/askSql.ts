@@ -1,0 +1,43 @@
+const ALLOWED_TABLES = new Set([
+  "nte_invoice_h",
+  "nte_invoice_d",
+  "public.nte_invoice_h",
+  "public.nte_invoice_d",
+]);
+
+const BLOCKED = /\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|do|execute|vacuum|comment|listen|notify|load|into|pg_sleep|dblink|information_schema|pg_catalog)\b/i;
+
+export function assertSafeSelect(raw: string) {
+  let query = raw.trim().replace(/;+\s*$/g, "");
+  if (!query) {
+    throw new Error("Empty SQL");
+  }
+  if (query.includes(";")) {
+    throw new Error("Multiple SQL statements are not allowed");
+  }
+  if (!/^\s*select\b/i.test(query)) {
+    throw new Error("Only SELECT queries are allowed");
+  }
+  if (BLOCKED.test(query)) {
+    throw new Error("That SQL is not allowed");
+  }
+
+  const tables = [...query.matchAll(/\b(?:from|join)\s+(public\.)?([a-zA-Z0-9_]+)/g)].map(
+    (m) => `${m[1] || ""}${m[2]}`.toLowerCase()
+  );
+  if (tables.length === 0) {
+    throw new Error("Query must read nte_invoice_h or nte_invoice_d");
+  }
+  for (const table of tables) {
+    if (!ALLOWED_TABLES.has(table)) {
+      throw new Error(`Table ${table} is not allowed`);
+    }
+  }
+
+  if (!/\blimit\s+\d+\b/i.test(query)) {
+    query += " LIMIT 75";
+  } else {
+    query = query.replace(/\blimit\s+(\d+)\b/i, (_m, n) => `LIMIT ${Math.min(Number(n) || 75, 75)}`);
+  }
+  return query;
+}
