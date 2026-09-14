@@ -50,7 +50,8 @@ export async function GET(request: Request) {
     const m = await sql`
       SELECT
         TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
+        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue,
+        COUNT(*) as invoices
       FROM public.nte_invoice_h h
       WHERE h.inv_date IS NOT NULL AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
@@ -73,8 +74,13 @@ export async function GET(request: Request) {
     const totalRev = Number(kpi[0]?.mdse_amt) || 0;
     const invCount = Number(kpi[0]?.invoice_count) || 0;
     const totalGp = Number(gp[0]?.total_gp) || 0;
-    const revTrend = trendLabel(Number(yoy[0]?.current_mdse) || 0, Number(yoy[0]?.prev_mdse) || 0, compareYear - 1);
-    const invTrend = trendLabel(Number(yoy[0]?.current_count) || 0, Number(yoy[0]?.prev_count) || 0, compareYear - 1);
+    const currentRevenue = Number(yoy[0]?.current_mdse) || 0;
+    const previousRevenue = Number(yoy[0]?.prev_mdse) || 0;
+    const currentInvoices = Number(yoy[0]?.current_count) || 0;
+    const previousInvoices = Number(yoy[0]?.prev_count) || 0;
+    const revTrend = trendLabel(currentRevenue, previousRevenue, compareYear - 1);
+    const invTrend = trendLabel(currentInvoices, previousInvoices, compareYear - 1);
+    const periodSuffix = year && month ? `-${String(month).padStart(2, "0")}` : "";
     return NextResponse.json({
       totalRevenue: totalRev,
       invoiceCount: invCount,
@@ -85,7 +91,19 @@ export async function GET(request: Request) {
       revenueTrendUp: revTrend.up,
       invoiceTrend: invTrend.text,
       invoiceTrendUp: invTrend.up,
-      monthlyRevenue: m.map((row: any) => ({ month: row.month, revenue: Number(row.revenue) || 0 })),
+      compareYear,
+      previousYear: compareYear - 1,
+      currentPeriod: `${compareYear}${periodSuffix}`,
+      previousPeriod: `${compareYear - 1}${periodSuffix}`,
+      currentRevenue,
+      previousRevenue,
+      currentInvoices,
+      previousInvoices,
+      monthlyRevenue: m.map((row: any) => ({
+        month: row.month,
+        revenue: Number(row.revenue) || 0,
+        invoices: Number(row.invoices) || 0,
+      })),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
