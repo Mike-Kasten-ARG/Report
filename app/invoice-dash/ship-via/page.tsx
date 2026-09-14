@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
+import Drillable from "../../components/Drillable";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function ShipVia() {
@@ -62,7 +63,7 @@ export default function ShipVia() {
             {shipVia.map((s: any, i: number) => {
               const amount = Number(s.total) || 0;
               return (
-                <div key={i} className="flex items-center gap-3">
+                <Drillable key={i} className="flex items-center gap-3" drilldown={{ metric: "invoices", shipVia: s.ship_via || s.label }}>
                   <span className="w-40 shrink-0 text-sm text-m-text truncate" title={s.ship_via}>
                     {s.ship_via || s.label}
                   </span>
@@ -70,7 +71,7 @@ export default function ShipVia() {
                     <div className="h-full bg-m-accent rounded" style={{ width: `${(amount / maxTotal) * 100}%` }} />
                   </div>
                   <span className="w-28 shrink-0 text-sm text-white text-right">{fmt(amount)}</span>
-                </div>
+                </Drillable>
               );
             })}
           </div>
@@ -85,6 +86,7 @@ export default function ShipVia() {
             { key: "count", label: "Invoice Count" },
           ]}
           data={shipVia}
+          drilldown={(row) => ({ metric: "invoices", shipVia: row.ship_via })}
         />
       </div>
     </div>

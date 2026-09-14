@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useDrillMenu } from "./ContextMenu";
+import type { DrilldownQuery } from "../lib/drilldown";
 
 interface Column {
   key: string;
@@ -12,12 +14,14 @@ interface DataTableProps {
   columns: Column[];
   data: any[];
   pageSize?: number;
+  drilldown?: (row: any) => DrilldownQuery | null | undefined;
 }
 
-export default function DataTable({ columns, data, pageSize = 20 }: DataTableProps) {
+export default function DataTable({ columns, data, pageSize = 20, drilldown }: DataTableProps) {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(0);
+  const { onContextMenu, menuNode } = useDrillMenu();
 
   const sorted = [...data].sort((a, b) => {
     if (!sortKey) return 0;
@@ -48,7 +52,19 @@ export default function DataTable({ columns, data, pageSize = 20 }: DataTablePro
           </thead>
           <tbody>
             {paged.map((row, i) => (
-              <tr key={i} className="border-b border-m-border/50 hover:bg-m-card/50">
+              <tr
+                key={i}
+                className={`border-b border-m-border/50 hover:bg-m-card/50 ${drilldown ? "cursor-context-menu" : ""}`}
+                title={drilldown ? "Right-click to view raw data" : undefined}
+                onContextMenu={
+                  drilldown
+                    ? (e) => {
+                        const query = drilldown(row);
+                        if (query) onContextMenu(e, query);
+                      }
+                    : undefined
+                }
+              >
                 {columns.map((col) => (
                   <td key={col.key} className="px-4 py-3">
                     {col.format ? col.format(row[col.key]) : row[col.key]}
@@ -68,6 +84,7 @@ export default function DataTable({ columns, data, pageSize = 20 }: DataTablePro
           </div>
         </div>
       )}
+      {menuNode}
     </div>
   );
 }

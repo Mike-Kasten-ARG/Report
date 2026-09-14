@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
+import Drillable from "../../components/Drillable";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function InvoiceOverview() {
@@ -66,21 +67,21 @@ export default function InvoiceOverview() {
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} />
-        <KPICard title="Invoice Count" value={kpis?.invoiceCount?.toLocaleString() || "0"} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} />
-        <KPICard title="Avg Invoice Value" value={fmt(kpis?.avgInvoiceValue)} />
-        <KPICard title="Active Customers" value={kpis?.activeCustomers?.toLocaleString() || "0"} />
-        <KPICard title="Gross Profit %" value={kpis?.grossProfitPct ? kpis.grossProfitPct + "%" : "0%"} />
+        <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} drilldown={{ metric: "totalRevenue" }} />
+        <KPICard title="Invoice Count" value={kpis?.invoiceCount?.toLocaleString() || "0"} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} drilldown={{ metric: "invoiceCount" }} />
+        <KPICard title="Avg Invoice Value" value={fmt(kpis?.avgInvoiceValue)} drilldown={{ metric: "avgInvoiceValue" }} />
+        <KPICard title="Active Customers" value={kpis?.activeCustomers?.toLocaleString() || "0"} drilldown={{ metric: "activeCustomers" }} />
+        <KPICard title="Gross Profit %" value={kpis?.grossProfitPct ? kpis.grossProfitPct + "%" : "0%"} drilldown={{ metric: "grossProfit" }} />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Sales Trend by Salesman">
           <div className="h-64 flex items-end gap-2 px-4">
             {sales.slice(0, 10).map((s: any, i: number) => (
-              <div key={i} className="flex-1 flex flex-col items-center">
+              <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "invoices", salesman: s.salesman || s.label }}>
                 <div className="w-full bg-m-accent rounded-t" style={{ height: `${Math.min((s.total / (sales[0]?.total || 1)) * 200, 200)}px` }}></div>
                 <span className="text-xs text-m-text-muted mt-2 truncate w-full text-center">{s.salesman || s.label}</span>
                 <span className="text-xs text-white">{fmt(s.total)}</span>
-              </div>
+              </Drillable>
             ))}
           </div>
         </ChartContainer>
@@ -89,10 +90,10 @@ export default function InvoiceOverview() {
             {(kpis?.monthlyRevenue || []).slice(0, 12).map((m: any, i: number) => {
               const maxVal = Math.max(...(kpis?.monthlyRevenue || []).map((x: any) => x.revenue || 0));
               return (
-                <div key={i} className="flex-1 flex flex-col items-center">
+                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
                   <div className="w-full bg-green-500/70 rounded-t" style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}></div>
                   <span className="text-xs text-m-text-muted mt-1">{m.month}</span>
-                </div>
+                </Drillable>
               );
             })}
           </div>
@@ -108,6 +109,7 @@ export default function InvoiceOverview() {
             { key: "avg", label: "Avg Invoice", format: (v: number) => fmt(v) },
           ]}
           data={sales}
+          drilldown={(row) => ({ metric: "invoices", salesman: row.salesman })}
         />
       </div>
     </div>

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
+import Drillable from "../../components/Drillable";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function InvoiceTrends() {
@@ -60,10 +61,10 @@ export default function InvoiceTrends() {
             {topOrders.slice(0, 10).map((o: any, i: number) => {
               const maxVal = Math.max(...topOrders.slice(0, 10).map((x: any) => x.amount || 0), 1);
               return (
-                <div key={i} className="flex-1 flex flex-col items-center">
+                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "lines", invoice: String(o.order) }}>
                   <div className="w-full bg-green-500/70 rounded-t" style={{ height: `${(o.amount / maxVal) * 200}px` }}></div>
                   <span className="text-xs text-m-text-muted mt-1 truncate w-full text-center">{o.order}</span>
-                </div>
+                </Drillable>
               );
             })}
           </div>
@@ -73,10 +74,10 @@ export default function InvoiceTrends() {
             {bottomOrders.slice(0, 10).map((o: any, i: number) => {
               const maxVal = Math.max(...bottomOrders.slice(0, 10).map((x: any) => x.amount || 0), 1);
               return (
-                <div key={i} className="flex-1 flex flex-col items-center">
+                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "lines", invoice: String(o.order) }}>
                   <div className="w-full bg-red-500/70 rounded-t" style={{ height: `${(o.amount / maxVal) * 200}px` }}></div>
                   <span className="text-xs text-m-text-muted mt-1 truncate w-full text-center">{o.order}</span>
-                </div>
+                </Drillable>
               );
             })}
           </div>
@@ -91,6 +92,7 @@ export default function InvoiceTrends() {
             { key: "change", label: "YoY Change" },
           ]}
           data={yoy}
+          drilldown={(row) => ({ metric: "invoices", period: String(row.year) })}
         />
       </div>
     </div>

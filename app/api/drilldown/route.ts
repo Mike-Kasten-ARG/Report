@@ -1,0 +1,308 @@
+import { NextResponse } from "next/server";
+import { getSql, parseYearMonth } from "../../lib/db";
+import { DRILLDOWN_METRICS } from "../../lib/drilldown";
+
+export const dynamic = "force-dynamic";
+
+const PAGE_SIZE_MAX = 100;
+
+function emptyToNull(value: string | null) {
+  const text = (value || "").trim();
+  return text && text !== "all" ? text : null;
+}
+
+function grainFor(metric: string, product: string | null, vendor: string | null, invoice: string | null) {
+  if (metric === "activeCustomers" || metric === "customers") return "customers";
+  if (metric === "lines" || product || vendor || invoice) return "lines";
+  return "invoices";
+}
+
+function metricTitle(metric: string) {
+  return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
+}
+
+function num(value: unknown) {
+  return Number(value) || 0;
+}
+
+export async function GET(request: Request) {
+  try {
+    const sql = getSql();
+    const { searchParams } = new URL(request.url);
+    const { startDate, endDate } = parseYearMonth(request);
+    const metric = emptyToNull(searchParams.get("metric")) || "invoices";
+    const salesman = emptyToNull(searchParams.get("salesman"));
+    const state = emptyToNull(searchParams.get("state"));
+    const shipVia = emptyToNull(searchParams.get("shipVia"));
+    const product = emptyToNull(searchParams.get("product"));
+    const vendor = emptyToNull(searchParams.get("vendor"));
+    const invoice = emptyToNull(searchParams.get("invoice"));
+    const period = emptyToNull(searchParams.get("period"));
+    const cust = emptyToNull(searchParams.get("cust"));
+    const rawPage = parseInt(searchParams.get("page") || "0", 10);
+    const rawSize = parseInt(searchParams.get("pageSize") || "50", 10);
+    const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 0;
+    const pageSize = Math.max(1, Math.min(Number.isNaN(rawSize) ? 50 : rawSize, PAGE_SIZE_MAX));
+    const offset = page * pageSize;
+    const grain = grainFor(metric, product, vendor, invoice);
+
+    const filters: string[] = [];
+    if (startDate) filters.push(`${startDate} to ${endDate}`);
+    if (salesman) filters.push(`Salesman: ${salesman}`);
+    if (state) filters.push(`State: ${state}`);
+    if (shipVia) filters.push(`Ship via: ${shipVia}`);
+    if (product) filters.push(`Product: ${product}`);
+    if (vendor) filters.push(`Vendor: ${vendor}`);
+    if (invoice) filters.push(`Invoice: ${invoice}`);
+    if (period) filters.push(`Period: ${period}`);
+    if (cust) filters.push(`Customer: ${cust}`);
+
+    if (grain === "customers") {
+      const [totals, rows] = await Promise.all([
+        sql`
+          SELECT
+            COUNT(DISTINCT NULLIF(TRIM(h.cust_num), '')) as row_count,
+            COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue,
+            COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as gp
+          FROM public.nte_invoice_h h
+          WHERE NULLIF(TRIM(h.cust_num), '') IS NOT NULL
+            AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
+            AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
+            AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
+            AND (${cust}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${cust})
+            AND (${period}::text IS NULL OR (
+              CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
+            ) = ${period})
+        `,
+        sql`
+          SELECT
+            COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+            MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), '')) as cust_nm,
+            COUNT(*) as invoice_count,
+            COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue,
+            COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as gp,
+            MAX(h.inv_date) as last_invoice
+          FROM public.nte_invoice_h h
+          WHERE NULLIF(TRIM(h.cust_num), '') IS NOT NULL
+            AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
+            AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
+            AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
+            AND (${cust}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${cust})
+            AND (${period}::text IS NULL OR (
+              CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
+            ) = ${period})
+          GROUP BY COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
+          ORDER BY revenue DESC NULLS LAST
+          LIMIT ${pageSize} OFFSET ${offset}
+        `,
+      ]);
+
+      return NextResponse.json({
+        title: metricTitle(metric),
+        subtitle: filters.length ? filters.join(" · ") : "All invoices",
+        grain,
+        totals: {
+          rows: num(totals[0]?.row_count),
+          revenue: num(totals[0]?.revenue),
+          gp: num(totals[0]?.gp),
+        },
+        columns: [
+          { key: "custNum", label: "Customer #" },
+          { key: "custNm", label: "Customer" },
+          { key: "invoiceCount", label: "Invoices", format: "number" },
+          { key: "revenue", label: "MDSE.AMT", format: "money" },
+          { key: "gp", label: "GP $", format: "money" },
+          { key: "lastInvoice", label: "Last Invoice", format: "date" },
+        ],
+        rows: rows.map((r: any) => ({
+          custNum: r.cust_num,
+          custNm: r.cust_nm,
+          invoiceCount: num(r.invoice_count),
+          revenue: num(r.revenue),
+          gp: num(r.gp),
+          lastInvoice: r.last_invoice,
+        })),
+        page,
+        pageSize,
+        totalRows: num(totals[0]?.row_count),
+      });
+    }
+
+    if (grain === "lines") {
+      const [totals, rows] = await Promise.all([
+        sql`
+          SELECT
+            COUNT(*) as row_count,
+            COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
+          FROM public.nte_invoice_d d
+          INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+          WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
+            AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
+            AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
+            AND (${cust}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${cust})
+            AND (${product}::text IS NULL OR COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') = ${product})
+            AND (${vendor}::text IS NULL OR COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') = ${vendor})
+            AND (${period}::text IS NULL OR (
+              CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
+            ) = ${period})
+        `,
+        sql`
+          SELECT
+            d."INVOICE#" as invoice_num,
+            h.inv_date,
+            d."PROD" as prod,
+            d."PROD.DESC" as prod_desc,
+            d."ORIG.ORD.QTY" as qty,
+            d."LINE.EXT" as line_ext,
+            COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), '') as vendor,
+            COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), '') as salesman,
+            COALESCE(NULLIF(TRIM(h.shipto_state), ''), '') as state
+          FROM public.nte_invoice_d d
+          INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+          WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
+            AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
+            AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
+            AND (${cust}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${cust})
+            AND (${product}::text IS NULL OR COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') = ${product})
+            AND (${vendor}::text IS NULL OR COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') = ${vendor})
+            AND (${period}::text IS NULL OR (
+              CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
+            ) = ${period})
+          ORDER BY h.inv_date DESC NULLS LAST, d."INVOICE#" DESC
+          LIMIT ${pageSize} OFFSET ${offset}
+        `,
+      ]);
+
+      return NextResponse.json({
+        title: metricTitle(metric),
+        subtitle: filters.length ? filters.join(" · ") : "Invoice line items",
+        grain,
+        totals: {
+          rows: num(totals[0]?.row_count),
+          revenue: num(totals[0]?.revenue),
+          gp: 0,
+        },
+        columns: [
+          { key: "invoiceNum", label: "Invoice #" },
+          { key: "invDate", label: "Invoice Date", format: "date" },
+          { key: "prod", label: "Product" },
+          { key: "prodDesc", label: "Description" },
+          { key: "qty", label: "Qty" },
+          { key: "lineExt", label: "LINE.EXT", format: "money" },
+          { key: "vendor", label: "Vendor" },
+          { key: "salesman", label: "Salesman" },
+          { key: "state", label: "State" },
+        ],
+        rows: rows.map((r: any) => ({
+          invoiceNum: r.invoice_num,
+          invDate: r.inv_date,
+          prod: r.prod,
+          prodDesc: r.prod_desc,
+          qty: r.qty,
+          lineExt: num(String(r.line_ext || "").replace(/[, ]/g, "")),
+          vendor: r.vendor,
+          salesman: r.salesman,
+          state: r.state,
+        })),
+        page,
+        pageSize,
+        totalRows: num(totals[0]?.row_count),
+      });
+    }
+
+    const [totals, rows] = await Promise.all([
+      sql`
+        SELECT
+          COUNT(*) as row_count,
+          COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue,
+          COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as gp
+        FROM public.nte_invoice_h h
+        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+          AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
+          AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
+          AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
+          AND (${cust}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${cust})
+          AND (${period}::text IS NULL OR (
+            CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
+          ) = ${period})
+      `,
+      sql`
+        SELECT
+          h.invoice_num,
+          h.inv_date,
+          h.cust_num,
+          h.cust_nm,
+          COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), '') as salesman,
+          COALESCE(NULLIF(TRIM(h.shipto_state), ''), '') as state,
+          COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), '') as ship_via,
+          h.mdse_amt,
+          h.inv_amount,
+          h.inv_net_gp_dollar,
+          h.due_date
+        FROM public.nte_invoice_h h
+        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+          AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
+          AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
+          AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
+          AND (${cust}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${cust})
+          AND (${period}::text IS NULL OR (
+            CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
+          ) = ${period})
+        ORDER BY h.inv_date DESC NULLS LAST, h.invoice_num DESC
+        LIMIT ${pageSize} OFFSET ${offset}
+      `,
+    ]);
+
+    return NextResponse.json({
+      title: metricTitle(metric),
+      subtitle: filters.length ? filters.join(" · ") : "Invoice headers",
+      grain,
+      totals: {
+        rows: num(totals[0]?.row_count),
+        revenue: num(totals[0]?.revenue),
+        gp: num(totals[0]?.gp),
+      },
+      columns: [
+        { key: "invoiceNum", label: "Invoice #" },
+        { key: "invDate", label: "Invoice Date", format: "date" },
+        { key: "custNum", label: "Customer #" },
+        { key: "custNm", label: "Customer" },
+        { key: "salesman", label: "Salesman" },
+        { key: "state", label: "State" },
+        { key: "shipVia", label: "Ship Via" },
+        { key: "mdseAmt", label: "MDSE.AMT", format: "money" },
+        { key: "invAmount", label: "INV.AMOUNT", format: "money" },
+        { key: "gp", label: "GP $", format: "money" },
+        { key: "dueDate", label: "Due Date", format: "date" },
+      ],
+      rows: rows.map((r: any) => ({
+        invoiceNum: r.invoice_num,
+        invDate: r.inv_date,
+        custNum: r.cust_num,
+        custNm: r.cust_nm,
+        salesman: r.salesman,
+        state: r.state,
+        shipVia: r.ship_via,
+        mdseAmt: num(String(r.mdse_amt || "").replace(/[, ]/g, "")),
+        invAmount: num(String(r.inv_amount || "").replace(/[, ]/g, "")),
+        gp: num(String(r.inv_net_gp_dollar || "").replace(/[, ]/g, "")),
+        dueDate: r.due_date,
+      })),
+      page,
+      pageSize,
+      totalRows: num(totals[0]?.row_count),
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}
