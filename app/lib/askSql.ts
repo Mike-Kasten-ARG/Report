@@ -22,9 +22,12 @@ export function assertSafeSelect(raw: string) {
     throw new Error("That SQL is not allowed");
   }
 
-  const tables = [...query.matchAll(/\b(?:from|join)\s+(public\.)?([a-zA-Z0-9_]+)/g)].map(
-    (m) => `${m[1] || ""}${m[2]}`.toLowerCase()
-  );
+  const tables: string[] = [];
+  const tableRe = /\b(?:from|join)\s+(public\.)?([a-zA-Z0-9_]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = tableRe.exec(query)) !== null) {
+    tables.push(`${match[1] || ""}${match[2]}`.toLowerCase());
+  }
   if (tables.length === 0) {
     throw new Error("Query must read nte_invoice_h or nte_invoice_d");
   }
