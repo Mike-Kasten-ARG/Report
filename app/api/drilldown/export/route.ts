@@ -32,13 +32,12 @@ function fileName(dash: string, grain: string) {
 
 export async function GET(request: Request) {
   try {
-    const data = await loadDrilldown(request, { allRows: true });
-    const payload = data as typeof data & { note?: string };
-    const columns = Array.isArray(payload.columns) ? payload.columns : [];
-    const rows = Array.isArray(payload.rows) ? payload.rows : [];
-    const truncated = Number(payload.totalRows || 0) > rows.length;
+    const data: any = await loadDrilldown(request, { allRows: true });
+    const columns = Array.isArray(data.columns) ? data.columns : [];
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    const truncated = Number(data.totalRows || 0) > rows.length;
     const notes: string[] = [];
-    if (payload.note) notes.push(String(payload.note));
+    if (data.note) notes.push(String(data.note));
     if (truncated) {
       notes.push(
         "Export capped at " +
@@ -49,13 +48,13 @@ export async function GET(request: Request) {
       );
     }
     const buffer = buildXlsxBuffer({
-      sheetName: payload.title || "Raw Data",
-      columns,
-      rows,
+      sheetName: data.title || "Raw Data",
+      columns: columns,
+      rows: rows,
       note: notes.length ? notes.join(" ") : undefined,
     });
-    const dash = String(payload.dash || "invoice");
-    const name = fileName(dash, String(payload.grain || "headers"));
+    const dash = String(data.dash || "invoice");
+    const name = fileName(dash, String(data.grain || "headers"));
     return new NextResponse(buffer, {
       status: 200,
       headers: {
