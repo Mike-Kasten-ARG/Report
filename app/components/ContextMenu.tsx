@@ -2,20 +2,40 @@
 
 import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { buildDrilldownHref, type DrilldownQuery } from "../lib/drilldown";
+import { buildDrilldownHref, type DrilldownDash, type DrilldownQuery } from "../lib/drilldown";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
+
+function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDash {
+  const fromParam = searchParams.get("dash");
+  if (fromParam === "orders" || fromParam === "quotes" || fromParam === "invoice") return fromParam;
+  if (pathname.startsWith("/open-order-dash")) {
+    if (pathname.indexOf("/quotes") >= 0 || pathname.indexOf("/customer-breakdown") >= 0) return "quotes";
+    return "orders";
+  }
+  return "invoice";
+}
 
 export function useDrillMenu() {
   const { year, month, salesman, branch } = useInvoiceQuery();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const dash = inferDash(pathname, searchParams);
 
   const hrefFor = useCallback(
     (query: DrilldownQuery) => {
       const currentUrl = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
       return buildDrilldownHref({
+        warehouse: searchParams.get("warehouse") || undefined,
+        writer: searchParams.get("writer") || undefined,
+        customer: searchParams.get("customer") || undefined,
+        shpvia: searchParams.get("shpvia") || undefined,
+        age: searchParams.get("age") || undefined,
+        status: searchParams.get("status") || undefined,
+        expireDays: searchParams.get("expireDays") || undefined,
+        state: searchParams.get("state") || undefined,
         ...query,
+        dash: query.dash ?? dash,
         year: query.year ?? year,
         month: query.month ?? month,
         salesman: query.salesman ?? salesman,
@@ -23,7 +43,7 @@ export function useDrillMenu() {
         from: query.from ?? currentUrl,
       });
     },
-    [branch, month, pathname, salesman, searchParams, year]
+    [branch, dash, month, pathname, salesman, searchParams, year]
   );
 
   const go = useCallback(

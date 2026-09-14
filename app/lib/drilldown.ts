@@ -1,19 +1,33 @@
+export type DrilldownDash = "invoice" | "orders" | "quotes";
+
 export type DrilldownQuery = {
   metric: string;
+  dash?: DrilldownDash;
   year?: string;
   month?: string;
   salesman?: string;
   branch?: string;
   state?: string;
   shipVia?: string;
+  shpvia?: string;
   product?: string;
   vendor?: string;
   invoice?: string;
+  order?: string;
+  quote?: string;
   period?: string;
   cust?: string;
+  warehouse?: string;
+  writer?: string;
+  customer?: string;
+  age?: string;
+  status?: string;
+  expireDays?: string;
   from?: string;
   page?: string | number;
 };
+
+export const EXPORT_ROW_MAX = 100000;
 
 export const DRILLDOWN_METRICS = {
   totalRevenue: "Total Revenue",
@@ -24,7 +38,23 @@ export const DRILLDOWN_METRICS = {
   invoices: "Invoices",
   customers: "Customers",
   lines: "Invoice Lines",
+  openOrders: "Open Orders",
+  openMerchandise: "Open Merchandise $",
+  openOrderAmt: "Open Order $",
+  openGp: "Open Gross Profit $",
+  quoted: "Quoted $",
+  quotedGp: "Quoted Gross Profit $",
+  quotedGpPct: "Quoted Gross Profit %",
+  quoteCount: "# of Quotes",
+  quoteFulfilled: "% Quotes Fulfilled",
+  quoteExpired: "% Quotes Expired",
+  quoteOpen: "% Quotes Open",
+  avgQuote: "Average Quote $",
 } as const;
+
+export function drilldownPath(dash?: string | null) {
+  return dash === "orders" || dash === "quotes" ? "/open-order-dash/drilldown" : "/invoice-dash/drilldown";
+}
 
 export function buildDrilldownHref(q: DrilldownQuery): string {
   const params = new URLSearchParams();
@@ -32,10 +62,12 @@ export function buildDrilldownHref(q: DrilldownQuery): string {
     if (value == null) return;
     const text = String(value).trim();
     if (!text || text === "all") return;
+    if (key === "dash" && text === "invoice") return;
     params.set(key, text);
   });
+  const path = drilldownPath(q.dash);
   const qs = params.toString();
-  return qs ? `/invoice-dash/drilldown?${qs}` : "/invoice-dash/drilldown";
+  return qs ? `${path}?${qs}` : path;
 }
 
 export function formatMoney(n: number | null | undefined) {
@@ -50,4 +82,9 @@ export function formatDate(value: unknown) {
   const date = new Date(text);
   if (Number.isNaN(date.getTime())) return text;
   return date.toISOString().slice(0, 10);
+}
+
+export function emptyToNull(value: string | null | undefined) {
+  const text = (value || "").trim();
+  return text && text !== "all" ? text : null;
 }

@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
 import { FilterSelect, clip, compactMoney } from "../../components/OpenOrderControls";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
@@ -29,6 +30,7 @@ function Ranked({
   valueKey: string;
   format: (n: number) => string;
 }) {
+  const { go } = useDrillMenu();
   const data = (rows || []).map((row) => ({
     ...row,
     label: clip(row.name, 22),
@@ -46,7 +48,17 @@ function Ranked({
               <XAxis type="number" tick={TICK} tickFormatter={(v) => format(Number(v))} />
               <YAxis type="category" dataKey="label" tick={TICK} width={168} interval={0} />
               <Tooltip formatter={(v: any) => format(Number(v || 0))} />
-              <Bar dataKey="rankValue" fill="#c2185b" radius={[0, 4, 4, 0]} />
+              <Bar
+                dataKey="rankValue"
+                fill="#c2185b"
+                radius={[0, 4, 4, 0]}
+                cursor="pointer"
+                onClick={(item: any) => {
+                  const row = item?.payload || item;
+                  const customer = String(row?.cust || row?.name || "").trim();
+                  if (customer) go({ dash: "quotes", metric: "quoted", customer });
+                }}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -132,8 +144,8 @@ export default function QuoteCustomerBreakdownPage() {
           <Ranked title="Top Customers (Total Quote $)" rows={data?.topSales || []} valueKey="sales" format={compactMoney} />
         </div>
         <div className="xl:col-span-4 space-y-4">
-          <KPICard title="Average Quote $" value={compactMoney(kpis.avgQuote || 0)} />
-          <KPICard title="% Quotes Fulfilled" value={formatPct(kpis.fulfilledPct || 0)} />
+          <KPICard title="Average Quote $" value={compactMoney(kpis.avgQuote || 0)} drilldown={{ dash: "quotes", metric: "avgQuote" }} />
+          <KPICard title="% Quotes Fulfilled" value={formatPct(kpis.fulfilledPct || 0)} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
         </div>
       </div>
 

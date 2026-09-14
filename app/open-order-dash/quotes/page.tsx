@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
@@ -23,6 +24,7 @@ const EXPIRE_OPTIONS = ["7", "14", "30", "60", "expired"];
 
 export default function OpenQuotesPage() {
   const query = useOpenOrderQuery();
+  const { go } = useDrillMenu();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -100,15 +102,15 @@ export default function OpenQuotesPage() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <KPICard title="Quoted $" value={compactMoney(kpis.quoted || 0)} />
-        <KPICard title="Quoted Gross Profit $" value={compactMoney(kpis.gp || 0)} />
-        <KPICard title="Quoted Gross Profit %" value={(kpis.gpPct || 0).toFixed(2)} />
-        <KPICard title="# of Quotes" value={compactCount(kpis.quotes || 0)} />
+        <KPICard title="Quoted $" value={compactMoney(kpis.quoted || 0)} drilldown={{ dash: "quotes", metric: "quoted" }} />
+        <KPICard title="Quoted Gross Profit $" value={compactMoney(kpis.gp || 0)} drilldown={{ dash: "quotes", metric: "quotedGp" }} />
+        <KPICard title="Quoted Gross Profit %" value={(kpis.gpPct || 0).toFixed(2)} drilldown={{ dash: "quotes", metric: "quotedGpPct" }} />
+        <KPICard title="# of Quotes" value={compactCount(kpis.quotes || 0)} drilldown={{ dash: "quotes", metric: "quoteCount" }} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <KPICard title="% Quotes Fulfilled" value={(kpis.fulfilledPct || 0).toFixed(2) + "%"} />
-        <KPICard title="% Quotes Expired" value={(kpis.expiredPct || 0).toFixed(2) + "%"} />
-        <KPICard title="% Quotes Open" value={(kpis.openPct || 0).toFixed(2) + "%"} />
+        <KPICard title="% Quotes Fulfilled" value={(kpis.fulfilledPct || 0).toFixed(2) + "%"} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
+        <KPICard title="% Quotes Expired" value={(kpis.expiredPct || 0).toFixed(2) + "%"} drilldown={{ dash: "quotes", metric: "quoteExpired" }} />
+        <KPICard title="% Quotes Open" value={(kpis.openPct || 0).toFixed(2) + "%"} drilldown={{ dash: "quotes", metric: "quoteOpen" }} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
@@ -117,7 +119,14 @@ export default function OpenQuotesPage() {
             <p className="text-[10px] text-m-text-muted mb-2">Share of quotes written that month that later converted.</p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={timeline} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <AreaChart
+                  data={timeline}
+                  margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                  onClick={(state: any) => {
+                    const month = state?.activeLabel;
+                    if (month) go({ dash: "quotes", metric: "quoted", period: String(month) });
+                  }}
+                >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="month" tick={TICK} />
                   <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
@@ -133,10 +142,16 @@ export default function OpenQuotesPage() {
         </div>
         <div className="xl:col-span-5 space-y-6">
           <ChartContainer title="Quote Conversion Breakdown">
-            <DonutChart rows={data?.conversion || []} />
+            <DonutChart
+              rows={data?.conversion || []}
+              drilldownFor={(row) => ({ dash: "quotes", metric: "quoted", status: row.label })}
+            />
           </ChartContainer>
           <ChartContainer title="# of Quotes by Branch">
-            <DonutChart rows={data?.branches || []} />
+            <DonutChart
+              rows={data?.branches || []}
+              drilldownFor={(row) => ({ dash: "quotes", metric: "quoteCount", branch: row.label })}
+            />
           </ChartContainer>
         </div>
       </div>
