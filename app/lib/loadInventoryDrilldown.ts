@@ -154,7 +154,9 @@ function cellView(cell: {
   };
 }
 
-const DEMAND_COLUMNS = [
+type DrillColumn = { key: string; label: string; format?: string };
+
+const DEMAND_COLUMNS: DrillColumn[] = [
   { key: "demandType", label: "Demand type" },
   { key: "avgWeekly", label: "Avg weekly demand", format: "number" },
   { key: "peakWeekly", label: "Peak weekly demand", format: "number" },
@@ -162,14 +164,14 @@ const DEMAND_COLUMNS = [
   { key: "demandRule", label: "Demand rule" },
 ];
 
-const CELL_COLUMNS = [
+const CELL_COLUMNS: DrillColumn[] = [
   { key: "prod", label: "PROD#" },
   { key: "warehouse", label: "WHSE" },
   { key: "rank", label: "Overall rank" },
   { key: "whseRank", label: "WHSE rank" },
   { key: "productLine", label: "Product line" },
   { key: "vendor", label: "Primary vendor" },
-].concat(DEMAND_COLUMNS, [
+  ...DEMAND_COLUMNS,
   { key: "oh", label: "On hand", format: "number" },
   { key: "value", label: "Stock value", format: "money" },
   { key: "unitCost", label: "Unit cost", format: "money" },
@@ -179,15 +181,15 @@ const CELL_COLUMNS = [
   { key: "committed", label: "Committed", format: "number" },
   { key: "avail", label: "Available", format: "number" },
   { key: "weeksCover", label: "Weeks of cover", format: "number" },
-]);
+];
 
-const PRODUCT_COLUMNS = [
+const PRODUCT_COLUMNS: DrillColumn[] = [
   { key: "prod", label: "PROD#" },
   { key: "warehouses", label: "Warehouse" },
   { key: "rank", label: "Overall rank" },
   { key: "vendor", label: "Primary vendor" },
   { key: "productLine", label: "Product line" },
-].concat(DEMAND_COLUMNS, [
+  ...DEMAND_COLUMNS,
   { key: "oh", label: "On hand", format: "number" },
   { key: "value", label: "Stock value", format: "money" },
   { key: "onPo", label: "On PO", format: "number" },
@@ -198,9 +200,9 @@ const PRODUCT_COLUMNS = [
   { key: "shortQty", label: "Short qty", format: "number" },
   { key: "shortValue", label: "Short $", format: "money" },
   { key: "weeksCover", label: "Weeks of cover", format: "number" },
-]);
+];
 
-const WEEKLY_COLUMNS = [
+const WEEKLY_COLUMNS: DrillColumn[] = [
   { key: "prod", label: "PROD#" },
   { key: "week", label: "Week", format: "date" },
   { key: "units", label: "Units shipped", format: "number" },
@@ -208,7 +210,8 @@ const WEEKLY_COLUMNS = [
   { key: "rank", label: "Overall rank" },
   { key: "productLine", label: "Product line" },
   { key: "vendor", label: "Primary vendor" },
-].concat(DEMAND_COLUMNS);
+  ...DEMAND_COLUMNS,
+];
 
 export async function loadInventoryDrilldown(request: Request, options?: { allRows?: boolean }) {
   const { searchParams } = new URL(request.url);
