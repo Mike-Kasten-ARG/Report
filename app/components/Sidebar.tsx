@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import AskMike from "./AskMike";
 
 const dashboards = [
@@ -33,9 +33,13 @@ export default function Sidebar() {
   const [expanded, setExpanded] = useState<string | null>("Invoice Dash");
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const [salesmen, setSalesmen] = useState<string[]>([]);
+  const [branches, setBranches] = useState<string[]>([]);
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
+  const selectedSalesman = searchParams.get("salesman") || "all";
+  const selectedBranch = searchParams.get("branch") || "all";
 
   const updateFilter = useCallback(
     (key: string, value: string) => {
@@ -56,11 +60,28 @@ export default function Sidebar() {
       const params = new URLSearchParams();
       if (selectedYear !== "all") params.set("year", selectedYear);
       if (selectedMonth !== "all") params.set("month", selectedMonth);
+      if (selectedSalesman !== "all") params.set("salesman", selectedSalesman);
+      if (selectedBranch !== "all") params.set("branch", selectedBranch);
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth]
+    [selectedYear, selectedMonth, selectedSalesman, selectedBranch]
   );
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (selectedYear !== "all") params.set("year", selectedYear);
+    if (selectedMonth !== "all") params.set("month", selectedMonth);
+    const qs = params.toString();
+    fetch(`/api/filters${qs ? `?${qs}` : ""}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) return;
+        setSalesmen(Array.isArray(d.salesmen) ? d.salesmen : []);
+        setBranches(Array.isArray(d.branches) ? d.branches : []);
+      })
+      .catch(() => {});
+  }, [selectedYear, selectedMonth]);
 
   return (
     <>
@@ -123,7 +144,7 @@ export default function Sidebar() {
         ))}
       </nav>
       {!collapsed && (
-        <div className="p-4 border-t border-m-border shrink-0">
+        <div className="p-4 border-t border-m-border shrink-0 max-h-[42vh] overflow-y-auto">
           <p className="text-xs text-m-text-muted mb-2 font-medium uppercase tracking-wide">Filters</p>
           <select
             value={selectedYear}
@@ -138,7 +159,7 @@ export default function Sidebar() {
           <select
             value={selectedMonth}
             onChange={(e) => updateFilter("month", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]"
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
           >
             <option value="all">All Months</option>
             <option value="1">January</option>
@@ -154,6 +175,38 @@ export default function Sidebar() {
             <option value="11">November</option>
             <option value="12">December</option>
           </select>
+          <select
+            value={selectedSalesman}
+            onChange={(e) => updateFilter("salesman", e.target.value)}
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
+            title="Salesman"
+          >
+            <option value="all">All Salesmen</option>
+            {selectedSalesman !== "all" && !salesmen.includes(selectedSalesman) && (
+              <option value={selectedSalesman}>{selectedSalesman}</option>
+            )}
+            {salesmen.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={selectedBranch}
+            onChange={(e) => updateFilter("branch", e.target.value)}
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]"
+            title="Branch"
+          >
+            <option value="all">All Branches</option>
+            {selectedBranch !== "all" && !branches.includes(selectedBranch) && (
+              <option value={selectedBranch}>{selectedBranch}</option>
+            )}
+            {branches.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       <div className="p-4 border-t border-m-border shrink-0">
@@ -165,6 +218,8 @@ export default function Sidebar() {
       onClose={() => setAskOpen(false)}
       year={selectedYear}
       month={selectedMonth}
+      salesman={selectedSalesman}
+      branch={selectedBranch}
     />
     </>
   );

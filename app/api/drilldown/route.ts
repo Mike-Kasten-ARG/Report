@@ -30,9 +30,8 @@ export async function GET(request: Request) {
   try {
     const sql = getSql();
     const { searchParams } = new URL(request.url);
-    const { startDate, endDate } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch } = parseYearMonth(request);
     const metric = emptyToNull(searchParams.get("metric")) || "invoices";
-    const salesman = emptyToNull(searchParams.get("salesman"));
     const state = emptyToNull(searchParams.get("state"));
     const shipVia = emptyToNull(searchParams.get("shipVia"));
     const product = emptyToNull(searchParams.get("product"));
@@ -50,6 +49,7 @@ export async function GET(request: Request) {
     const filters: string[] = [];
     if (startDate) filters.push(`${startDate} to ${endDate}`);
     if (salesman) filters.push(`Salesman: ${salesman}`);
+    if (branch) filters.push(`Branch: ${branch}`);
     if (state) filters.push(`State: ${state}`);
     if (shipVia) filters.push(`Ship via: ${shipVia}`);
     if (product) filters.push(`Product: ${product}`);
@@ -69,6 +69,7 @@ export async function GET(request: Request) {
           WHERE NULLIF(TRIM(h.cust_num), '') IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -89,6 +90,7 @@ export async function GET(request: Request) {
           WHERE NULLIF(TRIM(h.cust_num), '') IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -143,6 +145,7 @@ export async function GET(request: Request) {
           INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
           WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -168,6 +171,7 @@ export async function GET(request: Request) {
           INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
           WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -228,6 +232,7 @@ export async function GET(request: Request) {
         FROM public.nte_invoice_h h
         WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
           AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
           AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -252,6 +257,7 @@ export async function GET(request: Request) {
         FROM public.nte_invoice_h h
         WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
           AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
           AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})

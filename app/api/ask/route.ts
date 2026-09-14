@@ -43,7 +43,7 @@ const TOOLS = [
   },
 ];
 
-function systemPrompt(year: string, month: string) {
+function systemPrompt(year: string, month: string, salesman: string, branch: string) {
   return `You are Mike, the MCubed BI analyst for Invoice Dash. Answer only from invoice data you query.
 
 Tables:
@@ -54,7 +54,8 @@ Join: h.invoice_num = d."INVOICE#".
 Amount columns are often text. Cast with:
 NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric
 
-Sidebar filters now: year=${year || "all"}, month=${month || "all"}. Apply them on h.inv_date when the user did not override.
+Sidebar filters now: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
+Apply them unless the user overrode them: h.inv_date for year/month; salesman via COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown'); branch via COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown').
 
 For rankings, totals, trends, or breakdowns, call run_sql then show_chart (bar, line, or pie). Keep answers short. If SQL fails, fix and retry.`;
 }
@@ -119,10 +120,12 @@ export async function POST(request: Request) {
     }
     const year = String(body.year || "all");
     const month = String(body.month || "all");
+    const salesman = String(body.salesman || "all");
+    const branch = String(body.branch || "all");
     const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
 
     const messages: any[] = [
-      { role: "system", content: systemPrompt(year, month) },
+      { role: "system", content: systemPrompt(year, month, salesman, branch) },
       ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },
     ];

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const sql = getSql();
-    const { startDate, endDate } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch } = parseYearMonth(request);
 
     const r = await sql`
       SELECT
@@ -15,6 +15,8 @@ export async function GET(request: Request) {
         COUNT(*) as orders
       FROM public.nte_invoice_h h
       WHERE h.inv_date IS NOT NULL AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month DESC
       LIMIT 24

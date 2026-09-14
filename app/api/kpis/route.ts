@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const sql = getSql();
-    const { startDate, endDate } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch } = parseYearMonth(request);
 
     const kpi = await sql`
       SELECT
@@ -15,12 +15,16 @@ export async function GET(request: Request) {
         COUNT(DISTINCT NULLIF(TRIM(h.cust_num), '')) AS active_customers
       FROM public.nte_invoice_h h
       WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `;
     const gp = await sql`
       SELECT
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_gp
       FROM public.nte_invoice_h h
       WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `;
     const m = await sql`
       SELECT
@@ -28,6 +32,8 @@ export async function GET(request: Request) {
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
       FROM public.nte_invoice_h h
       WHERE h.inv_date IS NOT NULL AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month DESC
     `;

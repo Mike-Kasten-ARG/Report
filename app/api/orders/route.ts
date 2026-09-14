@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const sql = getSql();
-    const { startDate, endDate } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch } = parseYearMonth(request);
 
     const result = await sql`
       SELECT
@@ -20,6 +20,8 @@ export async function GET(request: Request) {
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
       WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       GROUP BY d."INVOICE#", d."PROD", d."LINE.ITEM.WHSE", h.shpvia
       ORDER BY MIN(h.inv_date) DESC NULLS LAST
       LIMIT 50

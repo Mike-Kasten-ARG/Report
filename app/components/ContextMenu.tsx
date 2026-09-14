@@ -6,7 +6,7 @@ import { buildDrilldownHref, type DrilldownQuery } from "../lib/drilldown";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
 export function useDrillMenu() {
-  const { year, month } = useInvoiceQuery();
+  const { year, month, salesman, branch } = useInvoiceQuery();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -18,10 +18,12 @@ export function useDrillMenu() {
         ...query,
         year: query.year ?? year,
         month: query.month ?? month,
+        salesman: query.salesman ?? salesman,
+        branch: query.branch ?? branch,
         from: query.from ?? currentUrl,
       });
     },
-    [month, pathname, searchParams, year]
+    [branch, month, pathname, salesman, searchParams, year]
   );
 
   const go = useCallback(

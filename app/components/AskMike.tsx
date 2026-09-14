@@ -10,11 +10,15 @@ export default function AskMike({
   onClose,
   year,
   month,
+  salesman,
+  branch,
 }: {
   open: boolean;
   onClose: () => void;
   year: string;
   month: string;
+  salesman: string;
+  branch: string;
 }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -47,7 +51,7 @@ export default function AskMike({
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, year, month, history }),
+        body: JSON.stringify({ question: text, year, month, salesman, branch, history }),
       });
       const data = await res.json();
       setMessages([
@@ -74,7 +78,9 @@ export default function AskMike({
         <header className="p-4 border-b border-m-border flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-white">Ask Mike</h2>
-            <p className="text-xs text-m-text-muted">Invoice data · year {year} · month {month}</p>
+            <p className="text-xs text-m-text-muted">
+              Invoice data · year {year} · month {month} · salesman {salesman} · branch {branch}
+            </p>
           </div>
           <button onClick={onClose} className="text-m-text hover:text-white px-2 py-1">
             Close
