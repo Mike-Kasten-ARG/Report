@@ -90,9 +90,20 @@ function isoDate(year: number, month: number, day: number) {
 }
 
 export function fiscalYearNum(value: unknown) {
-  const text = String(value == null ? "" : value);
-  const m = text.match(/[0-9]{4}/);
-  return m ? parseInt(m[0], 10) : 0;
+  const text = String(value == null ? "" : value).trim();
+  if (!text) return 0;
+  const m4 = text.match(/[0-9]{4}/);
+  if (m4) return parseInt(m4[0], 10);
+  const m2 = text.match(/(^|[^0-9])([0-9]{2})([^0-9]|$)/);
+  if (m2) {
+    const n = parseInt(m2[2], 10);
+    return n >= 70 ? 1900 + n : 2000 + n;
+  }
+  if (/^[0-9]{2}$/.test(text)) {
+    const n = parseInt(text, 10);
+    return n >= 70 ? 1900 + n : 2000 + n;
+  }
+  return 0;
 }
 
 export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
@@ -157,22 +168,6 @@ export function glYearPair(selectedYear: number | null, available: number[]) {
 
 export async function loadGlPeriods(year: number | null) {
   const sql = getSql();
-  const yearRows = await sql`
-    SELECT DISTINCT NULLIF(TRIM(b.fiscal_year), '') as fiscal_year
-    FROM public.nte_glb b
-    WHERE NULLIF(TRIM(b.fiscal_year), '') IS NOT NULL
-    ORDER BY 1 DESC
-    LIMIT 12
-  `;
-  const available: number[] = [];
-  for (let i = 0; i < yearRows.length; i++) {
-    const n = fiscalYearNum(yearRows[i].fiscal_year);
-    if (n && available.indexOf(n) < 0) available.push(n);
-  }
-  const pair = glYearPair(year, available);
-  const y1 = pair.years[0];
-  const y2 = pair.years[1];
-
   const rows = await sql`
     SELECT
       NULLIF(TRIM(b.gl_num), '') as gl_num,
@@ -188,16 +183,11 @@ export async function loadGlPeriods(year: number | null) {
     FROM public.nte_glb b
     LEFT JOIN public.nte_gl_group g
       ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
-    WHERE (
-      RIGHT(TRIM(COALESCE(b.fiscal_year, '')), 4) = ${y1}
-      OR RIGHT(TRIM(COALESCE(b.fiscal_year, '')), 4) = ${y2}
-      OR TRIM(COALESCE(b.fiscal_year, '')) = ${y1}
-      OR TRIM(COALESCE(b.fiscal_year, '')) = ${y2}
-    )
     LIMIT 8000
   `;
 
-  const periods: GlPeriod[] = [];
+  const available: number[] = [];
+  const unfiltered: GlPeriod[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const statement = statementOf(String(row.reports || ""), String(row.group_code || ""));
@@ -207,11 +197,16 @@ export async function loadGlPeriods(year: number | null) {
     }
     const fiscalYear = String(row.fiscal_year || "");
     const fiscal01 = row.fiscal01 == null ? null : String(row.fiscal01);
+    const yearNum = fiscalYearNum(fiscalYear);
+    if (yearNum && available.indexOf(yearNum) < 0) available.push(yearNum);
     for (let p = 0; p < 12; p++) {
       const endBal = bals[p];
       const prev = p === 0 ? 0 : bals[p - 1];
       const amount = statement === "BS" ? endBal : endBal - prev;
-      periods.push({
+      const endDate = periodEndDate(fiscal01, fiscalYear, p + 1);
+      const dateYear = endDate ? parseInt(endDate.slice(0, 4), 10) : 0;
+      if (dateYear && available.indexOf(dateYear) < 0) available.push(dateYear);
+      unfiltered.push({
         glNum: String(row.gl_num || ""),
         glDesc: String(row.gl_desc || ""),
         groupCode: String(row.group_code || "Unknown"),
@@ -220,12 +215,21 @@ export async function loadGlPeriods(year: number | null) {
         statement: statement,
         fiscalYear: fiscalYear,
         period: p + 1,
-        endDate: periodEndDate(fiscal01, fiscalYear, p + 1),
+        endDate: endDate,
         endBal: endBal,
         amount: amount,
       });
     }
   }
+
+  const pair = glYearPair(year, available);
+  const allowPrior = pair.prior;
+  const allowLatest = pair.latest;
+  const periods = unfiltered.filter((row) => {
+    const y = fiscalYearNum(row.fiscalYear) || (row.endDate ? parseInt(row.endDate.slice(0, 4), 10) : 0);
+    if (!y) return true;
+    return y === allowPrior || y === allowLatest;
+  });
 
   periods.sort((a, b) => {
     if (a.endDate < b.endDate) return -1;
