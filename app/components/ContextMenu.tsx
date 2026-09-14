@@ -14,7 +14,8 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     fromParam === "ar-open" ||
     fromParam === "ar-paid" ||
     fromParam === "ap-open" ||
-    fromParam === "ap-paid"
+    fromParam === "ap-paid" ||
+    fromParam === "inventory"
   ) {
     return fromParam;
   }
@@ -28,6 +29,7 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     if (pathname.indexOf("/paid") >= 0) return "ar-paid";
     return "ar-open";
   }
+  if (pathname.startsWith("/inventory-dash")) return "inventory";
   return "invoice";
 }
 
@@ -41,11 +43,18 @@ export function useDrillMenu() {
   const hrefFor = useCallback(
     (query: DrilldownQuery) => {
       const currentUrl = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
+      const nextDash = query.dash ?? dash;
+      const inventory = nextDash === "inventory";
       return buildDrilldownHref({
         warehouse: searchParams.get("warehouse") || undefined,
         writer: searchParams.get("writer") || undefined,
         customer: searchParams.get("customer") || undefined,
         vendor: searchParams.get("vendor") || undefined,
+        product: searchParams.get("product") || undefined,
+        rank: searchParams.get("rank") || undefined,
+        line: searchParams.get("line") || undefined,
+        demand: searchParams.get("demand") || undefined,
+        valueAnalysis: searchParams.get("valueAnalysis") || undefined,
         payStatus: searchParams.get("payStatus") || undefined,
         shpvia: searchParams.get("shpvia") || undefined,
         age: searchParams.get("age") || undefined,
@@ -59,11 +68,11 @@ export function useDrillMenu() {
         expireDays: searchParams.get("expireDays") || undefined,
         state: searchParams.get("state") || undefined,
         ...query,
-        dash: query.dash ?? dash,
-        year: query.year ?? year,
-        month: query.month ?? month,
-        salesman: query.salesman ?? salesman,
-        branch: query.branch ?? branch,
+        dash: nextDash,
+        year: inventory ? undefined : query.year ?? year,
+        month: inventory ? undefined : query.month ?? month,
+        salesman: inventory ? undefined : query.salesman ?? salesman,
+        branch: inventory ? undefined : query.branch ?? branch,
         from: query.from ?? currentUrl,
       });
     },

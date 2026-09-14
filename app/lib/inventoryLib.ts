@@ -4,13 +4,15 @@ import {
   DEMAND_WEEKS,
   DONUT_SLICE_MAX,
   LACKING_RULE,
+  DEMAND_RULE,
+  DEMAND_TYPE_NOTE,
   demandTypeOf,
   groupTopN,
   matchesList,
   type InventoryQuery,
 } from "./inventoryQuery";
 
-export { COVER_WEEKS, DEMAND_WEEKS, DONUT_SLICE_MAX, LACKING_RULE };
+export { COVER_WEEKS, DEMAND_WEEKS, DONUT_SLICE_MAX, LACKING_RULE, DEMAND_RULE, DEMAND_TYPE_NOTE };
 
 export type WarehouseCell = {
   prod: string;
@@ -400,7 +402,7 @@ function sumCells(cells: WarehouseCell[], key: "oh" | "value" | "onPo" | "inboun
   return total;
 }
 
-function productRollup(cells: WarehouseCell[], products: ProductMeta[]) {
+export function productRollup(cells: WarehouseCell[], products: ProductMeta[]) {
   const byProd: Record<string, { oh: number; value: number; onPo: number; inbound: number; avail: number; committed: number; warehouses: string[] }> = {};
   for (let i = 0; i < cells.length; i++) {
     const cell = cells[i];
@@ -431,6 +433,7 @@ function productRollup(cells: WarehouseCell[], products: ProductMeta[]) {
       demandType: p.demandType,
       avgWeekly: p.avgWeekly,
       peakWeekly: p.peakWeekly,
+      weeksSold: p.weeksSold,
       revenue12w: p.revenue12w,
       oh: acc.oh,
       value: acc.value,
@@ -455,6 +458,16 @@ function fmtAsOf(asOf: string | null) {
   return asOf;
 }
 
+export function coverBucketOf(row: { weeksCover: number | null; avgWeekly: number; oh: number }) {
+  if (!(row.avgWeekly > 0)) return "No demand";
+  if (row.oh <= 0 || row.weeksCover == null) return "0 weeks (zero OH)";
+  if (row.weeksCover < 2) return "< 2 weeks";
+  if (row.weeksCover < 4) return "2–4 weeks";
+  if (row.weeksCover < 8) return "4–8 weeks";
+  if (row.weeksCover < 13) return "8–13 weeks";
+  return "13+ weeks";
+}
+
 function coverBuckets(rows: { weeksCover: number | null; avgWeekly: number; oh: number }[]) {
   const buckets = [
     { label: "No demand", value: 0 },
@@ -466,20 +479,13 @@ function coverBuckets(rows: { weeksCover: number | null; avgWeekly: number; oh: 
     { label: "13+ weeks", value: 0 },
   ];
   for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    if (!(row.avgWeekly > 0)) {
-      buckets[0].value += 1;
-      continue;
+    const label = coverBucketOf(rows[i]);
+    for (let j = 0; j < buckets.length; j++) {
+      if (buckets[j].label === label) {
+        buckets[j].value += 1;
+        break;
+      }
     }
-    if (row.oh <= 0 || row.weeksCover == null) {
-      buckets[1].value += 1;
-      continue;
-    }
-    if (row.weeksCover < 2) buckets[2].value += 1;
-    else if (row.weeksCover < 4) buckets[3].value += 1;
-    else if (row.weeksCover < 8) buckets[4].value += 1;
-    else if (row.weeksCover < 13) buckets[5].value += 1;
-    else buckets[6].value += 1;
   }
   return buckets;
 }
@@ -716,6 +722,8 @@ export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options
     vendor: row.vendor,
     productLine: row.productLine,
     demandType: row.demandType,
+    weeksSold: row.weeksSold,
+    demandRule: DEMAND_RULE,
     oh: row.oh,
     onPo: row.onPo,
     inbound: row.inbound,

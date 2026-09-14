@@ -13,7 +13,7 @@ const TOOLS = [
     function: {
       name: "run_sql",
       description:
-        "Run a read-only SELECT on invoice, open-order, quote, AR, AP, GL, or inventory tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). AR open: nte_accounting_open_ar (balance, due_date, terms). AR paid: nte_accounting_invoice_paid (amount, paid_date, disc_taken) and nte_accounting_payments_ar (adj_amt, adj_gl). AP open: nte_accounting_open_ap (vendor name, balance, disc_amt). AP payments: nte_accounting_payments_ap (payment_amount, check_date, vname). GL: nte_glb period ending balances per01_end_bal..per12_end_bal joined to nte_gl_group on group_code. Inventory: nte_inventory_value (prod_num, c2_cost_wh01, quoted 01_oh..08_oh and 01_stock_value..08_stock_value) and nte_inventory_status (prod_num, whse_num, oh, comm_av, on_po, onst_in_av, onst_out_av, avail, whse_rank, overall_rank). Quote reserved columns b.\"group\" and b.\"desc\". Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
+        "Run a read-only SELECT on invoice, open-order, quote, AR, AP, GL, inventory, or operations tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). AR open: nte_accounting_open_ar (balance, due_date, terms). AR paid: nte_accounting_invoice_paid (amount, paid_date, disc_taken) and nte_accounting_payments_ar (adj_amt, adj_gl). AP open: nte_accounting_open_ap (vendor name, balance, disc_amt). AP payments: nte_accounting_payments_ap (payment_amount, check_date, vname). GL: nte_glb period ending balances per01_end_bal..per12_end_bal joined to nte_gl_group on group_code. Inventory: nte_inventory_value (prod_num, c2_cost_wh01, quoted 01_oh..08_oh and 01_stock_value..08_stock_value) and nte_inventory_status (prod_num, whse_num, oh, comm_av, on_po, onst_in_av, onst_out_av, avail, whse_rank, overall_rank). Operations: fill = \"QTY.SHP\"/\"ORIG.ORD.QTY\" (clamp 0-1), BO rate = \"QTY.BO\"/\"ORIG.ORD.QTY\", writer_name on invoice_h, OPEN.AMT from nte_so_h. Quote reserved columns b.\"group\" and b.\"desc\". Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
       parameters: {
         type: "object",
         properties: {
@@ -82,9 +82,10 @@ function systemPrompt(
   return `You are Mike, the MCubed BI analyst. Answer from the tables you query.
 
 Invoice Dash tables:
-- public.nte_invoice_h (one row per invoice). Snake_case columns: invoice_num, inv_date, cust_num, cust_nm, slsman, slmn_name_full, shpvia, svia_desc, shipto_state, shipto_city, mdse_amt (MDSE.AMT merchandise $), inv_amount, inv_net_gp_dollar, gp_dollar, due_date, branch, whse, fiscal, order_type, loaded_at.
-- public.nte_invoice_d (line items). Quoted ERP names: "INVOICE#", "PROD", "PROD.DESC", "LINE.EXT" (line sales $), "ORIG.ORD.QTY", "MAIN.VNAME", "PRIMARY.VENDOR", "LINE.ITEM.WHSE", "LINE.GP$".
+- public.nte_invoice_h (one row per invoice). Snake_case columns: invoice_num, inv_date, cust_num, cust_nm, slsman, slmn_name_full, writer_name, ord_entby, shpvia, svia_desc, shipto_state, shipto_city, mdse_amt (MDSE.AMT merchandise $), inv_amount, inv_net_gp_dollar, gp_dollar, due_date, branch, whse, manifest_date, post_date, fiscal, order_type, loaded_at.
+- public.nte_invoice_d (line items). Quoted ERP names: "INVOICE#", "PROD", "PROD.DESC", "LINE.EXT" (line sales $), "ORIG.ORD.QTY", "QTY.SHP", "QTY.BO", "MAIN.VNAME", "PRIMARY.VENDOR", "LINE.ITEM.WHSE", "LINE.GP$".
 Join: h.invoice_num = d."INVOICE#".
+Writer on the header is COALESCE(writer_name, ord_entby). Warehouse on the line is "LINE.ITEM.WHSE" (fallback h.whse).
 
 Open Order Dash tables:
 - public.nte_so_h / public.nte_so_d: open sales orders. Header key order_num joins d."ORDER#". Open merchandise is remaining line dollars: "QTY.OPEN" * COALESCE("NET.PRICE", "PRICE"). Open order $ is header open_amt (merch + tax + freight + misc remaining). Other amounts: gp_dollar. Order date is h."date"; aging is days since that date. Detail "QTY.BO" > 0 means Back Order, else Shippable.
@@ -103,10 +104,16 @@ GL Dash tables:
 - public.nte_gl_group: group_code joins nte_glb."group". reports is Income Statement or Balance Sheet. "desc" is the group description.
 Typical groups: PSI (product sales), COS, DISC, B CASH, B AR, B INV, B AP. Current assets ≈ cash+AR+inventory+OCA+MKT. Current liabilities ≈ AP+CCP+customer deposits+payroll/rent/accrued. No salesman.
 
-Inventory Dash tables (as-of snapshots; ignore year/month/salesman unless the user asks about invoices):
+Inventory Dash tables (as-of snapshots; ignore year/month/salesman unless the user asks about invoices). Pages: Overview, Value, Inventory Shorts (users may still say Lacking). Shorts = SKUs short vs 4-week peak-demand cover (need = peak weekly × 4; short = need − OH − on PO − inbound):
 - public.nte_inventory_value: one row per product. Join key prod_num. C2 unit cost is c2_cost_wh01. Warehouse on-hand and stock value are wide columns that MUST be quoted because they start with digits: "01_oh" / "01_stock_value" through "08_oh" / "08_stock_value". Unpivot to compare warehouses. Amounts are text.
 - public.nte_inventory_status: product × warehouse. Join value on TRIM(prod_num); normalize warehouse with LTRIM(whse_num, '0') vs value 01..08. Columns: oh, comm_av (committed), on_po, onst_in_av (inbound transfer), onst_out_av (outbound), avail, whse_rank, overall_rank. No product line, vendor, or weekly demand on these extracts — those come from nte_invoice_d ("PROD", "PROD.LINE", "PRIMARY.VENDOR" / "MAIN.VNAME", "QTY.SHP") joined to nte_invoice_h.inv_date.
 Quote reserved warehouse columns on value. No salesman.
+
+Operations Dash (invoices + live open orders + inventory status):
+- Fill rate = SUM("QTY.SHP") / SUM("ORIG.ORD.QTY"), clamped 0–100%. Backorder rate = SUM("QTY.BO") / SUM("ORIG.ORD.QTY"), clamped 0–100%. Never report a negative fill rate.
+- Avg order age and OPEN.AMT come from nte_so_h (h."date", h.open_amt, h.writer). Invoices have no remaining open amount and no original order date.
+- Cycle time proxy = inv_date − COALESCE(manifest_date, post_date). Typical average excludes ages over 30 days.
+- Warehouse readiness joins recent invoice demand to nte_inventory_status (oh, comm_av, on_po, avail).
 
 Amount columns are often text. Cast with:
 NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric

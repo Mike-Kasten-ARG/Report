@@ -1,0 +1,423 @@
+import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productRollup } from "./inventoryLib";
+import { DEMAND_RULE, DEMAND_TYPE_NOTE, groupTopN, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
+import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
+
+const PAGE_SIZE_MAX = 100;
+
+type Grain = "cells" | "products" | "shorts" | "weekly";
+type RollupRow = ReturnType<typeof productRollup>[number];
+
+function metricTitle(metric: string) {
+  return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
+}
+
+function flagOn(value: string | null) {
+  return value === "1" || value === "true";
+}
+
+function cloneQuery(q: InventoryQuery): InventoryQuery {
+  return {
+    products: q.products.slice(),
+    ranks: q.ranks.slice(),
+    warehouses: q.warehouses.slice(),
+    lines: q.lines.slice(),
+    vendors: q.vendors.slice(),
+    demand: q.demand,
+    valueAnalysis: q.valueAnalysis,
+  };
+}
+
+function grainFor(metric: string, week: string | null): Grain {
+  if (metric === "demandWindow" || metric === "demandWeek" || week) return "weekly";
+  if (
+    metric === "atRiskSkus" ||
+    metric === "shortValue" ||
+    metric === "shortQty" ||
+    metric === "aItemWeeksCover" ||
+    metric === "zeroOh" ||
+    metric === "belowCover"
+  ) {
+    return "shorts";
+  }
+  if (
+    metric === "invProducts" ||
+    metric === "avgWeeklyDemand" ||
+    metric === "peakWeeklyDemand" ||
+    metric === "invRevenue" ||
+    metric === "invValue" ||
+    metric === "invTurns" ||
+    metric === "cover"
+  ) {
+    return "products";
+  }
+  return "cells";
+}
+
+function topLabels(rolled: RollupRow[], key: "productLine" | "vendor", valueKey: "value" | "shortValue") {
+  const map: Record<string, number> = {};
+  const labels: string[] = [];
+  for (let i = 0; i < rolled.length; i++) {
+    const label = rolled[i][key] || "Unknown";
+    if (!map[label]) {
+      map[label] = 0;
+      labels.push(label);
+    }
+    map[label] += rolled[i][valueKey];
+  }
+  const slices: { label: string; value: number }[] = [];
+  for (let i = 0; i < labels.length; i++) {
+    if (map[labels[i]] > 0) slices.push({ label: labels[i], value: map[labels[i]] });
+  }
+  const grouped = groupTopN(slices, DONUT_SLICE_MAX);
+  const top: string[] = [];
+  for (let i = 0; i < grouped.length; i++) {
+    if (grouped[i].label !== "Other") top.push(grouped[i].label);
+  }
+  return top;
+}
+
+function demandFields(product: { demandType: string; avgWeekly: number; peakWeekly: number; weeksSold: number } | undefined) {
+  return {
+    demandType: product ? product.demandType : "No Demand",
+    avgWeekly: product ? product.avgWeekly : 0,
+    peakWeekly: product ? product.peakWeekly : 0,
+    weeksSold: product ? product.weeksSold : 0,
+    demandRule: DEMAND_RULE,
+  };
+}
+
+function productView(row: RollupRow) {
+  const demand = demandFields(row);
+  return {
+    prod: row.prod,
+    warehouses: row.warehouses.join(", ") || "none",
+    rank: row.overallRank,
+    vendor: row.vendor,
+    productLine: row.productLine,
+    demandType: demand.demandType,
+    avgWeekly: demand.avgWeekly,
+    peakWeekly: demand.peakWeekly,
+    weeksSold: demand.weeksSold,
+    demandRule: demand.demandRule,
+    oh: row.oh,
+    value: row.value,
+    onPo: row.onPo,
+    inbound: row.inbound,
+    avail: row.avail,
+    committed: row.committed,
+    revenue12w: row.revenue12w,
+    need: row.need,
+    shortQty: row.shortQty,
+    shortValue: row.shortValue,
+    weeksCover: row.weeksCover,
+    atRisk: row.atRisk,
+  };
+}
+
+function cellView(cell: {
+  prod: string;
+  warehouse: string;
+  oh: number;
+  value: number;
+  unitCost: number;
+  onPo: number;
+  inbound: number;
+  outbound: number;
+  committed: number;
+  avail: number;
+  whseRank: string;
+  overallRank: string;
+}, product: { productLine: string; vendor: string; overallRank: string; demandType: string; avgWeekly: number; peakWeekly: number; weeksSold: number } | undefined) {
+  const demand = demandFields(product);
+  return {
+    prod: cell.prod,
+    warehouse: cell.warehouse,
+    rank: product && product.overallRank ? product.overallRank : cell.overallRank || cell.whseRank || "Unranked",
+    whseRank: cell.whseRank || "",
+    productLine: product ? product.productLine : "Unknown",
+    vendor: product ? product.vendor : "Unknown",
+    demandType: demand.demandType,
+    avgWeekly: demand.avgWeekly,
+    peakWeekly: demand.peakWeekly,
+    weeksSold: demand.weeksSold,
+    demandRule: demand.demandRule,
+    oh: cell.oh,
+    value: cell.value,
+    unitCost: cell.unitCost,
+    onPo: cell.onPo,
+    inbound: cell.inbound,
+    outbound: cell.outbound,
+    committed: cell.committed,
+    avail: cell.avail,
+    weeksCover: demand.avgWeekly > 0 ? cell.oh / demand.avgWeekly : null,
+  };
+}
+
+const DEMAND_COLUMNS = [
+  { key: "demandType", label: "Demand type" },
+  { key: "avgWeekly", label: "Avg weekly demand", format: "number" },
+  { key: "peakWeekly", label: "Peak weekly demand", format: "number" },
+  { key: "weeksSold", label: "Weeks sold (of 12)", format: "number" },
+  { key: "demandRule", label: "Demand rule" },
+];
+
+const CELL_COLUMNS = [
+  { key: "prod", label: "PROD#" },
+  { key: "warehouse", label: "WHSE" },
+  { key: "rank", label: "Overall rank" },
+  { key: "whseRank", label: "WHSE rank" },
+  { key: "productLine", label: "Product line" },
+  { key: "vendor", label: "Primary vendor" },
+].concat(DEMAND_COLUMNS, [
+  { key: "oh", label: "On hand", format: "number" },
+  { key: "value", label: "Stock value", format: "money" },
+  { key: "unitCost", label: "Unit cost", format: "money" },
+  { key: "onPo", label: "On PO", format: "number" },
+  { key: "inbound", label: "Inbound transfer", format: "number" },
+  { key: "outbound", label: "Outbound transfer", format: "number" },
+  { key: "committed", label: "Committed", format: "number" },
+  { key: "avail", label: "Available", format: "number" },
+  { key: "weeksCover", label: "Weeks of cover", format: "number" },
+]);
+
+const PRODUCT_COLUMNS = [
+  { key: "prod", label: "PROD#" },
+  { key: "warehouses", label: "Warehouse" },
+  { key: "rank", label: "Overall rank" },
+  { key: "vendor", label: "Primary vendor" },
+  { key: "productLine", label: "Product line" },
+].concat(DEMAND_COLUMNS, [
+  { key: "oh", label: "On hand", format: "number" },
+  { key: "value", label: "Stock value", format: "money" },
+  { key: "onPo", label: "On PO", format: "number" },
+  { key: "inbound", label: "Inbound transfer", format: "number" },
+  { key: "avail", label: "Available", format: "number" },
+  { key: "revenue12w", label: "12-week sales $", format: "money" },
+  { key: "need", label: "Need (peak × 4)", format: "number" },
+  { key: "shortQty", label: "Short qty", format: "number" },
+  { key: "shortValue", label: "Short $", format: "money" },
+  { key: "weeksCover", label: "Weeks of cover", format: "number" },
+]);
+
+const WEEKLY_COLUMNS = [
+  { key: "prod", label: "PROD#" },
+  { key: "week", label: "Week", format: "date" },
+  { key: "units", label: "Units shipped", format: "number" },
+  { key: "sales", label: "Sales $", format: "money" },
+  { key: "rank", label: "Overall rank" },
+  { key: "productLine", label: "Product line" },
+  { key: "vendor", label: "Primary vendor" },
+].concat(DEMAND_COLUMNS);
+
+export async function loadInventoryDrilldown(request: Request, options?: { allRows?: boolean }) {
+  const { searchParams } = new URL(request.url);
+  const metric = emptyToNull(searchParams.get("metric")) || "invTotalValue";
+  const cover = emptyToNull(searchParams.get("cover"));
+  const week = emptyToNull(searchParams.get("week"));
+  const atRiskFlag = flagOn(searchParams.get("atRisk")) || metric === "atRiskSkus" || metric === "shortValue" || metric === "shortQty" || metric === "aItemWeeksCover";
+  const zeroOhFlag = flagOn(searchParams.get("zeroOh")) || metric === "zeroOh";
+  const belowCoverFlag = flagOn(searchParams.get("belowCover")) || metric === "belowCover";
+  const grain = grainFor(metric, week);
+  const q = cloneQuery(parseInventoryQuery(request));
+
+  if (metric === "aItemWeeksCover") {
+    if (!q.ranks.length) q.ranks.push("A");
+    else {
+      const next: string[] = [];
+      for (let i = 0; i < q.ranks.length; i++) {
+        if (q.ranks[i] === "A") next.push("A");
+      }
+      q.ranks = next;
+    }
+  }
+
+  const linesOther = q.lines.length === 1 && q.lines[0] === "Other";
+  const vendorsOther = q.vendors.length === 1 && q.vendors[0] === "Other";
+  if (linesOther) q.lines = [];
+  if (vendorsOther) q.vendors = [];
+
+  const rawPage = parseInt(searchParams.get("page") || "0", 10);
+  const rawSize = parseInt(searchParams.get("pageSize") || "50", 10);
+  const page = options?.allRows ? 0 : Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 0;
+  const pageSize = options?.allRows
+    ? EXPORT_ROW_MAX
+    : Math.max(1, Math.min(Number.isNaN(rawSize) ? 50 : rawSize, PAGE_SIZE_MAX));
+  const offset = page * pageSize;
+
+  const bundle = await loadInventoryBundle();
+  const demandOnly = grain === "shorts";
+  const filtered = filterCells(bundle, q, demandOnly ? { demandOnly: true } : undefined);
+  let rolled = productRollup(filtered.cells, filtered.products);
+
+  if (linesOther) {
+    const keep = topLabels(rolled, "productLine", "value");
+    rolled = rolled.filter((row) => keep.indexOf(row.productLine) < 0);
+  }
+  if (vendorsOther) {
+    const keep = topLabels(rolled, "vendor", grain === "shorts" ? "shortValue" : "value");
+    rolled = rolled.filter((row) => keep.indexOf(row.vendor) < 0);
+  }
+
+  if (cover) {
+    rolled = rolled.filter((row) => coverBucketOf(row) === cover);
+  }
+  if (atRiskFlag) {
+    rolled = rolled.filter((row) => row.atRisk);
+  }
+  if (zeroOhFlag) {
+    rolled = rolled.filter((row) => row.oh <= 0 && row.avgWeekly > 0);
+  }
+  if (belowCoverFlag) {
+    rolled = rolled.filter((row) => row.avgWeekly > 0 && (row.weeksCover == null || row.weeksCover < COVER_WEEKS));
+  }
+  if (metric === "aItemWeeksCover") {
+    rolled = rolled.filter((row) => row.overallRank === "A" && row.atRisk);
+  }
+
+  const prodSet: Record<string, boolean> = {};
+  for (let i = 0; i < rolled.length; i++) prodSet[rolled[i].prod] = true;
+
+  const filters: string[] = [];
+  if (q.products.length) filters.push("PROD#: " + q.products.join(", "));
+  if (q.ranks.length) filters.push("Rank: " + q.ranks.join(", "));
+  if (q.warehouses.length) filters.push("WHSE: " + q.warehouses.join(", "));
+  if (linesOther) filters.push("Product line: Other");
+  else if (q.lines.length) filters.push("Product line: " + q.lines.join(", "));
+  if (vendorsOther) filters.push("Vendor: Other");
+  else if (q.vendors.length) filters.push("Vendor: " + q.vendors.join(", "));
+  if (q.demand) filters.push("Demand: " + q.demand);
+  if (q.valueAnalysis) filters.push("Value analysis: " + q.valueAnalysis);
+  if (cover) filters.push("Cover: " + cover);
+  if (week) filters.push("Week of " + week);
+  if (atRiskFlag) filters.push("At-risk SKUs");
+  if (zeroOhFlag) filters.push("Zero on-hand with demand");
+  if (belowCoverFlag) filters.push("Below " + COVER_WEEKS + " weeks of cover");
+  if (bundle.asOf) {
+    const stamp = String(bundle.asOf);
+    filters.push("As of " + (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(stamp) ? stamp.slice(0, 10) : stamp));
+  }
+
+  const subtitle = filters.length ? filters.join(" · ") : "All inventory";
+
+  if (grain === "weekly") {
+    const meta = filtered.meta;
+    const weeklyRows: any[] = [];
+    let units = 0;
+    let sales = 0;
+    for (let i = 0; i < bundle.weekly.length; i++) {
+      const point = bundle.weekly[i];
+      if (!prodSet[point.prod]) continue;
+      if (week && point.week !== week) continue;
+      const product = meta[point.prod];
+      const demand = demandFields(product);
+      weeklyRows.push({
+        prod: point.prod,
+        week: point.week,
+        units: point.units,
+        sales: point.sales,
+        rank: product ? product.overallRank : "Unranked",
+        productLine: product ? product.productLine : "Unknown",
+        vendor: product ? product.vendor : "Unknown",
+        demandType: demand.demandType,
+        avgWeekly: demand.avgWeekly,
+        peakWeekly: demand.peakWeekly,
+        weeksSold: demand.weeksSold,
+        demandRule: demand.demandRule,
+      });
+      units += point.units;
+      sales += point.sales;
+    }
+    weeklyRows.sort((a, b) => String(b.week).localeCompare(String(a.week)) || b.units - a.units || String(a.prod).localeCompare(String(b.prod)));
+    const totalRows = weeklyRows.length;
+    const rows = weeklyRows.slice(offset, offset + pageSize);
+    return {
+      title: metricTitle(metric),
+      subtitle: subtitle,
+      grain: grain,
+      dash: "inventory",
+      note: DEMAND_TYPE_NOTE,
+      amountLabel: "Sales $",
+      gpLabel: "Units shipped",
+      amountFormat: "money",
+      gpFormat: "number",
+      totals: { rows: totalRows, revenue: sales, gp: units },
+      columns: WEEKLY_COLUMNS,
+      rows: rows,
+      page: page,
+      pageSize: pageSize,
+      totalRows: totalRows,
+    };
+  }
+
+  if (grain === "cells") {
+    const meta = filtered.meta;
+    const cellRows: any[] = [];
+    let value = 0;
+    let oh = 0;
+    for (let i = 0; i < filtered.cells.length; i++) {
+      const cell = filtered.cells[i];
+      if (!prodSet[cell.prod]) continue;
+      const view = cellView(cell, meta[cell.prod]);
+      cellRows.push(view);
+      value += view.value;
+      oh += view.oh;
+    }
+    cellRows.sort((a, b) => b.value - a.value || b.oh - a.oh || String(a.prod).localeCompare(String(b.prod)) || String(a.warehouse).localeCompare(String(b.warehouse)));
+    const totalRows = cellRows.length;
+    return {
+      title: metricTitle(metric),
+      subtitle: subtitle,
+      grain: grain,
+      dash: "inventory",
+      note: DEMAND_TYPE_NOTE,
+      amountLabel: "Stock value",
+      gpLabel: "On hand",
+      amountFormat: "money",
+      gpFormat: "number",
+      totals: { rows: totalRows, revenue: value, gp: oh },
+      columns: CELL_COLUMNS,
+      rows: cellRows.slice(offset, offset + pageSize),
+      page: page,
+      pageSize: pageSize,
+      totalRows: totalRows,
+    };
+  }
+
+  const views = rolled.map(productView);
+  if (grain === "shorts") {
+    views.sort((a, b) => b.shortValue - a.shortValue || b.shortQty - a.shortQty || String(a.prod).localeCompare(String(b.prod)));
+  } else {
+    views.sort((a, b) => b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
+  }
+
+  let amount = 0;
+  let qty = 0;
+  for (let i = 0; i < views.length; i++) {
+    if (grain === "shorts") {
+      amount += views[i].shortValue;
+      qty += views[i].shortQty;
+    } else {
+      amount += views[i].value;
+      qty += views[i].oh;
+    }
+  }
+
+  const totalRows = views.length;
+  return {
+    title: metricTitle(metric),
+    subtitle: subtitle,
+    grain: grain,
+    dash: "inventory",
+    note: DEMAND_TYPE_NOTE,
+    amountLabel: grain === "shorts" ? "Short $" : "Stock value",
+    gpLabel: grain === "shorts" ? "Short qty" : "On hand",
+    amountFormat: "money",
+    gpFormat: "number",
+    totals: { rows: totalRows, revenue: amount, gp: qty },
+    columns: PRODUCT_COLUMNS,
+    rows: views.slice(offset, offset + pageSize),
+    page: page,
+    pageSize: pageSize,
+    totalRows: totalRows,
+  };
+}

@@ -14,7 +14,9 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
+import Drillable from "../../components/Drillable";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { fmtAcct } from "../../lib/glFormat";
@@ -40,10 +42,12 @@ function RankTable({
   title,
   rows,
   money,
+  metric,
 }: {
   title: string;
   rows: { rank: string; uniform: number | null; variable: number | null; uniformInfinite?: boolean; variableInfinite?: boolean }[];
   money?: boolean;
+  metric: string;
 }) {
   return (
     <div className="bg-m-card rounded-lg p-4 border border-m-border overflow-auto">
@@ -59,12 +63,26 @@ function RankTable({
         <tbody>
           {(rows || []).map((row) => (
             <tr key={row.rank} className="border-b border-m-border/40">
-              <td className="py-1.5 pr-2 text-white font-medium">{row.rank}</td>
+              <td className="py-1.5 pr-2 text-white font-medium">
+                <Drillable className="hover:text-m-accent" drilldown={{ dash: "inventory", metric, rank: row.rank }}>
+                  {row.rank}
+                </Drillable>
+              </td>
               <td className="py-1.5 px-2 text-right text-m-text">
-                {money ? fmtAcct(row.uniform || 0) : fmtTurns(row.uniform, Boolean(row.uniformInfinite))}
+                <Drillable
+                  className="block hover:text-white"
+                  drilldown={{ dash: "inventory", metric, rank: row.rank, demand: "Uniform Demand" }}
+                >
+                  {money ? fmtAcct(row.uniform || 0) : fmtTurns(row.uniform, Boolean(row.uniformInfinite))}
+                </Drillable>
               </td>
               <td className="py-1.5 pl-2 text-right text-m-text">
-                {money ? fmtAcct(row.variable || 0) : fmtTurns(row.variable, Boolean(row.variableInfinite))}
+                <Drillable
+                  className="block hover:text-white"
+                  drilldown={{ dash: "inventory", metric, rank: row.rank, demand: "Variable Demand" }}
+                >
+                  {money ? fmtAcct(row.variable || 0) : fmtTurns(row.variable, Boolean(row.variableInfinite))}
+                </Drillable>
               </td>
             </tr>
           ))}
@@ -77,6 +95,7 @@ function RankTable({
 
 export default function InventoryOverviewPage() {
   const query = useInventoryQuery();
+  const { go } = useDrillMenu();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -203,10 +222,30 @@ export default function InventoryOverviewPage() {
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <KPICard title="Total Value" value={compactMoney(kpis.totalValue || 0)} subtitle="Sum of warehouse stock value" />
-        <KPICard title="Products" value={Number(kpis.productCount || 0).toLocaleString("en-US")} subtitle="Distinct PROD#" />
-        <KPICard title="Total On Hand" value={compactQty(kpis.totalOnHand || 0)} subtitle="Sum of warehouse OH" />
-        <KPICard title="Demand window" value="12 wks" subtitle="Invoice qty shipped, not a forecast" />
+        <KPICard
+          title="Total Value"
+          value={compactMoney(kpis.totalValue || 0)}
+          subtitle="Sum of warehouse stock value"
+          drilldown={{ dash: "inventory", metric: "invTotalValue" }}
+        />
+        <KPICard
+          title="Products"
+          value={Number(kpis.productCount || 0).toLocaleString("en-US")}
+          subtitle="Distinct PROD#"
+          drilldown={{ dash: "inventory", metric: "invProducts" }}
+        />
+        <KPICard
+          title="Total On Hand"
+          value={compactQty(kpis.totalOnHand || 0)}
+          subtitle="Sum of warehouse OH"
+          drilldown={{ dash: "inventory", metric: "invOnHand" }}
+        />
+        <KPICard
+          title="Demand window"
+          value="12 wks"
+          subtitle="Invoice qty shipped, not a forecast"
+          drilldown={{ dash: "inventory", metric: "demandWindow" }}
+        />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
@@ -220,12 +259,22 @@ export default function InventoryOverviewPage() {
                 <p className="text-sm text-m-text-muted">No invoice demand in the last 12 weeks.</p>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={series} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                  <LineChart
+                    data={series}
+                    margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                    onClick={(e: any) => {
+                      const week =
+                        e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+                          ? e.activePayload[0].payload.week
+                          : "";
+                      if (week) go({ dash: "inventory", metric: "demandWeek", week: String(week) });
+                    }}
+                  >
                     <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                     <XAxis dataKey="label" tick={TICK} />
                     <YAxis tick={TICK} tickFormatter={(v) => compactQty(Number(v))} />
                     <Tooltip />
-                    <Line type="monotone" dataKey="units" name="Units shipped" stroke="#f97316" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="units" name="Units shipped" stroke="#f97316" strokeWidth={2} dot={{ r: 3, cursor: "pointer" }} />
                   </LineChart>
                 </ResponsiveContainer>
               )}
@@ -237,12 +286,22 @@ export default function InventoryOverviewPage() {
             <p className="text-[10px] text-m-text-muted mb-2">OH ÷ avg weekly demand. Substitute for the Power BI forecast sparkline.</p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data?.cover || []} margin={{ top: 8, right: 8, left: 0, bottom: 24 }}>
+                <BarChart
+                  data={data?.cover || []}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 24 }}
+                  onClick={(e: any) => {
+                    const cover =
+                      e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+                        ? e.activePayload[0].payload.label
+                        : "";
+                    if (cover) go({ dash: "inventory", metric: "cover", cover: String(cover) });
+                  }}
+                >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={TICK} interval={0} angle={-20} textAnchor="end" height={48} />
                   <YAxis tick={TICK} />
                   <Tooltip />
-                  <Bar dataKey="value" name="SKUs" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="value" name="SKUs" fill="#c2185b" radius={[4, 4, 0, 0]} cursor="pointer" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -251,17 +310,25 @@ export default function InventoryOverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <RankTable title="Inventory Analysis — Revenue (12-week sales $)" rows={data?.revenueByRank || []} money />
-        <RankTable title="Inventory Analysis — On Hand Value" rows={data?.valueByRank || []} money />
-        <RankTable title="Inventory Analysis — Turnover (annualized)" rows={data?.turnoverByRank || []} />
+        <RankTable title="Inventory Analysis — Revenue (12-week sales $)" rows={data?.revenueByRank || []} money metric="invRevenue" />
+        <RankTable title="Inventory Analysis — On Hand Value" rows={data?.valueByRank || []} money metric="invValue" />
+        <RankTable title="Inventory Analysis — Turnover (annualized)" rows={data?.turnoverByRank || []} metric="invTurns" />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
         <ChartContainer title="On Hand by Warehouse">
-          <DonutChart rows={data?.onHandByWarehouse || []} format="qty" />
+          <DonutChart
+            rows={data?.onHandByWarehouse || []}
+            format="qty"
+            drilldownFor={(row) => ({ dash: "inventory", metric: "invOnHand", warehouse: row.label })}
+          />
         </ChartContainer>
         <ChartContainer title="Value by Warehouse ($)">
-          <DonutChart rows={data?.valueByWarehouse || []} format="money" />
+          <DonutChart
+            rows={data?.valueByWarehouse || []}
+            format="money"
+            drilldownFor={(row) => ({ dash: "inventory", metric: "invTotalValue", warehouse: row.label })}
+          />
         </ChartContainer>
       </div>
 
@@ -269,12 +336,23 @@ export default function InventoryOverviewPage() {
         <ChartContainer title="Top 10 Products — OH by PROD#">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data?.topOh || []} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 4 }}>
+              <BarChart
+                data={data?.topOh || []}
+                layout="vertical"
+                margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
+                onClick={(e: any) => {
+                  const prod =
+                    e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+                      ? e.activePayload[0].payload.prod
+                      : "";
+                  if (prod) go({ dash: "inventory", metric: "invOnHand", product: String(prod) });
+                }}
+              >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis type="number" tick={TICK} tickFormatter={(v) => compactQty(Number(v))} />
                 <YAxis type="category" dataKey="prod" tick={TICK} width={110} interval={0} />
                 <Tooltip formatter={(v: any) => compactQty(Number(v || 0))} />
-                <Bar dataKey="value" name="On hand" fill="#d4a574" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" name="On hand" fill="#d4a574" radius={[0, 4, 4, 0]} cursor="pointer" />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -282,12 +360,23 @@ export default function InventoryOverviewPage() {
         <ChartContainer title="Top 10 Products — $ by PROD#">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data?.topValue || []} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 4 }}>
+              <BarChart
+                data={data?.topValue || []}
+                layout="vertical"
+                margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
+                onClick={(e: any) => {
+                  const prod =
+                    e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+                      ? e.activePayload[0].payload.prod
+                      : "";
+                  if (prod) go({ dash: "inventory", metric: "invTotalValue", product: String(prod) });
+                }}
+              >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
                 <YAxis type="category" dataKey="prod" tick={TICK} width={110} interval={0} />
                 <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
-                <Bar dataKey="value" name="Value" fill="#d4a574" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" name="Value" fill="#d4a574" radius={[0, 4, 4, 0]} cursor="pointer" />
               </BarChart>
             </ResponsiveContainer>
           </div>

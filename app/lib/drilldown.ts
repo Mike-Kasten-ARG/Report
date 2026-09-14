@@ -1,4 +1,12 @@
-export type DrilldownDash = "invoice" | "orders" | "quotes" | "ar-open" | "ar-paid" | "ap-open" | "ap-paid";
+export type DrilldownDash =
+  | "invoice"
+  | "orders"
+  | "quotes"
+  | "ar-open"
+  | "ar-paid"
+  | "ap-open"
+  | "ap-paid"
+  | "inventory";
 
 export type DrilldownQuery = {
   metric: string;
@@ -30,6 +38,15 @@ export type DrilldownQuery = {
   status?: string;
   payStatus?: string;
   expireDays?: string;
+  rank?: string;
+  line?: string;
+  demand?: string;
+  valueAnalysis?: string;
+  cover?: string;
+  week?: string;
+  atRisk?: string;
+  zeroOh?: string;
+  belowCover?: string;
   from?: string;
   page?: string | number;
 };
@@ -78,11 +95,30 @@ export const DRILLDOWN_METRICS = {
   apPaidAmt: "Paid $",
   apDisc: "Discount $",
   apDso: "DSO",
+  invTotalValue: "Total Value",
+  invProducts: "Products",
+  invOnHand: "Total On Hand",
+  demandWindow: "Demand window",
+  demandWeek: "Shipped demand",
+  avgWeeklyDemand: "Average of Avg Weekly Demand",
+  peakWeeklyDemand: "Average of Peak Weekly Demand",
+  invRevenue: "Inventory Analysis — Revenue",
+  invValue: "Inventory Analysis — On Hand Value",
+  invTurns: "Inventory Analysis — Turnover",
+  cover: "Weeks of cover",
+  atRiskSkus: "SKUs at risk",
+  shortValue: "$ of gap",
+  shortQty: "Units short",
+  aItemWeeksCover: "A-item weeks of cover",
+  zeroOh: "Zero on-hand with demand",
+  belowCover: "Below 4 weeks of cover",
+  cells: "Warehouse stock",
 } as const;
 
 export function drilldownPath(dash?: string | null) {
   if (dash === "orders" || dash === "quotes") return "/open-order-dash/drilldown";
   if (dash === "ar-open" || dash === "ar-paid" || dash === "ap-open" || dash === "ap-paid") return "/ar-ap-dash/drilldown";
+  if (dash === "inventory") return "/inventory-dash/drilldown";
   return "/invoice-dash/drilldown";
 }
 

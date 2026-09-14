@@ -81,6 +81,12 @@ export function demandTypeOf(avgWeekly: number, peakWeekly: number, weeksSold: n
   return "Uniform Demand";
 }
 
+export const DEMAND_TYPE_NOTE =
+  "Demand type is SKU-level from last 12 invoice weeks: No Demand if 12-week average weekly units ≤ 0; Variable Demand if peak week ≥ 3× that average or sold in 3 or fewer of the 12 weeks; Uniform Demand otherwise.";
+
+export const DEMAND_RULE =
+  "Uniform if sold in 4+ of last 12 invoice weeks and peak < 3× 12-week average; else Variable if any demand; else No Demand";
+
 export function groupTopN(rows: { label: string; value: number }[], n: number) {
   const sorted = rows.slice().sort((a, b) => b.value - a.value);
   const top: { label: string; value: number }[] = [];

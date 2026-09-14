@@ -15,7 +15,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AR_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useArQuery } from "../../lib/useArQuery";
 
@@ -88,11 +88,12 @@ export default function ArOpenInvoicesPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <h1 className="text-2xl font-bold text-white">AR Open Invoices</h1>
-        <FilterSelect
+        <FilterSearchSelect
           title="Customer"
           value={query.customer}
           options={data?.customers || []}
           allLabel="All customers"
+          searchPlaceholder="Search customers"
           onChange={(v) => setParam("customer", v)}
         />
       </div>
