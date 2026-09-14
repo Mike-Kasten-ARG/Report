@@ -22,3 +22,39 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #c2185b;
 }
+
+input[type="range"].score-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #2d2240;
+  outline: none;
+}
+
+input[type="range"].score-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+input[type="range"].score-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+  border: 2px solid #e0e0e0;
+  cursor: pointer;
+}
+
+input[type="range"].score-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+  border: 2px solid #e0e0e0;
+  cursor: pointer;
+}
+

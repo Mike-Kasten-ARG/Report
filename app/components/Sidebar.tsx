@@ -72,6 +72,13 @@ const dashboards: {
     path: "/executive-scorecards",
     subtabs: [],
   },
+  {
+    name: "Executive Scorecard Sliders",
+    icon: "📈",
+    subtabs: [
+      { name: "Customer Scorecard Slider", path: "/executive-scorecard-sliders/customer" },
+    ],
+  },
 ];
 
 export default function Sidebar() {
@@ -79,7 +86,9 @@ export default function Sidebar() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(
-    pathname.startsWith("/executive-scorecards")
+    pathname.startsWith("/executive-scorecard-sliders")
+      ? "Executive Scorecard Sliders"
+      : pathname.startsWith("/executive-scorecards")
       ? "Executive Scorecards"
       : pathname.startsWith("/open-order-dash")
       ? "Open Order Dash"
@@ -132,7 +141,8 @@ export default function Sidebar() {
   );
 
   useEffect(() => {
-    if (pathname.startsWith("/executive-scorecards")) setExpanded("Executive Scorecards");
+    if (pathname.startsWith("/executive-scorecard-sliders")) setExpanded("Executive Scorecard Sliders");
+    else if (pathname.startsWith("/executive-scorecards")) setExpanded("Executive Scorecards");
     else if (pathname.startsWith("/open-order-dash")) setExpanded("Open Order Dash");
     else if (pathname.startsWith("/ar-ap-dash")) setExpanded("AR/AP Dash");
     else if (pathname.startsWith("/gl-dash")) setExpanded("GL Dash");
