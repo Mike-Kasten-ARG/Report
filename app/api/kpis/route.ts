@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
-import { yoyYearWindow } from "../../lib/years";
+import { ytdLytdWindow } from "../../lib/years";
 
 export const dynamic = "force-dynamic";
 
-function trendLabel(current: number, previous: number, previousYear: number) {
+function trendLabel(current: number, previous: number, vsLabel: string) {
   if (previous <= 0) return { text: undefined as string | undefined, up: undefined as boolean | undefined };
   const pct = ((current - previous) / previous) * 100;
   const rounded = Math.round(pct * 10) / 10;
   return {
-    text: `${rounded >= 0 ? "+" : ""}${rounded}% vs ${previousYear}`,
+    text: `${rounded >= 0 ? "+" : ""}${rounded}% vs ${vsLabel}`,
     up: rounded >= 0,
   };
 }
@@ -18,16 +18,12 @@ export async function GET(request: Request) {
   try {
     const sql = getSql();
     const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request);
-    const { currentYear } = yoyYearWindow();
-    const compareYear = year || currentYear;
-    const prevStart = year && month
-      ? `${compareYear - 1}-${String(month).padStart(2, "0")}-01`
-      : `${compareYear - 1}-01-01`;
-    const prevEnd = year && month
-      ? new Date(Date.UTC(compareYear - 1, month, 0)).toISOString().slice(0, 10)
-      : `${compareYear - 1}-12-31`;
-    const yoyStart = year ? startDate : `${compareYear}-01-01`;
-    const yoyEnd = year ? endDate : `${compareYear}-12-31`;
+    const ytd = ytdLytdWindow(year, month);
+    const compareYear = ytd.compareYear;
+    const yoyStart = ytd.ytdStart;
+    const yoyEnd = ytd.ytdEnd;
+    const prevStart = ytd.lytdStart;
+    const prevEnd = ytd.lytdEnd;
 
     const kpi = await sql`
       SELECT
@@ -78,8 +74,8 @@ export async function GET(request: Request) {
     const previousRevenue = Number(yoy[0]?.prev_mdse) || 0;
     const currentInvoices = Number(yoy[0]?.current_count) || 0;
     const previousInvoices = Number(yoy[0]?.prev_count) || 0;
-    const revTrend = trendLabel(currentRevenue, previousRevenue, compareYear - 1);
-    const invTrend = trendLabel(currentInvoices, previousInvoices, compareYear - 1);
+    const revTrend = trendLabel(currentRevenue, previousRevenue, ytd.vsLabel);
+    const invTrend = trendLabel(currentInvoices, previousInvoices, ytd.vsLabel);
     const periodSuffix = year && month ? `-${String(month).padStart(2, "0")}` : "";
     return NextResponse.json({
       totalRevenue: totalRev,
