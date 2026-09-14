@@ -308,7 +308,7 @@ export default function TopProducts() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-1">Top Products</h1>
+      <h1 className="text-2xl font-bold text-white mb-1">Top Products/Customers</h1>
       <p className="text-sm text-m-text-muted mb-6">Rank SKUs by the metric that matters, then slice by line, price group, or vendor.</p>
 
       <div className="flex flex-wrap items-end gap-3 mb-4">
