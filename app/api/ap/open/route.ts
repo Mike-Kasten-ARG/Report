@@ -115,6 +115,7 @@ export async function GET(request: Request) {
           SELECT 'disc_year', TO_CHAR(inv_date, 'YYYY'), 0, 0, COALESCE(SUM(disc_amt), 0)
           FROM filtered
           WHERE inv_date IS NOT NULL
+            AND EXTRACT(YEAR FROM inv_date) IN (2024, 2025, 2026)
           GROUP BY 2
         ) x
       `,
@@ -158,7 +159,12 @@ export async function GET(request: Request) {
 
     terms.sort((a, b) => b.value - a.value);
     overdueVendors.sort((a, b) => b.total - a.total);
-    discounts.sort((a, b) => a.period.localeCompare(b.period));
+    const discMap: Record<string, number> = {};
+    for (let i = 0; i < discounts.length; i++) {
+      discMap[discounts[i].period] = discounts[i].value;
+    }
+    const trendYears = ["2024", "2025", "2026"];
+    const trend = trendYears.map((year) => ({ period: year, value: discMap[year] || 0 }));
     const overdueTop = overdueVendors.slice(0, 12);
     const overdueTotal = overdueTop.reduce((sum, row) => sum + row.total, 0);
     const aging = ["0-30", "31-60", "61-90", "91-150", "150+", "Unknown"]
@@ -176,7 +182,7 @@ export async function GET(request: Request) {
         pct: overdueTotal > 0 ? (row.total / overdueTotal) * 100 : 0,
       })),
       aging: aging,
-      discounts: discounts,
+      discounts: trend,
       vendors: labels(vendorRows, "label"),
       selectedVendor: vendor || "",
     });
