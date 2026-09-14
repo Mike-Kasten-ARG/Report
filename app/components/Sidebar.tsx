@@ -10,6 +10,7 @@ const dashboards: {
   name: string;
   icon: string;
   disabled?: boolean;
+  path?: string;
   subtabs: { name: string; path: string }[];
 }[] = [
   {
@@ -63,8 +64,13 @@ const dashboards: {
       { name: "Open Orders", path: "/open-order-dash/orders" },
       { name: "Open Quotes", path: "/open-order-dash/quotes" },
       { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
-      { name: "Executive Scoreboards", path: "/open-order-dash/executive-scoreboards" },
     ],
+  },
+  {
+    name: "Executive Scorecards",
+    icon: "🏆",
+    path: "/executive-scorecards",
+    subtabs: [],
   },
 ];
 
@@ -73,7 +79,9 @@ export default function Sidebar() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(
-    pathname.startsWith("/open-order-dash")
+    pathname.startsWith("/executive-scorecards")
+      ? "Executive Scorecards"
+      : pathname.startsWith("/open-order-dash")
       ? "Open Order Dash"
       : pathname.startsWith("/ar-ap-dash")
         ? "AR/AP Dash"
@@ -124,7 +132,8 @@ export default function Sidebar() {
   );
 
   useEffect(() => {
-    if (pathname.startsWith("/open-order-dash")) setExpanded("Open Order Dash");
+    if (pathname.startsWith("/executive-scorecards")) setExpanded("Executive Scorecards");
+    else if (pathname.startsWith("/open-order-dash")) setExpanded("Open Order Dash");
     else if (pathname.startsWith("/ar-ap-dash")) setExpanded("AR/AP Dash");
     else if (pathname.startsWith("/gl-dash")) setExpanded("GL Dash");
     else if (pathname.startsWith("/inventory-dash")) setExpanded("Inventory Dash");
@@ -168,6 +177,26 @@ export default function Sidebar() {
       <nav className="flex-1 min-h-0 overflow-y-auto py-2">
         {dashboards.map((dash) => (
           <div key={dash.name}>
+            {dash.path && !dash.subtabs.length ? (
+              <Link
+                href={dash.disabled ? pathname : buildHref(dash.path)}
+                className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
+                  dash.disabled
+                    ? "text-m-text cursor-not-allowed opacity-50"
+                    : pathname.startsWith(dash.path)
+                    ? "text-white bg-m-card"
+                    : "text-m-text hover:text-white hover:bg-m-card/50"
+                }`}
+              >
+                <span className="text-lg">{dash.icon}</span>
+                {!collapsed && (
+                  <>
+                    <span className="flex-1 text-left">{dash.name}</span>
+                    <span className="text-xs text-m-text">Soon</span>
+                  </>
+                )}
+              </Link>
+            ) : (
             <button
               onClick={() => !dash.disabled && setExpanded(expanded === dash.name ? null : dash.name)}
               className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
@@ -187,6 +216,7 @@ export default function Sidebar() {
                 </>
               )}
             </button>
+            )}
             {!collapsed && expanded === dash.name && dash.subtabs.length > 0 && (
               <div className="bg-m-dark/50">
                 {dash.subtabs.map((tab) => (
