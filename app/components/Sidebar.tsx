@@ -15,7 +15,7 @@ const dashboards = [
       { name: "Detail", path: "/invoice-dash/detail" },
       { name: "Trends", path: "/invoice-dash/trends" },
       { name: "Top Products/Customers", path: "/invoice-dash/top-products" },
-      { name: "Bottom Products", path: "/invoice-dash/bottom-products" },
+      { name: "Bottom Products/Customers", path: "/invoice-dash/bottom-products" },
       { name: "State Breakdown", path: "/invoice-dash/state-breakdown" },
       { name: "Ship Via", path: "/invoice-dash/ship-via" },
     ],

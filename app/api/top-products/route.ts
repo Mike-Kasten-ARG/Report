@@ -31,6 +31,7 @@ export async function GET(request: Request) {
     const { startDate, endDate, salesman, branch } = parseYearMonth(request);
     const byRaw = emptyToNull(searchParams.get("by")) || "sales";
     const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
+    const dir = searchParams.get("dir") === "asc" ? "asc" : "desc";
     const productLine = emptyToNull(searchParams.get("productLine"));
     const priceGroup = emptyToNull(searchParams.get("priceGroup"));
     const vendor = emptyToNull(searchParams.get("vendor"));
@@ -92,15 +93,27 @@ export async function GET(request: Request) {
           GROUP BY line.product
         ) x
         WHERE (${by}::text IS DISTINCT FROM 'gpPct' OR x.sales >= 1000)
+          AND (
+            ${dir}::text IS DISTINCT FROM 'asc'
+            OR CASE
+              WHEN ${by} = 'units' THEN x.units
+              WHEN ${by} = 'hits' THEN x.hits::numeric
+              WHEN ${by} = 'gp' THEN ABS(x.gp)
+              WHEN ${by} = 'gpPct' THEN x.sales
+              ELSE x.sales
+            END > 0
+          )
         ORDER BY
-          CASE
-            WHEN ${by} = 'units' THEN x.units
-            WHEN ${by} = 'hits' THEN x.hits::numeric
-            WHEN ${by} = 'gp' THEN x.gp
-            WHEN ${by} = 'gpPct' THEN CASE WHEN x.sales > 0 THEN x.gp / x.sales ELSE 0 END
-            ELSE x.sales
-          END DESC NULLS LAST,
-          x.sales DESC
+          (CASE WHEN ${dir} = 'asc' THEN -1 ELSE 1 END) * (
+            CASE
+              WHEN ${by} = 'units' THEN x.units
+              WHEN ${by} = 'hits' THEN x.hits::numeric
+              WHEN ${by} = 'gp' THEN x.gp
+              WHEN ${by} = 'gpPct' THEN CASE WHEN x.sales > 0 THEN x.gp / x.sales ELSE 0 END
+              ELSE x.sales
+            END
+          ) DESC NULLS LAST,
+          (CASE WHEN ${dir} = 'asc' THEN 1 ELSE -1 END) * x.sales ASC
         LIMIT ${limit}
       `,
       sql`
@@ -137,6 +150,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       by,
+      dir,
       products: ranked.map((r: any) => ({
         product: String(r.product || "Unknown"),
         description: String(r.description || ""),

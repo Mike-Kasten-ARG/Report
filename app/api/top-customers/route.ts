@@ -37,6 +37,7 @@ export async function GET(request: Request) {
     const lytdEnd = ytd.lytdEnd;
     const byRaw = emptyToNull(searchParams.get("custBy")) || "sales";
     const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
+    const dir = searchParams.get("dir") === "asc" ? "asc" : "desc";
     const category = emptyToNull(searchParams.get("category"));
     const custState = emptyToNull(searchParams.get("custState"));
     const rawLimit = parseInt(searchParams.get("limit") || "12", 10);
@@ -87,7 +88,9 @@ export async function GET(request: Request) {
               GROUP BY line.cust
             ) x
             WHERE (x.sales - x.previous) <> 0
-            ORDER BY (x.sales - x.previous) DESC NULLS LAST, x.sales DESC
+            ORDER BY
+              (CASE WHEN ${dir} = 'asc' THEN -1 ELSE 1 END) * (x.sales - x.previous) DESC NULLS LAST,
+              (CASE WHEN ${dir} = 'asc' THEN 1 ELSE -1 END) * x.sales ASC
             LIMIT ${limit}
           `
         : await sql`
@@ -130,13 +133,23 @@ export async function GET(request: Request) {
               GROUP BY line.cust
             ) x
             WHERE (${by}::text IS DISTINCT FROM 'gpPct' OR x.sales >= 1000)
+              AND (
+                ${dir}::text IS DISTINCT FROM 'asc'
+                OR CASE
+                  WHEN ${by} = 'gp' THEN ABS(x.gp)
+                  WHEN ${by} = 'gpPct' THEN x.sales
+                  ELSE x.sales
+                END > 0
+              )
             ORDER BY
-              CASE
-                WHEN ${by} = 'gp' THEN x.gp
-                WHEN ${by} = 'gpPct' THEN CASE WHEN x.sales > 0 THEN x.gp / x.sales ELSE 0 END
-                ELSE x.sales
-              END DESC NULLS LAST,
-              x.sales DESC
+              (CASE WHEN ${dir} = 'asc' THEN -1 ELSE 1 END) * (
+                CASE
+                  WHEN ${by} = 'gp' THEN x.gp
+                  WHEN ${by} = 'gpPct' THEN CASE WHEN x.sales > 0 THEN x.gp / x.sales ELSE 0 END
+                  ELSE x.sales
+                END
+              ) DESC NULLS LAST,
+              (CASE WHEN ${dir} = 'asc' THEN 1 ELSE -1 END) * x.sales ASC
             LIMIT ${limit}
           `;
 
@@ -163,6 +176,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       by,
+      dir,
       vsLabel: ytd.vsLabel,
       customers: ranked.map((r: any) => ({
         cust: String(r.cust || "Unknown"),
