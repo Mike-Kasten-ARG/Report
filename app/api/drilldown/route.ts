@@ -3,6 +3,7 @@ import { getSql, parseYearMonth } from "../../lib/db";
 import { DRILLDOWN_METRICS } from "../../lib/drilldown";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const PAGE_SIZE_MAX = 100;
 

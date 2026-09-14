@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useDrillMenu } from "./ContextMenu";
 import type { DrilldownQuery } from "../lib/drilldown";
 
@@ -12,16 +13,17 @@ export default function Drillable({
   drilldown: DrilldownQuery;
   className?: string;
 }) {
-  const { onContextMenu, menuNode } = useDrillMenu();
+  const { bind } = useDrillMenu();
+  const handlers = bind(drilldown);
 
   return (
-    <div
-      className={`cursor-context-menu ${className}`}
-      title="Right-click to view raw data"
-      onContextMenu={(e) => onContextMenu(e, drilldown)}
+    <Link
+      href={handlers.href}
+      className={`cursor-pointer ${className}`}
+      title={handlers.title}
+      onContextMenu={handlers.onContextMenu}
     >
       {children}
-      {menuNode}
-    </div>
+    </Link>
   );
 }

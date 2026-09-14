@@ -123,7 +123,7 @@ export default function DrilldownPage() {
       </div>
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border">
-        <p className="text-xs text-m-text-muted mb-4">Right-click a row to drill further when available.</p>
+        <p className="text-xs text-m-text-muted mb-4">Click a row to drill further when available. Right-click opens a new tab.</p>
         <DataTable
           columns={columns}
           data={data?.rows || []}
