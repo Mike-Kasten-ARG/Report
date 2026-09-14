@@ -17,6 +17,8 @@ function fileName(dash: string, grain: string) {
   if (dash === "quotes") return grain === "lines" ? `quote-lines-${stamp}.xlsx` : `quotes-${stamp}.xlsx`;
   if (dash === "ar-open") return `ar-open-invoices-${stamp}.xlsx`;
   if (dash === "ar-paid") return `ar-paid-invoices-${stamp}.xlsx`;
+  if (dash === "ap-open") return `ap-open-invoices-${stamp}.xlsx`;
+  if (dash === "ap-paid") return `ap-payments-${stamp}.xlsx`;
   if (grain === "customers") return `invoice-customers-${stamp}.xlsx`;
   if (grain === "lines") return `invoice-lines-${stamp}.xlsx`;
   return `invoices-${stamp}.xlsx`;

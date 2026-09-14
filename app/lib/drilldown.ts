@@ -1,4 +1,4 @@
-export type DrilldownDash = "invoice" | "orders" | "quotes" | "ar-open" | "ar-paid";
+export type DrilldownDash = "invoice" | "orders" | "quotes" | "ar-open" | "ar-paid" | "ap-open" | "ap-paid";
 
 export type DrilldownQuery = {
   metric: string;
@@ -28,6 +28,7 @@ export type DrilldownQuery = {
   paidOnTime?: string;
   gl?: string;
   status?: string;
+  payStatus?: string;
   expireDays?: string;
   from?: string;
   page?: string | number;
@@ -67,11 +68,21 @@ export const DRILLDOWN_METRICS = {
   arPaidOnTime: "AR % Paid on Time",
   arDiscTaken: "Discounts Applied",
   arDpo: "DPO",
+  apOpen: "Open AP Invoices",
+  apBalance: "Balance Due",
+  apDiscount: "Open Discount $",
+  apOverdue: "Overdue Invoices",
+  apOverdueAmt: "Overdue Invoice $",
+  apOverduePct: "% Overdue",
+  apPaid: "Invoice Payments Made",
+  apPaidAmt: "Paid $",
+  apDisc: "Discount $",
+  apDso: "DSO",
 } as const;
 
 export function drilldownPath(dash?: string | null) {
   if (dash === "orders" || dash === "quotes") return "/open-order-dash/drilldown";
-  if (dash === "ar-open" || dash === "ar-paid") return "/ar-ap-dash/drilldown";
+  if (dash === "ar-open" || dash === "ar-paid" || dash === "ap-open" || dash === "ap-paid") return "/ar-ap-dash/drilldown";
   return "/invoice-dash/drilldown";
 }
 

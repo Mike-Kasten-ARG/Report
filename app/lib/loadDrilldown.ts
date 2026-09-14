@@ -1,4 +1,5 @@
 import { emptyToNull } from "./drilldown";
+import { loadApDrilldown } from "./loadApDrilldown";
 import { loadArDrilldown } from "./loadArDrilldown";
 import { loadInvoiceDrilldown } from "./loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "./loadOpenOrderDrilldown";
@@ -10,6 +11,9 @@ export async function loadDrilldown(request: Request, options?: { allRows?: bool
   }
   if (dash === "ar-open" || dash === "ar-paid") {
     return loadArDrilldown(request, dash, options);
+  }
+  if (dash === "ap-open" || dash === "ap-paid") {
+    return loadApDrilldown(request, dash, options);
   }
   return loadInvoiceDrilldown(request, options);
 }

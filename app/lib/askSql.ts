@@ -19,6 +19,10 @@ const ALLOWED_TABLES = new Set([
   "public.nte_accounting_payments_ar",
   "nte_accounting_invoice_paid",
   "public.nte_accounting_invoice_paid",
+  "nte_accounting_open_ap",
+  "public.nte_accounting_open_ap",
+  "nte_accounting_payments_ap",
+  "public.nte_accounting_payments_ap",
 ]);
 
 const BLOCKED = /\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|do|execute|vacuum|comment|listen|notify|load|into|pg_sleep|dblink|information_schema|pg_catalog)\b/i;
