@@ -1,84 +1,60 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import Drillable from "../../components/Drillable";
+import { useDrillMenu } from "../../components/ContextMenu";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const YEAR_COLORS = ["#6d2b78", "#22c55e", "#c2185b", "#3b82f6"];
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function compactMoney(n: number) {
   const abs = Math.abs(n);
-  if (abs >= 1_000_000) return "$" + (n / 1_000_000).toFixed(1) + "M";
-  if (abs >= 1_000) return "$" + (n / 1_000).toFixed(1) + "K";
+  if (abs >= 1000000) return "$" + (n / 1000000).toFixed(1) + "M";
+  if (abs >= 1000) return "$" + (n / 1000).toFixed(1) + "K";
   return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
-function YoYMetric({
-  title,
-  currentLabel,
-  previousLabel,
-  currentValue,
-  previousValue,
-  format,
-  trend,
-  trendUp,
-  currentPeriod,
-  previousPeriod,
-}: {
-  title: string;
-  currentLabel: string;
-  previousLabel: string;
-  currentValue: number;
-  previousValue: number;
-  format: (n: number) => string;
-  trend?: string;
-  trendUp?: boolean;
-  currentPeriod: string;
-  previousPeriod: string;
-}) {
-  const max = Math.max(currentValue, previousValue, 1);
+function uniqueYears(rows: { year: string }[]) {
+  const years: string[] = [];
+  rows.forEach((row) => {
+    if (years.indexOf(row.year) === -1) years.push(row.year);
+  });
+  years.sort();
+  return years;
+}
+
+function MetricsTooltip({ active, payload, label }: any) {
+  if (!active || !payload || !payload.length) return null;
   return (
-    <div className="flex-1 min-w-0">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <p className="text-sm text-white font-medium">{title}</p>
-        <p className={`text-xs font-medium ${trendUp ? "text-green-400" : "text-red-400"}`}>
-          {trendUp ? "→" : "↓"} {trend || "N/A"}
+    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+      <p className="text-white mb-1">{label}</p>
+      {payload.map((entry: any) => (
+        <p key={entry.dataKey} style={{ color: entry.color }}>
+          {entry.name}: {entry.dataKey === "invoices" ? Number(entry.value || 0).toLocaleString("en-US") : compactMoney(Number(entry.value || 0))}
         </p>
-      </div>
-      <Drillable
-        className="flex items-center gap-2 mb-1.5"
-        drilldown={{ metric: "invoices", year: previousLabel, period: previousPeriod }}
-      >
-        <span className="w-10 text-[10px] text-m-text-muted shrink-0">{previousLabel}</span>
-        <div className="flex-1 h-5 bg-[#1a1024] rounded overflow-hidden">
-          <div
-            className="h-full rounded bg-[#6d2b78]"
-            style={{ width: `${Math.max((previousValue / max) * 100, previousValue > 0 ? 2 : 0)}%` }}
-          />
-        </div>
-        <span className="w-16 text-right text-[11px] text-m-text-muted tabular-nums">{format(previousValue)}</span>
-      </Drillable>
-      <Drillable
-        className="flex items-center gap-2"
-        drilldown={{ metric: "invoices", year: currentLabel, period: currentPeriod }}
-      >
-        <span className="w-10 text-[10px] text-white shrink-0">{currentLabel}</span>
-        <div className="flex-1 h-5 bg-[#1a1024] rounded overflow-hidden">
-          <div
-            className="h-full rounded bg-[#c2185b]"
-            style={{ width: `${Math.max((currentValue / max) * 100, currentValue > 0 ? 2 : 0)}%` }}
-          />
-        </div>
-        <span className="w-16 text-right text-[11px] text-white tabular-nums">{format(currentValue)}</span>
-      </Drillable>
+      ))}
     </div>
   );
 }
 
 export default function InvoiceDetail() {
   const { year, month, suffix } = useInvoiceQuery();
+  const { go } = useDrillMenu();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -103,24 +79,46 @@ export default function InvoiceDetail() {
     n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
 
   const monthly = data?.monthlyRevenue || [];
+  const timeSeries = useMemo(
+    () =>
+      monthly.map((row: any) => ({
+        label: String(row.month).slice(2),
+        period: row.month,
+        revenue: Number(row.revenue) || 0,
+        invoices: Number(row.invoices) || 0,
+      })),
+    [monthly]
+  );
   const compare = useMemo(() => {
     const rows = monthly.map((row: any) => {
-      const [y, m] = String(row.month).split("-");
-      return { year: y, monthKey: m, period: row.month, revenue: Number(row.revenue) || 0, invoices: Number(row.invoices) || 0 };
+      const parts = String(row.month).split("-");
+      return {
+        year: parts[0],
+        monthKey: parts[1],
+        period: row.month,
+        revenue: Number(row.revenue) || 0,
+        invoices: Number(row.invoices) || 0,
+      };
     });
-    const years = [...new Set(rows.map((r: any) => r.year))].sort() as string[];
-    const maxVal = Math.max(...rows.map((r: any) => r.revenue), 1);
+    const years = uniqueYears(rows);
     const groups = MONTH_LABELS.map((label, i) => {
       const monthKey = String(i + 1).padStart(2, "0");
-      const byYear: Record<string, { revenue: number; invoices: number; period: string }> = {};
-      rows
-        .filter((r: any) => r.monthKey === monthKey)
-        .forEach((r: any) => {
-          byYear[r.year] = { revenue: r.revenue, invoices: r.invoices, period: r.period };
-        });
-      return { label, monthKey, byYear };
-    }).filter((g) => years.some((y) => g.byYear[y]));
-    return { years, maxVal, groups, sequential: rows };
+      const point: any = { month: label, monthKey };
+      let hasValue = false;
+      years.forEach((y) => {
+        const match = rows.filter((r: any) => r.year === y && r.monthKey === monthKey)[0];
+        if (match) {
+          hasValue = true;
+          point[y] = match.revenue;
+          point[y + "Period"] = match.period;
+          point[y + "Invoices"] = match.invoices;
+        } else {
+          point[y] = 0;
+        }
+      });
+      return hasValue ? point : null;
+    }).filter(Boolean);
+    return { years, groups, sequential: rows };
   }, [monthly]);
 
   if (loading)
@@ -141,9 +139,6 @@ export default function InvoiceDetail() {
       </div>
     );
 
-  const currentYear = String(data?.compareYear || "");
-  const previousYear = String(data?.previousYear || "");
-
   return (
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
@@ -158,7 +153,10 @@ export default function InvoiceDetail() {
           <div className="h-64 overflow-x-auto">
             <div className="h-full flex items-end gap-1 px-4 min-w-max">
               {monthly.map((m: any, i: number) => {
-                const maxVal = Math.max(...monthly.map((x: any) => x.revenue || 0), 1);
+                const maxVal = Math.max.apply(
+                  null,
+                  monthly.map((x: any) => x.revenue || 0).concat([1])
+                );
                 return (
                   <Drillable key={i} className="w-6 shrink-0 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
                     <div
@@ -174,135 +172,74 @@ export default function InvoiceDetail() {
           </div>
         </ChartContainer>
         <ChartContainer title="Key Metrics Over Time">
-          <div className="flex flex-col gap-5 px-1">
-            <div className="flex flex-col sm:flex-row gap-6">
-              <YoYMetric
-                title="Revenue"
-                currentLabel={currentYear}
-                previousLabel={previousYear}
-                currentValue={Number(data?.currentRevenue) || 0}
-                previousValue={Number(data?.previousRevenue) || 0}
-                format={compactMoney}
-                trend={data?.revenueTrend}
-                trendUp={data?.revenueTrendUp}
-                currentPeriod={data?.currentPeriod || currentYear}
-                previousPeriod={data?.previousPeriod || previousYear}
-              />
-              <YoYMetric
-                title="Invoices"
-                currentLabel={currentYear}
-                previousLabel={previousYear}
-                currentValue={Number(data?.currentInvoices) || 0}
-                previousValue={Number(data?.previousInvoices) || 0}
-                format={(n) => n.toLocaleString("en-US")}
-                trend={data?.invoiceTrend}
-                trendUp={data?.invoiceTrendUp}
-                currentPeriod={data?.currentPeriod || currentYear}
-                previousPeriod={data?.previousPeriod || previousYear}
-              />
-            </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Monthly revenue</p>
-              <div className="h-20 overflow-x-auto">
-                <div className="h-full flex items-end gap-px min-w-max">
-                  {monthly.map((m: any, i: number) => {
-                    const maxVal = Math.max(...monthly.map((x: any) => x.revenue || 0), 1);
-                    return (
-                      <Drillable
-                        key={i}
-                        className="w-2.5 shrink-0 flex flex-col justify-end h-full"
-                        drilldown={{ metric: "invoices", period: m.month }}
-                      >
-                        <div
-                          className="w-full bg-[#c2185b]/80 rounded-t"
-                          style={{ height: `${(m.revenue / maxVal) * 100}%` }}
-                          title={`${m.month}: ${fmt(m.revenue)} · ${(m.invoices || 0).toLocaleString()} invoices`}
-                        />
-                      </Drillable>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+          <div className="flex gap-3 px-2 mb-2 text-xs">
+            <span className={data?.revenueTrendUp ? "text-green-400" : "text-red-400"}>
+              Revenue {data?.revenueTrend || "N/A"}
+            </span>
+            <span className={data?.invoiceTrendUp ? "text-green-400" : "text-red-400"}>
+              Invoices {data?.invoiceTrend || "N/A"}
+            </span>
+            <span className="text-m-text-muted ml-auto">Click a month for raw invoices</span>
+          </div>
+          <div className="h-64">
+            {timeSeries.length === 0 ? (
+              <p className="text-sm text-m-text-muted px-4">No monthly invoice data for this filter.</p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={timeSeries}
+                  onClick={(e: any) => {
+                    const period = e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload && e.activePayload[0].payload.period;
+                    if (period) go({ metric: "invoices", period });
+                  }}
+                >
+                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                  <XAxis dataKey="label" tick={TICK} interval={Math.max(0, Math.floor(timeSeries.length / 12) - 1)} />
+                  <YAxis yAxisId="rev" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} width={56} />
+                  <YAxis yAxisId="inv" orientation="right" tick={TICK} width={44} />
+                  <Tooltip content={<MetricsTooltip />} />
+                  <Legend wrapperStyle={{ color: "#9e8fb8", fontSize: 12 }} />
+                  <Bar yAxisId="rev" dataKey="revenue" name="Revenue" fill="#c2185b" radius={[3, 3, 0, 0]} cursor="pointer" />
+                  <Line yAxisId="inv" type="monotone" dataKey="invoices" name="Invoices" stroke="#22c55e" strokeWidth={2} dot={false} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </ChartContainer>
       </div>
       <ChartContainer title="Month-to-Month Comparison">
         {compare.groups.length === 0 ? (
           <p className="text-sm text-m-text-muted px-4">No monthly invoice data for this filter.</p>
-        ) : compare.years.length > 1 ? (
-          <>
-            <div className="flex flex-wrap gap-3 px-4 mb-3">
-              {compare.years.map((y, i) => (
-                <span key={y} className="flex items-center gap-1.5 text-xs text-m-text-muted">
-                  <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: YEAR_COLORS[i % YEAR_COLORS.length] }} />
-                  {y}
-                </span>
-              ))}
-            </div>
-            <div className="h-72 overflow-x-auto">
-              <div className="h-full flex items-end gap-3 px-4 min-w-max">
-                {compare.groups.map((group) => (
-                  <div key={group.monthKey} className="flex flex-col items-center shrink-0">
-                    <div className="flex items-end gap-0.5 h-[200px]">
-                      {compare.years.map((y, i) => {
-                        const point = group.byYear[y];
-                        const revenue = point?.revenue || 0;
-                        return (
-                          <Drillable
-                            key={y}
-                            className="w-4 h-full flex items-end"
-                            drilldown={{ metric: "invoices", year: y, period: point?.period || `${y}-${group.monthKey}` }}
-                          >
-                            <div
-                              className="w-full rounded-t"
-                              style={{
-                                height: `${(revenue / compare.maxVal) * 200}px`,
-                                background: YEAR_COLORS[i % YEAR_COLORS.length],
-                                opacity: point ? 1 : 0.15,
-                              }}
-                              title={
-                                point
-                                  ? `${group.label} ${y}: ${fmt(revenue)} · ${point.invoices.toLocaleString()} invoices`
-                                  : `${group.label} ${y}: no invoices`
-                              }
-                            />
-                          </Drillable>
-                        );
-                      })}
-                    </div>
-                    <span className="text-[10px] text-m-text-muted mt-2">{group.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </>
         ) : (
-          <div className="h-72 overflow-x-auto">
-            <div className="h-full flex items-end gap-1 px-4 min-w-max">
-              {compare.sequential.map((row: any, i: number) => {
-                const prev = compare.sequential[i - 1];
-                const mom = prev && prev.revenue > 0 ? ((row.revenue - prev.revenue) / prev.revenue) * 100 : null;
-                const up = mom != null && mom >= 0;
-                return (
-                  <Drillable
-                    key={row.period}
-                    className="w-7 shrink-0 flex flex-col items-center"
-                    drilldown={{ metric: "invoices", period: row.period }}
-                  >
-                    <div
-                      className={`w-full rounded-t ${mom == null ? "bg-m-accent" : up ? "bg-green-500/80" : "bg-red-500/80"}`}
-                      style={{ height: `${(row.revenue / compare.maxVal) * 200}px` }}
-                      title={`${row.period}: ${fmt(row.revenue)}${mom == null ? "" : ` · ${up ? "+" : ""}${mom.toFixed(1)}% vs prior month`}`}
-                    />
-                    <span className="text-[10px] text-m-text-muted mt-1">{String(row.period).slice(5)}</span>
-                    <span className={`text-[9px] ${mom == null ? "text-m-text-muted" : up ? "text-green-400" : "text-red-400"}`}>
-                      {mom == null ? "—" : `${up ? "+" : ""}${Math.round(mom)}%`}
-                    </span>
-                  </Drillable>
-                );
-              })}
-            </div>
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={compare.groups}
+                onClick={(e: any) => {
+                  const payload = e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload;
+                  const dataKey = e && e.activePayload && e.activePayload[0] && e.activePayload[0].dataKey;
+                  if (!payload || !dataKey) return;
+                  const period = payload[dataKey + "Period"] || payload.period;
+                  if (period) go({ metric: "invoices", year: String(dataKey), period });
+                }}
+              >
+                <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                <XAxis dataKey="month" tick={TICK} />
+                <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} width={56} />
+                <Tooltip
+                  formatter={(value: any, name: any, props: any) => {
+                    const invoices = props && props.payload ? props.payload[String(name) + "Invoices"] : null;
+                    return [compactMoney(Number(value || 0)) + (invoices != null ? " · " + Number(invoices).toLocaleString("en-US") + " inv" : ""), String(name)];
+                  }}
+                  contentStyle={{ background: "#1a1024", border: "1px solid #3d2b5e", fontSize: 12 }}
+                  labelStyle={{ color: "#fff" }}
+                />
+                <Legend wrapperStyle={{ color: "#9e8fb8", fontSize: 12 }} />
+                {compare.years.map((y, i) => (
+                  <Bar key={y} dataKey={y} name={y} fill={YEAR_COLORS[i % YEAR_COLORS.length]} radius={[3, 3, 0, 0]} cursor="pointer" />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         )}
       </ChartContainer>
