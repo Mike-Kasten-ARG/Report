@@ -87,7 +87,7 @@ Invoice Dash tables:
 Join: h.invoice_num = d."INVOICE#".
 
 Open Order Dash tables:
-- public.nte_so_h / public.nte_so_d: open sales orders. Header key order_num joins d."ORDER#". Open merchandise is remaining mdse (mdse_tot * open_amt / ord_val), not original mdse_tot. Open order $ is open_amt. Other amounts: gp_dollar. Date column is date. Detail "QTY.BO" > 0 means Back Order, else Shippable.
+- public.nte_so_h / public.nte_so_d: open sales orders. Header key order_num joins d."ORDER#". Open merchandise is remaining line dollars: "QTY.OPEN" * COALESCE("NET.PRICE", "PRICE"). Open order $ is header open_amt (merch + tax + freight + misc remaining). Other amounts: gp_dollar. Date column is date. Detail "QTY.BO" > 0 means Back Order, else Shippable.
 - public.nte_quotes_h / public.nte_quotes_d: quotes. Header key order_num. Amounts: mdse_tot, gp. Dates: quote_date, exp_date.
 - public.nte_quotes_converted: quote_num is the quote, order_num is the converted sales order. A quote is fulfilled when quote_num matches nte_quotes_h.order_num.
 
