@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSql, headerDateBounds, parseYearMonth } from "../../lib/db";
+import { getSql, parseYearMonth } from "../../lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,6 @@ export async function GET(request: Request) {
   try {
     const sql = getSql();
     const { startDate, endDate } = parseYearMonth(request);
-    const dateBounds = headerDateBounds(sql, startDate, endDate);
 
     const result = await sql`
       SELECT
@@ -19,7 +18,7 @@ export async function GET(request: Request) {
           2
         ) as avg
       FROM public.nte_invoice_h h
-      WHERE h.mdse_amt IS NOT NULL AND ${dateBounds}
+      WHERE h.mdse_amt IS NOT NULL AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       GROUP BY h.shipto_state
       ORDER BY total DESC NULLS LAST
       LIMIT 50

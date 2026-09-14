@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSql, headerDateBounds, parseYearMonth } from "../../lib/db";
+import { getSql, parseYearMonth } from "../../lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,6 @@ export async function GET(request: Request) {
   try {
     const sql = getSql();
     const { startDate, endDate } = parseYearMonth(request);
-    const dateBounds = headerDateBounds(sql, startDate, endDate);
 
     const kpi = await sql`
       SELECT
@@ -15,20 +14,20 @@ export async function GET(request: Request) {
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_revenue,
         COUNT(DISTINCT NULLIF(TRIM(h.cust_num), '')) AS active_customers
       FROM public.nte_invoice_h h
-      WHERE ${dateBounds}
+      WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
     `;
     const gp = await sql`
       SELECT
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_gp
       FROM public.nte_invoice_h h
-      WHERE ${dateBounds}
+      WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
     `;
     const m = await sql`
       SELECT
         TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
       FROM public.nte_invoice_h h
-      WHERE h.inv_date IS NOT NULL AND ${dateBounds}
+      WHERE h.inv_date IS NOT NULL AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month DESC
     `;

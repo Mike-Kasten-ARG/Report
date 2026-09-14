@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSql, headerDateBounds, parseYearMonth } from "../../lib/db";
+import { getSql, parseYearMonth } from "../../lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,6 @@ export async function GET(request: Request) {
   try {
     const sql = getSql();
     const { startDate, endDate } = parseYearMonth(request);
-    const dateBounds = headerDateBounds(sql, startDate, endDate);
 
     const result = await sql`
       SELECT
@@ -15,7 +14,7 @@ export async function GET(request: Request) {
         SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric) as total,
         COUNT(*) as count
       FROM public.nte_invoice_h h
-      WHERE ${dateBounds}
+      WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       GROUP BY h.svia_desc, h.shpvia
       ORDER BY total DESC NULLS LAST
       LIMIT 20

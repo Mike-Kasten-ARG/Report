@@ -34,14 +34,3 @@ export function parseYearMonth(request: Request) {
 
   return { startDate, endDate };
 }
-
-type SqlClient = ReturnType<typeof getSql>;
-
-/** Header table must be aliased as `h`. Open filter when startDate is null. */
-export function headerDateBounds(
-  sql: SqlClient,
-  startDate: string | null,
-  endDate: string | null
-) {
-  return sql`(${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)`;
-}
