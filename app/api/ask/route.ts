@@ -13,7 +13,7 @@ const TOOLS = [
     function: {
       name: "run_sql",
       description:
-        "Run a read-only SELECT on invoice, open-order, quote, AR, or AP tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). AR open: nte_accounting_open_ar (balance, due_date, terms). AR paid: nte_accounting_invoice_paid (amount, paid_date, disc_taken) and nte_accounting_payments_ar (adj_amt, adj_gl). AP open: nte_accounting_open_ap (vendor name, balance, disc_amt). AP payments: nte_accounting_payments_ap (payment_amount, check_date, vname). Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
+        "Run a read-only SELECT on invoice, open-order, quote, AR, AP, or GL tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). AR open: nte_accounting_open_ar (balance, due_date, terms). AR paid: nte_accounting_invoice_paid (amount, paid_date, disc_taken) and nte_accounting_payments_ar (adj_amt, adj_gl). AP open: nte_accounting_open_ap (vendor name, balance, disc_amt). AP payments: nte_accounting_payments_ap (payment_amount, check_date, vname). GL: nte_glb period ending balances per01_end_bal..per12_end_bal joined to nte_gl_group on group_code. Quote reserved columns b.\"group\" and b.\"desc\". Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
       parameters: {
         type: "object",
         properties: {
@@ -97,6 +97,11 @@ AR/AP Dash tables:
 - public.nte_accounting_payments_ar: AR cash applications. adj_amt / adj_gl / category / misc_desc for adjustment GL. Payment date is "date".
 - public.nte_accounting_open_ap: open AP invoices. Vendor is name / vendor_num. Amounts: balance, total_amount, disc_amt. Dates: invoice_date, due_date (text). Overdue when due_date < today. Branch is on the AP row. Do not join invoice_h or apply salesman.
 - public.nte_accounting_payments_ap: AP check payments. Paid $ is payment_amount (fallback net_amt). Discount is disc_amt. Dates: check_date, invoice_date, due_date. Vendor is vname / vendor_num. Status may be Late/On Time; otherwise Late when check_date > due_date. DSO is AVG(check_date - invoice_date). Optional join to nte_accounting_invoice_paid on invoice_num for disc_taken / ap_cash. No salesman.
+
+GL Dash tables:
+- public.nte_glb: GL balances by account and fiscal year. Quote reserved columns "group" and "desc". Amounts are text period ending balances per01_end_bal .. per12_end_bal plus ending_balance. fiscal_year and fiscal01 (period 1 end date) are text. Income statement balances are treated as YTD (monthly activity = this period minus prior). Balance sheet uses the ending balance as a rolling position. Do not apply salesman.
+- public.nte_gl_group: group_code joins nte_glb."group". reports is Income Statement or Balance Sheet. "desc" is the group description.
+Typical groups: PSI (product sales), COS, DISC, B CASH, B AR, B INV, B AP. Current assets ≈ cash+AR+inventory+OCA+MKT. Current liabilities ≈ AP+CCP+customer deposits+payroll/rent/accrued. No salesman.
 
 Amount columns are often text. Cast with:
 NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric

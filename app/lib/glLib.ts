@@ -1,0 +1,422 @@
+import { getSql } from "./db";
+import { yoyYearWindow } from "./years";
+
+export type GlReport = "Income Statement" | "Balance Sheet" | "all";
+
+export type GlPeriod = {
+  glNum: string;
+  glDesc: string;
+  groupCode: string;
+  groupDesc: string;
+  reports: string;
+  statement: "IS" | "BS" | "Other";
+  fiscalYear: string;
+  period: number;
+  endDate: string;
+  endBal: number;
+  amount: number;
+};
+
+function emptyToNull(value: string | null) {
+  const text = (value || "").trim();
+  return text && text !== "all" ? text : null;
+}
+
+export function parseGlQuery(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const yearRaw = searchParams.get("year");
+  const yearParsed = yearRaw ? parseInt(yearRaw, 10) : NaN;
+  const year =
+    Number.isInteger(yearParsed) && yearParsed >= 1900 && yearParsed <= 2100 ? yearParsed : null;
+  const reportRaw = emptyToNull(searchParams.get("report"));
+  const report: GlReport =
+    reportRaw === "Income Statement" || reportRaw === "Balance Sheet" ? reportRaw : "all";
+  return {
+    year: year,
+    report: report,
+    group: emptyToNull(searchParams.get("group")),
+    item: emptyToNull(searchParams.get("item")),
+  };
+}
+
+export function parseGlMoney(value: unknown) {
+  let text = String(value == null ? "" : value).trim();
+  if (!text) return 0;
+  const paren = text.charAt(0) === "(" && text.charAt(text.length - 1) === ")";
+  if (paren) text = text.slice(1, -1);
+  text = text.replace(/[$,\s]/g, "");
+  const n = Number(text);
+  if (!Number.isFinite(n)) return 0;
+  return paren ? -n : n;
+}
+
+export function parseGlDate(value: unknown) {
+  const text = String(value == null ? "" : value).trim();
+  if (!text) return null;
+  if (/^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}/.test(text)) {
+    const parts = text.replace(/\//g, "-").slice(0, 10).split("-");
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    const d = parseInt(parts[2], 10);
+    if (y && m) return isoDate(y, m, d || 1);
+  }
+  const mdy = text.match(/^([0-9]{1,2})\/([0-9]{1,2})\/([0-9]{2,4})/);
+  if (mdy) {
+    let y = parseInt(mdy[3], 10);
+    if (y < 100) y += y >= 70 ? 1900 : 2000;
+    return isoDate(y, parseInt(mdy[1], 10), parseInt(mdy[2], 10));
+  }
+  const named = text.match(/([A-Za-z]+)\s+([0-9]{1,2}),?\s+([0-9]{4})/);
+  if (named) {
+    const months = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+    const mi = months.indexOf(named[1].toLowerCase());
+    if (mi >= 0) return isoDate(parseInt(named[3], 10), mi + 1, parseInt(named[2], 10));
+  }
+  return null;
+}
+
+function pad2(n: number) {
+  return n < 10 ? "0" + n : String(n);
+}
+
+function daysInMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function isoDate(year: number, month: number, day: number) {
+  const max = daysInMonth(year, month);
+  const d = day > max ? max : day < 1 ? 1 : day;
+  return year + "-" + pad2(month) + "-" + pad2(d);
+}
+
+export function fiscalYearNum(value: unknown) {
+  const text = String(value == null ? "" : value);
+  const m = text.match(/[0-9]{4}/);
+  return m ? parseInt(m[0], 10) : 0;
+}
+
+export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
+  const r = String(reports || "").toUpperCase();
+  const is = r.indexOf("INCOME") >= 0 || r === "IS" || r.indexOf("P&L") >= 0 || r.indexOf("P AND L") >= 0;
+  const bs = r.indexOf("BALANCE") >= 0 || r === "BS" || r.indexOf("SHEET") >= 0;
+  if (is && !bs) return "IS";
+  if (bs && !is) return "BS";
+  if (is) return "IS";
+  if (bs) return "BS";
+  const g = String(groupCode || "").trim().toUpperCase();
+  if (g.indexOf("B ") === 0) return "BS";
+  const isCodes = ["PSI","COS","COGS","DISC","FRTIN","FRTOUT","PAYROLL","SHI","INS","RENT","TAXES","TECH","OFFICE","MEALS","BAD DEBT","BANKCCFEE","CHARITY"];
+  if (isCodes.indexOf(g) >= 0) return "IS";
+  return "Other";
+}
+
+const PERIOD_COLS = [
+  "per01_end_bal",
+  "per02_end_bal",
+  "per03_end_bal",
+  "per04_end_bal",
+  "per05_end_bal",
+  "per06_end_bal",
+  "per07_end_bal",
+  "per08_end_bal",
+  "per09_end_bal",
+  "per10_end_bal",
+  "per11_end_bal",
+  "per12_end_bal",
+];
+
+function periodEndDate(fiscal01: string | null, fiscalYear: string, period: number) {
+  const parsed = parseGlDate(fiscal01);
+  if (parsed) {
+    const y = parseInt(parsed.slice(0, 4), 10);
+    const m = parseInt(parsed.slice(5, 7), 10);
+    let month = m + (period - 1);
+    let year = y;
+    while (month > 12) {
+      month -= 12;
+      year += 1;
+    }
+    return isoDate(year, month, daysInMonth(year, month));
+  }
+  const y = fiscalYearNum(fiscalYear);
+  if (!y) return "";
+  return isoDate(y, period, daysInMonth(y, period));
+}
+
+export function glYearPair(selectedYear: number | null, available: number[]) {
+  const yoy = yoyYearWindow();
+  let latest = selectedYear || yoy.currentYear;
+  if (!selectedYear && available.length) {
+    let max = available[0];
+    for (let i = 1; i < available.length; i++) if (available[i] > max) max = available[i];
+    latest = max;
+  }
+  const prior = latest - 1;
+  return { latest: latest, prior: prior, years: [String(prior), String(latest)] };
+}
+
+export async function loadGlPeriods(year: number | null) {
+  const sql = getSql();
+  const yearRows = await sql`
+    SELECT DISTINCT NULLIF(TRIM(b.fiscal_year), '') as fiscal_year
+    FROM public.nte_glb b
+    WHERE NULLIF(TRIM(b.fiscal_year), '') IS NOT NULL
+    ORDER BY 1 DESC
+    LIMIT 12
+  `;
+  const available: number[] = [];
+  for (let i = 0; i < yearRows.length; i++) {
+    const n = fiscalYearNum(yearRows[i].fiscal_year);
+    if (n && available.indexOf(n) < 0) available.push(n);
+  }
+  const pair = glYearPair(year, available);
+  const y1 = pair.years[0];
+  const y2 = pair.years[1];
+
+  const rows = await sql`
+    SELECT
+      NULLIF(TRIM(b.gl_num), '') as gl_num,
+      COALESCE(NULLIF(TRIM(b."desc"), ''), '') as gl_desc,
+      COALESCE(NULLIF(TRIM(b."group"), ''), 'Unknown') as group_code,
+      COALESCE(NULLIF(TRIM(g."desc"), ''), NULLIF(TRIM(b."group"), ''), 'Unknown') as group_desc,
+      COALESCE(NULLIF(TRIM(g.reports), ''), '') as reports,
+      NULLIF(TRIM(b.fiscal_year), '') as fiscal_year,
+      NULLIF(TRIM(b.fiscal01), '') as fiscal01,
+      b.per01_end_bal, b.per02_end_bal, b.per03_end_bal, b.per04_end_bal,
+      b.per05_end_bal, b.per06_end_bal, b.per07_end_bal, b.per08_end_bal,
+      b.per09_end_bal, b.per10_end_bal, b.per11_end_bal, b.per12_end_bal
+    FROM public.nte_glb b
+    LEFT JOIN public.nte_gl_group g
+      ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+    WHERE (
+      RIGHT(TRIM(COALESCE(b.fiscal_year, '')), 4) = ${y1}
+      OR RIGHT(TRIM(COALESCE(b.fiscal_year, '')), 4) = ${y2}
+      OR TRIM(COALESCE(b.fiscal_year, '')) = ${y1}
+      OR TRIM(COALESCE(b.fiscal_year, '')) = ${y2}
+    )
+    LIMIT 8000
+  `;
+
+  const periods: GlPeriod[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const statement = statementOf(String(row.reports || ""), String(row.group_code || ""));
+    const bals: number[] = [];
+    for (let p = 0; p < PERIOD_COLS.length; p++) {
+      bals.push(parseGlMoney(row[PERIOD_COLS[p]]));
+    }
+    const fiscalYear = String(row.fiscal_year || "");
+    const fiscal01 = row.fiscal01 == null ? null : String(row.fiscal01);
+    for (let p = 0; p < 12; p++) {
+      const endBal = bals[p];
+      const prev = p === 0 ? 0 : bals[p - 1];
+      const amount = statement === "BS" ? endBal : endBal - prev;
+      periods.push({
+        glNum: String(row.gl_num || ""),
+        glDesc: String(row.gl_desc || ""),
+        groupCode: String(row.group_code || "Unknown"),
+        groupDesc: String(row.group_desc || "Unknown"),
+        reports: String(row.reports || ""),
+        statement: statement,
+        fiscalYear: fiscalYear,
+        period: p + 1,
+        endDate: periodEndDate(fiscal01, fiscalYear, p + 1),
+        endBal: endBal,
+        amount: amount,
+      });
+    }
+  }
+
+  periods.sort((a, b) => {
+    if (a.endDate < b.endDate) return -1;
+    if (a.endDate > b.endDate) return 1;
+    return a.groupCode.localeCompare(b.groupCode);
+  });
+
+  return { periods: periods, pair: pair, available: available };
+}
+
+export function matchesReport(row: { statement: string }, report: GlReport) {
+  if (report === "all") return true;
+  if (report === "Income Statement") return row.statement === "IS";
+  return row.statement === "BS";
+}
+
+export function monthKey(endDate: string) {
+  return endDate ? endDate.slice(0, 7) : "";
+}
+
+export function monthLabel(endDate: string) {
+  if (!endDate || endDate.length < 7) return endDate;
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const m = parseInt(endDate.slice(5, 7), 10);
+  return months[m - 1] + " " + endDate.slice(0, 4);
+}
+
+export function uniqueSorted(values: string[]) {
+  const out: string[] = [];
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v && out.indexOf(v) < 0) out.push(v);
+  }
+  out.sort();
+  return out;
+}
+
+export function classifyGroup(code: string) {
+  const c = String(code || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (c === "B CASH" || c === "CASH") return "cash";
+  if (c === "B AR" || c === "AR") return "ar";
+  if (c === "B INV" || c === "INV" || c === "INVENTORY") return "inv";
+  if (c === "B AP" || c === "AP") return "ap";
+  if (c === "B OCA" || c === "OCA") return "oca";
+  if (c === "B MKT" || c === "MKT") return "mkt";
+  if (c === "B CCP" || c === "CCP") return "ccp";
+  if (c === "B CUSTDEP" || c === "CUSTDEP") return "custdep";
+  if (c === "B PRLIAB" || c === "PRLIAB") return "prliab";
+  if (c === "B RENTPAY" || c === "RENTPAY") return "rentpay";
+  if (c === "B ACCREXP" || c === "ACCREXP") return "accrexp";
+  if (c === "B NP" || c === "NP") return "np";
+  if (c === "B PPE" || c === "PPE") return "ppe";
+  if (c === "B OTHAST" || c === "OTHAST") return "othast";
+  if (c === "B RE" || c === "RE") return "re";
+  if (c === "B OPBALEQ" || c === "OPBALEQ") return "opbaleq";
+  if (c === "B DISTRIB" || c === "DISTRIB") return "distrib";
+  if (c === "B OWNDRW" || c === "OWNDRW") return "owndrw";
+  if (c === "PSI") return "sales";
+  if (c === "SHI") return "sales_other";
+  if (c === "COS" || c === "COGS" || c === "CGS") return "cos";
+  if (c === "DISC") return "disc";
+  if (c === "FRTIN") return "frtin";
+  if (c === "FRTOUT") return "frtout";
+  if (c === "INV-SHR" || c === "INV SHR") return "inv_shr";
+  if (c === "PAYROLL") return "opex";
+  return "other";
+}
+
+export type BucketSums = {
+  cash: number;
+  ar: number;
+  inv: number;
+  oca: number;
+  mkt: number;
+  ap: number;
+  ccp: number;
+  custdep: number;
+  prliab: number;
+  rentpay: number;
+  accrexp: number;
+  sales: number;
+  salesOther: number;
+  disc: number;
+  cos: number;
+  frtin: number;
+  opex: number;
+};
+
+export function emptyBuckets(): BucketSums {
+  return {
+    cash: 0, ar: 0, inv: 0, oca: 0, mkt: 0, ap: 0, ccp: 0, custdep: 0, prliab: 0, rentpay: 0, accrexp: 0,
+    sales: 0, salesOther: 0, disc: 0, cos: 0, frtin: 0, opex: 0,
+  };
+}
+
+export function addBucket(b: BucketSums, code: string, amount: number, endBal: number, statement: string) {
+  const kind = classifyGroup(code);
+  const bsVal = statement === "BS" ? endBal : amount;
+  const isVal = statement === "IS" ? amount : 0;
+  if (kind === "cash") b.cash += bsVal;
+  else if (kind === "ar") b.ar += bsVal;
+  else if (kind === "inv") b.inv += bsVal;
+  else if (kind === "oca") b.oca += bsVal;
+  else if (kind === "mkt") b.mkt += bsVal;
+  else if (kind === "ap") b.ap += bsVal;
+  else if (kind === "ccp") b.ccp += bsVal;
+  else if (kind === "custdep") b.custdep += bsVal;
+  else if (kind === "prliab") b.prliab += bsVal;
+  else if (kind === "rentpay") b.rentpay += bsVal;
+  else if (kind === "accrexp") b.accrexp += bsVal;
+  else if (kind === "sales") b.sales += isVal;
+  else if (kind === "sales_other") b.salesOther += isVal;
+  else if (kind === "disc") b.disc += isVal;
+  else if (kind === "cos") b.cos += isVal;
+  else if (kind === "frtin") b.frtin += isVal;
+  else if (kind === "opex") b.opex += isVal;
+}
+
+export function currentAssets(b: BucketSums) {
+  return b.cash + b.ar + b.inv + b.oca + b.mkt;
+}
+
+export function currentLiabilities(b: BucketSums) {
+  return b.ap + b.ccp + b.custdep + b.prliab + b.rentpay + b.accrexp;
+}
+
+export function netSales(b: BucketSums) {
+  return b.sales + b.salesOther + b.disc;
+}
+
+export function cosCost(b: BucketSums) {
+  return Math.abs(b.cos + b.frtin);
+}
+
+export function grossProfit(b: BucketSums) {
+  return netSales(b) + b.cos + b.frtin;
+}
+
+export function ratioSafe(num: number, den: number) {
+  if (!den) return null;
+  return num / den;
+}
+
+export function computeWholesaleRatios(b: BucketSums, ytdMonths: number) {
+  const months = ytdMonths > 0 ? ytdMonths : 12;
+  const annualize = 12 / months;
+  const ca = currentAssets(b);
+  const cl = currentLiabilities(b);
+  const sales = netSales(b);
+  const cogs = cosCost(b);
+  const gp = grossProfit(b);
+  const salesAnn = Math.abs(sales) * annualize;
+  const cogsAnn = cogs * annualize;
+  const invTurn = ratioSafe(cogsAnn, Math.abs(b.inv));
+  const dio = invTurn ? 365 / invTurn : null;
+  const dso = salesAnn ? (Math.abs(b.ar) / salesAnn) * 365 : null;
+  const dpo = cogsAnn ? (Math.abs(b.ap) / cogsAnn) * 365 : null;
+  const gmPct = ratioSafe(gp, sales);
+  return {
+    cash: b.cash,
+    ar: b.ar,
+    inventory: b.inv,
+    ap: b.ap,
+    currentAssets: ca,
+    currentAssetsExInv: ca - b.inv,
+    currentLiabilities: cl,
+    workingCapital: ca - cl,
+    netSales: sales,
+    cos: cogs,
+    grossProfit: gp,
+    grossMarginPct: gmPct,
+    currentRatio: ratioSafe(ca, cl),
+    quickRatio: ratioSafe(ca - b.inv, cl),
+    cashRatio: ratioSafe(b.cash, cl),
+    inventoryTurnover: invTurn,
+    dio: dio,
+    dso: dso,
+    dpo: dpo,
+    ccc: dio != null && dso != null && dpo != null ? dio + dso - dpo : null,
+    gmroi: ratioSafe(gp, Math.abs(b.inv)),
+    inventoryToSales: ratioSafe(Math.abs(b.inv), salesAnn),
+    ytdMonths: months,
+  };
+}
+
+export function lastNMonths(keys: string[], n: number) {
+  const sorted = keys.slice().sort();
+  return sorted.slice(Math.max(0, sorted.length - n));
+}
+
+export function pctChange(curr: number, prev: number) {
+  if (!prev) return curr ? 1 : 0;
+  return (curr - prev) / Math.abs(prev);
+}
