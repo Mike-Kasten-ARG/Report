@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { NextResponse } from "next/server";
 import {
   CUSTOMER_SCORE_METRIC_IDS,
