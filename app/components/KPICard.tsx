@@ -1,16 +1,24 @@
 "use client";
 
+import Link from "next/link";
+import { useDrillMenu } from "./ContextMenu";
+import type { DrilldownQuery } from "../lib/drilldown";
+
 interface KPICardProps {
   title: string;
   value: string;
   trend?: string;
   trendUp?: boolean;
   subtitle?: string;
+  drilldown?: DrilldownQuery;
 }
 
-export default function KPICard({ title, value, trend, trendUp, subtitle }: KPICardProps) {
-  return (
-    <div className="bg-m-card rounded-lg p-5 border border-m-border hover:border-m-accent/50 transition-colors">
+export default function KPICard({ title, value, trend, trendUp, subtitle, drilldown }: KPICardProps) {
+  const { bind } = useDrillMenu();
+  const handlers = drilldown ? bind(drilldown) : null;
+
+  const card = (
+    <>
       <p className="text-sm text-m-text-muted mb-1">{title}</p>
       <p className="text-2xl font-bold text-white">{value}</p>
       {trend && (
@@ -19,6 +27,25 @@ export default function KPICard({ title, value, trend, trendUp, subtitle }: KPIC
         </p>
       )}
       {subtitle && <p className="text-xs text-m-text-muted mt-1">{subtitle}</p>}
-    </div>
+      {drilldown && <p className="text-[10px] text-m-text-muted mt-2">Click for raw data</p>}
+    </>
   );
+
+  const className =
+    "group block bg-m-card rounded-lg p-5 border border-m-border hover:border-m-accent/50 transition-colors";
+
+  if (handlers) {
+    return (
+      <Link
+        href={handlers.href}
+        className={`${className} cursor-pointer`}
+        title={handlers.title}
+        onContextMenu={handlers.onContextMenu}
+      >
+        {card}
+      </Link>
+    );
+  }
+
+  return <div className={className}>{card}</div>;
 }

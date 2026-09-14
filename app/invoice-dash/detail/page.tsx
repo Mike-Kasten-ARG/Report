@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
+import Drillable from "../../components/Drillable";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function InvoiceDetail() {
@@ -54,10 +55,10 @@ export default function InvoiceDetail() {
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-        <KPICard title="Revenue" value={fmt(data?.totalRevenue)} />
-        <KPICard title="Invoices" value={data?.invoiceCount?.toLocaleString() || "0"} />
-        <KPICard title="Avg Value" value={fmt(data?.avgInvoiceValue)} />
-        <KPICard title="GP %" value={data?.grossProfitPct ? data.grossProfitPct + "%" : "0%"} />
+        <KPICard title="Revenue" value={fmt(data?.totalRevenue)} drilldown={{ metric: "totalRevenue" }} />
+        <KPICard title="Invoices" value={data?.invoiceCount?.toLocaleString() || "0"} drilldown={{ metric: "invoiceCount" }} />
+        <KPICard title="Avg Value" value={fmt(data?.avgInvoiceValue)} drilldown={{ metric: "avgInvoiceValue" }} />
+        <KPICard title="GP %" value={data?.grossProfitPct ? data.grossProfitPct + "%" : "0%"} drilldown={{ metric: "grossProfit" }} />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Invoice Forecast">
@@ -65,10 +66,10 @@ export default function InvoiceDetail() {
             {monthly.slice(0, 12).map((m: any, i: number) => {
               const maxVal = Math.max(...monthly.map((x: any) => x.revenue || 0));
               return (
-                <div key={i} className="flex-1 flex flex-col items-center">
+                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
                   <div className="w-full bg-m-accent rounded-t" style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}></div>
                   <span className="text-xs text-m-text-muted mt-1">{m.month}</span>
-                </div>
+                </Drillable>
               );
             })}
           </div>
@@ -89,6 +90,7 @@ export default function InvoiceDetail() {
             { key: "revenue", label: "Revenue", format: (v: number) => fmt(v) },
           ]}
           data={monthly}
+          drilldown={(row) => ({ metric: "invoices", period: row.month })}
         />
       </div>
     </div>

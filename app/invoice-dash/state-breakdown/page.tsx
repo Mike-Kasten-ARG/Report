@@ -63,6 +63,7 @@ export default function StateBreakdown() {
             { key: "avg", label: "Avg Invoice", format: (v: number) => fmt(v) },
           ]}
           data={states}
+          drilldown={(row) => ({ metric: "invoices", state: row.state })}
         />
       </div>
       <div className="bg-m-card rounded-lg p-5 border border-m-border">

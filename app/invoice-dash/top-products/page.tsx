@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
+import Drillable from "../../components/Drillable";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function TopProducts() {
@@ -66,10 +67,10 @@ export default function TopProducts() {
             {products.slice(0, 10).map((p: any, i: number) => {
               const maxVal = Math.max(...products.slice(0, 10).map((x: any) => Number(x.total) || 0), 1);
               return (
-                <div key={i} className="flex-1 flex flex-col items-center">
+                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "lines", product: p.product || p.label }}>
                   <div className="w-full bg-m-accent rounded-t" style={{ height: `${(Number(p.total) / maxVal) * 200}px` }}></div>
                   <span className="text-xs text-m-text-muted mt-1 truncate w-full text-center">{p.product || p.label}</span>
-                </div>
+                </Drillable>
               );
             })}
           </div>
@@ -79,10 +80,10 @@ export default function TopProducts() {
             {vendors.slice(0, 10).map((v: any, i: number) => {
               const maxVal = Math.max(...vendors.slice(0, 10).map((x: any) => Number(x.total) || 0), 1);
               return (
-                <div key={i} className="flex-1 flex flex-col items-center">
+                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "lines", vendor: v.vendor || v.label }}>
                   <div className="w-full bg-green-500/70 rounded-t" style={{ height: `${(Number(v.total) / maxVal) * 200}px` }}></div>
                   <span className="text-xs text-m-text-muted mt-1 truncate w-full text-center">{v.vendor || v.label}</span>
-                </div>
+                </Drillable>
               );
             })}
           </div>
@@ -98,6 +99,7 @@ export default function TopProducts() {
             { key: "quantity", label: "Qty" },
           ]}
           data={products}
+          drilldown={(row) => ({ metric: "lines", product: row.product })}
         />
       </div>
     </div>

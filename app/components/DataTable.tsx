@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useDrillMenu } from "./ContextMenu";
+import type { DrilldownQuery } from "../lib/drilldown";
 
 interface Column {
   key: string;
@@ -12,12 +15,15 @@ interface DataTableProps {
   columns: Column[];
   data: any[];
   pageSize?: number;
+  drilldown?: (row: any) => DrilldownQuery | null | undefined;
 }
 
-export default function DataTable({ columns, data, pageSize = 20 }: DataTableProps) {
+export default function DataTable({ columns, data, pageSize = 20, drilldown }: DataTableProps) {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(0);
+  const { hrefFor, go } = useDrillMenu();
+  const router = useRouter();
 
   const sorted = [...data].sort((a, b) => {
     if (!sortKey) return 0;
@@ -47,15 +53,39 @@ export default function DataTable({ columns, data, pageSize = 20 }: DataTablePro
             </tr>
           </thead>
           <tbody>
-            {paged.map((row, i) => (
-              <tr key={i} className="border-b border-m-border/50 hover:bg-m-card/50">
-                {columns.map((col) => (
-                  <td key={col.key} className="px-4 py-3">
-                    {col.format ? col.format(row[col.key]) : row[col.key]}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {paged.map((row, i) => {
+              const query = drilldown ? drilldown(row) : null;
+              const href = query ? hrefFor(query) : "";
+              return (
+                <tr
+                  key={i}
+                  className={`border-b border-m-border/50 hover:bg-m-card/50 ${query ? "cursor-pointer" : ""}`}
+                  title={query ? "Click for raw data · right-click to open in a new tab" : undefined}
+                  onClick={
+                    query
+                      ? () => {
+                          router.push(href);
+                        }
+                      : undefined
+                  }
+                  onContextMenu={
+                    query
+                      ? (e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          go(query, true);
+                        }
+                      : undefined
+                  }
+                >
+                  {columns.map((col) => (
+                    <td key={col.key} className="px-4 py-3">
+                      {col.format ? col.format(row[col.key]) : row[col.key]}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
