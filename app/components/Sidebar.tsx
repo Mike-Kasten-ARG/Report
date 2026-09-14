@@ -16,7 +16,6 @@ const dashboards = [
       { name: "Bottom Products", path: "/invoice-dash/bottom-products" },
       { name: "State Breakdown", path: "/invoice-dash/state-breakdown" },
       { name: "Ship Via", path: "/invoice-dash/ship-via" },
-      { name: "Aging", path: "/invoice-dash/aging" },
     ],
   },
   { name: "GL Dash", icon: "📊", subtabs: [], disabled: true },

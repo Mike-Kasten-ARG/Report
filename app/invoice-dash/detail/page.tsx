@@ -54,7 +54,7 @@ export default function InvoiceDetail() {
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-        <KPICard title="Revenue" value={fmt(data?.totalRevenue)} />
+        <KPICard title="Revenue" value={fmt(data?.totalRevenue)} subtitle="Sum of nte_invoice_h.mdse_amt" />
         <KPICard title="Invoices" value={data?.invoiceCount?.toLocaleString() || "0"} />
         <KPICard title="Avg Value" value={fmt(data?.avgInvoiceValue)} />
         <KPICard title="GP %" value={data?.grossProfitPct ? data.grossProfitPct + "%" : "0%"} />

@@ -51,39 +51,41 @@ export default function ShipVia() {
       </div>
     );
 
-  const total = shipVia.reduce((sum: number, s: any) => sum + (Number(s.total) || 0), 0);
+  const maxTotal = Math.max(...shipVia.map((s: any) => Number(s.total) || 0), 1);
 
   return (
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Ship Via Breakdown</h1>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <div className="mb-8">
         <ChartContainer title="Ship Via Distribution">
-          <div className="flex flex-wrap gap-4 justify-center p-4">
+          <div className="flex flex-col gap-3 px-2 py-2">
             {shipVia.map((s: any, i: number) => {
-              const pct = total > 0 ? ((Number(s.total) / total) * 100).toFixed(1) : "0";
-              const colors = ["bg-m-accent", "bg-green-500", "bg-blue-500", "bg-yellow-500", "bg-purple-500", "bg-pink-500", "bg-orange-500"];
+              const amount = Number(s.total) || 0;
               return (
-                <div key={i} className="flex items-center gap-2">
-                  <div className={`w-3 h-3 rounded-full ${colors[i % colors.length]}`} />
-                  <span className="text-sm text-m-text">{s.ship_via || s.label}: {pct}%</span>
+                <div key={i} className="flex items-center gap-3">
+                  <span className="w-40 shrink-0 text-sm text-m-text truncate" title={s.ship_via}>
+                    {s.ship_via || s.label}
+                  </span>
+                  <div className="flex-1 h-7 bg-m-dark rounded overflow-hidden">
+                    <div className="h-full bg-m-accent rounded" style={{ width: `${(amount / maxTotal) * 100}%` }} />
+                  </div>
+                  <span className="w-28 shrink-0 text-sm text-white text-right">{fmt(amount)}</span>
                 </div>
               );
             })}
           </div>
         </ChartContainer>
-        <ChartContainer title="Ship Via Summary">
-          <div className="p-4">
-            <DataTable
-              columns={[
-                { key: "ship_via", label: "Ship Via" },
-                { key: "total", label: "Total", format: (v: number) => fmt(v) },
-                { key: "count", label: "Count" },
-              ]}
-              data={shipVia}
-              pageSize={5}
-            />
-          </div>
-        </ChartContainer>
+      </div>
+      <div className="bg-m-card rounded-lg p-5 border border-m-border">
+        <h3 className="text-sm font-medium text-m-text-muted mb-4">Ship Via Summary</h3>
+        <DataTable
+          columns={[
+            { key: "ship_via", label: "Ship Via" },
+            { key: "total", label: "Merchandise Amount", format: (v: number) => fmt(v) },
+            { key: "count", label: "Invoice Count" },
+          ]}
+          data={shipVia}
+        />
       </div>
     </div>
   );

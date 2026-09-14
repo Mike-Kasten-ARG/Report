@@ -66,11 +66,44 @@ export default function InvoiceOverview() {
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} />
+        <KPICard
+          title="Total Revenue"
+          value={fmt(kpis?.totalRevenue)}
+          subtitle="Sum of nte_invoice_h.mdse_amt"
+          trend={kpis?.revenueTrend}
+          trendUp={kpis?.revenueTrendUp}
+        />
         <KPICard title="Invoice Count" value={kpis?.invoiceCount?.toLocaleString() || "0"} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} />
         <KPICard title="Avg Invoice Value" value={fmt(kpis?.avgInvoiceValue)} />
         <KPICard title="Active Customers" value={kpis?.activeCustomers?.toLocaleString() || "0"} />
         <KPICard title="Gross Profit %" value={kpis?.grossProfitPct ? kpis.grossProfitPct + "%" : "0%"} />
+      </div>
+      <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
+        <h3 className="text-sm font-medium text-m-text-muted mb-4">What Total Revenue is summing</h3>
+        <DataTable
+          columns={[
+            { key: "label", label: "Source" },
+            { key: "amount", label: "Amount", format: (v: number) => fmt(v) },
+            { key: "used", label: "Used for Total Revenue" },
+          ]}
+          data={[
+            {
+              label: "nte_invoice_h.mdse_amt (merchandise, one row per invoice)",
+              amount: kpis?.comparisons?.mdse_amt ?? kpis?.totalRevenue,
+              used: "Yes",
+            },
+            {
+              label: "nte_invoice_h.inv_amount (invoice total incl. freight/tax/misc)",
+              amount: kpis?.comparisons?.inv_amount,
+              used: "No",
+            },
+            {
+              label: 'nte_invoice_d."LINE.EXT" (line price extension)',
+              amount: kpis?.comparisons?.line_ext,
+              used: "No",
+            },
+          ]}
+        />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Sales Trend by Salesman">
