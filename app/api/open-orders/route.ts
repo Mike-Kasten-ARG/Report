@@ -38,7 +38,7 @@ export async function GET(request: Request) {
           FROM public.nte_so_d d
           GROUP BY 1
         ),
-        dated AS (
+        parsed AS (
           SELECT
             COALESCE(bo.open_mdse, 0) as sales,
             COALESCE(
@@ -51,28 +51,22 @@ export async function GET(request: Request) {
             UPPER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) as state,
             COALESCE(bo.bo_qty, 0) as bo_qty,
             CASE
-              WHEN NULLIF(TRIM(h.date), '') IS NULL THEN NULL
-              WHEN TRIM(h.date) ~ '^\d{4}[-/]\d{1,2}[-/]\d{1,2}' THEN TRIM(h.date)::timestamp::date
-              WHEN TRIM(h.date) ~ '^\d{1,2}/\d{1,2}/\d{4}' THEN to_date(substring(TRIM(h.date) from '^\d{1,2}/\d{1,2}/\d{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(h.date) ~ '^\d{1,2}/\d{1,2}/\d{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.date) from '^\d{1,2}/\d{1,2}/\d{2}'), 'MM/DD/YY')
-              WHEN TRIM(h.date) ~ '^\d{1,2}-\d{1,2}-\d{4}' THEN to_date(substring(TRIM(h.date) from '^\d{1,2}-\d{1,2}-\d{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(h.date) ~ '^\d{8}' THEN to_date(substring(TRIM(h.date) from '^\d{8}'), 'YYYYMMDD')
+              WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
+              WHEN TRIM(h."date") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h."date")::timestamp::date
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{2}'), 'MM-DD-YY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}'), 'MM.DD.YYYY')
+              WHEN TRIM(h."date") ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{8}'), 'YYYYMMDD')
+              WHEN TRIM(h."date") ~ '^[0-9]{5}(\.[0-9]+)?$' THEN DATE '1899-12-30' + FLOOR(TRIM(h."date")::numeric)::int
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[A-Za-z]{3}-[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[A-Za-z]{3}-[0-9]{4}'), 'DD-Mon-YYYY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[A-Za-z]{3}-[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[A-Za-z]{3}-[0-9]{2}'), 'DD-Mon-YY')
               ELSE NULL
             END as ord_date
           FROM public.nte_so_h h
           LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
-          WHERE (${startDate}::date IS NULL OR (
-            CASE
-              WHEN NULLIF(TRIM(h.date), '') IS NULL THEN NULL
-              WHEN TRIM(h.date) ~ '^\d{4}[-/]\d{1,2}[-/]\d{1,2}' THEN TRIM(h.date)::timestamp::date
-              WHEN TRIM(h.date) ~ '^\d{1,2}/\d{1,2}/\d{4}' THEN to_date(substring(TRIM(h.date) from '^\d{1,2}/\d{1,2}/\d{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(h.date) ~ '^\d{1,2}/\d{1,2}/\d{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.date) from '^\d{1,2}/\d{1,2}/\d{2}'), 'MM/DD/YY')
-              WHEN TRIM(h.date) ~ '^\d{1,2}-\d{1,2}-\d{4}' THEN to_date(substring(TRIM(h.date) from '^\d{1,2}-\d{1,2}-\d{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(h.date) ~ '^\d{8}' THEN to_date(substring(TRIM(h.date) from '^\d{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END
-          ) BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
             AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
@@ -84,6 +78,11 @@ export async function GET(request: Request) {
             AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
             AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
         ),
+        dated AS (
+          SELECT *
+          FROM parsed
+          WHERE (${startDate}::date IS NULL OR ord_date BETWEEN ${startDate}::date AND ${endDate}::date)
+        ),
         computed AS (
           SELECT
             sales,
@@ -94,10 +93,10 @@ export async function GET(request: Request) {
             CASE WHEN bo_qty > 0 THEN 'Back Order' ELSE 'Shippable' END as status,
             CASE
               WHEN ord_date IS NULL THEN 'Unknown'
-              WHEN CURRENT_DATE - ord_date <= 30 THEN '0-30'
-              WHEN CURRENT_DATE - ord_date <= 60 THEN '31-60'
-              WHEN CURRENT_DATE - ord_date <= 90 THEN '61-90'
-              WHEN CURRENT_DATE - ord_date <= 150 THEN '91-150'
+              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 30 THEN '0-30'
+              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 60 THEN '31-60'
+              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 90 THEN '61-90'
+              WHEN GREATEST(0, CURRENT_DATE - ord_date) <= 150 THEN '91-150'
               ELSE '150+'
             END as age_bucket
           FROM dated

@@ -51,20 +51,20 @@ export async function GET(request: Request) {
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.gp), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
           CASE
             WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
-            WHEN TRIM(h.quote_date) ~ '^\d{4}[-/]\d{1,2}[-/]\d{1,2}' THEN TRIM(h.quote_date)::timestamp::date
-            WHEN TRIM(h.quote_date) ~ '^\d{1,2}/\d{1,2}/\d{4}' THEN to_date(substring(TRIM(h.quote_date) from '^\d{1,2}/\d{1,2}/\d{4}'), 'MM/DD/YYYY')
-            WHEN TRIM(h.quote_date) ~ '^\d{1,2}/\d{1,2}/\d{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.quote_date) from '^\d{1,2}/\d{1,2}/\d{2}'), 'MM/DD/YY')
-            WHEN TRIM(h.quote_date) ~ '^\d{1,2}-\d{1,2}-\d{4}' THEN to_date(substring(TRIM(h.quote_date) from '^\d{1,2}-\d{1,2}-\d{4}'), 'MM-DD-YYYY')
-            WHEN TRIM(h.quote_date) ~ '^\d{8}' THEN to_date(substring(TRIM(h.quote_date) from '^\d{8}'), 'YYYYMMDD')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{8}'), 'YYYYMMDD')
             ELSE NULL
           END as quote_date,
           CASE
             WHEN NULLIF(TRIM(h.exp_date), '') IS NULL THEN NULL
-            WHEN TRIM(h.exp_date) ~ '^\d{4}[-/]\d{1,2}[-/]\d{1,2}' THEN TRIM(h.exp_date)::timestamp::date
-            WHEN TRIM(h.exp_date) ~ '^\d{1,2}/\d{1,2}/\d{4}' THEN to_date(substring(TRIM(h.exp_date) from '^\d{1,2}/\d{1,2}/\d{4}'), 'MM/DD/YYYY')
-            WHEN TRIM(h.exp_date) ~ '^\d{1,2}/\d{1,2}/\d{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.exp_date) from '^\d{1,2}/\d{1,2}/\d{2}'), 'MM/DD/YY')
-            WHEN TRIM(h.exp_date) ~ '^\d{1,2}-\d{1,2}-\d{4}' THEN to_date(substring(TRIM(h.exp_date) from '^\d{1,2}-\d{1,2}-\d{4}'), 'MM-DD-YYYY')
-            WHEN TRIM(h.exp_date) ~ '^\d{8}' THEN to_date(substring(TRIM(h.exp_date) from '^\d{8}'), 'YYYYMMDD')
+            WHEN TRIM(h.exp_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.exp_date)::timestamp::date
+            WHEN TRIM(h.exp_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.exp_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+            WHEN TRIM(h.exp_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.exp_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(h.exp_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(h.exp_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+            WHEN TRIM(h.exp_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.exp_date) from '^[0-9]{8}'), 'YYYYMMDD')
             ELSE NULL
           END as exp_date,
           (c.quote_num IS NOT NULL) as converted
@@ -76,11 +76,11 @@ export async function GET(request: Request) {
         WHERE (${startDate}::date IS NULL OR (
           CASE
             WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
-            WHEN TRIM(h.quote_date) ~ '^\d{4}[-/]\d{1,2}[-/]\d{1,2}' THEN TRIM(h.quote_date)::timestamp::date
-            WHEN TRIM(h.quote_date) ~ '^\d{1,2}/\d{1,2}/\d{4}' THEN to_date(substring(TRIM(h.quote_date) from '^\d{1,2}/\d{1,2}/\d{4}'), 'MM/DD/YYYY')
-            WHEN TRIM(h.quote_date) ~ '^\d{1,2}/\d{1,2}/\d{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.quote_date) from '^\d{1,2}/\d{1,2}/\d{2}'), 'MM/DD/YY')
-            WHEN TRIM(h.quote_date) ~ '^\d{1,2}-\d{1,2}-\d{4}' THEN to_date(substring(TRIM(h.quote_date) from '^\d{1,2}-\d{1,2}-\d{4}'), 'MM-DD-YYYY')
-            WHEN TRIM(h.quote_date) ~ '^\d{8}' THEN to_date(substring(TRIM(h.quote_date) from '^\d{8}'), 'YYYYMMDD')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+            WHEN TRIM(h.quote_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.quote_date) from '^[0-9]{8}'), 'YYYYMMDD')
             ELSE NULL
           END
         ) BETWEEN ${startDate}::date AND ${endDate}::date)
