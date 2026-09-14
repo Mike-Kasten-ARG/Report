@@ -154,7 +154,7 @@ async function loadInventoryBundleFresh(): Promise<InventoryBundle> {
       FROM public.nte_invoice_d d
       JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
       WHERE h.inv_date IS NOT NULL
-        AND h.inv_date::date >= (CURRENT_DATE - ${DEMAND_WEEKS * 7})
+        AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
         AND h.inv_date::date <= CURRENT_DATE
       GROUP BY 1, 2
     `,
