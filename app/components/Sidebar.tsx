@@ -69,8 +69,9 @@ const dashboards: {
   {
     name: "Executive Scorecards",
     icon: "🏆",
-    path: "/executive-scorecards",
-    subtabs: [],
+    subtabs: [
+      { name: "Customer Scorecard", path: "/executive-scorecards/customer" },
+    ],
   },
   {
     name: "Executive Scorecard Sliders",
