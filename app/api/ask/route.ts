@@ -74,26 +74,40 @@ function parseArgs(raw: string) {
   }
 }
 
-function openaiConfig() {
-  const key =
-    process.env.OPENAI_API_KEY ||
-    process.env.OPENAI_KEY ||
-    process.env.AI_GATEWAY_API_KEY ||
-    "";
-  const usingGateway = !process.env.OPENAI_API_KEY && !process.env.OPENAI_KEY && !!process.env.AI_GATEWAY_API_KEY;
-  const base = (process.env.OPENAI_BASE_URL || (usingGateway ? "https://ai-gateway.vercel.sh/v1" : "https://api.openai.com/v1")).replace(
-    /\/$/,
-    ""
-  );
-  return { key, url: `${base}/chat/completions` };
+function openaiConfig(request: Request) {
+  const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN || "";
+  const directKey = process.env.OPENAI_API_KEY || process.env.OPENAI_KEY || "";
+  const gatewayKey = process.env.AI_GATEWAY_API_KEY || "";
+  const key = directKey || gatewayKey || oidc;
+  const useGateway = !directKey;
+  const base = (
+    process.env.OPENAI_BASE_URL ||
+    (useGateway ? "https://ai-gateway.vercel.sh/v1" : "https://api.openai.com/v1")
+  ).replace(/\/$/, "");
+  const model =
+    process.env.OPENAI_MODEL || (useGateway ? "openai/gpt-4o-mini" : "gpt-4o-mini");
+  return { key, url: `${base}/chat/completions`, model, useGateway };
+}
+
+export async function GET(request: Request) {
+  const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
+  return NextResponse.json({
+    openaiApiKey: Boolean(process.env.OPENAI_API_KEY || process.env.OPENAI_KEY),
+    aiGatewayKey: Boolean(process.env.AI_GATEWAY_API_KEY),
+    oidc: Boolean(oidc),
+    vercelEnv: process.env.VERCEL_ENV || null,
+  });
 }
 
 export async function POST(request: Request) {
   try {
-    const { key: apiKey, url } = openaiConfig();
+    const { key: apiKey, url, model } = openaiConfig(request);
     if (!apiKey) {
       return NextResponse.json(
-        { error: "Ask Mike is not configured. Add OPENAI_API_KEY on Vercel (Production) and Redeploy." },
+        {
+          error:
+            "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
+        },
         { status: 503 }
       );
     }
@@ -125,7 +139,7 @@ export async function POST(request: Request) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+          model,
           temperature: 0.1,
           messages,
           tools: TOOLS,
