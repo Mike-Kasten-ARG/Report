@@ -1,13 +1,45 @@
 "use client";
 import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
-import DataTable from "../../components/DataTable";
 import Drillable from "../../components/Drillable";
+import { useDrillMenu } from "../../components/ContextMenu";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function compactMoney(n: number) {
+  const abs = Math.abs(n);
+  if (abs >= 1000000) return "$" + (n / 1000000).toFixed(1) + "M";
+  if (abs >= 1000) return "$" + (n / 1000).toFixed(1) + "K";
+  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+function SalesmanTooltip({ active, payload }: any) {
+  if (!active || !payload || !payload.length) return null;
+  const row = payload[0].payload || {};
+  return (
+    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+      <p className="text-white mb-1">{row.salesman}</p>
+      <p className="text-[#c2185b]">Sales: {compactMoney(Number(row.total) || 0)}</p>
+      <p className="text-m-text-muted">Invoices: {Number(row.count || 0).toLocaleString("en-US")}</p>
+      <p className="text-m-text-muted">Avg: {compactMoney(Number(row.avg) || 0)}</p>
+    </div>
+  );
+}
 
 export default function InvoiceOverview() {
   const { year, month, suffix } = useInvoiceQuery();
+  const { go } = useDrillMenu();
   const [kpis, setKpis] = useState<any>(null);
   const [sales, setSales] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -101,19 +133,40 @@ export default function InvoiceOverview() {
           </div>
         </ChartContainer>
       </div>
-      <div className="bg-m-card rounded-lg p-5 border border-m-border">
-        <h3 className="text-sm font-medium text-m-text-muted mb-4">Sales by Salesman</h3>
-        <DataTable
-          columns={[
-            { key: "salesman", label: "Salesman" },
-            { key: "total", label: "Total Sales", format: (v: number) => fmt(v) },
-            { key: "count", label: "Invoice Count" },
-            { key: "avg", label: "Avg Invoice", format: (v: number) => fmt(v) },
-          ]}
-          data={sales}
-          drilldown={(row) => ({ metric: "invoices", salesman: row.salesman })}
-        />
-      </div>
+      <ChartContainer title="Sales by Salesman">
+        <p className="text-[10px] text-m-text-muted px-2 mb-2">Click a bar for raw invoices · hover for count and average</p>
+        {sales.length === 0 ? (
+          <p className="text-sm text-m-text-muted px-4">No salesman sales for this filter.</p>
+        ) : (
+          <div style={{ height: Math.max(280, sales.length * 36) }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={sales.map((s: any) => ({
+                  salesman: s.salesman || s.label || "Unknown",
+                  total: Number(s.total) || 0,
+                  count: Number(s.count) || 0,
+                  avg: Number(s.avg) || 0,
+                }))}
+                layout="vertical"
+                margin={{ top: 8, right: 24, left: 8, bottom: 8 }}
+                onClick={(e: any) => {
+                  const salesman =
+                    e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+                      ? e.activePayload[0].payload.salesman
+                      : "";
+                  if (salesman) go({ metric: "invoices", salesman });
+                }}
+              >
+                <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+                <YAxis type="category" dataKey="salesman" tick={TICK} width={148} interval={0} />
+                <Tooltip content={<SalesmanTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
+                <Bar dataKey="total" name="Sales" fill="#c2185b" radius={[0, 4, 4, 0]} cursor="pointer" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </ChartContainer>
     </div>
   );
 }
