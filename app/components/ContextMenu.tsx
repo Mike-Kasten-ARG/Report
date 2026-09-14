@@ -12,7 +12,9 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     fromParam === "quotes" ||
     fromParam === "invoice" ||
     fromParam === "ar-open" ||
-    fromParam === "ar-paid"
+    fromParam === "ar-paid" ||
+    fromParam === "ap-open" ||
+    fromParam === "ap-paid"
   ) {
     return fromParam;
   }
@@ -21,6 +23,8 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     return "orders";
   }
   if (pathname.startsWith("/ar-ap-dash")) {
+    if (pathname.indexOf("/ap-payments") >= 0) return "ap-paid";
+    if (pathname.indexOf("/ap-open") >= 0) return "ap-open";
     if (pathname.indexOf("/paid") >= 0) return "ar-paid";
     return "ar-open";
   }
@@ -41,6 +45,8 @@ export function useDrillMenu() {
         warehouse: searchParams.get("warehouse") || undefined,
         writer: searchParams.get("writer") || undefined,
         customer: searchParams.get("customer") || undefined,
+        vendor: searchParams.get("vendor") || undefined,
+        payStatus: searchParams.get("payStatus") || undefined,
         shpvia: searchParams.get("shpvia") || undefined,
         age: searchParams.get("age") || undefined,
         dueBucket: searchParams.get("dueBucket") || undefined,

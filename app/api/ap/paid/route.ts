@@ -1,0 +1,407 @@
+import { NextResponse } from "next/server";
+import { getSql } from "../../../lib/db";
+import { labels, num, parseArQuery } from "../../../lib/arQuery";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(request: Request) {
+  try {
+    const sql = getSql();
+    const q = parseArQuery(request, "paid");
+    const startDate = q.startDate;
+    const endDate = q.endDate;
+    const vendor = q.vendor;
+    const payStatus = q.payStatus;
+    const period = q.period;
+
+    const [kpiRows, vendorRows, discountRows, monthRows, statusRows, vendorList] = await Promise.all([
+      sql`
+        WITH parsed AS (
+          SELECT
+            COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.payment_amount), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REGEXP_REPLACE(TRIM(pay.net_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              ip.ap_cash,
+              0) as paid,
+            COALESCE(
+              NULLIF(REGEXP_REPLACE(TRIM(pay.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              ip.disc_taken,
+              0) as discount,
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as check_date,
+            CASE
+              WHEN NULLIF(TRIM(pay.invoice_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.invoice_date)::timestamp::date
+              WHEN TRIM(pay.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.invoice_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.invoice_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.invoice_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.invoice_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as inv_date,
+            CASE
+              WHEN NULLIF(TRIM(pay.due_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.due_date)::timestamp::date
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as due_date,
+            NULLIF(TRIM(pay.status), '') as status_raw
+          FROM public.nte_accounting_payments_ap pay
+          LEFT JOIN (
+            SELECT
+              NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
+              MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken,
+              MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.ap_cash), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as ap_cash
+            FROM public.nte_accounting_invoice_paid ip
+            GROUP BY 1
+          ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
+          WHERE (${startDate}::date IS NULL OR (
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END
+          ) BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (
+              ${vendor}::text IS NULL
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vendor_num), ''), '')) = LOWER(${vendor})
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown')) = LOWER(${vendor})
+            )
+        ),
+        computed AS (
+          SELECT
+            *,
+            CASE
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL THEN 'Late'
+              ELSE COALESCE(status_raw, 'Unknown')
+            END as pay_status,
+            CASE WHEN check_date IS NOT NULL AND inv_date IS NOT NULL THEN (check_date - inv_date) ELSE NULL END as days_to_pay
+          FROM parsed
+        ),
+        filtered AS (
+          SELECT *
+          FROM computed
+          WHERE (${payStatus}::text IS NULL OR pay_status = ${payStatus})
+            AND (${period}::text IS NULL OR (
+              check_date IS NOT NULL AND (
+                CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(check_date, 'YYYY') ELSE TO_CHAR(check_date, 'YYYY-MM') END
+              ) = ${period}
+            ))
+        )
+        SELECT
+          COUNT(*)::numeric as payments,
+          COALESCE(SUM(paid), 0) as paid,
+          COALESCE(SUM(discount), 0) as discount,
+          COALESCE(AVG(days_to_pay) FILTER (WHERE days_to_pay IS NOT NULL), 0) as dso
+        FROM filtered
+      `,
+      sql`
+        WITH parsed AS (
+          SELECT
+            COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.payment_amount), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REGEXP_REPLACE(TRIM(pay.net_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              0) as paid,
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as check_date,
+            CASE
+              WHEN NULLIF(TRIM(pay.due_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.due_date)::timestamp::date
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as due_date,
+            NULLIF(TRIM(pay.status), '') as status_raw
+          FROM public.nte_accounting_payments_ap pay
+          WHERE (${startDate}::date IS NULL OR (
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END
+          ) BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (
+              ${vendor}::text IS NULL
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vendor_num), ''), '')) = LOWER(${vendor})
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown')) = LOWER(${vendor})
+            )
+        ),
+        computed AS (
+          SELECT
+            *,
+            CASE
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL THEN 'Late'
+              ELSE COALESCE(status_raw, 'Unknown')
+            END as pay_status
+          FROM parsed
+        )
+        SELECT vendor, COALESCE(SUM(paid), 0) as paid, COUNT(*)::numeric as n
+        FROM computed
+        WHERE (${payStatus}::text IS NULL OR pay_status = ${payStatus})
+        GROUP BY vendor
+        ORDER BY paid DESC
+        LIMIT 12
+      `,
+      sql`
+        WITH parsed AS (
+          SELECT
+            COALESCE(
+              NULLIF(REGEXP_REPLACE(TRIM(pay.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              ip.disc_taken,
+              0) as discount,
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as check_date,
+            CASE
+              WHEN NULLIF(TRIM(pay.due_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.due_date)::timestamp::date
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as due_date,
+            NULLIF(TRIM(pay.status), '') as status_raw
+          FROM public.nte_accounting_payments_ap pay
+          LEFT JOIN (
+            SELECT
+              NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
+              MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken
+            FROM public.nte_accounting_invoice_paid ip
+            GROUP BY 1
+          ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
+          WHERE (
+              ${vendor}::text IS NULL
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vendor_num), ''), '')) = LOWER(${vendor})
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown')) = LOWER(${vendor})
+            )
+        ),
+        computed AS (
+          SELECT
+            *,
+            CASE
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL THEN 'Late'
+              ELSE COALESCE(status_raw, 'Unknown')
+            END as pay_status
+          FROM parsed
+        )
+        SELECT TO_CHAR(check_date, 'YYYY-MM') as period, COALESCE(SUM(discount), 0) as discount
+        FROM computed
+        WHERE check_date IS NOT NULL
+          AND (${startDate}::date IS NULL OR check_date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${payStatus}::text IS NULL OR pay_status = ${payStatus})
+        GROUP BY 1
+        ORDER BY 1
+      `,
+      sql`
+        WITH parsed AS (
+          SELECT
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as check_date,
+            CASE
+              WHEN NULLIF(TRIM(pay.due_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.due_date)::timestamp::date
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as due_date,
+            NULLIF(TRIM(pay.status), '') as status_raw
+          FROM public.nte_accounting_payments_ap pay
+          WHERE (${startDate}::date IS NULL OR (
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END
+          ) BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (
+              ${vendor}::text IS NULL
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vendor_num), ''), '')) = LOWER(${vendor})
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown')) = LOWER(${vendor})
+            )
+        ),
+        computed AS (
+          SELECT
+            check_date,
+            CASE
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
+              WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
+              WHEN check_date IS NOT NULL AND due_date IS NOT NULL THEN 'Late'
+              ELSE COALESCE(status_raw, 'Unknown')
+            END as pay_status
+          FROM parsed
+          WHERE check_date IS NOT NULL
+        )
+        SELECT TO_CHAR(check_date, 'YYYY-MM') as month, pay_status, COUNT(*)::numeric as n
+        FROM computed
+        WHERE (${payStatus}::text IS NULL OR pay_status = ${payStatus})
+        GROUP BY 1, 2
+        ORDER BY 1
+      `,
+      sql`
+        WITH parsed AS (
+          SELECT
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as check_date,
+            CASE
+              WHEN NULLIF(TRIM(pay.due_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.due_date)::timestamp::date
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as due_date,
+            NULLIF(TRIM(pay.status), '') as status_raw
+          FROM public.nte_accounting_payments_ap pay
+          WHERE (${startDate}::date IS NULL OR (
+            CASE
+              WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(pay.check_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(pay.check_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END
+          ) BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (
+              ${vendor}::text IS NULL
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vendor_num), ''), '')) = LOWER(${vendor})
+              OR LOWER(COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown')) = LOWER(${vendor})
+            )
+        )
+        SELECT
+          CASE
+            WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
+            WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
+            WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
+            WHEN check_date IS NOT NULL AND due_date IS NOT NULL THEN 'Late'
+            ELSE COALESCE(status_raw, 'Unknown')
+          END as label,
+          COUNT(*)::numeric as value
+        FROM parsed
+        GROUP BY 1
+        ORDER BY value DESC
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as label
+        FROM public.nte_accounting_payments_ap pay
+        ORDER BY label
+        LIMIT 400
+      `,
+    ]);
+
+    const k = kpiRows[0] || {};
+    const vendors = vendorRows.map((row: any) => ({
+      name: String(row.vendor || "Unknown"),
+      total: num(row.paid),
+      count: num(row.n),
+    }));
+    const paidTotal = vendors.reduce((sum: number, row: any) => sum + row.total, 0);
+
+    const monthMap: Record<string, { late: number; onTime: number; total: number }> = {};
+    for (let i = 0; i < monthRows.length; i++) {
+      const row = monthRows[i];
+      const month = String(row.month || "");
+      if (!month) continue;
+      if (!monthMap[month]) monthMap[month] = { late: 0, onTime: 0, total: 0 };
+      const n = num(row.n);
+      monthMap[month].total += n;
+      if (String(row.pay_status || "") === "On Time") monthMap[month].onTime += n;
+      else monthMap[month].late += n;
+    }
+    const timeline = Object.keys(monthMap)
+      .sort()
+      .map((month) => ({
+        month: month,
+        late: monthMap[month].total ? (monthMap[month].late / monthMap[month].total) * 100 : 0,
+        onTime: monthMap[month].total ? (monthMap[month].onTime / monthMap[month].total) * 100 : 0,
+      }));
+
+    const statusOptions = [];
+    for (let i = 0; i < statusRows.length; i++) {
+      const label = String(statusRows[i].label || "").trim();
+      if (label && statusOptions.indexOf(label) < 0) statusOptions.push(label);
+    }
+
+    return NextResponse.json({
+      kpis: {
+        payments: num(k.payments),
+        paid: num(k.paid),
+        discount: num(k.discount),
+        dso: num(k.dso),
+      },
+      vendors: vendors.map((row) => ({
+        ...row,
+        pct: paidTotal > 0 ? (row.total / paidTotal) * 100 : 0,
+      })),
+      paidTotal: paidTotal,
+      discounts: discountRows
+        .map((row: any) => ({ period: String(row.period || ""), value: num(row.discount) }))
+        .filter((row: any) => row.period),
+      timeline: timeline,
+      status: statusRows.map((row: any) => ({ label: String(row.label || "Unknown"), value: num(row.value) })),
+      vendorOptions: labels(vendorList, "label"),
+      statusOptions: statusOptions,
+      selectedVendor: vendor || "",
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}

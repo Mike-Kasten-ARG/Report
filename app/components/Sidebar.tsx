@@ -24,6 +24,8 @@ const dashboards = [
   { name: "AR/AP Dash", icon: "💰", subtabs: [
       { name: "AR Open Invoices", path: "/ar-ap-dash/open" },
       { name: "AR Paid Invoices", path: "/ar-ap-dash/paid" },
+      { name: "AP Open Invoices", path: "/ar-ap-dash/ap-open" },
+      { name: "AP Payments", path: "/ar-ap-dash/ap-payments" },
     ] },
   { name: "Inventory Dash", icon: "📦", subtabs: [], disabled: true },
   { name: "Warehouse Dash", icon: "🏭", subtabs: [], disabled: true },
