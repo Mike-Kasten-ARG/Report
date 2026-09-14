@@ -13,7 +13,7 @@ const TOOLS = [
     function: {
       name: "run_sql",
       description:
-        "Run a read-only SELECT on invoice, open-order, quote, AR, AP, or GL tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). AR open: nte_accounting_open_ar (balance, due_date, terms). AR paid: nte_accounting_invoice_paid (amount, paid_date, disc_taken) and nte_accounting_payments_ar (adj_amt, adj_gl). AP open: nte_accounting_open_ap (vendor name, balance, disc_amt). AP payments: nte_accounting_payments_ap (payment_amount, check_date, vname). GL: nte_glb period ending balances per01_end_bal..per12_end_bal joined to nte_gl_group on group_code. Quote reserved columns b.\"group\" and b.\"desc\". Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
+        "Run a read-only SELECT on invoice, open-order, quote, AR, AP, GL, or inventory tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). AR open: nte_accounting_open_ar (balance, due_date, terms). AR paid: nte_accounting_invoice_paid (amount, paid_date, disc_taken) and nte_accounting_payments_ar (adj_amt, adj_gl). AP open: nte_accounting_open_ap (vendor name, balance, disc_amt). AP payments: nte_accounting_payments_ap (payment_amount, check_date, vname). GL: nte_glb period ending balances per01_end_bal..per12_end_bal joined to nte_gl_group on group_code. Inventory: nte_inventory_value (prod_num, c2_cost_wh01, quoted 01_oh..08_oh and 01_stock_value..08_stock_value) and nte_inventory_status (prod_num, whse_num, oh, comm_av, on_po, onst_in_av, onst_out_av, avail, whse_rank, overall_rank). Quote reserved columns b.\"group\" and b.\"desc\". Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
       parameters: {
         type: "object",
         properties: {
@@ -102,6 +102,11 @@ GL Dash tables:
 - public.nte_glb: GL balances by account and fiscal year. Quote reserved columns "group" and "desc". Amounts are text period ending balances per01_end_bal .. per12_end_bal plus ending_balance. fiscal_year and fiscal01 (period 1 end date) are text. Income statement balances are treated as YTD (monthly activity = this period minus prior). Balance sheet uses the ending balance as a rolling position. Do not apply salesman.
 - public.nte_gl_group: group_code joins nte_glb."group". reports is Income Statement or Balance Sheet. "desc" is the group description.
 Typical groups: PSI (product sales), COS, DISC, B CASH, B AR, B INV, B AP. Current assets ≈ cash+AR+inventory+OCA+MKT. Current liabilities ≈ AP+CCP+customer deposits+payroll/rent/accrued. No salesman.
+
+Inventory Dash tables (as-of snapshots; ignore year/month/salesman unless the user asks about invoices):
+- public.nte_inventory_value: one row per product. Join key prod_num. C2 unit cost is c2_cost_wh01. Warehouse on-hand and stock value are wide columns that MUST be quoted because they start with digits: "01_oh" / "01_stock_value" through "08_oh" / "08_stock_value". Unpivot to compare warehouses. Amounts are text.
+- public.nte_inventory_status: product × warehouse. Join value on TRIM(prod_num); normalize warehouse with LTRIM(whse_num, '0') vs value 01..08. Columns: oh, comm_av (committed), on_po, onst_in_av (inbound transfer), onst_out_av (outbound), avail, whse_rank, overall_rank. No product line, vendor, or weekly demand on these extracts — those come from nte_invoice_d ("PROD", "PROD.LINE", "PRIMARY.VENDOR" / "MAIN.VNAME", "QTY.SHP") joined to nte_invoice_h.inv_date.
+Quote reserved warehouse columns on value. No salesman.
 
 Amount columns are often text. Cast with:
 NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric

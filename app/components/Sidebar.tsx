@@ -31,7 +31,15 @@ const dashboards = [
       { name: "AP Open Invoices", path: "/ar-ap-dash/ap-open" },
       { name: "AP Payments", path: "/ar-ap-dash/ap-payments" },
     ] },
-  { name: "Inventory Dash", icon: "📦", subtabs: [], disabled: true },
+  {
+    name: "Inventory Dash",
+    icon: "📦",
+    subtabs: [
+      { name: "Overview", path: "/inventory-dash/overview" },
+      { name: "Value", path: "/inventory-dash/value" },
+      { name: "Lacking", path: "/inventory-dash/lacking" },
+    ],
+  },
   { name: "Warehouse Dash", icon: "🏭", subtabs: [], disabled: true },
   {
     name: "Open Order Dash",
@@ -55,7 +63,9 @@ export default function Sidebar() {
         ? "AR/AP Dash"
         : pathname.startsWith("/gl-dash")
           ? "GL Dash"
-          : "Invoice Dash"
+          : pathname.startsWith("/inventory-dash")
+            ? "Inventory Dash"
+            : "Invoice Dash"
   );
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -99,6 +109,7 @@ export default function Sidebar() {
     if (pathname.startsWith("/open-order-dash")) setExpanded("Open Order Dash");
     else if (pathname.startsWith("/ar-ap-dash")) setExpanded("AR/AP Dash");
     else if (pathname.startsWith("/gl-dash")) setExpanded("GL Dash");
+    else if (pathname.startsWith("/inventory-dash")) setExpanded("Inventory Dash");
     else if (pathname.startsWith("/invoice-dash")) setExpanded("Invoice Dash");
   }, [pathname]);
 

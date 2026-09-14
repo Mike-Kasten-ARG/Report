@@ -1,0 +1,154 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import ChartContainer from "../../components/ChartContainer";
+import DonutChart from "../../components/DonutChart";
+import KPICard from "../../components/KPICard";
+import { FilterMultiSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
+import { useInventoryQuery } from "../../lib/useInventoryQuery";
+
+export default function InventoryValuePage() {
+  const query = useInventoryQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const setList = useCallback(
+    (key: string, values: string[]) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!values.length) params.delete(key);
+      else params.set(key, values.join(","));
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/inventory/value" + query.suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [query.suffix]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Inventory Value</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const kpis = data?.kpis || {};
+  const catalogs = data?.catalogs || {};
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <h1 className="text-2xl font-bold text-white">Inventory Value</h1>
+        <div className="flex flex-wrap items-end gap-3">
+          <FilterMultiSelect
+            title="OVERALL.RANK"
+            values={query.ranks}
+            options={catalogs.ranks || []}
+            allLabel="All ranks"
+            countNoun="ranks"
+            searchPlaceholder="Search ranks"
+            onChange={(v) => setList("rank", v)}
+          />
+          <FilterMultiSelect
+            title="PROD#"
+            values={query.products}
+            options={catalogs.products || []}
+            allLabel="All products"
+            countNoun="products"
+            searchPlaceholder="Search products"
+            onChange={(v) => setList("product", v)}
+          />
+          <FilterMultiSelect
+            title="PROD.LINE"
+            values={query.lines}
+            options={catalogs.lines || []}
+            allLabel="All product lines"
+            countNoun="lines"
+            searchPlaceholder="Search lines"
+            onChange={(v) => setList("line", v)}
+          />
+          <FilterMultiSelect
+            title="WHSE"
+            values={query.warehouses}
+            options={catalogs.warehouses || []}
+            allLabel="All warehouses"
+            countNoun="warehouses"
+            searchPlaceholder="Search warehouses"
+            onChange={(v) => setList("warehouse", v)}
+          />
+          <FilterMultiSelect
+            title="PRIMARY.VENDOR"
+            values={query.vendors}
+            options={catalogs.vendors || []}
+            allLabel="All vendors"
+            countNoun="vendors"
+            searchPlaceholder="Search vendors"
+            onChange={(v) => setList("vendor", v)}
+          />
+        </div>
+      </div>
+      <p className="text-sm text-m-text-muted mb-6">
+        {query.rankLabel} · {query.lineLabel} · as of {data?.asOf || "snapshot"}
+      </p>
+      <p className="text-[11px] text-m-text-muted mb-6">
+        Avg / peak weekly demand are unweighted means across distinct products (warehouse qty is summed first). Line and vendor come from invoice history — they are not on the inventory extracts. Tiny product-line slices are grouped as Other.
+      </p>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <KPICard title="Total Value" value={compactMoney(kpis.totalValue || 0)} subtitle="Stock value" />
+        <KPICard title="Total On Hand" value={compactQty(kpis.totalOnHand || 0)} subtitle="Units on hand" />
+        <KPICard
+          title="Average of Avg Weekly Demand"
+          value={Number(kpis.avgWeeklyDemand || 0).toFixed(2)}
+          subtitle="Product-grain mean, 12-week shipments"
+        />
+        <KPICard
+          title="Average of Peak Weekly Demand"
+          value={Number(kpis.peakWeeklyDemand || 0).toFixed(2)}
+          subtitle="Mean of each SKU's peak week"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <ChartContainer title="Total Value by PROD.LINE">
+          <DonutChart rows={data?.valueByLine || []} format="money" />
+        </ChartContainer>
+        <ChartContainer title="Total Value by Warehouse">
+          <DonutChart rows={data?.valueByWarehouse || []} format="money" />
+        </ChartContainer>
+      </div>
+    </div>
+  );
+}
