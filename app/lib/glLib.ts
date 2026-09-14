@@ -34,9 +34,27 @@ export function parseGlQuery(request: Request) {
   return {
     year: year,
     report: report,
-    group: emptyToNull(searchParams.get("group")),
+    groups: parseGroupList(searchParams),
     item: emptyToNull(searchParams.get("item")),
   };
+}
+
+export function parseGroupList(searchParams: URLSearchParams) {
+  const out: string[] = [];
+  const all = searchParams.getAll("group");
+  for (let i = 0; i < all.length; i++) {
+    const chunks = String(all[i] || "").split(",");
+    for (let j = 0; j < chunks.length; j++) {
+      const t = chunks[j].trim();
+      if (t && t !== "all" && out.indexOf(t) < 0) out.push(t);
+    }
+  }
+  return out;
+}
+
+export function matchesGroups(groupCode: string, selected: string[]) {
+  if (!selected.length) return true;
+  return selected.indexOf(groupCode) >= 0;
 }
 
 export function parseGlMoney(value: unknown) {
@@ -206,18 +224,19 @@ export async function loadGlPeriods(year: number | null) {
       const endDate = periodEndDate(fiscal01, fiscalYear, p + 1);
       const dateYear = endDate ? parseInt(endDate.slice(0, 4), 10) : 0;
       if (dateYear && available.indexOf(dateYear) < 0) available.push(dateYear);
+      const groupCode = String(row.group_code || "Unknown");
       unfiltered.push({
         glNum: String(row.gl_num || ""),
         glDesc: String(row.gl_desc || ""),
-        groupCode: String(row.group_code || "Unknown"),
+        groupCode: groupCode,
         groupDesc: String(row.group_desc || "Unknown"),
         reports: String(row.reports || ""),
         statement: statement,
         fiscalYear: fiscalYear,
         period: p + 1,
         endDate: endDate,
-        endBal: endBal,
-        amount: amount,
+        endBal: presentAmount(endBal, groupCode, statement),
+        amount: presentAmount(amount, groupCode, statement),
       });
     }
   }
@@ -244,6 +263,13 @@ export function matchesReport(row: { statement: string }, report: GlReport) {
   if (report === "all") return true;
   if (report === "Income Statement") return row.statement === "IS";
   return row.statement === "BS";
+}
+
+export function selectedGroupLabel(selected: string[], allLabel?: string) {
+  if (!selected.length) return allLabel || "All groups";
+  if (selected.length === 1) return selected[0];
+  if (selected.length === 2) return selected[0] + ", " + selected[1];
+  return selected.length + " groups";
 }
 
 export function monthKey(endDate: string) {
@@ -296,6 +322,37 @@ export function classifyGroup(code: string) {
   if (c === "INV-SHR" || c === "INV SHR") return "inv_shr";
   if (c === "PAYROLL") return "opex";
   return "other";
+}
+
+export type NaturalSide = "debit" | "credit";
+
+export function naturalBalance(groupCode: string, statement?: string): NaturalSide {
+  const kind = classifyGroup(groupCode);
+  const creditKinds = [
+    "ap", "ccp", "custdep", "prliab", "rentpay", "accrexp", "np", "re", "opbaleq",
+    "sales", "sales_other", "disc",
+  ];
+  if (creditKinds.indexOf(kind) >= 0) return "credit";
+  const c = String(groupCode || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const creditNames = [
+    "B ADDPIC", "ADDPIC", "B STDEBT", "STDEBT", "B TAXPAY", "TAXPAY",
+    "B OTHCURLI", "OTHCURLI", "SFI", "OI", "OIE", "IS", "VEREBATE", "PCGD",
+  ];
+  if (creditNames.indexOf(c) >= 0) return "credit";
+  if (c.indexOf("B ") === 0) {
+    if (c.indexOf("UNDEP") >= 0) return "debit";
+    if (c.indexOf("PAY") >= 0 || c.indexOf("LIAB") >= 0 || c.indexOf("DEBT") >= 0) return "credit";
+    if (c.indexOf("DEP") >= 0) return "credit";
+  }
+  if (statement === "IS" && (c.indexOf("SALES") >= 0 || c.indexOf("REVENUE") >= 0 || c.indexOf("INCOME") >= 0)) {
+    return "credit";
+  }
+  return "debit";
+}
+
+export function presentAmount(stored: number, groupCode: string, statement?: string) {
+  if (!stored) return 0;
+  return naturalBalance(groupCode, statement) === "credit" ? -stored : stored;
 }
 
 export type BucketSums = {
@@ -361,11 +418,11 @@ export function netSales(b: BucketSums) {
 }
 
 export function cosCost(b: BucketSums) {
-  return Math.abs(b.cos + b.frtin);
+  return b.cos + b.frtin;
 }
 
 export function grossProfit(b: BucketSums) {
-  return netSales(b) + b.cos + b.frtin;
+  return netSales(b) - (b.cos + b.frtin);
 }
 
 export function ratioSafe(num: number, den: number) {
@@ -381,12 +438,12 @@ export function computeWholesaleRatios(b: BucketSums, ytdMonths: number) {
   const sales = netSales(b);
   const cogs = cosCost(b);
   const gp = grossProfit(b);
-  const salesAnn = Math.abs(sales) * annualize;
+  const salesAnn = sales * annualize;
   const cogsAnn = cogs * annualize;
-  const invTurn = ratioSafe(cogsAnn, Math.abs(b.inv));
+  const invTurn = ratioSafe(cogsAnn, b.inv);
   const dio = invTurn ? 365 / invTurn : null;
-  const dso = salesAnn ? (Math.abs(b.ar) / salesAnn) * 365 : null;
-  const dpo = cogsAnn ? (Math.abs(b.ap) / cogsAnn) * 365 : null;
+  const dso = salesAnn ? (b.ar / salesAnn) * 365 : null;
+  const dpo = cogsAnn ? (b.ap / cogsAnn) * 365 : null;
   const gmPct = ratioSafe(gp, sales);
   return {
     cash: b.cash,
@@ -409,8 +466,8 @@ export function computeWholesaleRatios(b: BucketSums, ytdMonths: number) {
     dso: dso,
     dpo: dpo,
     ccc: dio != null && dso != null && dpo != null ? dio + dso - dpo : null,
-    gmroi: ratioSafe(gp, Math.abs(b.inv)),
-    inventoryToSales: ratioSafe(Math.abs(b.inv), salesAnn),
+    gmroi: ratioSafe(gp, b.inv),
+    inventoryToSales: ratioSafe(b.inv, salesAnn),
     ytdMonths: months,
   };
 }
