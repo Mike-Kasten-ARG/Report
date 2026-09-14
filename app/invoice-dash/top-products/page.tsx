@@ -11,7 +11,6 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
-import DataTable from "../../components/DataTable";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -31,10 +30,6 @@ function compactMoney(n: number) {
   if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
   if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
   return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
-
-function money(n: number) {
-  return "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function clip(text: string, n: number) {
@@ -236,26 +231,6 @@ export default function TopProducts() {
               </div>
             )}
           </ChartContainer>
-
-          <div className="bg-m-card rounded-lg p-5 border border-m-border mt-8">
-            <h3 className="text-sm font-medium text-m-text-muted mb-4">Top products by {rankLabel}</h3>
-            <DataTable
-              columns={[
-                { key: "product", label: "Product" },
-                { key: "description", label: "Description" },
-                { key: "productLine", label: "Line" },
-                { key: "priceGroup", label: "Price group" },
-                { key: "vendor", label: "Vendor" },
-                { key: "units", label: "Units", format: (v: number) => Number(v || 0).toLocaleString("en-US") },
-                { key: "hits", label: "Hits", format: (v: number) => Number(v || 0).toLocaleString("en-US") },
-                { key: "sales", label: "Sales", format: (v: number) => money(v) },
-                { key: "gp", label: "GP$", format: (v: number) => money(v) },
-                { key: "gpPct", label: "GP%", format: (v: number) => Number(v || 0).toFixed(1) + "%" },
-              ]}
-              data={products}
-              drilldown={(row) => ({ metric: "lines", product: row.product })}
-            />
-          </div>
         </>
       )}
     </div>
