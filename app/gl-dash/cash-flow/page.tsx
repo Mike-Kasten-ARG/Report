@@ -1,0 +1,364 @@
+"use client";
+// @ts-nocheck
+
+import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Legend,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import ChartContainer from "../../components/ChartContainer";
+import KPICard from "../../components/KPICard";
+import { compactMoney } from "../../components/OpenOrderControls";
+import { fmtAcct } from "../../lib/glFormat";
+import { useGlQuery } from "../../lib/useGlQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+const COLORS = {
+  cash: "#14b8a6",
+  operating: "#3b82f6",
+  investing: "#f59e0b",
+  financing: "#a855f7",
+  other: "#9e8fb8",
+  in: "#22c55e",
+  out: "#ef4444",
+};
+
+function moneyColor(n: number) {
+  if (n > 0.5) return "text-green-400";
+  if (n < -0.5) return "text-red-400";
+  return "text-white";
+}
+
+function sectionColor(id: string) {
+  if (id === "operating") return COLORS.operating;
+  if (id === "investing") return COLORS.investing;
+  if (id === "financing") return COLORS.financing;
+  if (id === "cash") return COLORS.cash;
+  return COLORS.other;
+}
+
+function verb(n: number) {
+  return n >= 0 ? "Brought in" : "Used";
+}
+
+function Waterfall({ rows }: { rows: any[] }) {
+  if (!rows || !rows.length) return <p className="text-sm text-m-text-muted">No cash bridge for this period.</p>;
+  let min = 0;
+  let max = 0;
+  for (let i = 0; i < rows.length; i++) {
+    min = Math.min(min, Number(rows[i].start) || 0, Number(rows[i].end) || 0);
+    max = Math.max(max, Number(rows[i].start) || 0, Number(rows[i].end) || 0);
+  }
+  if (max === min) max = min + 1;
+  const span = max - min;
+
+  return (
+    <div className="space-y-2">
+      {rows.map((row) => {
+        const start = Number(row.start) || 0;
+        const end = Number(row.end) || 0;
+        const left = ((Math.min(start, end) - min) / span) * 100;
+        const width = Math.max(2, (Math.abs(end - start) / span) * 100);
+        const fill =
+          row.kind === "total"
+            ? COLORS.cash
+            : row.value >= 0
+              ? COLORS.in
+              : COLORS.out;
+        return (
+          <div key={row.name} className="grid grid-cols-12 gap-3 items-center">
+            <p className="col-span-3 text-sm text-white truncate" title={row.name}>
+              {row.name}
+            </p>
+            <div className="col-span-6 h-7 rounded-md bg-[#1a1226] relative overflow-hidden">
+              <div
+                className="absolute top-0 h-full rounded-md"
+                style={{ left: left + "%", width: width + "%", background: fill, opacity: 0.92 }}
+              />
+            </div>
+            <p className={"col-span-3 text-right text-sm font-medium " + moneyColor(row.value)}>
+              {row.kind === "total" ? compactMoney(row.value) : (row.value > 0 ? "+" : "") + compactMoney(row.value)}
+            </p>
+          </div>
+        );
+      })}
+      <div className="flex gap-4 text-[10px] text-m-text-muted pt-1">
+        <span><span className="inline-block w-2 h-2 rounded-sm mr-1" style={{ background: COLORS.cash }} />Cash balance</span>
+        <span><span className="inline-block w-2 h-2 rounded-sm mr-1" style={{ background: COLORS.in }} />Source</span>
+        <span><span className="inline-block w-2 h-2 rounded-sm mr-1" style={{ background: COLORS.out }} />Use</span>
+      </div>
+    </div>
+  );
+}
+
+function FlowRow({ line, maxAbs }: { line: any; maxAbs: number }) {
+  const amount = Number(line.amount) || 0;
+  const pct = maxAbs ? Math.min(50, (Math.abs(amount) / maxAbs) * 50) : 0;
+  return (
+    <div className="py-2.5 border-b border-m-border/40 last:border-0">
+      <div className="flex items-baseline justify-between gap-3 mb-1">
+        <p className="text-sm text-white">{line.label}</p>
+        <p className={"text-sm font-semibold tabular-nums " + moneyColor(amount)}>{compactMoney(amount)}</p>
+      </div>
+      <div className="h-2.5 rounded-full bg-[#1a1226] relative">
+        <div className="absolute left-1/2 top-0 h-full w-px bg-white/25" />
+        {amount >= 0 ? (
+          <div className="absolute top-0 h-full rounded-r-full" style={{ left: "50%", width: pct + "%", background: COLORS.in }} />
+        ) : (
+          <div className="absolute top-0 h-full rounded-l-full" style={{ right: "50%", width: pct + "%", background: COLORS.out }} />
+        )}
+      </div>
+      {line.hint ? <p className="text-[10px] text-m-text-muted mt-1">{line.hint}</p> : null}
+    </div>
+  );
+}
+
+function SectionCard({ section }: { section: any }) {
+  const total = Number(section.total) || 0;
+  let maxAbs = Math.abs(total);
+  for (let i = 0; i < (section.lines || []).length; i++) {
+    maxAbs = Math.max(maxAbs, Math.abs(Number(section.lines[i].amount) || 0));
+  }
+  if (!maxAbs) maxAbs = 1;
+  return (
+    <div className="bg-m-card rounded-lg p-5 border border-m-border h-full">
+      <div className="flex items-start justify-between gap-3 mb-1">
+        <div>
+          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">{section.title}</p>
+          <p className={"text-2xl font-bold mt-1 " + moneyColor(total)}>{compactMoney(total)}</p>
+        </div>
+        <span className="text-[10px] px-2 py-1 rounded-full" style={{ background: sectionColor(section.id) + "33", color: sectionColor(section.id) }}>
+          {verb(total)}
+        </span>
+      </div>
+      <p className="text-[10px] text-m-text-muted mb-3">Green is cash in. Red is cash out. Bars grow from the center.</p>
+      {(section.lines || []).length ? (
+        section.lines.map((line: any) => <FlowRow key={line.id} line={line} maxAbs={maxAbs} />)
+      ) : (
+        <p className="text-sm text-m-text-muted">No movement in this section.</p>
+      )}
+    </div>
+  );
+}
+
+function BridgeCard({ label, value, sub, color, large, signed }: { label: string; value: number; sub?: string; color: string; large?: boolean; signed?: boolean }) {
+  const valueColor = signed ? (value > 0.5 ? COLORS.in : value < -0.5 ? COLORS.out : "#ffffff") : color;
+  return (
+    <div className="min-w-[140px] flex-1 rounded-xl border border-m-border bg-m-card p-4" style={{ borderTopWidth: 3, borderTopColor: color }}>
+      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">{label}</p>
+      <p className={(large ? "text-3xl" : "text-2xl") + " font-bold mt-1"} style={{ color: valueColor }}>
+        {compactMoney(value)}
+      </p>
+      {sub ? <p className="text-xs text-m-text-muted mt-1">{sub}</p> : null}
+    </div>
+  );
+}
+
+export default function GlCashFlowPage() {
+  const query = useGlQuery();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/gl/cash-flow" + query.suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [query.suffix]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Cash Flow Statement</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const prior = data?.prior;
+  const compare = [
+    { name: "Operations", thisYear: data?.operating || 0, lastYear: prior ? prior.operating : 0 },
+    { name: "Investing", thisYear: data?.investing || 0, lastYear: prior ? prior.investing : 0 },
+    { name: "Financing", thisYear: data?.financing || 0, lastYear: prior ? prior.financing : 0 },
+    { name: "Net change", thisYear: data?.netChange || 0, lastYear: prior ? prior.netChange : 0 },
+  ];
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <h1 className="text-2xl font-bold text-white">Cash Flow Statement</h1>
+        <span
+          className={
+            "text-xs px-2.5 py-1 rounded-full border " +
+            (data?.ties
+              ? "text-green-300 border-green-500/40 bg-green-500/10"
+              : "text-amber-300 border-amber-500/40 bg-amber-500/10")
+          }
+        >
+          {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
+        </span>
+      </div>
+      <p className="text-lg text-m-text-muted mb-2">
+        Indirect method · YTD through {data?.asOfLabel || "—"} · starting cash as of {data?.beginLabel || "prior year-end"}
+      </p>
+      <p className="text-sm text-white mb-6 max-w-4xl">{data?.story}</p>
+
+      <div className="flex flex-wrap items-stretch gap-2 mb-8">
+        <BridgeCard label="Beginning cash" value={data?.beginCash || 0} sub={data?.beginLabel} color={COLORS.cash} />
+        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
+        <BridgeCard
+          label="Operations"
+          value={data?.operating || 0}
+          sub={verb(data?.operating || 0) + " from the trading cycle"}
+          color={COLORS.operating}
+          signed
+        />
+        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
+        <BridgeCard
+          label="Investing"
+          value={data?.investing || 0}
+          sub={verb(data?.investing || 0) + " on assets"}
+          color={COLORS.investing}
+          signed
+        />
+        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
+        <BridgeCard
+          label="Financing"
+          value={data?.financing || 0}
+          sub={verb(data?.financing || 0) + " with owners & lenders"}
+          color={COLORS.financing}
+          signed
+        />
+        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
+        <BridgeCard label="Ending cash" value={data?.endCash || 0} sub={data?.asOfLabel} color={COLORS.cash} large />
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <KPICard
+          title="Net change in cash"
+          value={compactMoney(data?.netChange || 0)}
+          subtitle={fmtAcct(data?.beginCash) + " → " + fmtAcct(data?.endCash)}
+          valueClassName={moneyColor(data?.netChange || 0)}
+        />
+        <KPICard
+          title="Net income"
+          value={compactMoney(data?.netIncome || 0)}
+          subtitle="Starting point of the operating section"
+          valueClassName={moneyColor(data?.netIncome || 0)}
+        />
+        <KPICard
+          title="Biggest cash source"
+          value={data?.source ? compactMoney(data.source.amount) : "—"}
+          subtitle={data?.source ? data.source.label : "None this span"}
+        />
+        <KPICard
+          title="Biggest cash use"
+          value={data?.use ? compactMoney(Math.abs(data.use.amount)) : "—"}
+          subtitle={data?.use ? data.use.label : "None this span"}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
+        <div className="xl:col-span-7">
+          <ChartContainer title="How cash moved">
+            <p className="text-[10px] text-m-text-muted mb-4">
+              Each bar sits on the running cash balance. Read left to right: start, operations, investing, financing, end.
+            </p>
+            <Waterfall rows={data?.waterfall || []} />
+          </ChartContainer>
+        </div>
+        <div className="xl:col-span-5">
+          <ChartContainer title={prior ? "This year vs last year" : "This year"}>
+            <p className="text-[10px] text-m-text-muted mb-2">
+              {prior ? "Same months last year, so the comparison is apples to apples." : "Prior-year span is not in the GL yet."}
+            </p>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={compare} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                  <XAxis dataKey="name" tick={TICK} />
+                  <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+                  <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
+                  <Legend />
+                  <Bar dataKey="thisYear" name="This year" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="lastYear" name="Last year" fill="#6d2b78" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartContainer>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
+        {(data?.sections || []).filter((s: any) => s.id !== "other").map((section: any) => (
+          <SectionCard key={section.id} section={section} />
+        ))}
+      </div>
+      {(data?.sections || []).filter((s: any) => s.id === "other" && (Math.abs(s.total) >= 0.5 || (s.lines || []).length)).map((section: any) => (
+        <div key="other" className="mb-6">
+          <SectionCard section={section} />
+        </div>
+      ))}
+
+      <ChartContainer title="Monthly cash">
+        <p className="text-[10px] text-m-text-muted mb-2">
+          Each month is its own mini statement: that month&apos;s profit and the change in the balance sheet versus the prior month.
+        </p>
+        <div className="h-80">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={data?.monthly || []} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+              <XAxis dataKey="month" tick={TICK} />
+              <YAxis yAxisId="left" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+              <YAxis yAxisId="right" orientation="right" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+              <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
+              <Legend />
+              <Bar yAxisId="left" dataKey="net" name="Net change" radius={[3, 3, 0, 0]}>
+                {(data?.monthly || []).map((row: any, i: number) => (
+                  <Cell key={i} fill={row.net >= 0 ? COLORS.in : COLORS.out} />
+                ))}
+              </Bar>
+              <Line yAxisId="right" type="monotone" dataKey="endCash" name="Ending cash" stroke={COLORS.cash} strokeWidth={2} dot={false} />
+              <Line yAxisId="left" type="monotone" dataKey="operating" name="Operations" stroke={COLORS.operating} dot={false} />
+              <Line yAxisId="left" type="monotone" dataKey="investing" name="Investing" stroke={COLORS.investing} dot={false} />
+              <Line yAxisId="left" type="monotone" dataKey="financing" name="Financing" stroke={COLORS.financing} dot={false} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      <p className="text-xs text-m-text-muted mt-4">
+        Operating starts with net income, then working capital (AR, inventory, AP, and similar). Investing is mostly PPE and other assets. Financing is debt, distributions, and equity. PPE is net of depreciation unless a depreciation expense group is on the P&L.
+      </p>
+      </ChartContainer>
+    </div>
+  );
+}

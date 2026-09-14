@@ -28,6 +28,7 @@ const dashboards: {
   },
   { name: "GL Dash", icon: "📊", subtabs: [
       { name: "Overview", path: "/gl-dash/overview" },
+      { name: "Cash Flow", path: "/gl-dash/cash-flow" },
       { name: "Raw Data", path: "/gl-dash/raw" },
       { name: "Financial Ratios", path: "/gl-dash/ratios" },
     ] },

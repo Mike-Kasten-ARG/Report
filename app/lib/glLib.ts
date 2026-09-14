@@ -28,11 +28,16 @@ export function parseGlQuery(request: Request) {
   const yearParsed = yearRaw ? parseInt(yearRaw, 10) : NaN;
   const year =
     Number.isInteger(yearParsed) && yearParsed >= 1900 && yearParsed <= 2100 ? yearParsed : null;
+  const monthRaw = searchParams.get("month");
+  const monthParsed = monthRaw ? parseInt(monthRaw, 10) : NaN;
+  const month =
+    Number.isInteger(monthParsed) && monthParsed >= 1 && monthParsed <= 12 ? monthParsed : null;
   const reportRaw = emptyToNull(searchParams.get("report"));
   const report: GlReport =
     reportRaw === "Income Statement" || reportRaw === "Balance Sheet" ? reportRaw : "all";
   return {
     year: year,
+    month: month,
     report: report,
     groups: parseGroupList(searchParams),
     item: emptyToNull(searchParams.get("item")),
@@ -184,7 +189,7 @@ export function glYearPair(selectedYear: number | null, available: number[]) {
   return { latest: latest, prior: prior, years: [String(prior), String(latest)] };
 }
 
-export async function loadGlPeriods(year: number | null) {
+export async function loadGlPeriods(year: number | null, yearSpan = 2) {
   const sql = getSql();
   const rows = await sql`
     SELECT
@@ -242,12 +247,12 @@ export async function loadGlPeriods(year: number | null) {
   }
 
   const pair = glYearPair(year, available);
-  const allowPrior = pair.prior;
-  const allowLatest = pair.latest;
+  const span = yearSpan >= 2 ? yearSpan : 2;
+  const minYear = pair.latest - (span - 1);
   const periods = unfiltered.filter((row) => {
     const y = fiscalYearNum(row.fiscalYear) || (row.endDate ? parseInt(row.endDate.slice(0, 4), 10) : 0);
     if (!y) return true;
-    return y === allowPrior || y === allowLatest;
+    return y >= minYear && y <= pair.latest;
   });
 
   periods.sort((a, b) => {
