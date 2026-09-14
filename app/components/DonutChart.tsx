@@ -1,6 +1,9 @@
 "use client";
 
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import Drillable from "./Drillable";
+import { useDrillMenu } from "./ContextMenu";
+import type { DrilldownQuery } from "../lib/drilldown";
 
 const COLORS = ["#c2185b", "#6d2b78", "#9e8fb8", "#22c55e", "#3b82f6"];
 
@@ -8,11 +11,14 @@ export default function DonutChart({
   rows,
   nameKey = "label",
   valueKey = "value",
+  drilldownFor,
 }: {
   rows: any[];
   nameKey?: string;
   valueKey?: string;
+  drilldownFor?: (row: any) => DrilldownQuery | null | undefined;
 }) {
+  const { go } = useDrillMenu();
   const data = (rows || []).map((row) => ({
     ...row,
     label: String(row[nameKey] || row.label || "Unknown"),
@@ -36,20 +42,37 @@ export default function DonutChart({
               ]}
             />
             <Pie data={data} dataKey="value" nameKey="label" innerRadius={48} outerRadius={72} paddingAngle={2}>
-              {data.map((_, i) => (
-                <Cell key={i} fill={COLORS[i % COLORS.length]} />
+              {data.map((row, i) => (
+                <Cell
+                  key={i}
+                  fill={COLORS[i % COLORS.length]}
+                  style={{ cursor: drilldownFor ? "pointer" : undefined }}
+                  onClick={() => {
+                    const query = drilldownFor ? drilldownFor(row) : null;
+                    if (query) go(query);
+                  }}
+                />
               ))}
             </Pie>
           </PieChart>
         </ResponsiveContainer>
       </div>
       <div className="min-w-0 space-y-1">
-        {data.map((row, i) => (
-          <p key={row.label} className="text-xs text-m-text-muted truncate">
-            <span className="inline-block w-2 h-2 rounded-sm mr-2" style={{ background: COLORS[i % COLORS.length] }} />
-            {row.label} · {Number(row.value).toLocaleString("en-US")} ({total ? ((row.value / total) * 100).toFixed(1) : "0"}%)
-          </p>
-        ))}
+        {data.map((row, i) => {
+          const query = drilldownFor ? drilldownFor(row) : null;
+          const body = (
+            <p className="text-xs text-m-text-muted truncate">
+              <span className="inline-block w-2 h-2 rounded-sm mr-2" style={{ background: COLORS[i % COLORS.length] }} />
+              {row.label} · {Number(row.value).toLocaleString("en-US")} ({total ? ((row.value / total) * 100).toFixed(1) : "0"}%)
+            </p>
+          );
+          if (!query) return <div key={row.label}>{body}</div>;
+          return (
+            <Drillable key={row.label} drilldown={query} className="block hover:text-white">
+              {body}
+            </Drillable>
+          );
+        })}
       </div>
     </div>
   );

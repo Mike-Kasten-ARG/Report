@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
@@ -24,6 +25,7 @@ const STATUS_OPTIONS = ["Back Order", "Shippable"];
 
 export default function OpenOrdersPage() {
   const query = useOpenOrderQuery();
+  const { go } = useDrillMenu();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -101,10 +103,16 @@ export default function OpenOrdersPage() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-4 space-y-6">
           <ChartContainer title="Order Status Breakdown">
-            <DonutChart rows={data?.status || []} />
+            <DonutChart
+              rows={data?.status || []}
+              drilldownFor={(row) => ({ dash: "orders", metric: "openOrders", status: row.label })}
+            />
           </ChartContainer>
           <ChartContainer title="Open Orders by Branch">
-            <DonutChart rows={data?.branches || []} />
+            <DonutChart
+              rows={data?.branches || []}
+              drilldownFor={(row) => ({ dash: "orders", metric: "openOrders", branch: row.label })}
+            />
           </ChartContainer>
           <ChartContainer title="Aging Breakdown">
             <div style={{ height: Math.max(180, aging.length * 42) }}>
@@ -114,7 +122,17 @@ export default function OpenOrdersPage() {
                   <XAxis type="number" tick={TICK} allowDecimals={false} />
                   <YAxis type="category" dataKey="label" tick={TICK} width={90} interval={0} />
                   <Tooltip />
-                  <Bar dataKey="value" fill="#c2185b" radius={[0, 4, 4, 0]} />
+                  <Bar
+                    dataKey="value"
+                    fill="#c2185b"
+                    radius={[0, 4, 4, 0]}
+                    cursor="pointer"
+                    onClick={(item: any) => {
+                      const row = item?.payload || item;
+                      const age = String(row?.label || "").replace(/ Days$/i, "");
+                      if (age) go({ dash: "orders", metric: "openOrders", age });
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -123,10 +141,10 @@ export default function OpenOrdersPage() {
 
         <div className="xl:col-span-8 space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPICard title="Open Orders" value={compactCount(kpis.orders || 0)} />
-            <KPICard title="Open Merchandise $" value={compactMoney(kpis.sales || 0)} />
-            <KPICard title="Open Order $" value={compactMoney(kpis.orderAmt || 0)} />
-            <KPICard title="Open Gross Profit $" value={compactMoney(kpis.gp || 0)} />
+            <KPICard title="Open Orders" value={compactCount(kpis.orders || 0)} drilldown={{ dash: "orders", metric: "openOrders" }} />
+            <KPICard title="Open Merchandise $" value={compactMoney(kpis.sales || 0)} drilldown={{ dash: "orders", metric: "openMerchandise" }} />
+            <KPICard title="Open Order $" value={compactMoney(kpis.orderAmt || 0)} drilldown={{ dash: "orders", metric: "openOrderAmt" }} />
+            <KPICard title="Open Gross Profit $" value={compactMoney(kpis.gp || 0)} drilldown={{ dash: "orders", metric: "openGp" }} />
           </div>
           <ChartContainer title="Open Orders Mapped">
             <UsHeatMap
