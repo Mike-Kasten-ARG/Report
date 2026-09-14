@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FilterSelect } from "../../components/OpenOrderControls";
+import { FilterMultiSelect, FilterSelect } from "../../components/OpenOrderControls";
 import { fmtAcct, fmtPct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 
@@ -20,6 +20,17 @@ export default function GlRawPage() {
       const params = new URLSearchParams(searchParams.toString());
       if (!value || value === "all") params.delete(key);
       else params.set(key, value);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  const setGroups = useCallback(
+    (values: string[]) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!values.length) params.delete("group");
+      else params.set("group", values.join(","));
       const qs = params.toString();
       router.replace(qs ? pathname + "?" + qs : pathname);
     },
@@ -78,12 +89,12 @@ export default function GlRawPage() {
             allLabel="Income statement & balance sheet"
             onChange={(v) => setParam("report", v)}
           />
-          <FilterSelect
+          <FilterMultiSelect
             title="GROUP"
-            value={query.group}
+            values={query.groups}
             options={data?.groups || []}
             allLabel="All groups"
-            onChange={(v) => setParam("group", v)}
+            onChange={setGroups}
           />
           <FilterSelect
             title="Item"

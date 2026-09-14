@@ -7,6 +7,7 @@ import {
   emptyBuckets,
   lastNMonths,
   loadGlPeriods,
+  matchesGroups,
   matchesReport,
   monthKey,
   monthLabel,
@@ -21,9 +22,11 @@ export async function GET(request: Request) {
   try {
     const q = parseGlQuery(request);
     const loaded = await loadGlPeriods(q.year);
+    const catalog: string[] = [];
     const periods = loaded.periods.filter((row) => {
       if (!matchesReport(row, q.report)) return false;
-      if (q.group && row.groupCode !== q.group) return false;
+      if (catalog.indexOf(row.groupCode) < 0) catalog.push(row.groupCode);
+      if (!matchesGroups(row.groupCode, q.groups)) return false;
       if (q.item && row.glNum !== q.item) return false;
       return true;
     });
@@ -96,7 +99,7 @@ export async function GET(request: Request) {
 
     const view = months.map((key) => ({
       month: monthLabel(key + "-01"),
-      value: sumGroupMonth(groupMonth, q.group, key),
+      value: sumGroupMonth(groupMonth, q.groups, key),
     }));
 
     const acYear = String(loaded.pair.latest);
@@ -130,7 +133,7 @@ export async function GET(request: Request) {
       series: series,
       view: view,
       compare: compare,
-      groups: uniqueSorted(groups),
+      groups: uniqueSorted(catalog),
       items: uniqueSorted(items).slice(0, 400),
       reports: ["Income Statement", "Balance Sheet"],
     });
@@ -148,11 +151,10 @@ function fiscalYearFallback(fiscalYear: string) {
   return m ? parseInt(m[0], 10) : 0;
 }
 
-function sumGroupMonth(groupMonth: Record<string, Record<string, number>>, group: string | null, key: string) {
-  if (group) return (groupMonth[group] && groupMonth[group][key]) || 0;
+function sumGroupMonth(groupMonth: Record<string, Record<string, number>>, selected: string[], key: string) {
+  const codes = selected.length ? selected : Object.keys(groupMonth);
   let sum = 0;
-  const codes = Object.keys(groupMonth);
-  for (let i = 0; i < codes.length; i++) sum += groupMonth[codes[i]][key] || 0;
+  for (let i = 0; i < codes.length; i++) sum += (groupMonth[codes[i]] && groupMonth[codes[i]][key]) || 0;
   return sum;
 }
 

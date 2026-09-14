@@ -16,7 +16,7 @@ import {
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
-import { FilterSelect, compactMoney } from "../../components/OpenOrderControls";
+import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { fmtAcct, fmtPct, fmtRatio } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 
@@ -36,6 +36,17 @@ export default function GlOverviewPage() {
       const params = new URLSearchParams(searchParams.toString());
       if (!value || value === "all") params.delete(key);
       else params.set(key, value);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  const setGroups = useCallback(
+    (values: string[]) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!values.length) params.delete("group");
+      else params.set("group", values.join(","));
       const qs = params.toString();
       router.replace(qs ? pathname + "?" + qs : pathname);
     },
@@ -93,17 +104,17 @@ export default function GlOverviewPage() {
             allLabel="Income statement & balance sheet"
             onChange={(v) => setParam("report", v)}
           />
-          <FilterSelect
+          <FilterMultiSelect
             title="GROUP"
-            value={query.group}
+            values={query.groups}
             options={data?.groups || []}
             allLabel="All groups"
-            onChange={(v) => setParam("group", v)}
+            onChange={setGroups}
           />
         </div>
       </div>
       <p className="text-lg text-m-text-muted mb-6">
-        {query.group || "All groups"} · as of {kpis.asOf || "—"}
+        {query.groupLabel} · as of {kpis.asOf || "—"}
       </p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -136,7 +147,7 @@ export default function GlOverviewPage() {
         <div className="xl:col-span-5">
           <ChartContainer title="View by Time">
             <p className="text-[10px] text-m-text-muted mb-2">
-              {query.group ? query.group + " monthly activity / rolling balance." : "All selected groups combined."}
+              {query.groups.length ? query.groupLabel + " monthly activity / rolling balance." : "All selected groups combined."}
             </p>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">

@@ -3,6 +3,7 @@ import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import {
   lastNMonths,
   loadGlPeriods,
+  matchesGroups,
   matchesReport,
   monthKey,
   monthLabel,
@@ -20,9 +21,11 @@ export async function GET(request: Request) {
     const q = parseGlQuery(request);
     const wantXlsx = new URL(request.url).searchParams.get("format") === "xlsx";
     const loaded = await loadGlPeriods(q.year);
+    const catalog: string[] = [];
     const periods = loaded.periods.filter((row) => {
       if (!matchesReport(row, q.report === "all" ? "all" : q.report)) return false;
-      if (q.group && row.groupCode !== q.group) return false;
+      if (catalog.indexOf(row.groupCode) < 0) catalog.push(row.groupCode);
+      if (!matchesGroups(row.groupCode, q.groups)) return false;
       if (q.item && row.glNum !== q.item) return false;
       return true;
     });
@@ -81,7 +84,7 @@ export async function GET(request: Request) {
     const payload = {
       months: months.map((key) => ({ key: key, label: monthLabel(key + "-01") })),
       rows: groupRows,
-      groups: uniqueSorted(groups),
+      groups: uniqueSorted(catalog),
       items: uniqueSorted(items).slice(0, 400),
       reports: reports.length ? reports : ["Income Statement", "Balance Sheet"],
       years: loaded.pair,
