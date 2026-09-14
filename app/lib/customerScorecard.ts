@@ -69,10 +69,12 @@ export const DEFAULT_CUSTOMER_SCORE_WEIGHTS: CustomerScoreWeights = {
   conversion: 20,
 };
 
-const METRIC_IDS: CustomerScoreMetricId[] = [];
+export const CUSTOMER_SCORE_METRIC_IDS: CustomerScoreMetricId[] = [];
 for (let i = 0; i < CUSTOMER_SCORE_METRICS.length; i++) {
-  METRIC_IDS.push(CUSTOMER_SCORE_METRICS[i].id);
+  CUSTOMER_SCORE_METRIC_IDS.push(CUSTOMER_SCORE_METRICS[i].id);
 }
+
+const METRIC_IDS = CUSTOMER_SCORE_METRIC_IDS;
 
 function isMetricId(value: string): value is CustomerScoreMetricId {
   return METRIC_IDS.indexOf(value as CustomerScoreMetricId) >= 0;
@@ -223,6 +225,117 @@ export function customerCompositeScore(
     score += (percentiles[id] || 0) * ((weights[id] || 0) / 100);
   }
   return Math.round(score * 10) / 10;
+}
+
+export type CustomerScoreMetricResult = {
+  id: CustomerScoreMetricId;
+  raw: number | null;
+  percentile: number | null;
+  weight: number;
+  effectiveWeight: number;
+  contribution: number;
+  missing: boolean;
+  peers: number;
+};
+
+export function percentileRank(values: number[], value: number): number {
+  const n = values.length;
+  if (n <= 0) return 0;
+  if (n === 1) return 100;
+  let less = 0;
+  let equal = 0;
+  for (let i = 0; i < n; i++) {
+    if (values[i] < value) less += 1;
+    else if (values[i] === value) equal += 1;
+  }
+  const mid = less + (equal > 0 ? (equal - 1) / 2 : 0);
+  const raw = (mid / (n - 1)) * 100;
+  return Math.max(0, Math.min(100, Math.round(raw * 10) / 10));
+}
+
+export function buildCustomerScore(options: {
+  percentiles: Record<CustomerScoreMetricId, number | null>;
+  weights: CustomerScoreWeights;
+  peers: Record<CustomerScoreMetricId, number>;
+  raw: Record<CustomerScoreMetricId, number | null>;
+}): { score: number; usableWeight: number; metrics: Record<CustomerScoreMetricId, CustomerScoreMetricResult> } {
+  const percentiles = options.percentiles;
+  const weights = options.weights;
+  const peers = options.peers;
+  const raw = options.raw;
+  let usable = 0;
+  for (let i = 0; i < METRIC_IDS.length; i++) {
+    const id = METRIC_IDS[i];
+    if (percentiles[id] != null && weights[id] > 0) usable += weights[id];
+  }
+
+  const metrics = {
+    sales: emptyMetric("sales"),
+    gpPct: emptyMetric("gpPct"),
+    growth: emptyMetric("growth"),
+    onTime: emptyMetric("onTime"),
+    conversion: emptyMetric("conversion"),
+  } as Record<CustomerScoreMetricId, CustomerScoreMetricResult>;
+
+  let score = 0;
+  for (let i = 0; i < METRIC_IDS.length; i++) {
+    const id = METRIC_IDS[i];
+    const missing = percentiles[id] == null;
+    const effectiveWeight = !missing && weights[id] > 0 && usable > 0 ? (weights[id] / usable) * 100 : 0;
+    const percentile = percentiles[id];
+    const contribution =
+      !missing && percentile != null && effectiveWeight > 0 ? (percentile * effectiveWeight) / 100 : 0;
+    score += contribution;
+    metrics[id] = {
+      id: id,
+      raw: raw[id],
+      percentile: percentile,
+      weight: weights[id],
+      effectiveWeight: Math.round(effectiveWeight * 10) / 10,
+      contribution: Math.round(contribution * 10) / 10,
+      missing: missing,
+      peers: peers[id] || 0,
+    };
+  }
+
+  return {
+    score: Math.round(score * 10) / 10,
+    usableWeight: usable,
+    metrics: metrics,
+  };
+}
+
+function emptyMetric(id: CustomerScoreMetricId): CustomerScoreMetricResult {
+  return {
+    id: id,
+    raw: null,
+    percentile: null,
+    weight: 0,
+    effectiveWeight: 0,
+    contribution: 0,
+    missing: true,
+    peers: 0,
+  };
+}
+
+export function parseCustomerScoreWeightsFromSearch(searchParams: URLSearchParams): CustomerScoreWeights {
+  return normalizeCustomerScoreWeights({
+    sales: Number(searchParams.get("wSales")),
+    gpPct: Number(searchParams.get("wGpPct")),
+    growth: Number(searchParams.get("wGrowth")),
+    onTime: Number(searchParams.get("wOnTime")),
+    conversion: Number(searchParams.get("wConversion")),
+  });
+}
+
+export function customerScoreWeightsQuery(weights: CustomerScoreWeights): string {
+  const params = new URLSearchParams();
+  params.set("wSales", String(weights.sales));
+  params.set("wGpPct", String(weights.gpPct));
+  params.set("wGrowth", String(weights.growth));
+  params.set("wOnTime", String(weights.onTime));
+  params.set("wConversion", String(weights.conversion));
+  return params.toString();
 }
 
 export function loadCustomerScoreWeights(): CustomerScoreWeights {
