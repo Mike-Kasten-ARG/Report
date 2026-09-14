@@ -32,5 +32,10 @@ export function parseYearMonth(request: Request) {
       : `${validYear}-12-31`
     : null;
 
-  return { startDate, endDate };
+  const salesmanRaw = (searchParams.get("salesman") || "").trim();
+  const branchRaw = (searchParams.get("branch") || "").trim();
+  const salesman = salesmanRaw && salesmanRaw !== "all" ? salesmanRaw : null;
+  const branch = branchRaw && branchRaw !== "all" ? branchRaw : null;
+
+  return { startDate, endDate, salesman, branch };
 }

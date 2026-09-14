@@ -3,6 +3,7 @@ export type DrilldownQuery = {
   year?: string;
   month?: string;
   salesman?: string;
+  branch?: string;
   state?: string;
   shipVia?: string;
   product?: string;
