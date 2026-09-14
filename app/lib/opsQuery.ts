@@ -3,7 +3,7 @@ import { ytdLytdWindow } from "./years";
 
 export const TOP_N = 12;
 export const CYCLE_TYPICAL_MAX = 30;
-export const OPEN_ROW_MAX = 40;
+export const OPEN_ROW_MAX = 150;
 export const EXCEPTION_ROW_MAX = 250;
 export const EXPORT_ROW_MAX = 5000;
 export const RECENT_DEMAND_DAYS = 90;

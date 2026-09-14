@@ -387,16 +387,30 @@ export async function loadBackorders(q: OpsQuery) {
     `,
     sql`
       SELECT
-        NULLIF(TRIM(h.order_num), '') as order_num,
-        COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
+        NULLIF(TRIM(d."ORDER#"), '') as order_num,
+        COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
+        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
         COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as writer,
-        ord_date,
-        GREATEST(0, CURRENT_DATE - ord_date) as order_age,
-        COALESCE(
-          NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
-          0
-        ) as open_amt
-      FROM (
+        COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
+        CASE
+          WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
+          WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
+          ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
+        END as warehouse,
+        h.ord_date,
+        GREATEST(0, CURRENT_DATE - h.ord_date) as order_age,
+        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_bo,
+        (
+          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+          * COALESCE(
+              NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+              0
+            )
+        ) as open_amt,
+        COUNT(*) OVER() as total_rows
+      FROM public.nte_so_d d
+      INNER JOIN (
         SELECT
           h.*,
           CASE
@@ -413,19 +427,23 @@ export async function loadBackorders(q: OpsQuery) {
         WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
-          AND (
-            ${warehouse}::text IS NULL
-            OR LOWER(
-              CASE
-                WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
-                WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
-                ELSE TRIM(h.whse)
-              END
-            ) = LOWER(${warehouse})
-          )
-      ) h
-      WHERE (${soStartDate}::date IS NULL OR ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
-      ORDER BY open_amt DESC NULLS LAST
+      ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
+      WHERE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+        AND (${soStartDate}::date IS NULL OR h.ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
+        AND (
+          ${warehouse}::text IS NULL
+          OR LOWER(
+            CASE
+              WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
+              WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
+              ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
+            END
+          ) = LOWER(${warehouse})
+        )
+      ORDER BY GREATEST(0, CURRENT_DATE - h.ord_date) DESC NULLS LAST,
+        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) DESC,
+        NULLIF(TRIM(d."ORDER#"), ''),
+        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')
       LIMIT ${OPEN_ROW_MAX}
     `,
     sql`
@@ -450,26 +468,44 @@ export async function loadBackorders(q: OpsQuery) {
 
   const openOrders: {
     orderNum: string;
-    branch: string;
+    customer: string;
+    prod: string;
+    warehouse: string;
     writer: string;
+    branch: string;
     date: string;
     orderAge: number;
+    qtyBo: number;
     openAmt: number;
   }[] = [];
+  const orderSeen: Record<string, boolean> = {};
+  let uniqueOrders = 0;
   let totalAge = 0;
   let totalOpen = 0;
+  let totalQty = 0;
+  let totalMatching = 0;
   for (let i = 0; i < openRows.length; i++) {
     const row = {
       orderNum: text(openRows[i].order_num, "Unknown"),
-      branch: text(openRows[i].branch, "Unknown"),
+      customer: text(openRows[i].customer, "Unknown"),
+      prod: text(openRows[i].prod, "Unknown"),
+      warehouse: text(openRows[i].warehouse, "Unknown"),
       writer: text(openRows[i].writer, "Unknown"),
+      branch: text(openRows[i].branch, "Unknown"),
       date: isoDay(openRows[i].ord_date),
       orderAge: num(openRows[i].order_age),
+      qtyBo: num(openRows[i].qty_bo),
       openAmt: num(openRows[i].open_amt),
     };
     openOrders.push(row);
+    if (!orderSeen[row.orderNum]) {
+      orderSeen[row.orderNum] = true;
+      uniqueOrders += 1;
+    }
     totalAge += row.orderAge;
     totalOpen += row.openAmt;
+    totalQty += row.qtyBo;
+    if (i === 0) totalMatching = num(openRows[i].total_rows);
   }
 
   const catalogsOut = catalogs;
@@ -484,15 +520,18 @@ export async function loadBackorders(q: OpsQuery) {
   return {
     catalogs: catalogsOut,
     ruleNote:
-      "Backorder qty and rate come from invoiced lines (QTY.BO / ORIG.ORD.QTY, clamped 0–100%). The open-order table is live nte_so_h: ORD#, writer, date, age, and OPEN.AMT — invoices have no remaining open amount.",
+      "Backorder qty and rate come from invoiced lines (qty backordered ÷ qty ordered, clamped 0–100%). The open-backorders table is live sales-order lines still short (qty backordered > 0), oldest first — not a dump of every open order header.",
     byWarehouse: byWhse,
     byProd: groupTopN(prodSlices, TOP_N),
     boByMonth: boByMonth,
     openOrders: openOrders,
     totals: {
-      orders: openOrders.length,
+      orders: uniqueOrders,
+      lines: openOrders.length,
+      matchingLines: totalMatching,
       orderAge: openOrders.length ? totalAge / openOrders.length : 0,
       openAmt: totalOpen,
+      qtyBo: totalQty,
     },
   };
 }
@@ -617,183 +656,132 @@ export async function loadCycleTimes(q: OpsQuery) {
   const warehouse = q.warehouse;
   const writer = q.writer;
 
-  const [kpiRows, histRows, typicalRows, outlierRows, lineMonth, catalogs] = await Promise.all([
+  const [cyclePack, lineMonth, catalogs] = await Promise.all([
     sql`
+      WITH dated AS (
+        SELECT
+          NULLIF(TRIM(h.invoice_num), '') as invoice_num,
+          COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), NULLIF(TRIM(h.invoice_num), ''), 'Unknown') as customer,
+          COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as writer,
+          CASE
+            WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
+            WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
+            ELSE TRIM(h.whse)
+          END as warehouse,
+          h.inv_date::date as inv_day,
+          CASE
+            WHEN NULLIF(TRIM(h.manifest_date::text), '') IS NULL THEN NULL
+            WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.manifest_date::text)::timestamp::date
+            WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.manifest_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+            WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.manifest_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.manifest_date::text) from '^[0-9]{8}'), 'YYYYMMDD')
+            ELSE NULL
+          END as manifest_day,
+          CASE
+            WHEN NULLIF(TRIM(h.post_date::text), '') IS NULL THEN NULL
+            WHEN TRIM(h.post_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.post_date::text)::timestamp::date
+            WHEN TRIM(h.post_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.post_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+            WHEN TRIM(h.post_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.post_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(h.post_date::text) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.post_date::text) from '^[0-9]{8}'), 'YYYYMMDD')
+            ELSE NULL
+          END as post_day,
+          CASE
+            WHEN NULLIF(TRIM(h.post_date_2::text), '') IS NULL THEN NULL
+            WHEN TRIM(h.post_date_2::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.post_date_2::text)::timestamp::date
+            WHEN TRIM(h.post_date_2::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.post_date_2::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+            WHEN TRIM(h.post_date_2::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h.post_date_2::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(h.post_date_2::text) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.post_date_2::text) from '^[0-9]{8}'), 'YYYYMMDD')
+            ELSE NULL
+          END as post2_day
+        FROM public.nte_invoice_h h
+        WHERE h.inv_date IS NOT NULL
+          AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
+          AND (
+            ${warehouse}::text IS NULL
+            OR LOWER(
+              CASE
+                WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
+                WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
+                ELSE TRIM(h.whse)
+              END
+            ) = LOWER(${warehouse})
+          )
+      ),
+      cycled AS (
+        SELECT
+          invoice_num,
+          customer,
+          writer,
+          warehouse,
+          ABS(inv_day - ship_day)::numeric as cycle_days
+        FROM (
+          SELECT
+            invoice_num,
+            customer,
+            writer,
+            warehouse,
+            inv_day,
+            COALESCE(manifest_day, post_day, post2_day) as ship_day
+          FROM dated
+        ) s
+        WHERE ship_day IS NOT NULL
+      )
       SELECT
         COALESCE(AVG(cycle_days) FILTER (WHERE cycle_days <= ${CYCLE_TYPICAL_MAX}), 0) as typical_avg,
         COALESCE(COUNT(*) FILTER (WHERE cycle_days <= ${CYCLE_TYPICAL_MAX}), 0) as typical_n,
-        COALESCE(COUNT(*) FILTER (WHERE cycle_days > ${CYCLE_TYPICAL_MAX}), 0) as outlier_n
-      FROM (
-        SELECT
-          GREATEST(
-            0,
-            h.inv_date::date - COALESCE(
+        COALESCE(COUNT(*) FILTER (WHERE cycle_days > ${CYCLE_TYPICAL_MAX}), 0) as outlier_n,
+        COALESCE(COUNT(*) FILTER (WHERE cycle_days = 0), 0) as same_day_n,
+        COALESCE(COUNT(*) FILTER (WHERE cycle_days BETWEEN 1 AND 3), 0) as d1_3,
+        COALESCE(COUNT(*) FILTER (WHERE cycle_days BETWEEN 4 AND 7), 0) as d4_7,
+        COALESCE(COUNT(*) FILTER (WHERE cycle_days BETWEEN 8 AND 30), 0) as d8_30,
+        COUNT(*)::numeric as dated_n,
+        (
+          SELECT COALESCE(json_agg(h), '[]'::json)
+          FROM (
+            SELECT
               CASE
-                WHEN NULLIF(TRIM(h.manifest_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.manifest_date::text)::timestamp::date
-                ELSE NULL
-              END,
-              CASE
-                WHEN NULLIF(TRIM(h.post_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.post_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.post_date::text)::timestamp::date
-                ELSE NULL
-              END
-            )
-          ) as cycle_days
-        FROM public.nte_invoice_h h
-        WHERE h.inv_date IS NOT NULL
-          AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
-          AND (
-            ${warehouse}::text IS NULL
-            OR LOWER(
-              CASE
-                WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
-                WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
-                ELSE TRIM(h.whse)
-              END
-            ) = LOWER(${warehouse})
-          )
-      ) x
-      WHERE cycle_days IS NOT NULL
-    `,
-    sql`
-      SELECT
-        CASE
-          WHEN cycle_days < 3 THEN '0-3'
-          WHEN cycle_days < 6 THEN '3-6'
-          WHEN cycle_days < 9 THEN '6-9'
-          WHEN cycle_days < 12 THEN '9-12'
-          WHEN cycle_days < 15 THEN '12-15'
-          WHEN cycle_days < 21 THEN '15-21'
-          WHEN cycle_days < 27 THEN '21-27'
-          WHEN cycle_days < 33 THEN '27-33'
-          WHEN cycle_days < 39 THEN '33-39'
-          WHEN cycle_days < 45 THEN '39-45'
-          WHEN cycle_days < 51 THEN '45-51'
-          ELSE '51+'
-        END as label,
-        COUNT(*)::numeric as n
-      FROM (
-        SELECT
-          GREATEST(
-            0,
-            h.inv_date::date - COALESCE(
-              CASE
-                WHEN NULLIF(TRIM(h.manifest_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.manifest_date::text)::timestamp::date
-                ELSE NULL
-              END,
-              CASE
-                WHEN NULLIF(TRIM(h.post_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.post_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.post_date::text)::timestamp::date
-                ELSE NULL
-              END
-            )
-          ) as cycle_days
-        FROM public.nte_invoice_h h
-        WHERE h.inv_date IS NOT NULL
-          AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
-          AND (
-            ${warehouse}::text IS NULL
-            OR LOWER(
-              CASE
-                WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
-                WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
-                ELSE TRIM(h.whse)
-              END
-            ) = LOWER(${warehouse})
-          )
-      ) x
-      WHERE cycle_days IS NOT NULL
-      GROUP BY 1
-    `,
-    sql`
-      SELECT order_num, cycle_days
-      FROM (
-        SELECT
-          NULLIF(TRIM(h.invoice_num), '') as order_num,
-          GREATEST(
-            0,
-            h.inv_date::date - COALESCE(
-              CASE
-                WHEN NULLIF(TRIM(h.manifest_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.manifest_date::text)::timestamp::date
-                ELSE NULL
-              END,
-              CASE
-                WHEN NULLIF(TRIM(h.post_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.post_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.post_date::text)::timestamp::date
-                ELSE NULL
-              END
-            )
-          ) as cycle_days
-        FROM public.nte_invoice_h h
-        WHERE h.inv_date IS NOT NULL
-          AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
-          AND (
-            ${warehouse}::text IS NULL
-            OR LOWER(
-              CASE
-                WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
-                WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
-                ELSE TRIM(h.whse)
-              END
-            ) = LOWER(${warehouse})
-          )
-      ) x
-      WHERE cycle_days IS NOT NULL AND cycle_days <= ${CYCLE_TYPICAL_MAX}
-      ORDER BY cycle_days DESC
-      LIMIT 8
-    `,
-    sql`
-      SELECT order_num, cycle_days
-      FROM (
-        SELECT
-          NULLIF(TRIM(h.invoice_num), '') as order_num,
-          GREATEST(
-            0,
-            h.inv_date::date - COALESCE(
-              CASE
-                WHEN NULLIF(TRIM(h.manifest_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.manifest_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.manifest_date::text)::timestamp::date
-                ELSE NULL
-              END,
-              CASE
-                WHEN NULLIF(TRIM(h.post_date::text), '') IS NULL THEN NULL
-                WHEN TRIM(h.post_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.post_date::text)::timestamp::date
-                ELSE NULL
-              END
-            )
-          ) as cycle_days
-        FROM public.nte_invoice_h h
-        WHERE h.inv_date IS NOT NULL
-          AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
-          AND (
-            ${warehouse}::text IS NULL
-            OR LOWER(
-              CASE
-                WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
-                WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
-                ELSE TRIM(h.whse)
-              END
-            ) = LOWER(${warehouse})
-          )
-      ) x
-      WHERE cycle_days IS NOT NULL AND cycle_days > ${CYCLE_TYPICAL_MAX}
-      ORDER BY cycle_days DESC
-      LIMIT 12
+                WHEN cycle_days < 3 THEN '0-3'
+                WHEN cycle_days < 6 THEN '3-6'
+                WHEN cycle_days < 9 THEN '6-9'
+                WHEN cycle_days < 12 THEN '9-12'
+                WHEN cycle_days < 15 THEN '12-15'
+                WHEN cycle_days < 21 THEN '15-21'
+                WHEN cycle_days < 27 THEN '21-27'
+                WHEN cycle_days < 33 THEN '27-33'
+                WHEN cycle_days < 39 THEN '33-39'
+                WHEN cycle_days < 45 THEN '39-45'
+                WHEN cycle_days < 51 THEN '45-51'
+                ELSE '51+'
+              END as label,
+              COUNT(*)::numeric as n
+            FROM cycled
+            GROUP BY 1
+          ) h
+        ) as histogram,
+        (
+          SELECT COALESCE(json_agg(l), '[]'::json)
+          FROM (
+            SELECT invoice_num as order_num, customer, writer, warehouse, cycle_days
+            FROM cycled
+            WHERE cycle_days > 0 AND cycle_days <= ${CYCLE_TYPICAL_MAX}
+            ORDER BY cycle_days DESC, invoice_num
+            LIMIT 12
+          ) l
+        ) as largest,
+        (
+          SELECT COALESCE(json_agg(o), '[]'::json)
+          FROM (
+            SELECT invoice_num as order_num, customer, writer, warehouse, cycle_days
+            FROM cycled
+            WHERE cycle_days > ${CYCLE_TYPICAL_MAX}
+            ORDER BY cycle_days DESC, invoice_num
+            LIMIT 12
+          ) o
+        ) as outliers
+      FROM cycled
     `,
     sql`
       SELECT
@@ -822,6 +810,11 @@ export async function loadCycleTimes(q: OpsQuery) {
     loadOpsCatalogs(q),
   ]);
 
+  const pack = cyclePack[0] || {};
+  const histRows = Array.isArray(pack.histogram) ? pack.histogram : [];
+  const typicalRows = Array.isArray(pack.largest) ? pack.largest : [];
+  const outlierRows = Array.isArray(pack.outliers) ? pack.outliers : [];
+
   const binMap: Record<string, number> = {};
   for (let i = 0; i < histRows.length; i++) {
     binMap[text(histRows[i].label)] = num(histRows[i].n);
@@ -832,19 +825,33 @@ export async function loadCycleTimes(q: OpsQuery) {
     histogram.push({ label: label, value: binMap[label] || 0 });
   }
 
-  const largest: { orderNum: string; days: number }[] = [];
+  const largest: { orderNum: string; customer: string; writer: string; warehouse: string; days: number }[] = [];
   for (let i = 0; i < typicalRows.length; i++) {
-    largest.push({ orderNum: text(typicalRows[i].order_num, "Unknown"), days: num(typicalRows[i].cycle_days) });
+    largest.push({
+      orderNum: text(typicalRows[i].order_num, "Unknown"),
+      customer: text(typicalRows[i].customer, "Unknown"),
+      writer: text(typicalRows[i].writer, "Unknown"),
+      warehouse: text(typicalRows[i].warehouse, "Unknown"),
+      days: num(typicalRows[i].cycle_days),
+    });
   }
-  const outliers: { orderNum: string; days: number }[] = [];
+  const outliers: { orderNum: string; customer: string; writer: string; warehouse: string; days: number }[] = [];
   for (let i = 0; i < outlierRows.length; i++) {
-    outliers.push({ orderNum: text(outlierRows[i].order_num, "Unknown"), days: num(outlierRows[i].cycle_days) });
+    outliers.push({
+      orderNum: text(outlierRows[i].order_num, "Unknown"),
+      customer: text(outlierRows[i].customer, "Unknown"),
+      writer: text(outlierRows[i].writer, "Unknown"),
+      warehouse: text(outlierRows[i].warehouse, "Unknown"),
+      days: num(outlierRows[i].cycle_days),
+    });
   }
 
-  const typicalAvg = num(kpiRows[0] && kpiRows[0].typical_avg);
-  const typicalN = num(kpiRows[0] && kpiRows[0].typical_n);
-  const outlierN = num(kpiRows[0] && kpiRows[0].outlier_n);
-  const gaugeMax = Math.max(3.3, typicalAvg * 2);
+  const typicalAvg = num(pack.typical_avg);
+  const typicalN = num(pack.typical_n);
+  const outlierN = num(pack.outlier_n);
+  const sameDayN = num(pack.same_day_n);
+  const datedN = num(pack.dated_n);
+  const gaugeMax = 30;
 
   const lines: { yearmonth: string; lines: number }[] = [];
   for (let i = 0; i < lineMonth.length; i++) {
@@ -854,11 +861,16 @@ export async function loadCycleTimes(q: OpsQuery) {
   return {
     catalogs: catalogs,
     ruleNote:
-      "Invoices have no original order date. Cycle time is invoice date minus COALESCE(manifest_date, post_date), floored at 0. The gauge uses orders ≤ 30 days so a 1.65-day typical is not dwarfed by multi-year outliers (shown separately). Histogram is invoice count by those day bins.",
+      "Invoices have no original order date. Cycle is days between invoice date and the first parsed ship/post date (manifest, post, or post_date_2). Rows with no ship/post date are excluded. Typical figures use cycles of 30 days or less; longer invoices are listed as outliers.",
     kpis: {
       typicalAvg: typicalAvg,
       typicalN: typicalN,
       outlierN: outlierN,
+      sameDayN: sameDayN,
+      datedN: datedN,
+      d1to3: num(pack.d1_3),
+      d4to7: num(pack.d4_7),
+      d8to30: num(pack.d8_30),
       gaugeMax: gaugeMax,
     },
     histogram: histogram,
