@@ -240,7 +240,7 @@ export async function GET(request: Request) {
         WITH parsed AS (
           SELECT
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
-            MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
+            COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name,
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
