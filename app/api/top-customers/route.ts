@@ -1,0 +1,186 @@
+import { NextResponse } from "next/server";
+import { getSql, parseYearMonth } from "../../lib/db";
+import { ytdLytdWindow } from "../../lib/years";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const RANK_BY = ["sales", "growth", "gp", "gpPct"];
+
+function emptyToNull(value: string | null) {
+  const text = (value || "").trim();
+  return text && text !== "all" ? text : null;
+}
+
+function num(value: unknown) {
+  return Number(value) || 0;
+}
+
+function labels(rows: any[], key: string) {
+  const out: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const label = String(rows[i][key] || "").trim();
+    if (label) out.push(label);
+  }
+  return out;
+}
+
+export async function GET(request: Request) {
+  try {
+    const sql = getSql();
+    const { searchParams } = new URL(request.url);
+    const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request);
+    const ytd = ytdLytdWindow(year, month);
+    const ytdStart = ytd.ytdStart;
+    const ytdEnd = ytd.ytdEnd;
+    const lytdStart = ytd.lytdStart;
+    const lytdEnd = ytd.lytdEnd;
+    const byRaw = emptyToNull(searchParams.get("custBy")) || "sales";
+    const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
+    const category = emptyToNull(searchParams.get("category"));
+    const custState = emptyToNull(searchParams.get("custState"));
+    const rawLimit = parseInt(searchParams.get("limit") || "12", 10);
+    const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 12 : rawLimit, 25));
+
+    const ranked =
+      by === "growth"
+        ? await sql`
+            SELECT
+              x.cust,
+              x.name,
+              x.category,
+              x.state,
+              x.sales,
+              x.previous,
+              x.gp,
+              x.invoices,
+              (x.sales - x.previous) as growth,
+              CASE WHEN x.previous > 0 THEN ROUND(((x.sales - x.previous) / x.previous) * 100, 1) ELSE NULL END as growth_pct,
+              CASE WHEN x.sales > 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
+            FROM (
+              SELECT
+                line.cust,
+                MAX(line.name) as name,
+                MAX(line.category) as category,
+                MAX(line.state) as state,
+                COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
+                COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) as previous,
+                COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp,
+                COUNT(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN 1 END) as invoices
+              FROM (
+                SELECT
+                  COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
+                  COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
+                  COALESCE(NULLIF(TRIM(h.cust_type), ''), 'Unknown') as category,
+                  COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') as state,
+                  h.inv_date::date as inv_date,
+                  COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+                  COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp
+                FROM public.nte_invoice_h h
+                WHERE h.inv_date IS NOT NULL
+                  AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
+                  AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+                  AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+                  AND (${category}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_type), ''), 'Unknown')) = LOWER(${category}))
+                  AND (${custState}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${custState}))
+              ) line
+              GROUP BY line.cust
+            ) x
+            WHERE (x.sales - x.previous) <> 0
+            ORDER BY (x.sales - x.previous) DESC NULLS LAST, x.sales DESC
+            LIMIT ${limit}
+          `
+        : await sql`
+            SELECT
+              x.cust,
+              x.name,
+              x.category,
+              x.state,
+              x.sales,
+              0 as previous,
+              x.gp,
+              x.invoices,
+              0 as growth,
+              NULL as growth_pct,
+              CASE WHEN x.sales > 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
+            FROM (
+              SELECT
+                line.cust,
+                MAX(line.name) as name,
+                MAX(line.category) as category,
+                MAX(line.state) as state,
+                COALESCE(SUM(line.sales), 0) as sales,
+                COALESCE(SUM(line.gp), 0) as gp,
+                COUNT(*) as invoices
+              FROM (
+                SELECT
+                  COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
+                  COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
+                  COALESCE(NULLIF(TRIM(h.cust_type), ''), 'Unknown') as category,
+                  COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') as state,
+                  COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+                  COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp
+                FROM public.nte_invoice_h h
+                WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+                  AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+                  AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+                  AND (${category}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_type), ''), 'Unknown')) = LOWER(${category}))
+                  AND (${custState}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${custState}))
+              ) line
+              GROUP BY line.cust
+            ) x
+            WHERE (${by}::text IS DISTINCT FROM 'gpPct' OR x.sales >= 1000)
+            ORDER BY
+              CASE
+                WHEN ${by} = 'gp' THEN x.gp
+                WHEN ${by} = 'gpPct' THEN CASE WHEN x.sales > 0 THEN x.gp / x.sales ELSE 0 END
+                ELSE x.sales
+              END DESC NULLS LAST,
+              x.sales DESC
+            LIMIT ${limit}
+          `;
+
+    const [categoryRows, stateRows] = await Promise.all([
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_type), ''), 'Unknown') as label
+        FROM public.nte_invoice_h h
+        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        ORDER BY label
+        LIMIT 200
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') as label
+        FROM public.nte_invoice_h h
+        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        ORDER BY label
+        LIMIT 100
+      `,
+    ]);
+
+    return NextResponse.json({
+      by,
+      vsLabel: ytd.vsLabel,
+      customers: ranked.map((r: any) => ({
+        cust: String(r.cust || "Unknown"),
+        name: String(r.name || r.cust || "Unknown"),
+        category: String(r.category || "Unknown"),
+        state: String(r.state || "Unknown"),
+        sales: num(r.sales),
+        previous: num(r.previous),
+        growth: num(r.growth),
+        growthPct: r.growth_pct == null ? null : num(r.growth_pct),
+        gp: num(r.gp),
+        gpPct: num(r.gp_pct),
+        invoices: num(r.invoices),
+      })),
+      categories: labels(categoryRows, "label"),
+      states: labels(stateRows, "label"),
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}
