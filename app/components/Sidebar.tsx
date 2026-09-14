@@ -65,13 +65,22 @@ export default function Sidebar() {
   return (
     <>
     <aside className={`fixed top-0 left-0 h-full bg-m-dark border-r border-m-border flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-64"} z-50`}>
-      <div className="p-4 border-b border-m-border flex items-center justify-between">
-        {!collapsed && <h1 className="text-xl font-bold text-[#c2185b]">MCubed BI</h1>}
-        <button onClick={() => setCollapsed(!collapsed)} className="text-m-text hover:text-white p-1">
-          {collapsed ? "→" : "←"}
+      <div className="p-4 border-b border-m-border">
+        <div className="flex items-center justify-between mb-3">
+          {!collapsed && <h1 className="text-xl font-bold text-[#c2185b]">MCubed BI</h1>}
+          <button onClick={() => setCollapsed(!collapsed)} className="text-m-text hover:text-white p-1 ml-auto">
+            {collapsed ? "→" : "←"}
+          </button>
+        </div>
+        <button
+          onClick={() => setAskOpen(true)}
+          className="w-full px-3 py-2 rounded bg-[#c2185b] text-white text-sm font-medium hover:opacity-90"
+          title="Ask Mike"
+        >
+          {collapsed ? "AI" : "Ask Mike"}
         </button>
       </div>
-      <nav className="flex-1 overflow-y-auto py-2">
+      <nav className="flex-1 min-h-0 overflow-y-auto py-2">
         {dashboards.map((dash) => (
           <div key={dash.name}>
             <button
@@ -114,7 +123,7 @@ export default function Sidebar() {
         ))}
       </nav>
       {!collapsed && (
-        <div className="p-4 border-t border-m-border">
+        <div className="p-4 border-t border-m-border shrink-0">
           <p className="text-xs text-m-text-muted mb-2 font-medium uppercase tracking-wide">Filters</p>
           <select
             value={selectedYear}
@@ -147,14 +156,7 @@ export default function Sidebar() {
           </select>
         </div>
       )}
-      <div className="p-4 border-t border-m-border">
-        <button
-          onClick={() => setAskOpen(true)}
-          className="w-full mb-3 px-3 py-2 rounded bg-[#c2185b] text-white text-sm font-medium hover:opacity-90"
-          title="Ask Mike"
-        >
-          {collapsed ? "AI" : "Ask Mike"}
-        </button>
+      <div className="p-4 border-t border-m-border shrink-0">
         {!collapsed && <p className="text-xs text-m-text">MCubed BI v1.0</p>}
       </div>
     </aside>
