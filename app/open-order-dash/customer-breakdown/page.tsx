@@ -1,0 +1,156 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import ChartContainer from "../../components/ChartContainer";
+import KPICard from "../../components/KPICard";
+import { FilterSelect, clip, compactMoney } from "../../components/OpenOrderControls";
+import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function Ranked({
+  title,
+  rows,
+  valueKey,
+  format,
+}: {
+  title: string;
+  rows: any[];
+  valueKey: string;
+  format: (n: number) => string;
+}) {
+  const data = (rows || []).map((row) => ({
+    ...row,
+    label: clip(row.name, 22),
+    rankValue: Number(row[valueKey] || 0),
+  }));
+  return (
+    <ChartContainer title={title}>
+      {!data.length ? (
+        <p className="text-sm text-m-text-muted">No rows for this filter.</p>
+      ) : (
+        <div style={{ height: Math.max(220, data.length * 40) }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 4 }}>
+              <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+              <XAxis type="number" tick={TICK} tickFormatter={(v) => format(Number(v))} />
+              <YAxis type="category" dataKey="label" tick={TICK} width={168} interval={0} />
+              <Tooltip formatter={(v: any) => format(Number(v || 0))} />
+              <Bar dataKey="rankValue" fill="#c2185b" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </ChartContainer>
+  );
+}
+
+export default function QuoteCustomerBreakdownPage() {
+  const query = useOpenOrderQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const setParam = useCallback(
+    (key: string, value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!value || value === "all") params.delete(key);
+      else params.set(key, value);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/quotes/customers" + query.suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [query.suffix]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Customer Breakdown</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const kpis = data?.kpis || {};
+  const formatPct = (n: number) => Number(n || 0).toFixed(1) + "%";
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <h1 className="text-2xl font-bold text-white">Customer Breakdown</h1>
+        <FilterSelect
+          title="Customer"
+          value={query.customer}
+          options={data?.customers || []}
+          allLabel="All customers"
+          onChange={(v) => setParam("customer", v)}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
+        <div className="xl:col-span-8">
+          <Ranked title="Top Customers (Total Quote $)" rows={data?.topSales || []} valueKey="sales" format={compactMoney} />
+        </div>
+        <div className="xl:col-span-4 space-y-4">
+          <KPICard title="Average Quote $" value={compactMoney(kpis.avgQuote || 0)} />
+          <KPICard title="% Quotes Fulfilled" value={formatPct(kpis.fulfilledPct || 0)} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Ranked
+          title="Top & Bottom Customers (Quote Fulfillment)"
+          rows={[].concat(data?.topFulfillment || [], data?.bottomFulfillment || [])}
+          valueKey="fulfilledPct"
+          format={formatPct}
+        />
+        <Ranked
+          title="Top & Bottom Customers (Avg Quote $)"
+          rows={[].concat(data?.topAvg || [], data?.bottomAvg || [])}
+          valueKey="avgQuote"
+          format={compactMoney}
+        />
+      </div>
+    </div>
+  );
+}

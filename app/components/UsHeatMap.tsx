@@ -138,7 +138,15 @@ function shapesFromTopo(topo: any): { shapes: Shape[]; viewBox: string } {
   return { shapes, viewBox };
 }
 
-export default function UsHeatMap({ rows }: { rows: any[] }) {
+export default function UsHeatMap({
+  rows,
+  onSelect,
+  unitLabel = "invoices",
+}: {
+  rows: any[];
+  onSelect?: (state: string) => void;
+  unitLabel?: string;
+}) {
   const { go } = useDrillMenu();
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [viewBox, setViewBox] = useState("0 0 960 610");
@@ -181,7 +189,9 @@ export default function UsHeatMap({ rows }: { rows: any[] }) {
 
   return (
     <div className="relative">
-      <p className="text-[10px] text-m-text-muted mb-2">Click a state for raw invoices. Color is log-scaled so smaller states stay visible next to NY.</p>
+      <p className="text-[10px] text-m-text-muted mb-2">
+        {onSelect ? "Click a state to filter. Color is log-scaled so smaller states stay visible next to NY." : "Click a state for raw invoices. Color is log-scaled so smaller states stay visible next to NY."}
+      </p>
       <svg viewBox={viewBox} className="w-full h-auto bg-[#1a1024] rounded" role="img" aria-label="US sales heat map">
         {shapes.map((shape) => {
           const row = stats.byAbbr[shape.abbr];
@@ -197,7 +207,7 @@ export default function UsHeatMap({ rows }: { rows: any[] }) {
               onMouseEnter={(e) => setHover({ abbr: shape.abbr, x: e.clientX, y: e.clientY })}
               onMouseMove={(e) => setHover({ abbr: shape.abbr, x: e.clientX, y: e.clientY })}
               onMouseLeave={() => setHover(null)}
-              onClick={() => go({ metric: "invoices", state: shape.abbr })}
+              onClick={() => (onSelect ? onSelect(shape.abbr) : go({ metric: "invoices", state: shape.abbr }))}
             >
               <title>
                 {shape.name} ({shape.abbr}): {row ? compactMoney(row.total) : "$0"}
@@ -224,7 +234,7 @@ export default function UsHeatMap({ rows }: { rows: any[] }) {
           {tip ? (
             <>
               <p className="text-[#c2185b]">{compactMoney(tip.total)}</p>
-              <p className="text-m-text-muted">{tip.count.toLocaleString("en-US")} invoices · avg {compactMoney(tip.avg)}</p>
+              <p className="text-m-text-muted">{tip.count.toLocaleString("en-US")} {unitLabel} · avg {compactMoney(tip.avg)}</p>
             </>
           ) : (
             <p className="text-m-text-muted">$0.00</p>

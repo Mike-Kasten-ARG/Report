@@ -24,14 +24,24 @@ const dashboards = [
   { name: "AR/AP Dash", icon: "💰", subtabs: [], disabled: true },
   { name: "Inventory Dash", icon: "📦", subtabs: [], disabled: true },
   { name: "Warehouse Dash", icon: "🏭", subtabs: [], disabled: true },
-  { name: "Open Order Dash", icon: "📋", subtabs: [], disabled: true },
+  {
+    name: "Open Order Dash",
+    icon: "📋",
+    subtabs: [
+      { name: "Open Orders", path: "/open-order-dash/orders" },
+      { name: "Open Quotes", path: "/open-order-dash/quotes" },
+      { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
+    ],
+  },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [expanded, setExpanded] = useState<string | null>("Invoice Dash");
+  const [expanded, setExpanded] = useState<string | null>(
+    pathname.startsWith("/open-order-dash") ? "Open Order Dash" : "Invoice Dash"
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [salesmen, setSalesmen] = useState<string[]>([]);
@@ -69,6 +79,11 @@ export default function Sidebar() {
     },
     [selectedYear, selectedMonth, selectedSalesman, selectedBranch]
   );
+
+  useEffect(() => {
+    if (pathname.startsWith("/open-order-dash")) setExpanded("Open Order Dash");
+    else if (pathname.startsWith("/invoice-dash")) setExpanded("Invoice Dash");
+  }, [pathname]);
 
   useEffect(() => {
     const params = new URLSearchParams();
