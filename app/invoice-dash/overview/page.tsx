@@ -86,16 +86,18 @@ export default function InvoiceOverview() {
           </div>
         </ChartContainer>
         <ChartContainer title="Monthly Revenue">
-          <div className="h-64 flex items-end gap-1 px-4">
-            {(kpis?.monthlyRevenue || []).slice(0, 12).map((m: any, i: number) => {
-              const maxVal = Math.max(...(kpis?.monthlyRevenue || []).map((x: any) => x.revenue || 0));
+          <div className="h-64 overflow-x-auto">
+            <div className="h-full flex items-end gap-1 px-4 min-w-max">
+            {[...(kpis?.monthlyRevenue || [])].map((m: any, i: number) => {
+              const maxVal = Math.max(...(kpis?.monthlyRevenue || []).map((x: any) => x.revenue || 0), 1);
               return (
-                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
+                <Drillable key={i} className="w-6 shrink-0 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
                   <div className="w-full bg-green-500/70 rounded-t" style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}></div>
-                  <span className="text-xs text-m-text-muted mt-1">{m.month}</span>
+                  <span className="text-[10px] text-m-text-muted mt-1">{String(m.month).slice(2)}</span>
                 </Drillable>
               );
             })}
+            </div>
           </div>
         </ChartContainer>
       </div>

@@ -84,7 +84,7 @@ export default function InvoiceTrends() {
         </ChartContainer>
       </div>
       <div className="bg-m-card rounded-lg p-5 border border-m-border">
-        <h3 className="text-sm font-medium text-m-text-muted mb-4">Year over Year Variance</h3>
+        <h3 className="text-sm font-medium text-m-text-muted mb-4">Year over Year Variance (current year + previous 2)</h3>
         <DataTable
           columns={[
             { key: "year", label: "Year" },

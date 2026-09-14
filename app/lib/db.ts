@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { yoyYearWindow } from "./years";
 
 export function getSql() {
   const url = process.env.DATABASE_URL;
@@ -23,19 +24,20 @@ export function parseYearMonth(request: Request) {
       ? monthParsed
       : null;
 
+  const yoy = yoyYearWindow();
   const startDate = validYear
     ? `${validYear}-${String(validMonth || 1).padStart(2, "0")}-01`
-    : null;
+    : yoy.startDate;
   const endDate = validYear
     ? validMonth
       ? new Date(Date.UTC(validYear, validMonth, 0)).toISOString().slice(0, 10)
       : `${validYear}-12-31`
-    : null;
+    : yoy.endDate;
 
   const salesmanRaw = (searchParams.get("salesman") || "").trim();
   const branchRaw = (searchParams.get("branch") || "").trim();
   const salesman = salesmanRaw && salesmanRaw !== "all" ? salesmanRaw : null;
   const branch = branchRaw && branchRaw !== "all" ? branchRaw : null;
 
-  return { startDate, endDate, salesman, branch };
+  return { startDate, endDate, salesman, branch, year: validYear, month: validMonth };
 }

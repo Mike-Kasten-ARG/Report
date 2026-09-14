@@ -62,16 +62,18 @@ export default function InvoiceDetail() {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Invoice Forecast">
-          <div className="h-64 flex items-end gap-1 px-4">
-            {monthly.slice(0, 12).map((m: any, i: number) => {
-              const maxVal = Math.max(...monthly.map((x: any) => x.revenue || 0));
+          <div className="h-64 overflow-x-auto">
+            <div className="h-full flex items-end gap-1 px-4 min-w-max">
+            {monthly.map((m: any, i: number) => {
+              const maxVal = Math.max(...monthly.map((x: any) => x.revenue || 0), 1);
               return (
-                <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
+                <Drillable key={i} className="w-6 shrink-0 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
                   <div className="w-full bg-m-accent rounded-t" style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}></div>
-                  <span className="text-xs text-m-text-muted mt-1">{m.month}</span>
+                  <span className="text-[10px] text-m-text-muted mt-1">{String(m.month).slice(2)}</span>
                 </Drillable>
               );
             })}
+            </div>
           </div>
         </ChartContainer>
         <ChartContainer title="Key Metrics Over Time">

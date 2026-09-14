@@ -13,7 +13,7 @@ const TOOLS = [
     function: {
       name: "run_sql",
       description:
-        "Run a read-only SELECT on nte_invoice_h and/or nte_invoice_d. Always include LIMIT. Use mdse_amt for merchandise dollars.",
+        "Run a read-only SELECT on nte_invoice_h and/or nte_invoice_d. Always include LIMIT. Use mdse_amt for merchandise dollars. Match salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House') — never slmn_name_full alone; labels are often uppercase codes in slsman.",
       parameters: {
         type: "object",
         properties: {
@@ -43,7 +43,42 @@ const TOOLS = [
   },
 ];
 
-function systemPrompt(year: string, month: string, salesman: string, branch: string) {
+async function loadDimensionLabels() {
+  try {
+    const sql = getSql();
+    const [salesmen, branches] = await Promise.all([
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as label
+        FROM public.nte_invoice_h h
+        ORDER BY label
+        LIMIT 200
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as label
+        FROM public.nte_invoice_h h
+        ORDER BY label
+        LIMIT 50
+      `,
+    ]);
+    return {
+      salesmen: salesmen.map((r: any) => String(r.label || "")).filter(Boolean),
+      branches: branches.map((r: any) => String(r.label || "")).filter(Boolean),
+    };
+  } catch {
+    return { salesmen: [] as string[], branches: [] as string[] };
+  }
+}
+
+function systemPrompt(
+  year: string,
+  month: string,
+  salesman: string,
+  branch: string,
+  salesmen: string[],
+  branches: string[]
+) {
+  const salesmanList = salesmen.length ? salesmen.join(", ") : "(query distinct labels if needed)";
+  const branchList = branches.length ? branches.join(", ") : "(query distinct labels if needed)";
   return `You are Mike, the MCubed BI analyst for Invoice Dash. Answer only from invoice data you query.
 
 Tables:
@@ -54,8 +89,18 @@ Join: h.invoice_num = d."INVOICE#".
 Amount columns are often text. Cast with:
 NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric
 
-Sidebar filters now: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
-Apply them unless the user overrode them: h.inv_date for year/month; salesman via COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown'); branch via COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown').
+Sidebar filters now: year=${year || "all"} (all = current year plus previous 2 years), month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
+Apply them unless the user overrode them. Dates: h.inv_date::date BETWEEN 'YYYY-01-01' AND 'YYYY-12-31' (when year is all, use the current calendar year and the previous 2 years). Branch: COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown').
+
+Salesman matching is critical. The sidebar label is NOT always slmn_name_full. It is:
+COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')
+Names are stored in mixed/upper case. "House" is the real salesman HOUSE (often in slsman with a blank slmn_name_full). Never filter slmn_name_full or slsman alone. Always:
+LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House')
+Map the user's wording to a known label (case-insensitive). Known salesmen: ${salesmanList}.
+Known branches: ${branchList}.
+If a salesman/year filter returns 0 rows, first list matching salesman labels with ILIKE before saying there are no sales.
+
+YoY comparisons must use the current year plus the previous 2 years.
 
 For rankings, totals, trends, or breakdowns, call run_sql then show_chart (bar, line, or pie). Keep answers short. If SQL fails, fix and retry.`;
 }
@@ -123,9 +168,10 @@ export async function POST(request: Request) {
     const salesman = String(body.salesman || "all");
     const branch = String(body.branch || "all");
     const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const labels = await loadDimensionLabels();
 
     const messages: any[] = [
-      { role: "system", content: systemPrompt(year, month, salesman, branch) },
+      { role: "system", content: systemPrompt(year, month, salesman, branch, labels.salesmen, labels.branches) },
       ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },
     ];
