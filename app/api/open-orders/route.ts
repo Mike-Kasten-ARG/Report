@@ -26,22 +26,21 @@ export async function GET(request: Request) {
         WITH bo AS (
           SELECT
             NULLIF(TRIM(d."ORDER#"), '') as order_num,
-            COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
+            COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty,
+            COALESCE(SUM(
+              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+              * COALESCE(
+                  NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+                  NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+                  0
+                )
+            ), 0) as open_mdse
           FROM public.nte_so_d d
           GROUP BY 1
         ),
         dated AS (
           SELECT
-            COALESCE(
-              CASE
-                WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric, 0) = 0 THEN NULL
-                ELSE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_tot), '[,[:space:]]', '', 'g'), '')::numeric, 0)
-                  * COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0)
-                  / NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric
-              END,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0),
-              0
-            ) as sales,
+            COALESCE(bo.open_mdse, 0) as sales,
             COALESCE(
               NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
               NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric,
