@@ -17,7 +17,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useApQuery } from "../../lib/useApQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -93,11 +93,12 @@ export default function ApPaymentsPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <h1 className="text-2xl font-bold text-white">AP Payments</h1>
-        <FilterSelect
+        <FilterSearchSelect
           title="Vendor"
           value={query.vendor}
           options={data?.vendorOptions || []}
           allLabel="All vendors"
+          searchPlaceholder="Search vendors"
           onChange={(v) => setParam("vendor", v)}
         />
       </div>

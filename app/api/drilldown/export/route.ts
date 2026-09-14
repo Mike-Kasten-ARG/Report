@@ -19,6 +19,12 @@ function fileName(dash: string, grain: string) {
   if (dash === "ar-paid") return `ar-paid-invoices-${stamp}.xlsx`;
   if (dash === "ap-open") return `ap-open-invoices-${stamp}.xlsx`;
   if (dash === "ap-paid") return `ap-payments-${stamp}.xlsx`;
+  if (dash === "inventory") {
+    if (grain === "weekly") return `inventory-demand-${stamp}.xlsx`;
+    if (grain === "shorts") return `inventory-shorts-${stamp}.xlsx`;
+    if (grain === "products") return `inventory-products-${stamp}.xlsx`;
+    return `inventory-cells-${stamp}.xlsx`;
+  }
   if (grain === "customers") return `invoice-customers-${stamp}.xlsx`;
   if (grain === "lines") return `invoice-lines-${stamp}.xlsx`;
   return `invoices-${stamp}.xlsx`;
@@ -30,13 +36,22 @@ export async function GET(request: Request) {
     const columns = Array.isArray(data.columns) ? data.columns : [];
     const rows = Array.isArray(data.rows) ? data.rows : [];
     const truncated = Number(data.totalRows || 0) > rows.length;
+    const notes: string[] = [];
+    if (data.note) notes.push(String(data.note));
+    if (truncated) {
+      notes.push(
+        "Export capped at " +
+          EXPORT_ROW_MAX.toLocaleString("en-US") +
+          " rows. Matching rows: " +
+          Number(data.totalRows).toLocaleString("en-US") +
+          "."
+      );
+    }
     const buffer = buildXlsxBuffer({
       sheetName: data.title || "Raw Data",
       columns,
       rows,
-      note: truncated
-        ? `Export capped at ${EXPORT_ROW_MAX.toLocaleString("en-US")} rows. Matching rows: ${Number(data.totalRows).toLocaleString("en-US")}.`
-        : undefined,
+      note: notes.length ? notes.join(" ") : undefined,
     });
     const dash = String(data.dash || "invoice");
     const name = fileName(dash, String(data.grain || "headers"));

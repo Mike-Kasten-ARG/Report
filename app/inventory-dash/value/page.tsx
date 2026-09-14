@@ -127,26 +127,46 @@ export default function InventoryValuePage() {
       </p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <KPICard title="Total Value" value={compactMoney(kpis.totalValue || 0)} subtitle="Stock value" />
-        <KPICard title="Total On Hand" value={compactQty(kpis.totalOnHand || 0)} subtitle="Units on hand" />
+        <KPICard
+          title="Total Value"
+          value={compactMoney(kpis.totalValue || 0)}
+          subtitle="Stock value"
+          drilldown={{ dash: "inventory", metric: "invTotalValue" }}
+        />
+        <KPICard
+          title="Total On Hand"
+          value={compactQty(kpis.totalOnHand || 0)}
+          subtitle="Units on hand"
+          drilldown={{ dash: "inventory", metric: "invOnHand" }}
+        />
         <KPICard
           title="Average of Avg Weekly Demand"
           value={Number(kpis.avgWeeklyDemand || 0).toFixed(2)}
           subtitle="Product-grain mean, 12-week shipments"
+          drilldown={{ dash: "inventory", metric: "avgWeeklyDemand" }}
         />
         <KPICard
           title="Average of Peak Weekly Demand"
           value={Number(kpis.peakWeeklyDemand || 0).toFixed(2)}
           subtitle="Mean of each SKU's peak week"
+          drilldown={{ dash: "inventory", metric: "peakWeeklyDemand" }}
         />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <ChartContainer title="Total Value by PROD.LINE">
-          <DonutChart rows={data?.valueByLine || []} format="money" />
+          <DonutChart
+            rows={data?.valueByLine || []}
+            format="money"
+            drilldownFor={(row) => ({ dash: "inventory", metric: "invTotalValue", line: row.label })}
+          />
         </ChartContainer>
         <ChartContainer title="Total Value by Warehouse">
-          <DonutChart rows={data?.valueByWarehouse || []} format="money" />
+          <DonutChart
+            rows={data?.valueByWarehouse || []}
+            format="money"
+            drilldownFor={(row) => ({ dash: "inventory", metric: "invTotalValue", warehouse: row.label })}
+          />
         </ChartContainer>
       </div>
     </div>

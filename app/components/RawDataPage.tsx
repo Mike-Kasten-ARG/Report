@@ -13,8 +13,20 @@ function formatCell(format: string | undefined, value: any) {
   return value == null ? "" : String(value);
 }
 
+function formatTotal(format: string | undefined, value: any) {
+  if (format === "number") return Number(value || 0).toLocaleString("en-US");
+  return formatMoney(value);
+}
+
 function safeBack(from: string, defaultBack: string) {
-  if (from.startsWith("/invoice-dash") || from.startsWith("/open-order-dash") || from.startsWith("/ar-ap-dash")) return from;
+  if (
+    from.startsWith("/invoice-dash") ||
+    from.startsWith("/open-order-dash") ||
+    from.startsWith("/ar-ap-dash") ||
+    from.startsWith("/inventory-dash")
+  ) {
+    return from;
+  }
   return defaultBack;
 }
 
@@ -76,6 +88,9 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
   const rowDrilldown = (row: any): DrilldownQuery | null => {
     const grain = data?.grain;
     const dash = data?.dash || "invoice";
+    if (dash === "inventory" && grain !== "cells" && row.prod) {
+      return { dash: "inventory", metric: "cells", product: String(row.prod) };
+    }
     if (dash === "orders" && grain === "headers" && row.orderNum) {
       return { dash: "orders", metric: "lines", order: String(row.orderNum) };
     }
@@ -118,7 +133,8 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         ← Back
       </Link>
       <h1 className="text-2xl font-bold text-white mt-3 mb-1">{data?.title || "Raw Data"}</h1>
-      <p className="text-sm text-m-text-muted mb-6">{data?.subtitle}</p>
+      <p className={`text-sm text-m-text-muted ${data?.note ? "mb-2" : "mb-6"}`}>{data?.subtitle}</p>
+      {data?.note ? <p className="text-xs text-m-text-muted mb-6">{data.note}</p> : null}
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border mb-6">
         <h2 className="text-sm font-semibold text-white mb-1">Export to Excel</h2>
@@ -142,23 +158,24 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         </div>
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
           <p className="text-xs text-m-text-muted">{data?.amountLabel || (data?.grain === "lines" ? "LINE.EXT" : "MDSE.AMT")}</p>
-          <p className="text-xl font-bold text-white">{formatMoney(data?.totals?.revenue)}</p>
+          <p className="text-xl font-bold text-white">{formatTotal(data?.amountFormat, data?.totals?.revenue)}</p>
         </div>
-        {data?.grain !== "lines" || data?.dash === "orders" || data?.dash === "quotes" || data?.dash === "ar-open" || data?.dash === "ar-paid" || data?.dash === "ap-open" || data?.dash === "ap-paid" ? (
+        {data?.grain !== "lines" || data?.dash === "orders" || data?.dash === "quotes" || data?.dash === "ar-open" || data?.dash === "ar-paid" || data?.dash === "ap-open" || data?.dash === "ap-paid" || data?.dash === "inventory" ? (
           <div className="bg-m-card rounded-lg p-4 border border-m-border">
             <p className="text-xs text-m-text-muted">{data?.gpLabel || "GP $"}</p>
-            <p className="text-xl font-bold text-white">{formatMoney(data?.totals?.gp)}</p>
+            <p className="text-xl font-bold text-white">{formatTotal(data?.gpFormat, data?.totals?.gp)}</p>
           </div>
         ) : null}
       </div>
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border">
+        {data?.note ? <p className="text-xs text-m-text-muted mb-3">{data.note}</p> : null}
         <p className="text-xs text-m-text-muted mb-4">Click a row to drill further when available. Right-click opens a new tab.</p>
         <DataTable
           columns={columns}
           data={data?.rows || []}
           pageSize={Math.max((data?.rows || []).length, 1)}
-          drilldown={data?.grain === "lines" ? undefined : rowDrilldown}
+          drilldown={data?.grain === "lines" || data?.grain === "cells" ? undefined : rowDrilldown}
         />
         {totalPages > 1 && (
           <div className="flex justify-between items-center mt-4 px-4">

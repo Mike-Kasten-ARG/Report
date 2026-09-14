@@ -1,0 +1,34 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useInvoiceQuery } from "./useInvoiceQuery";
+
+export function useOpsQuery() {
+  const base = useInvoiceQuery();
+  const searchParams = useSearchParams();
+  const warehouse = searchParams.get("warehouse") || "";
+  const writer = searchParams.get("writer") || "";
+
+  const params = new URLSearchParams();
+  if (base.year) params.set("year", base.year);
+  if (base.month) params.set("month", base.month);
+  if (base.salesman) params.set("salesman", base.salesman);
+  if (base.branch) params.set("branch", base.branch);
+  if (warehouse) params.set("warehouse", warehouse);
+  if (writer) params.set("writer", writer);
+  const qs = params.toString();
+
+  const monthNum = base.month ? parseInt(base.month, 10) : NaN;
+  const yearMonth =
+    base.year && Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12
+      ? base.year + "-" + (monthNum < 10 ? "0" + monthNum : String(monthNum))
+      : "";
+
+  return {
+    ...base,
+    warehouse: warehouse,
+    writer: writer,
+    yearMonth: yearMonth,
+    suffix: qs ? "?" + qs : "",
+  };
+}

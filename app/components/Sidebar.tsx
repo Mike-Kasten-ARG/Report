@@ -6,7 +6,12 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
 import { sidebarYears } from "../lib/years";
 
-const dashboards = [
+const dashboards: {
+  name: string;
+  icon: string;
+  disabled?: boolean;
+  subtabs: { name: string; path: string }[];
+}[] = [
   {
     name: "Invoice Dash",
     icon: "📄",
@@ -37,10 +42,20 @@ const dashboards = [
     subtabs: [
       { name: "Overview", path: "/inventory-dash/overview" },
       { name: "Value", path: "/inventory-dash/value" },
-      { name: "Lacking", path: "/inventory-dash/lacking" },
+      { name: "Inventory Shorts", path: "/inventory-dash/shorts" },
     ],
   },
-  { name: "Warehouse Dash", icon: "🏭", subtabs: [], disabled: true },
+  {
+    name: "Operations Dash",
+    icon: "🏭",
+    subtabs: [
+      { name: "Overview", path: "/operations-dash/overview" },
+      { name: "Backorders", path: "/operations-dash/backorders" },
+      { name: "Writers", path: "/operations-dash/writers" },
+      { name: "Cycle Times", path: "/operations-dash/cycle-times" },
+      { name: "Warehouse", path: "/operations-dash/warehouse" },
+    ],
+  },
   {
     name: "Open Order Dash",
     icon: "📋",
@@ -65,7 +80,9 @@ export default function Sidebar() {
           ? "GL Dash"
           : pathname.startsWith("/inventory-dash")
             ? "Inventory Dash"
-            : "Invoice Dash"
+            : pathname.startsWith("/operations-dash")
+              ? "Operations Dash"
+              : "Invoice Dash"
   );
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -110,6 +127,7 @@ export default function Sidebar() {
     else if (pathname.startsWith("/ar-ap-dash")) setExpanded("AR/AP Dash");
     else if (pathname.startsWith("/gl-dash")) setExpanded("GL Dash");
     else if (pathname.startsWith("/inventory-dash")) setExpanded("Inventory Dash");
+    else if (pathname.startsWith("/operations-dash")) setExpanded("Operations Dash");
     else if (pathname.startsWith("/invoice-dash")) setExpanded("Invoice Dash");
   }, [pathname]);
 

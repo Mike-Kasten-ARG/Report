@@ -57,7 +57,7 @@ export function assertSafeSelect(raw: string) {
     tables.push(`${match[1] || ""}${match[2]}`.toLowerCase());
   }
   if (tables.length === 0) {
-    throw new Error("Query must read invoice, open order, quote, AR, AP, GL, or inventory tables");
+    throw new Error("Query must read invoice, open order, quote, AR, AP, GL, inventory, or operations tables");
   }
   for (const table of tables) {
     if (!ALLOWED_TABLES.has(table)) {

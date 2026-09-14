@@ -17,7 +17,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AP_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useApQuery } from "../../lib/useApQuery";
 
@@ -88,11 +88,12 @@ export default function ApOpenInvoicesPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <h1 className="text-2xl font-bold text-white">AP Open Invoices</h1>
-        <FilterSelect
+        <FilterSearchSelect
           title="Vendor"
           value={query.vendor}
           options={data?.vendors || []}
           allLabel="All vendors"
+          searchPlaceholder="Search vendors"
           onChange={(v) => setParam("vendor", v)}
         />
       </div>

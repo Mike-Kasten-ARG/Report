@@ -19,7 +19,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useArQuery } from "../../lib/useArQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -133,11 +133,12 @@ export default function ArPaidInvoicesPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <h1 className="text-2xl font-bold text-white">AR Paid Invoices</h1>
-        <FilterSelect
+        <FilterSearchSelect
           title="Customer"
           value={query.customer}
           options={data?.customers || []}
           allLabel="All customers"
+          searchPlaceholder="Search customers"
           onChange={(v) => setParam("customer", v)}
         />
       </div>

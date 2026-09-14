@@ -34,6 +34,163 @@ export function FilterSelect({
   );
 }
 
+export function FilterSearchSelect({
+  title,
+  value,
+  options,
+  allLabel,
+  onChange,
+  searchPlaceholder = "Search",
+}: {
+  title: string;
+  value: string;
+  options: string[];
+  allLabel: string;
+  onChange: (value: string) => void;
+  searchPlaceholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isAll = !value || value === "all";
+  const label = isAll ? allLabel : value;
+  const shown: string[] = [];
+  const needle = q.trim().toLowerCase();
+  if (!needle || allLabel.toLowerCase().indexOf(needle) >= 0) shown.push("all");
+  if (value && value !== "all" && options.indexOf(value) === -1) {
+    if (!needle || value.toLowerCase().indexOf(needle) >= 0) shown.push(value);
+  }
+  for (let i = 0; i < options.length; i++) {
+    const name = options[i];
+    if (!needle || name.toLowerCase().indexOf(needle) >= 0) shown.push(name);
+  }
+  const active = shown.length ? (hi < shown.length ? hi : 0) : -1;
+
+  useEffect(() => {
+    if (!open) return;
+    setQ("");
+    setHi(0);
+    function onDoc(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    const t = window.setTimeout(function () {
+      if (inputRef.current) inputRef.current.focus();
+    }, 0);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+      window.clearTimeout(t);
+    };
+  }, [open]);
+
+  function pick(name: string) {
+    onChange(name);
+    setOpen(false);
+    setQ("");
+  }
+
+  function onSearchKey(e: { key: string; preventDefault: () => void }) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!shown.length) return;
+      setHi(active < shown.length - 1 ? active + 1 : 0);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!shown.length) return;
+      setHi(active > 0 ? active - 1 : shown.length - 1);
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (active >= 0 && shown[active]) pick(shown[active]);
+      else if (shown.length) pick(shown[0]);
+    }
+  }
+
+  return (
+    <div ref={rootRef} className="relative flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+      {title}
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className={SELECT_CLASS + " min-w-[11rem] max-w-[18rem] text-left flex items-center justify-between gap-2 normal-case tracking-normal"}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={label}
+      >
+        <span className="truncate">{label}</span>
+        <span className="text-m-text-muted">{open ? "▴" : "▾"}</span>
+      </button>
+      {open ? (
+        <div className="absolute right-0 top-full z-40 mt-1 w-72 rounded border border-m-border bg-m-card shadow-xl">
+          <div className="p-2 border-b border-m-border">
+            <input
+              ref={inputRef}
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setHi(0);
+              }}
+              onKeyDown={onSearchKey}
+              placeholder={searchPlaceholder}
+              className={SELECT_CLASS + " w-full normal-case tracking-normal"}
+              aria-autocomplete="list"
+              aria-controls={title.replace(/\s+/g, "-").toLowerCase() + "-search-list"}
+            />
+          </div>
+          <ul
+            id={title.replace(/\s+/g, "-").toLowerCase() + "-search-list"}
+            className="max-h-64 overflow-auto py-1"
+            role="listbox"
+          >
+            {shown.map((name, idx) => {
+              const isAllOpt = name === "all";
+              const text = isAllOpt ? allLabel : name;
+              const selected = isAllOpt ? isAll : value === name;
+              const highlighted = idx === active;
+              return (
+                <li key={isAllOpt ? "__all__" : name}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className={
+                      "w-full text-left px-2 py-1.5 text-sm normal-case tracking-normal truncate " +
+                      (highlighted ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
+                    }
+                    onMouseEnter={() => setHi(idx)}
+                    onClick={() => pick(isAllOpt ? "all" : name)}
+                    title={text}
+                  >
+                    {text}
+                  </button>
+                </li>
+              );
+            })}
+            {!shown.length ? (
+              <li className="px-2 py-2 text-xs text-m-text-muted normal-case">No matching options</li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function FilterMultiSelect({
   title,
   values,
