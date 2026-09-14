@@ -21,7 +21,10 @@ const dashboards = [
     ],
   },
   { name: "GL Dash", icon: "📊", subtabs: [], disabled: true },
-  { name: "AR/AP Dash", icon: "💰", subtabs: [], disabled: true },
+  { name: "AR/AP Dash", icon: "💰", subtabs: [
+      { name: "AR Open Invoices", path: "/ar-ap-dash/open" },
+      { name: "AR Paid Invoices", path: "/ar-ap-dash/paid" },
+    ] },
   { name: "Inventory Dash", icon: "📦", subtabs: [], disabled: true },
   { name: "Warehouse Dash", icon: "🏭", subtabs: [], disabled: true },
   {
@@ -40,7 +43,11 @@ export default function Sidebar() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(
-    pathname.startsWith("/open-order-dash") ? "Open Order Dash" : "Invoice Dash"
+    pathname.startsWith("/open-order-dash")
+      ? "Open Order Dash"
+      : pathname.startsWith("/ar-ap-dash")
+        ? "AR/AP Dash"
+        : "Invoice Dash"
   );
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -82,6 +89,7 @@ export default function Sidebar() {
 
   useEffect(() => {
     if (pathname.startsWith("/open-order-dash")) setExpanded("Open Order Dash");
+    else if (pathname.startsWith("/ar-ap-dash")) setExpanded("AR/AP Dash");
     else if (pathname.startsWith("/invoice-dash")) setExpanded("Invoice Dash");
   }, [pathname]);
 

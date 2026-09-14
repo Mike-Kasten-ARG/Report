@@ -7,10 +7,22 @@ import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
 function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDash {
   const fromParam = searchParams.get("dash");
-  if (fromParam === "orders" || fromParam === "quotes" || fromParam === "invoice") return fromParam;
+  if (
+    fromParam === "orders" ||
+    fromParam === "quotes" ||
+    fromParam === "invoice" ||
+    fromParam === "ar-open" ||
+    fromParam === "ar-paid"
+  ) {
+    return fromParam;
+  }
   if (pathname.startsWith("/open-order-dash")) {
     if (pathname.indexOf("/quotes") >= 0 || pathname.indexOf("/customer-breakdown") >= 0) return "quotes";
     return "orders";
+  }
+  if (pathname.startsWith("/ar-ap-dash")) {
+    if (pathname.indexOf("/paid") >= 0) return "ar-paid";
+    return "ar-open";
   }
   return "invoice";
 }
@@ -31,6 +43,12 @@ export function useDrillMenu() {
         customer: searchParams.get("customer") || undefined,
         shpvia: searchParams.get("shpvia") || undefined,
         age: searchParams.get("age") || undefined,
+        dueBucket: searchParams.get("dueBucket") || undefined,
+        terms: searchParams.get("terms") || undefined,
+        overdue: searchParams.get("overdue") || undefined,
+        discounted: searchParams.get("discounted") || undefined,
+        paidOnTime: searchParams.get("paidOnTime") || undefined,
+        gl: searchParams.get("gl") || undefined,
         status: searchParams.get("status") || undefined,
         expireDays: searchParams.get("expireDays") || undefined,
         state: searchParams.get("state") || undefined,

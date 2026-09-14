@@ -1,4 +1,4 @@
-export type DrilldownDash = "invoice" | "orders" | "quotes";
+export type DrilldownDash = "invoice" | "orders" | "quotes" | "ar-open" | "ar-paid";
 
 export type DrilldownQuery = {
   metric: string;
@@ -21,6 +21,12 @@ export type DrilldownQuery = {
   writer?: string;
   customer?: string;
   age?: string;
+  dueBucket?: string;
+  terms?: string;
+  overdue?: string;
+  discounted?: string;
+  paidOnTime?: string;
+  gl?: string;
   status?: string;
   expireDays?: string;
   from?: string;
@@ -50,10 +56,23 @@ export const DRILLDOWN_METRICS = {
   quoteExpired: "% Quotes Expired",
   quoteOpen: "% Quotes Open",
   avgQuote: "Average Quote $",
+  arOpen: "Open AR Invoices",
+  arBalance: "Balance Due",
+  arDiscount: "Potential Discount",
+  arOverdue: "Overdue Invoices",
+  arOverdueAmt: "Overdue Invoice $",
+  arOverduePct: "AR % Overdue",
+  arPaid: "Invoices Paid",
+  arPaidAmt: "$ Paid",
+  arPaidOnTime: "AR % Paid on Time",
+  arDiscTaken: "Discounts Applied",
+  arDpo: "DPO",
 } as const;
 
 export function drilldownPath(dash?: string | null) {
-  return dash === "orders" || dash === "quotes" ? "/open-order-dash/drilldown" : "/invoice-dash/drilldown";
+  if (dash === "orders" || dash === "quotes") return "/open-order-dash/drilldown";
+  if (dash === "ar-open" || dash === "ar-paid") return "/ar-ap-dash/drilldown";
+  return "/invoice-dash/drilldown";
 }
 
 export function buildDrilldownHref(q: DrilldownQuery): string {

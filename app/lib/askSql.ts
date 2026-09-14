@@ -13,6 +13,12 @@ const ALLOWED_TABLES = new Set([
   "public.nte_quotes_d",
   "nte_quotes_converted",
   "public.nte_quotes_converted",
+  "nte_accounting_open_ar",
+  "public.nte_accounting_open_ar",
+  "nte_accounting_payments_ar",
+  "public.nte_accounting_payments_ar",
+  "nte_accounting_invoice_paid",
+  "public.nte_accounting_invoice_paid",
 ]);
 
 const BLOCKED = /\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|do|execute|vacuum|comment|listen|notify|load|into|pg_sleep|dblink|information_schema|pg_catalog)\b/i;
@@ -39,7 +45,7 @@ export function assertSafeSelect(raw: string) {
     tables.push(`${match[1] || ""}${match[2]}`.toLowerCase());
   }
   if (tables.length === 0) {
-    throw new Error("Query must read invoice, open order, or quote tables");
+    throw new Error("Query must read invoice, open order, quote, or AR tables");
   }
   for (const table of tables) {
     if (!ALLOWED_TABLES.has(table)) {
