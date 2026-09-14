@@ -1,12 +1,33 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
+import { yoyYearWindow } from "../../lib/years";
 
 export const dynamic = "force-dynamic";
+
+function trendLabel(current: number, previous: number, previousYear: number) {
+  if (previous <= 0) return { text: undefined as string | undefined, up: undefined as boolean | undefined };
+  const pct = ((current - previous) / previous) * 100;
+  const rounded = Math.round(pct * 10) / 10;
+  return {
+    text: `${rounded >= 0 ? "+" : ""}${rounded}% vs ${previousYear}`,
+    up: rounded >= 0,
+  };
+}
 
 export async function GET(request: Request) {
   try {
     const sql = getSql();
-    const { startDate, endDate, salesman, branch } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request);
+    const { currentYear } = yoyYearWindow();
+    const compareYear = year || currentYear;
+    const prevStart = year && month
+      ? `${compareYear - 1}-${String(month).padStart(2, "0")}-01`
+      : `${compareYear - 1}-01-01`;
+    const prevEnd = year && month
+      ? new Date(Date.UTC(compareYear - 1, month, 0)).toISOString().slice(0, 10)
+      : `${compareYear - 1}-12-31`;
+    const yoyStart = year ? startDate : `${compareYear}-01-01`;
+    const yoyEnd = year ? endDate : `${compareYear}-12-31`;
 
     const kpi = await sql`
       SELECT
@@ -15,7 +36,7 @@ export async function GET(request: Request) {
         COUNT(DISTINCT NULLIF(TRIM(h.cust_num), '')) AS active_customers
       FROM public.nte_invoice_h h
       WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `;
     const gp = await sql`
@@ -23,7 +44,7 @@ export async function GET(request: Request) {
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_gp
       FROM public.nte_invoice_h h
       WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `;
     const m = await sql`
@@ -32,21 +53,38 @@ export async function GET(request: Request) {
         COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue
       FROM public.nte_invoice_h h
       WHERE h.inv_date IS NOT NULL AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        AND (${salesman}::text IS NULL OR COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') = ${salesman})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
-      ORDER BY month DESC
+      ORDER BY month ASC
+    `;
+    const yoy = await sql`
+      SELECT
+        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric END), 0) as current_mdse,
+        COUNT(CASE WHEN h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date THEN 1 END) as current_count,
+        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric END), 0) as prev_mdse,
+        COUNT(CASE WHEN h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date THEN 1 END) as prev_count
+      FROM public.nte_invoice_h h
+      WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${yoyEnd}::date
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `;
 
     const totalRev = Number(kpi[0]?.mdse_amt) || 0;
     const invCount = Number(kpi[0]?.invoice_count) || 0;
     const totalGp = Number(gp[0]?.total_gp) || 0;
+    const revTrend = trendLabel(Number(yoy[0]?.current_mdse) || 0, Number(yoy[0]?.prev_mdse) || 0, compareYear - 1);
+    const invTrend = trendLabel(Number(yoy[0]?.current_count) || 0, Number(yoy[0]?.prev_count) || 0, compareYear - 1);
     return NextResponse.json({
       totalRevenue: totalRev,
       invoiceCount: invCount,
       avgInvoiceValue: invCount > 0 ? Math.round((totalRev / invCount) * 100) / 100 : 0,
       activeCustomers: Number(kpi[0]?.active_customers) || 0,
       grossProfitPct: totalRev > 0 ? Math.round((totalGp / totalRev) * 10000) / 100 : 0,
+      revenueTrend: revTrend.text,
+      revenueTrendUp: revTrend.up,
+      invoiceTrend: invTrend.text,
+      invoiceTrendUp: invTrend.up,
       monthlyRevenue: m.map((row: any) => ({ month: row.month, revenue: Number(row.revenue) || 0 })),
     });
   } catch (e: any) {

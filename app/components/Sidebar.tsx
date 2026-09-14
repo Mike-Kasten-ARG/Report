@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
+import { sidebarYears } from "../lib/years";
 
 const dashboards = [
   {
@@ -40,6 +41,7 @@ export default function Sidebar() {
   const selectedMonth = searchParams.get("month") || "all";
   const selectedSalesman = searchParams.get("salesman") || "all";
   const selectedBranch = searchParams.get("branch") || "all";
+  const yearOptions = useMemo(() => sidebarYears(), []);
 
   const updateFilter = useCallback(
     (key: string, value: string) => {
@@ -151,10 +153,15 @@ export default function Sidebar() {
             onChange={(e) => updateFilter("year", e.target.value)}
             className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
           >
-            <option value="all">All Years</option>
-            <option value="2026">2026</option>
-            <option value="2025">2025</option>
-            <option value="2024">2024</option>
+            <option value="all">Last 3 years</option>
+            {selectedYear !== "all" && !yearOptions.includes(Number(selectedYear)) && (
+              <option value={selectedYear}>{selectedYear}</option>
+            )}
+            {yearOptions.map((year) => (
+              <option key={year} value={String(year)}>
+                {year}
+              </option>
+            ))}
           </select>
           <select
             value={selectedMonth}
