@@ -15,6 +15,8 @@ function fileName(dash: string, grain: string) {
   const stamp = fileStamp();
   if (dash === "orders") return grain === "lines" ? `open-order-lines-${stamp}.xlsx` : `open-orders-${stamp}.xlsx`;
   if (dash === "quotes") return grain === "lines" ? `quote-lines-${stamp}.xlsx` : `quotes-${stamp}.xlsx`;
+  if (dash === "ar-open") return `ar-open-invoices-${stamp}.xlsx`;
+  if (dash === "ar-paid") return `ar-paid-invoices-${stamp}.xlsx`;
   if (grain === "customers") return `invoice-customers-${stamp}.xlsx`;
   if (grain === "lines") return `invoice-lines-${stamp}.xlsx`;
   return `invoices-${stamp}.xlsx`;

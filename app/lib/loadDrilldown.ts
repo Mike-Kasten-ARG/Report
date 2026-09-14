@@ -1,4 +1,5 @@
 import { emptyToNull } from "./drilldown";
+import { loadArDrilldown } from "./loadArDrilldown";
 import { loadInvoiceDrilldown } from "./loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "./loadOpenOrderDrilldown";
 
@@ -6,6 +7,9 @@ export async function loadDrilldown(request: Request, options?: { allRows?: bool
   const dash = emptyToNull(new URL(request.url).searchParams.get("dash")) || "invoice";
   if (dash === "orders" || dash === "quotes") {
     return loadOpenOrderDrilldown(request, dash, options);
+  }
+  if (dash === "ar-open" || dash === "ar-paid") {
+    return loadArDrilldown(request, dash, options);
   }
   return loadInvoiceDrilldown(request, options);
 }

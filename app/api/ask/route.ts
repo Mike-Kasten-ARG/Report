@@ -13,7 +13,7 @@ const TOOLS = [
     function: {
       name: "run_sql",
       description:
-        "Run a read-only SELECT on invoice, open-order, or quote tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
+        "Run a read-only SELECT on invoice, open-order, quote, or AR tables. Always include LIMIT. Invoice merchandise is mdse_amt. Open orders: nte_so_h/d (join h.order_num = d.\"ORDER#\"). Quotes: nte_quotes_h/d and nte_quotes_converted (quote_num). AR open: nte_accounting_open_ar (balance, due_date, terms). AR paid: nte_accounting_invoice_paid (amount, paid_date, disc_taken) and nte_accounting_payments_ar (adj_amt, adj_gl). Match invoice salesman with LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER('House').",
       parameters: {
         type: "object",
         properties: {
@@ -90,6 +90,11 @@ Open Order Dash tables:
 - public.nte_so_h / public.nte_so_d: open sales orders. Header key order_num joins d."ORDER#". Open merchandise is remaining line dollars: "QTY.OPEN" * COALESCE("NET.PRICE", "PRICE"). Open order $ is header open_amt (merch + tax + freight + misc remaining). Other amounts: gp_dollar. Order date is h."date"; aging is days since that date. Detail "QTY.BO" > 0 means Back Order, else Shippable.
 - public.nte_quotes_h / public.nte_quotes_d: quotes. Header key order_num. Amounts: mdse_tot, gp. Dates: quote_date, exp_date.
 - public.nte_quotes_converted: quote_num is the quote, order_num is the converted sales order. A quote is fulfilled when quote_num matches nte_quotes_h.order_num.
+
+AR/AP Dash tables:
+- public.nte_accounting_open_ar: open AR invoices. Amounts: balance, total_amount, disc_amt. Dates: invoice_date, due_date, disc_due_date (text). Overdue when due_date < today. Join nte_invoice_h on invoice_num for cust_nm and salesman. Salesman on the AR row is slsmn.
+- public.nte_accounting_invoice_paid: paid AR invoices. amount, ap_cash, disc_taken, adj_taken, paid_date, invoice_date. Join nte_invoice_h for due_date, cust_nm, branch, salesman. Paid on time when paid_date <= due_date. DPO is AVG(paid_date - invoice_date).
+- public.nte_accounting_payments_ar: AR cash applications. adj_amt / adj_gl / category / misc_desc for adjustment GL. Payment date is "date".
 
 Amount columns are often text. Cast with:
 NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric

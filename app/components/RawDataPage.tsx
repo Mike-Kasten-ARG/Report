@@ -14,7 +14,7 @@ function formatCell(format: string | undefined, value: any) {
 }
 
 function safeBack(from: string, defaultBack: string) {
-  if (from.startsWith("/invoice-dash") || from.startsWith("/open-order-dash")) return from;
+  if (from.startsWith("/invoice-dash") || from.startsWith("/open-order-dash") || from.startsWith("/ar-ap-dash")) return from;
   return defaultBack;
 }
 
@@ -144,7 +144,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           <p className="text-xs text-m-text-muted">{data?.amountLabel || (data?.grain === "lines" ? "LINE.EXT" : "MDSE.AMT")}</p>
           <p className="text-xl font-bold text-white">{formatMoney(data?.totals?.revenue)}</p>
         </div>
-        {data?.grain !== "lines" || data?.dash === "orders" || data?.dash === "quotes" ? (
+        {data?.grain !== "lines" || data?.dash === "orders" || data?.dash === "quotes" || data?.dash === "ar-open" || data?.dash === "ar-paid" ? (
           <div className="bg-m-card rounded-lg p-4 border border-m-border">
             <p className="text-xs text-m-text-muted">{data?.gpLabel || "GP $"}</p>
             <p className="text-xl font-bold text-white">{formatMoney(data?.totals?.gp)}</p>

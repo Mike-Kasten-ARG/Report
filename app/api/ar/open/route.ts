@@ -1,0 +1,192 @@
+import { NextResponse } from "next/server";
+import { getSql } from "../../../lib/db";
+import { labels, num, parseArQuery } from "../../../lib/arQuery";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(request: Request) {
+  try {
+    const sql = getSql();
+    const q = parseArQuery(request, "open");
+    const startDate = q.startDate;
+    const endDate = q.endDate;
+    const salesman = q.salesman;
+    const branch = q.branch;
+    const customer = q.customer;
+    const ageFilter = q.age;
+    const dueFilter = q.dueBucket;
+    const termsFilter = q.terms;
+    const overdueFilter = q.overdue;
+
+    const [factRows, customerRows] = await Promise.all([
+      sql`
+        WITH parsed AS (
+          SELECT
+            NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
+            COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
+            COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+            COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
+            LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) as salesman_key,
+            COALESCE(NULLIF(TRIM(ar.terms), ''), 'Unknown') as terms,
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as disc_amt,
+            CASE
+              WHEN NULLIF(TRIM(ar.invoice_date), '') IS NULL THEN NULL
+              WHEN TRIM(ar.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.invoice_date)::timestamp::date
+              WHEN TRIM(ar.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(ar.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(ar.invoice_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(ar.invoice_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as inv_date,
+            CASE
+              WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN NULL
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.due_date)::timestamp::date
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as due_date,
+            CASE
+              WHEN NULLIF(TRIM(ar.disc_due_date), '') IS NULL THEN NULL
+              WHEN TRIM(ar.disc_due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.disc_due_date)::timestamp::date
+              WHEN TRIM(ar.disc_due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.disc_due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(ar.disc_due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.disc_due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(ar.disc_due_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(ar.disc_due_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(ar.disc_due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(ar.disc_due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END as disc_due_date
+          FROM public.nte_accounting_open_ar ar
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (
+              ${customer}::text IS NULL
+              OR LOWER(COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown')) = LOWER(${customer})
+            )
+        ),
+        computed AS (
+          SELECT
+            *,
+            CASE
+              WHEN inv_date IS NULL THEN 'Unknown'
+              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 30 THEN '0-30'
+              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 60 THEN '31-60'
+              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 90 THEN '61-90'
+              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 150 THEN '91-150'
+              ELSE '150+'
+            END as age_bucket,
+            CASE
+              WHEN due_date IS NULL THEN 'Unknown'
+              WHEN due_date >= CURRENT_DATE THEN 'Current'
+              WHEN (CURRENT_DATE - due_date) <= 30 THEN '1-30'
+              WHEN (CURRENT_DATE - due_date) <= 60 THEN '31-60'
+              WHEN (CURRENT_DATE - due_date) <= 90 THEN '61-90'
+              WHEN (CURRENT_DATE - due_date) <= 150 THEN '91-150'
+              ELSE '150+'
+            END as due_bucket,
+            CASE WHEN due_date IS NOT NULL AND due_date < CURRENT_DATE THEN 1 ELSE 0 END as is_overdue,
+            CASE WHEN disc_due_date IS NOT NULL AND disc_due_date >= CURRENT_DATE THEN disc_amt ELSE 0 END as potential_disc
+          FROM parsed
+          WHERE (${startDate}::date IS NULL OR inv_date BETWEEN ${startDate}::date AND ${endDate}::date)
+        ),
+        filtered AS (
+          SELECT *
+          FROM computed
+          WHERE (${ageFilter}::text IS NULL OR age_bucket = ${ageFilter})
+            AND (${dueFilter}::text IS NULL OR due_bucket = ${dueFilter})
+            AND (${termsFilter}::text IS NULL OR terms = ${termsFilter})
+            AND (${overdueFilter}::text IS NULL OR is_overdue = 1)
+        )
+        SELECT kind, label, n, balance, disc
+        FROM (
+          SELECT
+            'kpi' as kind,
+            'all' as label,
+            COUNT(*)::numeric as n,
+            COALESCE(SUM(balance), 0) as balance,
+            COALESCE(SUM(potential_disc), 0) as disc
+          FROM filtered
+          UNION ALL
+          SELECT
+            'overdue',
+            'all',
+            COALESCE(SUM(is_overdue), 0),
+            COALESCE(SUM(CASE WHEN is_overdue = 1 THEN balance ELSE 0 END), 0),
+            0
+          FROM filtered
+          UNION ALL
+          SELECT 'terms', terms, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0
+          FROM filtered
+          GROUP BY terms
+          UNION ALL
+          SELECT 'overdue_cust', customer, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0
+          FROM filtered
+          WHERE is_overdue = 1
+          GROUP BY customer
+        ) x
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
+        FROM public.nte_accounting_open_ar ar
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+        ORDER BY label
+        LIMIT 400
+      `,
+    ]);
+
+    const kpi = {
+      invoices: 0,
+      balance: 0,
+      discount: 0,
+      overdueInvoices: 0,
+      overdueAmt: 0,
+    };
+    const terms: { label: string; value: number }[] = [];
+    const overdueCust: { name: string; total: number; count: number }[] = [];
+
+    for (let i = 0; i < factRows.length; i++) {
+      const row = factRows[i];
+      const kind = String(row.kind || "");
+      const label = String(row.label || "Unknown");
+      const count = num(row.n);
+      const balance = num(row.balance);
+      if (kind === "kpi") {
+        kpi.invoices = count;
+        kpi.balance = balance;
+        kpi.discount = num(row.disc);
+      } else if (kind === "overdue") {
+        kpi.overdueInvoices = count;
+        kpi.overdueAmt = balance;
+      } else if (kind === "terms") {
+        terms.push({ label: label, value: count });
+      } else if (kind === "overdue_cust") {
+        overdueCust.push({ name: label, total: balance, count: count });
+      }
+    }
+
+    terms.sort((a, b) => b.value - a.value);
+    overdueCust.sort((a, b) => b.total - a.total);
+    const overdueTop = overdueCust.slice(0, 12);
+    const overdueTotal = overdueTop.reduce((sum, row) => sum + row.total, 0);
+
+    return NextResponse.json({
+      kpis: {
+        ...kpi,
+        overduePct: kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
+      },
+      terms: terms,
+      overdue: overdueTop.map((row) => ({
+        ...row,
+        pct: overdueTotal > 0 ? (row.total / overdueTotal) * 100 : 0,
+      })),
+      customers: labels(customerRows, "label"),
+      selectedCustomer: customer || "",
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}

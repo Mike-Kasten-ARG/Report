@@ -11,16 +11,17 @@ interface KPICardProps {
   trendUp?: boolean;
   subtitle?: string;
   drilldown?: DrilldownQuery;
+  valueClassName?: string;
 }
 
-export default function KPICard({ title, value, trend, trendUp, subtitle, drilldown }: KPICardProps) {
+export default function KPICard({ title, value, trend, trendUp, subtitle, drilldown, valueClassName }: KPICardProps) {
   const { bind } = useDrillMenu();
   const handlers = drilldown ? bind(drilldown) : null;
 
   const card = (
     <>
       <p className="text-sm text-m-text-muted mb-1">{title}</p>
-      <p className="text-2xl font-bold text-white">{value}</p>
+      <p className={`text-2xl font-bold ${valueClassName || "text-white"}`}>{value}</p>
       {trend && (
         <p className={`text-sm mt-1 ${trendUp ? "text-green-400" : "text-red-400"}`}>
           {trendUp ? "→" : "↓"} {trend}
