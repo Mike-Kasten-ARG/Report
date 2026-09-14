@@ -124,7 +124,7 @@ export default function OpenOrdersPage() {
         <div className="xl:col-span-8 space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <KPICard title="Open Orders" value={compactCount(kpis.orders || 0)} />
-            <KPICard title="Open Sales $" value={compactMoney(kpis.sales || 0)} />
+            <KPICard title="Open Merchandise $" value={compactMoney(kpis.sales || 0)} />
             <KPICard title="Open Order $" value={compactMoney(kpis.orderAmt || 0)} />
             <KPICard title="Open Gross Profit $" value={compactMoney(kpis.gp || 0)} />
           </div>
