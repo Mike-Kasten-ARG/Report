@@ -1,0 +1,142 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import ChartContainer from "../../components/ChartContainer";
+import DonutChart from "../../components/DonutChart";
+import KPICard from "../../components/KPICard";
+import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import UsHeatMap from "../../components/UsHeatMap";
+import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+const AGE_OPTIONS = ["0-30", "31-60", "61-90", "91-150", "150+"];
+const STATUS_OPTIONS = ["Back Order", "Shippable"];
+
+export default function OpenOrdersPage() {
+  const query = useOpenOrderQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const setParam = useCallback(
+    (key: string, value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!value || value === "all") params.delete(key);
+      else params.set(key, value);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/open-orders" + query.suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [query.suffix]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Open Orders</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const kpis = data?.kpis || {};
+  const aging = data?.aging || [];
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <h1 className="text-2xl font-bold text-white">Open Orders</h1>
+        <div className="flex flex-wrap items-end gap-3">
+          <FilterSelect title="Age bucket" value={query.age} options={AGE_OPTIONS} allLabel="All" onChange={(v) => setParam("age", v)} />
+          <FilterSelect title="Order status" value={query.status} options={STATUS_OPTIONS} allLabel="All" onChange={(v) => setParam("status", v)} />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 mb-6">
+        <FilterSelect title="Warehouse" value={query.warehouse} options={data?.warehouses || []} allLabel="All warehouses" onChange={(v) => setParam("warehouse", v)} />
+        <FilterSelect title="Writer" value={query.writer} options={data?.writers || []} allLabel="All writers" onChange={(v) => setParam("writer", v)} />
+        <FilterSelect title="Ship via" value={query.shpvia} options={data?.shipvias || []} allLabel="All ship via" onChange={(v) => setParam("shpvia", v)} />
+        <FilterSelect title="Customer" value={query.customer} options={data?.customers || []} allLabel="All customers" onChange={(v) => setParam("customer", v)} />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-4 space-y-6">
+          <ChartContainer title="Order Status Breakdown">
+            <DonutChart rows={data?.status || []} />
+          </ChartContainer>
+          <ChartContainer title="Open Orders by Branch">
+            <DonutChart rows={data?.branches || []} />
+          </ChartContainer>
+          <ChartContainer title="Aging Breakdown">
+            <div style={{ height: Math.max(180, aging.length * 42) }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={aging} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                  <XAxis type="number" tick={TICK} allowDecimals={false} />
+                  <YAxis type="category" dataKey="label" tick={TICK} width={90} interval={0} />
+                  <Tooltip />
+                  <Bar dataKey="value" fill="#c2185b" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartContainer>
+        </div>
+
+        <div className="xl:col-span-8 space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <KPICard title="Open Orders" value={compactCount(kpis.orders || 0)} />
+            <KPICard title="Open Sales $" value={compactMoney(kpis.sales || 0)} />
+            <KPICard title="Open Order $" value={compactMoney(kpis.orderAmt || 0)} />
+            <KPICard title="Open Gross Profit $" value={compactMoney(kpis.gp || 0)} />
+          </div>
+          <ChartContainer title="Open Orders Mapped">
+            <UsHeatMap
+              rows={data?.map || []}
+              unitLabel="orders"
+              onSelect={(state) => setParam("state", query.state === state ? "all" : state)}
+            />
+          </ChartContainer>
+        </div>
+      </div>
+    </div>
+  );
+}
