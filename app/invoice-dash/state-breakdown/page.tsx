@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import DataTable from "../../components/DataTable";
+import ChartContainer from "../../components/ChartContainer";
+import UsHeatMap from "../../components/UsHeatMap";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function StateBreakdown() {
@@ -53,7 +55,10 @@ export default function StateBreakdown() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">State Breakdown</h1>
-      <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
+      <ChartContainer title="Geographic Heat Map">
+        <UsHeatMap rows={states} />
+      </ChartContainer>
+      <div className="bg-m-card rounded-lg p-5 border border-m-border mt-8">
         <h3 className="text-sm font-medium text-m-text-muted mb-4">Sales by State</h3>
         <DataTable
           columns={[
@@ -65,10 +70,6 @@ export default function StateBreakdown() {
           data={states}
           drilldown={(row) => ({ metric: "invoices", state: row.state })}
         />
-      </div>
-      <div className="bg-m-card rounded-lg p-5 border border-m-border">
-        <h3 className="text-sm font-medium text-m-text-muted mb-4">Geographic Heat Map</h3>
-        <p className="text-m-text-muted text-sm">Map visualization coming soon. Use the table above for state-by-state data.</p>
       </div>
     </div>
   );
