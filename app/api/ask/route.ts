@@ -74,12 +74,26 @@ function parseArgs(raw: string) {
   }
 }
 
+function openaiConfig() {
+  const key =
+    process.env.OPENAI_API_KEY ||
+    process.env.OPENAI_KEY ||
+    process.env.AI_GATEWAY_API_KEY ||
+    "";
+  const usingGateway = !process.env.OPENAI_API_KEY && !process.env.OPENAI_KEY && !!process.env.AI_GATEWAY_API_KEY;
+  const base = (process.env.OPENAI_BASE_URL || (usingGateway ? "https://ai-gateway.vercel.sh/v1" : "https://api.openai.com/v1")).replace(
+    /\/$/,
+    ""
+  );
+  return { key, url: `${base}/chat/completions` };
+}
+
 export async function POST(request: Request) {
   try {
-    const apiKey = process.env.OPENAI_API_KEY;
+    const { key: apiKey, url } = openaiConfig();
     if (!apiKey) {
       return NextResponse.json(
-        { error: "Ask Mike is not configured. Add OPENAI_API_KEY in Vercel env vars." },
+        { error: "Ask Mike is not configured. Add OPENAI_API_KEY on Vercel (Production) and Redeploy." },
         { status: 503 }
       );
     }
@@ -104,7 +118,7 @@ export async function POST(request: Request) {
     let answer = "";
 
     for (let i = 0; i < 6; i++) {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      const res = await fetch(url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
