@@ -4,18 +4,27 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import Drillable from "./Drillable";
 import { useDrillMenu } from "./ContextMenu";
 import type { DrilldownQuery } from "../lib/drilldown";
+import { compactMoney, compactQty } from "./OpenOrderControls";
 
 const COLORS = ["#c2185b", "#6d2b78", "#9e8fb8", "#22c55e", "#3b82f6"];
+
+function formatDonutValue(value: number, format?: "money" | "qty") {
+  if (format === "money") return compactMoney(value);
+  if (format === "qty") return compactQty(value);
+  return Number(value || 0).toLocaleString("en-US");
+}
 
 export default function DonutChart({
   rows,
   nameKey = "label",
   valueKey = "value",
+  format,
   drilldownFor,
 }: {
   rows: any[];
   nameKey?: string;
   valueKey?: string;
+  format?: "money" | "qty";
   drilldownFor?: (row: any) => DrilldownQuery | null | undefined;
 }) {
   const { go } = useDrillMenu();
@@ -37,7 +46,7 @@ export default function DonutChart({
           <PieChart>
             <Tooltip
               formatter={(value: any, name: any) => [
-                Number(value || 0).toLocaleString("en-US"),
+                formatDonutValue(Number(value || 0), format),
                 String(name || ""),
               ]}
             />
@@ -63,7 +72,7 @@ export default function DonutChart({
           const body = (
             <p className="text-xs text-m-text-muted truncate">
               <span className="inline-block w-2 h-2 rounded-sm mr-2" style={{ background: COLORS[i % COLORS.length] }} />
-              {row.label} · {Number(row.value).toLocaleString("en-US")} ({total ? ((row.value / total) * 100).toFixed(1) : "0"}%)
+              {row.label} · {formatDonutValue(row.value, format)} ({total ? ((row.value / total) * 100).toFixed(1) : "0"}%)
             </p>
           );
           if (!query) return <div key={row.label}>{body}</div>;

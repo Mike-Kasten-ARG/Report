@@ -27,6 +27,10 @@ const ALLOWED_TABLES = new Set([
   "public.nte_glb",
   "nte_gl_group",
   "public.nte_gl_group",
+  "nte_inventory_value",
+  "public.nte_inventory_value",
+  "nte_inventory_status",
+  "public.nte_inventory_status",
 ]);
 
 const BLOCKED = /\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|do|execute|vacuum|comment|listen|notify|load|into|pg_sleep|dblink|information_schema|pg_catalog)\b/i;
@@ -53,7 +57,7 @@ export function assertSafeSelect(raw: string) {
     tables.push(`${match[1] || ""}${match[2]}`.toLowerCase());
   }
   if (tables.length === 0) {
-    throw new Error("Query must read invoice, open order, quote, AR, AP, or GL tables");
+    throw new Error("Query must read invoice, open order, quote, AR, AP, GL, or inventory tables");
   }
   for (const table of tables) {
     if (!ALLOWED_TABLES.has(table)) {

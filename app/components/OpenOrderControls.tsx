@@ -40,12 +40,16 @@ export function FilterMultiSelect({
   options,
   allLabel,
   onChange,
+  countNoun = "groups",
+  searchPlaceholder = "Search groups",
 }: {
   title: string;
   values: string[];
   options: string[];
   allLabel: string;
   onChange: (values: string[]) => void;
+  countNoun?: string;
+  searchPlaceholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -60,7 +64,7 @@ export function FilterMultiSelect({
   for (let i = 0; i < values.length; i++) {
     if (options.indexOf(values[i]) < 0 && shown.indexOf(values[i]) < 0) shown.push(values[i]);
   }
-  const label = isAll ? allLabel : values.length === 1 ? values[0] : values.length + " groups";
+  const label = isAll ? allLabel : values.length === 1 ? values[0] : values.length + " " + countNoun;
 
   useEffect(() => {
     if (!open) return;
@@ -114,13 +118,13 @@ export function FilterMultiSelect({
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search groups"
+              placeholder={searchPlaceholder}
               className={SELECT_CLASS + " w-full normal-case tracking-normal"}
             />
           </div>
           <div className="flex items-center justify-between px-2 py-1.5 border-b border-m-border text-[10px]">
             <button type="button" className="text-m-accent hover:underline" onClick={() => onChange([])}>
-              All groups
+              {allLabel}
             </button>
             <span className="text-m-text-muted normal-case tracking-normal">
               {isAll ? "Showing all" : values.length + " selected"}
@@ -164,6 +168,14 @@ export function compactCount(n: number) {
   if (abs >= 1000000) return (abs / 1000000).toFixed(3) + "M";
   if (abs >= 1000) return (abs / 1000).toFixed(3) + "K";
   return abs.toLocaleString("en-US");
+}
+
+export function compactQty(n: number) {
+  const abs = Math.abs(n || 0);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1000000) return sign + (abs / 1000000).toFixed(2) + "M";
+  if (abs >= 1000) return sign + (abs / 1000).toFixed(0) + "K";
+  return sign + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
 export function clip(text: string, n: number) {
