@@ -2,36 +2,158 @@ import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const RANK_BY = ["sales", "units", "hits", "gp", "gpPct"];
+
+function emptyToNull(value: string | null) {
+  const text = (value || "").trim();
+  return text && text !== "all" ? text : null;
+}
+
+function num(value: unknown) {
+  return Number(value) || 0;
+}
+
+function labels(rows: any[], key: string) {
+  const out: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const label = String(rows[i][key] || "").trim();
+    if (label) out.push(label);
+  }
+  return out;
+}
 
 export async function GET(request: Request) {
   try {
     const sql = getSql();
+    const { searchParams } = new URL(request.url);
     const { startDate, endDate, salesman, branch } = parseYearMonth(request);
+    const byRaw = emptyToNull(searchParams.get("by")) || "sales";
+    const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
+    const productLine = emptyToNull(searchParams.get("productLine"));
+    const priceGroup = emptyToNull(searchParams.get("priceGroup"));
+    const vendor = emptyToNull(searchParams.get("vendor"));
+    const rawLimit = parseInt(searchParams.get("limit") || "25", 10);
+    const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 25 : rawLimit, 50));
 
-    const result = await sql`
-      SELECT
-        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
-        COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), 'Unknown') as description,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric), 0) as quantity
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-      WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-      GROUP BY d."PROD", d."PROD.DESC"
-      ORDER BY total DESC NULLS LAST
-      LIMIT 10
-    `;
-    return NextResponse.json(
-      result.map((r: any) => ({
-        product: r.product,
-        description: r.description,
-        total: Number(r.total) || 0,
-        quantity: Number(r.quantity) || 0,
-      }))
-    );
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const [ranked, lineRows, groupRows, vendorRows] = await Promise.all([
+      sql`
+        SELECT
+          x.product,
+          x.description,
+          x.product_line,
+          x.price_group,
+          x.vendor,
+          x.sales,
+          x.units,
+          x.hits,
+          x.gp,
+          CASE WHEN x.sales > 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
+        FROM (
+          SELECT
+            line.product,
+            MAX(line.description) as description,
+            MAX(line.product_line) as product_line,
+            MAX(line.price_group) as price_group,
+            MAX(line.vendor) as vendor,
+            COALESCE(SUM(line.sales), 0) as sales,
+            COALESCE(SUM(line.units), 0) as units,
+            COUNT(DISTINCT line.invoice_num) as hits,
+            COALESCE(SUM(line.gp), 0) as gp
+          FROM (
+            SELECT
+              COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
+              COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
+              COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as product_line,
+              COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown') as price_group,
+              COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') as vendor,
+              NULLIF(TRIM(d."INVOICE#"), '') as invoice_num,
+              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+              COALESCE(
+                NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric,
+                NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric,
+                0
+              ) as units,
+              COALESCE(
+                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+                0
+              ) as gp
+            FROM public.nte_invoice_d d
+            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+            WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+              AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+              AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+              AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) = LOWER(${productLine}))
+              AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) = LOWER(${priceGroup}))
+              AND (${vendor}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown')) = LOWER(${vendor}))
+          ) line
+          GROUP BY line.product
+        ) x
+        WHERE (${by}::text IS DISTINCT FROM 'gpPct' OR x.sales >= 1000)
+        ORDER BY
+          CASE
+            WHEN ${by} = 'units' THEN x.units
+            WHEN ${by} = 'hits' THEN x.hits::numeric
+            WHEN ${by} = 'gp' THEN x.gp
+            WHEN ${by} = 'gpPct' THEN CASE WHEN x.sales > 0 THEN x.gp / x.sales ELSE 0 END
+            ELSE x.sales
+          END DESC NULLS LAST,
+          x.sales DESC
+        LIMIT ${limit}
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
+        FROM public.nte_invoice_d d
+        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        ORDER BY label
+        LIMIT 400
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown') as label
+        FROM public.nte_invoice_d d
+        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        ORDER BY label
+        LIMIT 400
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') as label
+        FROM public.nte_invoice_d d
+        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        ORDER BY label
+        LIMIT 400
+      `,
+    ]);
+
+    return NextResponse.json({
+      by,
+      products: ranked.map((r: any) => ({
+        product: String(r.product || "Unknown"),
+        description: String(r.description || ""),
+        productLine: String(r.product_line || "Unknown"),
+        priceGroup: String(r.price_group || "Unknown"),
+        vendor: String(r.vendor || "Unknown"),
+        sales: num(r.sales),
+        units: num(r.units),
+        hits: num(r.hits),
+        gp: num(r.gp),
+        gpPct: num(r.gp_pct),
+      })),
+      productLines: labels(lineRows, "label"),
+      priceGroups: labels(groupRows, "label"),
+      vendors: labels(vendorRows, "label"),
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
   }
 }
