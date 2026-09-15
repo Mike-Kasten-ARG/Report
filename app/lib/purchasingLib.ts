@@ -20,7 +20,7 @@ import {
   trendLabel,
   uniqueSorted,
 } from "./purchasingQuery";
-import { loadPoSchema, qi, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
+import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 
 function todoNote(todos: string[]) {
   return todos.length ? todos.join(" ") : "";
@@ -282,7 +282,7 @@ export async function loadPurchasingOverview(q) {
   }
 
   const recDate = rIdent(schema, "recDate");
-  const recExt = rIdent(schema, "ext");
+  const recAmt = receiptAmountSql(schema);
   const recPo = rIdent(schema, "poNum");
   const recBranch = rIdent(schema, "branch");
   const recWhse = rIdent(schema, "whse");
@@ -297,7 +297,7 @@ export async function loadPurchasingOverview(q) {
   let recentReceiptSql = "SELECT 0::int as recent_count";
   const recentReceiptParams: any[] = [];
 
-  if (schema.hasReceipts && recDate && recExt) {
+  if (schema.hasReceipts && recDate && recAmt) {
     const recFilt: string[] = [];
     recFilt.push(sqlDate(recDate) + " BETWEEN $1::date AND $2::date");
     receivedYtdParams.push(q.kpiStart, q.kpiEnd);
@@ -314,7 +314,7 @@ export async function loadPurchasingOverview(q) {
       receivedYtdParams.push(q.vendor);
     }
     receivedYtdSql =
-      "SELECT COALESCE(SUM(" + sqlMoney(recExt) + "), 0) as received_ytd FROM public.nte_po_receipts r WHERE " + recFilt.join(" AND ");
+      "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_ytd FROM public.nte_po_receipts r WHERE " + recFilt.join(" AND ");
 
     receivedPrevParams.push(q.prevStart, q.prevEnd);
     const recPrevFilt = recFilt.slice();
@@ -323,7 +323,7 @@ export async function loadPurchasingOverview(q) {
     if (q.warehouse && recWhse) receivedPrevParams.push(q.warehouse);
     if (q.vendor && recVendor) receivedPrevParams.push(q.vendor);
     receivedPrevSql =
-      "SELECT COALESCE(SUM(" + sqlMoney(recExt) + "), 0) as received_prev FROM public.nte_po_receipts r WHERE " + recPrevFilt.join(" AND ");
+      "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_prev FROM public.nte_po_receipts r WHERE " + recPrevFilt.join(" AND ");
 
     receivedMonthParams.push(monthStart, asOf);
     const recMonthFilt = [
@@ -338,7 +338,7 @@ export async function loadPurchasingOverview(q) {
       "SELECT TO_CHAR(" +
       sqlDate(recDate) +
       ", 'YYYY-MM') as yearmonth, COALESCE(SUM(" +
-      sqlMoney(recExt) +
+      recAmt +
       "), 0) as received FROM public.nte_po_receipts r WHERE " +
       recMonthFilt.join(" AND ") +
       " GROUP BY 1";
@@ -356,7 +356,7 @@ export async function loadPurchasingOverview(q) {
   }
 
   let completeSql = "SELECT NULL::numeric as complete_n, NULL::numeric as line_n";
-  if (schema.hasDetail && (schema.d.qtyOpen || schema.d.qtyRcv || schema.d.complete || schema.d.qtyOrd)) {
+  if (schema.hasDetail && (schema.d.qtyOpen || schema.d.qtyRcv || schema.d.complete || (schema.d.qtyOrd && schema.d.qtyRcv))) {
     const qtyOpen = dIdent(schema, "qtyOpen");
     const qtyRcv = dIdent(schema, "qtyRcv");
     const qtyOrd = dIdent(schema, "qtyOrd");
@@ -405,8 +405,8 @@ export async function loadPurchasingOverview(q) {
   const openValue = openCol && openRows[0] ? numOrNull(openRows[0].open_value) : null;
   const orderedYtd = dateCol && totalCol && ytdRows[0] ? numOrNull(ytdRows[0].ordered_ytd) : null;
   const orderedPrev = dateCol && totalCol && prevRows[0] ? numOrNull(prevRows[0].ordered_prev) : null;
-  const receivedYtd = recDate && recExt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
-  const receivedPrev = recDate && recExt && receivedPrevRows[0] ? numOrNull(receivedPrevRows[0].received_prev) : null;
+  const receivedYtd = recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
+  const receivedPrev = recDate && recAmt && receivedPrevRows[0] ? numOrNull(receivedPrevRows[0].received_prev) : null;
   const overdueCount = dueCol && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
   const completeN = completeRows[0] ? numOrNull(completeRows[0].complete_n) : null;
   const lineN = completeRows[0] ? numOrNull(completeRows[0].line_n) : null;
@@ -735,7 +735,7 @@ async function loadReceiptRows(schema, opts) {
   const rcvng = rIdent(schema, "rcvngNum");
   const prod = rIdent(schema, "prod");
   const qty = rIdent(schema, "qty");
-  const ext = rIdent(schema, "ext");
+  const extAmt = receiptAmountSql(schema);
   const vendor = rIdent(schema, "vendor");
   const branch = rIdent(schema, "branch");
   const whse = rIdent(schema, "whse");
@@ -799,7 +799,7 @@ async function loadReceiptRows(schema, opts) {
     ", " +
     (qty ? sqlMoney(qty) : "NULL") +
     " as qty, " +
-    (ext ? sqlMoney(ext) : "NULL") +
+    (extAmt ? extAmt : "NULL") +
     " as ext, " +
     (vendor ? sqlText(vendor, "Unknown") : "'Unknown'") +
     " as vendor, " +
@@ -849,7 +849,7 @@ export async function loadReceipts(q) {
     };
   }
   const recDate = rIdent(schema, "recDate");
-  const recExt = rIdent(schema, "ext");
+  const recAmt = receiptAmountSql(schema);
   const recPo = rIdent(schema, "poNum");
   if (!recDate) todos.push("TODO(backend): nte_po_receipts has no receipt date; MTD/YTD receipts are null.");
 
@@ -878,7 +878,7 @@ export async function loadReceipts(q) {
     }
     const sqlAgg =
       "SELECT COUNT(*)::int as n, " +
-      (recExt ? "COALESCE(SUM(" + sqlMoney(recExt) + "), 0)" : "NULL") +
+      (recAmt ? "COALESCE(SUM(" + recAmt + "), 0)" : "NULL") +
       " as amt, " +
       (recPo ? "COUNT(DISTINCT TRIM((" + recPo + ")::text))" : "NULL") +
       " as pos FROM public.nte_po_receipts r WHERE " +
@@ -886,7 +886,7 @@ export async function loadReceipts(q) {
     const r = await runSql(sqlAgg, params);
     return {
       count: r[0] ? numOrNull(r[0].n) : null,
-      value: recExt && r[0] ? numOrNull(r[0].amt) : null,
+      value: recAmt && r[0] ? numOrNull(r[0].amt) : null,
       pos: recPo && r[0] ? numOrNull(r[0].pos) : null,
     };
   }
@@ -930,7 +930,7 @@ export async function loadReceipts(q) {
       "SELECT TO_CHAR(" +
         sqlDate(recDate) +
         ", 'YYYY-MM') as yearmonth, COUNT(*)::int as n, " +
-        (recExt ? "COALESCE(SUM(" + sqlMoney(recExt) + "), 0)" : "0") +
+        (recAmt ? "COALESCE(SUM(" + recAmt + "), 0)" : "0") +
         " as amt FROM public.nte_po_receipts r WHERE " +
         sqlDate(recDate) +
         " >= $1::date AND " +
@@ -1035,16 +1035,16 @@ export async function loadVendors(q) {
   }
   const overdueRows = await runSql(overdueSql, filt.params);
 
-  const recExt = rIdent(schema, "ext");
+  const recAmt = receiptAmountSql(schema);
   const recDate = rIdent(schema, "recDate");
   const recVendor = rIdent(schema, "vendor");
   let receivedRows: any[] = [];
-  if (schema.hasReceipts && recExt && recDate && recVendor) {
+  if (schema.hasReceipts && recAmt && recDate && recVendor) {
     receivedRows = await runSql(
       "SELECT " +
         sqlText(recVendor, "Unknown") +
         " as vendor, COALESCE(SUM(" +
-        sqlMoney(recExt) +
+        recAmt +
         "), 0) as received FROM public.nte_po_receipts r WHERE " +
         sqlDate(recDate) +
         " BETWEEN $1::date AND $2::date GROUP BY 1",
@@ -1144,7 +1144,7 @@ export async function loadVendors(q) {
       openCount: openCount[v] || 0,
       openValue: schema.h.openValue ? openValue[v] || 0 : null,
       orderedYtd: schema.h.totalValue && schema.h.poDate ? ordered[v] || 0 : null,
-      receivedYtd: schema.hasReceipts && schema.r.ext ? received[v] || 0 : null,
+      receivedYtd: schema.hasReceipts && recAmt ? received[v] || 0 : null,
       avgLeadDays: lead[v] != null ? lead[v] : null,
       pctComplete: lineN[v] ? clampRate(completeN[v] || 0, lineN[v]) : null,
       overdueOpens: dueCol ? overdue[v] || 0 : null,
