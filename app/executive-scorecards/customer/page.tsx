@@ -17,7 +17,7 @@ import {
 } from "../../lib/customerScorecard";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
-import { buildCustomerDigIn } from "../../lib/scorecardDigIn";
+import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 
 function formatRaw(id: CustomerScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
   if (raw == null) return "—";
@@ -198,12 +198,25 @@ export default function CustomerScorecardPage() {
               (query.branch ? " · branch " + query.branch : " · All branches")}
           </p>
         </div>
-        <Link
-          href={sliderHref}
-          className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
-        >
-          Edit slider mix
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          <ScorecardDigIn
+            model={
+              digIn ||
+              emptyDigIn("Customer", {
+                year: query.year,
+                month: query.month,
+                salesman: query.salesman,
+                branch: query.branch,
+              })
+            }
+          />
+          <Link
+            href={sliderHref}
+            className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
+          >
+            Edit slider mix
+          </Link>
+        </div>
       </div>
 
       <div className="mb-6">
@@ -236,7 +249,18 @@ export default function CustomerScorecardPage() {
                 />
               </div>
               <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
-              <ScorecardDigIn model={digIn} />
+              <ScorecardDigIn
+                className="mt-4"
+                model={
+                  digIn ||
+                  emptyDigIn("Customer", {
+                    year: query.year,
+                    month: query.month,
+                    salesman: query.salesman,
+                    branch: query.branch,
+                  })
+                }
+              />
               {lookbackCopy(data, lookback).hint ? (
                 <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">
                   {lookbackCopy(data, lookback).hint}

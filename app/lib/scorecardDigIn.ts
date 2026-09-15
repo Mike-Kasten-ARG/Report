@@ -39,6 +39,75 @@ export type DigInLookback = {
   label: string;
 };
 
+export function emptyDigIn(kind: ScorecardKind, filters: ScorecardHrefFilters): DigInModel {
+  return {
+    title: kind + " — Dig in",
+    kind: kind,
+    subtitle: "Why this score",
+    letter: "",
+    score: null,
+    vsLabel: "",
+    windowLabel: "",
+    lookback: null,
+    summary: "",
+    driversHurt: [],
+    driversHelp: [],
+    movers: [],
+    links: linksFor(kind, filters, ""),
+  };
+}
+
+export function scorecardApiSuffix(filters: ScorecardHrefFilters, weightQs?: string) {
+  const params = new URLSearchParams();
+  setParam(params, "year", filters.year);
+  setParam(params, "month", filters.month);
+  setParam(params, "salesman", filters.salesman);
+  setParam(params, "branch", filters.branch);
+  if (weightQs) {
+    const parts = weightQs.split("&");
+    for (let i = 0; i < parts.length; i++) {
+      const pair = parts[i].split("=");
+      if (pair[0]) params.set(decodeURIComponent(pair[0]), decodeURIComponent(pair[1] || ""));
+    }
+  }
+  const qs = params.toString();
+  return qs ? "?" + qs : "";
+}
+
+function linksFor(kind: ScorecardKind, filters: ScorecardHrefFilters, extraId: string): DigInLink[] {
+  if (kind === "Customer") {
+    return [
+      {
+        label: "Invoice invoices",
+        href: scorecardHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: extraId }),
+      },
+      { label: "Invoice overview", href: scorecardHref("/invoice-dash/overview", filters) },
+      { label: "Returns by customer", href: scorecardHref("/returns-dash/customers", filters, { customer: extraId }) },
+      { label: "Return lines", href: scorecardHref("/returns-dash/lines", filters, { customer: extraId }) },
+      { label: "Open AR", href: scorecardHref("/ar-ap-dash/open", filters, { customer: extraId }) },
+    ];
+  }
+  if (kind === "Vendor") {
+    return [
+      { label: "Purchasing vendors", href: scorecardHref("/purchasing-dash/vendors", filters, { vendor: extraId }) },
+      { label: "Late inbound", href: scorecardHref("/purchasing-dash/late-inbound", filters, { vendor: extraId }) },
+      { label: "Invoice product mix", href: scorecardHref("/invoice-dash/top-products", filters, { vendor: extraId }) },
+      {
+        label: "Invoice lines",
+        href: scorecardHref("/invoice-dash/drilldown", filters, { metric: "lines", vendor: extraId }),
+      },
+      { label: "Returns overview", href: scorecardHref("/returns-dash/overview", filters) },
+    ];
+  }
+  return [
+    { label: "Invoice overview", href: scorecardHref("/invoice-dash/overview", filters) },
+    { label: "Margin report", href: scorecardHref("/invoice-dash/margin", filters) },
+    { label: "Invoice detail", href: scorecardHref("/invoice-dash/detail", filters) },
+    { label: "Returns overview", href: scorecardHref("/returns-dash/overview", filters) },
+    { label: "Top products / customers", href: scorecardHref("/invoice-dash/top-products", filters) },
+  ];
+}
+
 export type DigInModel = {
   title: string;
   kind: ScorecardKind;
@@ -303,13 +372,7 @@ export function buildSalesDigIn(
     driversHurt: picked.hurt,
     driversHelp: picked.help,
     movers: movers,
-    links: [
-      { label: "Invoice overview", href: scorecardHref("/invoice-dash/overview", filters) },
-      { label: "Margin report", href: scorecardHref("/invoice-dash/margin", filters) },
-      { label: "Invoice detail", href: scorecardHref("/invoice-dash/detail", filters) },
-      { label: "Returns overview", href: scorecardHref("/returns-dash/overview", filters) },
-      { label: "Top products / customers", href: scorecardHref("/invoice-dash/top-products", filters) },
-    ],
+    links: linksFor("Sales", filters, ""),
   };
 }
 
@@ -386,16 +449,7 @@ export function buildCustomerDigIn(
     driversHurt: picked.hurt,
     driversHelp: picked.help,
     movers: movers,
-    links: [
-      {
-        label: "Invoice invoices",
-        href: scorecardHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: cust }),
-      },
-      { label: "Invoice overview", href: scorecardHref("/invoice-dash/overview", filters) },
-      { label: "Returns by customer", href: scorecardHref("/returns-dash/customers", filters, { customer: cust }) },
-      { label: "Return lines", href: scorecardHref("/returns-dash/lines", filters, { customer: cust }) },
-      { label: "Open AR", href: scorecardHref("/ar-ap-dash/open", filters, { customer: cust }) },
-    ],
+    links: linksFor("Customer", filters, cust),
   };
 }
 
@@ -464,15 +518,6 @@ export function buildVendorDigIn(
     driversHurt: picked.hurt,
     driversHelp: picked.help,
     movers: movers,
-    links: [
-      { label: "Purchasing vendors", href: scorecardHref("/purchasing-dash/vendors", filters, { vendor: vendor }) },
-      { label: "Late inbound", href: scorecardHref("/purchasing-dash/late-inbound", filters, { vendor: vendor }) },
-      { label: "Invoice product mix", href: scorecardHref("/invoice-dash/top-products", filters, { vendor: vendor }) },
-      {
-        label: "Invoice lines",
-        href: scorecardHref("/invoice-dash/drilldown", filters, { metric: "lines", vendor: vendor }),
-      },
-      { label: "Returns overview", href: scorecardHref("/returns-dash/overview", filters) },
-    ],
+    links: linksFor("Vendor", filters, vendor),
   };
 }
