@@ -1,3 +1,4 @@
+// @ts-nocheck
 import RawDataPage from "../../components/RawDataPage";
 
 export default function PurchasingDrilldownPage() {

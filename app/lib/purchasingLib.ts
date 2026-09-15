@@ -20,7 +20,7 @@ import {
   trendLabel,
   uniqueSorted,
 } from "./purchasingQuery";
-import { loadPoSchema, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
+import { loadPoSchema, qi, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 
 function todoNote(todos: string[]) {
   return todos.length ? todos.join(" ") : "";

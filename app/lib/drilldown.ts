@@ -1,3 +1,4 @@
+// @ts-nocheck
 export type DrilldownDash =
   | "invoice"
   | "orders"

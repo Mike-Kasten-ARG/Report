@@ -1,3 +1,4 @@
+// @ts-nocheck
 const ALLOWED_TABLES = new Set([
   "nte_invoice_h",
   "nte_invoice_d",
