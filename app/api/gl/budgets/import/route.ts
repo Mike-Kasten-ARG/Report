@@ -9,6 +9,7 @@ import {
   parseCsv,
 } from "../../../../lib/glBudget/csv";
 import { GL_BUDGET_STATUSES, type GlBudgetImportMapping, type GlBudgetStatus } from "../../../../lib/glBudget/types";
+import { auditActorFromTenant, auditGlBudgetsImport } from "../../../../lib/audit";
 import { findOrCreateBudget, listGlBudgets, loadGlCatalog, upsertBudgetLines } from "../../../../lib/glBudget/store";
 
 export const dynamic = "force-dynamic";
@@ -201,6 +202,24 @@ export async function POST(request: Request) {
         upserted: upserted,
       });
     }
+
+    let rowCount = 0;
+    for (let i = 0; i < imported.length; i++) rowCount += imported[i].upserted;
+    const actor = auditActorFromTenant(scoped.tenant);
+    await auditGlBudgetsImport({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      entityId: imported.length === 1 ? imported[0].budgetId : targetBudgetId || (imported[0] && imported[0].budgetId) || null,
+      summary: "Imported GL budgets (" + rowCount + " rows, " + imported.length + " budget" + (imported.length === 1 ? "" : "s") + ")",
+      after: {
+        rowCount: rowCount,
+        skippedErrors: preview.errorCount,
+        budgets: imported,
+        fiscalYear: fallbackYear || (imported[0] && imported[0].fiscalYear) || null,
+      },
+    });
 
     return NextResponse.json({
       ok: true,
