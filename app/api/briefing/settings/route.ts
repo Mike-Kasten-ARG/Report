@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listScorecardBriefMeta } from "../../../lib/briefing/scorecards";
-import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import {
   briefingDbSetupError,
   defaultBriefingSettings,
@@ -24,8 +24,6 @@ function briefingAuditPayload(settings: BriefingSettings) {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// TODO(auth): another dev owns permissions for briefing settings.
-
 function isSetupError(e: any) {
   const msg = String((e && e.message) || "");
   return msg.indexOf("TODO(backend)") === 0 || msg.toLowerCase().indexOf("permission denied") >= 0;
@@ -33,7 +31,7 @@ function isSetupError(e: any) {
 
 export async function GET() {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiSessionTab("briefing");
     if (!scoped.ok) return scoped.response;
     const tenantId = scoped.tenant.tenantId;
     const settings = await loadBriefingSettings(tenantId);
@@ -59,7 +57,7 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiSessionTab("briefing");
     if (!scoped.ok) return scoped.response;
     const tenantId = scoped.tenant.tenantId;
     const body = await request.json().catch(function () {

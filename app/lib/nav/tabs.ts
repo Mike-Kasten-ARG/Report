@@ -1,0 +1,403 @@
+/**
+ * Single source of truth for main-tab ids.
+ * Keys match live sidebar sections (path prefixes), not a parallel taxonomy.
+ * Ask Mike is sidebar chrome (not a nav row) but is still a grantable permission.
+ */
+
+export type NavSubtab = { name: string; path: string };
+
+export type NavSection = {
+  id: string;
+  name: string;
+  icon: string;
+  path?: string;
+  href: string;
+  masterOnly?: boolean;
+  disabled?: boolean;
+  pathPrefixes: string[];
+  apiPrefixes: string[];
+  subtabs: NavSubtab[];
+};
+
+export type GrantableTab = { id: string; name: string };
+
+export const ASK_MIKE_TAB_ID = "ask-mike";
+
+export const ASK_MIKE_TAB: GrantableTab = { id: ASK_MIKE_TAB_ID, name: "Ask Mike" };
+
+export const MASTER_SETTINGS_TAB_ID = "master-settings";
+
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    id: "executive-overview",
+    name: "Morning Briefing",
+    icon: "☕",
+    path: "/executive-overview",
+    href: "/executive-overview",
+    pathPrefixes: ["/executive-overview"],
+    apiPrefixes: ["/api/executive-overview"],
+    subtabs: [],
+  },
+  {
+    id: "briefing",
+    name: "Briefing settings",
+    icon: "⚙️",
+    path: "/briefing",
+    href: "/briefing",
+    pathPrefixes: ["/briefing"],
+    apiPrefixes: ["/api/briefing"],
+    subtabs: [],
+  },
+  {
+    id: "invoice-dash",
+    name: "Invoice Dash",
+    icon: "📄",
+    href: "/invoice-dash/overview",
+    pathPrefixes: ["/invoice-dash"],
+    apiPrefixes: [
+      "/api/kpis",
+      "/api/sales",
+      "/api/monthly-revenue",
+      "/api/top-customers",
+      "/api/top-products",
+      "/api/geography",
+      "/api/trends",
+      "/api/invoice",
+      "/api/shipvia",
+      "/api/products",
+      "/api/orders",
+      "/api/vendors",
+    ],
+    subtabs: [
+      { name: "Overview", path: "/invoice-dash/overview" },
+      { name: "Detail", path: "/invoice-dash/detail" },
+      { name: "Margin Report", path: "/invoice-dash/margin" },
+      { name: "Trends", path: "/invoice-dash/trends" },
+      { name: "Top Products/Customers", path: "/invoice-dash/top-products" },
+      { name: "Bottom Products/Customers", path: "/invoice-dash/bottom-products" },
+      { name: "State Breakdown", path: "/invoice-dash/state-breakdown" },
+      { name: "Ship Via", path: "/invoice-dash/ship-via" },
+    ],
+  },
+  {
+    id: "returns-dash",
+    name: "Returns Dash",
+    icon: "↩️",
+    href: "/returns-dash/overview",
+    pathPrefixes: ["/returns-dash"],
+    apiPrefixes: ["/api/returns"],
+    subtabs: [
+      { name: "Overview", path: "/returns-dash/overview" },
+      { name: "Lines", path: "/returns-dash/lines" },
+      { name: "Customers", path: "/returns-dash/customers" },
+      { name: "Products", path: "/returns-dash/products" },
+    ],
+  },
+  {
+    id: "gl-dash",
+    name: "GL Dash",
+    icon: "📊",
+    href: "/gl-dash/overview",
+    pathPrefixes: ["/gl-dash"],
+    apiPrefixes: ["/api/gl"],
+    subtabs: [
+      { name: "Overview", path: "/gl-dash/overview" },
+      { name: "Cash Flow", path: "/gl-dash/cash-flow" },
+      { name: "Budgets", path: "/gl-dash/budgets" },
+      { name: "Raw Data", path: "/gl-dash/raw" },
+      { name: "Financial Ratios", path: "/gl-dash/ratios" },
+    ],
+  },
+  {
+    id: "ar-ap-dash",
+    name: "AR/AP Dash",
+    icon: "💰",
+    href: "/ar-ap-dash/open",
+    pathPrefixes: ["/ar-ap-dash"],
+    apiPrefixes: ["/api/ar", "/api/ap"],
+    subtabs: [
+      { name: "AR Open Invoices", path: "/ar-ap-dash/open" },
+      { name: "AR Paid Invoices", path: "/ar-ap-dash/paid" },
+      { name: "AP Open Invoices", path: "/ar-ap-dash/ap-open" },
+      { name: "AP Payments", path: "/ar-ap-dash/ap-payments" },
+    ],
+  },
+  {
+    id: "inventory-dash",
+    name: "Inventory Dash",
+    icon: "📦",
+    href: "/inventory-dash/overview",
+    pathPrefixes: ["/inventory-dash"],
+    apiPrefixes: ["/api/inventory"],
+    subtabs: [
+      { name: "Overview", path: "/inventory-dash/overview" },
+      { name: "Value", path: "/inventory-dash/value" },
+      { name: "Inventory Shorts", path: "/inventory-dash/shorts" },
+    ],
+  },
+  {
+    id: "operations-dash",
+    name: "Operations Dash",
+    icon: "🏭",
+    href: "/operations-dash/overview",
+    pathPrefixes: ["/operations-dash", "/warehouse-dash"],
+    apiPrefixes: ["/api/ops"],
+    subtabs: [
+      { name: "Overview", path: "/operations-dash/overview" },
+      { name: "Backorders", path: "/operations-dash/backorders" },
+      { name: "Writers", path: "/operations-dash/writers" },
+      { name: "Cycle Times", path: "/operations-dash/cycle-times" },
+      { name: "Warehouse", path: "/operations-dash/warehouse" },
+    ],
+  },
+  {
+    id: "purchasing-dash",
+    name: "Purchasing Dash",
+    icon: "🛒",
+    href: "/purchasing-dash/overview",
+    pathPrefixes: ["/purchasing-dash"],
+    apiPrefixes: ["/api/purchasing"],
+    subtabs: [
+      { name: "Overview", path: "/purchasing-dash/overview" },
+      { name: "Open POs", path: "/purchasing-dash/open-pos" },
+      { name: "Receipts", path: "/purchasing-dash/receipts" },
+      { name: "Vendors", path: "/purchasing-dash/vendors" },
+      { name: "Late inbound", path: "/purchasing-dash/late-inbound" },
+    ],
+  },
+  {
+    id: "open-order-dash",
+    name: "Open Order Dash",
+    icon: "📋",
+    href: "/open-order-dash/orders",
+    pathPrefixes: ["/open-order-dash"],
+    apiPrefixes: ["/api/open-orders", "/api/quotes"],
+    subtabs: [
+      { name: "Open Orders", path: "/open-order-dash/orders" },
+      { name: "Open Quotes", path: "/open-order-dash/quotes" },
+      { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
+    ],
+  },
+  {
+    id: "executive-scorecards",
+    name: "Executive Scorecards",
+    icon: "🏆",
+    href: "/executive-scorecards/customer",
+    pathPrefixes: ["/executive-scorecards"],
+    apiPrefixes: ["/api/customer-scorecard", "/api/vendor-scorecard", "/api/sales-scorecard"],
+    subtabs: [
+      { name: "Customer Scorecard", path: "/executive-scorecards/customer" },
+      { name: "Vendor Scorecard", path: "/executive-scorecards/vendor" },
+      { name: "Sales Scorecard", path: "/executive-scorecards/sales" },
+    ],
+  },
+  {
+    id: "executive-scorecard-sliders",
+    name: "Executive Scorecard Sliders",
+    icon: "📈",
+    href: "/executive-scorecard-sliders/customer",
+    pathPrefixes: ["/executive-scorecard-sliders"],
+    apiPrefixes: ["/api/customer-scorecard", "/api/vendor-scorecard", "/api/sales-scorecard"],
+    subtabs: [
+      { name: "Customer Scorecard Slider", path: "/executive-scorecard-sliders/customer" },
+      { name: "Vendor Scorecard Slider", path: "/executive-scorecard-sliders/vendor" },
+      { name: "Sales Scorecard Slider", path: "/executive-scorecard-sliders/sales" },
+    ],
+  },
+  {
+    id: MASTER_SETTINGS_TAB_ID,
+    name: "Master Settings",
+    icon: "🛡️",
+    href: "/master-settings/users",
+    masterOnly: true,
+    pathPrefixes: ["/master-settings", "/admin"],
+    apiPrefixes: ["/api/master-settings", "/api/admin"],
+    subtabs: [
+      { name: "User Master", path: "/master-settings/users" },
+      { name: "Audit Trail", path: "/master-settings/audit" },
+    ],
+  },
+];
+
+const GRANTABLE_NAV = NAV_SECTIONS.filter(function (section) {
+  return !section.masterOnly;
+});
+
+export const GRANTABLE_TABS: GrantableTab[] = GRANTABLE_NAV.map(function (section) {
+  return { id: section.id, name: section.name };
+}).concat([ASK_MIKE_TAB]);
+
+export const GRANTABLE_TAB_IDS: string[] = GRANTABLE_TABS.map(function (tab) {
+  return tab.id;
+});
+
+const GRANTABLE_ID_SET: Record<string, boolean> = {};
+for (let i = 0; i < GRANTABLE_TAB_IDS.length; i++) {
+  GRANTABLE_ID_SET[GRANTABLE_TAB_IDS[i]] = true;
+}
+
+export function isGrantableTabId(value: string): boolean {
+  return !!GRANTABLE_ID_SET[value];
+}
+
+export function sanitizeGrantableTabIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen: Record<string, boolean> = {};
+  const out: string[] = [];
+  for (let i = 0; i < GRANTABLE_TAB_IDS.length; i++) {
+    const id = GRANTABLE_TAB_IDS[i];
+    for (let j = 0; j < value.length; j++) {
+      const raw = String(value[j] == null ? "" : value[j]).trim();
+      if (raw === id && !seen[id]) {
+        seen[id] = true;
+        out.push(id);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** NULL in DB means all current grantable tabs. Explicit [] means none. */
+export function parseStoredAllowedTabs(value: unknown): string[] | null {
+  if (value == null || value === "") return null;
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text || text === "null") return null;
+    try {
+      return parseStoredAllowedTabs(JSON.parse(text));
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(value)) return null;
+  return sanitizeGrantableTabIds(value);
+}
+
+export function storedTabsForSave(selected: string[]): string[] | null {
+  const ids = sanitizeGrantableTabIds(selected);
+  if (ids.length === GRANTABLE_TAB_IDS.length) return null;
+  return ids;
+}
+
+export function displayAllowedTabs(stored: string[] | null): string[] {
+  if (stored == null) return GRANTABLE_TAB_IDS.slice();
+  return sanitizeGrantableTabIds(stored);
+}
+
+export function effectiveAllowedTabs(opts: { isMaster: boolean; stored: string[] | null }): string[] {
+  if (opts.isMaster) {
+    const ids: string[] = GRANTABLE_TAB_IDS.slice();
+    ids.push(MASTER_SETTINGS_TAB_ID);
+    return ids;
+  }
+  return displayAllowedTabs(opts.stored);
+}
+
+export type TabAccess = {
+  isMaster: boolean;
+  /** Missing/undefined (pre-deploy JWT) = all grantable tabs. */
+  allowedTabs?: string[] | null;
+};
+
+export function canAccessTab(opts: TabAccess, tabId: string): boolean {
+  if (opts.isMaster) return true;
+  if (tabId === MASTER_SETTINGS_TAB_ID) return false;
+  if (!Array.isArray(opts.allowedTabs)) return isGrantableTabId(tabId);
+  for (let i = 0; i < opts.allowedTabs.length; i++) {
+    if (opts.allowedTabs[i] === tabId) return true;
+  }
+  return false;
+}
+
+export function canAccessAnyTab(opts: TabAccess, tabIds: string[]): boolean {
+  for (let i = 0; i < tabIds.length; i++) {
+    if (canAccessTab(opts, tabIds[i])) return true;
+  }
+  return false;
+}
+
+function pathMatchesPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(prefix + "/");
+}
+
+export function tabIdForPagePath(pathname: string): string | null {
+  const path = pathname || "/";
+  if (path === "/" || path === "/no-access") return null;
+  if (path.startsWith("/login")) return null;
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    const section = NAV_SECTIONS[i];
+    for (let j = 0; j < section.pathPrefixes.length; j++) {
+      if (pathMatchesPrefix(path, section.pathPrefixes[j])) return section.id;
+    }
+  }
+  return null;
+}
+
+const OPEN_API_PREFIXES = ["/api/filters", "/api/version", "/api/auth", "/api/schema"];
+
+function isOpenApiPath(path: string): boolean {
+  for (let i = 0; i < OPEN_API_PREFIXES.length; i++) {
+    if (pathMatchesPrefix(path, OPEN_API_PREFIXES[i])) return true;
+  }
+  return false;
+}
+
+function drilldownDashTabId(dash: string | null): string {
+  const key = String(dash || "").trim();
+  if (key === "orders" || key === "quotes") return "open-order-dash";
+  if (key === "ar-open" || key === "ar-paid" || key === "ap-open" || key === "ap-paid") return "ar-ap-dash";
+  if (key === "inventory") return "inventory-dash";
+  if (key === "purchasing") return "purchasing-dash";
+  if (key === "returns") return "returns-dash";
+  return "invoice-dash";
+}
+
+export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: string): string | null }): string[] | null {
+  const path = pathname || "/";
+  if (isOpenApiPath(path)) return null;
+  if (pathMatchesPrefix(path, "/api/ask")) return [ASK_MIKE_TAB_ID];
+  if (pathMatchesPrefix(path, "/api/drilldown")) {
+    const dash = searchParams && searchParams.get ? searchParams.get("dash") : null;
+    return [drilldownDashTabId(dash)];
+  }
+  const hits: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    const section = NAV_SECTIONS[i];
+    for (let j = 0; j < section.apiPrefixes.length; j++) {
+      if (pathMatchesPrefix(path, section.apiPrefixes[j])) {
+        if (!seen[section.id]) {
+          seen[section.id] = true;
+          hits.push(section.id);
+        }
+        break;
+      }
+    }
+  }
+  return hits.length ? hits : null;
+}
+
+export function hrefForTab(tabId: string): string {
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    if (NAV_SECTIONS[i].id === tabId) return NAV_SECTIONS[i].href;
+  }
+  return "/no-access";
+}
+
+export function firstAllowedHref(opts: TabAccess): string {
+  if (canAccessTab(opts, "invoice-dash")) return hrefForTab("invoice-dash");
+  for (let i = 0; i < GRANTABLE_NAV.length; i++) {
+    if (canAccessTab(opts, GRANTABLE_NAV[i].id)) return GRANTABLE_NAV[i].href;
+  }
+  return "/no-access";
+}
+
+export function expandedSectionName(pathname: string): string {
+  const id = tabIdForPagePath(pathname);
+  if (!id) return "Invoice Dash";
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    if (NAV_SECTIONS[i].id === id) return NAV_SECTIONS[i].name;
+  }
+  return "Invoice Dash";
+}

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { requireApiTenantTab } from "../../lib/auth/sessionTenant";
 import {
   type AskContext,
   type AskSource,
@@ -52,7 +52,7 @@ Sidebar filters already applied unless you override them with tool arguments: ye
 }
 
 export async function GET(request: Request) {
-  const scoped = await requireApiTenant(request);
+  const scoped = await requireApiTenantTab(request, "ask-mike");
   if (!scoped.ok) return scoped.response;
   const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
   return NextResponse.json({
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantTab(request, "ask-mike");
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const { key: apiKey, url, model } = openaiConfig(request);

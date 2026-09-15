@@ -8,137 +8,12 @@ import AskMike from "./AskMike";
 import SidebarAuth from "./SidebarAuth";
 import { sidebarYears } from "../lib/years";
 import { useSession } from "next-auth/react";
+import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS } from "../lib/nav/tabs";
 
-const dashboards: {
-  name: string;
-  icon: string;
-  disabled?: boolean;
-  path?: string;
-  masterOnly?: boolean;
-  subtabs: { name: string; path: string }[];
-}[] = [
-  { name: "Morning Briefing", icon: "☕", path: "/executive-overview", subtabs: [] },
-  { name: "Briefing settings", icon: "⚙️", path: "/briefing", subtabs: [] },
-  {
-    name: "Invoice Dash",
-    icon: "📄",
-    subtabs: [
-      { name: "Overview", path: "/invoice-dash/overview" },
-      { name: "Detail", path: "/invoice-dash/detail" },
-      { name: "Margin Report", path: "/invoice-dash/margin" },
-      { name: "Trends", path: "/invoice-dash/trends" },
-      { name: "Top Products/Customers", path: "/invoice-dash/top-products" },
-      { name: "Bottom Products/Customers", path: "/invoice-dash/bottom-products" },
-      { name: "State Breakdown", path: "/invoice-dash/state-breakdown" },
-      { name: "Ship Via", path: "/invoice-dash/ship-via" },
-    ],
-  },
-  {
-    name: "Returns Dash",
-    icon: "↩️",
-    subtabs: [
-      { name: "Overview", path: "/returns-dash/overview" },
-      { name: "Lines", path: "/returns-dash/lines" },
-      { name: "Customers", path: "/returns-dash/customers" },
-      { name: "Products", path: "/returns-dash/products" },
-    ],
-  },
-  { name: "GL Dash", icon: "📊", subtabs: [
-      { name: "Overview", path: "/gl-dash/overview" },
-      { name: "Cash Flow", path: "/gl-dash/cash-flow" },
-      { name: "Budgets", path: "/gl-dash/budgets" },
-      { name: "Raw Data", path: "/gl-dash/raw" },
-      { name: "Financial Ratios", path: "/gl-dash/ratios" },
-    ] },
-  { name: "AR/AP Dash", icon: "💰", subtabs: [
-      { name: "AR Open Invoices", path: "/ar-ap-dash/open" },
-      { name: "AR Paid Invoices", path: "/ar-ap-dash/paid" },
-      { name: "AP Open Invoices", path: "/ar-ap-dash/ap-open" },
-      { name: "AP Payments", path: "/ar-ap-dash/ap-payments" },
-    ] },
-  {
-    name: "Inventory Dash",
-    icon: "📦",
-    subtabs: [
-      { name: "Overview", path: "/inventory-dash/overview" },
-      { name: "Value", path: "/inventory-dash/value" },
-      { name: "Inventory Shorts", path: "/inventory-dash/shorts" },
-    ],
-  },
-  {
-    name: "Operations Dash",
-    icon: "🏭",
-    subtabs: [
-      { name: "Overview", path: "/operations-dash/overview" },
-      { name: "Backorders", path: "/operations-dash/backorders" },
-      { name: "Writers", path: "/operations-dash/writers" },
-      { name: "Cycle Times", path: "/operations-dash/cycle-times" },
-      { name: "Warehouse", path: "/operations-dash/warehouse" },
-    ],
-  },
-  {
-    name: "Purchasing Dash",
-    icon: "🛒",
-    subtabs: [
-      { name: "Overview", path: "/purchasing-dash/overview" },
-      { name: "Open POs", path: "/purchasing-dash/open-pos" },
-      { name: "Receipts", path: "/purchasing-dash/receipts" },
-      { name: "Vendors", path: "/purchasing-dash/vendors" },
-      { name: "Late inbound", path: "/purchasing-dash/late-inbound" },
-    ],
-  },
-  {
-    name: "Open Order Dash",
-    icon: "📋",
-    subtabs: [
-      { name: "Open Orders", path: "/open-order-dash/orders" },
-      { name: "Open Quotes", path: "/open-order-dash/quotes" },
-      { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
-    ],
-  },
-  {
-    name: "Executive Scorecards",
-    icon: "🏆",
-    subtabs: [
-      { name: "Customer Scorecard", path: "/executive-scorecards/customer" },
-      { name: "Vendor Scorecard", path: "/executive-scorecards/vendor" },
-      { name: "Sales Scorecard", path: "/executive-scorecards/sales" },
-    ],
-  },
-  {
-    name: "Executive Scorecard Sliders",
-    icon: "📈",
-    subtabs: [
-      { name: "Customer Scorecard Slider", path: "/executive-scorecard-sliders/customer" },
-      { name: "Vendor Scorecard Slider", path: "/executive-scorecard-sliders/vendor" },
-      { name: "Sales Scorecard Slider", path: "/executive-scorecard-sliders/sales" },
-    ],
-  },
-  {
-    name: "Master Settings",
-    icon: "🛡️",
-    masterOnly: true,
-    subtabs: [
-      { name: "User Master", path: "/master-settings/users" },
-      { name: "Audit Trail", path: "/master-settings/audit" },
-    ],
-  },
-];
+const dashboards = NAV_SECTIONS;
 
 function expandedFromPath(pathname: string) {
-  if (pathname.startsWith("/master-settings")) return "Master Settings";
-  if (pathname.startsWith("/briefing")) return "Briefing settings";
-  if (pathname.startsWith("/executive-overview")) return "Morning Briefing";
-  if (pathname.startsWith("/executive-scorecard-sliders")) return "Executive Scorecard Sliders";
-  if (pathname.startsWith("/executive-scorecards")) return "Executive Scorecards";
-  if (pathname.startsWith("/open-order-dash")) return "Open Order Dash";
-  if (pathname.startsWith("/ar-ap-dash")) return "AR/AP Dash";
-  if (pathname.startsWith("/gl-dash")) return "GL Dash";
-  if (pathname.startsWith("/inventory-dash")) return "Inventory Dash";
-  if (pathname.startsWith("/operations-dash")) return "Operations Dash";
-  if (pathname.startsWith("/purchasing-dash")) return "Purchasing Dash";
-  if (pathname.startsWith("/returns-dash")) return "Returns Dash";
-  return "Invoice Dash";
+  return expandedSectionName(pathname);
 }
 
 export default function Sidebar() {
@@ -147,6 +22,12 @@ export default function Sidebar() {
   const router = useRouter();
   const { data: session } = useSession();
   const isMaster = !!(session && session.user && session.user.isMaster);
+  const allowedTabs = session && session.user ? session.user.allowedTabs : null;
+  const tabAccess = { isMaster: isMaster, allowedTabs: allowedTabs };
+  const canAskMike = canAccessTab(tabAccess, ASK_MIKE_TAB_ID);
+  const visibleDashboards = dashboards.filter(function (dash) {
+    return canAccessTab(tabAccess, dash.id);
+  });
   const [expanded, setExpanded] = useState<string | null>(expandedFromPath(pathname));
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -215,6 +96,7 @@ export default function Sidebar() {
             {collapsed ? "→" : "←"}
           </button>
         </div>
+        {canAskMike ? (
         <button
           onClick={() => setAskOpen(true)}
           className="w-full px-3 py-2 rounded bg-[#c2185b] text-white text-sm font-medium hover:opacity-90"
@@ -222,10 +104,11 @@ export default function Sidebar() {
         >
           {collapsed ? "AI" : "Ask Mike"}
         </button>
+        ) : null}
       </div>
       <nav className="flex-1 min-h-0 overflow-y-auto py-2">
-        {dashboards.filter((dash) => !dash.masterOnly || isMaster).map((dash) => (
-          <div key={dash.name}>
+        {visibleDashboards.map((dash) => (
+          <div key={dash.id}>
             {dash.path && !dash.subtabs.length ? (
               <Link
                 href={dash.disabled ? pathname : buildHref(dash.path)}
@@ -359,6 +242,7 @@ export default function Sidebar() {
       )}
       <SidebarAuth collapsed={collapsed} />
     </aside>
+    {canAskMike ? (
     <AskMike
       open={askOpen}
       onClose={() => setAskOpen(false)}
@@ -367,6 +251,7 @@ export default function Sidebar() {
       salesman={selectedSalesman}
       branch={selectedBranch}
     />
+    ) : null}
     </>
   );
 }
