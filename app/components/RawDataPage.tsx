@@ -27,7 +27,8 @@ function safeBack(from: string, defaultBack: string) {
     from.startsWith("/inventory-dash") ||
     from.startsWith("/purchasing-dash") ||
     from.startsWith("/operations-dash") ||
-    from.startsWith("/returns-dash")
+    from.startsWith("/returns-dash") ||
+    from.startsWith("/margin-dash")
   ) {
     return from;
   }

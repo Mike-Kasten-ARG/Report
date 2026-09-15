@@ -31,6 +31,16 @@ const dashboards: {
     ],
   },
   {
+    name: "Margin Dash",
+    icon: "💹",
+    subtabs: [
+      { name: "Overview", path: "/margin-dash/overview" },
+      { name: "Products", path: "/margin-dash/products" },
+      { name: "Customers", path: "/margin-dash/customers" },
+      { name: "Trends", path: "/margin-dash/trends" },
+    ],
+  },
+  {
     name: "Returns Dash",
     icon: "↩️",
     subtabs: [
@@ -124,6 +134,7 @@ function expandedFromPath(pathname: string) {
   if (pathname.startsWith("/operations-dash")) return "Operations Dash";
   if (pathname.startsWith("/purchasing-dash")) return "Purchasing Dash";
   if (pathname.startsWith("/returns-dash")) return "Returns Dash";
+  if (pathname.startsWith("/margin-dash")) return "Margin Dash";
   return "Invoice Dash";
 }
 
