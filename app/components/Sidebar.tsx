@@ -46,6 +46,7 @@ const dashboards: {
   { name: "GL Dash", icon: "📊", subtabs: [
       { name: "Overview", path: "/gl-dash/overview" },
       { name: "Cash Flow", path: "/gl-dash/cash-flow" },
+      { name: "Budgets", path: "/gl-dash/budgets" },
       { name: "Raw Data", path: "/gl-dash/raw" },
       { name: "Financial Ratios", path: "/gl-dash/ratios" },
     ] },
@@ -269,7 +270,7 @@ export default function Sidebar() {
                     key={tab.path}
                     href={buildHref(tab.path)}
                     className={`block px-12 py-2 text-sm transition-colors ${
-                      pathname === tab.path
+                      pathname === tab.path || pathname.startsWith(tab.path + "/")
                         ? "text-[#c2185b] font-medium"
                         : "text-m-text hover:text-white"
                     }`}
