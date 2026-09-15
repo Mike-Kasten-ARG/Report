@@ -1,6 +1,7 @@
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseArQuery } from "./arQuery";
+import { resolveCompanyTag } from "./auth/sessionTenant";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
@@ -11,6 +12,7 @@ export async function loadApDrilldown(
   dash: "ap-open" | "ap-paid",
   options?: { allRows?: boolean }
 ) {
+  const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const kind = dash === "ap-paid" ? "paid" : "open";
   const q = parseArQuery(request, kind);
@@ -80,7 +82,9 @@ export async function loadApDrilldown(
             ELSE NULL
           END as due_date
         FROM public.nte_accounting_open_ap ap
-        WHERE (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
           AND (
             ${vendor}::text IS NULL
             OR LOWER(COALESCE(NULLIF(TRIM(ap.vendor_num), ''), '')) = LOWER(${vendor})
@@ -253,9 +257,12 @@ export async function loadApDrilldown(
           MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken,
           MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.ap_cash), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as ap_cash
         FROM public.nte_accounting_invoice_paid ip
+        WHERE (${companyTag}::text IS NULL OR TRIM(ip.tenant_id::text) = ${companyTag})
         GROUP BY 1
       ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
-      WHERE (${startDate}::date IS NULL OR (
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
         CASE
           WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
           WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date

@@ -8,6 +8,7 @@ import {
   parseSalesScoreWeightsFromSearch,
 } from "../../lib/salesScorecard";
 import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -31,6 +32,9 @@ function windowTotals(row: any, i: number) {
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
     const { salesman, branch, year, month } = parseYearMonth(request);
     const ytd = ytdLytdWindow(year, month);
@@ -80,7 +84,9 @@ export async function GET(request: Request) {
           COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers,
           COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers_ly
         FROM public.nte_invoice_h h
-        WHERE h.inv_date IS NOT NULL
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
           AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -142,7 +148,9 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
             NULLIF(TRIM(h.cust_num), '') as cust
           FROM public.nte_invoice_h h
-          WHERE h.inv_date IS NOT NULL
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${trendStart}::date AND ${trendEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})

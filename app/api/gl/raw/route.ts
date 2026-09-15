@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildXlsxBuffer } from "../../../lib/writeXlsx";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import {
   lastNMonths,
   loadGlPeriods,
@@ -18,9 +19,12 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const q = parseGlQuery(request);
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
+    const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
     const wantXlsx = new URL(request.url).searchParams.get("format") === "xlsx";
-    const loaded = await loadGlPeriods(q.year);
+    const loaded = await loadGlPeriods(q.year, 2, companyTag);
     const catalog: string[] = [];
     const periods = loaded.periods.filter((row) => {
       if (!matchesReport(row, q.report === "all" ? "all" : q.report)) return false;

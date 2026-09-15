@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { loadWarehouse, warehouseExportRows } from "../../../lib/opsLib";
 import { parseOpsQuery } from "../../../lib/opsQuery";
 import { buildXlsxBuffer } from "../../../lib/writeXlsx";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -9,7 +10,10 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const q = parseOpsQuery(request);
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
+    const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
     const wantXlsx = new URL(request.url).searchParams.get("format") === "xlsx";
 
     if (!wantXlsx) {

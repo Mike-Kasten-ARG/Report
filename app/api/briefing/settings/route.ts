@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listScorecardBriefMeta } from "../../../lib/briefing/scorecards";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import {
   briefingDbSetupError,
   defaultBriefingSettings,
@@ -17,8 +18,11 @@ function isSetupError(e: any) {
   return msg.indexOf("TODO(backend)") === 0 || msg.toLowerCase().indexOf("permission denied") >= 0;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const settings = await getBriefingSettings();
     return NextResponse.json({ settings: settings, persisted: true });
   } catch (e: any) {
@@ -35,6 +39,9 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const body = await request.json().catch(function () {
       return {};
     });

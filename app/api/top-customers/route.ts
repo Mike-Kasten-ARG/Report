@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import { ytdLytdWindow } from "../../lib/years";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,6 +28,9 @@ function labels(rows: any[], key: string) {
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
     const { searchParams } = new URL(request.url);
     const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request);
@@ -78,7 +82,9 @@ export async function GET(request: Request) {
                   COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
                   COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp
                 FROM public.nte_invoice_h h
-                WHERE h.inv_date IS NOT NULL
+                WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
                   AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
                   AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
                   AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -124,7 +130,9 @@ export async function GET(request: Request) {
                   COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
                   COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp
                 FROM public.nte_invoice_h h
-                WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+                WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
                   AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
                   AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
                   AND (${category}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_type), ''), 'Unknown')) = LOWER(${category}))
@@ -157,7 +165,9 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_type), ''), 'Unknown') as label
         FROM public.nte_invoice_h h
-        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         ORDER BY label
@@ -166,7 +176,9 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') as label
         FROM public.nte_invoice_h h
-        WHERE (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         ORDER BY label

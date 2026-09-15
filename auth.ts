@@ -1,0 +1,87 @@
+import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
+import { authConfig } from "./auth.config";
+import {
+  authenticateUser,
+  listMembershipTenants,
+  userCanActivateTenant,
+} from "./app/lib/auth/users";
+
+function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
+  const ids: string[] = [];
+  for (let i = 0; i < memberships.length; i++) ids.push(memberships[i].tenantId);
+  return ids;
+}
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  ...authConfig,
+  providers: [
+    Credentials({
+      credentials: {
+        username: { label: "Username", type: "text" },
+        password: { label: "Password", type: "password" },
+      },
+      async authorize(credentials) {
+        const username = String((credentials && credentials.username) || "").trim();
+        const password = String((credentials && credentials.password) || "");
+        if (!username || !password) return null;
+        const result = await authenticateUser(username, password);
+        if (!result.user) return null;
+        const user = result.user;
+        const memberships = await listMembershipTenants(user.id);
+        if (!user.is_master && memberships.length === 0) {
+          throw new Error("NO_MEMBERSHIPS");
+        }
+        let tenantId: string | null = null;
+        let tenantCompanyTag: string | null = null;
+        let tenantName: string | null = null;
+        if (!user.is_master && memberships.length === 1) {
+          tenantId = memberships[0].tenantId;
+          tenantCompanyTag = memberships[0].tenantCompanyTag;
+          tenantName = memberships[0].tenantName;
+        }
+        return {
+          id: user.id,
+          name: user.username,
+          userId: user.id,
+          username: user.username,
+          isMaster: user.is_master,
+          tenantId: tenantId,
+          tenantCompanyTag: tenantCompanyTag,
+          tenantName: tenantName,
+          allowedTenantIds: allowedIdsFromMemberships(memberships),
+        };
+      },
+    }),
+  ],
+  callbacks: {
+    ...authConfig.callbacks,
+    async jwt({ token, user, trigger, session }) {
+      if (user) {
+        token.userId = user.userId;
+        token.username = user.username;
+        token.isMaster = user.isMaster;
+        token.tenantId = user.tenantId;
+        token.tenantCompanyTag = user.tenantCompanyTag;
+        token.tenantName = user.tenantName;
+        token.allowedTenantIds = user.allowedTenantIds || [];
+      }
+      if (trigger === "update" && session && typeof session === "object" && "tenantId" in session) {
+        const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
+        const userId = String(token.userId || "");
+        const isMaster = !!token.isMaster;
+        if (!userId || !nextId) return token;
+        const tenant = await userCanActivateTenant({
+          userId: userId,
+          isMaster: isMaster,
+          tenantId: nextId,
+        });
+        if (!tenant) return token;
+        token.tenantId = tenant.id;
+        token.tenantCompanyTag = tenant.company_tag;
+        token.tenantName = tenant.name;
+      }
+      return token;
+    },
+  },
+});

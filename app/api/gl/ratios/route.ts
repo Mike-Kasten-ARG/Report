@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import {
   addBucket,
   classifyGroup,
@@ -19,8 +20,11 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const q = parseGlQuery(request);
-    const loaded = await loadGlPeriods(q.year);
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
+    const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
+    const loaded = await loadGlPeriods(q.year, 2, companyTag);
     const byMonth: Record<string, ReturnType<typeof emptyBuckets>> = {};
     const groupLatest: Record<string, { group: string; statement: string; endBal: number; amount: number }> = {};
     const monthSet: string[] = [];

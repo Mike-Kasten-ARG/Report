@@ -189,7 +189,7 @@ export function glYearPair(selectedYear: number | null, available: number[]) {
   return { latest: latest, prior: prior, years: [String(prior), String(latest)] };
 }
 
-export async function loadGlPeriods(year: number | null, yearSpan = 2) {
+export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTag: string | null = null) {
   const sql = getSql();
   const rows = await sql`
     SELECT
@@ -206,7 +206,9 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2) {
     FROM public.nte_glb b
     LEFT JOIN public.nte_gl_group g
       ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
-    LIMIT 8000
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
+      LIMIT 8000
   `;
 
   const available: number[] = [];

@@ -94,16 +94,17 @@ function rankOf(meta: ProductMeta | undefined, cell: WarehouseCell) {
   return "Unranked";
 }
 
-let bundleCache: { at: number; data: InventoryBundle } | null = null;
+let bundleCache: { at: number; tag: string; data: InventoryBundle } | null = null;
 
-export async function loadInventoryBundle(): Promise<InventoryBundle> {
-  if (bundleCache && Date.now() - bundleCache.at < 30000) return bundleCache.data;
-  const data = await loadInventoryBundleFresh();
-  bundleCache = { at: Date.now(), data: data };
+export async function loadInventoryBundle(companyTag?: string | null): Promise<InventoryBundle> {
+  const tag = companyTag == null ? "" : String(companyTag);
+  if (bundleCache && bundleCache.tag === tag && Date.now() - bundleCache.at < 30000) return bundleCache.data;
+  const data = await loadInventoryBundleFresh(companyTag == null ? null : tag);
+  bundleCache = { at: Date.now(), tag: tag, data: data };
   return data;
 }
 
-async function loadInventoryBundleFresh(): Promise<InventoryBundle> {
+async function loadInventoryBundleFresh(companyTag: string | null): Promise<InventoryBundle> {
   const sql = getSql();
   const [stockRows, statusRows, weeklyRows, attrRows] = await Promise.all([
     sql`
@@ -126,8 +127,11 @@ async function loadInventoryBundleFresh(): Promise<InventoryBundle> {
           ('07', v."07_oh", v."07_stock_value"),
           ('08', v."08_oh", v."08_stock_value")
       ) AS w(whse_raw, oh_raw, val_raw)
-      WHERE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.oh_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
-         OR COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.val_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
+      WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+        AND (
+          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.oh_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
+          OR COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.val_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
+        )
     `,
     sql`
       SELECT
@@ -147,7 +151,9 @@ async function loadInventoryBundleFresh(): Promise<InventoryBundle> {
         COALESCE(NULLIF(TRIM(s.overall_rank), ''), '') as overall_rank,
         s.loaded_at
       FROM public.nte_inventory_status s
-    `,
+    
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})`,
     sql`
       SELECT
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
@@ -155,8 +161,10 @@ async function loadInventoryBundleFresh(): Promise<InventoryBundle> {
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as units,
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as sales
       FROM public.nte_invoice_d d
-      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-      WHERE h.inv_date IS NOT NULL
+      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
         AND h.inv_date::date <= CURRENT_DATE
       GROUP BY 1, 2
@@ -167,7 +175,9 @@ async function loadInventoryBundleFresh(): Promise<InventoryBundle> {
         MAX(NULLIF(TRIM(d."PROD.LINE"), '')) as product_line,
         MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''))) as vendor
       FROM public.nte_invoice_d d
-      WHERE NULLIF(TRIM(d."PROD"), '') IS NOT NULL
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND NULLIF(TRIM(d."PROD"), '') IS NOT NULL
       GROUP BY 1
     `,
   ]);

@@ -17,6 +17,7 @@ import {
   salesScoreFromTotals,
 } from "../../lib/salesScorecard";
 import { executiveWindows, trailingScoreWindows } from "../../lib/years";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -77,9 +78,9 @@ async function mikeSays(request: Request, snap: any, exceptions: any[]) {
   }
 }
 
-async function loadFillRate(request: Request) {
+async function loadFillRate(request: Request, companyTag: string | null) {
   const sql = getSql();
-  const q = parseOpsQuery(request);
+  const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
   const salesman = q.salesman;
   const branch = q.branch;
   const kpiStart = q.kpiStart;
@@ -89,8 +90,10 @@ async function loadFillRate(request: Request) {
       COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as shp,
       COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ord
     FROM public.nte_invoice_d d
-    INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-    WHERE h.inv_date IS NOT NULL
+    INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+    WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
       AND h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date
       AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -98,7 +101,7 @@ async function loadFillRate(request: Request) {
   return clampRate(num(rows[0] && rows[0].shp), num(rows[0] && rows[0].ord));
 }
 
-async function loadExpiringQuotes(salesman: string | null, branch: string | null) {
+async function loadExpiringQuotes(salesman: string | null, branch: string | null, companyTag: string | null) {
   const sql = getSql();
   const rows = await sql`
     SELECT
@@ -120,9 +123,12 @@ async function loadExpiringQuotes(salesman: string | null, branch: string | null
       FROM public.nte_quotes_h h
       LEFT JOIN (
         SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
-        FROM public.nte_quotes_converted
+            FROM public.nte_quotes_converted
+            WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
       ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
-      WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     ) x
     WHERE converted = false
@@ -136,8 +142,8 @@ async function loadExpiringQuotes(salesman: string | null, branch: string | null
   };
 }
 
-async function loadShorts() {
-  const bundle = await loadInventoryBundle();
+async function loadShorts(companyTag: string | null) {
+  const bundle = await loadInventoryBundle(companyTag);
   const built = buildLacking(bundle, {
     products: [],
     ranks: [],
@@ -155,6 +161,9 @@ async function loadShorts() {
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
     const { salesman, branch, year, month } = parseYearMonth(request);
     const w = executiveWindows(year, month);
@@ -228,7 +237,9 @@ export async function GET(request: Request) {
           COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
           COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${priorLyStart}::date AND ${priorLyEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
         FROM public.nte_invoice_h h
-        WHERE h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       `,
@@ -249,8 +260,10 @@ export async function GET(request: Request) {
             ELSE 0
           END), 0) as ar_overdue
         FROM public.nte_accounting_open_ar ar
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       `,
       sql`
@@ -270,7 +283,9 @@ export async function GET(request: Request) {
             ELSE 0
           END), 0) as ap_overdue
         FROM public.nte_accounting_open_ap ap
-        WHERE (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
       `,
       sql`
         SELECT COALESCE(SUM(
@@ -284,14 +299,16 @@ export async function GET(request: Request) {
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."08_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
         ), 0) as inv_value
         FROM public.nte_inventory_value v
-      `,
-      loadFillRate(request).catch(function () {
+      
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})`,
+      loadFillRate(request, companyTag).catch(function () {
         return null;
       }),
-      loadExpiringQuotes(salesman, branch).catch(function () {
+      loadExpiringQuotes(salesman, branch, companyTag).catch(function () {
         return { count: 0, dollars: 0 };
       }),
-      loadShorts().catch(function () {
+      loadShorts(companyTag).catch(function () {
         return { shortValue: 0, atRiskSkus: 0 };
       }),
     ]);

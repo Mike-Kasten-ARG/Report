@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = parseOpenOrderQuery(request);
+    const q = Object.assign({}, parseOpenOrderQuery(request), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;
@@ -38,8 +42,11 @@ export async function GET(request: Request) {
         LEFT JOIN (
           SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
           FROM public.nte_quotes_converted
+          WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
         ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
-        WHERE (${startDate}::date IS NULL OR (
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
           CASE
             WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
             WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date

@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = parseArQuery(request, "paid");
+    const q = Object.assign({}, parseArQuery(request, "paid"), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const vendor = q.vendor;
@@ -63,9 +67,12 @@ export async function GET(request: Request) {
               MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken,
               MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.ap_cash), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as ap_cash
             FROM public.nte_accounting_invoice_paid ip
+            WHERE (${companyTag}::text IS NULL OR TRIM(ip.tenant_id::text) = ${companyTag})
             GROUP BY 1
           ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
-          WHERE (${startDate}::date IS NULL OR (
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
               WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
@@ -137,7 +144,9 @@ export async function GET(request: Request) {
             END as due_date,
             NULLIF(TRIM(pay.status), '') as status_raw
           FROM public.nte_accounting_payments_ap pay
-          WHERE (${startDate}::date IS NULL OR (
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
               WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
@@ -203,9 +212,12 @@ export async function GET(request: Request) {
               NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
               MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken
             FROM public.nte_accounting_invoice_paid ip
+            WHERE (${companyTag}::text IS NULL OR TRIM(ip.tenant_id::text) = ${companyTag})
             GROUP BY 1
           ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
-          WHERE (
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND (
               ${vendor}::text IS NULL
               OR LOWER(COALESCE(NULLIF(TRIM(pay.vendor_num), ''), '')) = LOWER(${vendor})
               OR LOWER(COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown')) = LOWER(${vendor})
@@ -252,7 +264,9 @@ export async function GET(request: Request) {
             END as due_date,
             NULLIF(TRIM(pay.status), '') as status_raw
           FROM public.nte_accounting_payments_ap pay
-          WHERE (${startDate}::date IS NULL OR (
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
               WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
@@ -309,7 +323,9 @@ export async function GET(request: Request) {
             END as due_date,
             NULLIF(TRIM(pay.status), '') as status_raw
           FROM public.nte_accounting_payments_ap pay
-          WHERE (${startDate}::date IS NULL OR (
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
               WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
@@ -342,7 +358,9 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as label
         FROM public.nte_accounting_payments_ap pay
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 400
       `,
     ]);

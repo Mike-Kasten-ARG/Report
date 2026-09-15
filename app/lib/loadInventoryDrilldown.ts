@@ -2,6 +2,7 @@
 import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productRollup } from "./inventoryLib";
 import { DEMAND_RULE, DEMAND_TYPE_NOTE, groupTopN, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
+import { resolveCompanyTag } from "./auth/sessionTenant";
 
 const PAGE_SIZE_MAX = 100;
 
@@ -214,6 +215,7 @@ const WEEKLY_COLUMNS: DrillColumn[] = [
 ];
 
 export async function loadInventoryDrilldown(request: Request, options?: { allRows?: boolean }) {
+  const companyTag = await resolveCompanyTag(request);
   const { searchParams } = new URL(request.url);
   const metric = emptyToNull(searchParams.get("metric")) || "invTotalValue";
   const cover = emptyToNull(searchParams.get("cover"));
@@ -248,7 +250,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     : Math.max(1, Math.min(Number.isNaN(rawSize) ? 50 : rawSize, PAGE_SIZE_MAX));
   const offset = page * pageSize;
 
-  const bundle = await loadInventoryBundle();
+  const bundle = await loadInventoryBundle(companyTag);
   const demandOnly = grain === "shorts";
   const filtered = filterCells(bundle, q, demandOnly ? { demandOnly: true } : undefined);
   let rolled = productRollup(filtered.cells, filtered.products);

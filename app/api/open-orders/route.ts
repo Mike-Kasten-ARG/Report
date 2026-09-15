@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = parseOpenOrderQuery(request);
+    const q = Object.assign({}, parseOpenOrderQuery(request), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;
@@ -36,6 +40,7 @@ export async function GET(request: Request) {
                 )
             ), 0) as open_mdse
           FROM public.nte_so_d d
+          WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
           GROUP BY 1
         ),
         parsed AS (
@@ -66,7 +71,9 @@ export async function GET(request: Request) {
             END as ord_date
           FROM public.nte_so_h h
           LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
-          WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
             AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
@@ -138,25 +145,33 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown') as label
         FROM public.nte_so_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 200
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label
         FROM public.nte_so_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 200
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_so_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 400
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown') as label
         FROM public.nte_so_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 200
       `,
     ]);

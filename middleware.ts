@@ -1,0 +1,69 @@
+import NextAuth from "next-auth";
+import { NextResponse } from "next/server";
+import { authConfig } from "./auth.config";
+
+const { auth } = NextAuth(authConfig);
+
+function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathname: string, search?: string) {
+  const url = new URL(req.url);
+  url.pathname = pathname;
+  url.search = search || "";
+  const host = req.headers.get("host");
+  if (host) url.host = host;
+  return NextResponse.redirect(url);
+}
+
+export default auth((req) => {
+  const path = req.nextUrl.pathname;
+
+  if (path.startsWith("/api/auth") || path.startsWith("/api/cron")) {
+    return;
+  }
+
+  const user = req.auth && req.auth.user;
+  const loggedIn = !!(user && (user.userId || user.username));
+  const tenantId = user && user.tenantId ? String(user.tenantId) : "";
+  const isMaster = !!(user && user.isMaster);
+
+  if (path.startsWith("/login/select-tenant")) {
+    if (!loggedIn) {
+      return redirectTo(req, "/login");
+    }
+    return;
+  }
+
+  if (path.startsWith("/login")) {
+    if (loggedIn && tenantId) {
+      return redirectTo(req, "/");
+    }
+    if (loggedIn && !tenantId) {
+      return redirectTo(req, "/login/select-tenant");
+    }
+    return;
+  }
+
+  if (!loggedIn) {
+    if (path.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return redirectTo(req, "/login", "?callbackUrl=" + encodeURIComponent(path));
+  }
+
+  if (!tenantId) {
+    if (path.startsWith("/api/")) {
+      return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
+    }
+    return redirectTo(req, "/login/select-tenant");
+  }
+
+  if ((path.startsWith("/admin") || path.startsWith("/api/admin")) && !isMaster) {
+    if (path.startsWith("/api/")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    return redirectTo(req, "/");
+  }
+});
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+};

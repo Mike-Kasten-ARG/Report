@@ -1,0 +1,298 @@
+import { getSql } from "../db";
+import { hashPassword, verifyPassword } from "./passwords";
+
+export type AuthUserRow = {
+  id: string;
+  username: string;
+  password_hash: string;
+  is_master: boolean;
+  active: boolean;
+};
+
+export type TenantRow = {
+  id: string;
+  name: string;
+  slug: string | null;
+  company_tag: string;
+  active: boolean;
+};
+
+export type MembershipTenant = {
+  tenantId: string;
+  tenantName: string;
+  tenantCompanyTag: string;
+};
+
+function str(value: unknown) {
+  return String(value == null ? "" : value).trim();
+}
+
+function boolish(value: unknown) {
+  return value === true || value === "t" || value === "true" || value === "TRUE";
+}
+
+function mapUser(row: Record<string, unknown> | null | undefined): AuthUserRow | null {
+  if (!row) return null;
+  const id = str(row.id);
+  const username = str(row.username);
+  if (!id || !username) return null;
+  return {
+    id: id,
+    username: username,
+    password_hash: str(row.password_hash),
+    is_master: boolish(row.is_master),
+    active: row.active == null ? true : boolish(row.active),
+  };
+}
+
+function mapTenant(row: Record<string, unknown>): TenantRow | null {
+  const id = str(row.id);
+  const companyTag = str(row.company_tag);
+  if (!id || !companyTag) return null;
+  return {
+    id: id,
+    name: str(row.name) || companyTag,
+    slug: str(row.slug) || null,
+    company_tag: companyTag,
+    active: row.active == null ? true : boolish(row.active),
+  };
+}
+
+export async function findUserByUsername(username: string) {
+  const wanted = str(username);
+  if (!wanted) return null;
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM public.users
+    WHERE LOWER(username) = LOWER(${wanted})
+    LIMIT 1
+  `;
+  return mapUser((rows && rows[0]) as Record<string, unknown>);
+}
+
+export async function findUserById(userId: string) {
+  const id = str(userId);
+  if (!id) return null;
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM public.users
+    WHERE id = ${id}::uuid
+    LIMIT 1
+  `;
+  return mapUser((rows && rows[0]) as Record<string, unknown>);
+}
+
+export async function authenticateUser(username: string, password: string) {
+  const user = await findUserByUsername(username);
+  if (!user || !user.active) return { error: "invalid" as const };
+  const ok = await verifyPassword(password, user.password_hash);
+  if (!ok) return { error: "invalid" as const };
+  return { user: user };
+}
+
+export async function listMembershipTenants(userId: string): Promise<MembershipTenant[]> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT t.id, t.name, t.company_tag, t.active
+    FROM public.memberships m
+    INNER JOIN public.tenants t ON t.id = m.tenant_id
+    WHERE m.user_id = ${userId}::uuid
+      AND t.active IS TRUE
+    ORDER BY t.name
+  `;
+  const out: MembershipTenant[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const tenant = mapTenant(rows[i] as Record<string, unknown>);
+    if (!tenant) continue;
+    out.push({
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      tenantCompanyTag: tenant.company_tag,
+    });
+  }
+  return out;
+}
+
+export async function listActiveTenants(): Promise<TenantRow[]> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM public.tenants
+    WHERE active IS TRUE
+    ORDER BY name
+  `;
+  const out: TenantRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const tenant = mapTenant(rows[i] as Record<string, unknown>);
+    if (tenant) out.push(tenant);
+  }
+  return out;
+}
+
+export async function findActiveTenantById(tenantId: string) {
+  const id = str(tenantId);
+  if (!id) return null;
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM public.tenants
+    WHERE id = ${id}::uuid AND active IS TRUE
+    LIMIT 1
+  `;
+  return mapTenant((rows && rows[0]) as Record<string, unknown>);
+}
+
+export async function userCanActivateTenant(opts: {
+  userId: string;
+  isMaster: boolean;
+  tenantId: string;
+}) {
+  const tenant = await findActiveTenantById(opts.tenantId);
+  if (!tenant) return null;
+  if (opts.isMaster) return tenant;
+  const memberships = await listMembershipTenants(opts.userId);
+  for (let i = 0; i < memberships.length; i++) {
+    if (memberships[i].tenantId === tenant.id) return tenant;
+  }
+  return null;
+}
+
+export async function pickableTenantsForUser(opts: { userId: string; isMaster: boolean }) {
+  if (opts.isMaster) return listActiveTenants();
+  const memberships = await listMembershipTenants(opts.userId);
+  const out: TenantRow[] = [];
+  for (let i = 0; i < memberships.length; i++) {
+    out.push({
+      id: memberships[i].tenantId,
+      name: memberships[i].tenantName,
+      slug: null,
+      company_tag: memberships[i].tenantCompanyTag,
+      active: true,
+    });
+  }
+  return out;
+}
+
+export type ListedUser = {
+  id: string;
+  username: string;
+  active: boolean;
+  isMaster: boolean;
+  memberships: MembershipTenant[];
+};
+
+export async function listUsersWithMemberships(): Promise<ListedUser[]> {
+  const sql = getSql();
+  const userRows = await sql`
+    SELECT * FROM public.users
+    ORDER BY username
+  `;
+  const memRows = await sql`
+    SELECT m.user_id, t.id as tenant_id, t.name as tenant_name, t.company_tag
+    FROM public.memberships m
+    INNER JOIN public.tenants t ON t.id = m.tenant_id
+    ORDER BY t.name
+  `;
+  const byUser: Record<string, MembershipTenant[]> = {};
+  for (let i = 0; i < memRows.length; i++) {
+    const row = memRows[i] as Record<string, unknown>;
+    const userId = str(row.user_id);
+    if (!userId) continue;
+    if (!byUser[userId]) byUser[userId] = [];
+    byUser[userId].push({
+      tenantId: str(row.tenant_id),
+      tenantName: str(row.tenant_name),
+      tenantCompanyTag: str(row.company_tag),
+    });
+  }
+  const out: ListedUser[] = [];
+  for (let i = 0; i < userRows.length; i++) {
+    const user = mapUser(userRows[i] as Record<string, unknown>);
+    if (!user) continue;
+    out.push({
+      id: user.id,
+      username: user.username,
+      active: user.active,
+      isMaster: user.is_master,
+      memberships: byUser[user.id] || [],
+    });
+  }
+  return out;
+}
+
+export async function countActiveMasters() {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT COUNT(*)::int as n
+    FROM public.users
+    WHERE is_master IS TRUE AND active IS TRUE
+  `;
+  return Number((rows && rows[0] && (rows[0] as { n?: number }).n) || 0);
+}
+
+export async function createUser(opts: {
+  username: string;
+  password: string;
+  isMaster: boolean;
+  tenantIds: string[];
+}) {
+  const username = str(opts.username);
+  if (!username) throw new Error("Username is required");
+  if (!str(opts.password)) throw new Error("Password is required");
+  const existing = await findUserByUsername(username);
+  if (existing) throw new Error("Username already exists");
+  const passwordHash = await hashPassword(opts.password);
+  const sql = getSql();
+  const rows = await sql`
+    INSERT INTO public.users (username, password_hash, is_master, active)
+    VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE)
+    RETURNING *
+  `;
+  const user = mapUser((rows && rows[0]) as Record<string, unknown>);
+  if (!user) throw new Error("Failed to create user");
+  await replaceMemberships(user.id, opts.tenantIds);
+  return user;
+}
+
+export async function setUserActive(userId: string, active: boolean) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  if (!active && user.username.toLowerCase() === "master") {
+    throw new Error("The seeded master user cannot be deactivated");
+  }
+  if (!active && user.is_master) {
+    const n = await countActiveMasters();
+    if (n <= 1) throw new Error("Cannot deactivate the last master user");
+  }
+  const sql = getSql();
+  await sql`
+    UPDATE public.users
+    SET active = ${!!active}
+    WHERE id = ${user.id}::uuid
+  `;
+  return findUserById(user.id);
+}
+
+export async function replaceMemberships(userId: string, tenantIds: string[]) {
+  const sql = getSql();
+  const unique: string[] = [];
+  for (let i = 0; i < tenantIds.length; i++) {
+    const id = str(tenantIds[i]);
+    if (!id) continue;
+    let seen = false;
+    for (let j = 0; j < unique.length; j++) {
+      if (unique[j] === id) {
+        seen = true;
+        break;
+      }
+    }
+    if (!seen) unique.push(id);
+  }
+  await sql`DELETE FROM public.memberships WHERE user_id = ${userId}::uuid`;
+  for (let i = 0; i < unique.length; i++) {
+    const tenant = await findActiveTenantById(unique[i]);
+    if (!tenant) continue;
+    await sql`
+      INSERT INTO public.memberships (user_id, tenant_id, role)
+      VALUES (${userId}::uuid, ${tenant.id}::uuid, 'member')
+    `;
+  }
+}

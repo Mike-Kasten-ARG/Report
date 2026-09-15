@@ -2,9 +2,11 @@
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { loadLateInbound, loadOpenPos, loadReceipts } from "./purchasingLib";
 import { OPEN_ROW_MAX, parsePurchasingQuery } from "./purchasingQuery";
+import { resolveCompanyTag } from "./auth/sessionTenant";
 
 export async function loadPurchasingDrilldown(request: Request, options?: { allRows?: boolean }) {
-  const q = parsePurchasingQuery(request);
+  const companyTag = await resolveCompanyTag(request);
+  const q = Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag });
   const metric = emptyToNull(new URL(request.url).searchParams.get("metric")) || "poOpenCount";
   const page = Math.max(0, parseInt(new URL(request.url).searchParams.get("page") || "0", 10) || 0);
   const pageSize = 50;

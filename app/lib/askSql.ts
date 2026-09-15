@@ -79,3 +79,25 @@ export function assertSafeSelect(raw: string) {
   }
   return query;
 }
+
+export function applyNteTenantWrappers(query: string, companyTag: string) {
+  const safe = String(companyTag || "").replace(/'/g, "''");
+  if (!safe) return query;
+  // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
+  return query.replace(
+    /\b(FROM|JOIN)\s+(public\.)?(nte_[a-zA-Z0-9_]+)\s+(?:AS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)/gi,
+    function (_m, kw, pub, table, alias) {
+      const schema = pub || "public.";
+      return (
+        kw +
+        " (SELECT * FROM " +
+        schema +
+        table +
+        " WHERE TRIM(tenant_id::text) = '" +
+        safe +
+        "') " +
+        alias
+      );
+    }
+  );
+}

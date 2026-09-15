@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
-import { assertSafeSelect } from "../../lib/askSql";
+import { assertSafeSelect, applyNteTenantWrappers } from "../../lib/askSql";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -43,20 +44,24 @@ const TOOLS = [
   },
 ];
 
-async function loadDimensionLabels() {
+async function loadDimensionLabels(companyTag: string | null) {
   try {
     const sql = getSql();
     const [salesmen, branches] = await Promise.all([
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as label
         FROM public.nte_invoice_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 200
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as label
         FROM public.nte_invoice_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 50
       `,
     ]);
@@ -102,7 +107,7 @@ AR/AP Dash tables:
 GL Dash tables:
 - public.nte_glb: GL balances by account and fiscal year. Quote reserved columns "group" and "desc". Amounts are text period ending balances per01_end_bal .. per12_end_bal plus ending_balance. fiscal_year and fiscal01 (period 1 end date) are text. Income statement balances are treated as YTD (monthly activity = this period minus prior). Balance sheet uses the ending balance as a rolling position. Do not apply salesman.
 - public.nte_gl_group: group_code joins nte_glb."group". reports is Income Statement or Balance Sheet. "desc" is the group description.
-Typical groups: PSI (product sales), COS, DISC, B CASH, B AR, B INV, B AP. Current assets ≈ cash+AR+inventory+OCA+MKT. Current liabilities ≈ AP+CCP+customer deposits+payroll/rent/accrued. No salesman.
+Typical groups: PSI (product sales), COS, DISC, B CASH, B AR, B INV, B AP. Current assets ≈ cash+AR+inventory+OCA+MKT. Current liabilities ≈ AP+CCP+customer deposits+payroll/rent/accrued. Cash flow is indirect: net income plus working-capital, PPE, and debt/equity changes, reconciling beginning cash to ending cash. No salesman.
 
 Inventory Dash tables (as-of snapshots; ignore year/month/salesman unless the user asks about invoices). Pages: Overview, Value, Inventory Shorts (users may still say Lacking). Shorts = SKUs short vs 4-week peak-demand cover (need = peak weekly × 4; short = need − OH − on PO − inbound):
 - public.nte_inventory_value: one row per product. Join key prod_num. C2 unit cost is c2_cost_wh01. Warehouse on-hand and stock value are wide columns that MUST be quoted because they start with digits: "01_oh" / "01_stock_value" through "08_oh" / "08_stock_value". Unpivot to compare warehouses. Amounts are text.
@@ -134,8 +139,8 @@ YoY comparisons must use the current year plus the previous 2 years.
 For rankings, totals, trends, or breakdowns, call run_sql then show_chart (bar, line, or pie). Keep answers short. If SQL fails, fix and retry.`;
 }
 
-async function runSql(query: string) {
-  const safe = assertSafeSelect(query);
+async function runSql(query: string, companyTag: string | null) {
+  const safe = applyNteTenantWrappers(assertSafeSelect(query), companyTag || "");
   const sql = getSql() as any;
   const rows = typeof sql.query === "function" ? await sql.query(safe) : await sql(safe, []);
   return { query: safe, rows: Array.isArray(rows) ? rows : rows?.rows || [] };
@@ -176,6 +181,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const { key: apiKey, url, model } = openaiConfig(request);
     if (!apiKey) {
       return NextResponse.json(
@@ -197,7 +205,7 @@ export async function POST(request: Request) {
     const salesman = String(body.salesman || "all");
     const branch = String(body.branch || "all");
     const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
-    const labels = await loadDimensionLabels();
+    const labels = await loadDimensionLabels(companyTag);
 
     const messages: any[] = [
       { role: "system", content: systemPrompt(year, month, salesman, branch, labels.salesmen, labels.branches) },
@@ -242,7 +250,7 @@ export async function POST(request: Request) {
           const args = parseArgs(call.function?.arguments);
           if (call.function?.name === "run_sql") {
             try {
-              const result = await runSql(String(args.query || ""));
+              const result = await runSql(String(args.query || ""), companyTag);
               lastRows = result.rows;
               messages.push({
                 role: "tool",
