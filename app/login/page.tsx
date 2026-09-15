@@ -22,18 +22,25 @@ function LoginForm() {
       const result = await loginAction(username.trim(), password);
       if (!result || !result.ok) {
         const code = String((result && result.error) || "");
+        const detail = String((result && result.detail) || "");
         if (code === "NO_MEMBERSHIPS") {
           setError("This user has no tenant memberships.");
         } else if (code === "AUTH_DB") {
-          setError("Database role cannot read users/tenants. Grant access, then retry.");
+          setError("Database role cannot read public.users. " + detail);
         } else if (code === "AUTH_MAP") {
           setError("Found a users row but required columns are missing. Check public.users in Neon.");
+        } else if (code === "not_found") {
+          setError("No user named \"" + username.trim() + "\". " + detail);
+        } else if (code === "inactive") {
+          setError("That user is inactive.");
+        } else if (code === "bad_password") {
+          setError("Password does not match the hash in public.users. Re-run the Neon crypt() UPDATE as owner.");
         } else if (code === "required") {
           setError("Username and password are required.");
         } else if (code === "invalid") {
           setError("Invalid username or password.");
         } else {
-          setError("Sign in failed.");
+          setError("Sign in failed." + (detail ? " " + detail : ""));
         }
         setPending(false);
       }
