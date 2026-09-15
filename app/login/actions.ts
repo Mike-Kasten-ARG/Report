@@ -54,6 +54,9 @@ export async function loginAction(username: string, password: string) {
     if (msg.indexOf("AUTH_MAP") >= 0) {
       return { ok: false as const, error: "AUTH_MAP", detail: "" };
     }
+    if (msg.indexOf("AUTH_CRYPT") >= 0) {
+      return { ok: false as const, error: "AUTH_CRYPT", detail: msg };
+    }
     if (type === "CredentialsSignin" || msg.indexOf("CredentialsSignin") >= 0) {
       return { ok: false as const, error: "invalid", detail: "" };
     }
