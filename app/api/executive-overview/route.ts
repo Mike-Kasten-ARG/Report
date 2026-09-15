@@ -403,8 +403,9 @@ export async function GET(request: Request) {
       syncGapMonth: syncGapMonth,
       hrefs: hrefs,
     };
+    const skipNarrative = new URL(request.url).searchParams.get("skipNarrative") === "1";
     const exceptions = buildExecutiveExceptions(snap);
-    const mike = await mikeSays(request, snap, exceptions);
+    const mike = skipNarrative ? { text: "", source: "skipped" } : await mikeSays(request, snap, exceptions);
 
     return NextResponse.json({
       windows: w,

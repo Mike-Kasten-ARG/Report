@@ -12,7 +12,9 @@ import {
   type SalesScoreMetricId,
   type SalesScoreWeights,
 } from "../../lib/salesScorecard";
+import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
+import { buildSalesDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 
 function formatValue(id: SalesScoreMetricId, value: number | null) {
   if (value == null) return "—";
@@ -149,6 +151,11 @@ export default function SalesScorecardPage() {
   const metrics = (data && data.metrics) || {};
   const score = Number(data?.score) || 0;
   const grade = data?.grade || "—";
+  const digIn = buildSalesDigIn(
+    data,
+    { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch },
+    lookbackCopy(data, lookback)
+  );
 
   return (
     <div>
@@ -168,12 +175,25 @@ export default function SalesScorecardPage() {
               (data?.vsLabel ? " · vs " + data.vsLabel : "")}
           </p>
         </div>
-        <Link
-          href={sliderHref}
-          className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
-        >
-          Edit slider mix
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          <ScorecardDigIn
+            model={
+              digIn ||
+              emptyDigIn("Sales", {
+                year: query.year,
+                month: query.month,
+                salesman: query.salesman,
+                branch: query.branch,
+              })
+            }
+          />
+          <Link
+            href={sliderHref}
+            className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
+          >
+            Edit slider mix
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
@@ -191,6 +211,18 @@ export default function SalesScorecardPage() {
             />
           </div>
           <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
+          <ScorecardDigIn
+            className="mt-4"
+            model={
+              digIn ||
+              emptyDigIn("Sales", {
+                year: query.year,
+                month: query.month,
+                salesman: query.salesman,
+                branch: query.branch,
+              })
+            }
+          />
           <p className="text-xs text-m-text-muted mt-1">
             {data?.ytdStart || "—"} → {data?.ytdEnd || "—"} vs {data?.lytdStart || "—"} →{" "}
             {data?.lytdEnd || "—"}

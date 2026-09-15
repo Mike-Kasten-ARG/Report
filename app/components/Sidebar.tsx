@@ -7,12 +7,14 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
 import SidebarAuth from "./SidebarAuth";
 import { sidebarYears } from "../lib/years";
+import { useSession } from "next-auth/react";
 
 const dashboards: {
   name: string;
   icon: string;
   disabled?: boolean;
   path?: string;
+  masterOnly?: boolean;
   subtabs: { name: string; path: string }[];
 }[] = [
   { name: "Morning Briefing", icon: "☕", path: "/executive-overview", subtabs: [] },
@@ -23,6 +25,7 @@ const dashboards: {
     subtabs: [
       { name: "Overview", path: "/invoice-dash/overview" },
       { name: "Detail", path: "/invoice-dash/detail" },
+      { name: "Margin Report", path: "/invoice-dash/margin" },
       { name: "Trends", path: "/invoice-dash/trends" },
       { name: "Top Products/Customers", path: "/invoice-dash/top-products" },
       { name: "Bottom Products/Customers", path: "/invoice-dash/bottom-products" },
@@ -110,9 +113,16 @@ const dashboards: {
       { name: "Sales Scorecard Slider", path: "/executive-scorecard-sliders/sales" },
     ],
   },
+  {
+    name: "Master Settings",
+    icon: "🛡️",
+    masterOnly: true,
+    subtabs: [{ name: "User Master", path: "/master-settings/users" }],
+  },
 ];
 
 function expandedFromPath(pathname: string) {
+  if (pathname.startsWith("/master-settings")) return "Master Settings";
   if (pathname.startsWith("/briefing")) return "Briefing settings";
   if (pathname.startsWith("/executive-overview")) return "Morning Briefing";
   if (pathname.startsWith("/executive-scorecard-sliders")) return "Executive Scorecard Sliders";
@@ -131,6 +141,8 @@ export default function Sidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { data: session } = useSession();
+  const isMaster = !!(session && session.user && session.user.isMaster);
   const [expanded, setExpanded] = useState<string | null>(expandedFromPath(pathname));
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -208,7 +220,7 @@ export default function Sidebar() {
         </button>
       </div>
       <nav className="flex-1 min-h-0 overflow-y-auto py-2">
-        {dashboards.map((dash) => (
+        {dashboards.filter((dash) => !dash.masterOnly || isMaster).map((dash) => (
           <div key={dash.name}>
             {dash.path && !dash.subtabs.length ? (
               <Link

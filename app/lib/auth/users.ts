@@ -1,5 +1,6 @@
 import { getSql } from "../db";
 import { hashPassword, verifyPassword } from "./passwords";
+import { DEFAULT_MEMBERSHIP_ROLE, isMembershipRole, parseMembershipRole, type MembershipRole } from "./roles";
 
 export type AuthUserRow = {
   id: string;
@@ -21,6 +22,7 @@ export type MembershipTenant = {
   tenantId: string;
   tenantName: string;
   tenantCompanyTag: string;
+  role: MembershipRole;
 };
 
 function str(value: unknown) {
@@ -151,7 +153,7 @@ export async function probeLogin(username: string, password: string) {
 export async function listMembershipTenants(userId: string): Promise<MembershipTenant[]> {
   const sql = getSql();
   const rows = await sql`
-    SELECT t.id, t.name, t.company_tag, t.active
+    SELECT t.id, t.name, t.company_tag, t.active, m.role
     FROM public.memberships m
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     WHERE CAST(m.user_id AS text) = ${userId}
@@ -160,12 +162,14 @@ export async function listMembershipTenants(userId: string): Promise<MembershipT
   `;
   const out: MembershipTenant[] = [];
   for (let i = 0; i < rows.length; i++) {
-    const tenant = mapTenant(rows[i] as Record<string, unknown>);
+    const row = rows[i] as Record<string, unknown>;
+    const tenant = mapTenant(row);
     if (!tenant) continue;
     out.push({
       tenantId: tenant.id,
       tenantName: tenant.name,
       tenantCompanyTag: tenant.company_tag,
+      role: parseMembershipRole(row.role),
     });
   }
   return out;
@@ -244,7 +248,7 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
     ORDER BY username
   `;
   const memRows = await sql`
-    SELECT m.user_id, t.id as tenant_id, t.name as tenant_name, t.company_tag
+    SELECT m.user_id, m.role, t.id as tenant_id, t.name as tenant_name, t.company_tag
     FROM public.memberships m
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     ORDER BY t.name
@@ -259,6 +263,7 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
       tenantId: str(row.tenant_id),
       tenantName: str(row.tenant_name),
       tenantCompanyTag: str(row.company_tag),
+      role: parseMembershipRole(row.role),
     });
   }
   const out: ListedUser[] = [];
@@ -291,6 +296,7 @@ export async function createUser(opts: {
   password: string;
   isMaster: boolean;
   tenantIds: string[];
+  role?: string;
 }) {
   const username = str(opts.username);
   if (!username) throw new Error("Username is required");
@@ -299,15 +305,49 @@ export async function createUser(opts: {
   if (existing) throw new Error("Username already exists");
   const passwordHash = await hashPassword(opts.password);
   const sql = getSql();
-  const rows = await sql`
-    INSERT INTO public.users (username, password_hash, is_master, active)
-    VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE)
-    RETURNING *
-  `;
+  let rows: Record<string, unknown>[];
+  try {
+    rows = (await sql`
+      INSERT INTO public.users (username, password_hash, is_master, active)
+      VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE)
+      RETURNING *
+    `) as Record<string, unknown>[];
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message).toLowerCase() : "";
+    if (msg.indexOf("duplicate") >= 0 || msg.indexOf("unique") >= 0) {
+      throw new Error("Username already exists");
+    }
+    throw e;
+  }
   const user = mapUser((rows && rows[0]) as Record<string, unknown>);
   if (!user) throw new Error("Failed to create user");
-  await replaceMemberships(user.id, opts.tenantIds);
+  await replaceMemberships(user.id, opts.tenantIds, opts.role);
   return user;
+}
+
+/** Tenant end-user: never master, one membership, persisted membership.role. */
+export async function createEndUser(opts: {
+  username: string;
+  password: string;
+  tenantId: string;
+  role?: string;
+}) {
+  const tenantId = str(opts.tenantId);
+  if (!tenantId) throw new Error("Tenant is required");
+  const tenant = await findActiveTenantById(tenantId);
+  if (!tenant) throw new Error("Tenant not found or inactive");
+  const rawRole = str(opts.role).toLowerCase();
+  if (rawRole && !isMembershipRole(rawRole)) {
+    throw new Error("Invalid permission role");
+  }
+  const role = rawRole ? rawRole : DEFAULT_MEMBERSHIP_ROLE;
+  return createUser({
+    username: opts.username,
+    password: opts.password,
+    isMaster: false,
+    tenantIds: [tenant.id],
+    role: role,
+  });
 }
 
 export async function setUserActive(userId: string, active: boolean) {
@@ -329,8 +369,9 @@ export async function setUserActive(userId: string, active: boolean) {
   return findUserById(user.id);
 }
 
-export async function replaceMemberships(userId: string, tenantIds: string[]) {
+export async function replaceMemberships(userId: string, tenantIds: string[], role?: string) {
   const sql = getSql();
+  const membershipRole = parseMembershipRole(role, DEFAULT_MEMBERSHIP_ROLE);
   const unique: string[] = [];
   for (let i = 0; i < tenantIds.length; i++) {
     const id = str(tenantIds[i]);
@@ -350,7 +391,35 @@ export async function replaceMemberships(userId: string, tenantIds: string[]) {
     if (!tenant) continue;
     await sql`
       INSERT INTO public.memberships (user_id, tenant_id, role)
-      VALUES (${userId}::uuid, ${tenant.id}::uuid, 'member')
+      VALUES (${userId}::uuid, ${tenant.id}::uuid, ${membershipRole})
     `;
   }
+}
+
+function assertManageableEndUser(user: AuthUserRow) {
+  if (user.is_master || user.username.toLowerCase() === "master") {
+    throw new Error("Master users cannot be changed here");
+  }
+}
+
+export async function setEndUserActive(userId: string, active: boolean) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  assertManageableEndUser(user);
+  return setUserActive(user.id, active);
+}
+
+export async function setEndUserPassword(userId: string, password: string) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  assertManageableEndUser(user);
+  if (!str(password)) throw new Error("Password is required");
+  const passwordHash = await hashPassword(password);
+  const sql = getSql();
+  await sql`
+    UPDATE public.users
+    SET password_hash = ${passwordHash}
+    WHERE id = ${user.id}::uuid
+  `;
+  return user;
 }

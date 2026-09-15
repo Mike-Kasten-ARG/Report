@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -49,9 +48,6 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
           </p>
           {isMaster ? (
             <>
-              <Link href="/admin/users" className="block text-xs text-m-accent hover:underline">
-                Admin
-              </Link>
               {tenants.length > 0 ? (
                 <select
                   value={currentTenantId}

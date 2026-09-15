@@ -137,41 +137,48 @@ export async function requireApiSessionTenant(): Promise<
   }
 }
 
-export async function requireMasterAdmin(): Promise<
-  { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
+/**
+ * Master-only gate that does not require an active tenant.
+ * User Master (and similar admin APIs) must work before select-tenant.
+ */
+export async function requireMasterSession(): Promise<
+  { ok: true; userId: string; username: string } | { ok: false; response: NextResponse }
 > {
-  try {
-    const session = await auth();
-    const user = session && session.user;
-    if (!user || !user.userId) {
-      throw new TenantAuthError(401, "Unauthorized");
-    }
-    if (!user.isMaster) {
-      throw new TenantAuthError(403, "Master only");
-    }
-    const tenantId = String(user.tenantId || "").trim();
-    const tenantCompanyTag = String(user.tenantCompanyTag || "").trim();
-    if (!tenantId || !tenantCompanyTag) {
-      throw new TenantAuthError(403, "Select a tenant");
-    }
-    return {
-      ok: true,
-      tenant: {
-        userId: user.userId,
-        username: user.username,
-        isMaster: true,
-        tenantId: tenantId,
-        tenantCompanyTag: tenantCompanyTag,
-        tenantName: String(user.tenantName || "").trim(),
-        allowedTenantIds: allowedIds(user.allowedTenantIds),
-      },
-    };
-  } catch (e) {
-    if (e instanceof TenantAuthError) {
-      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
-    }
-    throw e;
+  const session = await auth();
+  const user = session && session.user;
+  if (!user || !user.userId) {
+    return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
+  if (!user.isMaster) {
+    return { ok: false, response: NextResponse.json({ error: "Master only" }, { status: 403 }) };
+  }
+  return { ok: true, userId: user.userId, username: user.username };
+}
+
+export async function requireMasterAdmin(): Promise<
+  { ok: true; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
+> {
+  const gated = await requireMasterSession();
+  if (!gated.ok) return gated;
+  const session = await auth();
+  const user = session && session.user;
+  const tenantId = String((user && user.tenantId) || "").trim();
+  const tenantCompanyTag = String((user && user.tenantCompanyTag) || "").trim();
+  if (!tenantId || !tenantCompanyTag) {
+    return { ok: true, tenant: null };
+  }
+  return {
+    ok: true,
+    tenant: {
+      userId: gated.userId,
+      username: gated.username,
+      isMaster: true,
+      tenantId: tenantId,
+      tenantCompanyTag: tenantCompanyTag,
+      tenantName: String((user && user.tenantName) || "").trim(),
+      allowedTenantIds: allowedIds(user && user.allowedTenantIds),
+    },
+  };
 }
 
 /** nte_* tenant_id stores company_tag text (e.g. 'yb'), not tenants.id uuid. */
