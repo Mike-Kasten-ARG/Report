@@ -16,10 +16,6 @@ function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathna
 export default auth((req) => {
   const path = req.nextUrl.pathname;
 
-  if (path.startsWith("/api/auth") || path.startsWith("/api/cron")) {
-    return;
-  }
-
   const user = req.auth && req.auth.user;
   const loggedIn = !!(user && (user.userId || user.username));
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
@@ -65,5 +61,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/auth|api/cron).*)"],
 };

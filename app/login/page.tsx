@@ -22,15 +22,24 @@ function LoginForm() {
     }
     setPending(true);
     try {
-      const res = await signIn("credentials", {
-        username: username.trim(),
-        password: password,
-        redirect: false,
-      });
+      const res = await Promise.race([
+        signIn("credentials", {
+          username: username.trim(),
+          password: password,
+          redirect: false,
+        }),
+        new Promise<{ ok: false; error: string }>(function (resolve) {
+          setTimeout(function () {
+            resolve({ ok: false, error: "timeout" });
+          }, 20000);
+        }),
+      ]);
       if (!res || !res.ok) {
         const code = String((res && res.error) || "");
         if (code.indexOf("NO_MEMBERSHIPS") >= 0) {
           setError("This user has no tenant memberships.");
+        } else if (code.indexOf("timeout") >= 0) {
+          setError("Sign in timed out. Try again.");
         } else {
           setError("Invalid username or password.");
         }

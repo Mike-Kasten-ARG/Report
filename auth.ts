@@ -22,35 +22,42 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        const username = String((credentials && credentials.username) || "").trim();
-        const password = String((credentials && credentials.password) || "");
-        if (!username || !password) return null;
-        const result = await authenticateUser(username, password);
-        if (!result.user) return null;
-        const user = result.user;
-        const memberships = await listMembershipTenants(user.id);
-        if (!user.is_master && memberships.length === 0) {
-          throw new Error("NO_MEMBERSHIPS");
+        try {
+          const username = String((credentials && credentials.username) || "").trim();
+          const password = String((credentials && credentials.password) || "");
+          if (!username || !password) return null;
+          const result = await authenticateUser(username, password);
+          if (!result.user) return null;
+          const user = result.user;
+          const memberships = await listMembershipTenants(user.id);
+          if (!user.is_master && memberships.length === 0) {
+            throw new Error("NO_MEMBERSHIPS");
+          }
+          let tenantId: string | null = null;
+          let tenantCompanyTag: string | null = null;
+          let tenantName: string | null = null;
+          if (!user.is_master && memberships.length === 1) {
+            tenantId = memberships[0].tenantId;
+            tenantCompanyTag = memberships[0].tenantCompanyTag;
+            tenantName = memberships[0].tenantName;
+          }
+          return {
+            id: user.id,
+            name: user.username,
+            userId: user.id,
+            username: user.username,
+            isMaster: user.is_master,
+            tenantId: tenantId,
+            tenantCompanyTag: tenantCompanyTag,
+            tenantName: tenantName,
+            allowedTenantIds: allowedIdsFromMemberships(memberships),
+          };
+        } catch (err: unknown) {
+          const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : "";
+          if (msg.indexOf("NO_MEMBERSHIPS") >= 0) throw err;
+          console.error("[auth] authorize failed", msg);
+          return null;
         }
-        let tenantId: string | null = null;
-        let tenantCompanyTag: string | null = null;
-        let tenantName: string | null = null;
-        if (!user.is_master && memberships.length === 1) {
-          tenantId = memberships[0].tenantId;
-          tenantCompanyTag = memberships[0].tenantCompanyTag;
-          tenantName = memberships[0].tenantName;
-        }
-        return {
-          id: user.id,
-          name: user.username,
-          userId: user.id,
-          username: user.username,
-          isMaster: user.is_master,
-          tenantId: tenantId,
-          tenantCompanyTag: tenantCompanyTag,
-          tenantName: tenantName,
-          allowedTenantIds: allowedIdsFromMemberships(memberships),
-        };
       },
     }),
   ],
