@@ -211,7 +211,29 @@ export function ScorecardDigInDrawer({
   );
 }
 
-export function ScorecardDigIn({ model }: { model: DigInModel | null }) {
+const FALLBACK_MODEL: DigInModel = {
+  title: "Why this score",
+  kind: "Sales",
+  subtitle: "",
+  letter: "",
+  score: null,
+  vsLabel: "",
+  windowLabel: "",
+  lookback: null,
+  summary: "",
+  driversHurt: [],
+  driversHelp: [],
+  movers: [],
+  links: [],
+};
+
+export function ScorecardDigIn({
+  model,
+  className,
+}: {
+  model: DigInModel | null;
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const panelId = useId();
@@ -219,13 +241,16 @@ export function ScorecardDigIn({ model }: { model: DigInModel | null }) {
     setOpen(false);
   }, []);
 
-  if (!model) return null;
+  const resolved = model || FALLBACK_MODEL;
 
   return (
     <>
       <button
         type="button"
-        className="mt-4 px-4 py-2 rounded-md bg-[#c2185b] text-white text-sm font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-m-card"
+        className={
+          "inline-flex items-center px-4 py-2 rounded-md bg-[#c2185b] text-white text-sm font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-m-card " +
+          (className || "")
+        }
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={panelId}
@@ -238,7 +263,7 @@ export function ScorecardDigIn({ model }: { model: DigInModel | null }) {
       <ScorecardDigInDrawer
         open={open}
         onClose={onClose}
-        model={model}
+        model={resolved}
         labelledBy={titleId}
         panelId={panelId}
       />

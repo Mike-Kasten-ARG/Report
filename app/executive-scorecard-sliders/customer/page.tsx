@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import {
   CUSTOMER_SCORE_METRICS,
   DEFAULT_CUSTOMER_SCORE_WEIGHTS,
   customerCompositeScore,
+  customerScoreWeightsQuery,
   emptyCustomerScoreLocks,
   loadCustomerScoreWeights,
   saveCustomerScoreWeights,
@@ -13,6 +15,8 @@ import {
   type CustomerScoreMetricId,
   type CustomerScoreWeights,
 } from "../../lib/customerScorecard";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { buildCustomerDigIn, emptyDigIn, scorecardApiSuffix } from "../../lib/scorecardDigIn";
 
 const EXAMPLE_PERCENTILES: CustomerScoreWeights = {
   sales: 82,
@@ -23,9 +27,11 @@ const EXAMPLE_PERCENTILES: CustomerScoreWeights = {
 };
 
 export default function CustomerScorecardSliderPage() {
+  const query = useInvoiceQuery();
   const [weights, setWeights] = useState<CustomerScoreWeights>(DEFAULT_CUSTOMER_SCORE_WEIGHTS);
   const [locked, setLocked] = useState(emptyCustomerScoreLocks);
   const [ready, setReady] = useState(false);
+  const [live, setLive] = useState<any>(null);
 
   useEffect(() => {
     setWeights(loadCustomerScoreWeights());
@@ -42,6 +48,34 @@ export default function CustomerScorecardSliderPage() {
     () => customerCompositeScore(EXAMPLE_PERCENTILES, weights),
     [weights]
   );
+  const filters = {
+    year: query.year,
+    month: query.month,
+    salesman: query.salesman,
+    branch: query.branch,
+  };
+  const weightQs = customerScoreWeightsQuery(weights);
+  const suffix = scorecardApiSuffix(filters, weightQs);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    fetch("/api/customer-scorecard" + suffix)
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (!cancelled) setLive(d && d.error ? null : d);
+      })
+      .catch(function () {
+        if (!cancelled) setLive(null);
+      });
+    return function () {
+      cancelled = true;
+    };
+  }, [ready, suffix]);
+
+  const digIn = buildCustomerDigIn(live, filters) || emptyDigIn("Customer", filters);
 
   function changeWeight(id: CustomerScoreMetricId, value: number) {
     setWeights((current) => setCustomerScoreWeight(current, id, value, locked));
@@ -81,13 +115,16 @@ export default function CustomerScorecardSliderPage() {
             scale each one 0–100 versus peers, then apply this mix.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={resetEqual}
-          className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
-        >
-          Reset to 20% each
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <ScorecardDigIn model={digIn} />
+          <button
+            type="button"
+            onClick={resetEqual}
+            className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
+          >
+            Reset to 20% each
+          </button>
+        </div>
       </div>
 
       <div className="bg-m-card rounded-lg border border-m-border p-4 mb-6">
@@ -204,10 +241,13 @@ export default function CustomerScorecardSliderPage() {
             </div>
           ))}
         </div>
-        <p className="text-2xl font-bold text-white">
-          Composite {exampleScore}
-          <span className="text-sm font-medium text-m-text-muted ml-2">/ 100</span>
-        </p>
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="text-2xl font-bold text-white">
+            Composite {exampleScore}
+            <span className="text-sm font-medium text-m-text-muted ml-2">/ 100</span>
+          </p>
+          <ScorecardDigIn model={digIn} />
+        </div>
       </div>
     </div>
   );

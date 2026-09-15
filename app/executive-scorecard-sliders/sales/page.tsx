@@ -2,6 +2,7 @@
 // @ts-nocheck
 
 import { useEffect, useMemo, useState } from "react";
+import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import {
   DEFAULT_SALES_SCORE_WEIGHTS,
   SALES_SCORE_METRICS,
@@ -9,12 +10,15 @@ import {
   loadSalesScoreWeights,
   salesCompositeScore,
   salesLetterGrade,
+  salesScoreWeightsQuery,
   saveSalesScoreWeights,
   setSalesScoreWeight,
   sumSalesWeights,
   type SalesScoreMetricId,
   type SalesScoreWeights,
 } from "../../lib/salesScorecard";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { buildSalesDigIn, emptyDigIn, scorecardApiSuffix } from "../../lib/scorecardDigIn";
 
 const EXAMPLE_SCORES: SalesScoreWeights = {
   sales: 70,
@@ -25,9 +29,11 @@ const EXAMPLE_SCORES: SalesScoreWeights = {
 };
 
 export default function SalesScorecardSliderPage() {
+  const query = useInvoiceQuery();
   const [weights, setWeights] = useState<SalesScoreWeights>(DEFAULT_SALES_SCORE_WEIGHTS);
   const [locked, setLocked] = useState(emptySalesScoreLocks);
   const [ready, setReady] = useState(false);
+  const [live, setLive] = useState(null);
 
   useEffect(() => {
     setWeights(loadSalesScoreWeights());
@@ -42,6 +48,34 @@ export default function SalesScorecardSliderPage() {
   const total = sumSalesWeights(weights);
   const exampleScore = useMemo(() => salesCompositeScore(EXAMPLE_SCORES, weights), [weights]);
   const exampleGrade = salesLetterGrade(exampleScore);
+  const filters = {
+    year: query.year,
+    month: query.month,
+    salesman: query.salesman,
+    branch: query.branch,
+  };
+  const weightQs = salesScoreWeightsQuery(weights);
+  const suffix = scorecardApiSuffix(filters, weightQs);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    fetch("/api/sales-scorecard" + suffix)
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (!cancelled) setLive(d && d.error ? null : d);
+      })
+      .catch(function () {
+        if (!cancelled) setLive(null);
+      });
+    return function () {
+      cancelled = true;
+    };
+  }, [ready, suffix]);
+
+  const digIn = buildSalesDigIn(live, filters) || emptyDigIn("Sales", filters);
 
   function changeWeight(id: SalesScoreMetricId, value: number) {
     setWeights((current) => setSalesScoreWeight(current, id, value, locked));
@@ -81,13 +115,16 @@ export default function SalesScorecardSliderPage() {
             year (50 = even, 100 = +20% or better, 0 = −20% or worse; GP% uses ±2 points).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={resetEqual}
-          className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
-        >
-          Reset to 20% each
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <ScorecardDigIn model={digIn} />
+          <button
+            type="button"
+            onClick={resetEqual}
+            className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
+          >
+            Reset to 20% each
+          </button>
+        </div>
       </div>
 
       <div className="bg-m-card rounded-lg border border-m-border p-4 mb-6">
@@ -201,12 +238,15 @@ export default function SalesScorecardSliderPage() {
             </div>
           ))}
         </div>
-        <p className="text-2xl font-bold text-white">
-          Grade {exampleGrade.letter}
-          <span className="text-sm font-medium text-m-text-muted ml-2">
-            {exampleScore} / 100 · {exampleGrade.label}
-          </span>
-        </p>
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="text-2xl font-bold text-white">
+            Grade {exampleGrade.letter}
+            <span className="text-sm font-medium text-m-text-muted ml-2">
+              {exampleScore} / 100 · {exampleGrade.label}
+            </span>
+          </p>
+          <ScorecardDigIn model={digIn} />
+        </div>
       </div>
     </div>
   );
