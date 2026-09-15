@@ -3,15 +3,11 @@ import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import {
   SALES_SCORE_METRIC_IDS,
-  buildSalesScore,
-  gpPctDeltaToScore,
-  parseSalesScoreWeightsFromSearch,
+  salesScoreFromTotals,
   salesLetterGrade,
-  yoyPct,
-  yoyPctToScore,
-  type SalesScoreMetricId,
+  parseSalesScoreWeightsFromSearch,
 } from "../../lib/salesScorecard";
-import { ytdLytdWindow } from "../../lib/years";
+import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,9 +16,17 @@ function num(value: unknown) {
   return Number(value) || 0;
 }
 
-function pct(part: number, whole: number): number | null {
-  if (whole <= 0) return null;
-  return Math.round((part / whole) * 1000) / 10;
+function windowTotals(row: any, i: number) {
+  return {
+    sales: num(row["s" + i]),
+    salesLy: num(row["sly" + i]),
+    gp: num(row["g" + i]),
+    gpLy: num(row["gly" + i]),
+    invoices: num(row["i" + i]),
+    invoicesLy: num(row["ily" + i]),
+    customers: num(row["c" + i]),
+    customersLy: num(row["cly" + i]),
+  };
 }
 
 export async function GET(request: Request) {
@@ -35,70 +39,131 @@ export async function GET(request: Request) {
     const lytdStart = ytd.lytdStart;
     const lytdEnd = ytd.lytdEnd;
     const weights = parseSalesScoreWeightsFromSearch(new URL(request.url).searchParams);
+    const windows = trailingScoreWindows(year, month);
+    const scan = trendScanBounds(windows);
+    const trendStart = scan.start;
+    const trendEnd = scan.end;
+    const w0s = windows[0].start;
+    const w0e = windows[0].end;
+    const w0ls = windows[0].lyStart;
+    const w0le = windows[0].lyEnd;
+    const w1s = windows[1].start;
+    const w1e = windows[1].end;
+    const w1ls = windows[1].lyStart;
+    const w1le = windows[1].lyEnd;
+    const w2s = windows[2].start;
+    const w2e = windows[2].end;
+    const w2ls = windows[2].lyStart;
+    const w2le = windows[2].lyEnd;
+    const w3s = windows[3].start;
+    const w3e = windows[3].end;
+    const w3ls = windows[3].lyStart;
+    const w3le = windows[3].lyEnd;
+    const w4s = windows[4].start;
+    const w4e = windows[4].end;
+    const w4ls = windows[4].lyStart;
+    const w4le = windows[4].lyEnd;
+    const w5s = windows[5].start;
+    const w5e = windows[5].end;
+    const w5ls = windows[5].lyStart;
+    const w5le = windows[5].lyEnd;
 
-    const rows = await sql`
-      SELECT
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales,
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales_ly,
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as gp,
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as gp_ly,
-        COUNT(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN 1 END)::numeric as invoices,
-        COUNT(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN 1 END)::numeric as invoices_ly,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers_ly
-      FROM public.nte_invoice_h h
-      WHERE h.inv_date IS NOT NULL
-        AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-    `;
+    const [rows, trendRows] = await Promise.all([
+      sql`
+        SELECT
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales_ly,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as gp,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as gp_ly,
+          COUNT(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN 1 END)::numeric as invoices,
+          COUNT(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN 1 END)::numeric as invoices_ly,
+          COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers,
+          COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers_ly
+        FROM public.nte_invoice_h h
+        WHERE h.inv_date IS NOT NULL
+          AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      `,
+      sql`
+        SELECT
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w0s}::date AND ${w0e}::date THEN z.sales ELSE 0 END), 0) as s0,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w0ls}::date AND ${w0le}::date THEN z.sales ELSE 0 END), 0) as sly0,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w0s}::date AND ${w0e}::date THEN z.gp ELSE 0 END), 0) as g0,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w0ls}::date AND ${w0le}::date THEN z.gp ELSE 0 END), 0) as gly0,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w0s}::date AND ${w0e}::date THEN 1 END)::numeric as i0,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w0ls}::date AND ${w0le}::date THEN 1 END)::numeric as ily0,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w0s}::date AND ${w0e}::date THEN z.cust END)::numeric as c0,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w0ls}::date AND ${w0le}::date THEN z.cust END)::numeric as cly0,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w1s}::date AND ${w1e}::date THEN z.sales ELSE 0 END), 0) as s1,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w1ls}::date AND ${w1le}::date THEN z.sales ELSE 0 END), 0) as sly1,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w1s}::date AND ${w1e}::date THEN z.gp ELSE 0 END), 0) as g1,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w1ls}::date AND ${w1le}::date THEN z.gp ELSE 0 END), 0) as gly1,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w1s}::date AND ${w1e}::date THEN 1 END)::numeric as i1,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w1ls}::date AND ${w1le}::date THEN 1 END)::numeric as ily1,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w1s}::date AND ${w1e}::date THEN z.cust END)::numeric as c1,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w1ls}::date AND ${w1le}::date THEN z.cust END)::numeric as cly1,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w2s}::date AND ${w2e}::date THEN z.sales ELSE 0 END), 0) as s2,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w2ls}::date AND ${w2le}::date THEN z.sales ELSE 0 END), 0) as sly2,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w2s}::date AND ${w2e}::date THEN z.gp ELSE 0 END), 0) as g2,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w2ls}::date AND ${w2le}::date THEN z.gp ELSE 0 END), 0) as gly2,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w2s}::date AND ${w2e}::date THEN 1 END)::numeric as i2,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w2ls}::date AND ${w2le}::date THEN 1 END)::numeric as ily2,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w2s}::date AND ${w2e}::date THEN z.cust END)::numeric as c2,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w2ls}::date AND ${w2le}::date THEN z.cust END)::numeric as cly2,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w3s}::date AND ${w3e}::date THEN z.sales ELSE 0 END), 0) as s3,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w3ls}::date AND ${w3le}::date THEN z.sales ELSE 0 END), 0) as sly3,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w3s}::date AND ${w3e}::date THEN z.gp ELSE 0 END), 0) as g3,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w3ls}::date AND ${w3le}::date THEN z.gp ELSE 0 END), 0) as gly3,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w3s}::date AND ${w3e}::date THEN 1 END)::numeric as i3,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w3ls}::date AND ${w3le}::date THEN 1 END)::numeric as ily3,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w3s}::date AND ${w3e}::date THEN z.cust END)::numeric as c3,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w3ls}::date AND ${w3le}::date THEN z.cust END)::numeric as cly3,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w4s}::date AND ${w4e}::date THEN z.sales ELSE 0 END), 0) as s4,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w4ls}::date AND ${w4le}::date THEN z.sales ELSE 0 END), 0) as sly4,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w4s}::date AND ${w4e}::date THEN z.gp ELSE 0 END), 0) as g4,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w4ls}::date AND ${w4le}::date THEN z.gp ELSE 0 END), 0) as gly4,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w4s}::date AND ${w4e}::date THEN 1 END)::numeric as i4,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w4ls}::date AND ${w4le}::date THEN 1 END)::numeric as ily4,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w4s}::date AND ${w4e}::date THEN z.cust END)::numeric as c4,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w4ls}::date AND ${w4le}::date THEN z.cust END)::numeric as cly4,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w5s}::date AND ${w5e}::date THEN z.sales ELSE 0 END), 0) as s5,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w5ls}::date AND ${w5le}::date THEN z.sales ELSE 0 END), 0) as sly5,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w5s}::date AND ${w5e}::date THEN z.gp ELSE 0 END), 0) as g5,
+          COALESCE(SUM(CASE WHEN z.inv_date BETWEEN ${w5ls}::date AND ${w5le}::date THEN z.gp ELSE 0 END), 0) as gly5,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w5s}::date AND ${w5e}::date THEN 1 END)::numeric as i5,
+          COUNT(CASE WHEN z.inv_date BETWEEN ${w5ls}::date AND ${w5le}::date THEN 1 END)::numeric as ily5,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w5s}::date AND ${w5e}::date THEN z.cust END)::numeric as c5,
+          COUNT(DISTINCT CASE WHEN z.inv_date BETWEEN ${w5ls}::date AND ${w5le}::date THEN z.cust END)::numeric as cly5
+        FROM (
+          SELECT
+            h.inv_date::date as inv_date,
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
+            NULLIF(TRIM(h.cust_num), '') as cust
+          FROM public.nte_invoice_h h
+          WHERE h.inv_date IS NOT NULL
+            AND h.inv_date::date BETWEEN ${trendStart}::date AND ${trendEnd}::date
+            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        ) z
+      `,
+    ]);
 
     const row = rows[0] || {};
-    const sales = num(row.sales);
-    const salesLy = num(row.sales_ly);
-    const gp = num(row.gp);
-    const gpLy = num(row.gp_ly);
-    const invoices = num(row.invoices);
-    const invoicesLy = num(row.invoices_ly);
-    const customers = num(row.customers);
-    const customersLy = num(row.customers_ly);
-    const gpPct = pct(gp, sales);
-    const gpPctLy = pct(gpLy, salesLy);
-    const avgInvoice = invoices > 0 ? sales / invoices : 0;
-    const avgInvoiceLy = invoicesLy > 0 ? salesLy / invoicesLy : 0;
-
-    const current: Record<SalesScoreMetricId, number | null> = {
-      sales: sales,
-      gp: gp,
-      gpPct: gpPct,
-      customers: customers,
-      avgInvoice: invoices > 0 ? avgInvoice : null,
-    };
-    const previous: Record<SalesScoreMetricId, number | null> = {
-      sales: salesLy,
-      gp: gpLy,
-      gpPct: gpPctLy,
-      customers: customersLy,
-      avgInvoice: invoicesLy > 0 ? avgInvoiceLy : null,
-    };
-    const yoy: Record<SalesScoreMetricId, number | null> = {
-      sales: yoyPct(sales, salesLy),
-      gp: yoyPct(gp, gpLy),
-      gpPct: gpPct != null && gpPctLy != null ? Math.round((gpPct - gpPctLy) * 10) / 10 : null,
-      customers: yoyPct(customers, customersLy),
-      avgInvoice:
-        invoices > 0 && invoicesLy > 0 ? yoyPct(avgInvoice, avgInvoiceLy) : null,
-    };
-    const scores: Record<SalesScoreMetricId, number | null> = {
-      sales: yoyPctToScore(sales, salesLy),
-      gp: yoyPctToScore(gp, gpLy),
-      gpPct: gpPctDeltaToScore(gpPct, gpPctLy),
-      customers: yoyPctToScore(customers, customersLy),
-      avgInvoice:
-        invoices > 0 && invoicesLy > 0 ? yoyPctToScore(avgInvoice, avgInvoiceLy) : null,
-    };
-
-    const built = buildSalesScore(scores, weights, current, previous, yoy);
+    const built = salesScoreFromTotals(
+      {
+        sales: num(row.sales),
+        salesLy: num(row.sales_ly),
+        gp: num(row.gp),
+        gpLy: num(row.gp_ly),
+        invoices: num(row.invoices),
+        invoicesLy: num(row.invoices_ly),
+        customers: num(row.customers),
+        customersLy: num(row.customers_ly),
+      },
+      weights
+    );
     const grade = salesLetterGrade(built.score);
 
     const metrics: Record<string, any> = {};
@@ -106,6 +171,33 @@ export async function GET(request: Request) {
       const id = SALES_SCORE_METRIC_IDS[i];
       metrics[id] = built.metrics[id];
     }
+
+    const trendRow = trendRows[0] || {};
+    const trend = [];
+    for (let i = 0; i < windows.length; i++) {
+      const scored = salesScoreFromTotals(windowTotals(trendRow, i), weights);
+      trend.push({
+        year: windows[i].year,
+        month: windows[i].month,
+        label: windows[i].label,
+        score: scored.score,
+      });
+    }
+
+    const ytdMode = !month;
+    const prior = trend.length >= 2 ? trend[trend.length - 2] : null;
+    const sameYearPrior = prior && windows[windows.length - 1].year === windows[windows.length - 2].year;
+    const canMom = ytdMode ? sameYearPrior : !!prior;
+    const priorScore = canMom && prior ? prior.score : null;
+    const momDelta =
+      priorScore != null ? Math.round((built.score - priorScore) * 10) / 10 : null;
+
+    const trendSubtitle = ytdMode
+      ? "Previous 6 months. Each point is YTD through that month vs the same span last year, using the current slider mix."
+      : "Previous 6 months. Each point is that calendar month vs the same month last year, using the current slider mix.";
+    const momHint = ytdMode
+      ? "vs last month is this YTD score versus YTD through last month."
+      : "vs last month is this month versus the prior calendar month.";
 
     return NextResponse.json({
       weights: weights,
@@ -120,9 +212,17 @@ export async function GET(request: Request) {
       usableWeight: built.usableWeight,
       grade: grade.letter,
       gradeLabel: grade.label,
-      invoices: invoices,
-      invoicesLy: invoicesLy,
+      invoices: num(row.invoices),
+      invoicesLy: num(row.invoices_ly),
       metrics: metrics,
+      mom: {
+        delta: momDelta,
+        priorScore: priorScore,
+        priorLabel: prior && canMom ? prior.label : null,
+        hint: momHint,
+      },
+      trend: trend,
+      trendSubtitle: trendSubtitle,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
