@@ -1,6 +1,10 @@
 import { getSql } from "./db";
 import { yoyYearWindow } from "./years";
 
+// Coder 2 (GL Budgets): after import / budget-settings writes, call
+// auditGlBudgetsImport / auditGlBudgetSettingsSave from app/lib/audit.
+// Do not INSERT into audit_events directly. See app/lib/audit/hooks.ts.
+
 export type GlReport = "Income Statement" | "Balance Sheet" | "all";
 
 export type GlPeriod = {

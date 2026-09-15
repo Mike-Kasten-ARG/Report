@@ -7,6 +7,19 @@ import {
   loadBriefingSettings,
   saveBriefingSettings,
 } from "../../../lib/briefing/settings";
+import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import type { BriefingSettings } from "../../../lib/briefing/types";
+
+function briefingAuditPayload(settings: BriefingSettings) {
+  return {
+    recipients: settings.recipients,
+    daysOfWeek: settings.daysOfWeek,
+    sendTime: settings.sendTime,
+    timezone: settings.timezone,
+    enabled: settings.enabled,
+    selectedScorecardIds: settings.selectedScorecardIds,
+  };
+}
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -62,6 +75,18 @@ export async function PUT(request: Request) {
       selectedScorecardIds: Array.isArray(body.selectedScorecardIds)
         ? body.selectedScorecardIds
         : existing.selectedScorecardIds,
+    });
+    await writeAuditEvent({
+      request: request,
+      tenantId: tenantId,
+      actorUserId: scoped.tenant.userId,
+      actorUsername: scoped.tenant.username,
+      action: AUDIT_ACTIONS.BRIEFING_SETTINGS_SAVE,
+      entityType: "briefing_settings",
+      entityId: tenantId,
+      summary: "Saved Morning Brief settings for " + (scoped.tenant.tenantName || scoped.tenant.tenantCompanyTag),
+      before: briefingAuditPayload(existing),
+      after: briefingAuditPayload(settings),
     });
     return NextResponse.json({ settings: settings, scorecards: listScorecardBriefMeta() });
   } catch (e: any) {

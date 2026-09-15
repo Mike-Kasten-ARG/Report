@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import {
   lastNMonths,
   loadGlPeriods,
@@ -123,6 +124,18 @@ export async function GET(request: Request) {
       sheetName: "GL 24 Month",
       columns: columns,
       rows: excelRows,
+    });
+    const actor = auditActorFromTenant(scoped.tenant);
+    await writeAuditEvent({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      action: AUDIT_ACTIONS.EXPORT_GL_RAW,
+      entityType: "export",
+      entityId: "gl-24-month",
+      summary: "Exported gl-24-month.xlsx (" + excelRows.length + " rows)",
+      after: { filename: "gl-24-month.xlsx", format: "xlsx", rowCount: excelRows.length },
     });
     return new NextResponse(buffer, {
       status: 200,
