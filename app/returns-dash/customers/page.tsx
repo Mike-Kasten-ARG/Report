@@ -1,11 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { useDrillMenu } from "../../components/ContextMenu";
 import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+const CHART_LIMIT = 15;
 
 function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -22,25 +34,29 @@ function pctLabel(rate: any) {
   return (rate * 100).toFixed(1) + "%";
 }
 
+function topRows(rows: any[], key: string, limit: number) {
+  const copy = rows.slice();
+  copy.sort(function (a, b) {
+    return Number(b[key] || 0) - Number(a[key] || 0);
+  });
+  const out = [];
+  for (let i = 0; i < copy.length && out.length < limit; i++) out.push(copy[i]);
+  return out;
+}
+
 export default function ReturnsCustomersPage() {
   const query = useReturnsQuery();
-  const router = useRouter();
+  const { go } = useDrillMenu();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const openCustomer = useCallback(
     (customer: string) => {
-      const params = new URLSearchParams();
-      if (query.year) params.set("year", query.year);
-      if (query.month) params.set("month", query.month);
-      if (query.salesman) params.set("salesman", query.salesman);
-      if (query.branch) params.set("branch", query.branch);
-      if (query.product) params.set("product", query.product);
-      if (customer) params.set("customer", customer);
-      router.push("/returns-dash/lines" + (params.toString() ? "?" + params.toString() : ""));
+      if (!customer) return;
+      go({ dash: "returns", metric: "returnSales", customer: customer });
     },
-    [query.branch, query.month, query.product, query.salesman, query.year, router]
+    [go]
   );
 
   useEffect(() => {
@@ -81,6 +97,15 @@ export default function ReturnsCustomersPage() {
 
   const catalogs = data?.catalogs || {};
   const rows = data?.rows || [];
+  const byDollars = topRows(rows, "returnSales", CHART_LIMIT);
+  const rateSource = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (Number(rows[i].sales || 0) > 0) rateSource.push(rows[i]);
+  }
+  const byRate = topRows(rateSource, "pctOfSales", CHART_LIMIT);
+  const dollarHeight = Math.max(240, byDollars.length * 28 + 32);
+  const rateHeight = Math.max(240, byRate.length * 28 + 32);
+
   const rowItems = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -88,7 +113,7 @@ export default function ReturnsCustomersPage() {
       <tr
         key={row.customer}
         className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
-        title="Open this customer's return lines"
+        title="Click for raw data · export Excel from the drilldown"
         onClick={() => openCustomer(row.customer)}
       >
         <td className="px-4 py-3 text-white">{row.customer}</td>
@@ -103,6 +128,56 @@ export default function ReturnsCustomersPage() {
   }
   const emptyRows = !rows.length ? <p className="text-sm text-m-text-muted px-4 py-6">No customer returns for this filter.</p> : null;
 
+  const dollarBody = !byDollars.length ? (
+    <p className="text-sm text-m-text-muted">No return dollars by customer.</p>
+  ) : (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart
+        data={byDollars}
+        layout="vertical"
+        margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+        onClick={(e: any) => {
+          const customer =
+            e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+              ? e.activePayload[0].payload.customer
+              : "";
+          if (customer) openCustomer(String(customer));
+        }}
+      >
+        <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+        <XAxis type="number" tick={TICK} tickFormatter={(v: any) => compactMoney(Number(v))} />
+        <YAxis type="category" dataKey="customer" tick={TICK} width={140} interval={0} />
+        <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
+        <Bar dataKey="returnSales" name="Return $" fill="#c2185b" radius={[0, 4, 4, 0]} cursor="pointer" />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+
+  const rateBody = !byRate.length ? (
+    <p className="text-sm text-m-text-muted">No return-rate mix for this filter.</p>
+  ) : (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart
+        data={byRate}
+        layout="vertical"
+        margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+        onClick={(e: any) => {
+          const customer =
+            e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+              ? e.activePayload[0].payload.customer
+              : "";
+          if (customer) openCustomer(String(customer));
+        }}
+      >
+        <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+        <XAxis type="number" tick={TICK} tickFormatter={(v: any) => (Number(v) * 100).toFixed(1) + "%"} />
+        <YAxis type="category" dataKey="customer" tick={TICK} width={140} interval={0} />
+        <Tooltip formatter={(v: any) => pctLabel(Number(v))} />
+        <Bar dataKey="pctOfSales" name="Return rate" fill="#7dd3fc" radius={[0, 4, 4, 0]} cursor="pointer" />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
@@ -114,7 +189,19 @@ export default function ReturnsCustomersPage() {
           product={query.product}
         />
       </div>
-      <p className="text-sm text-m-text-muted mb-6">Return rate is return $ vs that customer's positive QTY.SHP sales in the same window. Click a row for lines.</p>
+      <p className="text-sm text-m-text-muted mb-6">
+        Charts are the primary view. Click a bar or row for raw return lines, then Download Excel.
+      </p>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <ChartContainer title={"Top " + byDollars.length + " customers by return $"}>
+          <div style={{ height: dollarHeight }}>{dollarBody}</div>
+        </ChartContainer>
+        <ChartContainer title={"Highest return rate (vs own sales)"}>
+          <div style={{ height: rateHeight }}>{rateBody}</div>
+        </ChartContainer>
+      </div>
+
       <ChartContainer title="Customer return rollup">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
 import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
@@ -37,6 +38,7 @@ function kpiCount(value: any) {
 
 export default function ReturnsOverviewPage() {
   const query = useReturnsQuery();
+  const { go } = useDrillMenu();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,12 +128,23 @@ export default function ReturnsOverviewPage() {
     <p className="text-sm text-m-text-muted">No return dollars by customer.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={topCustomers} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+      <BarChart
+        data={topCustomers}
+        layout="vertical"
+        margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+        onClick={(e: any) => {
+          const label =
+            e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+              ? e.activePayload[0].payload.label
+              : "";
+          if (label) go({ dash: "returns", metric: "returnSales", customer: String(label) });
+        }}
+      >
         <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
         <XAxis type="number" tick={TICK} tickFormatter={(v: any) => compactMoney(Number(v))} />
         <YAxis type="category" dataKey="label" tick={TICK} width={110} interval={0} />
         <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
-        <Bar dataKey="value" name="Return $" fill="#c2185b" radius={[0, 4, 4, 0]} />
+        <Bar dataKey="value" name="Return $" fill="#c2185b" radius={[0, 4, 4, 0]} cursor="pointer" />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -139,12 +152,23 @@ export default function ReturnsOverviewPage() {
     <p className="text-sm text-m-text-muted">No return dollars by product.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={topProducts} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+      <BarChart
+        data={topProducts}
+        layout="vertical"
+        margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+        onClick={(e: any) => {
+          const label =
+            e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
+              ? e.activePayload[0].payload.label
+              : "";
+          if (label) go({ dash: "returns", metric: "returnSales", product: String(label) });
+        }}
+      >
         <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
         <XAxis type="number" tick={TICK} tickFormatter={(v: any) => compactMoney(Number(v))} />
         <YAxis type="category" dataKey="label" tick={TICK} width={110} interval={0} />
         <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
-        <Bar dataKey="value" name="Return $" fill="#7dd3fc" radius={[0, 4, 4, 0]} />
+        <Bar dataKey="value" name="Return $" fill="#7dd3fc" radius={[0, 4, 4, 0]} cursor="pointer" />
       </BarChart>
     </ResponsiveContainer>
   );
