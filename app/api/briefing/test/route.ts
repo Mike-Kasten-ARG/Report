@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { runMorningBrief } from "../../../lib/briefing/run";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,11 +10,12 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiSessionTenant();
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
     const result = await runMorningBrief({
       request: request,
+      tenantId: scoped.tenant.tenantId,
+      companyTag: scoped.tenant.tenantCompanyTag,
       force: true,
       isTest: true,
     });
@@ -30,6 +31,10 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ ok: true, result: result });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e && e.message ? e.message : "Test brief failed" }, { status: 500 });
+    const msg = e && e.message ? String(e.message) : "Test brief failed";
+    if (msg === "Select a tenant") {
+      return NextResponse.json({ ok: false, error: msg }, { status: 400 });
+    }
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
   }
 }

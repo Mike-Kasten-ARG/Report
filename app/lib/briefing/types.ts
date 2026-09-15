@@ -10,6 +10,7 @@ export type BriefSection = {
 
 export type BriefContext = {
   request: Request;
+  companyTag: string;
 };
 
 export type ScorecardBriefEntry = {

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { listScorecardBriefMeta } from "../../../lib/briefing/scorecards";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 import {
   briefingDbSetupError,
   defaultBriefingSettings,
-  getBriefingSettings,
+  loadBriefingSettings,
   saveBriefingSettings,
 } from "../../../lib/briefing/settings";
 
@@ -18,13 +18,16 @@ function isSetupError(e: any) {
   return msg.indexOf("TODO(backend)") === 0 || msg.toLowerCase().indexOf("permission denied") >= 0;
 }
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiSessionTenant();
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const settings = await getBriefingSettings();
-    return NextResponse.json({ settings: settings, persisted: true });
+    const tenantId = scoped.tenant.tenantId;
+    const settings = await loadBriefingSettings(tenantId);
+    return NextResponse.json({
+      settings: settings || defaultBriefingSettings(),
+      persisted: !!settings,
+    });
   } catch (e: any) {
     if (isSetupError(e)) {
       return NextResponse.json({
@@ -33,20 +36,24 @@ export async function GET(request: Request) {
         dbError: briefingDbSetupError(e),
       });
     }
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load settings" }, { status: 500 });
+    const msg = e && e.message ? String(e.message) : "Failed to load settings";
+    if (msg === "Select a tenant") {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiSessionTenant();
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
+    const tenantId = scoped.tenant.tenantId;
     const body = await request.json().catch(function () {
       return {};
     });
-    const existing = await getBriefingSettings();
-    const settings = await saveBriefingSettings({
+    const existing = (await loadBriefingSettings(tenantId)) || defaultBriefingSettings();
+    const settings = await saveBriefingSettings(tenantId, {
       recipients: Array.isArray(body.recipients) ? body.recipients : existing.recipients,
       daysOfWeek: Array.isArray(body.daysOfWeek) ? body.daysOfWeek : existing.daysOfWeek,
       sendTime: body.sendTime != null ? String(body.sendTime) : existing.sendTime,
@@ -58,6 +65,10 @@ export async function PUT(request: Request) {
     });
     return NextResponse.json({ settings: settings, scorecards: listScorecardBriefMeta() });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to save settings" }, { status: 500 });
+    const msg = e && e.message ? String(e.message) : "Failed to save settings";
+    if (msg === "Select a tenant") {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

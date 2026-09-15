@@ -1,8 +1,8 @@
--- Run as the Neon owner (neondb_owner), then grant the app role.
--- Recipients / schedule / selected scorecards are stored here, not in env or vercel.json.
+-- Reference schema for Morning Brief storage.
+-- Production Neon already has tenant_id on these tables; do not run this as a migration.
 
 CREATE TABLE IF NOT EXISTS public.morning_brief_settings (
-  id integer PRIMARY KEY,
+  tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id),
   recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
   days_of_week jsonb NOT NULL DEFAULT '[1,2,3,4,5]'::jsonb,
   send_time text NOT NULL DEFAULT '07:00',
@@ -12,12 +12,12 @@ CREATE TABLE IF NOT EXISTS public.morning_brief_settings (
   last_sent_at timestamptz,
   last_sent_local_date text,
   last_error text,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT morning_brief_settings_singleton CHECK (id = 1)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS public.morning_brief_send_log (
   id serial PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id),
   sent_at timestamptz NOT NULL DEFAULT now(),
   local_date text,
   recipients jsonb,
