@@ -9,7 +9,7 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 
-function moneyOrDash(value) {
+function moneyOrDash(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactMoney(Number(value));
 }
@@ -75,6 +75,33 @@ export default function PurchasingOpenPosPage() {
   const totals = data?.totals || {};
   const detail = data?.detail;
   const truncated = Number(totals.matching || 0) > Number(totals.loaded || 0);
+  const rows = data?.rows || [];
+  const rowItems = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const rowClass =
+      "border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer" + (query.po === row.poNum ? " bg-m-card" : "");
+    rowItems.push(
+      <tr
+        key={row.poNum}
+        className={rowClass}
+        title="Click for PO lines and receipts"
+        onClick={() => setParam("po", row.poNum)}
+      >
+        <td className="px-4 py-3 text-white">{row.poNum}</td>
+        <td className="px-4 py-3">{row.vendor}</td>
+        <td className="px-4 py-3">{row.buyer}</td>
+        <td className="px-4 py-3">{row.branch}</td>
+        <td className="px-4 py-3">{row.whse}</td>
+        <td className="px-4 py-3">{row.poDate || "—"}</td>
+        <td className="px-4 py-3">{moneyOrDash(row.totalValue)}</td>
+        <td className="px-4 py-3">{moneyOrDash(row.openValue)}</td>
+        <td className="px-4 py-3">{row.status || "—"}</td>
+        <td className="px-4 py-3">{row.ageDays == null ? "—" : Number(row.ageDays).toFixed(0)}</td>
+      </tr>
+    );
+  }
+  const emptyRows = !rows.length ? <p className="text-sm text-m-text-muted px-4 py-6">No open POs for this filter.</p> : null;
 
   return (
     <div>
@@ -188,29 +215,9 @@ export default function PurchasingOpenPosPage() {
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Age</th>
               </tr>
             </thead>
-            <tbody>
-              {(data?.rows || []).map((row: any) => (
-                <tr
-                  key={row.poNum}
-                  className={"border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer" + (query.po === row.poNum ? " bg-m-card" : "")}
-                  title="Click for PO lines and receipts"
-                  onClick={() => setParam("po", row.poNum)}
-                >
-                  <td className="px-4 py-3 text-white">{row.poNum}</td>
-                  <td className="px-4 py-3">{row.vendor}</td>
-                  <td className="px-4 py-3">{row.buyer}</td>
-                  <td className="px-4 py-3">{row.branch}</td>
-                  <td className="px-4 py-3">{row.whse}</td>
-                  <td className="px-4 py-3">{row.poDate || "—"}</td>
-                  <td className="px-4 py-3">{moneyOrDash(row.totalValue)}</td>
-                  <td className="px-4 py-3">{moneyOrDash(row.openValue)}</td>
-                  <td className="px-4 py-3">{row.status || "—"}</td>
-                  <td className="px-4 py-3">{row.ageDays == null ? "—" : Number(row.ageDays).toFixed(0)}</td>
-                </tr>
-              ))}
-            </tbody>
+            <tbody>{rowItems}</tbody>
           </table>
-          {!(data?.rows || []).length ? <p className="text-sm text-m-text-muted px-4 py-6">No open POs for this filter.</p> : null}
+          {emptyRows}
         </div>
       </ChartContainer>
     </div>

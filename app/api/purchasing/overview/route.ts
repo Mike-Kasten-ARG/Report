@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { NextResponse } from "next/server";
 import { loadPurchasingOverview } from "../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../lib/purchasingQuery";

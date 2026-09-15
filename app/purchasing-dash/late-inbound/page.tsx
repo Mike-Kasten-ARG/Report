@@ -9,12 +9,12 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 
-function kpiMoney(value) {
+function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactMoney(Number(value));
 }
 
-function kpiCount(value) {
+function kpiCount(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactCount(Number(value));
 }
@@ -75,6 +75,33 @@ export default function PurchasingLateInboundPage() {
   const catalogs = data?.catalogs || {};
   const totals = data?.totals || {};
   const truncated = Number(totals.matching || 0) > Number(totals.loaded || 0);
+  const loadedSubtitle = truncated ? "Capped list" : "All matching";
+  const rows = data?.rows || [];
+  const rowItems = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const openAmt = row.openLineValue != null ? row.openLineValue : row.openValue;
+    rowItems.push(
+      <tr
+        key={row.poNum}
+        className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
+        title="Click for PO detail"
+        onClick={() => openPo(row.poNum)}
+      >
+        <td className="px-4 py-3 text-white">{row.poNum}</td>
+        <td className="px-4 py-3">{row.vendor}</td>
+        <td className="px-4 py-3">{row.buyer}</td>
+        <td className="px-4 py-3">{row.whse}</td>
+        <td className="px-4 py-3">{row.dueDate || "—"}</td>
+        <td className="px-4 py-3">{row.ageDays == null ? "—" : Number(row.ageDays).toFixed(0)}</td>
+        <td className="px-4 py-3">{row.qtyOpen == null ? "—" : compactQty(Number(row.qtyOpen))}</td>
+        <td className="px-4 py-3">{kpiMoney(openAmt)}</td>
+        <td className="px-4 py-3">{row.products || "—"}</td>
+        <td className="px-4 py-3">{row.status || "—"}</td>
+      </tr>
+    );
+  }
+  const emptyRows = !rows.length ? <p className="text-sm text-m-text-muted px-4 py-6">No late inbound POs for this filter.</p> : null;
 
   return (
     <div>
@@ -107,7 +134,7 @@ export default function PurchasingLateInboundPage() {
         <KPICard
           title="Rows loaded"
           value={kpiCount(totals.loaded)}
-          subtitle={truncated ? "Capped list" : "All matching"}
+          subtitle={loadedSubtitle}
         />
       </div>
 
@@ -128,29 +155,9 @@ export default function PurchasingLateInboundPage() {
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Status</th>
               </tr>
             </thead>
-            <tbody>
-              {(data?.rows || []).map((row: any) => (
-                <tr
-                  key={row.poNum}
-                  className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
-                  title="Click for PO detail"
-                  onClick={() => openPo(row.poNum)}
-                >
-                  <td className="px-4 py-3 text-white">{row.poNum}</td>
-                  <td className="px-4 py-3">{row.vendor}</td>
-                  <td className="px-4 py-3">{row.buyer}</td>
-                  <td className="px-4 py-3">{row.whse}</td>
-                  <td className="px-4 py-3">{row.dueDate || "—"}</td>
-                  <td className="px-4 py-3">{row.ageDays == null ? "—" : Number(row.ageDays).toFixed(0)}</td>
-                  <td className="px-4 py-3">{row.qtyOpen == null ? "—" : compactQty(Number(row.qtyOpen))}</td>
-                  <td className="px-4 py-3">{kpiMoney(row.openLineValue != null ? row.openLineValue : row.openValue)}</td>
-                  <td className="px-4 py-3">{row.products || "—"}</td>
-                  <td className="px-4 py-3">{row.status || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
+            <tbody>{rowItems}</tbody>
           </table>
-          {!(data?.rows || []).length ? <p className="text-sm text-m-text-muted px-4 py-6">No late inbound POs for this filter.</p> : null}
+          {emptyRows}
         </div>
       </ChartContainer>
     </div>

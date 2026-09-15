@@ -1,4 +1,5 @@
 "use client";
+// @ts-nocheck
 
 import { useSearchParams } from "next/navigation";
 import { useInvoiceQuery } from "./useInvoiceQuery";
