@@ -8,7 +8,8 @@ export type DrilldownDash =
   | "ap-open"
   | "ap-paid"
   | "inventory"
-  | "purchasing";
+  | "purchasing"
+  | "returns";
 
 export type DrilldownQuery = {
   metric: string;
@@ -124,6 +125,11 @@ export const DRILLDOWN_METRICS = {
   poOverdue: "Overdue open POs",
   poReceipts: "Receipts",
   poLateInbound: "Late inbound",
+  returnSales: "Return $",
+  returnLines: "Return lines",
+  returnQty: "Return qty",
+  returnGp: "Return GP $",
+  returnRate: "Returns % of sales",
 } as const;
 
 export function drilldownPath(dash?: string | null) {
@@ -131,6 +137,7 @@ export function drilldownPath(dash?: string | null) {
   if (dash === "ar-open" || dash === "ar-paid" || dash === "ap-open" || dash === "ap-paid") return "/ar-ap-dash/drilldown";
   if (dash === "inventory") return "/inventory-dash/drilldown";
   if (dash === "purchasing") return "/purchasing-dash/drilldown";
+  if (dash === "returns") return "/returns-dash/drilldown";
   return "/invoice-dash/drilldown";
 }
 
