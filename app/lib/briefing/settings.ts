@@ -147,6 +147,29 @@ function isPermissionError(e: any) {
   return msg.indexOf("permission denied") >= 0;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function requireTenantUuid(value: unknown): string {
+  const id = String(value || "").trim();
+  if (!UUID_RE.test(id)) {
+    throw new Error("Select a tenant");
+  }
+  return id;
+}
+
+export type TenantBriefingSettings = BriefingSettings & {
+  tenantId: string;
+  companyTag: string;
+};
+
+function rowTenantId(row: any): string {
+  return String((row && (row.tenant_id || row.tenantId)) || "").trim();
+}
+
+function rowCompanyTag(row: any): string {
+  return String((row && (row.company_tag || row.companyTag)) || "").trim();
+}
+
 export function briefingDbSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
@@ -157,12 +180,12 @@ export function briefingDbSetupError(e: any) {
 }
 
 export async function ensureBriefingSchema() {
-  // v1 morning brief settings stay global — this table has no tenant_id.
+  // tenant_id already exists in production Neon — do not ALTER ADD it here.
   const sql = getSql();
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.morning_brief_settings (
-        id integer PRIMARY KEY,
+        tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id),
         recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
         days_of_week jsonb NOT NULL DEFAULT '[1,2,3,4,5]'::jsonb,
         send_time text NOT NULL DEFAULT '07:00',
@@ -172,8 +195,7 @@ export async function ensureBriefingSchema() {
         last_sent_at timestamptz,
         last_sent_local_date text,
         last_error text,
-        updated_at timestamptz NOT NULL DEFAULT now(),
-        CONSTRAINT morning_brief_settings_singleton CHECK (id = 1)
+        updated_at timestamptz NOT NULL DEFAULT now()
       )
     `;
     await sql`
@@ -187,6 +209,7 @@ export async function ensureBriefingSchema() {
     await sql`
       CREATE TABLE IF NOT EXISTS public.morning_brief_send_log (
         id serial PRIMARY KEY,
+        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
         sent_at timestamptz NOT NULL DEFAULT now(),
         local_date text,
         recipients jsonb,
@@ -204,32 +227,73 @@ export async function ensureBriefingSchema() {
   }
 }
 
-async function loadRow() {
+async function loadRow(tenantId: string) {
+  const id = requireTenantUuid(tenantId);
   const sql = getSql();
-  const rows = await sql`SELECT * FROM public.morning_brief_settings WHERE id = 1 LIMIT 1`;
+  const rows = await sql`
+    SELECT * FROM public.morning_brief_settings
+    WHERE tenant_id = ${id}::uuid
+    LIMIT 1
+  `;
   return rows && rows[0] ? rows[0] : null;
 }
 
-export async function getBriefingSettings(): Promise<BriefingSettings> {
+export async function loadBriefingSettings(tenantId: string): Promise<BriefingSettings | null> {
   await ensureBriefingSchema();
-  const row = await loadRow();
-  if (!row) {
-    const defaults = defaultBriefingSettings();
-    await saveBriefingSettings(defaults);
-    const saved = await loadRow();
-    return saved ? rowToSettings(saved) : defaults;
-  }
-  return rowToSettings(row);
+  const row = await loadRow(tenantId);
+  return row ? rowToSettings(row) : null;
 }
 
-export async function saveBriefingSettings(patch: {
-  recipients: string[];
-  daysOfWeek: number[];
-  sendTime: string;
-  timezone: string;
-  enabled: boolean;
-  selectedScorecardIds: string[];
-}): Promise<BriefingSettings> {
+export async function getBriefingSettings(tenantId: string): Promise<BriefingSettings> {
+  const settings = await loadBriefingSettings(tenantId);
+  return settings || defaultBriefingSettings();
+}
+
+export async function listBriefingTenantSettings(): Promise<TenantBriefingSettings[]> {
+  await ensureBriefingSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT s.*, t.company_tag
+    FROM public.morning_brief_settings s
+    INNER JOIN public.tenants t ON t.id = s.tenant_id
+    WHERE t.active IS TRUE
+  `;
+  const out: TenantBriefingSettings[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const tenantId = rowTenantId(row);
+    const companyTag = rowCompanyTag(row);
+    if (!UUID_RE.test(tenantId) || !companyTag) continue;
+    const settings = rowToSettings(row);
+    out.push({
+      tenantId: tenantId,
+      companyTag: companyTag,
+      recipients: settings.recipients,
+      daysOfWeek: settings.daysOfWeek,
+      sendTime: settings.sendTime,
+      timezone: settings.timezone,
+      enabled: settings.enabled,
+      selectedScorecardIds: settings.selectedScorecardIds,
+      lastSentAt: settings.lastSentAt,
+      lastError: settings.lastError,
+      lastSentLocalDate: settings.lastSentLocalDate,
+    });
+  }
+  return out;
+}
+
+export async function saveBriefingSettings(
+  tenantId: string,
+  patch: {
+    recipients: string[];
+    daysOfWeek: number[];
+    sendTime: string;
+    timezone: string;
+    enabled: boolean;
+    selectedScorecardIds: string[];
+  }
+): Promise<BriefingSettings> {
+  const id = requireTenantUuid(tenantId);
   await ensureBriefingSchema();
   const sql = getSql();
   const recipients = normalizeRecipients(patch.recipients);
@@ -240,11 +304,24 @@ export async function saveBriefingSettings(patch: {
   const recipientsJson = JSON.stringify(recipients);
   const daysJson = JSON.stringify(daysOfWeek);
   const idsJson = JSON.stringify(selectedScorecardIds);
-  await sql`
+  const updated = await sql`
+    UPDATE public.morning_brief_settings
+    SET recipients = ${recipientsJson}::jsonb,
+        days_of_week = ${daysJson}::jsonb,
+        send_time = ${sendTime},
+        tz_name = ${timezone},
+        enabled = ${patch.enabled},
+        selected_scorecard_ids = ${idsJson}::jsonb,
+        updated_at = now()
+    WHERE tenant_id = ${id}::uuid
+    RETURNING *
+  `;
+  if (updated && updated[0]) return rowToSettings(updated[0]);
+  const inserted = await sql`
     INSERT INTO public.morning_brief_settings (
-      id, recipients, days_of_week, send_time, tz_name, enabled, selected_scorecard_ids, updated_at
+      tenant_id, recipients, days_of_week, send_time, tz_name, enabled, selected_scorecard_ids, updated_at
     ) VALUES (
-      1,
+      ${id}::uuid,
       ${recipientsJson}::jsonb,
       ${daysJson}::jsonb,
       ${sendTime},
@@ -253,7 +330,7 @@ export async function saveBriefingSettings(patch: {
       ${idsJson}::jsonb,
       now()
     )
-    ON CONFLICT (id) DO UPDATE SET
+    ON CONFLICT (tenant_id) DO UPDATE SET
       recipients = EXCLUDED.recipients,
       days_of_week = EXCLUDED.days_of_week,
       send_time = EXCLUDED.send_time,
@@ -261,12 +338,13 @@ export async function saveBriefingSettings(patch: {
       enabled = EXCLUDED.enabled,
       selected_scorecard_ids = EXCLUDED.selected_scorecard_ids,
       updated_at = now()
+    RETURNING *
   `;
-  const row = await loadRow();
-  return row ? rowToSettings(row) : defaultBriefingSettings();
+  return inserted && inserted[0] ? rowToSettings(inserted[0]) : defaultBriefingSettings();
 }
 
 export async function recordBriefSend(opts: {
+  tenantId: string;
   localDate: string | null;
   recipients: string[];
   subject: string;
@@ -275,14 +353,16 @@ export async function recordBriefSend(opts: {
   isTest: boolean;
   updateLastSent: boolean;
 }) {
+  const tenantId = requireTenantUuid(opts.tenantId);
   await ensureBriefingSchema();
   const sql = getSql();
   const recipientsJson = JSON.stringify(opts.recipients);
   const err = opts.error ? String(opts.error).slice(0, 2000) : null;
   await sql`
     INSERT INTO public.morning_brief_send_log (
-      local_date, recipients, subject, ok, error, is_test
+      tenant_id, local_date, recipients, subject, ok, error, is_test
     ) VALUES (
+      ${tenantId}::uuid,
       ${opts.localDate},
       ${recipientsJson}::jsonb,
       ${opts.subject},
@@ -299,7 +379,7 @@ export async function recordBriefSend(opts: {
           last_sent_local_date = ${localDate},
           last_error = NULL,
           updated_at = now()
-      WHERE id = 1
+      WHERE tenant_id = ${tenantId}::uuid
     `;
     return;
   }
@@ -308,7 +388,7 @@ export async function recordBriefSend(opts: {
       UPDATE public.morning_brief_settings
       SET last_error = ${err},
           updated_at = now()
-      WHERE id = 1
+      WHERE tenant_id = ${tenantId}::uuid
     `;
   }
 }

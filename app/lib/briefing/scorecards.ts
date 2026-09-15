@@ -1,6 +1,7 @@
 import { GET as getCustomerScorecard } from "../../api/customer-scorecard/route";
 import { GET as getSalesScorecard } from "../../api/sales-scorecard/route";
 import { GET as getVendorScorecard } from "../../api/vendor-scorecard/route";
+import { internalBriefRequest } from "../auth/sessionTenant";
 import { CUSTOMER_SCORE_METRICS } from "../customerScorecard";
 import { SALES_SCORE_METRICS } from "../salesScorecard";
 import { VENDOR_SCORE_METRICS } from "../vendorScorecard";
@@ -25,10 +26,7 @@ async function readHandlerJson(handler: (req: Request) => Promise<Response>, req
 }
 
 function handlerRequest(ctx: BriefContext, path: string) {
-  const origin = "http://briefing.internal";
-  return new Request(origin + path, {
-    headers: ctx.request.headers,
-  });
+  return internalBriefRequest(ctx.request, path, ctx.companyTag);
 }
 
 function numOrNull(value: unknown): number | null {

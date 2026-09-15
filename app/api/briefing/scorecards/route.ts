@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { listScorecardBriefMeta } from "../../../lib/briefing/scorecards";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
-  const scoped = await requireApiTenant(request);
+export async function GET() {
+  const scoped = await requireApiSessionTenant();
   if (!scoped.ok) return scoped.response;
   return NextResponse.json({ scorecards: listScorecardBriefMeta() });
 }

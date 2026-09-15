@@ -1,16 +1,30 @@
 import { composeMorningBrief } from "./compose";
 import { mailerConfigured, sendBriefEmail } from "./mailer";
-import { getBriefingSettings, isBriefDue, recordBriefSend } from "./settings";
+import {
+  getBriefingSettings,
+  isBriefDue,
+  listBriefingTenantSettings,
+  recordBriefSend,
+  requireTenantUuid,
+} from "./settings";
 import type { BriefingSettings } from "./types";
 
 export type RunBriefOptions = {
   request: Request;
+  tenantId: string;
+  companyTag: string;
   force?: boolean;
   isTest?: boolean;
+  settings?: BriefingSettings;
 };
 
 export async function runMorningBrief(opts: RunBriefOptions) {
-  const settings: BriefingSettings = await getBriefingSettings();
+  const tenantId = requireTenantUuid(opts.tenantId);
+  const companyTag = String(opts.companyTag || "").trim();
+  if (!companyTag) {
+    throw new Error("Select a tenant");
+  }
+  const settings: BriefingSettings = opts.settings || (await getBriefingSettings(tenantId));
   const now = new Date();
   const due = isBriefDue(settings, now);
 
@@ -21,6 +35,8 @@ export async function runMorningBrief(opts: RunBriefOptions) {
         skipped: due.reason,
         localDate: due.clock.localDate,
         localTime: due.clock.hhmm,
+        tenantId: tenantId,
+        companyTag: companyTag,
       };
     }
   }
@@ -28,6 +44,7 @@ export async function runMorningBrief(opts: RunBriefOptions) {
   if (!settings.recipients.length) {
     const err = "No recipients configured";
     await recordBriefSend({
+      tenantId: tenantId,
       localDate: due.clock.localDate,
       recipients: [],
       subject: "Morning Brief",
@@ -36,12 +53,20 @@ export async function runMorningBrief(opts: RunBriefOptions) {
       isTest: !!opts.isTest,
       updateLastSent: false,
     });
-    return { sent: false, skipped: "no_recipients", error: err, localDate: due.clock.localDate };
+    return {
+      sent: false,
+      skipped: "no_recipients",
+      error: err,
+      localDate: due.clock.localDate,
+      tenantId: tenantId,
+      companyTag: companyTag,
+    };
   }
 
   if (!mailerConfigured()) {
     const err = "RESEND_API_KEY is not set";
     await recordBriefSend({
+      tenantId: tenantId,
       localDate: due.clock.localDate,
       recipients: settings.recipients,
       subject: "Morning Brief",
@@ -50,12 +75,20 @@ export async function runMorningBrief(opts: RunBriefOptions) {
       isTest: !!opts.isTest,
       updateLastSent: false,
     });
-    return { sent: false, skipped: "mailer_unconfigured", error: err, localDate: due.clock.localDate };
+    return {
+      sent: false,
+      skipped: "mailer_unconfigured",
+      error: err,
+      localDate: due.clock.localDate,
+      tenantId: tenantId,
+      companyTag: companyTag,
+    };
   }
 
   const composed = await composeMorningBrief({
     request: opts.request,
     selectedScorecardIds: settings.selectedScorecardIds,
+    companyTag: companyTag,
   });
 
   try {
@@ -66,6 +99,7 @@ export async function runMorningBrief(opts: RunBriefOptions) {
       text: composed.text,
     });
     await recordBriefSend({
+      tenantId: tenantId,
       localDate: due.clock.localDate,
       recipients: settings.recipients,
       subject: composed.subject,
@@ -82,10 +116,13 @@ export async function runMorningBrief(opts: RunBriefOptions) {
       scorecardCount: composed.sections.length,
       localDate: due.clock.localDate,
       test: !!opts.isTest,
+      tenantId: tenantId,
+      companyTag: companyTag,
     };
   } catch (e: any) {
     const err = e && e.message ? String(e.message) : "Send failed";
     await recordBriefSend({
+      tenantId: tenantId,
       localDate: due.clock.localDate,
       recipients: settings.recipients,
       subject: composed.subject,
@@ -99,6 +136,35 @@ export async function runMorningBrief(opts: RunBriefOptions) {
       error: err,
       subject: composed.subject,
       localDate: due.clock.localDate,
+      tenantId: tenantId,
+      companyTag: companyTag,
     };
   }
+}
+
+export async function runScheduledMorningBriefs(opts: { request: Request }) {
+  const rows = await listBriefingTenantSettings();
+  const results: any[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    try {
+      const result = await runMorningBrief({
+        request: opts.request,
+        tenantId: row.tenantId,
+        companyTag: row.companyTag,
+        force: false,
+        isTest: false,
+        settings: row,
+      });
+      results.push(result);
+    } catch (e: any) {
+      results.push({
+        sent: false,
+        error: e && e.message ? String(e.message) : "Cron brief failed",
+        tenantId: row.tenantId,
+        companyTag: row.companyTag,
+      });
+    }
+  }
+  return { tenantCount: rows.length, results: results };
 }

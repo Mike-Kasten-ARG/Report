@@ -1,4 +1,5 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
+import { internalBriefRequest } from "../auth/sessionTenant";
 import { absoluteAppHref } from "./appUrl";
 import { resolveSelectedScorecardIds } from "./scorecards";
 import type { BriefContext, BriefSection } from "./types";
@@ -41,9 +42,7 @@ function fmtDelta(value: number | null) {
 }
 
 function snapshotRequest(ctx: BriefContext) {
-  return new Request("http://briefing.internal/api/executive-overview", {
-    headers: ctx.request.headers,
-  });
+  return internalBriefRequest(ctx.request, "/api/executive-overview", ctx.companyTag);
 }
 
 async function loadExecSnapshot(ctx: BriefContext) {
@@ -277,8 +276,13 @@ function renderText(opts: {
 export async function composeMorningBrief(opts: {
   request: Request;
   selectedScorecardIds: string[];
+  companyTag: string;
 }): Promise<ComposedBrief> {
-  const ctx: BriefContext = { request: opts.request };
+  const companyTag = String(opts.companyTag || "").trim();
+  if (!companyTag) {
+    throw new Error("Select a tenant");
+  }
+  const ctx: BriefContext = { request: opts.request, companyTag: companyTag };
   const exec = await loadExecSnapshot(ctx);
   const sections = await loadSelectedSections(ctx, opts.selectedScorecardIds);
   const asOf =

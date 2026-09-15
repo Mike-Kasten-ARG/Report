@@ -21,12 +21,25 @@ export class TenantAuthError extends Error {
   }
 }
 
+export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
+
 export function isInternalBriefRequest(request: Request) {
   try {
     return new URL(request.url).hostname === "briefing.internal";
   } catch {
     return false;
   }
+}
+
+export function internalBriefRequest(request: Request, path: string, companyTag: string) {
+  const headers = new Headers(request.headers);
+  const tag = String(companyTag || "").trim();
+  if (tag) headers.set(INTERNAL_BRIEF_COMPANY_TAG_HEADER, tag);
+  return new Request("http://briefing.internal" + path, { headers: headers });
+}
+
+function internalBriefCompanyTag(request: Request): string {
+  return String(request.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER) || "").trim();
 }
 
 function allowedIds(value: unknown): string[] {
@@ -40,7 +53,13 @@ function allowedIds(value: unknown): string[] {
 }
 
 export async function resolveCompanyTag(request: Request): Promise<string | null> {
-  if (isInternalBriefRequest(request)) return null;
+  if (isInternalBriefRequest(request)) {
+    const companyTag = internalBriefCompanyTag(request);
+    if (!companyTag) {
+      throw new TenantAuthError(400, "Select a tenant");
+    }
+    return companyTag;
+  }
   const tenant = await getSessionTenant();
   return tenant.tenantCompanyTag;
 }
@@ -85,7 +104,11 @@ export async function requireApiTenant(request: Request): Promise<
   | { ok: false; response: NextResponse }
 > {
   if (isInternalBriefRequest(request)) {
-    return { ok: true, tenant: null, companyTag: null };
+    const companyTag = internalBriefCompanyTag(request);
+    if (!companyTag) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
+    }
+    return { ok: true, tenant: null, companyTag: companyTag };
   }
   try {
     const tenant = await getSessionTenant();
@@ -93,6 +116,22 @@ export async function requireApiTenant(request: Request): Promise<
   } catch (e) {
     if (e instanceof TenantAuthError) {
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
+}
+
+/** Session tenant UUID required (settings/test). Internal brief requests are not allowed. */
+export async function requireApiSessionTenant(): Promise<
+  { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
+> {
+  try {
+    const tenant = await getSessionTenant();
+    return { ok: true, tenant: tenant };
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      const status = e.message === "Select a tenant" ? 400 : e.status;
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: status }) };
     }
     throw e;
   }
