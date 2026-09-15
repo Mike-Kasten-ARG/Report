@@ -66,7 +66,7 @@ export async function findUserByUsername(username: string) {
   const sql = getSql();
   const rows = await sql`
     SELECT * FROM public.users
-    WHERE LOWER(username) = LOWER(${wanted})
+    WHERE LOWER(TRIM(username)) = LOWER(${wanted})
     LIMIT 1
   `;
   const row = rows && rows[0] ? (rows[0] as Record<string, unknown>) : null;
@@ -93,12 +93,28 @@ export async function findUserById(userId: string) {
 
 export async function authenticateUser(username: string, password: string) {
   const user = await findUserByUsername(username);
-  if (!user) return { error: "invalid" as const };
+  if (!user) return { error: "not_found" as const };
   if (!user.active) return { error: "inactive" as const };
-  if (!user.password_hash) return { error: "invalid" as const };
+  if (!user.password_hash) return { error: "bad_password" as const };
   const ok = await verifyPassword(password, user.password_hash);
-  if (!ok) return { error: "invalid" as const };
+  if (!ok) return { error: "bad_password" as const };
   return { user: user };
+}
+
+export async function probeLogin(username: string, password: string) {
+  const sql = getSql();
+  let count = 0;
+  try {
+    const c = await sql`SELECT COUNT(*)::int AS n FROM public.users`;
+    count = Number(c && c[0] && (c[0] as { n?: number }).n) || 0;
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message) : "";
+    console.error("[auth] probe users failed", msg);
+    throw new Error("AUTH_DB");
+  }
+  const auth = await authenticateUser(username, password);
+  if (auth.user) return { error: null as string | null, user: auth.user, count: count };
+  return { error: auth.error || "invalid", count: count };
 }
 
 export async function listMembershipTenants(userId: string): Promise<MembershipTenant[]> {
