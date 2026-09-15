@@ -1,6 +1,6 @@
 // @ts-nocheck
 
-export type ExecutiveException = {
+type ExecutiveException = {
   id: string;
   severity: number;
   title: string;
@@ -134,7 +134,7 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
     const pct = Number(fillRate) * 100;
     rows.push({
       id: "ops-fill",
-      severity: Math.min(86, 40 + (90 - pct) * 1.4),
+      severity: Math.min(86, 40 + (90 - pct) * (14 / 10)),
       title: "Fill rate",
       detail: "Ops fill is " + pct.toFixed(1) + "% of qty ordered this period.",
       action: "Open Operations fill & rates and backorders.",

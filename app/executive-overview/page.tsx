@@ -192,28 +192,31 @@ export default function ExecutiveOverviewPage() {
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <KPICard
-          title="Current AR"
-          value={compactMoney(data?.ar || 0)}
-          subtitle={
-            data?.ar
-              ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
-              : "Open receivables"
-          }
-          href={hrefs.arOpen || dashHref("/ar-ap-dash/open", filters)}
-        />
-        <KPICard
-          title="Current AP"
-          value={compactMoney(data?.ap || 0)}
-          subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
-          href={hrefs.apOpen || dashHref("/ar-ap-dash/ap-open", filters)}
-        />
-        <KPICard
-          title="Inventory value"
-          value={compactMoney(data?.inventoryValue || 0)}
-          subtitle="On-hand stock value across warehouses"
-          href={hrefs.inventoryValue || dashHref("/inventory-dash/value", filters)}
-        />
+        <Link href={hrefs.arOpen || dashHref("/ar-ap-dash/open", filters)} className="block">
+          <KPICard
+            title="Current AR"
+            value={compactMoney(data?.ar || 0)}
+            subtitle={
+              data?.ar
+                ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
+                : "Open receivables"
+            }
+          />
+        </Link>
+        <Link href={hrefs.apOpen || dashHref("/ar-ap-dash/ap-open", filters)} className="block">
+          <KPICard
+            title="Current AP"
+            value={compactMoney(data?.ap || 0)}
+            subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
+          />
+        </Link>
+        <Link href={hrefs.inventoryValue || dashHref("/inventory-dash/value", filters)} className="block">
+          <KPICard
+            title="Inventory value"
+            value={compactMoney(data?.inventoryValue || 0)}
+            subtitle="On-hand stock value across warehouses"
+          />
+        </Link>
         <KPICard
           title="AR + Inv − AP"
           value={compactMoney(data?.workingCapital || 0)}
@@ -248,14 +251,15 @@ export default function ExecutiveOverviewPage() {
           }
         />
         <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
-        <KPICard
-          title="YTD"
-          value={compactMoney(data?.ytd || 0)}
-          trend={trendText(data?.ytdVsLytdPct, "LYTD")}
-          trendUp={(data?.ytdVsLytdPct || 0) >= 0}
-          subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
-          href={hrefs.invoiceOverview || dashHref("/invoice-dash/overview", filters)}
-        />
+        <Link href={hrefs.invoiceOverview || dashHref("/invoice-dash/overview", filters)} className="block">
+          <KPICard
+            title="YTD"
+            value={compactMoney(data?.ytd || 0)}
+            trend={trendText(data?.ytdVsLytdPct, "LYTD")}
+            trendUp={(data?.ytdVsLytdPct || 0) >= 0}
+            subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
+          />
+        </Link>
         <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
       </div>
 

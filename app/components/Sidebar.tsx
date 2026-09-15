@@ -1,11 +1,9 @@
 "use client";
-// @ts-nocheck
 
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
-import { dashHref } from "../lib/dashHref";
 import { sidebarYears } from "../lib/years";
 
 const dashboards: {
@@ -137,13 +135,15 @@ export default function Sidebar() {
   );
 
   const buildHref = useCallback(
-    (path: string) =>
-      dashHref(path, {
-        year: selectedYear,
-        month: selectedMonth,
-        salesman: selectedSalesman,
-        branch: selectedBranch,
-      }),
+    (path: string) => {
+      const params = new URLSearchParams();
+      if (selectedYear !== "all") params.set("year", selectedYear);
+      if (selectedMonth !== "all") params.set("month", selectedMonth);
+      if (selectedSalesman !== "all") params.set("salesman", selectedSalesman);
+      if (selectedBranch !== "all") params.set("branch", selectedBranch);
+      const qs = params.toString();
+      return qs ? `${path}?${qs}` : path;
+    },
     [selectedYear, selectedMonth, selectedSalesman, selectedBranch]
   );
 
