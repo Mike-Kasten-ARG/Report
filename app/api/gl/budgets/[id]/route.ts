@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { auditActorFromTenant, auditGlBudgetSettingsSave } from "../../../../lib/audit";
 import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
 import { GL_BUDGET_STATUSES, type GlBudgetStatus } from "../../../../lib/glBudget/types";
 import {
@@ -61,12 +62,26 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
       if (!status) return NextResponse.json({ error: "Status must be draft, active, or archived" }, { status: 400 });
     }
+    const previous = await getGlBudget(scoped.tenant.tenantId, id);
     const budget = await updateGlBudget({
       tenantId: scoped.tenant.tenantId,
       budgetId: id,
       name: body.name != null ? String(body.name) : undefined,
       fiscalYear: body.fiscalYear != null ? String(body.fiscalYear) : body.fiscal_year != null ? String(body.fiscal_year) : undefined,
       status: status,
+    });
+    const actor = auditActorFromTenant(scoped.tenant);
+    await auditGlBudgetSettingsSave({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      entityId: budget.id,
+      summary: "Updated GL budget settings for " + budget.name,
+      before: previous
+        ? { name: previous.name, fiscalYear: previous.fiscalYear, status: previous.status }
+        : null,
+      after: { name: budget.name, fiscalYear: budget.fiscalYear, status: budget.status },
     });
     return NextResponse.json({ ok: true, budget: budget });
   } catch (e: any) {
