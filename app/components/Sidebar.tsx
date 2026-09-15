@@ -15,6 +15,7 @@ const dashboards: {
   subtabs: { name: string; path: string }[];
 }[] = [
   { name: "Morning Briefing", icon: "☕", path: "/executive-overview", subtabs: [] },
+  { name: "Briefing settings", icon: "⚙️", path: "/briefing", subtabs: [] },
   {
     name: "Invoice Dash",
     icon: "📄",
@@ -109,6 +110,7 @@ const dashboards: {
 ];
 
 function expandedFromPath(pathname: string) {
+  if (pathname.startsWith("/briefing")) return "Briefing settings";
   if (pathname.startsWith("/executive-overview")) return "Morning Briefing";
   if (pathname.startsWith("/executive-scorecard-sliders")) return "Executive Scorecard Sliders";
   if (pathname.startsWith("/executive-scorecards")) return "Executive Scorecards";

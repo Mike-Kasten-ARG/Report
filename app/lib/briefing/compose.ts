@@ -1,0 +1,308 @@
+import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
+import { absoluteAppHref } from "./appUrl";
+import { resolveSelectedScorecardIds } from "./scorecards";
+import type { BriefContext, BriefSection } from "./types";
+
+export type ComposedBrief = {
+  subject: string;
+  html: string;
+  text: string;
+  asOf: string;
+  sections: BriefSection[];
+};
+
+function esc(value: unknown) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function money(value: number) {
+  const abs = Math.abs(value || 0);
+  const sign = value < 0 ? "-" : "";
+  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
+  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
+  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+function pctLabel(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "n/a";
+  const n = Math.round(value * 1000) / 10;
+  const sign = n > 0 ? "+" : "";
+  return sign + n.toFixed(1) + "%";
+}
+
+function fmtDelta(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "n/a";
+  const sign = value > 0 ? "+" : "";
+  return sign + value.toFixed(1) + " pts";
+}
+
+function snapshotRequest(ctx: BriefContext) {
+  return new Request("http://briefing.internal/api/executive-overview", {
+    headers: ctx.request.headers,
+  });
+}
+
+async function loadExecSnapshot(ctx: BriefContext) {
+  try {
+    const res = await getExecutiveOverview(snapshotRequest(ctx));
+    const data = await res.json();
+    if (!res.ok || (data && data.error)) {
+      return { ok: false as const, error: (data && data.error) || "Executive overview failed" };
+    }
+    return { ok: true as const, data: data };
+  } catch (e: any) {
+    return { ok: false as const, error: e && e.message ? String(e.message) : "Executive overview failed" };
+  }
+}
+
+async function loadSelectedSections(ctx: BriefContext, selectedScorecardIds: string[]): Promise<BriefSection[]> {
+  const entries = resolveSelectedScorecardIds(selectedScorecardIds);
+  const sections: BriefSection[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    try {
+      const section = await entry.getBriefSection(ctx);
+      sections.push(section);
+    } catch (e: any) {
+      sections.push({
+        title: entry.label,
+        summary: "Could not load this scorecard: " + (e && e.message ? e.message : "unknown error"),
+        href: entry.href,
+        bullets: [],
+      });
+    }
+  }
+  return sections;
+}
+
+function kpiLine(label: string, value: string) {
+  return { label: label, value: value };
+}
+
+function renderKpis(data: any) {
+  const ytdVs = pctLabel(data && data.ytdVsLytdPct != null ? Number(data.ytdVsLytdPct) : null);
+  const fill =
+    data && data.fillRate != null && Number.isFinite(Number(data.fillRate))
+      ? (Number(data.fillRate) * 100).toFixed(1) + "%"
+      : "n/a";
+  return [
+    kpiLine("YTD sales", money(Number(data && data.ytd) || 0) + " (" + ytdVs + " vs LYTD)"),
+    kpiLine("Sales grade", String((data && data.gradeLetter) || "—") + " · " + fmtDelta(data && data.momDelta != null ? Number(data.momDelta) : null) + " MoM"),
+    kpiLine("AR", money(Number(data && data.ar) || 0) + " (" + money(Number(data && data.arOverdue) || 0) + " overdue)"),
+    kpiLine("Working capital", money(Number(data && data.workingCapital) || 0)),
+    kpiLine("Fill rate", fill),
+    kpiLine("Shorts", money(Number(data && data.shortValue) || 0) + " · " + String(Math.round(Number(data && data.atRiskSkus) || 0)) + " SKUs"),
+  ];
+}
+
+function sectionHeadline(section: BriefSection) {
+  const bits: string[] = [section.title];
+  if (section.grade) bits.push(section.grade);
+  if (section.score != null && Number.isFinite(Number(section.score))) {
+    bits.push(Number(section.score).toFixed(1));
+  }
+  if (section.delta != null && Number.isFinite(Number(section.delta))) {
+    bits.push(fmtDelta(Number(section.delta)));
+  }
+  return bits.join(" · ");
+}
+
+function renderHtml(opts: {
+  asOf: string;
+  exec: any | null;
+  execError: string | null;
+  sections: BriefSection[];
+}) {
+  const briefHref = absoluteAppHref("/executive-overview");
+  const kpis = opts.exec ? renderKpis(opts.exec) : [];
+  const exceptions = (opts.exec && opts.exec.exceptions) || [];
+  let kpiRows = "";
+  for (let i = 0; i < kpis.length; i++) {
+    kpiRows +=
+      "<tr><td style=\"padding:6px 0;color:#9e8fb8;font-size:12px;\">" +
+      esc(kpis[i].label) +
+      "</td><td style=\"padding:6px 0;color:#ffffff;font-size:13px;text-align:right;\">" +
+      esc(kpis[i].value) +
+      "</td></tr>";
+  }
+  let exceptionRows = "";
+  const topN = Math.min(5, exceptions.length);
+  for (let i = 0; i < topN; i++) {
+    const row = exceptions[i];
+    exceptionRows +=
+      "<tr><td style=\"padding:10px 0;border-top:1px solid #2d2240;\">" +
+      "<a href=\"" +
+      esc(absoluteAppHref(row.href || "/executive-overview")) +
+      "\" style=\"color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;\">" +
+      esc(row.title) +
+      "</a>" +
+      "<div style=\"color:#9e8fb8;font-size:12px;margin-top:4px;\">" +
+      esc(row.detail) +
+      "</div></td></tr>";
+  }
+  if (!opts.exec) {
+    exceptionRows =
+      "<tr><td style=\"padding:8px 0;color:#9e8fb8;font-size:13px;\">" +
+      esc(opts.execError || "Executive snapshot unavailable.") +
+      "</td></tr>";
+  } else if (!exceptions.length) {
+    exceptionRows =
+      "<tr><td style=\"padding:8px 0;color:#9e8fb8;font-size:13px;\">Nothing flashing on the exception list.</td></tr>";
+  }
+
+  let sectionHtml = "";
+  for (let i = 0; i < opts.sections.length; i++) {
+    const section = opts.sections[i];
+    let bullets = "";
+    for (let b = 0; b < section.bullets.length; b++) {
+      bullets +=
+        "<li style=\"margin:0 0 6px 0;color:#e0e0e0;font-size:13px;line-height:1.4;\">" +
+        esc(section.bullets[b]) +
+        "</li>";
+    }
+    sectionHtml +=
+      "<tr><td style=\"padding:16px 0 0 0;\">" +
+      "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#231a30;border:1px solid #2d2240;border-radius:8px;\">" +
+      "<tr><td style=\"padding:16px;\">" +
+      "<a href=\"" +
+      esc(absoluteAppHref(section.href)) +
+      "\" style=\"color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;\">" +
+      esc(sectionHeadline(section)) +
+      "</a>" +
+      "<div style=\"color:#9e8fb8;font-size:13px;margin-top:8px;line-height:1.45;\">" +
+      esc(section.summary) +
+      "</div>" +
+      (bullets
+        ? "<ul style=\"margin:12px 0 0 18px;padding:0;\">" + bullets + "</ul>"
+        : "") +
+      "<div style=\"margin-top:12px;\"><a href=\"" +
+      esc(absoluteAppHref(section.href)) +
+      "\" style=\"color:#c2185b;font-size:12px;text-decoration:none;font-weight:600;\">Open scorecard →</a></div>" +
+      "</td></tr></table></td></tr>";
+  }
+
+  const mike = opts.exec && opts.exec.mikeSays ? String(opts.exec.mikeSays) : "";
+
+  return (
+    "<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#1a1024;color:#e0e0e0;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;\">" +
+    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#1a1024;\">" +
+    "<tr><td style=\"padding:24px 12px;\">" +
+    "<table role=\"presentation\" width=\"640\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:640px;margin:0 auto;\">" +
+    "<tr><td style=\"padding-bottom:16px;\">" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#c2185b;font-weight:700;\">Morning Brief</div>" +
+    "<div style=\"font-size:22px;color:#ffffff;font-weight:700;margin-top:6px;\">As of " +
+    esc(opts.asOf) +
+    "</div>" +
+    "<div style=\"margin-top:12px;\"><a href=\"" +
+    esc(briefHref) +
+    "\" style=\"display:inline-block;background:#c2185b;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:6px;\">Open Morning Brief →</a></div>" +
+    "</td></tr>" +
+    "<tr><td style=\"padding:16px;background:#231a30;border:1px solid #c2185b66;border-radius:8px;\">" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#c2185b;font-weight:700;\">Mike Says</div>" +
+    "<div style=\"color:#ffffff;font-size:15px;line-height:1.5;margin-top:10px;white-space:pre-wrap;\">" +
+    esc(mike || "Mike is still looking at the books.") +
+    "</div>" +
+    "</td></tr>" +
+    "<tr><td style=\"padding-top:16px;\">" +
+    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#231a30;border:1px solid #2d2240;border-radius:8px;\">" +
+    "<tr><td style=\"padding:16px;\">" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#9e8fb8;font-weight:700;margin-bottom:8px;\">Position</div>" +
+    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">" +
+    kpiRows +
+    "</table></td></tr></table></td></tr>" +
+    "<tr><td style=\"padding-top:16px;\">" +
+    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#231a30;border:1px solid #2d2240;border-radius:8px;\">" +
+    "<tr><td style=\"padding:16px;\">" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#9e8fb8;font-weight:700;margin-bottom:4px;\">Needs attention</div>" +
+    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">" +
+    exceptionRows +
+    "</table></td></tr></table></td></tr>" +
+    sectionHtml +
+    "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">MCubed BI · scheduled from Briefing settings</td></tr>" +
+    "</table></td></tr></table></body></html>"
+  );
+}
+
+function renderText(opts: {
+  asOf: string;
+  exec: any | null;
+  execError: string | null;
+  sections: BriefSection[];
+}) {
+  const lines: string[] = [];
+  lines.push("Morning Brief · " + opts.asOf);
+  lines.push("Open Morning Brief: " + absoluteAppHref("/executive-overview"));
+  lines.push("");
+  if (opts.exec) {
+    lines.push("Mike Says");
+    lines.push(String(opts.exec.mikeSays || "Mike is still looking at the books."));
+    lines.push("");
+    lines.push("Position");
+    const kpis = renderKpis(opts.exec);
+    for (let i = 0; i < kpis.length; i++) {
+      lines.push("- " + kpis[i].label + ": " + kpis[i].value);
+    }
+    lines.push("");
+    lines.push("Needs attention");
+    const exceptions = opts.exec.exceptions || [];
+    if (!exceptions.length) {
+      lines.push("- Nothing flashing on the exception list.");
+    } else {
+      const topN = Math.min(5, exceptions.length);
+      for (let i = 0; i < topN; i++) {
+        lines.push("- " + exceptions[i].title + ": " + exceptions[i].detail);
+        if (exceptions[i].href) lines.push("  " + absoluteAppHref(exceptions[i].href));
+      }
+    }
+  } else {
+    lines.push("Executive snapshot unavailable: " + (opts.execError || "unknown error"));
+  }
+  for (let i = 0; i < opts.sections.length; i++) {
+    const section = opts.sections[i];
+    lines.push("");
+    lines.push(sectionHeadline(section));
+    lines.push(section.summary);
+    for (let b = 0; b < section.bullets.length; b++) {
+      lines.push("- " + section.bullets[b]);
+    }
+    lines.push("Open: " + absoluteAppHref(section.href));
+  }
+  return lines.join("\n");
+}
+
+export async function composeMorningBrief(opts: {
+  request: Request;
+  selectedScorecardIds: string[];
+}): Promise<ComposedBrief> {
+  const ctx: BriefContext = { request: opts.request };
+  const exec = await loadExecSnapshot(ctx);
+  const sections = await loadSelectedSections(ctx, opts.selectedScorecardIds);
+  const asOf =
+    exec.ok && exec.data && exec.data.windows && exec.data.windows.asOf
+      ? String(exec.data.windows.asOf)
+      : new Date().toISOString().slice(0, 10);
+  const gradeLetter = exec.ok && exec.data && exec.data.gradeLetter ? String(exec.data.gradeLetter) : "";
+  const exceptionCount =
+    exec.ok && exec.data && Array.isArray(exec.data.exceptions) ? exec.data.exceptions.length : 0;
+  const tailBits: string[] = [];
+  if (gradeLetter) tailBits.push("Sales " + gradeLetter);
+  if (exceptionCount) tailBits.push(String(exceptionCount) + " exception" + (exceptionCount === 1 ? "" : "s"));
+  const subject = "Morning Brief · " + asOf + (tailBits.length ? " · " + tailBits.join(" · ") : " · snapshot");
+  const payload = {
+    asOf: asOf,
+    exec: exec.ok ? exec.data : null,
+    execError: exec.ok ? null : exec.error,
+    sections: sections,
+  };
+  return {
+    subject: subject,
+    html: renderHtml(payload),
+    text: renderText(payload),
+    asOf: asOf,
+    sections: sections,
+  };
+}
