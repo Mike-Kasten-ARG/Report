@@ -18,8 +18,12 @@ export default function SelectTenantPage() {
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace("/login");
+      return;
     }
-  }, [status, router]);
+    if (status === "authenticated" && data && data.user && data.user.tenantId) {
+      router.replace("/");
+    }
+  }, [status, data, router]);
 
   useEffect(() => {
     let cancelled = false;
