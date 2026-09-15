@@ -11,6 +11,7 @@ declare module "next-auth" {
       tenantName: string | null;
       // TODO(v2): multi-select tenants / combined reporting across selected tenantIds
       allowedTenantIds: string[];
+      allowedTabs?: string[];
     };
   }
 
@@ -22,6 +23,7 @@ declare module "next-auth" {
     tenantCompanyTag: string | null;
     tenantName: string | null;
     allowedTenantIds: string[];
+    allowedTabs?: string[];
   }
 }
 
@@ -35,5 +37,6 @@ declare module "next-auth/jwt" {
     tenantName: string | null;
     // TODO(v2): multi-select tenants / combined reporting across selected tenantIds
     allowedTenantIds: string[];
+    allowedTabs?: string[];
   }
 }

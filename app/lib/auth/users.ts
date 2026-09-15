@@ -1,6 +1,12 @@
 import { getSql } from "../db";
 import { hashPassword, verifyPassword } from "./passwords";
 import { DEFAULT_MEMBERSHIP_ROLE, isMembershipRole, parseMembershipRole, type MembershipRole } from "./roles";
+import {
+  loadAllMembershipAllowedTabs,
+  loadMembershipAllowedTabsByUser,
+  pruneMembershipAllowedTabs,
+  setMembershipAllowedTabs,
+} from "./tabPermissions";
 
 export type AuthUserRow = {
   id: string;
@@ -23,6 +29,8 @@ export type MembershipTenant = {
   tenantName: string;
   tenantCompanyTag: string;
   role: MembershipRole;
+  /** null = all current grantable tabs (safe default). */
+  allowedTabs: string[] | null;
 };
 
 function str(value: unknown) {
@@ -160,6 +168,7 @@ export async function listMembershipTenants(userId: string): Promise<MembershipT
       AND t.active IS TRUE
     ORDER BY t.name
   `;
+  const tabsByTenant = await loadMembershipAllowedTabsByUser(userId);
   const out: MembershipTenant[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i] as Record<string, unknown>;
@@ -170,6 +179,9 @@ export async function listMembershipTenants(userId: string): Promise<MembershipT
       tenantName: tenant.name,
       tenantCompanyTag: tenant.company_tag,
       role: parseMembershipRole(row.role),
+      allowedTabs: Object.prototype.hasOwnProperty.call(tabsByTenant, tenant.id)
+        ? tabsByTenant[tenant.id]
+        : null,
     });
   }
   return out;
@@ -253,17 +265,21 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     ORDER BY t.name
   `;
+  const tabsByUser = await loadAllMembershipAllowedTabs();
   const byUser: Record<string, MembershipTenant[]> = {};
   for (let i = 0; i < memRows.length; i++) {
     const row = memRows[i] as Record<string, unknown>;
     const userId = str(row.user_id);
     if (!userId) continue;
     if (!byUser[userId]) byUser[userId] = [];
+    const tenantId = str(row.tenant_id);
+    const userTabs = tabsByUser[userId] || {};
     byUser[userId].push({
-      tenantId: str(row.tenant_id),
+      tenantId: tenantId,
       tenantName: str(row.tenant_name),
       tenantCompanyTag: str(row.company_tag),
       role: parseMembershipRole(row.role),
+      allowedTabs: Object.prototype.hasOwnProperty.call(userTabs, tenantId) ? userTabs[tenantId] : null,
     });
   }
   const out: ListedUser[] = [];
@@ -297,6 +313,7 @@ export async function createUser(opts: {
   isMaster: boolean;
   tenantIds: string[];
   role?: string;
+  allowedTabs?: string[] | null;
 }) {
   const username = str(opts.username);
   if (!username) throw new Error("Username is required");
@@ -321,7 +338,7 @@ export async function createUser(opts: {
   }
   const user = mapUser((rows && rows[0]) as Record<string, unknown>);
   if (!user) throw new Error("Failed to create user");
-  await replaceMemberships(user.id, opts.tenantIds, opts.role);
+  await replaceMemberships(user.id, opts.tenantIds, opts.role, opts.allowedTabs);
   return user;
 }
 
@@ -331,6 +348,7 @@ export async function createEndUser(opts: {
   password: string;
   tenantId: string;
   role?: string;
+  allowedTabs?: string[] | null;
 }) {
   const tenantId = str(opts.tenantId);
   if (!tenantId) throw new Error("Tenant is required");
@@ -347,6 +365,7 @@ export async function createEndUser(opts: {
     isMaster: false,
     tenantIds: [tenant.id],
     role: role,
+    allowedTabs: opts.allowedTabs,
   });
 }
 
@@ -369,7 +388,12 @@ export async function setUserActive(userId: string, active: boolean) {
   return findUserById(user.id);
 }
 
-export async function replaceMemberships(userId: string, tenantIds: string[], role?: string) {
+export async function replaceMemberships(
+  userId: string,
+  tenantIds: string[],
+  role?: string,
+  allowedTabs?: string[] | null
+) {
   const sql = getSql();
   const membershipRole = parseMembershipRole(role, DEFAULT_MEMBERSHIP_ROLE);
   const unique: string[] = [];
@@ -393,7 +417,11 @@ export async function replaceMemberships(userId: string, tenantIds: string[], ro
       INSERT INTO public.memberships (user_id, tenant_id, role)
       VALUES (${userId}::uuid, ${tenant.id}::uuid, ${membershipRole})
     `;
+    if (allowedTabs !== undefined) {
+      await setMembershipAllowedTabs(userId, tenant.id, allowedTabs);
+    }
   }
+  await pruneMembershipAllowedTabs(userId);
 }
 
 function assertManageableEndUser(user: AuthUserRow) {
@@ -422,4 +450,29 @@ export async function setEndUserPassword(userId: string, password: string) {
     WHERE id = ${user.id}::uuid
   `;
   return user;
+}
+
+export async function setEndUserAllowedTabs(userId: string, tenantId: string, allowedTabs: string[] | null) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  assertManageableEndUser(user);
+  const memberships = await listMembershipTenants(user.id);
+  if (memberships.length === 0) throw new Error("User has no tenant membership");
+  const wanted = str(tenantId);
+  let matched: MembershipTenant | null = null;
+  if (wanted) {
+    for (let i = 0; i < memberships.length; i++) {
+      if (memberships[i].tenantId === wanted) {
+        matched = memberships[i];
+        break;
+      }
+    }
+    if (!matched) throw new Error("User is not a member of that tenant");
+  } else if (memberships.length === 1) {
+    matched = memberships[0];
+  } else {
+    throw new Error("tenantId is required when the user has multiple memberships");
+  }
+  await setMembershipAllowedTabs(user.id, matched.tenantId, allowedTabs);
+  return matched.tenantId;
 }

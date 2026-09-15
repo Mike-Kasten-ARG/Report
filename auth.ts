@@ -5,12 +5,31 @@ import {
   authenticateUser,
   listMembershipTenants,
   userCanActivateTenant,
+  type MembershipTenant,
 } from "./app/lib/auth/users";
+import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 
 function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
   const ids: string[] = [];
   for (let i = 0; i < memberships.length; i++) ids.push(memberships[i].tenantId);
   return ids;
+}
+
+function tabsForActiveTenant(opts: {
+  isMaster: boolean;
+  tenantId: string | null;
+  memberships: MembershipTenant[];
+}) {
+  if (opts.isMaster) return effectiveAllowedTabs({ isMaster: true, stored: null });
+  const tenantId = String(opts.tenantId || "").trim();
+  if (tenantId) {
+    for (let i = 0; i < opts.memberships.length; i++) {
+      if (opts.memberships[i].tenantId === tenantId) {
+        return effectiveAllowedTabs({ isMaster: false, stored: opts.memberships[i].allowedTabs });
+      }
+    }
+  }
+  return effectiveAllowedTabs({ isMaster: false, stored: null });
 }
 
 function credValue(credentials: unknown, key: string) {
@@ -58,6 +77,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             tenantCompanyTag: tenantCompanyTag,
             tenantName: tenantName,
             allowedTenantIds: allowedIdsFromMemberships(memberships),
+            allowedTabs: tabsForActiveTenant({
+              isMaster: user.is_master,
+              tenantId: tenantId,
+              memberships: memberships,
+            }),
           };
         } catch (err: unknown) {
           const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : "";
@@ -85,6 +109,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.tenantCompanyTag = user.tenantCompanyTag;
         token.tenantName = user.tenantName;
         token.allowedTenantIds = user.allowedTenantIds || [];
+        token.allowedTabs = user.allowedTabs || [];
       }
       if (trigger === "update" && session && typeof session === "object" && "tenantId" in session) {
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
@@ -100,6 +125,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.tenantId = tenant.id;
         token.tenantCompanyTag = tenant.company_tag;
         token.tenantName = tenant.name;
+        const memberships = await listMembershipTenants(userId);
+        token.allowedTabs = tabsForActiveTenant({
+          isMaster: isMaster,
+          tenantId: tenant.id,
+          memberships: memberships,
+        });
       }
       return token;
     },

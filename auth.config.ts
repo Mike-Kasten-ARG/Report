@@ -12,6 +12,7 @@ function copyAuthFields(
   if ("tenantCompanyTag" in source) target.tenantCompanyTag = source.tenantCompanyTag;
   if ("tenantName" in source) target.tenantName = source.tenantName;
   if (source.allowedTenantIds != null) target.allowedTenantIds = source.allowedTenantIds;
+  if (source.allowedTabs != null) target.allowedTabs = source.allowedTabs;
   return target;
 }
 
@@ -40,6 +41,14 @@ export const authConfig = {
           if (id) ids.push(id);
         }
         session.user.allowedTenantIds = ids;
+        if (Array.isArray(token.allowedTabs)) {
+          const tabIds: string[] = [];
+          for (let i = 0; i < token.allowedTabs.length; i++) {
+            const id = String(token.allowedTabs[i] || "").trim();
+            if (id) tabIds.push(id);
+          }
+          session.user.allowedTabs = tabIds;
+        }
       }
       return session;
     },

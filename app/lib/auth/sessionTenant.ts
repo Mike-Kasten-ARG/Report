@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
+import { canAccessTab } from "../nav/tabs";
 
 export type SessionTenant = {
   userId: string;
@@ -10,6 +11,7 @@ export type SessionTenant = {
   tenantName: string;
   // TODO(v2): later IN (selected ids/tags) for combined reporting. Do not implement IN lists in v1.
   allowedTenantIds: string[];
+  allowedTabs: string[] | null;
 };
 
 export class TenantAuthError extends Error {
@@ -50,6 +52,11 @@ function allowedIds(value: unknown): string[] {
     if (id) out.push(id);
   }
   return out;
+}
+
+function sessionAllowedTabs(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return allowedIds(value);
 }
 
 export async function resolveCompanyTag(request: Request): Promise<string | null> {
@@ -96,6 +103,7 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     tenantCompanyTag: tenantCompanyTag,
     tenantName: String(user.tenantName || "").trim(),
     allowedTenantIds: allowedIds(user.allowedTenantIds),
+    allowedTabs: sessionAllowedTabs(user.allowedTabs),
   };
 }
 
@@ -121,6 +129,22 @@ export async function requireApiTenant(request: Request): Promise<
   }
 }
 
+export async function requireApiTenantTab(
+  request: Request,
+  tabId: string
+): Promise<
+  | { ok: true; tenant: SessionTenant | null; companyTag: string | null }
+  | { ok: false; response: NextResponse }
+> {
+  const scoped = await requireApiTenant(request);
+  if (!scoped.ok) return scoped;
+  if (!scoped.tenant) return scoped;
+  if (!canAccessTab({ isMaster: scoped.tenant.isMaster, allowedTabs: scoped.tenant.allowedTabs }, tabId)) {
+    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return scoped;
+}
+
 /** Session tenant UUID required (settings/test). Internal brief requests are not allowed. */
 export async function requireApiSessionTenant(): Promise<
   { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
@@ -135,6 +159,22 @@ export async function requireApiSessionTenant(): Promise<
     }
     throw e;
   }
+}
+
+export async function requireApiSessionTab(
+  tabId: string
+): Promise<{ ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }> {
+  const scoped = await requireApiSessionTenant();
+  if (!scoped.ok) return scoped;
+  if (
+    !canAccessTab(
+      { isMaster: scoped.tenant.isMaster, allowedTabs: scoped.tenant.allowedTabs },
+      tabId
+    )
+  ) {
+    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return scoped;
 }
 
 /**
@@ -179,6 +219,7 @@ export async function requireMasterAdmin(): Promise<
       tenantCompanyTag: tenantCompanyTag,
       tenantName: String((user && user.tenantName) || "").trim(),
       allowedTenantIds: allowedIds(user && user.allowedTenantIds),
+      allowedTabs: sessionAllowedTabs(user && user.allowedTabs),
     },
   };
 }

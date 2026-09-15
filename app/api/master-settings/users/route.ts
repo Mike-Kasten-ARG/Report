@@ -7,10 +7,12 @@ import {
   listMembershipTenants,
   listUsersWithMemberships,
   setEndUserActive,
+  setEndUserAllowedTabs,
   setEndUserPassword,
 } from "../../../lib/auth/users";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../../../lib/auth/roles";
-import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import { displayAllowedTabs, GRANTABLE_TABS, sanitizeGrantableTabIds } from "../../../lib/nav/tabs";
+import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../lib/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,6 +27,7 @@ function serializeUser(user: {
     tenantName: string;
     tenantCompanyTag: string;
     role: string;
+    allowedTabs: string[] | null;
   }[];
 }) {
   return {
@@ -37,9 +40,16 @@ function serializeUser(user: {
         tenantName: m.tenantName,
         tenantCompanyTag: m.tenantCompanyTag,
         role: m.role,
+        allowedTabs: displayAllowedTabs(m.allowedTabs),
       };
     }),
   };
+}
+
+function parseAllowedTabsBody(value: unknown) {
+  if (value == null) return undefined as undefined;
+  if (!Array.isArray(value)) throw new Error("allowedTabs must be an array");
+  return sanitizeGrantableTabIds(value);
 }
 
 export async function GET() {
@@ -59,6 +69,9 @@ export async function GET() {
       }),
       roles: MEMBERSHIP_ROLES,
       defaultRole: DEFAULT_MEMBERSHIP_ROLE,
+      grantableTabs: GRANTABLE_TABS.map(function (tab) {
+        return { id: tab.id, name: tab.name };
+      }),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to list users" }, { status: 500 });
@@ -75,11 +88,13 @@ export async function POST(request: Request) {
     const tenantId = String(body.tenantId || "");
     const role = String(body.role || DEFAULT_MEMBERSHIP_ROLE);
     const username = String(body.username || "");
+    const allowedTabs = parseAllowedTabsBody(body.allowedTabs);
     const user = await createEndUser({
       username: username,
       password: String(body.password || ""),
       tenantId: tenantId,
       role: role,
+      allowedTabs: allowedTabs,
     });
     await writeAuditEvent({
       request: request,
@@ -97,6 +112,7 @@ export async function POST(request: Request) {
         active: true,
         isMaster: false,
         passwordSet: true,
+        allowedTabs: allowedTabs == null ? null : allowedTabs,
       },
     });
     return NextResponse.json({
@@ -151,9 +167,28 @@ export async function PATCH(request: Request) {
         after: { passwordChanged: true },
       });
     }
-    // Coder 3: when per-tab (or membership role) permissions are saved here, call
-    // auditTabPermissionsSave(...) from app/lib/audit after a successful write.
-    // Do not INSERT into audit_events directly. See app/lib/audit/hooks.ts.
+    if (Array.isArray(body.allowedTabs)) {
+      const wantedTenant = String(body.tenantId || tenantId || "");
+      const nextTabs = sanitizeGrantableTabIds(body.allowedTabs);
+      let previousTabs: string[] | null = null;
+      for (let i = 0; i < memberships.length; i++) {
+        if (!wantedTenant || memberships[i].tenantId === wantedTenant) {
+          previousTabs = memberships[i].allowedTabs;
+          break;
+        }
+      }
+      await setEndUserAllowedTabs(userId, wantedTenant, nextTabs);
+      await auditTabPermissionsSave({
+        request: request,
+        tenantId: wantedTenant || tenantId || null,
+        actorUserId: gated.userId,
+        actorUsername: gated.username,
+        entityId: userId,
+        summary: "Updated tab permissions for " + (existing && existing.username ? existing.username : userId),
+        before: { allowedTabs: displayAllowedTabs(previousTabs) },
+        after: { allowedTabs: displayAllowedTabs(nextTabs) },
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to update user" }, { status: 400 });

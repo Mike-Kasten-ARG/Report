@@ -1,6 +1,13 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig } from "./auth.config";
+import {
+  canAccessAnyTab,
+  canAccessTab,
+  firstAllowedHref,
+  tabIdForPagePath,
+  tabIdsForApiPath,
+} from "./app/lib/nav/tabs";
 
 const { auth } = NextAuth(authConfig);
 
@@ -11,6 +18,13 @@ function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathna
   const host = req.headers.get("host");
   if (host) url.host = host;
   return NextResponse.redirect(url);
+}
+
+function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } | undefined) {
+  return {
+    isMaster: !!(user && user.isMaster),
+    allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
+  };
 }
 
 export default auth((req) => {
@@ -66,6 +80,23 @@ export default auth((req) => {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }
     return redirectTo(req, "/login/select-tenant");
+  }
+
+  const access = tabAccess(user);
+
+  if (path.startsWith("/api/")) {
+    const tabIds = tabIdsForApiPath(path, req.nextUrl.searchParams);
+    if (tabIds && !canAccessAnyTab(access, tabIds)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    return;
+  }
+
+  const tabId = tabIdForPagePath(path);
+  if (tabId && !canAccessTab(access, tabId)) {
+    const next = firstAllowedHref(access);
+    if (next === path) return redirectTo(req, "/no-access");
+    return redirectTo(req, next);
   }
 });
 

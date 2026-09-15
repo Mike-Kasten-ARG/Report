@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
 import { runMorningBrief } from "../../../lib/briefing/run";
-import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 export const runtime = "nodejs";
 
-// TODO(auth): another dev owns permissions for briefing settings.
-
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiSessionTab("briefing");
     if (!scoped.ok) return scoped.response;
     const result = await runMorningBrief({
       request: request,

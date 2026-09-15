@@ -8,9 +8,16 @@ import {
   MEMBERSHIP_ROLES,
   type MembershipRole,
 } from "../../lib/auth/roles";
+import { GRANTABLE_TAB_IDS, GRANTABLE_TABS } from "../../lib/nav/tabs";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
-type Membership = { tenantId: string; tenantName: string; tenantCompanyTag: string; role: string };
+type Membership = {
+  tenantId: string;
+  tenantName: string;
+  tenantCompanyTag: string;
+  role: string;
+  allowedTabs: string[];
+};
 type UserRow = {
   id: string;
   username: string;
@@ -23,6 +30,30 @@ function roleLabel(role: string) {
     return MEMBERSHIP_ROLE_LABELS[role as MembershipRole];
   }
   return role;
+}
+
+function hasId(ids: string[], id: string) {
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] === id) return true;
+  }
+  return false;
+}
+
+function toggleId(ids: string[], id: string) {
+  if (hasId(ids, id)) {
+    const out: string[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] !== id) out.push(ids[i]);
+    }
+    return out;
+  }
+  const out = ids.slice();
+  out.push(id);
+  return out;
+}
+
+function tabEditKey(userId: string, tenantId: string) {
+  return userId + ":" + tenantId;
 }
 
 async function copyText(value: string) {
@@ -95,6 +126,66 @@ function PasswordField(props: {
   );
 }
 
+function TabAccessGrid(props: {
+  idPrefix: string;
+  selected: string[];
+  disabled?: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 mb-2">
+        <p className="text-xs uppercase tracking-wide text-m-text-muted">Main tab access</p>
+        <button
+          type="button"
+          disabled={props.disabled}
+          onClick={function () {
+            props.onChange(GRANTABLE_TAB_IDS.slice());
+          }}
+          className="px-2 py-0.5 rounded border border-m-border text-[11px] text-white hover:border-m-accent disabled:opacity-50"
+        >
+          Select all
+        </button>
+        <button
+          type="button"
+          disabled={props.disabled}
+          onClick={function () {
+            props.onChange([]);
+          }}
+          className="px-2 py-0.5 rounded border border-m-border text-[11px] text-white hover:border-m-accent disabled:opacity-50"
+        >
+          Clear
+        </button>
+      </div>
+      <div className="grid gap-1 sm:grid-cols-2">
+        {GRANTABLE_TABS.map(function (tab) {
+          const inputId = props.idPrefix + "-" + tab.id;
+          const on = hasId(props.selected, tab.id);
+          return (
+            <label key={tab.id} htmlFor={inputId} className="flex items-center gap-2 text-sm text-white py-0.5">
+              <input
+                id={inputId}
+                type="checkbox"
+                checked={on}
+                disabled={props.disabled}
+                onChange={function () {
+                  props.onChange(toggleId(props.selected, tab.id));
+                }}
+              />
+              <span>{tab.name}</span>
+            </label>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-xs text-m-text-muted">
+        Master users always have every tab, including User Master. Denied tabs are hidden in the sidebar and
+        blocked at the route. The user must sign in again (or switch tenant) after a save for the session to
+        pick up changes.
+      </p>
+    </div>
+  );
+}
+
 export default function UserMasterPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [tenants, setTenants] = useState<TenantOpt[]>([]);
@@ -105,6 +196,8 @@ export default function UserMasterPage() {
   const [password, setPassword] = useState("");
   const [tenantId, setTenantId] = useState("");
   const [role, setRole] = useState<MembershipRole>(DEFAULT_MEMBERSHIP_ROLE);
+  const [createTabs, setCreateTabs] = useState<string[]>(GRANTABLE_TAB_IDS.slice());
+  const [editTabs, setEditTabs] = useState<Record<string, string[]>>({});
   const [resetPasswords, setResetPasswords] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
 
@@ -112,7 +205,8 @@ export default function UserMasterPage() {
     const res = await fetch("/api/master-settings/users");
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Failed to load users");
-    setUsers(Array.isArray(data.users) ? data.users : []);
+    const list: UserRow[] = Array.isArray(data.users) ? data.users : [];
+    setUsers(list);
     const tenantList: TenantOpt[] = Array.isArray(data.tenants) ? data.tenants : [];
     setTenants(tenantList);
     setTenantId(function (current) {
@@ -123,6 +217,16 @@ export default function UserMasterPage() {
       }
       return tenantList.length === 1 ? tenantList[0].id : current;
     });
+    const next: Record<string, string[]> = {};
+    for (let i = 0; i < list.length; i++) {
+      const mems = list[i].memberships || [];
+      for (let j = 0; j < mems.length; j++) {
+        next[tabEditKey(list[i].id, mems[j].tenantId)] = Array.isArray(mems[j].allowedTabs)
+          ? mems[j].allowedTabs.slice()
+          : GRANTABLE_TAB_IDS.slice();
+      }
+    }
+    setEditTabs(next);
   }
 
   useEffect(function () {
@@ -161,6 +265,7 @@ export default function UserMasterPage() {
           password: password,
           tenantId: tenantId,
           role: role,
+          allowedTabs: createTabs,
         }),
       });
       const data = await res.json();
@@ -168,6 +273,7 @@ export default function UserMasterPage() {
       setUsername("");
       setPassword("");
       setRole(DEFAULT_MEMBERSHIP_ROLE);
+      setCreateTabs(GRANTABLE_TAB_IDS.slice());
       setNotice("User created. They can sign in with this username and password for that tenant only.");
       await reload();
     } catch (err: any) {
@@ -204,8 +310,8 @@ export default function UserMasterPage() {
       <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Master Settings</p>
       <h1 className="text-2xl font-bold text-white mb-1">User Master</h1>
       <p className="text-sm text-m-text-muted mb-6">
-        Create tenant end users. Each user is assigned one tenant and a membership role. Chart-level
-        permissions will be added later.
+        Create tenant end users. Each user is assigned one tenant, a membership role, and main-tab access
+        matching the live sidebar.
       </p>
       {error ? (
         <p className="mb-4 text-sm text-red-300" role="alert">
@@ -281,9 +387,17 @@ export default function UserMasterPage() {
               })}
             </select>
             <p className="mt-2 text-xs text-m-text-muted">
-              Saved on the tenant membership now. Chart-level permissions are not used yet — this
-              select is ready for that later.
+              Role is stored on the tenant membership. Main-tab checkboxes below are the access control for
+              sidebar sections.
             </p>
+          </div>
+          <div className="md:col-span-2">
+            <TabAccessGrid
+              idPrefix="create-tabs"
+              selected={createTabs}
+              disabled={pending}
+              onChange={setCreateTabs}
+            />
           </div>
         </div>
         <button
@@ -318,6 +432,44 @@ export default function UserMasterPage() {
                       .join(" · ")
                   : "No tenant membership"}
               </p>
+              {u.memberships.map(function (m) {
+                const key = tabEditKey(u.id, m.tenantId);
+                const selected = editTabs[key] || m.allowedTabs || [];
+                return (
+                  <div key={m.tenantId} className="mb-4 border border-m-border rounded-md p-3">
+                    {u.memberships.length > 1 ? (
+                      <p className="text-xs text-m-text-muted mb-2">
+                        {m.tenantName} · {m.tenantCompanyTag}
+                      </p>
+                    ) : null}
+                    <TabAccessGrid
+                      idPrefix={"tabs-" + u.id + "-" + m.tenantId}
+                      selected={selected}
+                      disabled={pending}
+                      onChange={function (next) {
+                        setEditTabs(function (prev) {
+                          const copy = Object.assign({}, prev);
+                          copy[key] = next;
+                          return copy;
+                        });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={function () {
+                        patchUser(
+                          { userId: u.id, tenantId: m.tenantId, allowedTabs: selected },
+                          "Tab access saved for " + u.username + "."
+                        );
+                      }}
+                      className="mt-3 px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+                    >
+                      Save tab access
+                    </button>
+                  </div>
+                );
+              })}
               <div className="flex flex-wrap items-end gap-2 mb-3">
                 <div className="flex-1 min-w-[16rem]">
                   <label
