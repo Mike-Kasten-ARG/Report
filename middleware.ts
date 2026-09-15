@@ -45,18 +45,27 @@ export default auth((req) => {
     return redirectTo(req, "/login", "?callbackUrl=" + encodeURIComponent(path));
   }
 
+  const masterOnlyPath =
+    path.startsWith("/master-settings") ||
+    path.startsWith("/api/master-settings") ||
+    path.startsWith("/admin") ||
+    path.startsWith("/api/admin");
+
+  if (masterOnlyPath) {
+    if (!isMaster) {
+      if (path.startsWith("/api/")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      return redirectTo(req, "/");
+    }
+    return;
+  }
+
   if (!tenantId) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }
     return redirectTo(req, "/login/select-tenant");
-  }
-
-  if ((path.startsWith("/admin") || path.startsWith("/api/admin")) && !isMaster) {
-    if (path.startsWith("/api/")) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    return redirectTo(req, "/");
   }
 });
 

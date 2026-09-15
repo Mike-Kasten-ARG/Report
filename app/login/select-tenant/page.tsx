@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
@@ -125,6 +126,13 @@ export default function SelectTenantPage() {
         >
           {pending ? "Continuing…" : "Continue"}
         </button>
+        {isMaster ? (
+          <p className="mt-4 text-center text-xs text-m-text-muted">
+            <Link href="/master-settings/users" className="text-m-accent hover:underline">
+              Open User Master without selecting a tenant
+            </Link>
+          </p>
+        ) : null}
       </div>
     </div>
   );
