@@ -1,0 +1,124 @@
+"use client";
+// @ts-nocheck
+
+import { useEffect, useMemo, useRef, useState } from "react";
+
+type VendorOption = {
+  vendor: string;
+  name: string;
+};
+
+export default function VendorChooser({
+  vendors,
+  value,
+  onChange,
+}: {
+  vendors: VendorOption[];
+  value: string;
+  onChange: (vendor: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const needle = q.trim().toLowerCase();
+
+  const shown = useMemo(function () {
+    const out: VendorOption[] = [];
+    for (let i = 0; i < vendors.length; i++) {
+      const row = vendors[i];
+      if (
+        !needle ||
+        row.name.toLowerCase().indexOf(needle) >= 0 ||
+        row.vendor.toLowerCase().indexOf(needle) >= 0
+      ) {
+        out.push(row);
+        if (out.length >= 80) break;
+      }
+    }
+    return out;
+  }, [vendors, needle]);
+
+  const selected = useMemo(function () {
+    for (let i = 0; i < vendors.length; i++) {
+      if (vendors[i].vendor === value) return vendors[i];
+    }
+    return null;
+  }, [vendors, value]);
+
+  const active = shown.length ? (hi < shown.length ? hi : 0) : -1;
+
+  useEffect(() => {
+    setHi(0);
+  }, [needle]);
+
+  function pick(vendor: string) {
+    onChange(vendor);
+    setQ("");
+    if (inputRef.current) inputRef.current.blur();
+  }
+
+  return (
+    <div className="w-full max-w-xl">
+      <label className="block text-[10px] uppercase tracking-wide text-m-text-muted mb-1">Vendor</label>
+      <input
+        ref={inputRef}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            if (!shown.length) return;
+            setHi(active < shown.length - 1 ? active + 1 : 0);
+            return;
+          }
+          if (e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!shown.length) return;
+            setHi(active > 0 ? active - 1 : shown.length - 1);
+            return;
+          }
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (active >= 0 && shown[active]) pick(shown[active].vendor);
+          }
+        }}
+        placeholder="Search vendor name or number"
+        className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-[#c2185b]"
+        aria-label="Search vendors"
+      />
+      {selected ? (
+        <p className="text-xs text-m-text-muted mt-1">
+          Selected {selected.name}
+          <span className="text-m-text-muted"> · {selected.vendor}</span>
+        </p>
+      ) : (
+        <p className="text-xs text-m-text-muted mt-1">Choose a vendor to score</p>
+      )}
+      <ul className="mt-2 max-h-48 overflow-auto rounded border border-m-border bg-m-card">
+        {shown.map(function (row, idx) {
+          const isSel = row.vendor === value;
+          const highlighted = idx === active;
+          return (
+            <li key={row.vendor}>
+              <button
+                type="button"
+                onMouseEnter={() => setHi(idx)}
+                onClick={() => pick(row.vendor)}
+                className={
+                  "w-full text-left px-3 py-1.5 text-sm flex items-center justify-between gap-2 " +
+                  (highlighted || isSel ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
+                }
+              >
+                <span className={"truncate " + (isSel ? "text-[#c2185b] font-medium" : "")}>{row.name}</span>
+                <span className="text-xs text-m-text-muted shrink-0">{row.vendor}</span>
+              </button>
+            </li>
+          );
+        })}
+        {!shown.length ? (
+          <li className="px-3 py-2 text-xs text-m-text-muted">No matching vendors</li>
+        ) : null}
+      </ul>
+    </div>
+  );
+}

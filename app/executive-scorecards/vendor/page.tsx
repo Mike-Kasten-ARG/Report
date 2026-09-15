@@ -1,0 +1,367 @@
+"use client";
+// @ts-nocheck
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import VendorChooser from "../../components/VendorChooser";
+import { compactMoney } from "../../components/OpenOrderControls";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import {
+  VENDOR_SCORE_METRICS,
+  loadVendorScoreWeights,
+  vendorScoreWeightsQuery,
+  type VendorScoreMetricId,
+  type VendorScoreWeights,
+} from "../../lib/vendorScorecard";
+import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
+
+function formatRaw(id: VendorScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
+  if (raw == null) return "—";
+  if (id === "sales") return compactMoney(raw);
+  if (id === "gpPct" || id === "fill" || id === "returns") return raw.toFixed(1) + "%";
+  if (id === "growth") {
+    if (extra && extra.growthPct != null) {
+      const sign = extra.growthPct > 0 ? "+" : "";
+      return sign + extra.growthPct.toFixed(1) + "%";
+    }
+    return compactMoney(raw);
+  }
+  return String(raw);
+}
+
+function ScoreRing({ score }: { score: number }) {
+  const r = 54;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, score)) / 100;
+  const dash = c * pct;
+  const rest = c - dash;
+  return (
+    <svg viewBox="0 0 140 140" className="w-40 h-40">
+      <circle cx="70" cy="70" r={r} fill="none" stroke="#2d2240" strokeWidth="12" />
+      <circle
+        cx="70"
+        cy="70"
+        r={r}
+        fill="none"
+        stroke="#c2185b"
+        strokeWidth="12"
+        strokeDasharray={dash + " " + rest}
+        strokeLinecap="round"
+        transform="rotate(-90 70 70)"
+      />
+      <text x="70" y="66" textAnchor="middle" fill="#ffffff" fontSize="28" fontWeight="700">
+        {score.toFixed(1)}
+      </text>
+      <text x="70" y="88" textAnchor="middle" fill="#9e8fb8" fontSize="12">
+        / 100
+      </text>
+    </svg>
+  );
+}
+
+export default function VendorScorecardPage() {
+  const query = useInvoiceQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [weights, setWeights] = useState<VendorScoreWeights | null>(null);
+  const [lookback, setLookback] = useState<1 | 6>(6);
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const vendor = searchParams.get("vendor") || "";
+
+  const setVendor = useCallback(
+    (next: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!next) params.delete("vendor");
+      else params.set("vendor", next);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  useEffect(() => {
+    function sync() {
+      setWeights(loadVendorScoreWeights());
+      setLookback(loadScoreLookback());
+    }
+    sync();
+    window.addEventListener("focus", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const weightQs = weights ? vendorScoreWeightsQuery(weights) : "";
+  const suffix = useMemo(() => {
+    const params = new URLSearchParams();
+    if (query.year) params.set("year", query.year);
+    if (query.month) params.set("month", query.month);
+    if (query.salesman) params.set("salesman", query.salesman);
+    if (query.branch) params.set("branch", query.branch);
+    if (vendor) params.set("vendor", vendor);
+    if (weightQs) {
+      const parts = weightQs.split("&");
+      for (let i = 0; i < parts.length; i++) {
+        const pair = parts[i].split("=");
+        if (pair[0]) params.set(decodeURIComponent(pair[0]), decodeURIComponent(pair[1] || ""));
+      }
+    }
+    const qs = params.toString();
+    return qs ? "?" + qs : "";
+  }, [query.year, query.month, query.salesman, query.branch, vendor, weightQs]);
+
+  const sliderHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (query.year) params.set("year", query.year);
+    if (query.month) params.set("month", query.month);
+    if (query.salesman) params.set("salesman", query.salesman);
+    if (query.branch) params.set("branch", query.branch);
+    const qs = params.toString();
+    return "/executive-scorecard-sliders/vendor" + (qs ? "?" + qs : "");
+  }, [query.year, query.month, query.salesman, query.branch]);
+
+  useEffect(() => {
+    if (!weights) return;
+    setLoading(true);
+    setError(null);
+    fetch("/api/vendor-scorecard" + suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else {
+          setData(d);
+          if (!vendor && d?.selected?.vendor) {
+            setVendor(d.selected.vendor);
+          }
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [suffix, weights]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Vendor Scorecard</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const selected = data?.selected;
+  const mix = (data && data.weights) || weights;
+  const metrics = (selected && selected.metrics) || {};
+  const peerCount = Number(data?.peers) || 0;
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Vendor Scorecard</h1>
+          <p className="text-sm text-m-text-muted mt-1 max-w-3xl">
+            Score uses the sidebar filters and the Vendor Scorecard Slider mix. Each statistic is
+            ranked 0–100 against other vendors in this filter, then weighted to one overall score.
+          </p>
+          <p className="text-xs text-m-text-muted mt-1">
+            {(query.year ? query.year : "Last 3 years") +
+              (query.month ? " · month " + query.month : "") +
+              (query.salesman ? " · " + query.salesman : " · All salesmen") +
+              (query.branch ? " · branch " + query.branch : " · All branches")}
+          </p>
+        </div>
+        <Link
+          href={sliderHref}
+          className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
+        >
+          Edit slider mix
+        </Link>
+      </div>
+
+      <div className="mb-6">
+        <VendorChooser
+          vendors={data?.vendors || []}
+          value={selected?.vendor || vendor}
+          onChange={setVendor}
+        />
+      </div>
+
+      {!selected ? (
+        <p className="text-m-text-muted">No vendors in this filter.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
+            <div className="xl:col-span-4 bg-m-card rounded-lg border border-m-border p-5 flex flex-col items-center justify-center">
+              <p className="text-sm text-m-text-muted mb-1 truncate max-w-full">{selected.name}</p>
+              <ScoreRing score={Number(selected.score) || 0} />
+              <p className="text-xs text-m-text-muted mt-2">
+                Rank {selected.rank} of {peerCount}
+                {data?.vsLabel ? " · Growth vs " + data.vsLabel : ""}
+              </p>
+              <div className="mt-3">
+                <ScoreLookbackToggle
+                  value={lookback}
+                  onChange={(v) => {
+                    setLookback(v);
+                    saveScoreLookback(v);
+                  }}
+                />
+              </div>
+              <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
+              {lookbackCopy(data, lookback).hint ? (
+                <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">
+                  {lookbackCopy(data, lookback).hint}
+                </p>
+              ) : null}
+            </div>
+            <div className="xl:col-span-8 bg-m-card rounded-lg border border-m-border p-5">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm text-m-text-muted">Slider mix</p>
+                <p className="text-sm text-white">100%</p>
+              </div>
+              <div className="flex h-3 rounded overflow-hidden bg-m-dark border border-m-border mb-3">
+                {VENDOR_SCORE_METRICS.map((metric) => (
+                  <div
+                    key={metric.id}
+                    title={metric.name + " " + (mix ? mix[metric.id] : 0) + "%"}
+                    style={{
+                      width: (mix ? mix[metric.id] : 0) + "%",
+                      background: metric.color,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="flex h-3 rounded overflow-hidden bg-m-dark border border-m-border mb-3">
+                {VENDOR_SCORE_METRICS.map((metric) => {
+                  const row = metrics[metric.id];
+                  const width = row ? row.contribution : 0;
+                  return (
+                    <div
+                      key={metric.id}
+                      title={metric.short + " " + width.toFixed(1) + " pts"}
+                      style={{
+                        width: width + "%",
+                        background: metric.color,
+                        opacity: 0.85,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              <p className="text-xs text-m-text-muted mb-3">
+                Top bar is the slider weights. Bottom bar is how those weights turned into this
+                vendor&apos;s {Number(selected.score).toFixed(1)} points.
+              </p>
+              <p className="text-sm text-white font-mono break-words">
+                Score ={" "}
+                {VENDOR_SCORE_METRICS.map((metric, index) => {
+                  const row = metrics[metric.id];
+                  return (
+                    <span key={metric.id}>
+                      {index > 0 ? " + " : ""}
+                      {(row ? row.percentile : 0) == null ? "—" : Number(row.percentile).toFixed(0)}
+                      ×{(row ? row.effectiveWeight : 0).toFixed(0)}%
+                    </span>
+                  );
+                })}
+              </p>
+              <div className="mt-4 pt-4 border-t border-m-border">
+                <ScoreTrendBlock
+                  points={data?.trend || []}
+                  lookback={lookback}
+                  subtitle={lookbackCopy(data, lookback).subtitle}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {VENDOR_SCORE_METRICS.map((metric) => {
+              const row = metrics[metric.id];
+              const percentile = row && row.percentile != null ? row.percentile : 0;
+              const has = row && !row.missing;
+              return (
+                <div key={metric.id} className="bg-m-card rounded-lg border border-m-border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
+                    <div>
+                      <p className="text-white font-medium">{metric.name}</p>
+                      <p className="text-xs text-m-text-muted mt-0.5">{metric.source}</p>
+                    </div>
+                    <p className="text-lg font-semibold text-white">
+                      {has ? percentile.toFixed(1) : "—"}
+                      <span className="text-sm font-medium text-m-text-muted ml-1">/ 100</span>
+                    </p>
+                  </div>
+                  <div className="h-2 rounded bg-m-dark border border-m-border overflow-hidden mb-3">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: has ? percentile + "%" : "0%",
+                        background: metric.color,
+                      }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Raw</p>
+                      <p className="text-white">
+                        {formatRaw(metric.id, row ? row.raw : null, { growthPct: selected.growthPct })}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Slider weight</p>
+                      <p className="text-white">{row ? row.weight : 0}%</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Effective weight</p>
+                      <p className="text-white">{row ? row.effectiveWeight : 0}%</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Points</p>
+                      <p className="text-white">{has ? Number(row.contribution).toFixed(1) : "—"}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-m-text-muted mt-2">
+                    {has
+                      ? "Peer percentile vs " +
+                        (row.peers || 0) +
+                        " vendors. " +
+                        Number(row.percentile).toFixed(1) +
+                        " × " +
+                        Number(row.effectiveWeight).toFixed(1) +
+                        "% = " +
+                        Number(row.contribution).toFixed(1) +
+                        " points."
+                      : "No " +
+                        metric.short.toLowerCase() +
+                        " in this filter. That slider weight was redistributed to the other statistics."}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
