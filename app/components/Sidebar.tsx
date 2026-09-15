@@ -13,6 +13,7 @@ const dashboards: {
   path?: string;
   subtabs: { name: string; path: string }[];
 }[] = [
+  { name: "Executive Overview", icon: "📌", path: "/executive-overview", subtabs: [] },
   {
     name: "Invoice Dash",
     icon: "📄",
@@ -90,7 +91,9 @@ export default function Sidebar() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(
-    pathname.startsWith("/executive-scorecard-sliders")
+    pathname.startsWith("/executive-overview")
+      ? "Executive Overview"
+      : pathname.startsWith("/executive-scorecard-sliders")
       ? "Executive Scorecard Sliders"
       : pathname.startsWith("/executive-scorecards")
       ? "Executive Scorecards"
@@ -145,7 +148,8 @@ export default function Sidebar() {
   );
 
   useEffect(() => {
-    if (pathname.startsWith("/executive-scorecard-sliders")) setExpanded("Executive Scorecard Sliders");
+    if (pathname.startsWith("/executive-overview")) setExpanded("Executive Overview");
+    else if (pathname.startsWith("/executive-scorecard-sliders")) setExpanded("Executive Scorecard Sliders");
     else if (pathname.startsWith("/executive-scorecards")) setExpanded("Executive Scorecards");
     else if (pathname.startsWith("/open-order-dash")) setExpanded("Open Order Dash");
     else if (pathname.startsWith("/ar-ap-dash")) setExpanded("AR/AP Dash");
@@ -206,7 +210,7 @@ export default function Sidebar() {
                 {!collapsed && (
                   <>
                     <span className="flex-1 text-left">{dash.name}</span>
-                    <span className="text-xs text-m-text">Soon</span>
+                    {dash.disabled ? <span className="text-xs text-m-text">Soon</span> : null}
                   </>
                 )}
               </Link>

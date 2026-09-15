@@ -195,6 +195,52 @@ export function trailingScoreWindows(
   return out;
 }
 
+function priorIso(iso: string) {
+  const y = parseInt(iso.slice(0, 4), 10);
+  const m = parseInt(iso.slice(5, 7), 10);
+  const d = parseInt(iso.slice(8, 10), 10);
+  const dt = new Date(Date.UTC(y, m - 1, d - 1));
+  return isoDay(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+/**
+ * CEO windows: yesterday, MTD vs last-month-to-date, YTD vs last-year-to-date.
+ * Sidebar year/month shift the as-of date; empty filters use today (America/New_York).
+ */
+export function executiveWindows(year: number | null, month: number | null, now = new Date()) {
+  const asOf = asOfParts(now);
+  const live = !year && !month;
+  const y = year || asOf.year;
+  const m = month || (year && year < asOf.year ? 12 : asOf.month);
+  const sameMonthLive = y === asOf.year && m === asOf.month;
+  const d = live || sameMonthLive ? asOf.day : lastDayOfMonth(y, m);
+  const asOfIso = isoDay(y, m, d);
+  const yesterday = priorIso(asOfIso);
+
+  let lmMonth = m - 1;
+  let lmYear = y;
+  if (lmMonth < 1) {
+    lmMonth = 12;
+    lmYear -= 1;
+  }
+  const lmDay = d > lastDayOfMonth(lmYear, lmMonth) ? lastDayOfMonth(lmYear, lmMonth) : d;
+
+  return {
+    asOf: asOfIso,
+    yesterday: yesterday,
+    mtdStart: isoDay(y, m, 1),
+    mtdEnd: asOfIso,
+    lmtdStart: isoDay(lmYear, lmMonth, 1),
+    lmtdEnd: isoDay(lmYear, lmMonth, lmDay),
+    ytdStart: isoDay(y, 1, 1),
+    ytdEnd: asOfIso,
+    lytdStart: isoDay(y - 1, 1, 1),
+    lytdEnd: isoDay(y - 1, m, d > lastDayOfMonth(y - 1, m) ? lastDayOfMonth(y - 1, m) : d),
+    year: y,
+    month: m,
+  };
+}
+
 export function trendScanBounds(windows: ScoreTrendWindow[]) {
   let start = windows[0].start;
   let end = windows[0].end;
