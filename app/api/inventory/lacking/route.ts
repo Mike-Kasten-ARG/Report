@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { buildLacking, lackingExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { DEMAND_TYPE_NOTE, parseInventoryQuery } from "../../../lib/inventoryQuery";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -9,9 +10,12 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const q = parseInventoryQuery(request);
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
+    const q = Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag });
     const wantXlsx = new URL(request.url).searchParams.get("format") === "xlsx";
-    const bundle = await loadInventoryBundle();
+    const bundle = await loadInventoryBundle(companyTag);
 
     if (!wantXlsx) {
       return NextResponse.json(buildLacking(bundle, q));

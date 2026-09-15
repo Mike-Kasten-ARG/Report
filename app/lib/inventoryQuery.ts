@@ -33,6 +33,7 @@ export type InventoryQuery = {
   vendors: string[];
   demand: string | null;
   valueAnalysis: string | null;
+  companyTag?: string | null;
 };
 
 export function parseInventoryQuery(request: Request): InventoryQuery {

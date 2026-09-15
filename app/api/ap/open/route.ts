@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = parseArQuery(request, "open");
+    const q = Object.assign({}, parseArQuery(request, "open"), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const branch = q.branch;
@@ -47,7 +51,9 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_open_ap ap
-          WHERE (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
             AND (
               ${vendor}::text IS NULL
               OR LOWER(COALESCE(NULLIF(TRIM(ap.vendor_num), ''), '')) = LOWER(${vendor})
@@ -122,7 +128,9 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(ap.name), ''), NULLIF(TRIM(ap.vendor_num), ''), 'Unknown') as label
         FROM public.nte_accounting_open_ap ap
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 400
       `,
     ]);

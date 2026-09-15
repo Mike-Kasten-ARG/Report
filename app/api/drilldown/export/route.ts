@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { EXPORT_ROW_MAX } from "../../../lib/drilldown";
 import { loadDrilldown } from "../../../lib/loadDrilldown";
 import { buildXlsxBuffer } from "../../../lib/writeXlsx";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,6 +33,9 @@ function fileName(dash: string, grain: string) {
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const data: any = await loadDrilldown(request, { allRows: true });
     const columns = Array.isArray(data.columns) ? data.columns : [];
     const rows = Array.isArray(data.rows) ? data.rows : [];

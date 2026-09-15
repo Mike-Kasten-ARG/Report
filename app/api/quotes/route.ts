@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,8 +25,11 @@ function quoteStatus(converted: boolean, exp: Date | null, now: Date) {
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = parseOpenOrderQuery(request);
+    const q = Object.assign({}, parseOpenOrderQuery(request), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;
@@ -72,8 +76,11 @@ export async function GET(request: Request) {
         LEFT JOIN (
           SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
           FROM public.nte_quotes_converted
+          WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
         ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
-        WHERE (${startDate}::date IS NULL OR (
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
           CASE
             WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
             WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date
@@ -99,19 +106,25 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown') as label
         FROM public.nte_quotes_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 200
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label
         FROM public.nte_quotes_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 200
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_quotes_h h
-        ORDER BY label
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 400
       `,
     ]);

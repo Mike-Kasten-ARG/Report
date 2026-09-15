@@ -157,6 +157,7 @@ export function briefingDbSetupError(e: any) {
 }
 
 export async function ensureBriefingSchema() {
+  // v1 morning brief settings stay global — this table has no tenant_id.
   const sql = getSql();
   try {
     await sql`

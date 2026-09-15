@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runMorningBrief } from "../../../lib/briefing/run";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -9,6 +10,9 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const result = await runMorningBrief({
       request: request,
       force: true,

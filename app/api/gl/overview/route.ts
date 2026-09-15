@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import {
   addBucket,
   computeWholesaleRatios,
@@ -20,8 +21,11 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const q = parseGlQuery(request);
-    const loaded = await loadGlPeriods(q.year);
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
+    const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
+    const loaded = await loadGlPeriods(q.year, 2, companyTag);
     const catalog: string[] = [];
     const periods = loaded.periods.filter((row) => {
       if (!matchesReport(row, q.report)) return false;

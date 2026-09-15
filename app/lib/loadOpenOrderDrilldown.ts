@@ -1,6 +1,7 @@
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseOpenOrderQuery } from "./openOrderQuery";
+import { resolveCompanyTag } from "./auth/sessionTenant";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
@@ -20,6 +21,7 @@ export async function loadOpenOrderDrilldown(
   dash: "orders" | "quotes",
   options?: { allRows?: boolean }
 ) {
+  const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const q = parseOpenOrderQuery(request);
   const { searchParams } = new URL(request.url);
@@ -75,6 +77,7 @@ export async function loadOpenOrderDrilldown(
             NULLIF(TRIM(d."ORDER#"), '') as order_num,
             COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
           FROM public.nte_so_d d
+          WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
           GROUP BY 1
         ),
         parsed AS (
@@ -100,7 +103,9 @@ export async function loadOpenOrderDrilldown(
             END as ord_date
           FROM public.nte_so_h h
           LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
-          WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
             AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
@@ -172,6 +177,7 @@ export async function loadOpenOrderDrilldown(
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_so_d d
         INNER JOIN filtered f ON f.order_num = NULLIF(TRIM(d."ORDER#"), '')
+        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         ORDER BY f.ord_date DESC NULLS LAST, f.order_num DESC, d."PROD"
         LIMIT ${pageSize} OFFSET ${offset}
       `;
@@ -237,6 +243,7 @@ export async function loadOpenOrderDrilldown(
               )
           ), 0) as open_mdse
         FROM public.nte_so_d d
+        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         GROUP BY 1
       ),
       parsed AS (
@@ -274,7 +281,9 @@ export async function loadOpenOrderDrilldown(
           END as ord_date
         FROM public.nte_so_h h
         LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
-        WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
           AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
@@ -431,8 +440,11 @@ export async function loadOpenOrderDrilldown(
           LEFT JOIN (
             SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
+            WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
           ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
-          WHERE (${startDate}::date IS NULL OR (
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
               WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date
@@ -516,6 +528,7 @@ export async function loadOpenOrderDrilldown(
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_quotes_d d
         INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d."ORDER#"), '')
+        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         ORDER BY f.quote_date DESC NULLS LAST, f.quote_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
       `
@@ -549,8 +562,11 @@ export async function loadOpenOrderDrilldown(
           LEFT JOIN (
             SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
+            WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
           ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
-          WHERE (${startDate}::date IS NULL OR (
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
               WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date
@@ -623,6 +639,7 @@ export async function loadOpenOrderDrilldown(
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d.gp::text), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_quotes_d d
         INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d.order_num), '')
+        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         ORDER BY f.quote_date DESC NULLS LAST, f.quote_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
       `;
@@ -706,8 +723,11 @@ export async function loadOpenOrderDrilldown(
       LEFT JOIN (
         SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
         FROM public.nte_quotes_converted
+        WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
       ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
-      WHERE (${startDate}::date IS NULL OR (
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
         CASE
           WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
           WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date

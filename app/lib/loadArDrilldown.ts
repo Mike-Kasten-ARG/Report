@@ -1,6 +1,7 @@
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseArQuery } from "./arQuery";
+import { resolveCompanyTag } from "./auth/sessionTenant";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
@@ -11,6 +12,7 @@ export async function loadArDrilldown(
   dash: "ar-open" | "ar-paid",
   options?: { allRows?: boolean }
 ) {
+  const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const kind = dash === "ar-paid" ? "paid" : "open";
   const q = parseArQuery(request, kind);
@@ -91,8 +93,10 @@ export async function loadArDrilldown(
             ELSE NULL
           END as disc_due_date
         FROM public.nte_accounting_open_ar ar
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (
             ${customer}::text IS NULL
@@ -241,8 +245,10 @@ export async function loadArDrilldown(
           ELSE NULL
         END as due_date
       FROM public.nte_accounting_invoice_paid p
-      LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
-      WHERE (${startDate}::date IS NULL OR (
+      LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
         CASE
           WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
           WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
@@ -289,6 +295,7 @@ export async function loadArDrilldown(
           SELECT 1
           FROM public.nte_accounting_payments_ar pay
           WHERE NULLIF(TRIM(pay.invoice_num), '') = c.invoice_num
+            AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
             AND COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') = ${gl}
         ))
     )

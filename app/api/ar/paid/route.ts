@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = parseArQuery(request, "paid");
+    const q = Object.assign({}, parseArQuery(request, "paid"), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;
@@ -56,8 +60,10 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
-          WHERE (${startDate}::date IS NULL OR (
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
@@ -133,8 +139,10 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
-          WHERE (${startDate}::date IS NULL OR (
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
@@ -190,8 +198,10 @@ export async function GET(request: Request) {
               ELSE NULL
             END as paid_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
-          WHERE (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
               ${customer}::text IS NULL
@@ -211,8 +221,10 @@ export async function GET(request: Request) {
           COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') as label,
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.adj_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as value
         FROM public.nte_accounting_payments_ar pay
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '')
-        WHERE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.adj_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.adj_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
           AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(pay."date"), '') IS NULL THEN NULL
@@ -257,8 +269,10 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
-          WHERE (${startDate}::date IS NULL OR (
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
@@ -291,8 +305,10 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_accounting_invoice_paid p
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
-        ORDER BY label
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+      ORDER BY label
         LIMIT 400
       `,
     ]);

@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = scoped.companyTag;
     const sql = getSql();
     const rows = await sql`
       SELECT table_name, column_name

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import "./globals.css";
-import Sidebar from "./components/Sidebar";
+import AppShell from "./components/AppShell";
 
 export const metadata: Metadata = {
   title: "MCubed BI",
@@ -15,15 +15,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="flex min-h-screen">
+      <body>
         <Suspense fallback={null}>
-          <Sidebar />
+          <AppShell>{children}</AppShell>
         </Suspense>
-        <main className="flex-1 ml-64 p-6 bg-m-dark overflow-auto">
-          <Suspense fallback={null}>
-            {children}
-          </Suspense>
-        </main>
       </body>
     </html>
   );

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
+import SidebarAuth from "./SidebarAuth";
 import { sidebarYears } from "../lib/years";
 
 const dashboards: {
@@ -340,9 +341,7 @@ export default function Sidebar() {
           </select>
         </div>
       )}
-      <div className="p-4 border-t border-m-border shrink-0">
-        {!collapsed && <p className="text-xs text-m-text">MCubed BI v1.0</p>}
-      </div>
+      <SidebarAuth collapsed={collapsed} />
     </aside>
     <AskMike
       open={askOpen}
