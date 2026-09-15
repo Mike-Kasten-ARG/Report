@@ -12,7 +12,7 @@ import {
   type SalesScoreMetricId,
   type SalesScoreWeights,
 } from "../../lib/salesScorecard";
-import { MomDelta, ScoreTrendBlock } from "../../components/ScoreTrend";
+import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
 
 function formatValue(id: SalesScoreMetricId, value: number | null) {
   if (value == null) return "—";
@@ -61,6 +61,7 @@ function ScoreRing({ score, letter }: { score: number; letter: string }) {
 export default function SalesScorecardPage() {
   const query = useInvoiceQuery();
   const [weights, setWeights] = useState<SalesScoreWeights | null>(null);
+  const [lookback, setLookback] = useState<1 | 6>(6);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +69,7 @@ export default function SalesScorecardPage() {
   useEffect(() => {
     function sync() {
       setWeights(loadSalesScoreWeights());
+      setLookback(loadScoreLookback());
     }
     sync();
     window.addEventListener("focus", sync);
@@ -179,13 +181,22 @@ export default function SalesScorecardPage() {
           <p className="text-sm text-m-text-muted mb-1">Overall grade</p>
           <ScoreRing score={score} letter={grade} />
           <p className="text-sm text-white mt-2">{data?.gradeLabel || ""}</p>
-          <MomDelta delta={data?.mom?.delta} label="vs last month" />
+          <div className="mt-3">
+            <ScoreLookbackToggle
+              value={lookback}
+              onChange={(v) => {
+                setLookback(v);
+                saveScoreLookback(v);
+              }}
+            />
+          </div>
+          <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
           <p className="text-xs text-m-text-muted mt-1">
             {data?.ytdStart || "—"} → {data?.ytdEnd || "—"} vs {data?.lytdStart || "—"} →{" "}
             {data?.lytdEnd || "—"}
           </p>
-          {data?.mom?.hint ? (
-            <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">{data.mom.hint}</p>
+          {lookbackCopy(data, lookback).hint ? (
+            <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">{lookbackCopy(data, lookback).hint}</p>
           ) : null}
         </div>
         <div className="xl:col-span-8 bg-m-card rounded-lg border border-m-border p-5">
@@ -238,7 +249,8 @@ export default function SalesScorecardPage() {
           <div className="mt-4 pt-4 border-t border-m-border">
             <ScoreTrendBlock
               points={data?.trend || []}
-              subtitle={data?.trendSubtitle || "Previous 6 months"}
+              lookback={lookback}
+              subtitle={lookbackCopy(data, lookback).subtitle}
             />
           </div>
         </div>

@@ -16,7 +16,11 @@ export function MomDelta({
   label?: string;
 }) {
   if (delta == null || !Number.isFinite(Number(delta))) {
-    return <p className="text-xs text-m-text-muted mt-2">No last-month comparison</p>;
+    return (
+      <p className="text-xs text-m-text-muted mt-2">
+        No {label ? label.replace(/^vs\s+/, "") : "last-month"} comparison
+      </p>
+    );
   }
   const n = Math.round(Number(delta) * 10) / 10;
   const up = n >= 0;
@@ -26,6 +30,60 @@ export function MomDelta({
       {up ? "↑" : "↓"} {sign}
       {n.toFixed(1)} pts {label || "vs last month"}
     </p>
+  );
+}
+
+const LOOKBACK_KEY = "mcubed.scorecards.trendMonths.v1";
+
+export function loadScoreLookback(): 1 | 6 {
+  try {
+    if (typeof window !== "undefined" && window.localStorage.getItem(LOOKBACK_KEY) === "1") return 1;
+  } catch (e) {}
+  return 6;
+}
+
+export function saveScoreLookback(value: 1 | 6) {
+  try {
+    if (typeof window !== "undefined") window.localStorage.setItem(LOOKBACK_KEY, String(value));
+  } catch (e) {}
+}
+
+export function lookbackCopy(data: any, lookback: 1 | 6) {
+  if (lookback === 1) {
+    return {
+      delta: data && data.mom ? data.mom.delta : null,
+      label: "vs last month",
+      hint: data && data.mom ? data.mom.hint : "",
+      subtitle: data && data.trendSubtitle ? data.trendSubtitle : "Calendar months vs the same month last year.",
+    };
+  }
+  return {
+    delta: data && data.six ? data.six.delta : null,
+    label: "vs 6 months ago",
+    hint: data && data.six ? data.six.hint : "",
+    subtitle: data && data.trendSubtitle ? data.trendSubtitle : "Calendar months vs the same month last year.",
+  };
+}
+
+export function ScoreLookbackToggle({
+  value,
+  onChange,
+}: {
+  value: 1 | 6;
+  onChange: (value: 1 | 6) => void;
+}) {
+  const btn = "px-3 py-1.5 text-xs font-medium transition-colors";
+  const on = "bg-[#c2185b] text-white";
+  const off = "bg-transparent text-m-text-muted hover:text-white";
+  return (
+    <div className="inline-flex rounded-md border border-m-border overflow-hidden">
+      <button type="button" className={btn + " " + (value === 1 ? on : off)} onClick={() => onChange(1)}>
+        Last month
+      </button>
+      <button type="button" className={btn + " " + (value === 6 ? on : off)} onClick={() => onChange(6)}>
+        Last 6 months
+      </button>
+    </div>
   );
 }
 
@@ -120,16 +178,35 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
 
 export function ScoreTrendBlock({
   points,
+  lookback,
   subtitle,
 }: {
   points: ScoreTrendPoint[];
+  lookback: 1 | 6;
   subtitle: string;
 }) {
+  const all = points || [];
+  const shown = lookback === 1 ? all.slice(Math.max(0, all.length - 2)) : all;
+  const title = lookback === 1 ? "Last month" : "Last 6 months";
   return (
     <div>
-      <p className="text-sm text-m-text-muted mb-1">Previous 6 months</p>
-      <ScoreSparkline points={points} />
-      <p className="text-xs text-m-text-muted mt-1">{subtitle}</p>
+      <p className="text-sm text-m-text-muted mb-1">{title}</p>
+      <ScoreSparkline points={shown} />
+      {lookback === 6 && shown.length ? (
+        <div className="grid grid-cols-6 gap-1 mt-2">
+          {shown.map(function (row) {
+            return (
+              <div key={row.label} className="text-center">
+                <p className="text-[10px] text-m-text-muted truncate">{row.label}</p>
+                <p className="text-xs text-white font-medium">
+                  {row.score == null ? "—" : Number(row.score).toFixed(0)}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      <p className="text-xs text-m-text-muted mt-2">{subtitle}</p>
     </div>
   );
 }
