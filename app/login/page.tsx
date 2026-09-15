@@ -29,6 +29,8 @@ function LoginForm() {
           setError("Database role cannot read public.users. " + detail);
         } else if (code === "AUTH_MAP") {
           setError("Found a users row but required columns are missing. Check public.users in Neon.");
+        } else if (code === "AUTH_CRYPT") {
+          setError("App database role cannot call crypt(). In Neon as owner run: GRANT EXECUTE ON FUNCTION crypt(text, text) TO PUBLIC;");
         } else if (code === "not_found") {
           setError("No user named \"" + username.trim() + "\". " + detail);
         } else if (code === "inactive") {
