@@ -17,10 +17,14 @@ import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
-import { pctLabel } from "../../lib/purchasingQuery";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function pctLabel(rate) {
+  if (rate == null || !Number.isFinite(rate)) return "—";
+  return (rate * 100).toFixed(1) + "%";
+}
 
 function kpiMoney(value) {
   if (value == null || !Number.isFinite(Number(value))) return "—";

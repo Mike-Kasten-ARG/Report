@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
-import { pctLabel } from "../../lib/purchasingQuery";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 
 function kpiMoney(value) {
@@ -17,6 +16,11 @@ function kpiMoney(value) {
 function kpiCount(value) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactCount(Number(value));
+}
+
+function pctLabel(rate) {
+  if (rate == null || !Number.isFinite(rate)) return "—";
+  return (rate * 100).toFixed(1) + "%";
 }
 
 export default function PurchasingVendorsPage() {
