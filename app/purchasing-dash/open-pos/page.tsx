@@ -9,7 +9,7 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 
-function moneyOrDash(value) {
+function moneyOrDash(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactMoney(Number(value));
 }

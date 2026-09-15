@@ -8,17 +8,17 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 
-function kpiMoney(value) {
+function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactMoney(Number(value));
 }
 
-function kpiCount(value) {
+function kpiCount(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactCount(Number(value));
 }
 
-function pctLabel(rate) {
+function pctLabel(rate: any) {
   if (rate == null || !Number.isFinite(rate)) return "—";
   return (rate * 100).toFixed(1) + "%";
 }

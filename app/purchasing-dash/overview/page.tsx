@@ -21,17 +21,17 @@ import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
-function pctLabel(rate) {
+function pctLabel(rate: any) {
   if (rate == null || !Number.isFinite(rate)) return "—";
   return (rate * 100).toFixed(1) + "%";
 }
 
-function kpiMoney(value) {
+function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactMoney(Number(value));
 }
 
-function kpiCount(value) {
+function kpiCount(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return compactCount(Number(value));
 }
