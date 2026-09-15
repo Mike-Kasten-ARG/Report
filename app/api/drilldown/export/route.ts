@@ -3,6 +3,7 @@ import { EXPORT_ROW_MAX } from "../../../lib/drilldown";
 import { loadDrilldown } from "../../../lib/loadDrilldown";
 import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,7 +59,26 @@ export async function GET(request: Request) {
       note: notes.length ? notes.join(" ") : undefined,
     });
     const dash = String(data.dash || "invoice");
-    const name = fileName(dash, String(data.grain || "headers"));
+    const grain = String(data.grain || "headers");
+    const name = fileName(dash, grain);
+    const actor = auditActorFromTenant(scoped.tenant);
+    await writeAuditEvent({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      action: AUDIT_ACTIONS.EXPORT_DRILLDOWN,
+      entityType: "export",
+      entityId: dash + ":" + grain,
+      summary: "Exported " + name + " (" + rows.length + " rows)",
+      after: {
+        filename: name,
+        dash: dash,
+        grain: grain,
+        rowCount: rows.length,
+        truncated: truncated,
+      },
+    });
     return new NextResponse(buffer, {
       status: 200,
       headers: {

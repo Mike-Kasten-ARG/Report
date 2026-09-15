@@ -3,6 +3,7 @@ import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { buildLacking, lackingExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { DEMAND_TYPE_NOTE, parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -48,6 +49,18 @@ export async function GET(request: Request) {
       note:
         "Need = peak weekly demand × 4. Short = max(0, need − on hand − on PO − inbound transfers). " +
         DEMAND_TYPE_NOTE,
+    });
+    const actor = auditActorFromTenant(scoped.tenant);
+    await writeAuditEvent({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      action: AUDIT_ACTIONS.EXPORT_INVENTORY_SHORTS,
+      entityType: "export",
+      entityId: "inventory-shorts",
+      summary: "Exported inventory-shorts.xlsx (" + rows.length + " rows)",
+      after: { filename: "inventory-shorts.xlsx", format: "xlsx", rowCount: rows.length },
     });
     return new NextResponse(buffer, {
       status: 200,

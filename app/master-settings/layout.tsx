@@ -5,7 +5,7 @@ import { auth } from "../../auth";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "User Master · MCubed BI",
+  title: "Master Settings · MCubed BI",
 };
 
 export default async function MasterSettingsLayout({ children }: { children: React.ReactNode }) {

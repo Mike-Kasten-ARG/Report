@@ -117,7 +117,10 @@ const dashboards: {
     name: "Master Settings",
     icon: "🛡️",
     masterOnly: true,
-    subtabs: [{ name: "User Master", path: "/master-settings/users" }],
+    subtabs: [
+      { name: "User Master", path: "/master-settings/users" },
+      { name: "Audit Trail", path: "/master-settings/audit" },
+    ],
   },
 ];
 

@@ -1,0 +1,65 @@
+import { NextResponse } from "next/server";
+import { requireMasterSession } from "../../../lib/auth/sessionTenant";
+import { listActiveTenants, listUsersWithMemberships } from "../../../lib/auth/users";
+import {
+  auditFilterActions,
+  isAuditSetupError,
+  listAuditEvents,
+  auditDbSetupError,
+} from "../../../lib/audit";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  const gated = await requireMasterSession();
+  if (!gated.ok) return gated.response;
+
+  const { searchParams } = new URL(request.url);
+  try {
+    const [listed, tenants, users] = await Promise.all([
+      listAuditEvents({
+        tenantId: searchParams.get("tenantId"),
+        actorUserId: searchParams.get("actorUserId"),
+        action: searchParams.get("action"),
+        from: searchParams.get("from"),
+        to: searchParams.get("to"),
+        limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 50,
+        offset: searchParams.get("offset") ? Number(searchParams.get("offset")) : 0,
+      }),
+      listActiveTenants(),
+      listUsersWithMemberships(),
+    ]);
+
+    const userOpts: { id: string; username: string }[] = [];
+    for (let i = 0; i < users.length; i++) {
+      userOpts.push({ id: users[i].id, username: users[i].username });
+    }
+
+    return NextResponse.json({
+      events: listed.events,
+      total: listed.total,
+      limit: listed.limit,
+      offset: listed.offset,
+      actions: auditFilterActions(),
+      tenants: tenants.map(function (t) {
+        return { id: t.id, name: t.name, companyTag: t.company_tag };
+      }),
+      users: userOpts,
+    });
+  } catch (e: any) {
+    if (isAuditSetupError(e)) {
+      return NextResponse.json({
+        events: [],
+        total: 0,
+        limit: 50,
+        offset: 0,
+        actions: auditFilterActions(),
+        tenants: [],
+        users: [],
+        dbError: auditDbSetupError(e),
+      });
+    }
+    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load audit trail" }, { status: 500 });
+  }
+}

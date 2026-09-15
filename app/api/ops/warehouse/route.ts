@@ -3,6 +3,7 @@ import { loadWarehouse, warehouseExportRows } from "../../../lib/opsLib";
 import { parseOpsQuery } from "../../../lib/opsQuery";
 import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,6 +40,18 @@ export async function GET(request: Request) {
       ],
       rows: rows,
       note: "Exception SKUs invoiced in the last 90 days (within the sidebar window) with OH=0, avail≤0, or backorder qty above available. Stock is nte_inventory_status as-of.",
+    });
+    const actor = auditActorFromTenant(scoped.tenant);
+    await writeAuditEvent({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      action: AUDIT_ACTIONS.EXPORT_OPS_WAREHOUSE,
+      entityType: "export",
+      entityId: "ops-warehouse-exceptions",
+      summary: "Exported ops-warehouse-exceptions.xlsx (" + rows.length + " rows)",
+      after: { filename: "ops-warehouse-exceptions.xlsx", format: "xlsx", rowCount: rows.length },
     });
     return new NextResponse(buffer, {
       status: 200,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { hashPassword } from "../../../lib/auth/passwords";
+import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,6 +38,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "no master row updated" }, { status: 404 });
     }
     const row = rows[0] as { username?: string; active?: unknown; is_master?: unknown };
+    await writeAuditEvent({
+      request: request,
+      tenantId: null,
+      actorUserId: null,
+      actorUsername: "cron",
+      action: AUDIT_ACTIONS.USER_MASTER_PASSWORD_RESET,
+      entityType: "user",
+      entityId: "master",
+      summary: "CRON_SECRET reset password for seeded master user",
+      after: { username: row.username, passwordChanged: true },
+    });
     return NextResponse.json({
       ok: true,
       username: row.username,

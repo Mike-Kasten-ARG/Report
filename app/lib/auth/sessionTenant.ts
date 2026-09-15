@@ -156,7 +156,7 @@ export async function requireMasterSession(): Promise<
 }
 
 export async function requireMasterAdmin(): Promise<
-  { ok: true; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
+  { ok: true; userId: string; username: string; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
 > {
   const gated = await requireMasterSession();
   if (!gated.ok) return gated;
@@ -165,10 +165,12 @@ export async function requireMasterAdmin(): Promise<
   const tenantId = String((user && user.tenantId) || "").trim();
   const tenantCompanyTag = String((user && user.tenantCompanyTag) || "").trim();
   if (!tenantId || !tenantCompanyTag) {
-    return { ok: true, tenant: null };
+    return { ok: true, userId: gated.userId, username: gated.username, tenant: null };
   }
   return {
     ok: true,
+    userId: gated.userId,
+    username: gated.username,
     tenant: {
       userId: gated.userId,
       username: gated.username,
