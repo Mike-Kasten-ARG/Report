@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 
-type Msg = { role: "user" | "assistant"; content: string; chart?: MikeChartSpec | null };
+type Source = { label: string; href: string };
+type Msg = { role: "user" | "assistant"; content: string; chart?: MikeChartSpec | null; sources?: Source[] };
 
 export default function AskMike({
   open,
@@ -26,7 +27,7 @@ export default function AskMike({
     {
       role: "assistant",
       content:
-        "I'm Mike. Ask about invoice merchandise, products, customers, states, or ship via. I can pull the data and draw a chart.",
+        "I'm Mike. Ask about invoices, margin, scorecards, purchasing, returns, inventory, operations, orders, AR/AP, or GL. I only quote numbers the dashboards already compute.",
     },
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -60,6 +61,7 @@ export default function AskMike({
           role: "assistant",
           content: data.error || data.answer || "No answer",
           chart: data.chart || null,
+          sources: Array.isArray(data.sources) ? data.sources : [],
         },
       ]);
     } catch (e: any) {
@@ -79,7 +81,7 @@ export default function AskMike({
           <div>
             <h2 className="text-lg font-bold text-white">Ask Mike</h2>
             <p className="text-xs text-m-text-muted">
-              Invoice data · year {year} · month {month} · salesman {salesman} · branch {branch}
+              Tenant data · year {year} · month {month} · salesman {salesman} · branch {branch}
             </p>
           </div>
           <button onClick={onClose} className="text-m-text hover:text-white px-2 py-1">
@@ -97,9 +99,22 @@ export default function AskMike({
                 {m.content}
               </div>
               {m.chart && m.role === "assistant" && <MikeChart chart={m.chart} />}
+              {m.role === "assistant" && m.sources && m.sources.length ? (
+                <div className="mt-2 flex flex-wrap gap-1 justify-start">
+                  {m.sources.slice(0, 3).map((src, j) => (
+                    <a
+                      key={j}
+                      href={src.href}
+                      className="text-[10px] px-2 py-0.5 rounded border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
+                    >
+                      {src.label}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ))}
-          {loading && <p className="text-sm text-m-text-muted">Mike is querying invoices…</p>}
+          {loading && <p className="text-sm text-m-text-muted">Mike is querying the dashboards…</p>}
           <div ref={bottomRef} />
         </div>
         <form
@@ -119,7 +134,7 @@ export default function AskMike({
               }
             }}
             rows={3}
-            placeholder="e.g. Chart top 10 salesmen by MDSE.AMT in 2025"
+            placeholder="e.g. YTD GP%, top return customers, open PO $, AR overdue"
             className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-[#c2185b]"
           />
           <button
