@@ -1,13 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
-import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
-import {
-  buildVendorDigIn,
-  emptyDigIn,
-  scorecardApiSuffix,
-} from "../../lib/scorecardDigIn";
 import {
   DEFAULT_VENDOR_SCORE_WEIGHTS,
   VENDOR_SCORE_METRICS,
@@ -17,7 +10,6 @@ import {
   setVendorScoreWeight,
   sumVendorWeights,
   vendorCompositeScore,
-  vendorScoreWeightsQuery,
   type VendorScoreMetricId,
   type VendorScoreWeights,
 } from "../../lib/vendorScorecard";
@@ -31,11 +23,9 @@ const EXAMPLE_PERCENTILES: VendorScoreWeights = {
 };
 
 export default function VendorScorecardSliderPage() {
-  const query = useInvoiceQuery();
   const [weights, setWeights] = useState<VendorScoreWeights>(DEFAULT_VENDOR_SCORE_WEIGHTS);
   const [locked, setLocked] = useState(emptyVendorScoreLocks);
   const [ready, setReady] = useState(false);
-  const [live, setLive] = useState<any>(null);
 
   useEffect(() => {
     setWeights(loadVendorScoreWeights());
@@ -49,34 +39,6 @@ export default function VendorScorecardSliderPage() {
 
   const total = sumVendorWeights(weights);
   const exampleScore = useMemo(() => vendorCompositeScore(EXAMPLE_PERCENTILES, weights), [weights]);
-  const filters = {
-    year: query.year,
-    month: query.month,
-    salesman: query.salesman,
-    branch: query.branch,
-  };
-  const weightQs = vendorScoreWeightsQuery(weights);
-  const suffix = scorecardApiSuffix(filters, weightQs);
-
-  useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    fetch("/api/vendor-scorecard" + suffix)
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (d) {
-        if (!cancelled) setLive(d && d.error ? null : d);
-      })
-      .catch(function () {
-        if (!cancelled) setLive(null);
-      });
-    return function () {
-      cancelled = true;
-    };
-  }, [ready, suffix]);
-
-  const digIn = buildVendorDigIn(live, filters) || emptyDigIn("Vendor", filters);
 
   function changeWeight(id: VendorScoreMetricId, value: number) {
     setWeights((current) => setVendorScoreWeight(current, id, value, locked));
@@ -116,16 +78,13 @@ export default function VendorScorecardSliderPage() {
             each one 0–100 versus peers, then apply this mix.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <ScorecardDigIn model={digIn} />
-          <button
-            type="button"
-            onClick={resetEqual}
-            className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
-          >
-            Reset to 20% each
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={resetEqual}
+          className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"
+        >
+          Reset to 20% each
+        </button>
       </div>
 
       <div className="bg-m-card rounded-lg border border-m-border p-4 mb-6">
@@ -242,13 +201,10 @@ export default function VendorScorecardSliderPage() {
             </div>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <p className="text-2xl font-bold text-white">
-            Composite {exampleScore}
-            <span className="text-sm font-medium text-m-text-muted ml-2">/ 100</span>
-          </p>
-          <ScorecardDigIn model={digIn} />
-        </div>
+        <p className="text-2xl font-bold text-white">
+          Composite {exampleScore}
+          <span className="text-sm font-medium text-m-text-muted ml-2">/ 100</span>
+        </p>
       </div>
     </div>
   );
