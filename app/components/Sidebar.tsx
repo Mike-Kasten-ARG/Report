@@ -23,6 +23,7 @@ const dashboards: {
     subtabs: [
       { name: "Overview", path: "/invoice-dash/overview" },
       { name: "Detail", path: "/invoice-dash/detail" },
+      { name: "Margin Report", path: "/invoice-dash/margin" },
       { name: "Trends", path: "/invoice-dash/trends" },
       { name: "Top Products/Customers", path: "/invoice-dash/top-products" },
       { name: "Bottom Products/Customers", path: "/invoice-dash/bottom-products" },
