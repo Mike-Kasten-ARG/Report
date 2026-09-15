@@ -15,7 +15,9 @@ import {
   type CustomerScoreMetricResult,
   type CustomerScoreWeights,
 } from "../../lib/customerScorecard";
+import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
+import { buildCustomerDigIn } from "../../lib/scorecardDigIn";
 
 function formatRaw(id: CustomerScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
   if (raw == null) return "—";
@@ -174,6 +176,11 @@ export default function CustomerScorecardPage() {
   const mix = (data && data.weights) || weights;
   const metrics = (selected && selected.metrics) || {};
   const peerCount = Number(data?.peers) || 0;
+  const digIn = buildCustomerDigIn(
+    data,
+    { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch },
+    lookbackCopy(data, lookback)
+  );
 
   return (
     <div>
@@ -229,6 +236,7 @@ export default function CustomerScorecardPage() {
                 />
               </div>
               <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
+              <ScorecardDigIn model={digIn} />
               {lookbackCopy(data, lookback).hint ? (
                 <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">
                   {lookbackCopy(data, lookback).hint}
