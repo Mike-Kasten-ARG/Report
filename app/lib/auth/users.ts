@@ -92,12 +92,43 @@ export async function findUserById(userId: string) {
 }
 
 export async function authenticateUser(username: string, password: string) {
-  const user = await findUserByUsername(username);
-  if (!user) return { error: "not_found" as const };
+  const wanted = str(username);
+  if (!wanted || !password) return { error: "invalid" as const };
+  const sql = getSql();
+  let rows: Record<string, unknown>[];
+  try {
+    rows = (await sql`
+      SELECT *,
+        (crypt(${password}, password_hash) = password_hash) AS pw_ok
+      FROM public.users
+      WHERE LOWER(TRIM(username)) = LOWER(${wanted})
+      LIMIT 1
+    `) as Record<string, unknown>[];
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message).toLowerCase() : "";
+    if (msg.indexOf("crypt") >= 0 || msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0) {
+      const user = await findUserByUsername(wanted);
+      if (!user) return { error: "not_found" as const };
+      if (!user.active) return { error: "inactive" as const };
+      const ok = await verifyPassword(password, user.password_hash);
+      if (!ok) return { error: "bad_password" as const };
+      return { user: user };
+    }
+    throw e;
+  }
+  const row = rows && rows[0] ? rows[0] : null;
+  if (!row) return { error: "not_found" as const };
+  const user = mapUser(row);
+  if (!user) {
+    console.error("[auth] users row not mapped keys=" + Object.keys(row).join(","));
+    throw new Error("AUTH_MAP");
+  }
   if (!user.active) return { error: "inactive" as const };
-  if (!user.password_hash) return { error: "bad_password" as const };
-  const ok = await verifyPassword(password, user.password_hash);
-  if (!ok) return { error: "bad_password" as const };
+  const pwOk = row.pw_ok;
+  const cryptOk = pwOk === true || pwOk === "t" || pwOk === "true";
+  if (cryptOk) return { user: user };
+  const jsOk = await verifyPassword(password, user.password_hash);
+  if (!jsOk) return { error: "bad_password" as const };
   return { user: user };
 }
 
