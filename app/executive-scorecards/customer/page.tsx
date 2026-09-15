@@ -15,7 +15,7 @@ import {
   type CustomerScoreMetricResult,
   type CustomerScoreWeights,
 } from "../../lib/customerScorecard";
-import { MomDelta, ScoreTrendBlock } from "../../components/ScoreTrend";
+import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
 
 function formatRaw(id: CustomerScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
   if (raw == null) return "—";
@@ -67,6 +67,7 @@ export default function CustomerScorecardPage() {
   const router = useRouter();
   const pathname = usePathname();
   const [weights, setWeights] = useState<CustomerScoreWeights | null>(null);
+  const [lookback, setLookback] = useState<1 | 6>(6);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +88,7 @@ export default function CustomerScorecardPage() {
   useEffect(() => {
     function sync() {
       setWeights(loadCustomerScoreWeights());
+      setLookback(loadScoreLookback());
     }
     sync();
     window.addEventListener("focus", sync);
@@ -217,10 +219,19 @@ export default function CustomerScorecardPage() {
                 Rank {selected.rank} of {peerCount}
                 {data?.vsLabel ? " · Growth vs " + data.vsLabel : ""}
               </p>
-              <MomDelta delta={data?.mom?.delta} label="vs last month" />
-              {data?.mom?.hint ? (
+              <div className="mt-3">
+                <ScoreLookbackToggle
+                  value={lookback}
+                  onChange={(v) => {
+                    setLookback(v);
+                    saveScoreLookback(v);
+                  }}
+                />
+              </div>
+              <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
+              {lookbackCopy(data, lookback).hint ? (
                 <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">
-                  {data.mom.hint}
+                  {lookbackCopy(data, lookback).hint}
                 </p>
               ) : null}
             </div>
@@ -278,7 +289,8 @@ export default function CustomerScorecardPage() {
               <div className="mt-4 pt-4 border-t border-m-border">
                 <ScoreTrendBlock
                   points={data?.trend || []}
-                  subtitle={data?.trendSubtitle || "Previous 6 months"}
+                  lookback={lookback}
+                  subtitle={lookbackCopy(data, lookback).subtitle}
                 />
               </div>
             </div>

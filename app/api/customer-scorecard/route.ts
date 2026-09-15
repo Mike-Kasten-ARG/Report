@@ -79,8 +79,7 @@ export async function GET(request: Request) {
     const ytdEnd = ytd.ytdEnd;
     const lytdStart = ytd.lytdStart;
     const lytdEnd = ytd.lytdEnd;
-    const ytdMode = !!(year && !month);
-    const windows = trailingScoreWindows(year, month, new Date(), ytdMode);
+    const windows = trailingScoreWindows(year, month, new Date(), false);
     const trendBounds = trendScanBounds(windows);
     let scanStart = minIso(startDate, lytdStart);
     let scanEnd = maxIso(endDate, ytdEnd);
@@ -459,12 +458,10 @@ export async function GET(request: Request) {
       return trend;
     }
 
-    const trendSubtitle = ytdMode
-      ? "Previous 6 months. Each point is YTD through that month vs the same peers on sales, GP%, and growth; on-time and quotes stay this period's values, current slider mix."
-      : "Previous 6 months. Each point is that month vs the same peers on sales, GP%, and growth; on-time and quotes stay this period's values, current slider mix.";
-    const momHint = ytdMode
-      ? "vs last month is this YTD score versus YTD through last month."
-      : "vs last month is this month versus the prior calendar month.";
+    const trendSubtitle =
+      "Each point is that calendar month vs the same peers on sales, GP%, and growth; on-time and quotes stay this period's values, current slider mix.";
+    const momHint = "Last month compares this calendar month to the prior calendar month.";
+    const sixHint = "Last 6 months compares this calendar month to the score from 6 months ago.";
 
     if (!selectedKey || !peers[selectedKey]) {
       return NextResponse.json({
@@ -474,6 +471,7 @@ export async function GET(request: Request) {
         customers: customers,
         selected: null,
         mom: { delta: null, priorScore: null, priorLabel: null, hint: momHint },
+        six: { delta: null, priorScore: null, priorLabel: null, hint: sixHint },
         trend: [],
         trendSubtitle: trendSubtitle,
       });
@@ -509,13 +507,18 @@ export async function GET(request: Request) {
     }
 
     const trend = trendFor(selectedRow);
+    const lastPt = trend.length ? trend[trend.length - 1] : null;
     const prior = trend.length >= 2 ? trend[trend.length - 2] : null;
-    const sameYearPrior =
-      prior && windows[windows.length - 1].year === windows[windows.length - 2].year;
-    const canMom = ytdMode ? sameYearPrior : !!prior;
-    const priorScore = canMom && prior ? prior.score : null;
+    const sixAgo = trend.length ? trend[0] : null;
+    const lastScore = lastPt && lastPt.score != null ? lastPt.score : null;
+    const priorScore = prior && prior.score != null ? prior.score : null;
+    const sixScore = sixAgo && sixAgo.score != null ? sixAgo.score : null;
     const momDelta =
-      priorScore != null ? Math.round((built.score - priorScore) * 10) / 10 : null;
+      lastScore != null && priorScore != null ? Math.round((lastScore - priorScore) * 10) / 10 : null;
+    const sixDelta =
+      lastScore != null && sixScore != null && trend.length >= 6
+        ? Math.round((lastScore - sixScore) * 10) / 10
+        : null;
 
     return NextResponse.json({
       weights: weights,
@@ -541,8 +544,14 @@ export async function GET(request: Request) {
       mom: {
         delta: momDelta,
         priorScore: priorScore,
-        priorLabel: prior && canMom ? prior.label : null,
+        priorLabel: prior ? prior.label : null,
         hint: momHint,
+      },
+      six: {
+        delta: sixDelta,
+        priorScore: sixScore,
+        priorLabel: sixAgo ? sixAgo.label : null,
+        hint: sixHint,
       },
       trend: trend,
       trendSubtitle: trendSubtitle,
