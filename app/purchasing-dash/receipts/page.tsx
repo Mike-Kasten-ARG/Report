@@ -106,6 +106,35 @@ export default function PurchasingReceiptsPage() {
   const catalogs = data?.catalogs || {};
   const windows = data?.windows || {};
   const totals = data?.totals || {};
+  const rows = data?.rows || [];
+  const rowItems = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    rowItems.push(
+      <tr
+        key={row.poNum + "-" + i}
+        className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
+        title="Click PO for lines and receipts"
+        onClick={() => row.poNum && openPo(row.poNum)}
+      >
+        <td className="px-4 py-3">{row.recDate || "—"}</td>
+        <td className="px-4 py-3 text-white">{row.poNum || "—"}</td>
+        <td className="px-4 py-3">{row.rcvngNum || "—"}</td>
+        <td className="px-4 py-3">{row.prod || "—"}</td>
+        <td className="px-4 py-3">{row.qty == null ? "—" : compactQty(Number(row.qty))}</td>
+        <td className="px-4 py-3">{kpiMoney(row.ext)}</td>
+        <td className="px-4 py-3">{row.vendor}</td>
+        <td className="px-4 py-3">{row.branch}</td>
+        <td className="px-4 py-3">{row.whse}</td>
+        <td className="px-4 py-3">{row.apInvoice || "—"}</td>
+      </tr>
+    );
+  }
+  const emptyRows = !rows.length ? <p className="text-sm text-m-text-muted px-4 py-6">No receipts for this filter.</p> : null;
+  const extraCount =
+    Number(totals.matching || 0) > Number(totals.loaded || 0)
+      ? " of " + Number(totals.matching || 0).toLocaleString("en-US")
+      : "";
 
   return (
     <div>
@@ -172,9 +201,7 @@ export default function PurchasingReceiptsPage() {
 
       <p className="text-xs text-m-text-muted mb-3">
         Showing {Number(totals.loaded || 0).toLocaleString("en-US")}
-        {Number(totals.matching || 0) > Number(totals.loaded || 0)
-          ? " of " + Number(totals.matching || 0).toLocaleString("en-US")
-          : ""}{" "}
+        {extraCount}{" "}
         receipt rows.
       </p>
       <ChartContainer title="Receipt rows">
@@ -194,29 +221,9 @@ export default function PurchasingReceiptsPage() {
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">AP invoice</th>
               </tr>
             </thead>
-            <tbody>
-              {(data?.rows || []).map((row: any, i: number) => (
-                <tr
-                  key={row.poNum + "-" + i}
-                  className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
-                  title="Click PO for lines and receipts"
-                  onClick={() => row.poNum && openPo(row.poNum)}
-                >
-                  <td className="px-4 py-3">{row.recDate || "—"}</td>
-                  <td className="px-4 py-3 text-white">{row.poNum || "—"}</td>
-                  <td className="px-4 py-3">{row.rcvngNum || "—"}</td>
-                  <td className="px-4 py-3">{row.prod || "—"}</td>
-                  <td className="px-4 py-3">{row.qty == null ? "—" : compactQty(Number(row.qty))}</td>
-                  <td className="px-4 py-3">{kpiMoney(row.ext)}</td>
-                  <td className="px-4 py-3">{row.vendor}</td>
-                  <td className="px-4 py-3">{row.branch}</td>
-                  <td className="px-4 py-3">{row.whse}</td>
-                  <td className="px-4 py-3">{row.apInvoice || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
+            <tbody>{rowItems}</tbody>
           </table>
-          {!(data?.rows || []).length ? <p className="text-sm text-m-text-muted px-4 py-6">No receipts for this filter.</p> : null}
+          {emptyRows}
         </div>
       </ChartContainer>
     </div>

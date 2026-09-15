@@ -83,6 +83,60 @@ export default function PurchasingOverviewPage() {
   const windows = data?.windows || {};
   const attention = data?.needsAttention || [];
   const topVendors = data?.topVendors || [];
+  const monthly = data?.monthly || [];
+  const kpiLabel = data?.kpiLabel || "YTD";
+  const overdueClass = kpis.overdueOpenPos ? "text-orange-400" : undefined;
+  const ruleNote = data?.ruleNote ? (
+    <p className="text-[11px] text-m-text-muted mb-6">{data.ruleNote}</p>
+  ) : null;
+  const attentionItems = [];
+  for (let i = 0; i < attention.length; i++) {
+    const row = attention[i];
+    attentionItems.push(
+      <li key={row.id}>
+        <Link href={(row.href || "/purchasing-dash/late-inbound") + query.suffix} className="flex items-start justify-between gap-3 py-3 hover:bg-white/5 -mx-2 px-2 rounded">
+          <div>
+            <p className="text-white text-sm font-medium">{row.title}</p>
+            <p className="text-xs text-m-text-muted mt-1">{row.detail}</p>
+          </div>
+          <span className="text-[11px] text-[#c2185b] whitespace-nowrap mt-0.5">Open →</span>
+        </Link>
+      </li>
+    );
+  }
+  const attentionBody = !attention.length ? (
+    <p className="text-sm text-m-text-muted">Nothing flashing on open POs or receipts.</p>
+  ) : (
+    <ul className="divide-y divide-m-border">{attentionItems}</ul>
+  );
+  const monthlyBody = !monthly.length ? (
+    <p className="text-sm text-m-text-muted">No monthly purchasing activity for this filter.</p>
+  ) : (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart data={monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+        <XAxis dataKey="yearmonth" tick={TICK} />
+        <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+        <Tooltip formatter={(v) => compactMoney(Number(v || 0))} />
+        <Legend />
+        <Bar dataKey="ordered" name="Ordered" fill="#c2185b" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="received" name="Received" fill="#7dd3fc" radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+  const vendorBody = !topVendors.length ? (
+    <p className="text-sm text-m-text-muted">No open vendor dollars.</p>
+  ) : (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart data={topVendors} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+        <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+        <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+        <YAxis type="category" dataKey="label" tick={TICK} width={110} interval={0} />
+        <Tooltip formatter={(v) => compactMoney(Number(v || 0))} />
+        <Bar dataKey="value" name="Open $" fill="#c2185b" radius={[0, 4, 4, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
 
   return (
     <div>
@@ -100,7 +154,7 @@ export default function PurchasingOverviewPage() {
       <p className="text-sm text-m-text-muted mb-6">
         As of {windows.asOf || "—"}. Sidebar year/month drive YTD/MTD ordered and received. Branch applies; salesman is ignored.
       </p>
-      {data?.ruleNote ? <p className="text-[11px] text-m-text-muted mb-6">{data.ruleNote}</p> : null}
+      {ruleNote}
 
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
         <KPICard
@@ -116,7 +170,7 @@ export default function PurchasingOverviewPage() {
           drilldown={{ dash: "purchasing", metric: "poOpenValue" }}
         />
         <KPICard
-          title={(data?.kpiLabel || "YTD") + " ordered"}
+          title={kpiLabel + " ordered"}
           value={kpiMoney(kpis.orderedValueYtd)}
           trend={kpis.orderedTrend}
           trendUp={kpis.orderedTrendUp}
@@ -124,7 +178,7 @@ export default function PurchasingOverviewPage() {
           drilldown={{ dash: "purchasing", metric: "poOrderedYtd" }}
         />
         <KPICard
-          title={(data?.kpiLabel || "YTD") + " received"}
+          title={kpiLabel + " received"}
           value={kpiMoney(kpis.receivedValueYtd)}
           trend={kpis.receivedTrend}
           trendUp={kpis.receivedTrendUp}
@@ -140,7 +194,7 @@ export default function PurchasingOverviewPage() {
         <KPICard
           title="Overdue open POs"
           value={kpiCount(kpis.overdueOpenPos)}
-          valueClassName={kpis.overdueOpenPos ? "text-orange-400" : undefined}
+          valueClassName={overdueClass}
           subtitle="Past request / est date"
           drilldown={{ dash: "purchasing", metric: "poOverdue", overdue: "1" }}
         />
@@ -149,62 +203,16 @@ export default function PurchasingOverviewPage() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
         <div className="xl:col-span-8">
           <ChartContainer title="Ordered vs received (last 12 months)">
-            <div className="h-72">
-              {!(data?.monthly || []).length ? (
-                <p className="text-sm text-m-text-muted">No monthly purchasing activity for this filter.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                    <XAxis dataKey="yearmonth" tick={TICK} />
-                    <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-                    <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
-                    <Legend />
-                    <Bar dataKey="ordered" name="Ordered" fill="#c2185b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="received" name="Received" fill="#7dd3fc" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
+            <div className="h-72">{monthlyBody}</div>
           </ChartContainer>
         </div>
         <div className="xl:col-span-4 space-y-6">
           <div className="bg-m-card rounded-lg p-5 border border-m-border">
             <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-3">Needs attention</p>
-            {!attention.length ? (
-              <p className="text-sm text-m-text-muted">Nothing flashing on open POs or receipts.</p>
-            ) : (
-              <ul className="divide-y divide-m-border">
-                {attention.map((row: any) => (
-                  <li key={row.id}>
-                    <Link href={(row.href || "/purchasing-dash/late-inbound") + query.suffix} className="flex items-start justify-between gap-3 py-3 hover:bg-white/5 -mx-2 px-2 rounded">
-                      <div>
-                        <p className="text-white text-sm font-medium">{row.title}</p>
-                        <p className="text-xs text-m-text-muted mt-1">{row.detail}</p>
-                      </div>
-                      <span className="text-[11px] text-[#c2185b] whitespace-nowrap mt-0.5">Open →</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {attentionBody}
           </div>
           <ChartContainer title="Top vendors by open $">
-            <div className="h-56">
-              {!topVendors.length ? (
-                <p className="text-sm text-m-text-muted">No open vendor dollars.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={topVendors} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
-                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                    <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-                    <YAxis type="category" dataKey="label" tick={TICK} width={110} interval={0} />
-                    <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
-                    <Bar dataKey="value" name="Open $" fill="#c2185b" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
+            <div className="h-56">{vendorBody}</div>
           </ChartContainer>
         </div>
       </div>

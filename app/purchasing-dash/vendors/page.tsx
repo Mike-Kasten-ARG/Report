@@ -80,6 +80,30 @@ export default function PurchasingVendorsPage() {
   }
 
   const catalogs = data?.catalogs || {};
+  const rows = data?.rows || [];
+  const rowItems = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const lead = row.avgLeadDays == null ? "—" : Number(row.avgLeadDays).toFixed(1) + "d";
+    rowItems.push(
+      <tr
+        key={row.vendor}
+        className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
+        title="Open this vendor POs"
+        onClick={() => openVendor(row.vendor)}
+      >
+        <td className="px-4 py-3 text-white">{row.vendor}</td>
+        <td className="px-4 py-3">{kpiCount(row.openCount)}</td>
+        <td className="px-4 py-3">{kpiMoney(row.openValue)}</td>
+        <td className="px-4 py-3">{kpiMoney(row.orderedYtd)}</td>
+        <td className="px-4 py-3">{kpiMoney(row.receivedYtd)}</td>
+        <td className="px-4 py-3">{lead}</td>
+        <td className="px-4 py-3">{pctLabel(row.pctComplete)}</td>
+        <td className="px-4 py-3">{kpiCount(row.overdueOpens)}</td>
+      </tr>
+    );
+  }
+  const emptyRows = !rows.length ? <p className="text-sm text-m-text-muted px-4 py-6">No vendor rollup for this filter.</p> : null;
 
   return (
     <div>
@@ -112,27 +136,9 @@ export default function PurchasingVendorsPage() {
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Overdue opens</th>
               </tr>
             </thead>
-            <tbody>
-              {(data?.rows || []).map((row: any) => (
-                <tr
-                  key={row.vendor}
-                  className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
-                  title="Open this vendor’s POs"
-                  onClick={() => openVendor(row.vendor)}
-                >
-                  <td className="px-4 py-3 text-white">{row.vendor}</td>
-                  <td className="px-4 py-3">{kpiCount(row.openCount)}</td>
-                  <td className="px-4 py-3">{kpiMoney(row.openValue)}</td>
-                  <td className="px-4 py-3">{kpiMoney(row.orderedYtd)}</td>
-                  <td className="px-4 py-3">{kpiMoney(row.receivedYtd)}</td>
-                  <td className="px-4 py-3">{row.avgLeadDays == null ? "—" : Number(row.avgLeadDays).toFixed(1) + "d"}</td>
-                  <td className="px-4 py-3">{pctLabel(row.pctComplete)}</td>
-                  <td className="px-4 py-3">{kpiCount(row.overdueOpens)}</td>
-                </tr>
-              ))}
-            </tbody>
+            <tbody>{rowItems}</tbody>
           </table>
-          {!(data?.rows || []).length ? <p className="text-sm text-m-text-muted px-4 py-6">No vendor rollup for this filter.</p> : null}
+          {emptyRows}
         </div>
       </ChartContainer>
     </div>
