@@ -1,13 +1,6 @@
 // @ts-nocheck
 
-export type DashFilters = {
-  year?: string | number | null;
-  month?: string | number | null;
-  salesman?: string | null;
-  branch?: string | null;
-};
-
-function setParam(params: URLSearchParams, key: string, value: unknown) {
+function setParam(params, key, value) {
   if (value == null) return;
   const text = String(value).trim();
   if (!text || text === "all") return;
@@ -15,11 +8,7 @@ function setParam(params: URLSearchParams, key: string, value: unknown) {
 }
 
 /** Keep year / month / salesman / branch on links into other dashes. */
-export function dashHref(
-  path: string,
-  filters?: DashFilters | null,
-  extra?: Record<string, string | number | null | undefined> | null
-) {
+export function dashHref(path, filters, extra) {
   const params = new URLSearchParams();
   if (filters) {
     setParam(params, "year", filters.year);

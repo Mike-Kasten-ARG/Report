@@ -20,6 +20,7 @@ import { executiveWindows, trailingScoreWindows } from "../../lib/years";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+export const runtime = "nodejs";
 
 function num(value: unknown) {
   return Number(value) || 0;
