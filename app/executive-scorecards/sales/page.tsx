@@ -12,7 +12,9 @@ import {
   type SalesScoreMetricId,
   type SalesScoreWeights,
 } from "../../lib/salesScorecard";
+import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
+import { buildSalesDigIn } from "../../lib/scorecardDigIn";
 
 function formatValue(id: SalesScoreMetricId, value: number | null) {
   if (value == null) return "—";
@@ -149,6 +151,11 @@ export default function SalesScorecardPage() {
   const metrics = (data && data.metrics) || {};
   const score = Number(data?.score) || 0;
   const grade = data?.grade || "—";
+  const digIn = buildSalesDigIn(
+    data,
+    { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch },
+    lookbackCopy(data, lookback)
+  );
 
   return (
     <div>
@@ -191,6 +198,7 @@ export default function SalesScorecardPage() {
             />
           </div>
           <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
+          <ScorecardDigIn model={digIn} />
           <p className="text-xs text-m-text-muted mt-1">
             {data?.ytdStart || "—"} → {data?.ytdEnd || "—"} vs {data?.lytdStart || "—"} →{" "}
             {data?.lytdEnd || "—"}
