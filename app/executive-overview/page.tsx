@@ -16,7 +16,6 @@ import {
 import ChartContainer from "../components/ChartContainer";
 import KPICard from "../components/KPICard";
 import { compactMoney } from "../components/OpenOrderControls";
-import { dashHref } from "../lib/dashHref";
 import { fmtPct } from "../lib/glFormat";
 import { loadSalesScoreWeights, salesScoreWeightsQuery } from "../lib/salesScorecard";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
@@ -63,13 +62,6 @@ export default function ExecutiveOverviewPage() {
     const qs = params.toString();
     return qs ? "?" + qs : "";
   }, [query.year, query.month, query.salesman, query.branch, weights]);
-
-  const filters = {
-    year: query.year,
-    month: query.month,
-    salesman: query.salesman,
-    branch: query.branch,
-  };
 
   useEffect(() => {
     if (!weights) return;
@@ -170,7 +162,7 @@ export default function ExecutiveOverviewPage() {
         ) : (
           <ul className="divide-y divide-m-border">
             {exceptions.map(function (row) {
-              const href = row.href || dashHref("/executive-overview", filters);
+              const href = row.href || "/executive-overview";
               return (
                 <li key={row.id}>
                   <Link
@@ -192,7 +184,7 @@ export default function ExecutiveOverviewPage() {
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Link href={hrefs.arOpen || dashHref("/ar-ap-dash/open", filters)} className="block">
+        <Link href={hrefs.arOpen || "/ar-ap-dash/open"} className="block">
           <KPICard
             title="Current AR"
             value={compactMoney(data?.ar || 0)}
@@ -203,14 +195,14 @@ export default function ExecutiveOverviewPage() {
             }
           />
         </Link>
-        <Link href={hrefs.apOpen || dashHref("/ar-ap-dash/ap-open", filters)} className="block">
+        <Link href={hrefs.apOpen || "/ar-ap-dash/ap-open"} className="block">
           <KPICard
             title="Current AP"
             value={compactMoney(data?.ap || 0)}
             subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
           />
         </Link>
-        <Link href={hrefs.inventoryValue || dashHref("/inventory-dash/value", filters)} className="block">
+        <Link href={hrefs.inventoryValue || "/inventory-dash/value"} className="block">
           <KPICard
             title="Inventory value"
             value={compactMoney(data?.inventoryValue || 0)}
@@ -251,7 +243,7 @@ export default function ExecutiveOverviewPage() {
           }
         />
         <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
-        <Link href={hrefs.invoiceOverview || dashHref("/invoice-dash/overview", filters)} className="block">
+        <Link href={hrefs.invoiceOverview || "/invoice-dash/overview"} className="block">
           <KPICard
             title="YTD"
             value={compactMoney(data?.ytd || 0)}
