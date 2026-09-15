@@ -1,0 +1,158 @@
+"use client";
+// @ts-nocheck
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import ChartContainer from "../../components/ChartContainer";
+import KPICard from "../../components/KPICard";
+import PurchasingFilters from "../../components/PurchasingFilters";
+import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
+import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+
+function kpiMoney(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return compactMoney(Number(value));
+}
+
+function kpiCount(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return compactCount(Number(value));
+}
+
+export default function PurchasingLateInboundPage() {
+  const query = usePurchasingQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const openPo = useCallback(
+    (po: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (po) params.set("po", po);
+      router.push("/purchasing-dash/open-pos" + (params.toString() ? "?" + params.toString() : ""));
+    },
+    [router, searchParams]
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/purchasing/late-inbound" + query.suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [query.suffix]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Late inbound</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const catalogs = data?.catalogs || {};
+  const totals = data?.totals || {};
+  const truncated = Number(totals.matching || 0) > Number(totals.loaded || 0);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <h1 className="text-2xl font-bold text-white">Late inbound</h1>
+        <PurchasingFilters
+          vendors={catalogs.vendors || []}
+          buyers={catalogs.buyers || []}
+          warehouses={catalogs.warehouses || []}
+          vendor={query.vendor}
+          buyer={query.buyer}
+          warehouse={query.warehouse}
+        />
+      </div>
+      <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
+
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+        <KPICard
+          title="Late open POs"
+          value={kpiCount(totals.matching)}
+          valueClassName="text-orange-400"
+          subtitle="Past promise / request / est_del"
+          drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
+        />
+        <KPICard
+          title="Open $ still due"
+          value={kpiMoney(totals.openValue)}
+          drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
+        />
+        <KPICard
+          title="Rows loaded"
+          value={kpiCount(totals.loaded)}
+          subtitle={truncated ? "Capped list" : "All matching"}
+        />
+      </div>
+
+      <ChartContainer title="Open POs / lines still due">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-m-border">
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">PO</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Vendor</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Buyer</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Whse</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Due</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Age</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Qty open</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open $</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Products</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.rows || []).map((row: any) => (
+                <tr
+                  key={row.poNum}
+                  className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
+                  title="Click for PO detail"
+                  onClick={() => openPo(row.poNum)}
+                >
+                  <td className="px-4 py-3 text-white">{row.poNum}</td>
+                  <td className="px-4 py-3">{row.vendor}</td>
+                  <td className="px-4 py-3">{row.buyer}</td>
+                  <td className="px-4 py-3">{row.whse}</td>
+                  <td className="px-4 py-3">{row.dueDate || "—"}</td>
+                  <td className="px-4 py-3">{row.ageDays == null ? "—" : Number(row.ageDays).toFixed(0)}</td>
+                  <td className="px-4 py-3">{row.qtyOpen == null ? "—" : compactQty(Number(row.qtyOpen))}</td>
+                  <td className="px-4 py-3">{kpiMoney(row.openLineValue != null ? row.openLineValue : row.openValue)}</td>
+                  <td className="px-4 py-3">{row.products || "—"}</td>
+                  <td className="px-4 py-3">{row.status || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!(data?.rows || []).length ? <p className="text-sm text-m-text-muted px-4 py-6">No late inbound POs for this filter.</p> : null}
+        </div>
+      </ChartContainer>
+    </div>
+  );
+}

@@ -60,6 +60,17 @@ const dashboards: {
     ],
   },
   {
+    name: "Purchasing Dash",
+    icon: "🛒",
+    subtabs: [
+      { name: "Overview", path: "/purchasing-dash/overview" },
+      { name: "Open POs", path: "/purchasing-dash/open-pos" },
+      { name: "Receipts", path: "/purchasing-dash/receipts" },
+      { name: "Vendors", path: "/purchasing-dash/vendors" },
+      { name: "Late inbound", path: "/purchasing-dash/late-inbound" },
+    ],
+  },
+  {
     name: "Open Order Dash",
     icon: "📋",
     subtabs: [
@@ -107,7 +118,9 @@ export default function Sidebar() {
             ? "Inventory Dash"
             : pathname.startsWith("/operations-dash")
               ? "Operations Dash"
-              : "Invoice Dash"
+              : pathname.startsWith("/purchasing-dash")
+                ? "Purchasing Dash"
+                : "Invoice Dash"
   );
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -156,6 +169,7 @@ export default function Sidebar() {
     else if (pathname.startsWith("/gl-dash")) setExpanded("GL Dash");
     else if (pathname.startsWith("/inventory-dash")) setExpanded("Inventory Dash");
     else if (pathname.startsWith("/operations-dash")) setExpanded("Operations Dash");
+    else if (pathname.startsWith("/purchasing-dash")) setExpanded("Purchasing Dash");
     else if (pathname.startsWith("/invoice-dash")) setExpanded("Invoice Dash");
   }, [pathname]);
 

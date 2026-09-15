@@ -1,0 +1,136 @@
+"use client";
+// @ts-nocheck
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import ChartContainer from "../../components/ChartContainer";
+import PurchasingFilters from "../../components/PurchasingFilters";
+import { compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { pctLabel } from "../../lib/purchasingQuery";
+import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+
+function kpiMoney(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return compactMoney(Number(value));
+}
+
+function kpiCount(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return compactCount(Number(value));
+}
+
+export default function PurchasingVendorsPage() {
+  const query = usePurchasingQuery();
+  const router = useRouter();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const openVendor = useCallback(
+    (vendor: string) => {
+      const params = new URLSearchParams();
+      if (query.year) params.set("year", query.year);
+      if (query.month) params.set("month", query.month);
+      if (query.branch) params.set("branch", query.branch);
+      if (query.warehouse) params.set("warehouse", query.warehouse);
+      if (vendor) params.set("vendor", vendor);
+      router.push("/purchasing-dash/open-pos" + (params.toString() ? "?" + params.toString() : ""));
+    },
+    [query.branch, query.month, query.warehouse, query.year, router]
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/purchasing/vendors" + query.suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [query.suffix]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Vendors</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const catalogs = data?.catalogs || {};
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <h1 className="text-2xl font-bold text-white">Vendors</h1>
+        <PurchasingFilters
+          vendors={catalogs.vendors || []}
+          buyers={catalogs.buyers || []}
+          warehouses={catalogs.warehouses || []}
+          vendor={query.vendor}
+          buyer={query.buyer}
+          warehouse={query.warehouse}
+          showBuyer={false}
+        />
+      </div>
+      <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
+
+      <ChartContainer title="Vendor purchasing rollup">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-m-border">
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Vendor</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open POs</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open $</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">YTD ordered</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">YTD received</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Avg lead</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">% complete</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Overdue opens</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.rows || []).map((row: any) => (
+                <tr
+                  key={row.vendor}
+                  className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
+                  title="Open this vendor’s POs"
+                  onClick={() => openVendor(row.vendor)}
+                >
+                  <td className="px-4 py-3 text-white">{row.vendor}</td>
+                  <td className="px-4 py-3">{kpiCount(row.openCount)}</td>
+                  <td className="px-4 py-3">{kpiMoney(row.openValue)}</td>
+                  <td className="px-4 py-3">{kpiMoney(row.orderedYtd)}</td>
+                  <td className="px-4 py-3">{kpiMoney(row.receivedYtd)}</td>
+                  <td className="px-4 py-3">{row.avgLeadDays == null ? "—" : Number(row.avgLeadDays).toFixed(1) + "d"}</td>
+                  <td className="px-4 py-3">{pctLabel(row.pctComplete)}</td>
+                  <td className="px-4 py-3">{kpiCount(row.overdueOpens)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!(data?.rows || []).length ? <p className="text-sm text-m-text-muted px-4 py-6">No vendor rollup for this filter.</p> : null}
+        </div>
+      </ChartContainer>
+    </div>
+  );
+}

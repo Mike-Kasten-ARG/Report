@@ -16,7 +16,8 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     fromParam === "ar-paid" ||
     fromParam === "ap-open" ||
     fromParam === "ap-paid" ||
-    fromParam === "inventory"
+    fromParam === "inventory" ||
+    fromParam === "purchasing"
   ) {
     return fromParam;
   }
@@ -31,6 +32,7 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     return "ar-open";
   }
   if (pathname.startsWith("/inventory-dash")) return "inventory";
+  if (pathname.startsWith("/purchasing-dash")) return "purchasing";
   return "invoice";
 }
 
@@ -46,6 +48,7 @@ export function useDrillMenu() {
       const currentUrl = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
       const nextDash = query.dash ?? dash;
       const inventory = nextDash === "inventory";
+      const purchasing = nextDash === "purchasing";
       return buildDrilldownHref({
         warehouse: searchParams.get("warehouse") || undefined,
         writer: searchParams.get("writer") || undefined,
@@ -72,7 +75,7 @@ export function useDrillMenu() {
         dash: nextDash,
         year: inventory ? undefined : query.year ?? year,
         month: inventory ? undefined : query.month ?? month,
-        salesman: inventory ? undefined : query.salesman ?? salesman,
+        salesman: inventory || purchasing ? undefined : query.salesman ?? salesman,
         branch: inventory ? undefined : query.branch ?? branch,
         from: query.from ?? currentUrl,
       });
