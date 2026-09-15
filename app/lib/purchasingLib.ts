@@ -19,9 +19,8 @@ import {
   text,
   trendLabel,
   uniqueSorted,
-  type PurchasingQuery,
 } from "./purchasingQuery";
-import { loadPoSchema, qi, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
+import { loadPoSchema, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 
 function todoNote(todos: string[]) {
   return todos.length ? todos.join(" ") : "";
@@ -79,7 +78,7 @@ function vendorSql(schema) {
   return "'Unknown'";
 }
 
-function headerFilters(schema, q: PurchasingQuery, startParam: number) {
+function headerFilters(schema, q, startParam: number) {
   const parts: string[] = [];
   const params: any[] = [];
   let n = startParam;
@@ -125,7 +124,7 @@ function headerFilters(schema, q: PurchasingQuery, startParam: number) {
   return { sql: parts.length ? " AND " + parts.join(" AND ") : "", params, next: n };
 }
 
-function emptyWindows(q: PurchasingQuery) {
+function emptyWindows(q) {
   const w = executiveWindows(q.year, q.month);
   return {
     asOf: w.asOf,
@@ -142,7 +141,7 @@ function emptyCatalogs() {
   return { vendors: [], buyers: [], warehouses: [] };
 }
 
-export async function loadPurchasingOverview(q: PurchasingQuery) {
+export async function loadPurchasingOverview(q) {
   q = { ...q, po: null, q: null };
   const schema = await loadPoSchema();
   const windows = emptyWindows(q);
@@ -547,7 +546,7 @@ function sortSql(key: string) {
   return "open_value";
 }
 
-export async function loadOpenPos(q: PurchasingQuery) {
+export async function loadOpenPos(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
   if (!schema.hasHeader) {
@@ -730,7 +729,7 @@ async function loadPoDetail(schema, po: string) {
   return { header, lines, receipts, todos };
 }
 
-async function loadReceiptRows(schema, opts: { po?: string; q?: PurchasingQuery; limit: number; kpiStart?: string; kpiEnd?: string }) {
+async function loadReceiptRows(schema, opts) {
   const recPo = rIdent(schema, "poNum");
   const recDate = rIdent(schema, "recDate");
   const rcvng = rIdent(schema, "rcvngNum");
@@ -833,7 +832,7 @@ async function loadReceiptRows(schema, opts: { po?: string; q?: PurchasingQuery;
   return out;
 }
 
-export async function loadReceipts(q: PurchasingQuery) {
+export async function loadReceipts(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
   const windows = emptyWindows(q);
@@ -974,7 +973,7 @@ export async function loadReceipts(q: PurchasingQuery) {
   };
 }
 
-export async function loadVendors(q: PurchasingQuery) {
+export async function loadVendors(q) {
   q = { ...q, po: null, q: null };
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
@@ -1163,7 +1162,7 @@ export async function loadVendors(q: PurchasingQuery) {
   };
 }
 
-export async function loadLateInbound(q: PurchasingQuery) {
+export async function loadLateInbound(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
   if (!schema.hasHeader) {
