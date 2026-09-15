@@ -2,12 +2,9 @@
 
 import { Suspense } from "react";
 import { FormEvent, useState } from "react";
-import { signIn } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { loginAction } from "./actions";
 
 function LoginForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -22,42 +19,22 @@ function LoginForm() {
     }
     setPending(true);
     try {
-      const res = await Promise.race([
-        signIn("credentials", {
-          username: username.trim(),
-          password: password,
-          redirect: false,
-        }),
-        new Promise<{ ok: false; error: string }>(function (resolve) {
-          setTimeout(function () {
-            resolve({ ok: false, error: "timeout" });
-          }, 20000);
-        }),
-      ]);
-      if (!res || !res.ok) {
-        const code = String((res && res.error) || "");
-        if (code.indexOf("NO_MEMBERSHIPS") >= 0) {
+      const result = await loginAction(username.trim(), password);
+      if (!result || !result.ok) {
+        const code = String((result && result.error) || "");
+        if (code === "NO_MEMBERSHIPS") {
           setError("This user has no tenant memberships.");
-        } else if (code.indexOf("timeout") >= 0) {
-          setError("Sign in timed out. Try again.");
-        } else {
+        } else if (code === "AUTH_DB") {
+          setError("Database role cannot read users/tenants. Grant access, then retry.");
+        } else if (code === "required") {
+          setError("Username and password are required.");
+        } else if (code === "invalid") {
           setError("Invalid username or password.");
+        } else {
+          setError("Sign in failed.");
         }
         setPending(false);
-        return;
       }
-      const sessionRes = await fetch("/api/auth/session");
-      const session = await sessionRes.json().catch(function () {
-        return null;
-      });
-      const tenantId = session && session.user && session.user.tenantId;
-      const callbackUrl = searchParams.get("callbackUrl") || "/";
-      if (!tenantId) {
-        router.replace("/login/select-tenant");
-      } else {
-        router.replace(callbackUrl.indexOf("/login") === 0 ? "/" : callbackUrl);
-      }
-      router.refresh();
     } catch {
       setError("Sign in failed.");
       setPending(false);

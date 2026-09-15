@@ -55,6 +55,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         } catch (err: unknown) {
           const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : "";
           if (msg.indexOf("NO_MEMBERSHIPS") >= 0) throw err;
+          const lower = msg.toLowerCase();
+          if (lower.indexOf("permission denied") >= 0 || lower.indexOf("does not exist") >= 0) {
+            throw new Error("AUTH_DB");
+          }
           console.error("[auth] authorize failed", msg);
           return null;
         }
