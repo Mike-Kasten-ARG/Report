@@ -1,0 +1,428 @@
+import { randomUUID } from "crypto";
+import { getSql } from "../db";
+import { fiscalYearNum, loadGlPeriods, monthLabel, type GlPeriod } from "../glLib";
+import { ensureGlBudgetSchema } from "./schema";
+import type { GlBudgetHeader, GlBudgetLine, GlBudgetLineActual, GlBudgetStatus } from "./types";
+import { GL_BUDGET_STATUSES } from "./types";
+
+function str(value: unknown) {
+  return String(value == null ? "" : value).trim();
+}
+
+function num(value: unknown) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function isoOrNull(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+  const text = String(value);
+  return text || null;
+}
+
+function asStatus(value: unknown): GlBudgetStatus {
+  const s = str(value).toLowerCase();
+  for (let i = 0; i < GL_BUDGET_STATUSES.length; i++) {
+    if (GL_BUDGET_STATUSES[i] === s) return GL_BUDGET_STATUSES[i];
+  }
+  return "draft";
+}
+
+function mapHeader(row: Record<string, unknown>, extras?: { lineCount?: number; totalAmount?: number }): GlBudgetHeader {
+  return {
+    id: str(row.id),
+    tenantId: str(row.tenant_id),
+    name: str(row.name),
+    fiscalYear: str(row.fiscal_year),
+    status: asStatus(row.status),
+    createdAt: isoOrNull(row.created_at),
+    updatedAt: isoOrNull(row.updated_at),
+    lineCount: extras && extras.lineCount != null ? extras.lineCount : num(row.line_count),
+    totalAmount: extras && extras.totalAmount != null ? extras.totalAmount : num(row.total_amount),
+  };
+}
+
+function mapLine(row: Record<string, unknown>): GlBudgetLine {
+  return {
+    id: str(row.id),
+    budgetId: str(row.budget_id),
+    tenantId: str(row.tenant_id),
+    glNum: str(row.gl_num),
+    groupCode: str(row.group_code),
+    glDesc: str(row.gl_desc),
+    period: Math.max(1, Math.min(12, Math.round(num(row.period)) || 1)),
+    amount: num(row.amount),
+  };
+}
+
+export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]> {
+  await ensureGlBudgetSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT
+      b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
+      COUNT(l.id)::int AS line_count,
+      COALESCE(SUM(l.amount), 0)::float8 AS total_amount
+    FROM public.gl_budget b
+    LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
+    WHERE b.tenant_id = ${tenantId}::uuid
+    GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at
+    ORDER BY b.fiscal_year DESC, b.name ASC
+  `;
+  const out: GlBudgetHeader[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const mapped = mapHeader(rows[i] as Record<string, unknown>);
+    if (mapped.id) out.push(mapped);
+  }
+  return out;
+}
+
+export async function getGlBudget(tenantId: string, budgetId: string): Promise<GlBudgetHeader | null> {
+  await ensureGlBudgetSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT
+      b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
+      COUNT(l.id)::int AS line_count,
+      COALESCE(SUM(l.amount), 0)::float8 AS total_amount
+    FROM public.gl_budget b
+    LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
+    WHERE b.tenant_id = ${tenantId}::uuid AND b.id = ${budgetId}::uuid
+    GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at
+    LIMIT 1
+  `;
+  const row = rows && rows[0] ? (rows[0] as Record<string, unknown>) : null;
+  if (!row) return null;
+  const mapped = mapHeader(row);
+  return mapped.id ? mapped : null;
+}
+
+export async function listGlBudgetLines(tenantId: string, budgetId: string): Promise<GlBudgetLine[]> {
+  await ensureGlBudgetSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, budget_id, tenant_id, gl_num, group_code, gl_desc, period, amount
+    FROM public.gl_budget_line
+    WHERE tenant_id = ${tenantId}::uuid AND budget_id = ${budgetId}::uuid
+    ORDER BY group_code, gl_num, period
+  `;
+  const out: GlBudgetLine[] = [];
+  for (let i = 0; i < rows.length; i++) out.push(mapLine(rows[i] as Record<string, unknown>));
+  return out;
+}
+
+export async function createGlBudget(input: {
+  tenantId: string;
+  name: string;
+  fiscalYear: string;
+  status?: GlBudgetStatus;
+}): Promise<GlBudgetHeader> {
+  await ensureGlBudgetSchema();
+  const name = str(input.name);
+  const fiscalYear = str(input.fiscalYear);
+  if (!name) throw new Error("Budget name is required");
+  if (!fiscalYear) throw new Error("Fiscal year is required");
+  const status = asStatus(input.status || "draft");
+  const id = randomUUID();
+  const sql = getSql();
+  try {
+    await sql`
+      INSERT INTO public.gl_budget (id, tenant_id, name, fiscal_year, status)
+      VALUES (${id}::uuid, ${input.tenantId}::uuid, ${name}, ${fiscalYear}, ${status})
+    `;
+  } catch (e: any) {
+    const msg = String((e && e.message) || "");
+    if (msg.toLowerCase().indexOf("gl_budget_tenant_name_year_uidx") >= 0 || msg.toLowerCase().indexOf("duplicate") >= 0) {
+      throw new Error("A budget named \"" + name + "\" already exists for fiscal year " + fiscalYear);
+    }
+    throw e;
+  }
+  const created = await getGlBudget(input.tenantId, id);
+  if (!created) throw new Error("Budget was not created");
+  return created;
+}
+
+export async function updateGlBudget(input: {
+  tenantId: string;
+  budgetId: string;
+  name?: string;
+  fiscalYear?: string;
+  status?: GlBudgetStatus;
+}): Promise<GlBudgetHeader> {
+  const existing = await getGlBudget(input.tenantId, input.budgetId);
+  if (!existing) throw new Error("Budget not found");
+  const name = input.name != null ? str(input.name) : existing.name;
+  const fiscalYear = input.fiscalYear != null ? str(input.fiscalYear) : existing.fiscalYear;
+  const status = input.status != null ? asStatus(input.status) : existing.status;
+  if (!name) throw new Error("Budget name is required");
+  if (!fiscalYear) throw new Error("Fiscal year is required");
+  const sql = getSql();
+  try {
+    await sql`
+      UPDATE public.gl_budget
+      SET name = ${name},
+          fiscal_year = ${fiscalYear},
+          status = ${status},
+          updated_at = now()
+      WHERE tenant_id = ${input.tenantId}::uuid AND id = ${input.budgetId}::uuid
+    `;
+  } catch (e: any) {
+    const msg = String((e && e.message) || "");
+    if (msg.toLowerCase().indexOf("duplicate") >= 0 || msg.toLowerCase().indexOf("gl_budget_tenant_name_year_uidx") >= 0) {
+      throw new Error("A budget named \"" + name + "\" already exists for fiscal year " + fiscalYear);
+    }
+    throw e;
+  }
+  const updated = await getGlBudget(input.tenantId, input.budgetId);
+  if (!updated) throw new Error("Budget not found");
+  return updated;
+}
+
+export async function deleteGlBudget(tenantId: string, budgetId: string) {
+  const existing = await getGlBudget(tenantId, budgetId);
+  if (!existing) throw new Error("Budget not found");
+  const sql = getSql();
+  await sql`
+    DELETE FROM public.gl_budget
+    WHERE tenant_id = ${tenantId}::uuid AND id = ${budgetId}::uuid
+  `;
+}
+
+export async function findBudgetByNameYear(tenantId: string, name: string, fiscalYear: string) {
+  await ensureGlBudgetSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id
+    FROM public.gl_budget
+    WHERE tenant_id = ${tenantId}::uuid
+      AND lower(btrim(name)) = lower(btrim(${name}))
+      AND btrim(fiscal_year) = btrim(${fiscalYear})
+    LIMIT 1
+  `;
+  const id = rows && rows[0] ? str((rows[0] as Record<string, unknown>).id) : "";
+  return id || null;
+}
+
+export async function findOrCreateBudget(input: {
+  tenantId: string;
+  budgetId?: string;
+  name: string;
+  fiscalYear: string;
+  status?: GlBudgetStatus;
+}): Promise<GlBudgetHeader> {
+  if (input.budgetId) {
+    const existing = await getGlBudget(input.tenantId, input.budgetId);
+    if (!existing) throw new Error("Budget not found");
+    return existing;
+  }
+  const foundId = await findBudgetByNameYear(input.tenantId, input.name, input.fiscalYear);
+  if (foundId) {
+    const found = await getGlBudget(input.tenantId, foundId);
+    if (found) return found;
+  }
+  return createGlBudget({
+    tenantId: input.tenantId,
+    name: input.name,
+    fiscalYear: input.fiscalYear,
+    status: input.status || "draft",
+  });
+}
+
+export type UpsertLine = {
+  glNum: string;
+  groupCode: string;
+  glDesc: string;
+  period: number;
+  amount: number;
+};
+
+export async function upsertBudgetLines(tenantId: string, budgetId: string, lines: UpsertLine[]) {
+  await ensureGlBudgetSchema();
+  const sql = getSql();
+  const existing = await getGlBudget(tenantId, budgetId);
+  if (!existing) throw new Error("Budget not found");
+  const ready: UpsertLine[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const glNum = str(line.glNum);
+    const groupCode = str(line.groupCode);
+    const period = line.period;
+    const amount = Number(line.amount);
+    if ((!glNum && !groupCode) || !period || period < 1 || period > 12 || !Number.isFinite(amount)) continue;
+    ready.push({
+      glNum: glNum,
+      groupCode: groupCode,
+      glDesc: str(line.glDesc),
+      period: period,
+      amount: amount,
+    });
+  }
+  const batchSize = 15;
+  for (let i = 0; i < ready.length; i += batchSize) {
+    const slice = ready.slice(i, i + batchSize);
+    await Promise.all(
+      slice.map(function (line) {
+        const id = randomUUID();
+        return sql`
+          INSERT INTO public.gl_budget_line (
+            id, budget_id, tenant_id, gl_num, group_code, gl_desc, period, amount
+          )
+          VALUES (
+            ${id}::uuid, ${budgetId}::uuid, ${tenantId}::uuid, ${line.glNum}, ${line.groupCode}, ${line.glDesc}, ${line.period}, ${line.amount}
+          )
+          ON CONFLICT (budget_id, gl_num, group_code, period)
+          DO UPDATE SET
+            amount = EXCLUDED.amount,
+            gl_desc = CASE WHEN EXCLUDED.gl_desc <> '' THEN EXCLUDED.gl_desc ELSE public.gl_budget_line.gl_desc END,
+            tenant_id = EXCLUDED.tenant_id,
+            updated_at = now()
+        `;
+      })
+    );
+  }
+  const upserted = ready.length;
+  await sql`
+    UPDATE public.gl_budget
+    SET updated_at = now()
+    WHERE tenant_id = ${tenantId}::uuid AND id = ${budgetId}::uuid
+  `;
+  return upserted;
+}
+
+export type GlCatalog = {
+  accounts: { glNum: string; glDesc: string; groupCode: string }[];
+  groups: { code: string; desc: string }[];
+  years: string[];
+};
+
+export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalog> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT
+      NULLIF(TRIM(b.gl_num), '') as gl_num,
+      COALESCE(NULLIF(TRIM(b."desc"), ''), '') as gl_desc,
+      COALESCE(NULLIF(TRIM(b."group"), ''), '') as group_code,
+      COALESCE(NULLIF(TRIM(g."desc"), ''), NULLIF(TRIM(b."group"), ''), '') as group_desc,
+      NULLIF(TRIM(b.fiscal_year), '') as fiscal_year
+    FROM public.nte_glb b
+    LEFT JOIN public.nte_gl_group g
+      ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+    WHERE (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
+    LIMIT 8000
+  `;
+  const accounts: GlCatalog["accounts"] = [];
+  const accountSeen: Record<string, boolean> = {};
+  const groups: GlCatalog["groups"] = [];
+  const groupSeen: Record<string, boolean> = {};
+  const years: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as Record<string, unknown>;
+    const glNum = str(row.gl_num);
+    const groupCode = str(row.group_code);
+    const year = str(row.fiscal_year);
+    if (glNum && !accountSeen[glNum.toLowerCase()]) {
+      accountSeen[glNum.toLowerCase()] = true;
+      accounts.push({ glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode });
+    }
+    if (groupCode && !groupSeen[groupCode.toLowerCase()]) {
+      groupSeen[groupCode.toLowerCase()] = true;
+      groups.push({ code: groupCode, desc: str(row.group_desc) || groupCode });
+    }
+    if (year && years.indexOf(year) < 0) years.push(year);
+  }
+  accounts.sort(function (a, b) {
+    return a.glNum.localeCompare(b.glNum);
+  });
+  groups.sort(function (a, b) {
+    return a.code.localeCompare(b.code);
+  });
+  years.sort();
+  return { accounts: accounts, groups: groups, years: years };
+}
+
+function periodYear(row: GlPeriod) {
+  return fiscalYearNum(row.fiscalYear) || (row.endDate ? parseInt(row.endDate.slice(0, 4), 10) : 0);
+}
+
+export async function attachActuals(
+  companyTag: string | null,
+  budget: GlBudgetHeader,
+  lines: GlBudgetLine[]
+): Promise<{ lines: GlBudgetLineActual[]; totalActual: number; matched: number }> {
+  const year = fiscalYearNum(budget.fiscalYear);
+  let periods: GlPeriod[] = [];
+  try {
+    const loaded = await loadGlPeriods(year || null, 2, companyTag);
+    periods = loaded.periods.filter(function (row) {
+      const y = periodYear(row);
+      return !year || y === year;
+    });
+  } catch {
+    periods = [];
+  }
+
+  const byAccount: Record<string, { amount: number; label: string; desc: string; group: string }> = {};
+  const byGroup: Record<string, { amount: number; label: string }> = {};
+  for (let i = 0; i < periods.length; i++) {
+    const row = periods[i];
+    const aKey = row.glNum.toLowerCase() + "|" + row.period;
+    const gKey = row.groupCode.toLowerCase() + "|" + row.period;
+    const label = row.endDate ? monthLabel(row.endDate) : "P" + row.period;
+    if (row.glNum) {
+      if (!byAccount[aKey]) byAccount[aKey] = { amount: 0, label: label, desc: row.glDesc, group: row.groupCode };
+      byAccount[aKey].amount += row.amount;
+      if (row.glDesc && !byAccount[aKey].desc) byAccount[aKey].desc = row.glDesc;
+    }
+    if (row.groupCode) {
+      if (!byGroup[gKey]) byGroup[gKey] = { amount: 0, label: label };
+      byGroup[gKey].amount += row.amount;
+    }
+  }
+
+  const out: GlBudgetLineActual[] = [];
+  let totalActual = 0;
+  let matched = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let actual = 0;
+    let label = "P" + line.period;
+    let desc = line.glDesc;
+    let group = line.groupCode;
+    if (line.glNum) {
+      const hit = byAccount[line.glNum.toLowerCase() + "|" + line.period];
+      if (hit) {
+        actual = hit.amount;
+        label = hit.label;
+        if (!desc) desc = hit.desc;
+        if (!group) group = hit.group;
+        matched += 1;
+      }
+    } else if (line.groupCode) {
+      const hit = byGroup[line.groupCode.toLowerCase() + "|" + line.period];
+      if (hit) {
+        actual = hit.amount;
+        label = hit.label;
+        matched += 1;
+      }
+    }
+    const variance = actual - line.amount;
+    const variancePct = line.amount ? variance / Math.abs(line.amount) : actual ? 1 : null;
+    totalActual += actual;
+    out.push({
+      id: line.id,
+      budgetId: line.budgetId,
+      tenantId: line.tenantId,
+      glNum: line.glNum,
+      groupCode: group,
+      glDesc: desc,
+      period: line.period,
+      amount: line.amount,
+      actual: actual,
+      variance: variance,
+      variancePct: variancePct,
+      periodLabel: label,
+    });
+  }
+  return { lines: out, totalActual: totalActual, matched: matched };
+}
