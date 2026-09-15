@@ -96,6 +96,7 @@ const dashboards: {
     icon: "🏆",
     subtabs: [
       { name: "Customer Scorecard", path: "/executive-scorecards/customer" },
+      { name: "Vendor Scorecard", path: "/executive-scorecards/vendor" },
       { name: "Sales Scorecard", path: "/executive-scorecards/sales" },
     ],
   },
@@ -104,6 +105,7 @@ const dashboards: {
     icon: "📈",
     subtabs: [
       { name: "Customer Scorecard Slider", path: "/executive-scorecard-sliders/customer" },
+      { name: "Vendor Scorecard Slider", path: "/executive-scorecard-sliders/vendor" },
       { name: "Sales Scorecard Slider", path: "/executive-scorecard-sliders/sales" },
     ],
   },
