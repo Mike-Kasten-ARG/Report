@@ -76,7 +76,7 @@ export default function ExecutiveOverviewPage() {
   if (error) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Morning Brief</h1>
+        <h1 className="text-2xl font-bold text-white mb-6">☕ Morning Briefing</h1>
         <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
           <p className="text-red-400 font-medium">API Error</p>
           <p className="text-red-300 text-sm mt-1">{error}</p>
@@ -130,7 +130,7 @@ export default function ExecutiveOverviewPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-1">Morning Brief</h1>
+      <h1 className="text-2xl font-bold text-white mb-1">☕ Morning Briefing</h1>
       <p className="text-sm text-m-text-muted mb-6">
         As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
       </p>
@@ -138,7 +138,7 @@ export default function ExecutiveOverviewPage() {
       <div className="bg-m-card rounded-lg p-6 border border-[#c2185b]/40 mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Morning Brief</p>
+            <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">☕ Morning Briefing</p>
             <p className="text-sm text-m-text-muted mt-2 italic">“{data?.question || "How healthy is my company?"}”</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
