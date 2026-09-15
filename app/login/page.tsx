@@ -26,6 +26,8 @@ function LoginForm() {
           setError("This user has no tenant memberships.");
         } else if (code === "AUTH_DB") {
           setError("Database role cannot read users/tenants. Grant access, then retry.");
+        } else if (code === "AUTH_MAP") {
+          setError("Found a users row but required columns are missing. Check public.users in Neon.");
         } else if (code === "required") {
           setError("Username and password are required.");
         } else if (code === "invalid") {

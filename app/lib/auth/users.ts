@@ -28,20 +28,22 @@ function str(value: unknown) {
 }
 
 function boolish(value: unknown) {
-  return value === true || value === "t" || value === "true" || value === "TRUE";
+  if (value === true || value === 1) return true;
+  const s = str(value).toLowerCase();
+  return s === "t" || s === "true" || s === "1" || s === "yes" || s === "y";
 }
 
 function mapUser(row: Record<string, unknown> | null | undefined): AuthUserRow | null {
   if (!row) return null;
-  const id = str(row.id);
-  const username = str(row.username);
+  const id = str(row.id) || str(row.user_id);
+  const username = str(row.username) || str(row.user_name) || str(row.login);
   if (!id || !username) return null;
   return {
     id: id,
     username: username,
-    password_hash: str(row.password_hash),
-    is_master: boolish(row.is_master),
-    active: row.active == null ? true : boolish(row.active),
+    password_hash: str(row.password_hash) || str(row.hashed_password) || str(row.password),
+    is_master: boolish(row.is_master) || boolish(row.isMaster),
+    active: row.active == null && row.is_active == null ? true : boolish(row.active) || boolish(row.is_active),
   };
 }
 
@@ -67,7 +69,14 @@ export async function findUserByUsername(username: string) {
     WHERE LOWER(username) = LOWER(${wanted})
     LIMIT 1
   `;
-  return mapUser((rows && rows[0]) as Record<string, unknown>);
+  const row = rows && rows[0] ? (rows[0] as Record<string, unknown>) : null;
+  const mapped = mapUser(row);
+  if (row && !mapped) {
+    const keys = Object.keys(row).join(",");
+    console.error("[auth] users row not mapped keys=" + keys);
+    throw new Error("AUTH_MAP");
+  }
+  return mapped;
 }
 
 export async function findUserById(userId: string) {
@@ -76,7 +85,7 @@ export async function findUserById(userId: string) {
   const sql = getSql();
   const rows = await sql`
     SELECT * FROM public.users
-    WHERE id = ${id}::uuid
+    WHERE CAST(id AS text) = ${id}
     LIMIT 1
   `;
   return mapUser((rows && rows[0]) as Record<string, unknown>);
@@ -84,7 +93,9 @@ export async function findUserById(userId: string) {
 
 export async function authenticateUser(username: string, password: string) {
   const user = await findUserByUsername(username);
-  if (!user || !user.active) return { error: "invalid" as const };
+  if (!user) return { error: "invalid" as const };
+  if (!user.active) return { error: "inactive" as const };
+  if (!user.password_hash) return { error: "invalid" as const };
   const ok = await verifyPassword(password, user.password_hash);
   if (!ok) return { error: "invalid" as const };
   return { user: user };
@@ -96,7 +107,7 @@ export async function listMembershipTenants(userId: string): Promise<MembershipT
     SELECT t.id, t.name, t.company_tag, t.active
     FROM public.memberships m
     INNER JOIN public.tenants t ON t.id = m.tenant_id
-    WHERE m.user_id = ${userId}::uuid
+    WHERE CAST(m.user_id AS text) = ${userId}
       AND t.active IS TRUE
     ORDER BY t.name
   `;
