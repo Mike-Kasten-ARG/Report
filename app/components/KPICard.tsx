@@ -11,12 +11,14 @@ interface KPICardProps {
   trendUp?: boolean;
   subtitle?: string;
   drilldown?: DrilldownQuery;
+  href?: string;
   valueClassName?: string;
 }
 
-export default function KPICard({ title, value, trend, trendUp, subtitle, drilldown, valueClassName }: KPICardProps) {
+export default function KPICard({ title, value, trend, trendUp, subtitle, drilldown, href, valueClassName }: KPICardProps) {
   const { bind } = useDrillMenu();
-  const handlers = drilldown ? bind(drilldown) : null;
+  const handlers = !href && drilldown ? bind(drilldown) : null;
+  const to = href || (handlers && handlers.href);
 
   const card = (
     <>
@@ -28,20 +30,24 @@ export default function KPICard({ title, value, trend, trendUp, subtitle, drilld
         </p>
       )}
       {subtitle && <p className="text-xs text-m-text-muted mt-1">{subtitle}</p>}
-      {drilldown && <p className="text-[10px] text-m-text-muted mt-2">Click for raw data</p>}
+      {href ? (
+        <p className="text-[10px] text-m-text-muted mt-2">Open dashboard</p>
+      ) : drilldown ? (
+        <p className="text-[10px] text-m-text-muted mt-2">Click for raw data</p>
+      ) : null}
     </>
   );
 
   const className =
     "group block bg-m-card rounded-lg p-5 border border-m-border hover:border-m-accent/50 transition-colors";
 
-  if (handlers) {
+  if (to) {
     return (
       <Link
-        href={handlers.href}
+        href={to}
         className={`${className} cursor-pointer`}
-        title={handlers.title}
-        onContextMenu={handlers.onContextMenu}
+        title={handlers ? handlers.title : title}
+        onContextMenu={handlers ? handlers.onContextMenu : undefined}
       >
         {card}
       </Link>

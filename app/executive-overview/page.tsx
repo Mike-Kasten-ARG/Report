@@ -1,7 +1,8 @@
 "use client";
 // @ts-nocheck
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -15,7 +16,9 @@ import {
 import ChartContainer from "../components/ChartContainer";
 import KPICard from "../components/KPICard";
 import { compactMoney } from "../components/OpenOrderControls";
+import { dashHref } from "../lib/dashHref";
 import { fmtPct } from "../lib/glFormat";
+import { loadSalesScoreWeights, salesScoreWeightsQuery } from "../lib/salesScorecard";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -26,16 +29,53 @@ function trendText(pct: number, vs: string) {
   return (rounded >= 0 ? "+" : "") + rounded + "% vs " + vs;
 }
 
+function gradeChipClass(letter: string) {
+  if (letter === "A" || letter === "B+" || letter === "B") return "bg-green-500/20 text-green-300 border-green-500/40";
+  if (letter === "C+" || letter === "C") return "bg-yellow-500/20 text-yellow-200 border-yellow-500/40";
+  return "bg-red-500/20 text-red-300 border-red-500/40";
+}
+
 export default function ExecutiveOverviewPage() {
   const query = useInvoiceQuery();
-  const [data, setData] = useState<any>(null);
+  const [weights, setWeights] = useState(null);
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
+    setWeights(loadSalesScoreWeights());
+  }, []);
+
+  const suffix = useMemo(() => {
+    const params = new URLSearchParams();
+    if (query.year) params.set("year", query.year);
+    if (query.month) params.set("month", query.month);
+    if (query.salesman) params.set("salesman", query.salesman);
+    if (query.branch) params.set("branch", query.branch);
+    if (weights) {
+      const wq = salesScoreWeightsQuery(weights);
+      const parts = wq.split("&");
+      for (let i = 0; i < parts.length; i++) {
+        const pair = parts[i].split("=");
+        if (pair[0]) params.set(decodeURIComponent(pair[0]), decodeURIComponent(pair[1] || ""));
+      }
+    }
+    const qs = params.toString();
+    return qs ? "?" + qs : "";
+  }, [query.year, query.month, query.salesman, query.branch, weights]);
+
+  const filters = {
+    year: query.year,
+    month: query.month,
+    salesman: query.salesman,
+    branch: query.branch,
+  };
+
+  useEffect(() => {
+    if (!weights) return;
     setLoading(true);
     setError(null);
-    fetch("/api/executive-overview" + query.suffix)
+    fetch("/api/executive-overview" + suffix)
       .then((r) => r.json())
       .then((d) => {
         if (d?.error) setError(d.error);
@@ -46,7 +86,7 @@ export default function ExecutiveOverviewPage() {
         setError(err.message || "Failed to fetch data");
         setLoading(false);
       });
-  }, [query.suffix]);
+  }, [suffix, weights]);
 
   if (loading && !data) {
     return (
@@ -59,7 +99,7 @@ export default function ExecutiveOverviewPage() {
   if (error) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Executive Overview</h1>
+        <h1 className="text-2xl font-bold text-white mb-6">Morning Brief</h1>
         <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
           <p className="text-red-400 font-medium">API Error</p>
           <p className="text-red-300 text-sm mt-1">{error}</p>
@@ -69,6 +109,10 @@ export default function ExecutiveOverviewPage() {
   }
 
   const w = data?.windows || {};
+  const hrefs = data?.hrefs || {};
+  const exceptions = data?.exceptions || [];
+  const gradeLetter = data?.gradeLetter || "—";
+  const mom = data?.momDelta;
   const compare = [
     { name: "MTD", thisSpan: data?.mtd || 0, priorSpan: data?.lmtd || 0 },
     { name: "YTD", thisSpan: data?.ytd || 0, priorSpan: data?.lytd || 0 },
@@ -76,20 +120,74 @@ export default function ExecutiveOverviewPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-1">Executive Overview</h1>
+      <h1 className="text-2xl font-bold text-white mb-1">Morning Brief</h1>
       <p className="text-sm text-m-text-muted mb-6">
-        As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
+        As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month /
+        salesman / branch
       </p>
 
-      <div className="bg-m-card rounded-lg p-6 border border-[#c2185b]/40 mb-8">
-        <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Mike Says</p>
-        <p className="text-sm text-m-text-muted mt-2 italic">“{data?.question || "How healthy is my company?"}”</p>
+      <div className="bg-m-card rounded-lg p-6 border border-[#c2185b]/40 mb-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Morning Brief</p>
+            <p className="text-sm text-m-text-muted mt-2 italic">“{data?.question || "How healthy is my company?"}”</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={
+                "inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold " +
+                gradeChipClass(gradeLetter)
+              }
+              title={data?.gradeLabel || ""}
+            >
+              Sales {gradeLetter}
+              {data?.gradeScore != null ? " · " + Number(data.gradeScore).toFixed(1) : ""}
+            </span>
+            {mom == null || !Number.isFinite(Number(mom)) ? (
+              <span className="text-xs text-m-text-muted">
+                {data?.syncGapMonth ? "MoM n/a — books not synced" : "MoM n/a"}
+              </span>
+            ) : (
+              <span className={"text-sm font-medium " + (Number(mom) >= 0 ? "text-green-400" : "text-red-400")}>
+                {Number(mom) >= 0 ? "↑" : "↓"} {Number(mom) > 0 ? "+" : ""}
+                {Number(mom).toFixed(1)} pts vs last month
+              </span>
+            )}
+          </div>
+        </div>
         <p className="text-white text-base leading-relaxed mt-4 whitespace-pre-wrap">
           {data?.mikeSays || "Mike is still looking at the books."}
         </p>
         {data?.mikeSource === "rules" ? (
           <p className="text-[10px] text-m-text-muted mt-3">Rule-based read while Ask Mike credentials are unavailable.</p>
         ) : null}
+      </div>
+
+      <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
+        <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-3">Needs attention</p>
+        {!exceptions.length ? (
+          <p className="text-sm text-m-text-muted">Nothing flashing on the exception list.</p>
+        ) : (
+          <ul className="divide-y divide-m-border">
+            {exceptions.map(function (row) {
+              const href = row.href || dashHref("/executive-overview", filters);
+              return (
+                <li key={row.id}>
+                  <Link
+                    href={href}
+                    className="flex items-start justify-between gap-4 py-3 hover:bg-white/5 -mx-2 px-2 rounded"
+                  >
+                    <div>
+                      <p className="text-white text-sm font-medium">{row.title}</p>
+                      <p className="text-xs text-m-text-muted mt-1">{row.detail}</p>
+                    </div>
+                    <span className="text-[11px] text-[#c2185b] whitespace-nowrap mt-0.5">Open →</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
@@ -102,13 +200,20 @@ export default function ExecutiveOverviewPage() {
               ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
               : "Open receivables"
           }
+          href={hrefs.arOpen || dashHref("/ar-ap-dash/open", filters)}
         />
         <KPICard
           title="Current AP"
           value={compactMoney(data?.ap || 0)}
           subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
+          href={hrefs.apOpen || dashHref("/ar-ap-dash/ap-open", filters)}
         />
-        <KPICard title="Inventory value" value={compactMoney(data?.inventoryValue || 0)} subtitle="On-hand stock value across warehouses" />
+        <KPICard
+          title="Inventory value"
+          value={compactMoney(data?.inventoryValue || 0)}
+          subtitle="On-hand stock value across warehouses"
+          href={hrefs.inventoryValue || dashHref("/inventory-dash/value", filters)}
+        />
         <KPICard
           title="AR + Inv − AP"
           value={compactMoney(data?.workingCapital || 0)}
@@ -121,14 +226,26 @@ export default function ExecutiveOverviewPage() {
         <KPICard
           title="Yesterday"
           value={compactMoney(data?.yesterday || 0)}
-          subtitle={w.yesterday ? "Invoices on " + w.yesterday : "Prior calendar day"}
+          subtitle={
+            data?.syncGapYesterday
+              ? "Invoice extract looks behind — not a sales crash"
+              : w.yesterday
+                ? "Invoices on " + w.yesterday
+                : "Prior calendar day"
+          }
         />
         <KPICard
           title="MTD"
           value={compactMoney(data?.mtd || 0)}
           trend={trendText(data?.mtdVsLmtdPct, "LMTD")}
           trendUp={(data?.mtdVsLmtdPct || 0) >= 0}
-          subtitle={w.mtdStart ? w.mtdStart + " → " + w.mtdEnd : "Month to date"}
+          subtitle={
+            data?.syncGapMonth
+              ? "Month extract lag — ignored for exceptions"
+              : w.mtdStart
+                ? w.mtdStart + " → " + w.mtdEnd
+                : "Month to date"
+          }
         />
         <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
         <KPICard
@@ -137,6 +254,7 @@ export default function ExecutiveOverviewPage() {
           trend={trendText(data?.ytdVsLytdPct, "LYTD")}
           trendUp={(data?.ytdVsLytdPct || 0) >= 0}
           subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
+          href={hrefs.invoiceOverview || dashHref("/invoice-dash/overview", filters)}
         />
         <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
       </div>
@@ -157,6 +275,12 @@ export default function ExecutiveOverviewPage() {
           </ResponsiveContainer>
         </div>
       </ChartContainer>
+
+      <p className="text-[11px] text-m-text-muted mt-8">
+        As of {w.asOf || "—"}
+        {data?.syncGapYesterday || data?.syncGapMonth ? " · invoice extract lag on yesterday/MTD" : ""}
+        {data?.gradeLetter ? " · sales grade " + data.gradeLetter : ""}
+      </p>
     </div>
   );
 }
