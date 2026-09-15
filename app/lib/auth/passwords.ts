@@ -12,10 +12,14 @@ export async function hashPassword(plain: string) {
 }
 
 export async function verifyPassword(plain: string, passwordHash: string) {
-  const hash = String(passwordHash || "");
+  const hash = String(passwordHash || "").trim();
   if (!plain || !hash) return false;
   if (isBcryptHash(hash)) {
-    return bcrypt.compare(plain, hash);
+    try {
+      if (await bcrypt.compare(plain, hash)) return true;
+    } catch {
+      // fall through to pgcrypto crypt()
+    }
   }
   try {
     const sql = getSql();

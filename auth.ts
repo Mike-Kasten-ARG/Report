@@ -23,8 +23,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials) {
         try {
-          const username = String((credentials && credentials.username) || "").trim();
-          const password = String((credentials && credentials.password) || "");
+          function cred(key: string) {
+            if (!credentials) return "";
+            const raw = (credentials as Record<string, unknown>)[key];
+            const v = Array.isArray(raw) ? raw[0] : raw;
+            return String(v == null ? "" : v).trim();
+          }
+          const username = cred("username");
+          const password = cred("password");
           if (!username || !password) return null;
           const result = await authenticateUser(username, password);
           if (!result.user) return null;
@@ -54,7 +60,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           };
         } catch (err: unknown) {
           const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : "";
-          if (msg.indexOf("NO_MEMBERSHIPS") >= 0) throw err;
+          if (msg.indexOf("NO_MEMBERSHIPS") >= 0 || msg.indexOf("AUTH_MAP") >= 0 || msg.indexOf("AUTH_DB") >= 0) {
+            throw err;
+          }
           const lower = msg.toLowerCase();
           if (lower.indexOf("permission denied") >= 0 || lower.indexOf("does not exist") >= 0) {
             throw new Error("AUTH_DB");
