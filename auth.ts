@@ -13,6 +13,13 @@ function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
   return ids;
 }
 
+function credValue(credentials: unknown, key: string) {
+  if (!credentials || typeof credentials !== "object") return "";
+  const raw = (credentials as Record<string, unknown>)[key];
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  return String(v == null ? "" : v).trim();
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   providers: [
@@ -23,14 +30,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials) {
         try {
-          function cred(key: string) {
-            if (!credentials) return "";
-            const raw = (credentials as Record<string, unknown>)[key];
-            const v = Array.isArray(raw) ? raw[0] : raw;
-            return String(v == null ? "" : v).trim();
-          }
-          const username = cred("username");
-          const password = cred("password");
+          const username = credValue(credentials, "username");
+          const password = credValue(credentials, "password");
           if (!username || !password) return null;
           const result = await authenticateUser(username, password);
           if (!result.user) return null;
