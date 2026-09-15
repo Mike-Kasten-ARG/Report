@@ -17,7 +17,8 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     fromParam === "ap-open" ||
     fromParam === "ap-paid" ||
     fromParam === "inventory" ||
-    fromParam === "purchasing"
+    fromParam === "purchasing" ||
+    fromParam === "returns"
   ) {
     return fromParam;
   }
@@ -33,6 +34,7 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
   }
   if (pathname.startsWith("/inventory-dash")) return "inventory";
   if (pathname.startsWith("/purchasing-dash")) return "purchasing";
+  if (pathname.startsWith("/returns-dash")) return "returns";
   return "invoice";
 }
 

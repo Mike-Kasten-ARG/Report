@@ -28,6 +28,16 @@ const dashboards: {
       { name: "Ship Via", path: "/invoice-dash/ship-via" },
     ],
   },
+  {
+    name: "Returns Dash",
+    icon: "↩️",
+    subtabs: [
+      { name: "Overview", path: "/returns-dash/overview" },
+      { name: "Lines", path: "/returns-dash/lines" },
+      { name: "Customers", path: "/returns-dash/customers" },
+      { name: "Products", path: "/returns-dash/products" },
+    ],
+  },
   { name: "GL Dash", icon: "📊", subtabs: [
       { name: "Overview", path: "/gl-dash/overview" },
       { name: "Cash Flow", path: "/gl-dash/cash-flow" },
@@ -108,6 +118,7 @@ function expandedFromPath(pathname: string) {
   if (pathname.startsWith("/inventory-dash")) return "Inventory Dash";
   if (pathname.startsWith("/operations-dash")) return "Operations Dash";
   if (pathname.startsWith("/purchasing-dash")) return "Purchasing Dash";
+  if (pathname.startsWith("/returns-dash")) return "Returns Dash";
   return "Invoice Dash";
 }
 
