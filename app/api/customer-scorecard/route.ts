@@ -8,7 +8,7 @@ import {
   type CustomerScoreMetricId,
 } from "../../lib/customerScorecard";
 import { getSql, parseYearMonth } from "../../lib/db";
-import { ytdLytdWindow } from "../../lib/years";
+import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,6 +28,10 @@ type PeerRow = {
   paid: number;
   conversionPct: number | null;
   quotes: number;
+  monthSales: number[];
+  monthGp: number[];
+  monthSalesLy: number[];
+  monthGpLy: number[];
 };
 
 function num(value: unknown) {
@@ -59,6 +63,12 @@ function collect(values: number[]) {
   });
 }
 
+function monthSeries(row: any, prefix: string) {
+  const out: number[] = [];
+  for (let i = 0; i < 6; i++) out.push(num(row[prefix + i]));
+  return out;
+}
+
 export async function GET(request: Request) {
   try {
     const sql = getSql();
@@ -69,10 +79,39 @@ export async function GET(request: Request) {
     const ytdEnd = ytd.ytdEnd;
     const lytdStart = ytd.lytdStart;
     const lytdEnd = ytd.lytdEnd;
-    const scanStart = minIso(startDate, lytdStart);
-    const scanEnd = maxIso(endDate, ytdEnd);
+    const ytdMode = !!(year && !month);
+    const windows = trailingScoreWindows(year, month, new Date(), ytdMode);
+    const trendBounds = trendScanBounds(windows);
+    let scanStart = minIso(startDate, lytdStart);
+    let scanEnd = maxIso(endDate, ytdEnd);
+    scanStart = minIso(scanStart, trendBounds.start);
+    scanEnd = maxIso(scanEnd, trendBounds.end);
     const customer = emptyToNull(searchParams.get("customer"));
     const weights = parseCustomerScoreWeightsFromSearch(searchParams);
+    const w0s = windows[0].start;
+    const w0e = windows[0].end;
+    const w0ls = windows[0].lyStart;
+    const w0le = windows[0].lyEnd;
+    const w1s = windows[1].start;
+    const w1e = windows[1].end;
+    const w1ls = windows[1].lyStart;
+    const w1le = windows[1].lyEnd;
+    const w2s = windows[2].start;
+    const w2e = windows[2].end;
+    const w2ls = windows[2].lyStart;
+    const w2le = windows[2].lyEnd;
+    const w3s = windows[3].start;
+    const w3e = windows[3].end;
+    const w3ls = windows[3].lyStart;
+    const w3le = windows[3].lyEnd;
+    const w4s = windows[4].start;
+    const w4e = windows[4].end;
+    const w4ls = windows[4].lyStart;
+    const w4le = windows[4].lyEnd;
+    const w5s = windows[5].start;
+    const w5e = windows[5].end;
+    const w5ls = windows[5].lyStart;
+    const w5le = windows[5].lyEnd;
 
     const [invoiceRows, paidRows, quoteRows] = await Promise.all([
       sql`
@@ -84,6 +123,12 @@ export async function GET(request: Request) {
           x.invoices,
           x.ytd,
           x.lytd,
+          x.s0, x.g0, x.sly0, x.gly0,
+          x.s1, x.g1, x.sly1, x.gly1,
+          x.s2, x.g2, x.sly2, x.gly2,
+          x.s3, x.g3, x.sly3, x.gly3,
+          x.s4, x.g4, x.sly4, x.gly4,
+          x.s5, x.g5, x.sly5, x.gly5,
           (x.ytd - x.lytd) as growth,
           CASE WHEN x.lytd > 0 THEN ROUND(((x.ytd - x.lytd) / x.lytd) * 100, 1) ELSE NULL END as growth_pct,
           CASE WHEN x.sales > 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE NULL END as gp_pct
@@ -95,7 +140,31 @@ export async function GET(request: Request) {
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date THEN line.gp ELSE 0 END), 0) as gp,
             COUNT(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date THEN 1 END) as invoices,
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as ytd,
-            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) as lytd
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) as lytd,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w0s}::date AND ${w0e}::date THEN line.sales ELSE 0 END), 0) as s0,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w0s}::date AND ${w0e}::date THEN line.gp ELSE 0 END), 0) as g0,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w0ls}::date AND ${w0le}::date THEN line.sales ELSE 0 END), 0) as sly0,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w0ls}::date AND ${w0le}::date THEN line.gp ELSE 0 END), 0) as gly0,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w1s}::date AND ${w1e}::date THEN line.sales ELSE 0 END), 0) as s1,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w1s}::date AND ${w1e}::date THEN line.gp ELSE 0 END), 0) as g1,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w1ls}::date AND ${w1le}::date THEN line.sales ELSE 0 END), 0) as sly1,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w1ls}::date AND ${w1le}::date THEN line.gp ELSE 0 END), 0) as gly1,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w2s}::date AND ${w2e}::date THEN line.sales ELSE 0 END), 0) as s2,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w2s}::date AND ${w2e}::date THEN line.gp ELSE 0 END), 0) as g2,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w2ls}::date AND ${w2le}::date THEN line.sales ELSE 0 END), 0) as sly2,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w2ls}::date AND ${w2le}::date THEN line.gp ELSE 0 END), 0) as gly2,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w3s}::date AND ${w3e}::date THEN line.sales ELSE 0 END), 0) as s3,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w3s}::date AND ${w3e}::date THEN line.gp ELSE 0 END), 0) as g3,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w3ls}::date AND ${w3le}::date THEN line.sales ELSE 0 END), 0) as sly3,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w3ls}::date AND ${w3le}::date THEN line.gp ELSE 0 END), 0) as gly3,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w4s}::date AND ${w4e}::date THEN line.sales ELSE 0 END), 0) as s4,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w4s}::date AND ${w4e}::date THEN line.gp ELSE 0 END), 0) as g4,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w4ls}::date AND ${w4le}::date THEN line.sales ELSE 0 END), 0) as sly4,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w4ls}::date AND ${w4le}::date THEN line.gp ELSE 0 END), 0) as gly4,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w5s}::date AND ${w5e}::date THEN line.sales ELSE 0 END), 0) as s5,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w5s}::date AND ${w5e}::date THEN line.gp ELSE 0 END), 0) as g5,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w5ls}::date AND ${w5le}::date THEN line.sales ELSE 0 END), 0) as sly5,
+            COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w5ls}::date AND ${w5le}::date THEN line.gp ELSE 0 END), 0) as gly5
           FROM (
             SELECT
               COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -223,6 +292,10 @@ export async function GET(request: Request) {
         paid: 0,
         conversionPct: null,
         quotes: 0,
+        monthSales: monthSeries(row, "s"),
+        monthGp: monthSeries(row, "g"),
+        monthSalesLy: monthSeries(row, "sly"),
+        monthGpLy: monthSeries(row, "gly"),
       };
     }
 
@@ -319,6 +392,80 @@ export async function GET(request: Request) {
       return { cust: row.cust, name: row.name };
     });
 
+    function scoreSelectedMonth(monthIndex: number, row: PeerRow) {
+      const salesValsM: number[] = [];
+      const gpValsM: number[] = [];
+      const growthValsM: number[] = [];
+      for (let i = 0; i < keys.length; i++) {
+        const peer = peers[keys[i]];
+        const salesM = peer.monthSales[monthIndex] || 0;
+        const gpM = peer.monthGp[monthIndex] || 0;
+        const salesLyM = peer.monthSalesLy[monthIndex] || 0;
+        const gpPctM = salesM > 0 ? Math.round((gpM / salesM) * 1000) / 10 : null;
+        if (salesM > 0) salesValsM.push(salesM);
+        if (gpPctM != null && salesM >= 1000) gpValsM.push(gpPctM);
+        if (salesM !== 0 || salesLyM !== 0) growthValsM.push(salesM - salesLyM);
+      }
+      const salesSortedM = collect(salesValsM);
+      const gpSortedM = collect(gpValsM);
+      const growthSortedM = collect(growthValsM);
+      const salesM = row.monthSales[monthIndex] || 0;
+      const gpM = row.monthGp[monthIndex] || 0;
+      const salesLyM = row.monthSalesLy[monthIndex] || 0;
+      const gpPctM = salesM > 0 ? Math.round((gpM / salesM) * 1000) / 10 : null;
+      const growthM = salesM - salesLyM;
+      const currentPct = percentilesFor(row);
+      return buildCustomerScore({
+        percentiles: {
+          sales: salesM > 0 && salesSortedM.length ? percentileRank(salesSortedM, salesM) : null,
+          gpPct: gpPctM != null && gpSortedM.length ? percentileRank(gpSortedM, gpPctM) : null,
+          growth:
+            (salesM !== 0 || salesLyM !== 0) && growthSortedM.length
+              ? percentileRank(growthSortedM, growthM)
+              : null,
+          onTime: currentPct.onTime,
+          conversion: currentPct.conversion,
+        },
+        weights: weights,
+        peers: {
+          sales: salesSortedM.length,
+          gpPct: gpSortedM.length,
+          growth: growthSortedM.length,
+          onTime: peerCounts.onTime,
+          conversion: peerCounts.conversion,
+        },
+        raw: {
+          sales: salesM,
+          gpPct: gpPctM,
+          growth: growthM,
+          onTime: row.onTimePct,
+          conversion: row.conversionPct,
+        },
+      });
+    }
+
+    function trendFor(row: PeerRow | null) {
+      const trend = [];
+      if (!row) return trend;
+      for (let i = 0; i < windows.length; i++) {
+        const scoredMonth = scoreSelectedMonth(i, row);
+        trend.push({
+          year: windows[i].year,
+          month: windows[i].month,
+          label: windows[i].label,
+          score: scoredMonth.score,
+        });
+      }
+      return trend;
+    }
+
+    const trendSubtitle = ytdMode
+      ? "Previous 6 months. Each point is YTD through that month vs the same peers on sales, GP%, and growth; on-time and quotes stay this period's values, current slider mix."
+      : "Previous 6 months. Each point is that month vs the same peers on sales, GP%, and growth; on-time and quotes stay this period's values, current slider mix.";
+    const momHint = ytdMode
+      ? "vs last month is this YTD score versus YTD through last month."
+      : "vs last month is this month versus the prior calendar month.";
+
     if (!selectedKey || !peers[selectedKey]) {
       return NextResponse.json({
         weights: weights,
@@ -326,6 +473,9 @@ export async function GET(request: Request) {
         peers: keys.length,
         customers: customers,
         selected: null,
+        mom: { delta: null, priorScore: null, priorLabel: null, hint: momHint },
+        trend: [],
+        trendSubtitle: trendSubtitle,
       });
     }
 
@@ -358,6 +508,15 @@ export async function GET(request: Request) {
       metrics[id] = built.metrics[id];
     }
 
+    const trend = trendFor(selectedRow);
+    const prior = trend.length >= 2 ? trend[trend.length - 2] : null;
+    const sameYearPrior =
+      prior && windows[windows.length - 1].year === windows[windows.length - 2].year;
+    const canMom = ytdMode ? sameYearPrior : !!prior;
+    const priorScore = canMom && prior ? prior.score : null;
+    const momDelta =
+      priorScore != null ? Math.round((built.score - priorScore) * 10) / 10 : null;
+
     return NextResponse.json({
       weights: weights,
       vsLabel: ytd.vsLabel,
@@ -379,6 +538,14 @@ export async function GET(request: Request) {
         gp: selectedRow.gp,
         metrics: metrics,
       },
+      mom: {
+        delta: momDelta,
+        priorScore: priorScore,
+        priorLabel: prior && canMom ? prior.label : null,
+        hint: momHint,
+      },
+      trend: trend,
+      trendSubtitle: trendSubtitle,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

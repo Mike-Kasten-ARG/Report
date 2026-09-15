@@ -252,6 +252,68 @@ export type SalesScoreMetricResult = {
   missing: boolean;
 };
 
+export type SalesScoreTotals = {
+  sales: number;
+  salesLy: number;
+  gp: number;
+  gpLy: number;
+  invoices: number;
+  invoicesLy: number;
+  customers: number;
+  customersLy: number;
+};
+
+function ratioPct(part: number, whole: number): number | null {
+  if (whole <= 0) return null;
+  return Math.round((part / whole) * 1000) / 10;
+}
+
+/** Same 5-metric YoY grade used by the Sales Scorecard, from a pair of windows. */
+export function salesScoreFromTotals(totals: SalesScoreTotals, weights: SalesScoreWeights) {
+  const sales = totals.sales || 0;
+  const salesLy = totals.salesLy || 0;
+  const gp = totals.gp || 0;
+  const gpLy = totals.gpLy || 0;
+  const invoices = totals.invoices || 0;
+  const invoicesLy = totals.invoicesLy || 0;
+  const customers = totals.customers || 0;
+  const customersLy = totals.customersLy || 0;
+  const gpPctNow = ratioPct(gp, sales);
+  const gpPctLy = ratioPct(gpLy, salesLy);
+  const avgInvoice = invoices > 0 ? sales / invoices : 0;
+  const avgInvoiceLy = invoicesLy > 0 ? salesLy / invoicesLy : 0;
+
+  const current: Record<SalesScoreMetricId, number | null> = {
+    sales: sales,
+    gp: gp,
+    gpPct: gpPctNow,
+    customers: customers,
+    avgInvoice: invoices > 0 ? avgInvoice : null,
+  };
+  const previous: Record<SalesScoreMetricId, number | null> = {
+    sales: salesLy,
+    gp: gpLy,
+    gpPct: gpPctLy,
+    customers: customersLy,
+    avgInvoice: invoicesLy > 0 ? avgInvoiceLy : null,
+  };
+  const yoy: Record<SalesScoreMetricId, number | null> = {
+    sales: yoyPct(sales, salesLy),
+    gp: yoyPct(gp, gpLy),
+    gpPct: gpPctNow != null && gpPctLy != null ? Math.round((gpPctNow - gpPctLy) * 10) / 10 : null,
+    customers: yoyPct(customers, customersLy),
+    avgInvoice: invoices > 0 && invoicesLy > 0 ? yoyPct(avgInvoice, avgInvoiceLy) : null,
+  };
+  const scores: Record<SalesScoreMetricId, number | null> = {
+    sales: yoyPctToScore(sales, salesLy),
+    gp: yoyPctToScore(gp, gpLy),
+    gpPct: gpPctDeltaToScore(gpPctNow, gpPctLy),
+    customers: yoyPctToScore(customers, customersLy),
+    avgInvoice: invoices > 0 && invoicesLy > 0 ? yoyPctToScore(avgInvoice, avgInvoiceLy) : null,
+  };
+  return buildSalesScore(scores, weights, current, previous, yoy);
+}
+
 export function buildSalesScore(
   scores: Record<SalesScoreMetricId, number | null>,
   weights: SalesScoreWeights,

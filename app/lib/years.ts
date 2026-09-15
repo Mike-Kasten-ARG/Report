@@ -96,3 +96,114 @@ export function ytdLytdWindow(
     vsLabel: "LYTD",
   };
 }
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export type ScoreTrendWindow = {
+  year: number;
+  month: number;
+  label: string;
+  start: string;
+  end: string;
+  lyStart: string;
+  lyEnd: string;
+  ytdMode: boolean;
+};
+
+function throughDay(
+  compareYear: number,
+  compareMonth: number,
+  asOf: { year: number; month: number; day: number }
+) {
+  const monthComplete =
+    compareYear < asOf.year || (compareYear === asOf.year && compareMonth < asOf.month);
+  if (monthComplete) return lastDayOfMonth(compareYear, compareMonth);
+  if (compareYear === asOf.year && compareMonth === asOf.month) return asOf.day;
+  return lastDayOfMonth(compareYear, compareMonth);
+}
+
+/** Last `count` calendar months ending at the selected/as-of month, oldest first. */
+export function trailingScoreMonths(
+  year: number | null,
+  month: number | null,
+  count = 6,
+  now = new Date()
+): { year: number; month: number }[] {
+  const asOf = asOfParts(now);
+  let y = year || asOf.year;
+  let m = month ? month : year && year < asOf.year ? 12 : asOf.month;
+  const out: { year: number; month: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push({ year: y, month: m });
+    m -= 1;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    }
+  }
+  out.reverse();
+  return out;
+}
+
+export function monthShortLabel(year: number, month: number) {
+  const name = MONTH_SHORT[month - 1] || String(month);
+  return name + " " + String(year).slice(2);
+}
+
+/**
+ * Previous 6 months of comparable score windows.
+ * Month filter: each point is that calendar month vs the same month last year.
+ * All months (YTD): each point is YTD through that month vs LYTD through that month.
+ */
+export function trailingScoreWindows(
+  year: number | null,
+  month: number | null,
+  now = new Date(),
+  ytdModeOverride?: boolean
+): ScoreTrendWindow[] {
+  const asOf = asOfParts(now);
+  const ytdMode = ytdModeOverride == null ? !month : ytdModeOverride;
+  const months = trailingScoreMonths(year, month, 6, now);
+  const out: ScoreTrendWindow[] = [];
+  for (let i = 0; i < months.length; i++) {
+    const sm = months[i];
+    const day = throughDay(sm.year, sm.month, asOf);
+    if (ytdMode) {
+      out.push({
+        year: sm.year,
+        month: sm.month,
+        label: monthShortLabel(sm.year, sm.month),
+        start: isoDay(sm.year, 1, 1),
+        end: isoDay(sm.year, sm.month, day),
+        lyStart: isoDay(sm.year - 1, 1, 1),
+        lyEnd: isoDay(sm.year - 1, sm.month, day),
+        ytdMode: true,
+      });
+    } else {
+      out.push({
+        year: sm.year,
+        month: sm.month,
+        label: monthShortLabel(sm.year, sm.month),
+        start: isoDay(sm.year, sm.month, 1),
+        end: isoDay(sm.year, sm.month, day),
+        lyStart: isoDay(sm.year - 1, sm.month, 1),
+        lyEnd: isoDay(sm.year - 1, sm.month, day),
+        ytdMode: false,
+      });
+    }
+  }
+  return out;
+}
+
+export function trendScanBounds(windows: ScoreTrendWindow[]) {
+  let start = windows[0].start;
+  let end = windows[0].end;
+  for (let i = 0; i < windows.length; i++) {
+    const w = windows[i];
+    if (w.start < start) start = w.start;
+    if (w.lyStart < start) start = w.lyStart;
+    if (w.end > end) end = w.end;
+    if (w.lyEnd > end) end = w.lyEnd;
+  }
+  return { start: start, end: end };
+}

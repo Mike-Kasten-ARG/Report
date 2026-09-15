@@ -12,6 +12,7 @@ import {
   type SalesScoreMetricId,
   type SalesScoreWeights,
 } from "../../lib/salesScorecard";
+import { MomDelta, ScoreTrendBlock } from "../../components/ScoreTrend";
 
 function formatValue(id: SalesScoreMetricId, value: number | null) {
   if (value == null) return "—";
@@ -178,10 +179,14 @@ export default function SalesScorecardPage() {
           <p className="text-sm text-m-text-muted mb-1">Overall grade</p>
           <ScoreRing score={score} letter={grade} />
           <p className="text-sm text-white mt-2">{data?.gradeLabel || ""}</p>
+          <MomDelta delta={data?.mom?.delta} label="vs last month" />
           <p className="text-xs text-m-text-muted mt-1">
             {data?.ytdStart || "—"} → {data?.ytdEnd || "—"} vs {data?.lytdStart || "—"} →{" "}
             {data?.lytdEnd || "—"}
           </p>
+          {data?.mom?.hint ? (
+            <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">{data.mom.hint}</p>
+          ) : null}
         </div>
         <div className="xl:col-span-8 bg-m-card rounded-lg border border-m-border p-5">
           <div className="flex items-center justify-between mb-2">
@@ -230,6 +235,12 @@ export default function SalesScorecardPage() {
               );
             })}
           </p>
+          <div className="mt-4 pt-4 border-t border-m-border">
+            <ScoreTrendBlock
+              points={data?.trend || []}
+              subtitle={data?.trendSubtitle || "Previous 6 months"}
+            />
+          </div>
         </div>
       </div>
 

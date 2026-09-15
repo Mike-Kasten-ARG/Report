@@ -15,6 +15,7 @@ import {
   type CustomerScoreMetricResult,
   type CustomerScoreWeights,
 } from "../../lib/customerScorecard";
+import { MomDelta, ScoreTrendBlock } from "../../components/ScoreTrend";
 
 function formatRaw(id: CustomerScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
   if (raw == null) return "—";
@@ -216,6 +217,12 @@ export default function CustomerScorecardPage() {
                 Rank {selected.rank} of {peerCount}
                 {data?.vsLabel ? " · Growth vs " + data.vsLabel : ""}
               </p>
+              <MomDelta delta={data?.mom?.delta} label="vs last month" />
+              {data?.mom?.hint ? (
+                <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">
+                  {data.mom.hint}
+                </p>
+              ) : null}
             </div>
             <div className="xl:col-span-8 bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-2">
@@ -268,6 +275,12 @@ export default function CustomerScorecardPage() {
                   );
                 })}
               </p>
+              <div className="mt-4 pt-4 border-t border-m-border">
+                <ScoreTrendBlock
+                  points={data?.trend || []}
+                  subtitle={data?.trendSubtitle || "Previous 6 months"}
+                />
+              </div>
             </div>
           </div>
 
