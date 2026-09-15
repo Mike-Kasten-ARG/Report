@@ -4,6 +4,7 @@ import { loadArDrilldown } from "./loadArDrilldown";
 import { loadInventoryDrilldown } from "./loadInventoryDrilldown";
 import { loadInvoiceDrilldown } from "./loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "./loadOpenOrderDrilldown";
+import { loadPurchasingDrilldown } from "./loadPurchasingDrilldown";
 
 export async function loadDrilldown(request: Request, options?: { allRows?: boolean }): Promise<any> {
   const dash = emptyToNull(new URL(request.url).searchParams.get("dash")) || "invoice";
@@ -18,6 +19,9 @@ export async function loadDrilldown(request: Request, options?: { allRows?: bool
   }
   if (dash === "inventory") {
     return loadInventoryDrilldown(request, options);
+  }
+  if (dash === "purchasing") {
+    return loadPurchasingDrilldown(request, options);
   }
   return loadInvoiceDrilldown(request, options);
 }

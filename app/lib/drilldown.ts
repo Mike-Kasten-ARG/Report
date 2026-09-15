@@ -6,7 +6,8 @@ export type DrilldownDash =
   | "ar-paid"
   | "ap-open"
   | "ap-paid"
-  | "inventory";
+  | "inventory"
+  | "purchasing";
 
 export type DrilldownQuery = {
   metric: string;
@@ -49,6 +50,7 @@ export type DrilldownQuery = {
   belowCover?: string;
   from?: string;
   page?: string | number;
+  po?: string;
 };
 
 export const EXPORT_ROW_MAX = 100000;
@@ -113,12 +115,21 @@ export const DRILLDOWN_METRICS = {
   zeroOh: "Zero on-hand with demand",
   belowCover: "Below 4 weeks of cover",
   cells: "Warehouse stock",
+  poOpenCount: "Open POs",
+  poOpenValue: "Open PO $",
+  poOrderedYtd: "Ordered $",
+  poReceivedYtd: "Received $",
+  poLinesComplete: "PO lines",
+  poOverdue: "Overdue open POs",
+  poReceipts: "Receipts",
+  poLateInbound: "Late inbound",
 } as const;
 
 export function drilldownPath(dash?: string | null) {
   if (dash === "orders" || dash === "quotes") return "/open-order-dash/drilldown";
   if (dash === "ar-open" || dash === "ar-paid" || dash === "ap-open" || dash === "ap-paid") return "/ar-ap-dash/drilldown";
   if (dash === "inventory") return "/inventory-dash/drilldown";
+  if (dash === "purchasing") return "/purchasing-dash/drilldown";
   return "/invoice-dash/drilldown";
 }
 

@@ -1,0 +1,224 @@
+"use client";
+// @ts-nocheck
+
+import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import ChartContainer from "../../components/ChartContainer";
+import KPICard from "../../components/KPICard";
+import PurchasingFilters from "../../components/PurchasingFilters";
+import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
+import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function kpiMoney(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return compactMoney(Number(value));
+}
+
+function kpiCount(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return compactCount(Number(value));
+}
+
+function kpiDays(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return Number(value).toFixed(1) + "d";
+}
+
+export default function PurchasingReceiptsPage() {
+  const query = usePurchasingQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState(query.q || "");
+
+  const setParam = useCallback(
+    (key: string, value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!value || value === "all") params.delete(key);
+      else params.set(key, value);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  const openPo = useCallback(
+    (po: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("q");
+      if (po) params.set("po", po);
+      router.push("/purchasing-dash/open-pos" + (params.toString() ? "?" + params.toString() : ""));
+    },
+    [router, searchParams]
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/purchasing/receipts" + query.suffix)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.error) setError(d.error);
+        else setData(d);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message || "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [query.suffix]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Receipts</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const kpis = data?.kpis || {};
+  const catalogs = data?.catalogs || {};
+  const windows = data?.windows || {};
+  const totals = data?.totals || {};
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <h1 className="text-2xl font-bold text-white">Receipts</h1>
+        <PurchasingFilters
+          vendors={catalogs.vendors || []}
+          buyers={catalogs.buyers || []}
+          warehouses={catalogs.warehouses || []}
+          vendor={query.vendor}
+          buyer={query.buyer}
+          warehouse={query.warehouse}
+          showBuyer={false}
+        />
+      </div>
+      <p className="text-sm text-m-text-muted mb-4">
+        As of {windows.asOf || "—"}. Click a PO to open its lines and receipts.
+      </p>
+      <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
+
+      <form
+        className="mb-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setParam("q", search.trim());
+        }}
+      >
+        <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted max-w-sm">
+          Search PO / product / rcvng#
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b] normal-case tracking-normal"
+          />
+        </label>
+      </form>
+
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
+        <KPICard title="MTD receipts" value={kpiCount(kpis.mtdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts" }} />
+        <KPICard title="MTD received $" value={kpiMoney(kpis.mtdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }} />
+        <KPICard title="YTD receipts" value={kpiCount(kpis.ytdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts" }} />
+        <KPICard title="YTD received $" value={kpiMoney(kpis.ytdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }} />
+        <KPICard title="Distinct POs" value={kpiCount(kpis.distinctPos)} subtitle="YTD receipts" />
+        <KPICard title="Avg PO → first receipt" value={kpiDays(kpis.avgLeadDays)} subtitle="When both dates exist" />
+      </div>
+
+      <ChartContainer title="Receipts by month">
+        <div className="h-64 mb-8">
+          {!(data?.monthly || []).length ? (
+            <p className="text-sm text-m-text-muted">No monthly receipts.</p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data.monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                <XAxis dataKey="yearmonth" tick={TICK} />
+                <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+                <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
+                <Bar dataKey="received" name="Received $" fill="#7dd3fc" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </ChartContainer>
+
+      <p className="text-xs text-m-text-muted mb-3">
+        Showing {Number(totals.loaded || 0).toLocaleString("en-US")}
+        {Number(totals.matching || 0) > Number(totals.loaded || 0)
+          ? " of " + Number(totals.matching || 0).toLocaleString("en-US")
+          : ""}{" "}
+        receipt rows.
+      </p>
+      <ChartContainer title="Receipt rows">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-m-border">
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Date</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">PO</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Rcvng#</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Product</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Qty</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Ext $</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Vendor</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Branch</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Whse</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">AP invoice</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.rows || []).map((row: any, i: number) => (
+                <tr
+                  key={row.poNum + "-" + i}
+                  className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
+                  title="Click PO for lines and receipts"
+                  onClick={() => row.poNum && openPo(row.poNum)}
+                >
+                  <td className="px-4 py-3">{row.recDate || "—"}</td>
+                  <td className="px-4 py-3 text-white">{row.poNum || "—"}</td>
+                  <td className="px-4 py-3">{row.rcvngNum || "—"}</td>
+                  <td className="px-4 py-3">{row.prod || "—"}</td>
+                  <td className="px-4 py-3">{row.qty == null ? "—" : compactQty(Number(row.qty))}</td>
+                  <td className="px-4 py-3">{kpiMoney(row.ext)}</td>
+                  <td className="px-4 py-3">{row.vendor}</td>
+                  <td className="px-4 py-3">{row.branch}</td>
+                  <td className="px-4 py-3">{row.whse}</td>
+                  <td className="px-4 py-3">{row.apInvoice || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!(data?.rows || []).length ? <p className="text-sm text-m-text-muted px-4 py-6">No receipts for this filter.</p> : null}
+        </div>
+      </ChartContainer>
+    </div>
+  );
+}

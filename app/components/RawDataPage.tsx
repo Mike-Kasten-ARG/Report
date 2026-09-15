@@ -23,7 +23,9 @@ function safeBack(from: string, defaultBack: string) {
     from.startsWith("/invoice-dash") ||
     from.startsWith("/open-order-dash") ||
     from.startsWith("/ar-ap-dash") ||
-    from.startsWith("/inventory-dash")
+    from.startsWith("/inventory-dash") ||
+    from.startsWith("/purchasing-dash") ||
+    from.startsWith("/operations-dash")
   ) {
     return from;
   }
