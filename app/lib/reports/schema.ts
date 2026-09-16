@@ -31,6 +31,20 @@ function requireOwnerId(value: unknown): string {
 export async function ensureReportsSchema() {
   const sql = getSql();
   try {
+    await sql`SELECT 1 FROM public.mike_reports LIMIT 0`;
+    await sql`SELECT 1 FROM public.mike_report_schedules LIMIT 0`;
+    await sql`SELECT 1 FROM public.mike_report_send_log LIMIT 0`;
+    return;
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      throw new Error(reportsDbSetupError(probeErr));
+    }
+    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
+      throw probeErr;
+    }
+  }
+
+  try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.mike_reports (
         id uuid PRIMARY KEY,
