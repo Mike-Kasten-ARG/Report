@@ -6,7 +6,8 @@
  *
  * ---------------------------------------------------------------------------
  * List (filter options)
- *   GET /api/auth/tenants
+ *   Today: GET /api/auth/tenants  (`TENANT_FILTER_LIST_PATH`)
+ *   Later (Coder 3): same shape from GET /api/.../tenants or session.user.tenants[]
  *   → {
  *       tenants: FilterTenant[],   // membership-filtered (or all, if master)
  *       isMaster: boolean,
@@ -14,11 +15,12 @@
  *     }
  *   FilterTenant = { id, companyTag, name, displayLabel }
  *
- *   Injection point: `listTenantsForUser({ userId, isMaster })` in
- *   `app/lib/auth/listTenantsForUser.ts` (server-only).
- *   Default delegate: `pickableTenantsForUser` in `app/lib/auth/users.ts`
- *   (memberships SQL lives there — keep it there). This file is client-safe
- *   and must not import join tables or `users.ts`.
+ *   Injection points (do not hardcode tenant rows in the rail):
+ *     1. Client prefers `session.user.tenants[]` when Coder 3 puts it on the JWT
+ *     2. Else GET `TENANT_FILTER_LIST_PATH` (`/api/auth/tenants`)
+ *     3. Server list: `listTenantsForUser` in `listTenantsForUser.ts`
+ *   Default delegate: `pickableTenantsForUser` in `app/lib/auth/users.ts`.
+ *   This file is client-safe and must not import join tables or `users.ts`.
  *
  * Selection (session / UI)
  *   Stored on the Auth.js JWT/session — not a URL param:
@@ -44,6 +46,8 @@
 
 export const TENANT_SLUG_YB = "yb";
 export const TENANT_DISPLAY_YB = "Y&B";
+/** Swap this path when Coder 3 lands a membership-filtered tenants route. */
+export const TENANT_FILTER_LIST_PATH = "/api/auth/tenants";
 
 export type FilterTenant = {
   id: string;
@@ -63,6 +67,8 @@ export type TenantSessionSlice = {
   tenantId?: string | null;
   tenantCompanyTag?: string | null;
   tenantName?: string | null;
+  /** Coder 3: optional membership-filtered list. Filter UI prefers this when present. */
+  tenants?: unknown;
 };
 
 function str(value: unknown) {
@@ -106,6 +112,36 @@ export function toFilterTenant(row: {
     companyTag: companyTag,
     displayLabel: tenantDisplayLabel({ companyTag: companyTag, slug: row.slug, name: name }),
   };
+}
+
+/**
+ * Normalize GET /api/.../tenants payloads or session.user.tenants[] into FilterTenant.
+ * Accepts id|tenantId, name|tenantName, companyTag|company_tag|tenantCompanyTag.
+ */
+export function parseTenantList(raw: unknown): FilterTenant[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FilterTenant[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const row = raw[i];
+    if (!row || typeof row !== "object") continue;
+    const rec = row as Record<string, unknown>;
+    const id = str(rec.id || rec.tenantId);
+    if (!id) continue;
+    out.push(
+      toFilterTenant({
+        id: id,
+        name: str(rec.name || rec.tenantName),
+        companyTag: str(rec.companyTag || rec.company_tag || rec.tenantCompanyTag),
+        slug: str(rec.slug),
+      })
+    );
+  }
+  return out;
+}
+
+/** Coder 3 session hook: non-empty session.user.tenants[] wins over GET /api/auth/tenants. */
+export function tenantsFromSession(user: TenantSessionSlice | null | undefined): FilterTenant[] {
+  return parseTenantList(user && user.tenants);
 }
 
 /** Ensure the session tenant appears even before GET /api/auth/tenants returns. */

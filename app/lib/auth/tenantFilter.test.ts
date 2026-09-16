@@ -4,10 +4,12 @@ import {
   TENANT_DISPLAY_YB,
   TENANT_SLUG_YB,
   isYbSlug,
+  parseTenantList,
   selectedTenantId,
   tenantDisplayLabel,
   tenantLabelFromSession,
   tenantsForFilterSelect,
+  tenantsFromSession,
   toFilterTenant,
 } from "./tenantFilter";
 
@@ -62,6 +64,23 @@ test("tenantLabelFromSession uses Y&B for the yb session tag", function () {
     "Y&B"
   );
   assert.equal(tenantLabelFromSession({}), "");
+});
+
+test("parseTenantList and tenantsFromSession accept Coder 3 session/API shapes", function () {
+  const fromApi = parseTenantList([
+    { id: "t-yb", name: "Hermes", companyTag: "yb" },
+    { tenantId: "t2", tenantName: "Acme", tenantCompanyTag: "acme" },
+  ]);
+  assert.equal(fromApi.length, 2);
+  assert.equal(fromApi[0].displayLabel, "Y&B");
+  assert.equal(fromApi[1].displayLabel, "Acme");
+  assert.deepEqual(tenantsFromSession({ tenants: [] }), []);
+  const fromSession = tenantsFromSession({
+    tenantId: "t-yb",
+    tenants: [{ id: "t-yb", companyTag: "YB", name: "Hermes" }],
+  });
+  assert.equal(fromSession.length, 1);
+  assert.equal(fromSession[0].displayLabel, "Y&B");
 });
 
 test("tenantsForFilterSelect prepends the session tenant when missing from the list", function () {

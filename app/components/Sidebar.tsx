@@ -18,6 +18,9 @@ import {
 } from "../lib/sidebarRail";
 import {
   selectedTenantId as sessionTenantId,
+  TENANT_FILTER_LIST_PATH,
+  parseTenantList,
+  tenantsFromSession,
   tenantsForFilterSelect,
   type FilterTenant,
 } from "../lib/auth/tenantFilter";
@@ -69,11 +72,17 @@ export default function Sidebar() {
   const selectedProduct = searchParams.get("product") || searchParams.get("prod") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
   const currentTenantId = sessionTenantId(session && session.user);
+  const sessionTenants = useMemo(
+    function () {
+      return tenantsFromSession(session && session.user);
+    },
+    [session]
+  );
   const tenantOptions = useMemo(
     function () {
-      return tenantsForFilterSelect(tenants, session && session.user);
+      return tenantsForFilterSelect(sessionTenants.length ? sessionTenants : tenants, session && session.user);
     },
-    [tenants, session]
+    [sessionTenants, tenants, session]
   );
 
   const updateFilter = useCallback(
@@ -186,20 +195,22 @@ export default function Sidebar() {
   }, []);
 
   useEffect(() => {
+    if (sessionTenants.length) return;
     let cancelled = false;
-    fetch("/api/auth/tenants")
+    fetch(TENANT_FILTER_LIST_PATH)
       .then(function (r) {
         return r.json();
       })
       .then(function (d) {
         if (cancelled) return;
-        if (d && Array.isArray(d.tenants)) setTenants(d.tenants);
+        const listed = parseTenantList(d && d.tenants);
+        if (listed.length) setTenants(listed);
       })
       .catch(function () {});
     return function () {
       cancelled = true;
     };
-  }, [currentTenantId]);
+  }, [currentTenantId, sessionTenants.length]);
 
   useEffect(() => {
     const params = new URLSearchParams();

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { AuthScreen, authButtonClass } from "../../components/AuthScreen";
-import { tenantDisplayLabel, type FilterTenant } from "../../lib/auth/tenantFilter";
+import { TENANT_FILTER_LIST_PATH, parseTenantList, type FilterTenant } from "../../lib/auth/tenantFilter";
 
 type TenantOpt = FilterTenant;
 
@@ -30,7 +30,7 @@ export default function SelectTenantPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/auth/tenants")
+    fetch(TENANT_FILTER_LIST_PATH)
       .then(function (r) {
         return r.json();
       })
@@ -41,14 +41,7 @@ export default function SelectTenantPage() {
           setLoading(false);
           return;
         }
-        const list = (Array.isArray(d.tenants) ? d.tenants : []).map(function (t: FilterTenant) {
-          return {
-            id: t.id,
-            name: t.name,
-            companyTag: t.companyTag,
-            displayLabel: t.displayLabel || tenantDisplayLabel(t),
-          };
-        });
+        const list = parseTenantList(d.tenants);
         setTenants(list);
         if (list.length === 1) setSelected(list[0].id);
         setLoading(false);
