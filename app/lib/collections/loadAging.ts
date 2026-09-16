@@ -298,6 +298,7 @@ export async function loadAgingCustomers(
   if (query.includeInvoices && customers.length) {
     const keys: string[] = [];
     for (let i = 0; i < customers.length; i++) keys.push(customers[i].custNum);
+    const keyCsv = keys.join(",");
     const invoiceRows = await sql`
       WITH parsed AS (
         SELECT
@@ -364,7 +365,7 @@ export async function loadAgingCustomers(
         branch
       FROM computed
       WHERE ((${bucket}::text IS NULL AND bucket <> 'unknown') OR bucket = ${bucket})
-        AND cust_num = ANY(${keys}::text[])
+        AND cust_num IN (SELECT TRIM(x) FROM unnest(string_to_array(${keyCsv}::text, ',')) AS x)
       ORDER BY days_past_due DESC, balance DESC
       LIMIT 2000
     `;
