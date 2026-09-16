@@ -279,8 +279,10 @@ export function parseOpportunityWrite(
   };
 }
 
-export function isWriteParseError(value: { error?: string }): value is WriteParseError {
-  return typeof value.error === "string" && Object.keys(value).length === 1;
+export function isWriteParseError(value: unknown): value is WriteParseError {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Object.keys(value as object);
+  return keys.length === 1 && keys[0] === "error" && typeof (value as { error: unknown }).error === "string";
 }
 
 export function parseQuoteWrite(body: unknown, opts?: { requireOpportunity?: boolean }): CrmQuoteWrite | WriteParseError {
