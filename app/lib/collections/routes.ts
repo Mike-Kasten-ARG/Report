@@ -5,6 +5,10 @@
  *
  * Customer 360 deep links (Task List + Letters): import customer360Href from
  * `../mikes360/customerHref`. Query param is `customer` on `/mikes-360/customer`.
+ *
+ * Letters worklist priority (score = dollars × agingBand × brokenPtpCount) lives in
+ * `./worklistPriority`. Task List keeps high/medium/normal; import that helper later
+ * if the numeric score should be shared — do not fork the formula.
  */
 
 export {
