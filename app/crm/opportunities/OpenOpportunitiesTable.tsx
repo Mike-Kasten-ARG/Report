@@ -1,0 +1,122 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { UiEmpty } from "../../components/UiStates";
+import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
+import { formatCrmMoney } from "../../lib/crm/opportunityModel";
+import { crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+
+export default function OpenOpportunitiesTable({ opportunities }: { opportunities: CrmOpportunity[] }) {
+  const router = useRouter();
+  const [pendingId, setPendingId] = useState("");
+  const [error, setError] = useState("");
+
+  async function markStage(opportunity: CrmOpportunity, stage: "Won" | "Lost") {
+    setPendingId(opportunity.id);
+    setError("");
+    try {
+      const res = await fetch(crmOpportunityApiHref(opportunity.id), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stage: stage }),
+      });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok) {
+        setError(String(data.error || "Could not update stage"));
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Could not update stage");
+    } finally {
+      setPendingId("");
+    }
+  }
+
+  if (!opportunities.length) {
+    return <UiEmpty>No open opportunities yet.</UiEmpty>;
+  }
+
+  return (
+    <div>
+      {error ? (
+        <p className="mb-3 text-sm text-red-300" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="overflow-x-auto table-scroll">
+        <table className="w-full min-w-[52rem] text-sm">
+          <thead>
+            <tr className="border-b border-m-border">
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Name</th>
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Account</th>
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Stage</th>
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Amount</th>
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Owner</th>
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Close date</th>
+              <th className="px-4 py-3 text-right font-medium text-m-text-muted">Close</th>
+            </tr>
+          </thead>
+          <tbody>
+            {opportunities.map(function (opp) {
+              const busy = pendingId === opp.id;
+              return (
+                <tr key={opp.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
+                  <td className="px-4 py-3">
+                    <Link
+                      href={crmOpportunityHref(opp.id)}
+                      className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
+                    >
+                      {opp.name}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3">
+                    {opp.accountHref ? (
+                      <Link href={opp.accountHref} className="text-m-accent hover:underline">
+                        {opp.accountName || opp.nteCustomerId || "—"}
+                      </Link>
+                    ) : (
+                      <span className="text-white/90">{opp.accountName || "—"}</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-white/90">{opp.stage}</td>
+                  <td className="px-4 py-3 tabular-nums text-white/90">{formatCrmMoney(opp.amount)}</td>
+                  <td className="px-4 py-3 text-white/90">{opp.owner || "Unassigned"}</td>
+                  <td className="px-4 py-3 text-white/90">{opp.closeDate || "—"}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        className="rounded-md border border-green-500/40 bg-green-500/15 px-2.5 py-1 text-xs font-medium text-green-300 hover:bg-green-500/25 disabled:opacity-50"
+                        disabled={busy}
+                        onClick={function () {
+                          markStage(opp, "Won");
+                        }}
+                      >
+                        Won
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/25 disabled:opacity-50"
+                        disabled={busy}
+                        onClick={function () {
+                          markStage(opp, "Lost");
+                        }}
+                      >
+                        Lost
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

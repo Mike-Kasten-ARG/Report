@@ -2,6 +2,7 @@ import { getCrmSql } from "./db";
 import { crmTenantMatchers } from "./accountsModel";
 import {
   buildOpportunityPipeline,
+  isRetiredQualifiedStage,
   opportunityMatchesQuery,
   parseAmount,
   parseDateField,
@@ -20,7 +21,9 @@ import {
 import { crmOpportunityAccountHref, crmOpportunityHref } from "./opportunityRoutes";
 
 export type { CrmOpportunity, CrmQuote, OpportunityPipeline } from "./opportunityModel";
-export { CRM_OPPORTUNITY_STAGES } from "./opportunityModel";
+export { CRM_OPPORTUNITY_STAGES, CRM_OPEN_OPPORTUNITY_STAGES } from "./opportunityModel";
+export { buildOpenOpportunitiesDash } from "./opportunitiesDash";
+export type { OpenOpportunitiesDash } from "./opportunitiesDash";
 
 type OpportunityColumns = {
   id: string;
@@ -349,6 +352,31 @@ function quoteSelect(cols: QuoteColumns, opp: OpportunityColumns, cust: Customer
   return parts.join(",\n        ");
 }
 
+async function migrateQualifiedOpportunityStages(
+  sql: any,
+  cols: OpportunityColumns,
+  tenantId: string
+): Promise<void> {
+  try {
+    const params: unknown[] = ["Quote"];
+    const where = [
+      tenantWhere(cols.tenantId, crmTenantMatchers(tenantId), params),
+      "LOWER(REGEXP_REPLACE(TRIM(" + ident(cols.stage) + "::text), '[^a-z]', '', 'g')) IN ('qualified', 'qualify')",
+    ];
+    const setParts = [ident(cols.stage) + " = $1"];
+    if (cols.updatedAt) setParts.push(ident(cols.updatedAt) + " = NOW()");
+    await queryRows(
+      sql,
+      `UPDATE public.crm_opportunities
+       SET ${setParts.join(", ")}
+       WHERE ${where.join(" AND ")}`,
+      params
+    );
+  } catch (e: any) {
+    console.error("[crm-opportunities] Qualified → Quote migrate skipped", e && e.message ? e.message : e);
+  }
+}
+
 function quoteJoin(cols: QuoteColumns, opp: OpportunityColumns, cust: CustomerColumns | null): string {
   let sql = "";
   if (cols.opportunityId) {
@@ -399,6 +427,7 @@ export async function listCrmOpportunities(opts: {
   const cols = await loadOpportunityColumns(sql);
   const quoteCols = await loadQuoteColumns(sql);
   const cust = await loadCustomerColumns(sql);
+  await migrateQualifiedOpportunityStages(sql, cols, opts.tenantId);
   const params: unknown[] = [];
   const where = [tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o")];
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
@@ -693,6 +722,7 @@ export async function createCrmOpportunity(opts: {
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
+  const stage = parseOpportunityStage(isRetiredQualifiedStage(opts.write.stage) ? "Quote" : opts.write.stage);
   const insertCols: string[] = [];
   const values: string[] = [];
   const params: unknown[] = [];
@@ -712,7 +742,7 @@ export async function createCrmOpportunity(opts: {
     values.push("$" + params.length);
   }
   insertCols.push(ident(cols.stage));
-  params.push(opts.write.stage);
+  params.push(stage);
   values.push("$" + params.length);
   if (cols.nteCustomerId && opts.write.nteCustomerId) {
     insertCols.push(ident(cols.nteCustomerId));
