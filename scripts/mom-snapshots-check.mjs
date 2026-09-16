@@ -39,6 +39,7 @@ check("audit capture", /MOM_SNAPSHOT_CAPTURE/.test(actions) && /mom\.snapshot\.c
 check("cron after nightly", /\/api\/cron\/mom-snapshots/.test(vercel) && /0 11 \* \* \*/.test(vercel));
 check("schema tenant/section/month unique", /UNIQUE \(tenant_id, section, month_key\)/.test(schemaSql));
 check("ensure schema", /CREATE TABLE IF NOT EXISTS public.mom_snapshots/.test(schemaTs));
+check("probe before ddl", /SELECT 1 FROM public.mom_snapshots LIMIT 0/.test(schemaTs));
 check("reuse AR/AP KPI APIs", /getArOpen/.test(capture) && /getApPaid/.test(capture));
 check("reuse inventory builders", /buildOverview/.test(capture) && /buildLacking/.test(capture));
 check("freeze not parallel metrics", /openBalance/.test(freeze) && /shortValue/.test(freeze));

@@ -4,6 +4,7 @@ import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import {
   briefingDbSetupError,
   defaultBriefingSettings,
+  isBriefingSetupError,
   loadBriefingSettings,
   saveBriefingSettings,
 } from "../../../lib/briefing/settings";
@@ -25,11 +26,6 @@ function briefingAuditPayload(settings: BriefingSettings) {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function isSetupError(e: any) {
-  const msg = String((e && e.message) || "");
-  return msg.indexOf("TODO(backend)") === 0 || msg.toLowerCase().indexOf("permission denied") >= 0;
-}
-
 export async function GET() {
   try {
     const scoped = await requireApiSessionTab("briefing");
@@ -41,7 +37,7 @@ export async function GET() {
       persisted: !!settings,
     });
   } catch (e: any) {
-    if (isSetupError(e)) {
+    if (isBriefingSetupError(e)) {
       return NextResponse.json({
         settings: defaultBriefingSettings(),
         persisted: false,
@@ -97,6 +93,9 @@ export async function PUT(request: Request) {
     const msg = e && e.message ? String(e.message) : "Failed to save settings";
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    if (isBriefingSetupError(e)) {
+      return NextResponse.json({ error: briefingDbSetupError(e) }, { status: 503 });
     }
     return NextResponse.json({ error: msg }, { status: 500 });
   }

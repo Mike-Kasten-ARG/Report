@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+function read(rel: string) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+function probeBeforeCreate(src: string, table: string) {
+  const probe = src.indexOf("SELECT 1 FROM public." + table + " LIMIT 0");
+  const create = src.indexOf("CREATE TABLE IF NOT EXISTS public." + table);
+  assert.ok(probe >= 0, "missing probe for " + table);
+  assert.ok(create >= 0, "missing CREATE for " + table);
+  assert.ok(probe < create, table + " must be probed before CREATE");
+}
+
+test("BI core stores probe tables before CREATE on public", function () {
+  probeBeforeCreate(read("app/lib/briefing/settings.ts"), "morning_brief_settings");
+  probeBeforeCreate(read("app/lib/briefing/settings.ts"), "morning_brief_send_log");
+  probeBeforeCreate(read("app/lib/mom/schema.ts"), "mom_snapshots");
+  probeBeforeCreate(read("app/lib/glBudget/schema.ts"), "gl_budget");
+  probeBeforeCreate(read("app/lib/glBudget/schema.ts"), "gl_budget_line");
+  probeBeforeCreate(read("app/lib/audit/write.ts"), "audit_events");
+  probeBeforeCreate(read("app/lib/theme/store.ts"), "user_theme_preferences");
+  probeBeforeCreate(read("app/lib/auth/tabPermissions.ts"), "membership_tab_permissions");
+  probeBeforeCreate(read("app/lib/askSaved/store.ts"), "ask_mike_saved_prompts");
+  probeBeforeCreate(read("app/lib/askSchedules/store.ts"), "ask_mike_schedules");
+});
+
+test("setup errors stay TODO(backend) and list APIs stay usable", function () {
+  const briefingRoute = read("app/api/briefing/settings/route.ts");
+  const momRoute = read("app/api/mom/snapshots/route.ts");
+  const glRoute = read("app/api/gl/budgets/route.ts");
+  const auditRoute = read("app/api/settings/audit/route.ts");
+  const themeRoute = read("app/api/settings/theme/route.ts");
+  assert.match(briefingRoute, /dbError: briefingDbSetupError/);
+  assert.match(momRoute, /dbError: momDbSetupError/);
+  assert.match(glRoute, /dbError: glBudgetDbSetupError/);
+  assert.match(auditRoute, /dbError: auditDbSetupError/);
+  assert.match(themeRoute, /dbError: themeDbSetupError/);
+  assert.match(read("app/lib/briefing/settings.ts"), /TODO\(backend\): create public\.morning_brief_settings/);
+  assert.match(read("app/lib/mom/schema.ts"), /TODO\(backend\): create public\.mom_snapshots/);
+  assert.match(read("app/lib/glBudget/schema.ts"), /TODO\(backend\): create public\.gl_budget/);
+  assert.match(read("app/lib/audit/write.ts"), /TODO\(backend\): create public\.audit_events/);
+  assert.match(read("app/lib/theme/store.ts"), /TODO\(backend\): create public\.user_theme_preferences/);
+  assert.match(read("app/lib/auth/tabPermissions.ts"), /TODO\(backend\): create public\.membership_tab_permissions/);
+});

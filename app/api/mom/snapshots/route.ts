@@ -5,6 +5,7 @@ import { canAccessTab } from "../../../lib/nav/tabs";
 import { currentMonthKey, monthLabel } from "../../../lib/mom/clock";
 import { captureTenantSection } from "../../../lib/mom/run";
 import { dashboardPayload } from "../../../lib/mom/payload";
+import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
 import { listMomSnapshots } from "../../../lib/mom/store";
 import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from "../../../lib/mom/types";
 
@@ -42,6 +43,22 @@ export async function GET(request: Request) {
     });
     return NextResponse.json(payload);
   } catch (e: any) {
+    if (isMomSetupError(e)) {
+      const url = new URL(request.url);
+      const month = String(url.searchParams.get("month") || "").trim();
+      const section = parseSection(request);
+      if (!section) {
+        return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
+      }
+      return NextResponse.json({
+        ...dashboardPayload({
+          section: section,
+          snapshots: [],
+          selectedMonth: month,
+        }),
+        dbError: momDbSetupError(e),
+      });
+    }
     return NextResponse.json({ error: e && e.message ? e.message : "MoM snapshots failed" }, { status: 500 });
   }
 }

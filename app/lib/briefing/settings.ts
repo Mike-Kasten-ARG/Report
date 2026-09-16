@@ -147,6 +147,16 @@ function isPermissionError(e: any) {
   return msg.indexOf("permission denied") >= 0;
 }
 
+function isMissingRelation(e: any) {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
+}
+
+export function isBriefingSetupError(e: any) {
+  const msg = String((e && e.message) || "");
+  return msg.indexOf("TODO(backend)") === 0 || msg.toLowerCase().indexOf("permission denied") >= 0;
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function requireTenantUuid(value: unknown): string {
@@ -182,6 +192,18 @@ export function briefingDbSetupError(e: any) {
 export async function ensureBriefingSchema() {
   // tenant_id already exists in production Neon — do not ALTER ADD it here.
   const sql = getSql();
+  try {
+    await sql`SELECT 1 FROM public.morning_brief_settings LIMIT 0`;
+    await sql`SELECT 1 FROM public.morning_brief_send_log LIMIT 0`;
+    return;
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      throw new Error(briefingDbSetupError(probeErr));
+    }
+    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
+      throw probeErr;
+    }
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.morning_brief_settings (
@@ -230,12 +252,19 @@ export async function ensureBriefingSchema() {
 async function loadRow(tenantId: string) {
   const id = requireTenantUuid(tenantId);
   const sql = getSql();
-  const rows = await sql`
-    SELECT * FROM public.morning_brief_settings
-    WHERE tenant_id = ${id}::uuid
-    LIMIT 1
-  `;
-  return rows && rows[0] ? rows[0] : null;
+  try {
+    const rows = await sql`
+      SELECT * FROM public.morning_brief_settings
+      WHERE tenant_id = ${id}::uuid
+      LIMIT 1
+    `;
+    return rows && rows[0] ? rows[0] : null;
+  } catch (e: any) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      throw new Error(briefingDbSetupError(e));
+    }
+    throw e;
+  }
 }
 
 export async function loadBriefingSettings(tenantId: string): Promise<BriefingSettings | null> {
@@ -304,7 +333,8 @@ export async function saveBriefingSettings(
   const recipientsJson = JSON.stringify(recipients);
   const daysJson = JSON.stringify(daysOfWeek);
   const idsJson = JSON.stringify(selectedScorecardIds);
-  const updated = await sql`
+  try {
+    const updated = await sql`
     UPDATE public.morning_brief_settings
     SET recipients = ${recipientsJson}::jsonb,
         days_of_week = ${daysJson}::jsonb,
@@ -316,8 +346,8 @@ export async function saveBriefingSettings(
     WHERE tenant_id = ${id}::uuid
     RETURNING *
   `;
-  if (updated && updated[0]) return rowToSettings(updated[0]);
-  const inserted = await sql`
+    if (updated && updated[0]) return rowToSettings(updated[0]);
+    const inserted = await sql`
     INSERT INTO public.morning_brief_settings (
       tenant_id, recipients, days_of_week, send_time, tz_name, enabled, selected_scorecard_ids, updated_at
     ) VALUES (
@@ -340,7 +370,13 @@ export async function saveBriefingSettings(
       updated_at = now()
     RETURNING *
   `;
-  return inserted && inserted[0] ? rowToSettings(inserted[0]) : defaultBriefingSettings();
+    return inserted && inserted[0] ? rowToSettings(inserted[0]) : defaultBriefingSettings();
+  } catch (e: any) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      throw new Error(briefingDbSetupError(e));
+    }
+    throw e;
+  }
 }
 
 export async function recordBriefSend(opts: {

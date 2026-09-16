@@ -5,6 +5,11 @@ function isPermissionError(e: any) {
   return msg.indexOf("permission denied") >= 0;
 }
 
+function isMissingRelation(e: any) {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
+}
+
 export function glBudgetDbSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
@@ -14,8 +19,25 @@ export function glBudgetDbSetupError(e: any) {
   );
 }
 
+export function isGlBudgetSetupError(e: any) {
+  const msg = String((e && e.message) || "");
+  return msg.indexOf("TODO(backend)") === 0 || msg.toLowerCase().indexOf("permission denied") >= 0;
+}
+
 export async function ensureGlBudgetSchema() {
   const sql = getSql();
+  try {
+    await sql`SELECT 1 FROM public.gl_budget LIMIT 0`;
+    await sql`SELECT 1 FROM public.gl_budget_line LIMIT 0`;
+    return;
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      throw new Error(glBudgetDbSetupError(probeErr));
+    }
+    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
+      throw probeErr;
+    }
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.gl_budget (

@@ -35,6 +35,19 @@ export async function ensureTabPermissionsSchema(): Promise<boolean> {
   if (ensureState === "missing") return false;
   const sql = getSql();
   try {
+    await sql`SELECT 1 FROM public.membership_tab_permissions LIMIT 0`;
+    ensureState = "ok";
+    return true;
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      ensureState = "missing";
+      return false;
+    }
+    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
+      throw probeErr;
+    }
+  }
+  try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.membership_tab_permissions (
         user_id uuid NOT NULL,
