@@ -5,7 +5,7 @@ import {
   type CrmContactType,
 } from "./contactHygiene";
 import { type CrmContactCreate } from "./contactCreate";
-import { CRM_AUDIT_EVENT_TYPES, writeCrmAuditEvent } from "./audit";
+import { writeCrmAuditEvent } from "./audit";
 import { getContactsSql } from "./contactsDb";
 import {
   CONTACTS_ALIAS_NORM,
@@ -30,6 +30,9 @@ import {
   type PgColumn,
 } from "./contactsSource";
 import { crmAccountHref, crmContactDetailHref } from "./routes";
+
+/** Coder 2 dotted create events: contact.created (not contact_created / contact.create). */
+export const CRM_CONTACT_CREATED_EVENT_TYPE = "contact.created";
 
 export type CrmContact = {
   id: string;
@@ -887,7 +890,7 @@ export async function createCrmContact(opts: {
     tenantId: String(opts.tenantId || ""),
     actorId: opts.actorId,
     actorLabel: opts.actorLabel,
-    eventType: CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE,
+    eventType: CRM_CONTACT_CREATED_EVENT_TYPE,
     entityType: "contact",
     entityId: contact.id,
     entityHref: crmContactDetailHref(contact.id),
