@@ -1,6 +1,5 @@
 // @ts-nocheck
 import { getSql, parseYearMonth } from "./db";
-import { dashHref } from "./dashHref";
 import {
   buildExecutiveExceptions,
   buildMorningBrief,
@@ -23,10 +22,22 @@ import {
   salesScoreFromTotals,
 } from "./salesScorecard";
 import { executiveWindows, trailingScoreWindows } from "./years";
-import { shouldJoinInvoiceHForAr, type ExecutiveOverviewLoadMode } from "./executiveOverviewMode";
+import { briefDashHrefs, loadBriefPriorSalesWindows, loadExecutiveOverviewCore } from "./executiveOverviewCore";
+import {
+  pickBriefSlicePayload,
+  slicesShouldLoadCore,
+  shouldJoinInvoiceHForAr,
+  type ExecutiveOverviewLoadMode,
+} from "./executiveOverviewMode";
 
 export type { ExecutiveOverviewLoadMode } from "./executiveOverviewMode";
-export { executiveOverviewLoadMode, shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
+export {
+  executiveOverviewLoadMode,
+  pickBriefSlicePayload,
+  shouldJoinInvoiceHForAr,
+  slicesShouldLoadCore,
+} from "./executiveOverviewMode";
+export { briefDashHrefs, loadExecutiveOverviewCore } from "./executiveOverviewCore";
 
 function num(value: unknown) {
   return Number(value) || 0;
@@ -95,16 +106,16 @@ async function loadOpsSignals(request: Request, companyTag: string | null) {
   const kpiEnd = q.kpiEnd;
   const rows = await sql`
     SELECT
-      COALESCE(SUM(CASE WHEN h.inv_date >= ${kpiStart}::date AND h.inv_date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as shp,
-      COALESCE(SUM(CASE WHEN h.inv_date >= ${kpiStart}::date AND h.inv_date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ord,
-      COALESCE(SUM(CASE WHEN h.inv_date >= ${kpiStart}::date AND h.inv_date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as bo
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${kpiStart}::date AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as shp,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${kpiStart}::date AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ord,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${kpiStart}::date AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as bo
     FROM public.nte_invoice_d d
     INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
     WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
-      AND h.inv_date >= ${kpiStart}::date
-      AND h.inv_date < (${kpiEnd}::date + INTERVAL '1 day')
+      AND h.inv_date::date >= ${kpiStart}::date
+      AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day')
       AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
@@ -244,39 +255,39 @@ async function loadCoreLedger(opts: {
   const [salesRows, arRows, apRows, invRows] = await Promise.all([
     sql`
       SELECT
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.yesterday}::date AND h.inv_date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as yesterday,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.mtdStart}::date AND h.inv_date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as mtd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.lmtdStart}::date AND h.inv_date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lmtd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as ytd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.lytdStart}::date AND h.inv_date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lytd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as ytd_gp,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.lytdStart}::date AND h.inv_date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lytd_gp,
-        COUNT(CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as ytd_invoices,
-        COUNT(CASE WHEN h.inv_date >= ${w.lytdStart}::date AND h.inv_date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as lytd_invoices,
-        COUNT(DISTINCT CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as ytd_customers,
-        COUNT(DISTINCT CASE WHEN h.inv_date >= ${w.lytdStart}::date AND h.inv_date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as lytd_customers,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.thisStart}::date AND h.inv_date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_sales,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.thisLyStart}::date AND h.inv_date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_sales_ly,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.thisStart}::date AND h.inv_date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_gp,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.thisLyStart}::date AND h.inv_date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_gp_ly,
-        COUNT(CASE WHEN h.inv_date >= ${opts.thisStart}::date AND h.inv_date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices,
-        COUNT(CASE WHEN h.inv_date >= ${opts.thisLyStart}::date AND h.inv_date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices_ly,
-        COUNT(DISTINCT CASE WHEN h.inv_date >= ${opts.thisStart}::date AND h.inv_date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers,
-        COUNT(DISTINCT CASE WHEN h.inv_date >= ${opts.thisLyStart}::date AND h.inv_date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers_ly,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.priorStart}::date AND h.inv_date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_sales,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.priorLyStart}::date AND h.inv_date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_sales_ly,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.priorStart}::date AND h.inv_date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_gp,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${opts.priorLyStart}::date AND h.inv_date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_gp_ly,
-        COUNT(CASE WHEN h.inv_date >= ${opts.priorStart}::date AND h.inv_date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices,
-        COUNT(CASE WHEN h.inv_date >= ${opts.priorLyStart}::date AND h.inv_date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices_ly,
-        COUNT(DISTINCT CASE WHEN h.inv_date >= ${opts.priorStart}::date AND h.inv_date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
-        COUNT(DISTINCT CASE WHEN h.inv_date >= ${opts.priorLyStart}::date AND h.inv_date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.yesterday}::date AND h.inv_date::date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as yesterday,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.mtdStart}::date AND h.inv_date::date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as mtd,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lmtdStart}::date AND h.inv_date::date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lmtd,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as ytd,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lytd,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as ytd_gp,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lytd_gp,
+        COUNT(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as ytd_invoices,
+        COUNT(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as lytd_invoices,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as ytd_customers,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as lytd_customers,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_sales,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_sales_ly,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_gp,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_gp_ly,
+        COUNT(CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices,
+        COUNT(CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices_ly,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers_ly,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_sales,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_sales_ly,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_gp,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_gp_ly,
+        COUNT(CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices,
+        COUNT(CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices_ly,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
       FROM public.nte_invoice_h h
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
-        AND h.inv_date >= ${opts.scanStart}::date
-        AND h.inv_date < (${opts.scanEnd}::date + INTERVAL '1 day')
+        AND h.inv_date::date >= ${opts.scanStart}::date
+        AND h.inv_date::date < (${opts.scanEnd}::date + INTERVAL '1 day')
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
@@ -395,23 +406,13 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     productLine: productLine,
     priceGroup: priceGroup,
   };
-  const hrefs = {
-    salesScorecard: dashHref("/executive-scorecards/sales", filters),
-    invoiceOverview: dashHref("/invoice-dash/overview", filters),
-    arOpen: dashHref("/ar-ap-dash/open", filters),
-    arOverdue: dashHref("/ar-ap-dash/open", filters, { overdue: "1" }),
-    apOpen: dashHref("/ar-ap-dash/ap-open", filters),
-    inventoryValue: dashHref("/inventory-dash/value", filters),
-    inventoryShorts: dashHref("/inventory-dash/shorts", filters),
-    opsOverview: dashHref("/operations-dash/overview", filters),
-    opsBackorders: dashHref("/operations-dash/backorders", filters),
-    quotesExpiring: dashHref("/open-order-dash/quotes", filters, { expireDays: "14" }),
-    openOrders: dashHref("/open-order-dash/orders", filters),
-    purchasingLate: dashHref("/purchasing-dash/late-inbound", filters),
-    purchasingOverview: dashHref("/purchasing-dash/overview", filters),
-  };
+  if (mode === "core") {
+    return loadExecutiveOverviewCore({ request: request, companyTag: companyTag });
+  }
+
+  const hrefs = briefDashHrefs(filters);
   const weights = parseSalesScoreWeightsFromSearch(new URL(request.url).searchParams);
-  const needCore = true;
+  const needCore = slicesShouldLoadCore(mode);
   const needSlices = mode !== "core";
   const needPredict = mode !== "core" && (mode === "slices" || !skipNarrative);
   const needLlm = mode === "full" && !skipNarrative;
@@ -469,6 +470,19 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         return null;
       })
     : Promise.resolve(null);
+  const priorSalesP =
+    mode === "slices"
+      ? loadBriefPriorSalesWindows({
+          companyTag: companyTag,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+          w: w,
+        }).catch(function () {
+          return { lmtd: 0, lytd: 0 };
+        })
+      : Promise.resolve(null);
   const predictP = needPredict
     ? bundleP
         .then(function (bundle) {
@@ -493,7 +507,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         })
     : Promise.resolve(null);
 
-  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult] = await Promise.all([
+  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales] = await Promise.all([
     coreP,
     opsP,
     quotesP,
@@ -501,14 +515,15 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     openOrdersP,
     purchasingP,
     predictP,
+    priorSalesP,
   ]);
 
   const sales = (core && core.sales) || {};
   const yesterday = num(sales.yesterday);
   const mtd = num(sales.mtd);
-  const lmtd = num(sales.lmtd);
+  const lmtd = priorSales ? num(priorSales.lmtd) : num(sales.lmtd);
   const ytd = num(sales.ytd);
-  const lytd = num(sales.lytd);
+  const lytd = priorSales ? num(priorSales.lytd) : num(sales.lytd);
   const ytdGp = num(sales.ytd_gp);
   const ar = num(core && core.ar && core.ar.ar);
   const arOverdue = num(core && core.ar && core.ar.ar_overdue);
@@ -658,7 +673,6 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     mikeSays: mike.text,
     mikeSource: mike.source,
   };
-  if (mode === "core") payload.partial = "core";
-  if (mode === "slices") payload.partial = "slices";
+  if (mode === "slices") return pickBriefSlicePayload(payload);
   return payload;
 }

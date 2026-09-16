@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeBrief, progressiveBriefUrls, withSkipNarrative } from "./useBriefLoad";
+import {
+  BRIEF_CORE_KPI_KEYS,
+  BRIEF_SLICES_START_DELAY_MS,
+  mergeBrief,
+  progressiveBriefUrls,
+  withSkipNarrative,
+} from "./useBriefLoad";
+import { BRIEF_FILTERS_DEFER_MS, briefFiltersDeferMs } from "./executiveOverviewMode";
 
 test("withSkipNarrative adds the flag to an empty query", function () {
   assert.equal(withSkipNarrative(""), "?skipNarrative=1");
@@ -14,13 +21,13 @@ test("withSkipNarrative does not duplicate the flag", function () {
   assert.equal(withSkipNarrative("?skipNarrative=1"), "?skipNarrative=1");
 });
 
-test("progressiveBriefUrls always splits core then slices and skips LLM", function () {
+test("progressiveBriefUrls hits the isolated core lambda then slices", function () {
   assert.deepEqual(progressiveBriefUrls(""), {
-    core: "/api/executive-overview?skipNarrative=1&core=1",
+    core: "/api/executive-overview/core?skipNarrative=1",
     slices: "/api/executive-overview?skipNarrative=1&slices=1",
   });
   assert.deepEqual(progressiveBriefUrls("?year=2026"), {
-    core: "/api/executive-overview?year=2026&skipNarrative=1&core=1",
+    core: "/api/executive-overview/core?year=2026&skipNarrative=1",
     slices: "/api/executive-overview?year=2026&skipNarrative=1&slices=1",
   });
 });
@@ -28,11 +35,45 @@ test("progressiveBriefUrls always splits core then slices and skips LLM", functi
 test("mergeBrief overlays slices onto core without dropping KPIs", function () {
   const merged = mergeBrief(
     { ytd: 100, partial: "core", exceptions: [{ id: "ytd" }] },
-    { partial: "slices", fillRate: 0.95, exceptions: [{ id: "ytd" }, { id: "ops-fill" }], predictionGroups: [{ type: "stockout" }] }
+    { partial: "slices", ytd: 0, fillRate: 0.95, exceptions: [{ id: "ytd" }, { id: "ops-fill" }], predictionGroups: [{ type: "stockout" }] }
   );
   assert.equal(merged.ytd, 100);
   assert.equal(merged.fillRate, 0.95);
   assert.equal(merged.partial, "full");
   assert.equal(merged.exceptions.length, 2);
   assert.equal(merged.predictionGroups.length, 1);
+});
+
+test("mergeBrief keeps core KPIs when slices arrives first", function () {
+  const slicesFirst = mergeBrief(null, { partial: "slices", ytd: 0, fillRate: 0.9 });
+  const merged = mergeBrief(slicesFirst, { partial: "core", ytd: 250000, mikeSays: "ok" });
+  assert.equal(merged.ytd, 250000);
+  assert.equal(merged.fillRate, 0.9);
+  assert.equal(merged.mikeSays, "ok");
+  assert.equal(merged.partial, "full");
+});
+
+test("core KPI keys include the first-paint money fields", function () {
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("ytd") >= 0, true);
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("ar") >= 0, true);
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("mikeBrief") >= 0, true);
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lmtd") >= 0, false);
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lytd") >= 0, false);
+});
+
+test("mergeBrief lets slices fill LMTD/LYTD onto core", function () {
+  const merged = mergeBrief(
+    { ytd: 100, mtd: 20, partial: "core" },
+    { partial: "slices", lmtd: 18, lytd: 90, fillRate: 0.94 }
+  );
+  assert.equal(merged.ytd, 100);
+  assert.equal(merged.lmtd, 18);
+  assert.equal(merged.lytd, 90);
+  assert.equal(merged.fillRate, 0.94);
+});
+
+test("sidebar filters defer on Morning Brief so they do not contend with core SQL", function () {
+  assert.equal(briefFiltersDeferMs("/executive-overview"), BRIEF_FILTERS_DEFER_MS);
+  assert.equal(briefFiltersDeferMs("/invoice-dash/overview"), 0);
+  assert.equal(BRIEF_SLICES_START_DELAY_MS > 0, true);
 });
