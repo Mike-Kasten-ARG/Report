@@ -1,6 +1,6 @@
 "use client";
 
-import { CSS_PX_PER_PT } from "../../lib/reports/page";
+import { CSS_PX_PER_PT } from "../../lib/reports/geometry";
 import { PAPER_THEME, type LaidItem, type LaidOutPage } from "../../lib/reports/layout";
 
 function css(pt: number) {

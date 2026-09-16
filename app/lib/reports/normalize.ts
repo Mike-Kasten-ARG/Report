@@ -1,5 +1,5 @@
 import { newId } from "./ids";
-import { defaultMargins, normalizeMargins } from "./page";
+import { defaultMargins, normalizeMargins } from "./geometry";
 import type {
   BlockBind,
   BlockType,

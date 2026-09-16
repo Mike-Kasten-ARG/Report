@@ -39,7 +39,8 @@ function needsMikeSays(doc: ReportDoc) {
   for (let p = 0; p < doc.pages.length; p++) {
     const blocks = doc.pages[p].blocks;
     for (let i = 0; i < blocks.length; i++) {
-      const path = blocks[i].bind && blocks[i].bind.narrativePath;
+      const bind = blocks[i] && blocks[i].bind;
+      const path = bind && bind.narrativePath;
       if (path === "mikeSays" || path === "mikeBrief.headline") return true;
     }
   }

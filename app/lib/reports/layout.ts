@@ -1,5 +1,5 @@
 import { asOfLabel, asRows, formatValue, getPath, todayStamp } from "./format";
-import { normalizeMargins, pageBoxFromDoc } from "./page";
+import { normalizeMargins, pageBoxFromDoc } from "./geometry";
 import type {
   ReportBlock,
   ReportDoc,
