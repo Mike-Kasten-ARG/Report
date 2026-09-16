@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 
 export const authLabelClass =
-  "mb-1.5 block text-xs font-medium uppercase tracking-wide text-m-text-muted";
+  "mb-1.5 block text-xs font-medium uppercase tracking-[0.14em] text-m-text-muted";
 
 export const authFieldClass =
-  "w-full min-h-11 rounded-lg border border-m-border bg-m-dark px-3.5 text-base text-m-text placeholder:text-m-text-muted/70 focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/35";
+  "w-full min-h-11 rounded-xl border border-m-border bg-m-dark px-3.5 text-base text-m-text placeholder:text-m-text-muted/70 transition-colors focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/35";
 
 export const authButtonClass =
-  "w-full min-h-11 rounded-lg bg-m-accent px-3 text-sm font-semibold text-m-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-m-card";
+  "w-full min-h-11 rounded-xl bg-m-accent px-3 text-sm font-semibold text-m-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-m-card";
 
 type AuthScreenProps = {
   title: string;
@@ -16,48 +16,76 @@ type AuthScreenProps = {
   footer?: ReactNode;
 };
 
-export function AuthBrandMark() {
+export function AuthBrandMark({ size = "lg" }: { size?: "md" | "lg" }) {
+  const box = size === "lg" ? "h-28 w-28 sm:h-32 sm:w-32" : "h-20 w-20";
+  const px = size === "lg" ? 128 : 80;
   return (
     <img
       src="/mcubed-bi-logo.png"
       alt="MCubed BI logo"
-      width={112}
-      height={112}
+      width={px}
+      height={px}
       decoding="async"
       fetchPriority="high"
-      className="mx-auto h-24 w-24 object-contain sm:h-28 sm:w-28"
+      className={"object-contain " + box}
     />
+  );
+}
+
+function BrandCopy() {
+  return (
+    <>
+      <h1 className="mt-6 text-3xl font-semibold tracking-tight text-white">MCubed BI</h1>
+      <p className="mt-3 max-w-sm text-sm leading-relaxed text-m-text-muted">
+        Business intelligence for operators — one command center for the numbers that run the
+        company.
+      </p>
+      <div className="mt-8 h-px w-16 bg-m-accent" aria-hidden="true" />
+    </>
   );
 }
 
 export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProps) {
   return (
     <div
-      className="relative flex min-h-dvh items-center justify-center bg-m-dark px-4 py-8"
+      className="relative min-h-dvh bg-m-dark text-m-text"
       style={{
-        paddingTop: "max(2rem, env(safe-area-inset-top, 0px))",
-        paddingBottom: "max(2rem, env(safe-area-inset-bottom, 0px))",
-        paddingLeft: "max(1rem, env(safe-area-inset-left, 0px))",
-        paddingRight: "max(1rem, env(safe-area-inset-right, 0px))",
+        paddingTop: "env(safe-area-inset-top, 0px)",
+        paddingBottom: "env(safe-area-inset-bottom, 0px)",
+        paddingLeft: "env(safe-area-inset-left, 0px)",
+        paddingRight: "env(safe-area-inset-right, 0px)",
       }}
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute left-1/2 top-[-6rem] h-72 w-72 -translate-x-1/2 rounded-full bg-m-accent-2/25 blur-3xl" />
-        <div className="absolute bottom-[-3rem] right-[-1.5rem] h-56 w-56 rounded-full bg-m-accent/15 blur-3xl" />
+        <div className="absolute left-[-6rem] top-[-4rem] h-80 w-80 rounded-full bg-m-accent-2/20 blur-3xl" />
+        <div className="absolute bottom-[-5rem] right-[-3rem] h-72 w-72 rounded-full bg-m-accent/15 blur-3xl" />
       </div>
 
-      <div className="relative w-full max-w-[24rem] sm:max-w-md">
-        <div className="rounded-2xl border border-m-border bg-m-card px-6 py-8 shadow-lg shadow-black/25 sm:px-8 sm:py-10">
-          <header className="mb-8 text-center">
-            <AuthBrandMark />
-            <h1 className="mt-5 text-2xl font-semibold tracking-tight text-white">MCubed BI</h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-m-text-muted">{title}</p>
-            {subtitle ? (
-              <p className="mt-2 text-sm leading-relaxed text-m-text-muted">{subtitle}</p>
-            ) : null}
-          </header>
-          {children}
-          {footer ? <div className="mt-5 text-center">{footer}</div> : null}
+      <div className="relative grid min-h-dvh w-full lg:grid-cols-[minmax(20rem,0.9fr)_minmax(24rem,1.1fr)]">
+        <aside className="relative hidden min-h-dvh flex-col justify-center border-r border-m-border bg-m-sidebar px-12 py-16 lg:flex xl:px-16">
+          <AuthBrandMark size="lg" />
+          <BrandCopy />
+        </aside>
+
+        <div className="flex items-center justify-center px-4 py-10 sm:px-8">
+          <div className="w-full max-w-[24rem]">
+            <header className="mb-8 text-center lg:hidden">
+              <AuthBrandMark size="md" />
+              <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">MCubed BI</h1>
+              <div className="mx-auto mt-5 h-px w-12 bg-m-accent" aria-hidden="true" />
+            </header>
+
+            <div className="rounded-2xl border border-m-border bg-m-card px-6 py-8 shadow-lg shadow-black/25 sm:px-8 sm:py-9">
+              <div className="mb-7">
+                <h2 className="text-xl font-semibold tracking-tight text-white">{title}</h2>
+                {subtitle ? (
+                  <p className="mt-2 text-sm leading-relaxed text-m-text-muted">{subtitle}</p>
+                ) : null}
+              </div>
+              {children}
+              {footer ? <div className="mt-5 text-center">{footer}</div> : null}
+            </div>
+          </div>
         </div>
       </div>
     </div>

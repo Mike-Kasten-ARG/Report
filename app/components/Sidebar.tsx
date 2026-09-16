@@ -248,6 +248,18 @@ export default function Sidebar() {
         ) : null}
       </div>
       <nav className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
+        <Link
+          href="/"
+          aria-current={pathname === "/" ? "page" : undefined}
+          className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
+            pathname === "/"
+              ? "text-white bg-m-card"
+              : "text-m-text hover:text-white hover:bg-m-card/50"
+          }`}
+        >
+          <span className="text-lg">⌂</span>
+          {showLabels ? <span className="flex-1 text-left">Home</span> : null}
+        </Link>
         {visibleDashboards.map((dash) => (
           <div key={dash.id} className="mb-0.5">
             {dash.path && !dash.subtabs.length ? (
