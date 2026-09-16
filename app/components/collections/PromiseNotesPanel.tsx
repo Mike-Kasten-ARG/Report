@@ -70,10 +70,12 @@ export default function PromiseNotesPanel({
   customerId,
   customerName,
   invoices,
+  defaultNoteType,
 }: {
   customerId: string;
   customerName: string;
   invoices?: PromiseNotesInvoice[];
+  defaultNoteType?: CollectionNoteType;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +83,7 @@ export default function PromiseNotesPanel({
   const [data, setData] = useState<CustomerContext | null>(null);
   const [noteBody, setNoteBody] = useState("");
   const [noteInvoice, setNoteInvoice] = useState("");
-  const [noteType, setNoteType] = useState<CollectionNoteType>("call_log");
+  const [noteType, setNoteType] = useState<CollectionNoteType>(parseNoteType(defaultNoteType));
   const [notePromiseId, setNotePromiseId] = useState("");
   const [historyType, setHistoryType] = useState<"all" | CollectionNoteType>("all");
   const [amount, setAmount] = useState("");
@@ -141,16 +143,16 @@ export default function PromiseNotesPanel({
     function () {
       setNoteBody("");
       setNoteInvoice("");
-      setNoteType("call_log");
+      setNoteType(parseNoteType(defaultNoteType));
       setNotePromiseId("");
-      setHistoryType("all");
+      setHistoryType(defaultNoteType ? parseNoteType(defaultNoteType) : "all");
       setAmount("");
       setFollowUpAt("");
       setPromiseInvoices([]);
       setFlash(null);
       return load();
     },
-    [load]
+    [load, defaultNoteType]
   );
 
   const invoiceOptions = invoices || [];

@@ -272,6 +272,7 @@ export default function CollectionNotesClient() {
         }}
         customerId={drawer ? drawer.customerId : ""}
         customerName={drawer ? drawer.customerName : ""}
+        defaultNoteType={typeParam || undefined}
       />
     </div>
   );
