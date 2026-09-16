@@ -91,6 +91,10 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/invoice-dash"), false);
   assert.equal(isCollectionsPath("/collections"), true);
   assert.equal(isCollectionsPath("/collections/homepage"), true);
+  assert.equal(isCollectionsPath("/collections/letters"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/letters"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letter-types"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letters/pdf"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(expandedSectionName("/crm"), "");

@@ -5,8 +5,8 @@ import { requireMasterPage } from "../lib/auth/requireMasterPage";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Coming soon · MCubed Collections",
-  description: "MCubed Collections is coming soon.",
+  title: "MCubed Collections",
+  description: "MCubed Collections",
 };
 
 export default async function CollectionsLayout({ children }: { children: ReactNode }) {
