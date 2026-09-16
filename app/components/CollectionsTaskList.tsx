@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import CollectionsFollowUpDateField from "./CollectionsFollowUpDateField";
 import CollectionsTaskCalendar from "./CollectionsTaskCalendar";
+import CustomerContextDrawer from "./collections/CustomerContextDrawer";
 import Customer360Link from "./Customer360Link";
 import KPICard from "./KPICard";
 import { FilterSelect, compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
+import { COLLECTIONS_NOTES_HREF } from "../lib/collections/routes";
 import {
   localIsoDate,
   normalizeFollowUpAt,
@@ -66,6 +69,11 @@ export default function CollectionsTaskList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [noteCustomer, setNoteCustomer] = useState<{ customerId: string; customerName: string } | null>(null);
+
+  const openNotes = useCallback(function (task: CollectionTask) {
+    setNoteCustomer({ customerId: task.customerKey, customerName: task.customerName });
+  }, []);
 
   useEffect(() => {
     setDraftQ(q);
@@ -190,7 +198,11 @@ export default function CollectionsTaskList() {
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collections Task List</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Follow-up queue for aged accounts receivable. Set a follow-up date on a customer to place them on the
-          calendar. Promise-to-pay dates use that same date.
+          calendar. Promise-to-pay dates use that same date. Open{" "}
+          <Link href={COLLECTIONS_NOTES_HREF} className="text-m-accent underline-offset-2 hover:underline">
+            Notes
+          </Link>{" "}
+          for promise notes and call logs.
         </p>
       </div>
 
@@ -323,6 +335,7 @@ export default function CollectionsTaskList() {
             setParam("cal", next === "week" ? "week" : "month");
           }}
           onSaveFollowUp={saveFollowUp}
+          onOpenNotes={openNotes}
         />
       ) : !tasks.length ? (
         <UiEmpty>
@@ -345,6 +358,7 @@ export default function CollectionsTaskList() {
                   <th className="px-4 py-3 text-left text-m-text-muted">Priority</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Status</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Follow-up</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Notes</th>
                 </tr>
               </thead>
               <tbody>
@@ -384,6 +398,17 @@ export default function CollectionsTaskList() {
                           onSave={saveFollowUp}
                         />
                       </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          className="ui-btn px-3 text-xs"
+                          onClick={function () {
+                            openNotes(task);
+                          }}
+                        >
+                          Notes
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -392,6 +417,15 @@ export default function CollectionsTaskList() {
           </div>
         </div>
       )}
+
+      <CustomerContextDrawer
+        open={!!noteCustomer}
+        onClose={function () {
+          setNoteCustomer(null);
+        }}
+        customerId={noteCustomer ? noteCustomer.customerId : ""}
+        customerName={noteCustomer ? noteCustomer.customerName : ""}
+      />
     </div>
   );
 }

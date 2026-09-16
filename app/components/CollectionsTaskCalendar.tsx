@@ -28,6 +28,7 @@ export default function CollectionsTaskCalendar({
   onSelectDay,
   onCalendarView,
   onSaveFollowUp,
+  onOpenNotes,
 }: {
   tasks: CollectionTask[];
   selectedDay: string;
@@ -36,6 +37,7 @@ export default function CollectionsTaskCalendar({
   onSelectDay: (day: string) => void;
   onCalendarView: (view: CalendarView) => void;
   onSaveFollowUp: (taskId: string, followUpAt: string | null) => void;
+  onOpenNotes?: (task: CollectionTask) => void;
 }) {
   const counts = followUpCountsByDay(tasks);
   const dayTasks = tasksOnFollowUpDay(tasks, selectedDay);
@@ -190,13 +192,24 @@ export default function CollectionsTaskCalendar({
                     {" · "}
                     {priorityLabel(task.priority)}
                   </p>
-                  <div className="mt-3">
+                  <div className="mt-3 flex flex-wrap items-end gap-2">
                     <CollectionsFollowUpDateField
                       taskId={task.id}
                       followUpAt={task.followUpAt}
                       disabled={savingId === task.id}
                       onSave={onSaveFollowUp}
                     />
+                    {onOpenNotes ? (
+                      <button
+                        type="button"
+                        className="ui-btn px-3 text-xs"
+                        onClick={function () {
+                          onOpenNotes(task);
+                        }}
+                      >
+                        Notes
+                      </button>
+                    ) : null}
                   </div>
                 </li>
               );

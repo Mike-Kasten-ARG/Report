@@ -473,11 +473,13 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
                   <button
                     type="button"
                     className="ui-btn shrink-0 px-3 text-xs"
+                    title="Promise notes and call logs"
+                    aria-label={"Open promise notes and call logs for " + customer.name}
                     onClick={function () {
                       setDrawerCustomer(customer);
                     }}
                   >
-                    Customer
+                    Notes
                   </button>
                 </div>
                 {expanded ? (

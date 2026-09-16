@@ -58,6 +58,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/collections/task-list").id, "collections");
   assert.equal(productFromPath("/collections/letters").id, "collections");
   assert.equal(productFromPath("/collections/letter-types").id, "collections");
+  assert.equal(productFromPath("/collections/notes").id, "collections");
   assert.equal(productFromPath("/collections/queue").id, "collections");
   assert.equal(productFromPath("/").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
@@ -68,6 +69,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/collections/task-list"), false);
   assert.equal(isBareProductPath("/collections/letters"), false);
   assert.equal(isBareProductPath("/collections/letter-types"), false);
+  assert.equal(isBareProductPath("/collections/notes"), false);
   assert.equal(isBareProductPath("/invoice-dash"), false);
 });
 
