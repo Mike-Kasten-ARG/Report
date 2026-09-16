@@ -14,7 +14,6 @@ import type { FilterTenant } from "../lib/auth/tenantFilter";
 type SidebarFiltersProps = {
   tenants: FilterTenant[];
   selectedTenantId: string;
-  tenantPending: boolean;
   onTenantChange: (tenantId: string) => void;
   selectedYear: string;
   selectedMonth: string;
@@ -35,7 +34,6 @@ type SidebarFiltersProps = {
 export default function SidebarFilters({
   tenants,
   selectedTenantId,
-  tenantPending,
   onTenantChange,
   selectedYear,
   selectedMonth,
@@ -81,7 +79,9 @@ export default function SidebarFilters({
   const activeCount = countActiveSidebarFilters(snapshot);
   const summary = sidebarFilterSummary(snapshot);
   const label = activeCount > 0 ? "Filters (" + activeCount + " active)" : "Filters";
-  const tenantSelectDisabled = tenantPending || tenants.length < 2;
+  const tenantIds = tenants.map(function (t) {
+    return t.id;
+  });
 
   return (
     <div className="shrink-0 border-b border-m-border bg-m-sidebar">
@@ -116,32 +116,6 @@ export default function SidebarFilters({
       </div>
       {open ? (
         <div id="sidebar-filters-panel" className="max-h-[min(38vh,22rem)] overflow-y-auto px-3 pb-3">
-          {tenants.length > 0 ? (
-            <select
-              value={selectedTenantId}
-              onChange={(e) => onTenantChange(e.target.value)}
-              className="ui-input mb-2"
-              title="Tenant"
-              disabled={tenantSelectDisabled}
-              aria-label="Tenant"
-            >
-              {selectedTenantId &&
-              !tenants.some(function (t) {
-                return t.id === selectedTenantId;
-              }) ? (
-                <option value={selectedTenantId}>
-                  {currentTenant ? currentTenant.displayLabel : "Tenant"}
-                </option>
-              ) : null}
-              {tenants.map(function (t) {
-                return (
-                  <option key={t.id} value={t.id}>
-                    {t.displayLabel}
-                  </option>
-                );
-              })}
-            </select>
-          ) : null}
           <select
             value={selectedYear}
             onChange={(e) => updateFilter("year", e.target.value)}
@@ -191,6 +165,23 @@ export default function SidebarFilters({
             {salesmen.map((name) => (
               <option key={name} value={name}>
                 {name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={selectedTenantId}
+            onChange={(e) => onTenantChange(e.target.value)}
+            className="ui-input mb-2"
+            title="Tenant"
+          >
+            {selectedTenantId && !tenantIds.includes(selectedTenantId) && (
+              <option value={selectedTenantId}>
+                {currentTenant ? currentTenant.displayLabel : selectedTenantId}
+              </option>
+            )}
+            {tenants.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.displayLabel}
               </option>
             ))}
           </select>

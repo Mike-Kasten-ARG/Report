@@ -309,7 +309,6 @@ export default function Sidebar() {
         <SidebarFilters
           tenants={tenantOptions}
           selectedTenantId={currentTenantId}
-          tenantPending={tenantPending}
           onTenantChange={onTenantChange}
           selectedYear={selectedYear}
           selectedMonth={selectedMonth}
