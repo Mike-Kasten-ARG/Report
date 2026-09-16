@@ -1,5 +1,5 @@
 /**
- * CRM audit writes for opportunity/quote CREATE.
+ * CRM audit writes for CREATE events (opportunity / quote / prospect).
  * Coder 2 owns /crm/audit + GET /api/crm/audit. This file is the shared
  * writeCrmAuditEvent helper (inline if their module is not present).
  * Do not build audit UI here.
@@ -12,6 +12,7 @@ export const CRM_AUDIT_EVENTS_TABLE = "public.crm_audit_events";
 export const CRM_AUDIT_EVENT_TYPES = {
   opportunityCreated: "opportunity.created",
   quoteCreated: "quote.created",
+  prospectCreated: "prospect.created",
 } as const;
 
 export type CrmAuditEventType = (typeof CRM_AUDIT_EVENT_TYPES)[keyof typeof CRM_AUDIT_EVENT_TYPES];
@@ -60,7 +61,11 @@ function pickColumn(available: Set<string>, candidates: string[]): string | null
 }
 
 export function isDottedCrmAuditEventType(eventType: string): boolean {
-  return eventType === CRM_AUDIT_EVENT_TYPES.opportunityCreated || eventType === CRM_AUDIT_EVENT_TYPES.quoteCreated;
+  return (
+    eventType === CRM_AUDIT_EVENT_TYPES.opportunityCreated ||
+    eventType === CRM_AUDIT_EVENT_TYPES.quoteCreated ||
+    eventType === CRM_AUDIT_EVENT_TYPES.prospectCreated
+  );
 }
 
 export function buildCrmAuditEventPayload(input: WriteCrmAuditEventInput): {

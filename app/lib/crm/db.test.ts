@@ -9,6 +9,7 @@ import {
   CRM_AUDIT_TABLE,
   CRM_CONTACTS_TABLE,
   CRM_DATABASE_URL_ENV,
+  CRM_PROSPECTS_TABLE,
   crmDatabaseStatus,
   crmDatabaseUrl,
   crmDatabaseUrlFromEnv,
@@ -51,4 +52,5 @@ test("shared CRM helper source stays server-only", function () {
   assert.equal(CRM_CONTACTS_TABLE, "public.nte_contacts");
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");
   assert.equal(CRM_AUDIT_TABLE, "public.crm_audit_events");
+  assert.equal(CRM_PROSPECTS_TABLE, "public.crm_prospects");
 });

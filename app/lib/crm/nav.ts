@@ -3,6 +3,7 @@
  * Coder 3 owns /crm/accounts + /crm/accounts/[id] and nests Quotes/Opps under /crm/opportunities.
  * Coder 4 owns /crm/contacts + /api/crm/contacts.
  * Coder 2 owns Account↔Collections bridge on /crm/accounts/[id].
+ * Create Prospect is on Accounts (+ Create) → public.crm_prospects. No Prospects nav item.
  * Activity nav is chrome after Opportunities (B6). B5 owns notes/last-touch on public.crm_activities.
  * Audit is tenant-facing create log at /crm/audit (crm_audit_events). Do not fold into Activity notes.
  * Do not insert above Contacts. Do not edit /crm/opportunities pages.

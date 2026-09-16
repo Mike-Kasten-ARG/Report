@@ -1,66 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
 import { CRM_NAV, crmNavActive } from "../lib/crm/nav";
 import ProductSwitcher from "./ProductSwitcher";
-
-type TenantOpt = { id: string; name: string; companyTag: string };
+import TenantSwitcher from "./TenantSwitcher";
 
 function CrmSessionControls() {
-  const { data, status, update } = useSession();
-  const router = useRouter();
-  const [tenants, setTenants] = useState<TenantOpt[]>([]);
+  const { data, status } = useSession();
   const user = data && data.user;
-  const isMaster = !!(user && user.isMaster);
-
-  useEffect(() => {
-    if (!isMaster) return;
-    fetch("/api/auth/tenants")
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (d) {
-        if (d && Array.isArray(d.tenants)) setTenants(d.tenants);
-      })
-      .catch(function () {});
-  }, [isMaster]);
 
   if (status !== "authenticated" || !user) return null;
-
-  const currentTenantId = user.tenantId || "";
-
-  async function onSwitch(tenantId: string) {
-    if (!tenantId || tenantId === currentTenantId) return;
-    await update({ tenantId: tenantId });
-    router.refresh();
-  }
 
   return (
     <div className="flex min-w-0 shrink-0 items-center justify-end gap-2">
       <p className="hidden max-w-[10rem] truncate text-sm font-medium text-white sm:block" title={user.username}>
         {user.username}
       </p>
-      {isMaster && tenants.length > 0 ? (
-        <select
-          value={currentTenantId}
-          onChange={function (e) {
-            onSwitch(e.target.value);
-          }}
-          className="ui-input w-auto min-w-[7rem] max-w-[9rem] sm:max-w-[12rem]"
-          title="Switch tenant"
-        >
-          {tenants.map(function (t) {
-            return (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            );
-          })}
-        </select>
-      ) : null}
+      <TenantSwitcher className="ui-input w-auto min-w-[7rem] max-w-[9rem] sm:max-w-[12rem]" />
       <button
         type="button"
         onClick={function () {

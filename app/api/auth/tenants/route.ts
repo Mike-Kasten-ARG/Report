@@ -7,10 +7,20 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Live membership-filtered tenant list (BI 1.1 / Coder 3 #154).
+ * Live membership-filtered tenant list (BI 1.1).
+ * GET /api/auth/tenants — Coder 5 Tenant filter source of truth.
  * Non-master: public.memberships only (a 3-tenant user sees those 3).
  * Master: all active tenants. DisplayLabel Y&B is applied in tenantFilter.
  * Does not require an active tenant (login select-tenant uses this).
+ *
+ * {
+ *   tenants: [{ id, name, companyTag, displayLabel }],
+ *   tenantIds: string[],
+ *   activeTenantId: string | null,
+ *   activeTenant: { id, name, companyTag, displayLabel } | null,
+ *   isMaster: boolean,
+ *   selectedTenantId: string
+ * }
  */
 export async function GET() {
   const session = await auth();

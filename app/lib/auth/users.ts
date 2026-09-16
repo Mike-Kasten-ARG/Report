@@ -2,6 +2,13 @@ import { getSql } from "../db";
 import { hashPassword, verifyPassword } from "./passwords";
 import { DEFAULT_MEMBERSHIP_ROLE, isMembershipRole, parseMembershipRole, type MembershipRole } from "./roles";
 import {
+  collectTenantIds,
+  planMembershipReplace,
+  sessionTenantsFromRows,
+  uniqueStringIds,
+  type SessionTenantOpt,
+} from "./sessionTenants";
+import {
   loadAllMembershipAllowedTabs,
   loadMembershipAllowedTabsByUser,
   pruneMembershipAllowedTabs,
@@ -251,6 +258,26 @@ export async function pickableTenantsForUser(opts: { userId: string; isMaster: b
   return out;
 }
 
+/** Membership-filtered tenants for session.user.tenants and GET /api/auth/tenants. */
+export async function listSessionTenantsForUser(opts: {
+  userId: string;
+  isMaster: boolean;
+}): Promise<SessionTenantOpt[]> {
+  const rows = await pickableTenantsForUser(opts);
+  return sessionTenantsFromRows(rows);
+}
+
+async function requireActiveTenantIds(tenantIds: string[]) {
+  const ids = uniqueStringIds(tenantIds);
+  const resolved: string[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const tenant = await findActiveTenantById(ids[i]);
+    if (!tenant) throw new Error("Tenant not found or inactive");
+    resolved.push(tenant.id);
+  }
+  return resolved;
+}
+
 export type ListedUser = {
   id: string;
   username: string;
@@ -370,18 +397,19 @@ export async function createUser(opts: {
   return user;
 }
 
-/** Tenant end-user: never master, one membership, persisted membership.role. */
+/** Tenant end-user: never master, one or more memberships, persisted membership.role. */
 export async function createEndUser(opts: {
   username: string;
   password: string;
-  tenantId: string;
+  tenantId?: string;
+  tenantIds?: string[];
   role?: string;
   allowedTabs?: string[] | null;
 }) {
-  const tenantId = str(opts.tenantId);
-  if (!tenantId) throw new Error("Tenant is required");
-  const tenant = await findActiveTenantById(tenantId);
-  if (!tenant) throw new Error("Tenant not found or inactive");
+  const tenantIds = await requireActiveTenantIds(
+    collectTenantIds({ tenantId: opts.tenantId, tenantIds: opts.tenantIds })
+  );
+  if (tenantIds.length === 0) throw new Error("At least one tenant is required");
   const rawRole = str(opts.role).toLowerCase();
   if (rawRole && !isMembershipRole(rawRole)) {
     throw new Error("Invalid permission role");
@@ -391,7 +419,7 @@ export async function createEndUser(opts: {
     username: opts.username,
     password: opts.password,
     isMaster: false,
-    tenantIds: [tenant.id],
+    tenantIds: tenantIds,
     role: role,
     allowedTabs: opts.allowedTabs,
   });
@@ -424,32 +452,41 @@ export async function replaceMemberships(
 ) {
   const sql = getSql();
   const membershipRole = parseMembershipRole(role, DEFAULT_MEMBERSHIP_ROLE);
-  const unique: string[] = [];
-  for (let i = 0; i < tenantIds.length; i++) {
-    const id = str(tenantIds[i]);
-    if (!id) continue;
-    let seen = false;
-    for (let j = 0; j < unique.length; j++) {
-      if (unique[j] === id) {
-        seen = true;
-        break;
-      }
-    }
-    if (!seen) unique.push(id);
-  }
+  const existing = await listMembershipTenants(userId);
+  const plan = planMembershipReplace({
+    existing: existing,
+    nextTenantIds: tenantIds,
+    newRole: membershipRole,
+  });
   await sql`DELETE FROM public.memberships WHERE user_id = ${userId}::uuid`;
-  for (let i = 0; i < unique.length; i++) {
-    const tenant = await findActiveTenantById(unique[i]);
+  for (let i = 0; i < plan.length; i++) {
+    const item = plan[i];
+    const tenant = await findActiveTenantById(item.tenantId);
     if (!tenant) continue;
     await sql`
       INSERT INTO public.memberships (user_id, tenant_id, role)
-      VALUES (${userId}::uuid, ${tenant.id}::uuid, ${membershipRole})
+      VALUES (${userId}::uuid, ${tenant.id}::uuid, ${item.role})
     `;
-    if (allowedTabs !== undefined) {
+    if (item.isNew && allowedTabs !== undefined) {
       await setMembershipAllowedTabs(userId, tenant.id, allowedTabs);
     }
   }
   await pruneMembershipAllowedTabs(userId);
+}
+
+export async function setEndUserMemberships(
+  userId: string,
+  tenantIds: string[],
+  role?: string,
+  allowedTabs?: string[] | null
+) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  assertManageableEndUser(user);
+  const resolved = await requireActiveTenantIds(tenantIds);
+  if (resolved.length === 0) throw new Error("At least one tenant is required");
+  await replaceMemberships(user.id, resolved, role, allowedTabs);
+  return listMembershipTenants(user.id);
 }
 
 function assertManageableEndUser(user: AuthUserRow) {

@@ -57,6 +57,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm/accounts").id, "crm");
   assert.equal(productFromPath("/crm/accounts/abc").id, "crm");
   assert.equal(productFromPath("/crm/contacts").id, "crm");
+  assert.equal(productFromPath("/crm/prospects").id, "crm");
+  assert.equal(productFromPath("/crm/prospects/p-1").id, "crm");
   assert.equal(productFromPath("/crm/opportunities").id, "crm");
   assert.equal(productFromPath("/crm/opportunities/dash").id, "crm");
   assert.equal(productFromPath("/crm/opportunities/opp-1").id, "crm");
@@ -77,6 +79,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/crm"), true);
   assert.equal(isBareProductPath("/crm/accounts"), true);
   assert.equal(isBareProductPath("/crm/contacts"), true);
+  assert.equal(isBareProductPath("/crm/prospects"), true);
   assert.equal(isBareProductPath("/crm/opportunities"), true);
   assert.equal(isBareProductPath("/crm/quotes"), true);
   assert.equal(isBareProductPath("/crm/activity"), true);
@@ -127,6 +130,8 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts/abc"), true);
   assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/prospects"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/prospects/p-1"), true);
   assert.equal(isMasterOnlyAppPath("/crm/opportunities"), true);
   assert.equal(isMasterOnlyAppPath("/crm/activity"), true);
   assert.equal(isMasterOnlyAppPath("/crm/audit"), true);
@@ -134,6 +139,8 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/api/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts/1"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/prospects"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/prospects/p-1"), true);
   assert.equal(isMasterOnlyAppPath("/crm/quotes"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/opportunities"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/quotes"), true);
@@ -173,6 +180,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm/future"), true);
   assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/crm/contacts"), true);
+  assert.equal(isCrmPath("/crm/prospects"), true);
   assert.equal(isCrmPath("/crm/opportunities"), true);
   assert.equal(isCrmPath("/crm/quotes"), true);
   assert.equal(isCrmPath("/crm/activity"), true);
@@ -188,6 +196,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/crm/accounts"), null);
   assert.equal(tabIdForPagePath("/crm/contacts"), null);
+  assert.equal(tabIdForPagePath("/crm/prospects"), null);
   assert.equal(tabIdForPagePath("/crm/activity"), null);
   assert.equal(tabIdForPagePath("/crm/audit"), null);
   assert.equal(tabIdForPagePath("/collections"), null);

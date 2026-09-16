@@ -8,6 +8,7 @@
  * Coder 4 Contacts: public.nte_contacts via getContactsSql() (contacts-scoped) or getCrmSql() here.
  * B5 Activity: existing public.crm_activities (notes + last-touch) via getCrmSql(). Do not CREATE that table.
  * CRM audit: existing public.crm_audit_events (Hermes schema lock — do not CREATE).
+ * Prospects Path B: existing public.crm_prospects (Hermes applied — no CREATE, no DDL).
  * Do not query DATABASE_URL for CRM activity.
  * Inform name NTE_CONTACTS_MASTER is catalog-only — do not query DATABASE_URL for contacts.
  * Do not rebuild Hermes.
@@ -28,6 +29,9 @@ export const CRM_ACTIVITY_TABLE = "public.crm_activities";
 
 /** Tenant-facing CRM create log. Existing Hermes table — do not CREATE. */
 export const CRM_AUDIT_TABLE = "public.crm_audit_events";
+
+/** Path B — existing Hermes public.crm_prospects. Do not CREATE. */
+export const CRM_PROSPECTS_TABLE = "public.crm_prospects";
 
 export function crmDatabaseUrlFromEnv(env: NodeJS.Dict<string> = process.env): string {
   const url = String(env.CRM_DATABASE_URL || "").trim();
