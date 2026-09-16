@@ -5,6 +5,11 @@
  *
  * Customer 360 deep links (Task List + Letters): import customer360Href from
  * `../mikes360/customerHref`. Query param is `customer` on `/mikes-360/customer`.
+ *
+ * Letters worklist priority:
+ *   score = dollars × agingBand × (1 + brokenPromiseCount)
+ * from `./worklistPriority` + Coder 5 `GET /api/collections/promises/summary`.
+ * Task List keeps high/medium/normal.
  */
 
 export {

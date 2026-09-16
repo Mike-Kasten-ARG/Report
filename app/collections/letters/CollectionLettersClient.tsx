@@ -6,6 +6,7 @@ import CollectionCustomerDrawer from "../../components/collections/CollectionCus
 import PromiseNotesPanel from "../../components/collections/PromiseNotesPanel";
 import Customer360Link from "../../components/Customer360Link";
 import { collectionsBucketHref, collectionsBucketLabel, type CollectionsBucket } from "../../lib/collections/buckets";
+import { emptyBrokenPtpLookup, fetchBrokenPtpLookup, type BrokenPtpLookup } from "../../lib/collections/brokenPtp";
 import { fetchLetterCustomers, type LetterCustomer } from "../../lib/collections/invoiceShape";
 import {
   STUB_LETTER_TYPES,
@@ -17,6 +18,12 @@ import {
   LETTER_INVOICE_MAX,
   type LetterType,
 } from "../../lib/collections/letterClient";
+import {
+  WORKLIST_PRIORITY_FORMULA,
+  formatPriorityScore,
+  priorityFormulaLabel,
+  rankLetterCustomers,
+} from "../../lib/collections/worklistPriority";
 
 function fmtDate(value: string | null): string {
   return value ? value.slice(0, 10) : "—";
@@ -50,6 +57,9 @@ function sharedCustomerId(customers: LetterCustomer[], selected: Record<string, 
 
 export default function CollectionLettersClient({ bucket }: { bucket: CollectionsBucket | null }) {
   const [customers, setCustomers] = useState<LetterCustomer[]>([]);
+  const [ptpLookup, setPtpLookup] = useState<BrokenPtpLookup>(function () {
+    return emptyBrokenPtpLookup();
+  });
   const [invoiceCount, setInvoiceCount] = useState(0);
   const [balance, setBalance] = useState(0);
   const [source, setSource] = useState("");
@@ -75,6 +85,11 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
       setLoading(true);
       setLoadError(null);
       setSelected({});
+      setPtpLookup(emptyBrokenPtpLookup());
+      fetchBrokenPtpLookup().then(function (ptp) {
+        if (cancelled) return;
+        setPtpLookup(ptp);
+      });
       fetchLetterTypes().then(function (letterTypes) {
         if (cancelled) return;
         setTypes(letterTypes.status === 401 ? [] : letterTypes.types);
@@ -125,18 +140,25 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
     [bucket]
   );
 
+  const ranked = useMemo(
+    function () {
+      return rankLetterCustomers(customers, ptpLookup);
+    },
+    [customers, ptpLookup]
+  );
+
   const filtered = useMemo(
     function () {
       const q = query.trim().toLowerCase();
-      if (!q) return customers;
-      return customers.filter(function (customer) {
+      if (!q) return ranked;
+      return ranked.filter(function (customer) {
         return (
           customer.name.toLowerCase().indexOf(q) >= 0 ||
           customer.id.toLowerCase().indexOf(q) >= 0
         );
       });
     },
-    [customers, query]
+    [ranked, query]
   );
 
   const selectedIds = useMemo(
@@ -294,6 +316,12 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
             placeholder="Name or customer #"
           />
         </label>
+        <p className="mt-2 max-w-xl text-xs text-m-text-muted">
+          Sorted by <code className="text-white/80">{WORKLIST_PRIORITY_FORMULA}</code>
+          . Aging band 1–5 (0-30 → 120+). Broken PTP is
+          <code className="mx-1 text-white/80">(1 + brokenPromiseCount)</code>
+          from this tenant’s promise summary.
+        </p>
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -374,7 +402,7 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
       ) : null}
 
       {!loading && filtered.length ? (
-        <ul className="space-y-3">
+        <ul className="space-y-3" aria-label="Collection letter customers sorted by worklist priority">
           {filtered.map(function (customer) {
             const expanded = !!open[customer.id];
             const picked = selectedOnCustomer(customer);
@@ -417,6 +445,22 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
                     <span className="hidden text-right text-xs text-m-text-muted sm:block">
                       {compactCount(customer.invoiceCount)} inv
                       <span className="mt-0.5 block text-sm text-white">{compactMoney(customer.balance)}</span>
+                    </span>
+                    <span
+                      className="shrink-0 text-right"
+                      title={priorityFormulaLabel({
+                        dollars: customer.balance,
+                        agingBand: customer.agingBand,
+                        brokenPtp: customer.brokenPtp,
+                        brokenPtpSource: customer.brokenPtpSource,
+                      })}
+                    >
+                      <span className="block text-[10px] uppercase tracking-wide text-m-accent">Priority</span>
+                      <span className="block text-sm font-semibold text-white">{formatPriorityScore(customer.priorityScore)}</span>
+                      <span className="hidden text-[10px] text-m-text-muted lg:block">
+                        band {customer.agingBand}
+                        {customer.brokenPtpSource === "coder5" ? " · " + customer.brokenPtp + " PTP" : ""}
+                      </span>
                     </span>
                   </button>
                   <Customer360Link
@@ -489,6 +533,8 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
       <p className="mt-6 text-xs text-m-text-muted">
         Drill URL: <code className="text-white/80">{collectionsBucketHref(bucket)}</code>
         {source ? " · invoices from " + source : ""}
+        {" · sorted by " + WORKLIST_PRIORITY_FORMULA}
+        {ptpLookup.source === "coder5" ? " · brokenPtpCount live" : " · brokenPtpCount hook ×1"}
       </p>
       <CollectionCustomerDrawer
         customer={drawerCustomer}
