@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollectionsAgingCards from "../../components/CollectionsAgingCards";
 import CollectionsTaskList from "../../components/CollectionsTaskList";
 
 export const metadata: Metadata = {
@@ -9,5 +10,12 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default function CollectionsHomepage() {
-  return <CollectionsTaskList />;
+  return (
+    <div>
+      <CollectionsAgingCards />
+      <div className="mt-10">
+        <CollectionsTaskList />
+      </div>
+    </div>
+  );
 }

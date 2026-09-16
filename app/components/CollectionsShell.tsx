@@ -9,6 +9,7 @@ import SidebarAuth from "./SidebarAuth";
 
 const COLLECTIONS_NAV = [
   { name: "Task List", path: COLLECTIONS_HOME_HREF },
+  { name: "Aging", path: "/collections/aging" },
 ];
 
 function navActive(pathname: string, path: string) {
@@ -124,7 +125,7 @@ export default function CollectionsShell() {
                 }`}
               >
                 <span className="text-lg" aria-hidden="true">
-                  ✅
+                  {item.path === "/collections/aging" ? "📊" : "✅"}
                 </span>
                 {showLabels ? <span className="flex-1 text-left">{item.name}</span> : null}
               </Link>
