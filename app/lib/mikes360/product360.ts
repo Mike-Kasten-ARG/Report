@@ -1,0 +1,596 @@
+import { dashHref } from "../dashHref";
+import { getSql, parseYearMonth } from "../db";
+import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
+import { buildGmroi, buildLacking, buildOverview, loadInventoryBundle } from "../inventoryLib";
+import { parseInventoryQuery } from "../inventoryQuery";
+import { loadReturnsOverview } from "../returnsLib";
+import { parseReturnsQuery } from "../returnsQuery";
+import { ytdLytdWindow } from "../years";
+import {
+  num,
+  polish360Headline,
+  scopedRequest,
+  sliceOf,
+  text,
+  type Mikes360Filters,
+  type Mikes360LoadMode,
+} from "./assemble";
+import { listProductsLite } from "./lists";
+import {
+  buildProduct360Brief,
+  defaultProduct360Sources,
+  polishProduct360Brief,
+  product360Prompt,
+  productLetterFromSales,
+  type Product360Brief,
+  type Product360Snap,
+  type Product360Source,
+} from "./productBrief";
+
+export type Product360LoadOpts = Mikes360Filters & {
+  request: Request;
+  companyTag: string | null;
+  product: string;
+  skipNarrative?: boolean;
+  mode?: Mikes360LoadMode;
+};
+
+function emptyCall() {
+  return { ok: true as const, error: "", data: null };
+}
+
+async function polishBrief(request: Request, snap: Product360Snap, brief: Product360Brief) {
+  const polished = await polish360Headline(
+    request,
+    "You are Mike. Rewrite the supplied product headline only. Do not invent metrics.",
+    product360Prompt(snap, brief)
+  );
+  if (!polished.text) return { brief: brief, source: "rules" as const };
+  return { brief: polishProduct360Brief(brief, polished.text), source: polished.source };
+}
+
+async function loadOpenOrdersForProduct(opts: {
+  companyTag: string | null;
+  product: string;
+  salesman: string | null;
+  branch: string | null;
+}) {
+  const sql = getSql();
+  const companyTag = opts.companyTag;
+  const product = opts.product;
+  const salesman = opts.salesman;
+  const branch = opts.branch;
+  const rows = await sql`
+    SELECT
+      NULLIF(TRIM(d."ORDER#"), '') as order_num,
+      COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
+      COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
+      COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
+      COALESCE(NULLIF(TRIM(h."date"), ''), '') as ord_date,
+      COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_open,
+      COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_bo,
+      (
+        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+        * COALESCE(
+            NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+            0
+          )
+      ) as open_mdse
+    FROM public.nte_so_d d
+    INNER JOIN public.nte_so_h h
+      ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+      AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    ORDER BY h."date" DESC NULLS LAST, d."ORDER#" DESC
+    LIMIT 40
+  `;
+  const recent: any[] = [];
+  let openMdse = 0;
+  let qtyOpen = 0;
+  let qtyBo = 0;
+  const orderSet: Record<string, boolean> = {};
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const orderNum = text(row.order_num);
+    const amt = num(row.open_mdse);
+    openMdse += amt;
+    qtyOpen += num(row.qty_open);
+    qtyBo += num(row.qty_bo);
+    if (orderNum) orderSet[orderNum] = true;
+    if (recent.length < 8) {
+      recent.push({
+        orderNum: orderNum,
+        ordDate: text(row.ord_date).slice(0, 10),
+        customer: text(row.customer),
+        salesman: text(row.salesman),
+        qtyOpen: num(row.qty_open),
+        qtyBo: num(row.qty_bo),
+        openMdse: amt,
+      });
+    }
+  }
+  return {
+    kpis: {
+      orders: Object.keys(orderSet).length,
+      sales: openMdse,
+      qtyOpen: qtyOpen,
+      qtyBo: qtyBo,
+    },
+    recent: recent,
+  };
+}
+
+async function loadTopCustomersForProduct(opts: {
+  request: Request;
+  companyTag: string | null;
+  product: string;
+  ytdStart: string;
+  ytdEnd: string;
+}) {
+  const sql = getSql();
+  const parsed = parseYearMonth(opts.request);
+  const companyTag = opts.companyTag;
+  const product = opts.product;
+  const salesman = parsed.salesman;
+  const branch = parsed.branch;
+  const productLine = parsed.productLine;
+  const priceGroup = parsed.priceGroup;
+  const ytdStart = opts.ytdStart;
+  const ytdEnd = opts.ytdEnd;
+  const rows = await sql`
+    SELECT
+      COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
+      MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
+      COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as sales,
+      COALESCE(SUM(COALESCE(
+        NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+        NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+        0
+      )), 0) as gp
+    FROM public.nte_invoice_d d
+    INNER JOIN public.nte_invoice_h h
+      ON h.invoice_num = d."INVOICE#"
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+      AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+      AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+    GROUP BY 1
+    ORDER BY sales DESC NULLS LAST
+    LIMIT 8
+  `;
+  const out: { cust: string; name: string; sales: number; gp: number; gpPct: number | null }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const sales = num(rows[i].sales);
+    const gp = num(rows[i].gp);
+    out.push({
+      cust: text(rows[i].cust),
+      name: text(rows[i].name) || text(rows[i].cust),
+      sales: sales,
+      gp: gp,
+      gpPct: sales > 0 ? Math.round((gp / sales) * 1000) / 10 : null,
+    });
+  }
+  return out;
+}
+
+export async function loadProduct360(opts: Product360LoadOpts) {
+  const parsed = parseYearMonth(opts.request);
+  const filters: Mikes360Filters = {
+    year: opts.year,
+    month: opts.month,
+    salesman: opts.salesman,
+    branch: opts.branch,
+    productLine: opts.productLine || parsed.productLine || "",
+    priceGroup: opts.priceGroup || parsed.priceGroup || "",
+  };
+  const product = text(opts.product);
+  const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
+
+  if (!product) {
+    let products: { product: string; name: string; productLine: string; vendor: string }[] = [];
+    let listError = "";
+    try {
+      products = await listProductsLite(opts.request, opts.companyTag);
+    } catch (e: any) {
+      listError = e && e.message ? String(e.message) : "Product list failed";
+    }
+    return {
+      products: products,
+      selectedProduct: "",
+      identity: null,
+      sales: null,
+      inventory: null,
+      invoices: null,
+      orders: null,
+      returns: null,
+      customers: null,
+      margin: null,
+      hrefs: {},
+      sources: [],
+      mikeBrief: null,
+      mikeSource: "rules",
+      errors: listError ? [listError] : [],
+    };
+  }
+
+  const ytd = ytdLytdWindow(parsed.year, parsed.month);
+  const ytdStart = ytd.ytdStart;
+  const ytdEnd = ytd.ytdEnd;
+  const lytdStart = ytd.lytdStart;
+  const lytdEnd = ytd.lytdEnd;
+  const vsLabel = ytd.vsLabel || "LYTD";
+  const companyTag = opts.companyTag;
+  const salesman = parsed.salesman;
+  const branch = parsed.branch;
+  const productLine = parsed.productLine;
+  const priceGroup = parsed.priceGroup;
+  const startDate = parsed.startDate;
+  const endDate = parsed.endDate;
+  const sql = getSql();
+
+  const coreCall = async function () {
+    const [totals, monthly] = await Promise.all([
+      sql`
+        SELECT
+          MAX(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), NULLIF(TRIM(d."PROD"), ''), ${product})) as description,
+          MAX(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) as product_line,
+          MAX(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) as price_group,
+          MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown')) as vendor,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as lytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(
+            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            0
+          ) ELSE 0 END), 0) as gp,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(
+            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            0
+          ) ELSE 0 END), 0) as gp_ly,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(
+            NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric,
+            0
+          ) ELSE 0 END), 0) as units,
+          COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN NULLIF(TRIM(d."INVOICE#"), '') END) as invoices,
+          COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END) as customers
+        FROM public.nte_invoice_d d
+        INNER JOIN public.nte_invoice_h h
+          ON h.invoice_num = d."INVOICE#"
+          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        WHERE 1=1
+          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+          AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+      `,
+      sql`
+        SELECT
+          TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
+          COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as revenue,
+          COALESCE(SUM(COALESCE(
+            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            0
+          )), 0) as gp
+        FROM public.nte_invoice_d d
+        INNER JOIN public.nte_invoice_h h
+          ON h.invoice_num = d."INVOICE#"
+          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        WHERE 1=1
+          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+          AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+        GROUP BY 1
+        ORDER BY 1
+      `,
+    ]);
+    return { totals: totals[0] || {}, monthly: monthly };
+  };
+
+  const invoiceReq = scopedRequest(opts.request, "/api/drilldown", filters, {
+    dash: "invoice",
+    metric: "lines",
+    product: product,
+    pageSize: "8",
+  });
+
+  const sliceCalls = async function () {
+    const invReq = scopedRequest(opts.request, "/api/inventory/overview", filters, { prod: product });
+    return Promise.all([
+      loadInvoiceDrilldown(invoiceReq).catch(function (e: any) {
+        return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+      }),
+      (async function () {
+        try {
+          const q = Object.assign({}, parseInventoryQuery(invReq), { companyTag: opts.companyTag });
+          const bundle = await loadInventoryBundle(opts.companyTag);
+          return {
+            ok: true,
+            error: "",
+            overview: buildOverview(bundle, q),
+            gmroi: buildGmroi(bundle, q, { limit: 8 }),
+            lacking: buildLacking(bundle, q, { limit: 8 }),
+          };
+        } catch (e: any) {
+          return { ok: false, error: e && e.message ? String(e.message) : "Inventory failed" };
+        }
+      })(),
+      (async function () {
+        try {
+          const q = Object.assign(
+            {},
+            parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, { product: product })),
+            { companyTag: opts.companyTag }
+          );
+          return { ok: true, error: "", data: await loadReturnsOverview(q) };
+        } catch (e: any) {
+          return { ok: false, error: e && e.message ? String(e.message) : "Returns failed", data: null };
+        }
+      })(),
+      loadOpenOrdersForProduct({
+        companyTag: opts.companyTag,
+        product: product,
+        salesman: parsed.salesman,
+        branch: parsed.branch,
+      }).then(
+        function (data) {
+          return { ok: true, error: "", data: data };
+        },
+        function (e: any) {
+          return { ok: false, error: e && e.message ? String(e.message) : "Open orders failed", data: null };
+        }
+      ),
+      loadTopCustomersForProduct({
+        request: opts.request,
+        companyTag: opts.companyTag,
+        product: product,
+        ytdStart: ytdStart,
+        ytdEnd: ytdEnd,
+      }).then(
+        function (rows) {
+          return { ok: true, error: "", data: rows };
+        },
+        function (e: any) {
+          return { ok: false, error: e && e.message ? String(e.message) : "Top customers failed", data: null };
+        }
+      ),
+    ]);
+  };
+
+  let core: { totals: any; monthly: any[] } = { totals: {}, monthly: [] };
+  let invoices: any = { rows: [], totals: { rows: 0, revenue: 0, gp: 0 } };
+  let inventory: any = { ok: true, error: "", overview: null, gmroi: null, lacking: null };
+  let returns: any = { ok: true, error: "", data: null };
+  let orders: any = emptyCall();
+  let topCustomers: any = emptyCall();
+
+  if (mode === "core") {
+    core = await coreCall();
+  } else if (mode === "slices") {
+    [invoices, inventory, returns, orders, topCustomers] = await sliceCalls();
+  } else {
+    const loaded = await Promise.all([coreCall(), sliceCalls()] as const);
+    core = loaded[0];
+    [invoices, inventory, returns, orders, topCustomers] = loaded[1];
+  }
+
+  const t = core.totals || {};
+  const ytdSales = num(t.ytd);
+  const lytdSales = num(t.lytd);
+  const gp = num(t.gp);
+  const gpLy = num(t.gp_ly);
+  const growthPct =
+    lytdSales > 0 ? Math.round(((ytdSales - lytdSales) / lytdSales) * 1000) / 10 : ytdSales > 0 ? null : null;
+  const gpPct = ytdSales > 0 ? Math.round((gp / ytdSales) * 1000) / 10 : null;
+  const name = text(t.description) || product;
+  const line = text(t.product_line) || "Unknown";
+  const group = text(t.price_group) || "Unknown";
+  const vendor = text(t.vendor) || "Unknown";
+  const letter = productLetterFromSales(growthPct, gpPct, ytdSales);
+
+  const hrefs = {
+    invoices: dashHref("/invoice-dash/drilldown", filters, { metric: "lines", product: product }),
+    topProducts: dashHref("/invoice-dash/top-products", filters, {}),
+    margin: dashHref("/invoice-dash/margin", filters, {}),
+    inventory: dashHref("/inventory-dash/overview", filters, { prod: product }),
+    gmroi: dashHref("/inventory-dash/gmroi", filters, { prod: product }),
+    shorts: dashHref("/inventory-dash/shorts", filters, { prod: product }),
+    returns: dashHref("/returns-dash/products", filters, { product: product }),
+    orders: dashHref("/open-order-dash/orders", filters, {}),
+    vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
+  };
+
+  const overviewKpis = (inventory && inventory.overview && inventory.overview.kpis) || {};
+  const gmroiKpis = (inventory && inventory.gmroi && inventory.gmroi.kpis) || {};
+  const lackingKpis = (inventory && inventory.lacking && inventory.lacking.kpis) || {};
+  const returnKpis = (returns && returns.data && returns.data.kpis) || {};
+  const orderKpis = (orders && orders.data && orders.data.kpis) || {};
+
+  const snap: Product360Snap = {
+    name: name,
+    product: product,
+    productLine: line,
+    priceGroup: group,
+    vendor: vendor,
+    letter: letter.letter,
+    ytd: ytdSales,
+    lytd: lytdSales,
+    growthPct: growthPct,
+    gp: gp,
+    gpLy: gpLy,
+    gpPct: gpPct,
+    invoices: num(t.invoices),
+    units: num(t.units),
+    customers: num(t.customers),
+    inventoryValue: num(overviewKpis.totalValue),
+    onHand: num(overviewKpis.totalOnHand),
+    gmroi: gmroiKpis.gmroi != null && Number.isFinite(Number(gmroiKpis.gmroi)) ? Number(gmroiKpis.gmroi) : null,
+    turns: gmroiKpis.turns != null && Number.isFinite(Number(gmroiKpis.turns)) ? Number(gmroiKpis.turns) : null,
+    shortValue: num(lackingKpis.shortValue),
+    shortQty: num(lackingKpis.shortQty),
+    returnSales: num(returnKpis.returnSales),
+    returnPct:
+      returnKpis.pctOfSales != null && Number.isFinite(Number(returnKpis.pctOfSales))
+        ? Number(returnKpis.pctOfSales) * 100
+        : null,
+    openOrderSales: num(orderKpis.sales),
+    openOrders: num(orderKpis.orders),
+    hrefs: hrefs,
+  };
+
+  const rulesBrief = buildProduct360Brief(snap);
+  const mike =
+    mode === "slices" || opts.skipNarrative
+      ? { brief: rulesBrief, source: "skipped" as const }
+      : await polishBrief(opts.request, snap, rulesBrief);
+  const sources: Product360Source[] = defaultProduct360Sources(hrefs);
+
+  const invoiceRows = !invoices.error && Array.isArray(invoices.rows) ? invoices.rows : [];
+  const gmroiList =
+    inventory && inventory.gmroi && Array.isArray(inventory.gmroi.topGmroi) ? inventory.gmroi.topGmroi : [];
+  const gmroiRow = gmroiList[0] || null;
+  const warehouseRows =
+    inventory && inventory.overview && Array.isArray(inventory.overview.valueByWarehouse)
+      ? inventory.overview.valueByWarehouse
+      : [];
+  const shortRows = inventory && inventory.lacking && Array.isArray(inventory.lacking.worst) ? inventory.lacking.worst : [];
+
+  const errors: string[] = [];
+  if (invoices.error) errors.push(String(invoices.error));
+  if (inventory && !inventory.ok && inventory.error) errors.push(String(inventory.error));
+  if (returns && !returns.ok && returns.error) errors.push(String(returns.error));
+  if (orders && !orders.ok && orders.error) errors.push(String(orders.error));
+
+  const payload: any = {
+    products: [],
+    selectedProduct: product,
+    identity: {
+      product: product,
+      name: name,
+      productLine: line,
+      priceGroup: group,
+      vendor: vendor,
+      letter: letter.letter,
+      letterLabel: letter.label,
+    },
+    sales: {
+      ytd: ytdSales,
+      lytd: lytdSales,
+      growthPct: growthPct,
+      gp: gp,
+      gpLy: gpLy,
+      gpPct: gpPct,
+      units: num(t.units),
+      invoices: num(t.invoices),
+      customers: num(t.customers),
+      vsLabel: vsLabel,
+      monthly: Array.isArray(core.monthly)
+        ? core.monthly.map(function (row: any) {
+            return { month: text(row.month), revenue: num(row.revenue), gp: num(row.gp) };
+          })
+        : [],
+    },
+    inventory: sliceOf(
+      inventory && inventory.ok
+        ? {
+            asOf: inventory.overview && inventory.overview.asOf,
+            kpis: {
+              totalValue: num(overviewKpis.totalValue),
+              totalOnHand: num(overviewKpis.totalOnHand),
+              gmroi: gmroiKpis.gmroi,
+              gmroiInfinite: gmroiKpis.gmroiInfinite,
+              turns: gmroiKpis.turns,
+              turnsInfinite: gmroiKpis.turnsInfinite,
+              shortValue: num(lackingKpis.shortValue),
+              shortQty: num(lackingKpis.shortQty),
+              atRisk: num(lackingKpis.atRiskSkus),
+            },
+            gmroi: gmroiRow,
+            warehouses: warehouseRows,
+            shorts: shortRows.slice(0, 4),
+          }
+        : null,
+      inventory && inventory.error ? String(inventory.error) : ""
+    ),
+    invoices: sliceOf(
+      invoices.error
+        ? null
+        : {
+            totals: invoices.totals || { rows: invoiceRows.length, revenue: 0, gp: 0 },
+            recent: invoiceRows.slice(0, 8),
+          },
+      invoices.error ? String(invoices.error) : ""
+    ),
+    orders: sliceOf(orders && orders.ok ? orders.data : null, orders && orders.error ? String(orders.error) : ""),
+    returns: sliceOf(
+      returns && returns.ok ? { kpis: returnKpis } : null,
+      returns && returns.ok ? "" : String((returns && returns.error) || "")
+    ),
+    customers: sliceOf(
+      topCustomers && topCustomers.ok ? { rows: topCustomers.data || [] } : null,
+      topCustomers && topCustomers.error ? String(topCustomers.error) : ""
+    ),
+    margin: sliceOf(
+      {
+        marginYtd: gp,
+        marginLytd: gpLy,
+        marginPctYtd: gpPct,
+      },
+      ""
+    ),
+    hrefs: hrefs,
+    sources: sources,
+    mikeBrief: mike.brief,
+    mikeSource: mike.source,
+    errors: errors,
+  };
+
+  if (mode === "slices") {
+    return {
+      selectedProduct: payload.selectedProduct,
+      inventory: payload.inventory,
+      invoices: payload.invoices,
+      orders: payload.orders,
+      returns: payload.returns,
+      customers: payload.customers,
+      errors: payload.errors,
+      partial: "slices",
+    };
+  }
+  if (mode === "core") {
+    return {
+      products: payload.products,
+      selectedProduct: payload.selectedProduct,
+      identity: payload.identity,
+      sales: payload.sales,
+      margin: payload.margin,
+      hrefs: payload.hrefs,
+      sources: payload.sources,
+      mikeBrief: payload.mikeBrief,
+      mikeSource: payload.mikeSource,
+      errors: [],
+      partial: "core",
+    };
+  }
+  return payload;
+}

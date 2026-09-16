@@ -6,6 +6,8 @@ export function entitySelectedOn360Url(url: string) {
   if (url.indexOf("/mikes-360/customer") >= 0) return /[?&]customer=/.test(url);
   if (url.indexOf("/mikes-360/vendor") >= 0) return /[?&]vendor=/.test(url);
   if (url.indexOf("/mikes-360/salesman") >= 0) return /[?&]salesman=/.test(url);
+  // Do not treat /mikes-360/product-line or leftover productLine= as a SKU pick.
+  if (/\/mikes-360\/product(\?|$)/.test(url)) return /[?&](?:product|prod)=/.test(url);
   return false;
 }
 
@@ -26,6 +28,9 @@ function keepLists(prev: any, next: any) {
   }
   if (Array.isArray(prev.salesmen) && (!next.salesmen || next.salesmen.length < prev.salesmen.length)) {
     out.salesmen = prev.salesmen;
+  }
+  if (Array.isArray(prev.products) && (!next.products || next.products.length < prev.products.length)) {
+    out.products = prev.products;
   }
   return out;
 }
@@ -53,6 +58,7 @@ export function use360Load(url: string) {
           customers: prev.customers || [],
           vendors: prev.vendors || [],
           salesmen: prev.salesmen || [],
+          products: prev.products || [],
         };
       });
       setLoading(true);

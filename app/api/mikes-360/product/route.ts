@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
+import { mikes360LoadMode } from "../../../lib/mikes360/assemble";
+import { loadProduct360 } from "../../../lib/mikes360/product360";
+import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+export const runtime = "nodejs";
+
+function filterText(value: string | null) {
+  return String(value || "all");
+}
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireApiTenantTab(request, MIKES_360_TAB_ID);
+    if (!scoped.ok) return scoped.response;
+    const { searchParams } = new URL(request.url);
+    const data = await loadProduct360({
+      request: request,
+      companyTag: scoped.companyTag,
+      year: filterText(searchParams.get("year")),
+      month: filterText(searchParams.get("month")),
+      salesman: filterText(searchParams.get("salesman")),
+      branch: filterText(searchParams.get("branch")),
+      productLine: filterText(searchParams.get("productLine")),
+      priceGroup: filterText(searchParams.get("priceGroup")),
+      product: String(searchParams.get("product") || searchParams.get("prod") || "").trim(),
+      skipNarrative: searchParams.get("skipNarrative") !== "0",
+      mode: mikes360LoadMode(searchParams),
+    });
+    return NextResponse.json(data);
+  } catch (e: any) {
+    return NextResponse.json({ error: e && e.message ? String(e.message) : "Product 360 failed" }, { status: 500 });
+  }
+}

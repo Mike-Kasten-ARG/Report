@@ -50,6 +50,7 @@ export default function Sidebar() {
   const selectedPriceGroups = dimFilters.priceGroups;
   const selectedCustomer = searchParams.get("customer") || "";
   const selectedVendor = searchParams.get("vendor") || "";
+  const selectedProduct = searchParams.get("product") || searchParams.get("prod") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
 
   const updateFilter = useCallback(
@@ -423,6 +424,7 @@ export default function Sidebar() {
       priceGroup={selectedPriceGroups.join(",")}
       customer={selectedCustomer}
       vendor={selectedVendor}
+      product={selectedProduct}
       pendingQuestion={askPending}
       pendingPredict={askPendingPredict}
       onPendingConsumed={() => {

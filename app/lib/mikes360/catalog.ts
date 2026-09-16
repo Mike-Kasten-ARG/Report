@@ -1,10 +1,11 @@
 /**
- * Mike's 360 family. Customer, Vendor, and Salesman ship today.
- * Product Line stays a future slot — flip `shipped` when that lands.
+ * Mike's 360 family. Customer, Vendor, Salesman, and Product ship today.
+ * Product Line stays a future slot — flip `shipped` when that lands. Do not
+ * reuse the product-line stub for SKU 360.
  * Nav subtabs should come from shippedMikes360Types() so a later 360 does not fork the shell.
  */
 
-export type Mikes360Kind = "customer" | "vendor" | "salesman" | "product-line";
+export type Mikes360Kind = "customer" | "vendor" | "salesman" | "product" | "product-line";
 
 export type Mikes360Type = {
   id: Mikes360Kind;
@@ -19,6 +20,7 @@ export const MIKES_360_TYPES: Mikes360Type[] = [
   { id: "customer", name: "Customer 360", href: "/mikes-360/customer", shipped: true },
   { id: "vendor", name: "Vendor 360", href: "/mikes-360/vendor", shipped: true },
   { id: "salesman", name: "Salesman 360", href: "/mikes-360/salesman", shipped: true },
+  { id: "product", name: "Product 360", href: "/mikes-360/product", shipped: true },
   { id: "product-line", name: "Product Line 360", href: "/mikes-360/product-line", shipped: false },
 ];
 
