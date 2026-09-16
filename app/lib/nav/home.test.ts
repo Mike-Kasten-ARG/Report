@@ -111,6 +111,7 @@ test("home path does not expand a random sidebar section", function () {
 test("CRM and Collections product shells are not grantable BI tabs", function () {
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/crm/accounts"), "");
+  assert.equal(expandedSectionName("/crm/contacts"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
   assert.equal(expandedSectionName("/collections/task-list"), "");
@@ -119,6 +120,7 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
   assert.equal(expandedSectionName("/collections/over-promise"), "");
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/crm/accounts"), null);
+  assert.equal(tabIdForPagePath("/crm/contacts"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(tabIdForPagePath("/collections/task-list"), null);
@@ -131,6 +133,8 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
         tile.id === "crm" ||
         tile.id === "collections" ||
         tile.href === "/crm" ||
+        tile.href === "/crm/accounts" ||
+        tile.href === "/crm/contacts" ||
         tile.href === "/collections" ||
         tile.href === "/collections/homepage" ||
         tile.href === "/collections/task-list" ||

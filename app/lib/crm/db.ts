@@ -1,0 +1,52 @@
+/**
+ * Shared CRM database access.
+ * Server-only: CRM_DATABASE_URL (Hermes Neon). Never NEXT_PUBLIC_, never BI DATABASE_URL.
+ *
+ * Client UI must fetch /api/crm/* — do not import this file from "use client".
+ *
+ * Coder 3 Accounts: public.nte_customer via getCrmAccountsSql() (accounts-scoped) or getCrmSql() here.
+ * Coder 4 Contacts: public.nte_contacts via getContactsSql() (contacts-scoped) or getCrmSql() here.
+ * Inform name NTE_CONTACTS_MASTER is catalog-only — do not query DATABASE_URL for contacts.
+ * Do not rebuild Hermes.
+ */
+
+import { neon } from "@neondatabase/serverless";
+
+export const CRM_DATABASE_URL_ENV = "CRM_DATABASE_URL";
+
+/** Coder 3 — Accounts list/detail. */
+export const CRM_ACCOUNTS_TABLE = "public.nte_customer";
+
+/** Coder 4 — Contacts. Inform master name NTE_CONTACTS_MASTER only. */
+export const CRM_CONTACTS_TABLE = "public.nte_contacts";
+
+export function crmDatabaseUrlFromEnv(env: NodeJS.Dict<string> = process.env): string {
+  const url = String(env.CRM_DATABASE_URL || "").trim();
+  if (!url) {
+    throw new Error("CRM_DATABASE_URL is not set");
+  }
+  const main = String(env.DATABASE_URL || "").trim();
+  if (main && url === main) {
+    throw new Error("CRM tables must use CRM_DATABASE_URL (Hermes), not DATABASE_URL");
+  }
+  return url;
+}
+
+export function crmDatabaseUrl(env: NodeJS.Dict<string> = process.env): string {
+  return String(env.CRM_DATABASE_URL || "").trim();
+}
+
+export function isCrmDatabaseConfigured(env: NodeJS.Dict<string> = process.env): boolean {
+  const url = crmDatabaseUrl(env);
+  if (!url) return false;
+  const main = String(env.DATABASE_URL || "").trim();
+  return !main || url !== main;
+}
+
+export function crmDatabaseStatus(env: NodeJS.Dict<string> = process.env): { configured: boolean } {
+  return { configured: isCrmDatabaseConfigured(env) };
+}
+
+export function getCrmSql(env: NodeJS.Dict<string> = process.env) {
+  return neon(crmDatabaseUrlFromEnv(env));
+}
