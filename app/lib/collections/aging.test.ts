@@ -18,7 +18,7 @@ import {
   type CollectionsAgingInvoice,
 } from "./aging";
 import { parseLetterTemplateCode } from "./letters";
-import { toHomepageAgingBuckets } from "./agingHomepage";
+import { HOMEPAGE_AGING_LINK_PREFETCH, homepageAgingCardHref, toHomepageAgingBuckets } from "./agingHomepage";
 
 function invoice(partial: Partial<CollectionsAgingInvoice> & { daysPastDueRaw?: number | null }): CollectionsAgingInvoice {
   return normalizeAgingInvoice({
@@ -179,4 +179,16 @@ test("homepage cards project shared summary onto openAmount + lettersPath withou
   assert.equal(mapped.buckets[4].lettersPath, agingLettersPath("120+"));
   assert.equal(mapped.totals.openAmount, 500);
   assert.equal(mapped.totals.customerCount, 2);
+});
+
+test("homepage bucket clicks are plain lettersPath Links without prefetching Letters data", function () {
+  assert.equal(HOMEPAGE_AGING_LINK_PREFETCH, false);
+  assert.equal(homepageAgingCardHref({ lettersPath: "/collections/letters?bucket=0-30" }), "/collections/letters?bucket=0-30");
+  assert.equal(homepageAgingCardHref({ id: "30-60" }), agingLettersPath("30-60"));
+  assert.equal(homepageAgingCardHref({ id: "120+" }), "/collections/letters?bucket=" + encodeURIComponent("120+"));
+  assert.equal(homepageAgingCardHref({ href: "/collections/letters?bucket=90-120" }).indexOf("/api/") >= 0, false);
+  const src = readFileSync(join(process.cwd(), "app/components/CollectionsAgingCards.tsx"), "utf8");
+  assert.equal(/prefetch=\{HOMEPAGE_AGING_LINK_PREFETCH\}/.test(src), true);
+  assert.equal(/fetchLetterCustomers|\/api\/collections\/letters/.test(src), false);
+  assert.equal(/from \"next\/link\"/.test(src), true);
 });

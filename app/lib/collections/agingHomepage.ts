@@ -1,9 +1,32 @@
 /**
  * Thin homepage card projection of the shared aging summary.
  * Does not run SQL — maps loadCollectionsAgingSummary buckets onto Coder 4's card fields.
+ * Bucket clicks are a plain Link to lettersPath; do not prefetch or await Letters loaders.
  */
 
-import { agingLettersPath, type CollectionsAgingBucketId, type CollectionsAgingBucketSummary, type CollectionsAgingTotals } from "./aging";
+import {
+  agingLettersPath,
+  parseAgingBucketParam,
+  type CollectionsAgingBucketId,
+  type CollectionsAgingBucketSummary,
+  type CollectionsAgingTotals,
+} from "./aging";
+import { collectionsLettersHref } from "./routes";
+
+/** Next.js Link prefetch of /collections/letters would stall the click on the force-dynamic layout. */
+export const HOMEPAGE_AGING_LINK_PREFETCH = false;
+
+export function homepageAgingCardHref(card: {
+  id?: string | null;
+  lettersPath?: string | null;
+  href?: string | null;
+}): string {
+  const fromApi = String(card.lettersPath || card.href || "").trim();
+  if (fromApi) return fromApi;
+  const id = parseAgingBucketParam(card.id);
+  if (id) return agingLettersPath(id);
+  return collectionsLettersHref(card.id);
+}
 
 export type HomepageAgingBucket = {
   id: CollectionsAgingBucketId;

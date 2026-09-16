@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
-import { agingLettersPath, parseAgingBucketParam, type CollectionsAgingBucketId } from "../lib/collections/aging";
-import { collectionsLettersHref } from "../lib/collections/routes";
+import { parseAgingBucketParam, type CollectionsAgingBucketId } from "../lib/collections/aging";
+import { HOMEPAGE_AGING_LINK_PREFETCH, homepageAgingCardHref } from "../lib/collections/agingHomepage";
 
 type AgingCardsProps = {
   asPage?: boolean;
@@ -28,14 +28,6 @@ type AgingResponse = {
   asOf?: string;
   error?: string;
 };
-
-function cardHref(card: CardRow) {
-  const fromApi = String(card.lettersPath || card.href || "").trim();
-  if (fromApi) return fromApi;
-  const id = parseAgingBucketParam(card.id);
-  if (id) return agingLettersPath(id);
-  return collectionsLettersHref(card.id);
-}
 
 function cardAmount(card: CardRow) {
   if (card.openAmount != null && Number.isFinite(Number(card.openAmount))) return Number(card.openAmount);
@@ -126,12 +118,13 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
 }
 
 function AgingCard({ card }: { card: CardRow }) {
-  const href = cardHref(card);
+  const href = homepageAgingCardHref(card);
   const openAmount = cardAmount(card);
   const id = (parseAgingBucketParam(card.id) || card.id) as CollectionsAgingBucketId | string;
   return (
     <Link
       href={href}
+      prefetch={HOMEPAGE_AGING_LINK_PREFETCH}
       className="group block rounded-xl border border-m-border bg-m-card p-4 transition-colors hover:border-m-accent/50 sm:p-5"
     >
       <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Days past due</p>
