@@ -17,6 +17,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import Drillable from "../../components/Drillable";
+import { GmroiRankGroupChart } from "../../components/GmroiCharts";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { fmtAcct } from "../../lib/glFormat";
@@ -340,11 +341,23 @@ export default function InventoryOverviewPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
         <RankTable title="Inventory Analysis — Revenue (12-week sales $)" rows={data?.revenueByRank || []} money metric="invRevenue" />
         <RankTable title="Inventory Analysis — On Hand Value" rows={data?.valueByRank || []} money metric="invValue" />
         <RankTable title="Inventory Analysis — Turnover (annualized)" rows={data?.turnoverByRank || []} metric="invTurns" />
-        <RankTable title="Inventory Analysis — GMROI (annualized)" rows={data?.gmroiByRank || []} metric="gmroi" />
+      </div>
+
+      <div className="mb-6">
+        <ChartContainer title="Inventory Analysis — GMROI by rank (annualized)">
+          <p className="text-[10px] text-m-text-muted mb-2">
+            Gross margin return on inventory $ by OVERALL.RANK. Green = Uniform Demand, orange = Variable. Click a bar
+            to dig in.
+          </p>
+          <GmroiRankGroupChart
+            rows={data?.gmroiByRank || []}
+            onRank={(rank, demand) => go({ dash: "inventory", metric: "gmroi", rank: rank, demand: demand })}
+          />
+        </ChartContainer>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
