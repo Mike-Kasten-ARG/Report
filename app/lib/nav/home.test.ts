@@ -58,12 +58,14 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dash");
 });
 
-test("CRM placeholder is not a grantable BI tab", function () {
+test("CRM and Collections product shells are not grantable BI tabs", function () {
   assert.equal(expandedSectionName("/crm"), "");
+  assert.equal(expandedSectionName("/collections"), "");
   assert.equal(tabIdForPagePath("/crm"), null);
+  assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(
     homeTiles({ isMaster: true, allowedTabs: [] }).some(function (tile) {
-      return tile.id === "crm" || tile.href === "/crm";
+      return tile.id === "crm" || tile.id === "collections" || tile.href === "/crm" || tile.href === "/collections";
     }),
     false
   );

@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { requireMasterPage } from "../lib/auth/requireMasterPage";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Coming soon · MCubed CRM",
+  title: "Coming soon · CRM",
   description: "MCubed CRM is coming soon.",
 };
 
-export default function CrmLayout({ children }: { children: ReactNode }) {
-  return children;
+export default async function CrmLayout({ children }: { children: ReactNode }) {
+  await requireMasterPage();
+  return <>{children}</>;
 }

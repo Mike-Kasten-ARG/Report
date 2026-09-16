@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isBareProductPath,
+  isCollectionsPath,
   isCrmPath,
+  isMasterOnlyAppPath,
   productFromPath,
   PRODUCTS,
   productsForSession,
@@ -10,14 +12,15 @@ import {
 } from "./products";
 import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs";
 
-test("product catalog is an extensible list with BI home plus master-only CRM", function () {
+test("product catalog is BI plus master-only CRM and MCubed Collections", function () {
   assert.deepEqual(
     PRODUCTS.map(function (p) {
       return { id: p.id, label: p.label, href: p.href, masterOnly: !!p.masterOnly };
     }),
     [
       { id: "bi", label: "MCubed BI", href: "/", masterOnly: false },
-      { id: "crm", label: "MCubed CRM", href: "/crm", masterOnly: true },
+      { id: "crm", label: "CRM", href: "/crm", masterOnly: true },
+      { id: "collections", label: "MCubed Collections", href: "/collections", masterOnly: true },
     ]
   );
 });
@@ -25,10 +28,13 @@ test("product catalog is an extensible list with BI home plus master-only CRM", 
 test("productFromPath uses pathPrefixes so new products can be added without a switcher rewrite", function () {
   assert.equal(productFromPath("/crm").id, "crm");
   assert.equal(productFromPath("/crm/").id, "crm");
+  assert.equal(productFromPath("/collections").id, "collections");
+  assert.equal(productFromPath("/collections/queue").id, "collections");
   assert.equal(productFromPath("/").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
   assert.equal(productFromPath("/login").id, "bi");
   assert.equal(isBareProductPath("/crm"), true);
+  assert.equal(isBareProductPath("/collections"), true);
   assert.equal(isBareProductPath("/invoice-dash"), false);
 });
 
@@ -43,13 +49,13 @@ test("productsForSession hides masterOnly entries unless isMaster / is_master", 
     productsForSession({ isMaster: true }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm"]
+    ["bi", "crm", "collections"]
   );
   assert.deepEqual(
     productsForSession({ is_master: true }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm"]
+    ["bi", "crm", "collections"]
   );
   assert.deepEqual(
     productsForSession(null).map(function (p) {
@@ -63,15 +69,35 @@ test("productsForSession hides masterOnly entries unless isMaster / is_master", 
   assert.equal(sessionIsMaster(undefined), false);
 });
 
-test("CRM is not a BI sidebar tab and is not tenant-permissioned", function () {
+test("master-only path helper covers CRM and Collections pages and APIs", function () {
+  assert.equal(isMasterOnlyAppPath("/crm"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/future"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
+  assert.equal(isMasterOnlyAppPath("/collections"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/queue"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
+  assert.equal(isMasterOnlyAppPath("/"), false);
+  assert.equal(isMasterOnlyAppPath("/invoice-dash"), false);
+  assert.equal(isMasterOnlyAppPath("/api/orders"), false);
+  assert.equal(isMasterOnlyAppPath("/master-settings"), false);
+});
+
+test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm"), true);
   assert.equal(isCrmPath("/crm/future"), true);
   assert.equal(isCrmPath("/"), false);
   assert.equal(isCrmPath("/invoice-dash"), false);
+  assert.equal(isCollectionsPath("/collections"), true);
+  assert.equal(isCollectionsPath("/collections/homepage"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
+  assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(expandedSectionName("/crm"), "");
+  assert.equal(expandedSectionName("/collections"), "");
   const ids = NAV_SECTIONS.map(function (section) {
     return section.id;
   });
   assert.equal(ids.indexOf("crm"), -1);
+  assert.equal(ids.indexOf("collections"), -1);
 });

@@ -8,7 +8,7 @@ import {
   tabIdForPagePath,
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
-import { isCrmPath } from "./app/lib/products";
+import { isMasterOnlyAppPath } from "./app/lib/products";
 
 const { auth } = NextAuth(authConfig);
 
@@ -47,11 +47,6 @@ export default auth((req) => {
     return;
   }
 
-  // CRM is a public product shell until it has its own auth. Do not reuse BI login.
-  if (isCrmPath(path)) {
-    return;
-  }
-
   const user = req.auth && req.auth.user;
   const loggedIn = !!(user && (user.userId || user.username));
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
@@ -85,7 +80,8 @@ export default auth((req) => {
     path.startsWith("/master-settings") ||
     path.startsWith("/api/master-settings") ||
     path.startsWith("/admin") ||
-    path.startsWith("/api/admin");
+    path.startsWith("/api/admin") ||
+    isMasterOnlyAppPath(path);
 
   if (masterOnlyPath) {
     if (!isMaster) {

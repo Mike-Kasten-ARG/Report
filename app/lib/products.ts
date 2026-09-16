@@ -2,6 +2,10 @@
  * Shared logo product-switcher catalog.
  * Append a row to PRODUCTS to register a product (id, label, href, pathPrefixes).
  * ProductSwitcher maps this array — do not fork the component for a new product.
+ *
+ * `masterOnly` is the one flag for Coder 3 (CRM) and Coder 4 (Collections):
+ * hide in the logo dropdown unless sessionIsMaster(), and reject matching
+ * page/API prefixes in middleware via isMasterOnlyAppPath().
  */
 
 export type ProductChrome = "app" | "bare";
@@ -14,7 +18,7 @@ export type Product = {
   description: string;
   /**
    * When true, the switcher hides this entry unless sessionIsMaster() is true.
-   * Route hardening for master-only products is owned separately.
+   * Matching pathPrefixes and apiPrefixes are also master-gated in middleware.
    */
   masterOnly?: boolean;
   /**
@@ -22,6 +26,8 @@ export type Product = {
    * Empty prefixes = default product (BI) for unmatched routes.
    */
   pathPrefixes: string[];
+  /** Optional API prefixes gated with the same masterOnly flag. */
+  apiPrefixes?: string[];
   /** "bare" = full-viewport product shell (no BI sidebar). */
   chrome: ProductChrome;
 };
@@ -38,11 +44,22 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "crm",
-    label: "MCubed CRM",
+    label: "CRM",
     href: "/crm",
-    description: "Coming soon",
+    description: "MCubed CRM",
     masterOnly: true,
     pathPrefixes: ["/crm"],
+    apiPrefixes: ["/api/crm"],
+    chrome: "bare",
+  },
+  {
+    id: "collections",
+    label: "MCubed Collections",
+    href: "/collections",
+    description: "Collections",
+    masterOnly: true,
+    pathPrefixes: ["/collections"],
+    apiPrefixes: ["/api/collections"],
     chrome: "bare",
   },
 ];
@@ -72,6 +89,27 @@ export function isBareProductPath(pathname: string): boolean {
 
 export function isCrmPath(pathname: string): boolean {
   return productFromPath(pathname).id === "crm";
+}
+
+export function isCollectionsPath(pathname: string): boolean {
+  return productFromPath(pathname).id === "collections";
+}
+
+/** True for /crm, /collections, and their /api/* counterparts. */
+export function isMasterOnlyAppPath(pathname: string): boolean {
+  const path = pathname || "/";
+  for (let i = 0; i < PRODUCTS.length; i++) {
+    const product = PRODUCTS[i];
+    if (!product.masterOnly) continue;
+    for (let j = 0; j < product.pathPrefixes.length; j++) {
+      if (pathMatchesPrefix(path, product.pathPrefixes[j])) return true;
+    }
+    const apis = product.apiPrefixes || [];
+    for (let k = 0; k < apis.length; k++) {
+      if (pathMatchesPrefix(path, apis[k])) return true;
+    }
+  }
+  return false;
 }
 
 /** True for master sessions. Accepts camelCase isMaster and snake_case is_master. */
