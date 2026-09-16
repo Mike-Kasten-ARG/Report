@@ -475,10 +475,12 @@ export function firstAllowedHref(opts: TabAccess): string {
 }
 
 export function expandedSectionName(pathname: string): string {
+  const path = pathname || "/";
+  if (path === "/" || path === "/no-access") return "";
   const id = tabIdForPagePath(pathname);
-  if (!id) return "Invoice Dash";
+  if (!id) return "";
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     if (NAV_SECTIONS[i].id === id) return NAV_SECTIONS[i].name;
   }
-  return "Invoice Dash";
+  return "";
 }
