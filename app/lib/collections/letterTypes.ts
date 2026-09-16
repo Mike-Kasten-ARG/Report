@@ -42,11 +42,15 @@ export type CollectionLetterType = {
   key: string;
 };
 
+export type LetterTemplateSource = "master" | "missing-master";
+
 export type CollectionLetterTemplate = CollectionLetterType & {
   subject: string;
   greeting: string;
   paragraphs: string[];
   closing: string;
+  /** Print-pack provenance. Seed overlay is never a PDF source. */
+  source?: LetterTemplateSource;
 };
 
 export type CollectionLetterMaster = CollectionLetterTemplate & {
@@ -213,6 +217,11 @@ export function resolveLetterType(
   return null;
 }
 
+/**
+ * Seed overlay for first-run DB insert / master UI defaults only.
+ * Print-pack PDF must call printPackTemplate — never this — so hardcoded
+ * reminder/past-due/final-notice copy is not the primary letter body.
+ */
 export function letterTemplate(
   type: CollectionLetterType,
   extra?: Partial<CollectionLetterTemplate> | CollectionLetterMaster | null
@@ -235,8 +244,96 @@ export function letterTemplate(
   };
 }
 
+export function missingMasterNotice(
+  type: CollectionLetterType,
+  reason: "missing" | "empty-body" = "missing"
+): string {
+  if (reason === "empty-body") {
+    return (
+      'Letter Type Master has no body text for "' +
+      type.name +
+      '". Open Letter types and add paragraphs, then print again.'
+    );
+  }
+  return (
+    'Letter Type Master has no saved text for "' +
+    type.name +
+    '" (' +
+    type.key +
+    "). Open Letter types, add the body, then print again."
+  );
+}
+
+export function findLetterMaster(
+  catalog: CollectionLetterMaster[] | null | undefined,
+  type: CollectionLetterType
+): CollectionLetterMaster | null {
+  if (!catalog || !catalog.length) return null;
+  for (let i = 0; i < catalog.length; i++) {
+    const row = catalog[i];
+    if (row.id === type.id || row.key === type.key) return row;
+    if (row.id === type.key || row.key === type.id) return row;
+  }
+  return null;
+}
+
+function masterParagraphs(
+  master: Partial<CollectionLetterTemplate> | CollectionLetterMaster
+): string[] {
+  if (Array.isArray(master.paragraphs) && master.paragraphs.length) {
+    return master.paragraphs.slice();
+  }
+  if ("body" in master) {
+    return paragraphsFromBody((master as CollectionLetterMaster).body);
+  }
+  return [];
+}
+
+/** Print-pack body from Letter Type Master only. No seed-template overlay. */
+export function printPackTemplate(
+  type: CollectionLetterType,
+  master?: Partial<CollectionLetterTemplate> | CollectionLetterMaster | null
+): CollectionLetterTemplate {
+  if (!master) {
+    return {
+      id: type.id,
+      name: type.name,
+      key: type.key,
+      subject: type.name,
+      greeting: "",
+      paragraphs: [missingMasterNotice(type, "missing")],
+      closing: "",
+      source: "missing-master",
+    };
+  }
+  const paragraphs = masterParagraphs(master);
+  const name = String(master.name || type.name);
+  if (!paragraphs.length) {
+    return {
+      id: type.id,
+      name: name,
+      key: type.key,
+      subject: String(master.subject || type.name),
+      greeting: String(master.greeting == null ? "" : master.greeting),
+      paragraphs: [missingMasterNotice({ id: type.id, name: name, key: type.key }, "empty-body")],
+      closing: String(master.closing == null ? "" : master.closing),
+      source: "missing-master",
+    };
+  }
+  return {
+    id: type.id,
+    name: name,
+    key: type.key,
+    subject: String(master.subject == null || master.subject === "" ? type.name : master.subject),
+    greeting: String(master.greeting == null ? "" : master.greeting),
+    paragraphs: paragraphs,
+    closing: String(master.closing == null ? "" : master.closing),
+    source: master.source === "missing-master" ? "missing-master" : "master",
+  };
+}
+
 export function letterTemplateFromMaster(master: CollectionLetterMaster): CollectionLetterTemplate {
-  return letterTemplate(master, master);
+  return printPackTemplate(master, master);
 }
 
 export type LetterSelection = {

@@ -4,7 +4,12 @@ import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
-import { isLetterSelectionError, letterTemplate, parseLetterSelection } from "../../../../lib/collections/letterTypes";
+import {
+  findLetterMaster,
+  isLetterSelectionError,
+  parseLetterSelection,
+  printPackTemplate,
+} from "../../../../lib/collections/letterTypes";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
 
 export const runtime = "nodejs";
@@ -21,16 +26,13 @@ export async function POST(request: Request) {
     const body = await request.json().catch(function () {
       return {};
     });
-    const catalog = await listLetterTypeMasters({ activeOnly: true });
+    const catalog = await listLetterTypeMasters({ activeOnly: true, seedFallback: false });
     const parsed = parseLetterSelection(body, catalog);
     if (isLetterSelectionError(parsed)) {
       return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
     }
-    const master =
-      catalog.find(function (row) {
-        return row.id === parsed.letterType.id || row.key === parsed.letterType.key;
-      }) || null;
-    const template = letterTemplate(parsed.letterType, master);
+    const master = findLetterMaster(catalog, parsed.letterType);
+    const template = printPackTemplate(parsed.letterType, master);
     const invoices = await loadLetterInvoices({
       companyTag: scoped.companyTag,
       invoiceIds: parsed.invoiceIds,
@@ -75,6 +77,8 @@ export async function POST(request: Request) {
           invoiceCount: parsed.invoiceIds.length,
           filename: filename,
           assignedBy: scoped.username || scoped.userId,
+          templateSource: template.source || "master",
+          masterUpdatedAt: master ? master.updatedAt : null,
         },
       });
     } catch {
