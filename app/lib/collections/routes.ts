@@ -25,6 +25,7 @@ export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";
 export const COLLECTIONS_OVER_PROMISE_HREF = "/collections/over-promise";
 export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
 export const COLLECTIONS_LETTER_TYPES_HREF = "/collections/letter-types";
+export const COLLECTIONS_NOTES_HREF = "/collections/notes";
 
 /** Over-promise worklist API (join via promise.invoiceIds[], not summary counts). */
 export const COLLECTIONS_OVER_PROMISE_API = "/api/collections/over-promise";
@@ -37,7 +38,7 @@ export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
 
 export type CollectionsNavItem = {
-  id: "homepage" | "task-list" | "over-promise" | "letters" | "letter-types";
+  id: "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "notes";
   name: string;
   path: string;
   icon: string;
@@ -74,6 +75,12 @@ export const COLLECTIONS_NAV: CollectionsNavItem[] = [
     path: COLLECTIONS_LETTER_TYPES_HREF,
     icon: "📝",
   },
+  {
+    id: "notes",
+    name: "Notes",
+    path: COLLECTIONS_NOTES_HREF,
+    icon: "🗒",
+  },
 ];
 
 export function isLetterBucketId(value: string): value is LetterBucketId {
@@ -85,6 +92,23 @@ export function collectionsLettersHref(bucket?: string | null): string {
   const id = String(bucket || "").trim();
   if (!id) return COLLECTIONS_LETTERS_HREF;
   return COLLECTIONS_LETTERS_HREF + "?bucket=" + encodeURIComponent(id);
+}
+
+/** `/collections/notes?customer=C1&name=Acme&type=call_log` */
+export function collectionsNotesHref(opts?: {
+  customer?: string | null;
+  name?: string | null;
+  type?: string | null;
+}): string {
+  const params = new URLSearchParams();
+  const customer = String((opts && opts.customer) || "").trim();
+  const name = String((opts && opts.name) || "").trim();
+  const type = String((opts && opts.type) || "").trim();
+  if (customer) params.set("customer", customer);
+  if (name) params.set("name", name);
+  if (type && type !== "all") params.set("type", type);
+  const qs = params.toString();
+  return qs ? COLLECTIONS_NOTES_HREF + "?" + qs : COLLECTIONS_NOTES_HREF;
 }
 
 /**

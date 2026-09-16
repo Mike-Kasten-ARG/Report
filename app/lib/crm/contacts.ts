@@ -1,3 +1,8 @@
+import {
+  hygieneFromRow,
+  type CrmContactHygienePatch,
+  type CrmContactType,
+} from "./contactHygiene";
 import { getContactsSql } from "./contactsDb";
 import {
   CONTACTS_ALIAS_NORM,
@@ -18,24 +23,32 @@ import {
 } from "./contactsSource";
 import { crmAccountHref } from "./routes";
 
-/** B2 contact row. B3 fields (contactType, primaryEmail, dontSendMassMail) are Coder 3 after LIVE. */
 export type CrmContact = {
   id: string;
   partyType: string;
-  contactType: string;
+  contactType: CrmContactType | null;
+  isPrimaryEmail: boolean | null;
+  dontSendMassMail: boolean;
   name: string;
   firstName: string;
   lastName: string;
   email: string;
-  primaryEmail: string;
   phone: string;
   title: string;
-  dontSendMassMail: string;
   nteCustomerId: string;
   informCustomerId: string;
   accountHref: string | null;
   fields: Record<string, string>;
 };
+
+export class ContactHygieneWriteError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ContactHygieneWriteError";
+    this.status = status;
+  }
+}
 
 export type CrmContactsSource = {
   env: "CRM_DATABASE_URL";
@@ -77,17 +90,19 @@ function cellText(value: unknown): string {
   return String(value).trim();
 }
 
-function pick(row: Record<string, unknown>, column?: string): string {
-  if (!column) return "";
-  if (Object.prototype.hasOwnProperty.call(row, column)) {
-    return cellText(row[column]);
-  }
+function pickRaw(row: Record<string, unknown>, column?: string): unknown {
+  if (!column) return undefined;
+  if (Object.prototype.hasOwnProperty.call(row, column)) return row[column];
   const wanted = column.toLowerCase();
   const keys = Object.keys(row);
   for (let i = 0; i < keys.length; i++) {
-    if (keys[i].toLowerCase() === wanted) return cellText(row[keys[i]]);
+    if (keys[i].toLowerCase() === wanted) return row[keys[i]];
   }
-  return "";
+  return undefined;
+}
+
+function pick(row: Record<string, unknown>, column?: string): string {
+  return cellText(pickRaw(row, column));
 }
 
 function rawFields(row: Record<string, unknown>): Record<string, string> {
@@ -106,7 +121,6 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
   const lastName = pick(row, map.lastName);
   const named = pick(row, map.name);
   const email = pick(row, map.email);
-  const primaryEmail = pick(row, map.primaryEmail) || email;
   const nteCustomerId = pick(row, map.nteCustomerId);
   const nativeId = pick(row, map.id);
   const id =
@@ -119,18 +133,24 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
     email: email,
     id: id,
   });
+  const hygiene = hygieneFromRow({
+    ...row,
+    contact_type: pickRaw(row, map.contactType),
+    is_primary_email: pickRaw(row, map.isPrimaryEmail),
+    dont_send_mass_mail: pickRaw(row, map.dontSendMassMail),
+  });
   return {
     id: id,
     partyType: pick(row, map.partyType),
-    contactType: pick(row, map.contactType),
+    contactType: hygiene.contactType,
+    isPrimaryEmail: hygiene.isPrimaryEmail,
+    dontSendMassMail: hygiene.dontSendMassMail,
     name: name,
     firstName: firstName,
     lastName: lastName,
     email: email,
-    primaryEmail: primaryEmail,
     phone: pick(row, map.phone),
     title: pick(row, map.title),
-    dontSendMassMail: pick(row, map.dontSendMassMail),
     nteCustomerId: nteCustomerId,
     informCustomerId: pick(row, map.informCustomerId),
     accountHref: crmAccountHref(nteCustomerId),
@@ -445,4 +465,117 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
   }
 
   return null;
+}
+
+function contactWhereSql(
+  map: ContactColumnMap,
+  wanted: string,
+  startIndex: number
+): { sql: string; params: unknown[] } | null {
+  if (map.id) {
+    return {
+      sql: "TRIM(" + quoteIdent(map.id) + "::text) = $" + startIndex,
+      params: [wanted],
+    };
+  }
+  const composite = decodeCompositeContactId(wanted);
+  if (!composite) return null;
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  const cols = [map.nteCustomerId, map.email, map.name, map.firstName, map.lastName, map.phone];
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i];
+    if (!col) continue;
+    params.push(composite[i] || "");
+    clauses.push(
+      "COALESCE(TRIM(" + quoteIdent(col) + "::text), '') = $" + (startIndex + params.length - 1)
+    );
+  }
+  if (!clauses.length) return null;
+  return { sql: clauses.join(" AND "), params: params };
+}
+
+/**
+ * PATCH contact_type / is_primary_email / dont_send_mass_mail on public.nte_contacts.
+ * Does not rename email or party_type.
+ */
+export async function updateCrmContactHygiene(
+  id: string,
+  patch: CrmContactHygienePatch
+): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
+  const wanted = String(id || "").trim();
+  if (!wanted) {
+    throw new ContactHygieneWriteError("Contact id is required", 400);
+  }
+
+  const sql = asSql(getContactsSql());
+  const resolved = await resolveContactsTable(sql);
+  const map = mapContactColumns(resolved.columns);
+  const rel = quoteRelation(resolved.schema, resolved.table);
+  const source = sourceOf(
+    resolved.schema,
+    resolved.table,
+    resolved.columns,
+    map,
+    resolved.contactTables,
+    resolved.usedMasterName
+  );
+
+  const sets: string[] = [];
+  const params: unknown[] = [];
+
+  if (Object.prototype.hasOwnProperty.call(patch, "contactType")) {
+    if (!map.contactType) {
+      throw new ContactHygieneWriteError("public.nte_contacts is missing contact_type", 503);
+    }
+    params.push(patch.contactType);
+    sets.push(quoteIdent(map.contactType) + " = $" + params.length);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "isPrimaryEmail")) {
+    if (!map.isPrimaryEmail) {
+      throw new ContactHygieneWriteError("public.nte_contacts is missing is_primary_email", 503);
+    }
+    params.push(patch.isPrimaryEmail);
+    sets.push(quoteIdent(map.isPrimaryEmail) + " = $" + params.length);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "dontSendMassMail")) {
+    if (!map.dontSendMassMail) {
+      throw new ContactHygieneWriteError("public.nte_contacts is missing dont_send_mass_mail", 503);
+    }
+    params.push(patch.dontSendMassMail);
+    sets.push(quoteIdent(map.dontSendMassMail) + " = $" + params.length);
+  }
+  if (!sets.length) {
+    throw new ContactHygieneWriteError(
+      "No hygiene fields to update (contactType, isPrimaryEmail, dontSendMassMail)",
+      400
+    );
+  }
+
+  const where = contactWhereSql(map, wanted, params.length + 1);
+  if (!where) {
+    throw new ContactHygieneWriteError("Contact id is required", 400);
+  }
+
+  const found = await execSql(
+    sql,
+    "SELECT * FROM " + rel + " WHERE " + contactWhereSql(map, wanted, 1)!.sql + " LIMIT 2",
+    where.params
+  );
+  if (!found[0]) {
+    throw new ContactHygieneWriteError("Contact not found", 404);
+  }
+  if (found[1]) {
+    throw new ContactHygieneWriteError("Contact id matched multiple rows", 409);
+  }
+
+  const rows = await execSql(
+    sql,
+    "UPDATE " + rel + " SET " + sets.join(", ") + " WHERE " + where.sql + " RETURNING *",
+    params.concat(where.params)
+  );
+  if (!rows[0]) {
+    throw new ContactHygieneWriteError("Contact not found", 404);
+  }
+  return { contact: shapeContact(rows[0], map), source: source };
 }

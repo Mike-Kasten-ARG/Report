@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { noteTypeLabel, parseNoteType, type CollectionNoteType } from "../../lib/collections/noteModel";
 import type { CollectionNote, CollectionPromise } from "../../lib/collections/types";
 
 export type PromiseNotesInvoice = {
@@ -42,6 +43,18 @@ function statusLabel(status: string, broken: boolean) {
   return "Open";
 }
 
+function promiseLinkLabel(row: CollectionPromise) {
+  return compactMoney(row.amount) + " due " + row.followUpAt + (row.broken ? " · broken" : "");
+}
+
+function notePromiseLabel(note: CollectionNote, promises: CollectionPromise[]) {
+  if (!note.promiseId) return "";
+  for (let i = 0; i < promises.length; i++) {
+    if (promises[i].id === note.promiseId) return promiseLinkLabel(promises[i]);
+  }
+  return "Linked PTP";
+}
+
 async function readJson(res: Response) {
   return res.json().catch(function () {
     return null;
@@ -57,10 +70,12 @@ export default function PromiseNotesPanel({
   customerId,
   customerName,
   invoices,
+  defaultNoteType,
 }: {
   customerId: string;
   customerName: string;
   invoices?: PromiseNotesInvoice[];
+  defaultNoteType?: CollectionNoteType;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +83,9 @@ export default function PromiseNotesPanel({
   const [data, setData] = useState<CustomerContext | null>(null);
   const [noteBody, setNoteBody] = useState("");
   const [noteInvoice, setNoteInvoice] = useState("");
+  const [noteType, setNoteType] = useState<CollectionNoteType>(parseNoteType(defaultNoteType));
+  const [notePromiseId, setNotePromiseId] = useState("");
+  const [historyType, setHistoryType] = useState<"all" | CollectionNoteType>("all");
   const [amount, setAmount] = useState("");
   const [followUpAt, setFollowUpAt] = useState("");
   const [promiseInvoices, setPromiseInvoices] = useState<string[]>([]);
@@ -92,7 +110,18 @@ export default function PromiseNotesPanel({
           setData({
             customerId: payload.customerId || customerId,
             promises: Array.isArray(payload.promises) ? payload.promises : [],
-            notes: Array.isArray(payload.notes) ? payload.notes : [],
+            notes: (Array.isArray(payload.notes) ? payload.notes : []).map(function (row: CollectionNote) {
+              return {
+                ...row,
+                noteType: parseNoteType(row && row.noteType),
+                invoiceIds: Array.isArray(row && row.invoiceIds)
+                  ? row.invoiceIds
+                  : row && row.invoiceNum
+                    ? [row.invoiceNum]
+                    : [],
+                promiseId: row && row.promiseId ? row.promiseId : null,
+              };
+            }),
             brokenPromises: Array.isArray(payload.brokenPromises) ? payload.brokenPromises : [],
             pauseChase: payload.pauseChase === true,
           });
@@ -114,13 +143,16 @@ export default function PromiseNotesPanel({
     function () {
       setNoteBody("");
       setNoteInvoice("");
+      setNoteType(parseNoteType(defaultNoteType));
+      setNotePromiseId("");
+      setHistoryType(defaultNoteType ? parseNoteType(defaultNoteType) : "all");
       setAmount("");
       setFollowUpAt("");
       setPromiseInvoices([]);
       setFlash(null);
       return load();
     },
-    [load]
+    [load, defaultNoteType]
   );
 
   const invoiceOptions = invoices || [];
@@ -139,6 +171,9 @@ export default function PromiseNotesPanel({
         customerId: customerId,
         customerName: customerName,
         invoiceNum: noteInvoice || null,
+        invoiceIds: noteInvoice ? [noteInvoice] : [],
+        noteType: noteType,
+        promiseId: notePromiseId || null,
         body: noteBody,
       }),
     });
@@ -149,7 +184,8 @@ export default function PromiseNotesPanel({
       return;
     }
     setNoteBody("");
-    setFlash("Note saved.");
+    setNotePromiseId("");
+    setFlash(noteTypeLabel(parseNoteType((payload && payload.note && payload.note.noteType) || noteType)) + " saved.");
     load();
   }
 
@@ -240,7 +276,34 @@ export default function PromiseNotesPanel({
       )}
 
       <section className="ui-card space-y-3 p-4">
-        <h3 className="text-sm font-semibold text-white">Add note</h3>
+        <h3 className="text-sm font-semibold text-white">Add promise note or call log</h3>
+        <fieldset>
+          <legend className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Type</legend>
+          <div className="inline-flex rounded-lg border border-m-border p-0.5" role="radiogroup" aria-label="Note type">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={noteType === "call_log"}
+              className={"min-h-11 rounded-md px-3 text-sm " + (noteType === "call_log" ? "bg-m-dark text-white" : "text-m-text-muted hover:text-white")}
+              onClick={function () {
+                setNoteType("call_log");
+              }}
+            >
+              Call log
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={noteType === "promise_note"}
+              className={"min-h-11 rounded-md px-3 text-sm " + (noteType === "promise_note" ? "bg-m-dark text-white" : "text-m-text-muted hover:text-white")}
+              onClick={function () {
+                setNoteType("promise_note");
+              }}
+            >
+              Promise note
+            </button>
+          </div>
+        </fieldset>
         {invoiceOptions.length ? (
           <label className="block">
             <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Invoice (optional)</span>
@@ -255,20 +318,49 @@ export default function PromiseNotesPanel({
               })}
             </select>
           </label>
+        ) : (
+          <label className="block">
+            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Invoice (optional)</span>
+            <input
+              className="ui-input"
+              value={noteInvoice}
+              onChange={function (event) {
+                setNoteInvoice(event.target.value);
+              }}
+              placeholder="Invoice #"
+            />
+          </label>
+        )}
+        {promises.length ? (
+          <label className="block">
+            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Linked PTP (optional)</span>
+            <select className="ui-input" value={notePromiseId} onChange={function (event) { setNotePromiseId(event.target.value); }}>
+              <option value="">None</option>
+              {promises.map(function (row) {
+                return (
+                  <option key={row.id} value={row.id}>
+                    {promiseLinkLabel(row)}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
         ) : null}
         <label className="block">
-          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Call note</span>
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">
+            {noteType === "promise_note" ? "Promise note" : "Call log"}
+          </span>
           <textarea
             className="ui-input min-h-[6rem] py-2"
             value={noteBody}
             onChange={function (event) {
               setNoteBody(event.target.value);
             }}
-            placeholder="Spoke with AP, promised check Friday…"
+            placeholder={noteType === "promise_note" ? "Customer will wire Friday if we fax the statement…" : "Spoke with AP, left voicemail, next step…"}
           />
         </label>
         <button type="button" className="ui-btn-primary" disabled={busy === "note" || !noteBody.trim()} onClick={addNote}>
-          {busy === "note" ? "Saving…" : "Save note"}
+          {busy === "note" ? "Saving…" : noteType === "promise_note" ? "Save promise note" : "Save call log"}
         </button>
       </section>
 
@@ -397,23 +489,60 @@ export default function PromiseNotesPanel({
       </section>
 
       <section>
-        <h3 className="mb-2 text-[11px] uppercase tracking-wide text-m-text-muted">Notes</h3>
-        {notes.length === 0 ? (
-          <p className="text-sm text-m-text-muted">No call notes yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {notes.map(function (row) {
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[11px] uppercase tracking-wide text-m-text-muted">History</h3>
+          <div className="inline-flex rounded-lg border border-m-border p-0.5" role="tablist" aria-label="Note history filter">
+            {(["all", "call_log", "promise_note"] as const).map(function (id) {
+              const selected = historyType === id;
               return (
-                <li key={row.id} className="ui-card p-3">
-                  <p className="whitespace-pre-wrap text-sm text-white">{row.body}</p>
-                  <p className="mt-2 text-xs text-m-text-muted">
-                    {fmtStamp(row.createdAt)}
-                    {row.createdBy ? " · " + row.createdBy : ""}
-                    {row.invoiceNum ? " · " + row.invoiceNum : ""}
-                  </p>
-                </li>
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  className={"min-h-9 rounded-md px-2 text-xs " + (selected ? "bg-m-card text-white" : "text-m-text-muted hover:text-white")}
+                  onClick={function () {
+                    setHistoryType(id);
+                  }}
+                >
+                  {id === "all" ? "All" : noteTypeLabel(id)}
+                </button>
               );
             })}
+          </div>
+        </div>
+        {notes.filter(function (row) {
+          return historyType === "all" || row.noteType === historyType;
+        }).length === 0 ? (
+          <p className="text-sm text-m-text-muted">
+            {historyType === "promise_note" ? "No promise notes yet." : historyType === "call_log" ? "No call logs yet." : "No notes yet."}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {notes
+              .filter(function (row) {
+                return historyType === "all" || row.noteType === historyType;
+              })
+              .map(function (row) {
+                const ptp = notePromiseLabel(row, promises);
+                const invoices = invoiceLabel(row);
+                return (
+                  <li key={row.id} className="ui-card p-3">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex min-h-6 items-center rounded-full border border-m-border bg-m-dark px-2 text-[11px] font-medium text-white">
+                        {noteTypeLabel(row.noteType)}
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm text-white">{row.body}</p>
+                    <p className="mt-2 text-xs text-m-text-muted">
+                      {fmtStamp(row.createdAt)}
+                      {row.createdBy ? " · " + row.createdBy : ""}
+                      {invoices ? " · " + invoices : ""}
+                      {ptp ? " · " + ptp : ""}
+                    </p>
+                  </li>
+                );
+              })}
           </ul>
         )}
       </section>

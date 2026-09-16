@@ -116,7 +116,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "collections.chase.resume": "Collections chase resumed",
   "collections.promise.create": "Collections promise logged",
   "collections.promise.update": "Collections promise updated",
-  "collections.note.create": "Collections call note",
+  "collections.note.create": "Collections promise note / call log",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [

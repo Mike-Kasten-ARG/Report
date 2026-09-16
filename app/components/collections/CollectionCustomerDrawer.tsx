@@ -7,7 +7,7 @@ import Customer360Link from "../Customer360Link";
 
 /**
  * Customer detail drawer used by Collection Letters.
- * Coder 5: mount Promise-to-pay + call notes in `children` or the named region below.
+ * Coder 5: mount Promise-to-pay + promise notes / call logs in `children` or the named region below.
  * Do not put aging homepage or task-list workflow here.
  */
 export default function CollectionCustomerDrawer({
@@ -81,7 +81,7 @@ export default function CollectionCustomerDrawer({
           <div data-collections-slot="promise-to-pay" className="mt-5">
             {children || (
               <div className="rounded-xl border border-dashed border-m-border bg-m-card/40 px-3 py-4 text-sm text-m-text-muted">
-                Promise-to-pay and call notes will mount here.
+                Promise-to-pay, promise notes, and call logs will mount here.
               </div>
             )}
           </div>

@@ -16,4 +16,4 @@
 -- latest row whose invoice_ids contains invoice_num for this tenant.
 -- Email is out of scope.
 --
--- Promise-to-pay + call notes DDL: app/lib/collections/promises.sql
+-- Promise-to-pay + promise notes + call logs DDL: app/lib/collections/promises.sql

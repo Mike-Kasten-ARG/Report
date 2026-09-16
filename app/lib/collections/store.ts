@@ -1,6 +1,13 @@
 import { getSql } from "../db";
 import { upsertFollowUp } from "./followUpStore";
 import {
+  noteInvoiceIds,
+  noteInvoiceIdsFromDb,
+  parseLinkedPromiseId,
+  parseNoteType,
+  parseNoteTypeFilter,
+} from "./noteModel";
+import {
   brokenPromiseFollowUp,
   displayPromiseStatus,
   invoiceIdsFromDb,
@@ -121,12 +128,16 @@ function rowToPromise(row: any, today?: string): CollectionPromise {
 }
 
 function rowToNote(row: any): CollectionNote {
+  const invoiceIds = noteInvoiceIdsFromDb(row.invoice_ids, row.invoice_num);
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     customerId: text(row.customer_id, "Unknown"),
     customerName: text(row.customer_name, text(row.customer_id, "Unknown")),
-    invoiceNum: optionalInvoice(row.invoice_num),
+    invoiceNum: invoiceIds[0] || optionalInvoice(row.invoice_num),
+    invoiceIds: invoiceIds,
+    noteType: parseNoteType(row.note_type),
+    promiseId: parseLinkedPromiseId(row.promise_id),
     body: String(row.body || ""),
     createdBy: text(row.created_by) || null,
     createdAt: iso(row.created_at),
@@ -171,14 +182,33 @@ export async function ensureCollectionsContextSchema() {
         customer_id text NOT NULL,
         customer_name text NOT NULL DEFAULT '',
         invoice_num text,
+        invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+        note_type text NOT NULL DEFAULT 'call_log',
+        promise_id uuid,
         body text NOT NULL,
         created_by text,
         created_at timestamptz NOT NULL DEFAULT now()
       )
     `;
     await sql`
+      ALTER TABLE public.collection_notes
+      ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb
+    `;
+    await sql`
+      ALTER TABLE public.collection_notes
+      ADD COLUMN IF NOT EXISTS note_type text NOT NULL DEFAULT 'call_log'
+    `;
+    await sql`
+      ALTER TABLE public.collection_notes
+      ADD COLUMN IF NOT EXISTS promise_id uuid
+    `;
+    await sql`
       CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
       ON public.collection_notes (tenant_id, customer_id, created_at DESC)
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS collection_notes_tenant_type_idx
+      ON public.collection_notes (tenant_id, note_type, created_at DESC)
     `;
   } catch (e: any) {
     if (isPermissionError(e)) {
@@ -430,21 +460,36 @@ export async function updatePromise(opts: {
 
 export async function listNotes(
   tenantId: string,
-  filters: { customerId?: string | null; invoiceNum?: string | null; limit?: number } = {}
+  filters: {
+    customerId?: string | null;
+    invoiceNum?: string | null;
+    noteType?: string | null;
+    promiseId?: string | null;
+    limit?: number;
+  } = {}
 ): Promise<CollectionNote[]> {
   if (!isUuid(tenantId)) throw new Error("Select a tenant");
   await ensureCollectionsContextSchema();
   const sql = getSql();
   const customerId = text(filters.customerId) || null;
   const invoiceNum = text(filters.invoiceNum) || null;
+  const invoiceJson = JSON.stringify(invoiceNum ? [invoiceNum] : []);
+  const noteType = parseNoteTypeFilter(filters.noteType);
+  const promiseId = parseLinkedPromiseId(filters.promiseId);
   const limit = Math.min(500, Math.max(1, Number(filters.limit) || 200));
   return wrapDb(async function () {
     const rows = await sql`
-      SELECT id, tenant_id, customer_id, customer_name, invoice_num, body, created_by, created_at
+      SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, note_type, promise_id, body, created_by, created_at
       FROM public.collection_notes
       WHERE tenant_id = ${tenantId}::uuid
         AND (${customerId}::text IS NULL OR customer_id = ${customerId})
-        AND (${invoiceNum}::text IS NULL OR invoice_num = ${invoiceNum})
+        AND (
+          ${invoiceNum}::text IS NULL
+          OR invoice_num = ${invoiceNum}
+          OR invoice_ids @> ${invoiceJson}::jsonb
+        )
+        AND (${noteType}::text IS NULL OR note_type = ${noteType})
+        AND (${promiseId}::uuid IS NULL OR promise_id = ${promiseId}::uuid)
       ORDER BY created_at DESC
       LIMIT ${limit}
     `;
@@ -454,38 +499,68 @@ export async function listNotes(
   });
 }
 
+async function assertPromiseLink(opts: { tenantId: string; customerId: string; promiseId: string | null }) {
+  if (!opts.promiseId) return;
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id
+    FROM public.collection_promises
+    WHERE id = ${opts.promiseId}::uuid
+      AND tenant_id = ${opts.tenantId}::uuid
+      AND customer_id = ${opts.customerId}
+    LIMIT 1
+  `;
+  if (!rows || !rows[0]) {
+    throw new Error("promiseId must match a promise-to-pay on this customer");
+  }
+}
+
 export async function createNote(opts: {
   tenantId: string;
   createdBy?: string | null;
   customerId: unknown;
   customerName?: unknown;
   invoiceNum?: unknown;
+  invoiceIds?: unknown;
+  noteType?: unknown;
+  promiseId?: unknown;
   body: unknown;
 }): Promise<CollectionNote> {
   if (!isUuid(opts.tenantId)) throw new Error("Select a tenant");
   const customerId = requireCustomerId(opts.customerId);
   const customerName = text(opts.customerName, customerId).slice(0, 200);
-  const invoiceNum = optionalInvoice(opts.invoiceNum);
+  const invoiceIds = noteInvoiceIds(opts.invoiceIds, opts.invoiceNum);
+  const invoiceNum = invoiceIds[0] || optionalInvoice(opts.invoiceNum);
+  const invoiceJson = JSON.stringify(invoiceIds);
+  const noteType = parseNoteType(opts.noteType);
+  const promiseId = parseLinkedPromiseId(opts.promiseId);
   const body = requireNoteBody(opts.body);
   const createdBy = text(opts.createdBy).slice(0, 80) || null;
   await ensureCollectionsContextSchema();
+  await wrapDb(async function () {
+    await assertPromiseLink({ tenantId: opts.tenantId, customerId: customerId, promiseId: promiseId });
+    return true;
+  });
   const id = newId();
   const sql = getSql();
   return wrapDb(async function () {
     const rows = await sql`
       INSERT INTO public.collection_notes (
-        id, tenant_id, customer_id, customer_name, invoice_num, body, created_by, created_at
+        id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, note_type, promise_id, body, created_by, created_at
       ) VALUES (
         ${id}::uuid,
         ${opts.tenantId}::uuid,
         ${customerId},
         ${customerName},
         ${invoiceNum},
+        ${invoiceJson}::jsonb,
+        ${noteType},
+        ${promiseId}::uuid,
         ${body},
         ${createdBy},
         now()
       )
-      RETURNING id, tenant_id, customer_id, customer_name, invoice_num, body, created_by, created_at
+      RETURNING id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, note_type, promise_id, body, created_by, created_at
     `;
     return rowToNote(rows[0]);
   });

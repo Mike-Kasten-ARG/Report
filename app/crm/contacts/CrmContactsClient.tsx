@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
+import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
@@ -212,13 +213,16 @@ export default function CrmContactsClient({
       {!loading && !error && contacts.length ? (
         <div className="ui-card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-sm">
+            <table className="w-full min-w-[64rem] text-sm">
               <thead>
                 <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
                   <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Primary email</th>
+                  <th className="px-4 py-3">Party type</th>
+                  <th className="px-4 py-3">Contact type</th>
+                  <th className="px-4 py-3">Primary</th>
                   <th className="px-4 py-3">Mass mail</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Phone</th>
                   <th className="px-4 py-3">Account</th>
                 </tr>
               </thead>
@@ -241,11 +245,10 @@ export default function CrmContactsClient({
                       }}
                     >
                       <td className="px-4 py-3 font-medium text-white">{contact.name}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.contactType || contact.partyType)}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.primaryEmail || contact.email)}</td>
-                      <td className="px-4 py-3 text-m-text-muted">
-                        {contact.dontSendMassMail ? dash(contact.dontSendMassMail) : "—"}
-                      </td>
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
+                      <ContactHygieneCells contact={contact} />
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.phone)}</td>
                       <td className="px-4 py-3">
                         {contact.accountHref && contact.nteCustomerId ? (
                           <Link
@@ -312,7 +315,18 @@ export default function CrmContactsClient({
         </div>
       ) : null}
 
-      <ContactDetailDrawer contact={drawer} onClose={closeDrawer} />
+      <ContactDetailDrawer
+        contact={drawer}
+        onClose={closeDrawer}
+        onSaved={function (next) {
+          setDrawer(next);
+          setContacts(function (rows) {
+            return rows.map(function (row) {
+              return row.id === next.id ? next : row;
+            });
+          });
+        }}
+      />
     </div>
   );
 }

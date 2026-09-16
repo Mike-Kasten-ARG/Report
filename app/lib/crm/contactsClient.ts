@@ -1,3 +1,4 @@
+import { hygieneFromRow, type CrmContactHygienePatch } from "./contactHygiene";
 import type { CrmContact, CrmContactsPage } from "./contacts";
 import { CRM_CONTACTS_API, crmContactsApiHref } from "./routes";
 
@@ -23,18 +24,19 @@ export function normalizeCrmContact(value: unknown): CrmContact | null {
     const next = text(fields[key]);
     if (next) fieldText[key] = next;
   }
+  const hygiene = hygieneFromRow(row);
   return {
     id: id,
     partyType: text(row.partyType),
-    contactType: text(row.contactType),
+    contactType: hygiene.contactType,
+    isPrimaryEmail: hygiene.isPrimaryEmail,
+    dontSendMassMail: hygiene.dontSendMassMail,
     name: text(row.name) || id,
     firstName: text(row.firstName),
     lastName: text(row.lastName),
     email: text(row.email),
-    primaryEmail: text(row.primaryEmail) || text(row.email),
     phone: text(row.phone),
     title: text(row.title),
-    dontSendMassMail: text(row.dontSendMassMail),
     nteCustomerId: text(row.nteCustomerId),
     informCustomerId: text(row.informCustomerId),
     accountHref: text(row.accountHref) || null,
@@ -116,6 +118,27 @@ export async function fetchCrmContact(
   return {
     contact: normalizeCrmContact(record.contact),
     error: text(record.error) || (res.ok ? "" : "Failed to load contact"),
+    status: res.status,
+  };
+}
+
+export async function patchCrmContact(
+  id: string,
+  patch: CrmContactHygienePatch,
+  fetcher: typeof fetch = fetch
+): Promise<{ contact: CrmContact | null; error?: string; status: number }> {
+  const res = await fetcher(crmContactsApiHref(id), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  const body = await res.json().catch(function () {
+    return {};
+  });
+  const record = asRecord(body) || {};
+  return {
+    contact: normalizeCrmContact(record.contact),
+    error: text(record.error) || (res.ok ? "" : "Failed to update contact"),
     status: res.status,
   };
 }

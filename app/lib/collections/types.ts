@@ -1,3 +1,4 @@
+import type { CollectionNoteType } from "./noteModel";
 import type { PromiseStatus } from "./promiseModel";
 
 export type CollectionPromise = {
@@ -23,6 +24,9 @@ export type CollectionNote = {
   customerId: string;
   customerName: string;
   invoiceNum: string | null;
+  invoiceIds: string[];
+  noteType: CollectionNoteType;
+  promiseId: string | null;
   body: string;
   createdBy: string | null;
   createdAt: string;

@@ -56,12 +56,14 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm/contacts").id, "crm");
   assert.equal(productFromPath("/crm/accounts").id, "crm");
   assert.equal(productFromPath("/crm/accounts/abc").id, "crm");
+  assert.equal(productFromPath("/crm/contacts").id, "crm");
   assert.equal(productFromPath("/collections").id, "collections");
   assert.equal(productFromPath("/collections/homepage").id, "collections");
   assert.equal(productFromPath("/collections/task-list").id, "collections");
   assert.equal(productFromPath("/collections/letters").id, "collections");
   assert.equal(productFromPath("/collections/over-promise").id, "collections");
   assert.equal(productFromPath("/collections/letter-types").id, "collections");
+  assert.equal(productFromPath("/collections/notes").id, "collections");
   assert.equal(productFromPath("/collections/queue").id, "collections");
   assert.equal(productFromPath("/").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
@@ -72,6 +74,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/collections/task-list"), false);
   assert.equal(isBareProductPath("/collections/letters"), false);
   assert.equal(isBareProductPath("/collections/letter-types"), false);
+  assert.equal(isBareProductPath("/collections/notes"), false);
   assert.equal(isBareProductPath("/invoice-dash"), false);
 });
 
@@ -112,6 +115,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts/abc"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);

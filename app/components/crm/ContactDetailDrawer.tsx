@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import Customer360Link from "../Customer360Link";
 import type { CrmContact } from "../../lib/crm/contacts";
+import ContactHygieneEditor from "./ContactHygieneEditor";
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -17,9 +18,11 @@ function Field({ label, value }: { label: string; value: string }) {
 export default function ContactDetailDrawer({
   contact,
   onClose,
+  onSaved,
 }: {
   contact: CrmContact | null;
   onClose: () => void;
+  onSaved?: (contact: CrmContact) => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -53,16 +56,16 @@ export default function ContactDetailDrawer({
         "partyType",
         "contact_type",
         "contactType",
+        "is_primary_email",
+        "isPrimaryEmail",
+        "dont_send_mass_mail",
+        "dontSendMassMail",
         "name",
         "first_name",
         "last_name",
         "email",
-        "primary_email",
-        "primaryEmail",
         "phone",
         "title",
-        "dont_send_mass_mail",
-        "dontSendMassMail",
         "nte_customer_id",
         "inform_customer_id",
       ];
@@ -85,9 +88,7 @@ export default function ContactDetailDrawer({
             <h2 id="crm-contact-drawer-title" className="mt-1 truncate text-lg font-semibold text-white">
               {contact.name}
             </h2>
-            <p className="truncate text-xs text-m-text-muted">
-              {contact.contactType || contact.partyType || contact.id}
-            </p>
+            <p className="truncate text-xs text-m-text-muted">{contact.partyType || contact.id}</p>
           </div>
           <button ref={closeRef} type="button" className="ui-btn px-3 text-sm" onClick={onClose}>
             Close
@@ -95,14 +96,17 @@ export default function ContactDetailDrawer({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <dl className="grid grid-cols-1 gap-3 text-sm">
+            <ContactHygieneEditor
+              contact={contact}
+              onSaved={function (next) {
+                if (onSaved) onSaved(next);
+              }}
+            />
             <Field label="Party type" value={contact.partyType} />
-            <Field label="Contact type" value={contact.contactType} />
             <Field label="Name" value={contact.name} />
             <Field label="First name" value={contact.firstName} />
             <Field label="Last name" value={contact.lastName} />
-            <Field label="Primary email" value={contact.primaryEmail || contact.email} />
             <Field label="Email" value={contact.email} />
-            <Field label="Don't send mass mail" value={contact.dontSendMassMail} />
             <Field label="Phone" value={contact.phone} />
             <Field label="Title" value={contact.title} />
             <div className="ui-card px-3 py-2">
