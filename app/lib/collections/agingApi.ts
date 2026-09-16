@@ -1,41 +1,57 @@
 import { NextResponse } from "next/server";
-import { requireCollectionsTenant } from "./letterAuth";
-import { parseAgingSearchParams, toHomepageAgingBuckets } from "./aging";
-import { loadAgingCustomers, loadAgingSummary } from "./loadAging";
+import { requireApiTenant } from "../auth/sessionTenant";
+import { COLLECTIONS_AGING_BUCKETS, parseAgingBucketParam } from "./aging";
+import { toHomepageAgingBuckets } from "./agingHomepage";
+import { loadCollectionsAgingBucket, loadCollectionsAgingSummary } from "./loadAging";
 
-export async function respondAgingSummary(request: Request) {
-  const scoped = await requireCollectionsTenant(request);
-  if (!scoped.ok) return scoped.response;
-  const data = await loadAgingSummary(scoped.companyTag);
-  return NextResponse.json(data);
+function agingFilters(searchParams: URLSearchParams) {
+  return {
+    q: searchParams.get("q") || "",
+    customer: searchParams.get("customer") || searchParams.get("custNum") || "",
+  };
 }
 
-/** Coder 4 homepage cards: GET /api/collections/aging/buckets */
+/** Coder 4 card alias: GET /api/collections/aging/buckets — same loader as GET /api/collections/aging. */
 export async function respondAgingBuckets(request: Request) {
-  const scoped = await requireCollectionsTenant(request);
+  const scoped = await requireApiTenant(request);
   if (!scoped.ok) return scoped.response;
-  const summary = await loadAgingSummary(scoped.companyTag);
+  const { searchParams } = new URL(request.url);
+  const summary = await loadCollectionsAgingSummary({
+    companyTag: String(scoped.companyTag || ""),
+    filters: agingFilters(searchParams),
+  });
   const cards = toHomepageAgingBuckets(summary);
   return NextResponse.json({
     buckets: cards.buckets,
-    totals: summary.totals,
+    totals: cards.totals,
     asOf: summary.asOf,
-    bucketParam: summary.bucketParam,
-    bucketValues: summary.bucketValues,
+    truncated: summary.truncated,
+    note: summary.note,
+    bucketParam: "bucket",
   });
 }
 
+/** Customer drill alias of GET /api/collections/aging/:bucket */
 export async function respondAgingCustomers(request: Request, bucketFromPath?: string) {
-  const scoped = await requireCollectionsTenant(request);
+  const scoped = await requireApiTenant(request);
   if (!scoped.ok) return scoped.response;
-  const url = new URL(request.url);
-  if (bucketFromPath && !url.searchParams.get("bucket")) {
-    url.searchParams.set("bucket", bucketFromPath);
+  const { searchParams } = new URL(request.url);
+  const bucket = parseAgingBucketParam(bucketFromPath || searchParams.get("bucket"));
+  if (!bucket) {
+    return NextResponse.json(
+      {
+        error: "Unknown aging bucket. Use bucket=0-30|30-60|60-90|90-120|120+",
+        buckets: COLLECTIONS_AGING_BUCKETS.map(function (row) {
+          return row.id;
+        }),
+      },
+      { status: 400 }
+    );
   }
-  const parsed = parseAgingSearchParams(url.searchParams);
-  if (!parsed.ok) {
-    return NextResponse.json({ error: parsed.error }, { status: 400 });
-  }
-  const data = await loadAgingCustomers(scoped.companyTag, parsed.query);
+  const data = await loadCollectionsAgingBucket({
+    companyTag: String(scoped.companyTag || ""),
+    bucket: bucket,
+    filters: agingFilters(searchParams),
+  });
   return NextResponse.json(data);
 }

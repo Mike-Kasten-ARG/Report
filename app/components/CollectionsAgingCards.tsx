@@ -4,45 +4,46 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
-import {
-  COLLECTIONS_AGING_BUCKETS,
-  lettersHrefForBucket,
-  type CollectionsAgingBucketId,
-  type HomepageAgingBucket,
-} from "../lib/collections/aging";
+import { agingLettersPath, parseAgingBucketParam, type CollectionsAgingBucketId } from "../lib/collections/aging";
+import { collectionsLettersHref } from "../lib/collections/routes";
 
 type AgingCardsProps = {
   asPage?: boolean;
 };
 
-type BucketsResponse = {
-  buckets?: HomepageAgingBucket[];
-  totals?: { customerCount?: number; openAmount?: number; invoiceCount?: number };
+type CardRow = {
+  id: string;
+  label?: string;
+  customerCount?: number;
+  openAmount?: number;
+  balance?: number;
+  currency?: string;
+  href?: string;
+  lettersPath?: string;
+};
+
+type AgingResponse = {
+  buckets?: CardRow[];
+  totals?: { customerCount?: number; openAmount?: number; balance?: number };
   asOf?: string;
   error?: string;
 };
 
-function asBucketId(value: string): CollectionsAgingBucketId | null {
-  for (let i = 0; i < COLLECTIONS_AGING_BUCKETS.length; i++) {
-    if (COLLECTIONS_AGING_BUCKETS[i] === value) return COLLECTIONS_AGING_BUCKETS[i];
-  }
-  return null;
-}
-
-function cardHref(card: HomepageAgingBucket & { href?: string; lettersPath?: string }) {
+function cardHref(card: CardRow) {
   const fromApi = String(card.lettersPath || card.href || "").trim();
   if (fromApi) return fromApi;
-  const id = asBucketId(card.id);
-  return id ? lettersHrefForBucket(id) : "/collections/letters?bucket=" + encodeURIComponent(card.id);
+  const id = parseAgingBucketParam(card.id);
+  if (id) return agingLettersPath(id);
+  return collectionsLettersHref(card.id);
 }
 
-function cardAmount(card: HomepageAgingBucket & { balance?: number }) {
+function cardAmount(card: CardRow) {
   if (card.openAmount != null && Number.isFinite(Number(card.openAmount))) return Number(card.openAmount);
   return Number(card.balance) || 0;
 }
 
 export default function CollectionsAgingCards({ asPage = false }: AgingCardsProps) {
-  const [data, setData] = useState<BucketsResponse | null>(null);
+  const [data, setData] = useState<AgingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,10 +51,10 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch("/api/collections/aging/buckets")
+    fetch("/api/collections/aging")
       .then(function (r) {
         return r.json().then(function (body) {
-          return { ok: r.ok, body: body as BucketsResponse };
+          return { ok: r.ok, body: body as AgingResponse };
         });
       })
       .then(function (res) {
@@ -86,7 +87,7 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
   const totals = data?.totals || {};
   const TitleTag = asPage ? "h1" : "h2";
   const totalCustomers = Number(totals.customerCount) || 0;
-  const totalOpen = Number(totals.openAmount) || 0;
+  const totalOpen = Number(totals.openAmount != null ? totals.openAmount : totals.balance) || 0;
 
   return (
     <section aria-label="AR aging buckets">
@@ -124,9 +125,10 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
   );
 }
 
-function AgingCard({ card }: { card: HomepageAgingBucket & { href?: string; lettersPath?: string; balance?: number } }) {
+function AgingCard({ card }: { card: CardRow }) {
   const href = cardHref(card);
   const openAmount = cardAmount(card);
+  const id = (parseAgingBucketParam(card.id) || card.id) as CollectionsAgingBucketId | string;
   return (
     <Link
       href={href}
@@ -135,9 +137,9 @@ function AgingCard({ card }: { card: HomepageAgingBucket & { href?: string; lett
       <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Days past due</p>
       <p className="mt-1 text-2xl font-semibold tracking-tight text-white">{card.label || card.id}</p>
       <p className="mt-3 text-xl font-semibold text-white">{compactMoney(openAmount)}</p>
-      <p className="mt-1 text-xs text-m-text-muted">{compactCount(card.customerCount)} customers</p>
+      <p className="mt-1 text-xs text-m-text-muted">{compactCount(Number(card.customerCount) || 0)} customers</p>
       <p className="mt-3 text-[11px] text-m-text-muted/80 group-hover:text-m-accent">
-        Open Letters · bucket={card.id}
+        Open Letters · bucket={id}
       </p>
     </Link>
   );

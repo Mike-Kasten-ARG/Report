@@ -5,9 +5,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Coder 4 homepage contract.
- * Same SQL as GET /api/collections/aging — not a second warehouse query.
- * { buckets: [{ id, label, customerCount, openAmount, currency: "USD" }] }
+ * Thin card alias of GET /api/collections/aging (same loadCollectionsAgingSummary SQL).
+ * { buckets: [{ id, label, customerCount, openAmount, currency, lettersPath }] }
  */
 export async function GET(request: Request) {
   try {

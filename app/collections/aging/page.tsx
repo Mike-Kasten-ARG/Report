@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { COLLECTIONS_HOME_HREF } from "../../lib/products";
+import { COLLECTIONS_HOME_HREF } from "../../lib/collections/routes";
 
-/** Aging Dashboard lives at /collections/homepage. Coder 4 owns product nav. */
+/** Aging Dashboard lives at /collections/homepage. */
 export default function CollectionsAgingRedirect() {
   redirect(COLLECTIONS_HOME_HREF);
 }

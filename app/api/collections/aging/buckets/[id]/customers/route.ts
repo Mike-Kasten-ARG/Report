@@ -6,7 +6,7 @@ export const maxDuration = 60;
 
 type Ctx = { params: { id: string } };
 
-/** Alias of GET /api/collections/aging/customers?bucket=:id */
+/** Alias of GET /api/collections/aging/:bucket */
 export async function GET(request: Request, ctx: Ctx) {
   try {
     return await respondAgingCustomers(request, ctx.params && ctx.params.id);

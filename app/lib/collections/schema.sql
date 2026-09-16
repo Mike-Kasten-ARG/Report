@@ -1,0 +1,17 @@
+-- Coder 3 owns letter persistence. Do not create a second assignments table from this slice.
+-- Source of truth (PR / lib): app/lib/collections/letter-assignments.sql
+--
+-- public.collection_letter_assignments (
+--   id uuid PK,
+--   tenant_id uuid NOT NULL,          -- session tenants.id
+--   company_tag text NOT NULL,        -- nte_* tenant_id text
+--   letter_type_id text NOT NULL,     -- reminder | past-due | final-notice
+--   customer_id text,                 -- optional customer key
+--   invoice_ids jsonb NOT NULL,       -- open AR invoice_num strings
+--   assigned_by text,
+--   created_at timestamptz
+-- )
+--
+-- Aging GET APIs return invoice.letterAssignment = null. Coder 3 can left-join the
+-- latest row whose invoice_ids contains invoice_num for this tenant.
+-- Email is out of scope.

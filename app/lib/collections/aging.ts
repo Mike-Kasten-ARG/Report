@@ -1,291 +1,466 @@
 /**
- * Collections 1.0 aging dashboard contract.
+ * Shared Collections aging contract for Coder 1 (homepage) and Coder 2 (letters).
  *
- * Days past due vs due_date on open AR (not invoice-age). Boundaries:
- *   0-30   → 0..30  (includes current / not-yet-due as 0)
- *   30-60  → 31..60
- *   60-90  → 61..90
- *   90-120 → 91..120
- *   120+   → 121+
+ * Days past due = CURRENT_DATE - due_date on open AR (nte_accounting_open_ar).
+ * Buckets are half-open except the last: 0-30 is [0, 30), 30-60 is [30, 60), …, 120+ is [120, ∞).
+ * Not-yet-due invoices (negative days) clamp to 0 and land in 0-30.
+ * Missing due_date also lands in 0-30 with dueDateUnknown=true.
  *
- * Query param for Letters (Coder 2) and drill: bucket=0-30|30-60|60-90|90-120|120+
- * Distinct from the Task List `aging=` filter (Current|1-30|31-60|61-90|91-150|150+).
+ * Do not reuse AR Dash / Task List bucket ids (Current, 1-30, 31-60, 61-90, 91-150, 150+).
  */
 
-export const COLLECTIONS_AGING_BUCKETS = ["0-30", "30-60", "60-90", "90-120", "120+"] as const;
+import type { CollectionLetterAssignment } from "./letters";
 
-export type CollectionsAgingBucketId = (typeof COLLECTIONS_AGING_BUCKETS)[number];
-
-export const COLLECTIONS_AGING_BUCKET_PARAM = "bucket";
-
-export const COLLECTIONS_AGING_SOURCE_TABLES = ["nte_accounting_open_ar", "nte_invoice_h"] as const;
-
-export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
-
-export const COLLECTIONS_AGING_HREF = "/collections/aging";
+export const COLLECTIONS_AGING_API = "/api/collections/aging";
+export const COLLECTIONS_LETTERS_PATH = "/collections/letters";
 
 export const COLLECTIONS_AGING_NOTE =
-  "Aging is open AR by days past due. Customer count is distinct accounts with open $ in that bucket (an account can appear in more than one card). $ open is invoice balances in the bucket only.";
+  "Aging is days past due on open AR invoices (balance > 0), tenant-scoped by session. Letter assignment and email are not in this layer.";
 
-const BUCKET_SET: Record<string, CollectionsAgingBucketId> = {
-  "0-30": "0-30",
-  "30-60": "30-60",
-  "60-90": "60-90",
-  "90-120": "90-120",
-  "120+": "120+",
-  "120plus": "120+",
-  "120-plus": "120+",
-};
+export type CollectionsAgingBucketId = "0-30" | "30-60" | "60-90" | "90-120" | "120+";
 
-export function isCollectionsAgingBucket(value: string): value is CollectionsAgingBucketId {
-  for (let i = 0; i < COLLECTIONS_AGING_BUCKETS.length; i++) {
-    if (COLLECTIONS_AGING_BUCKETS[i] === value) return true;
-  }
-  return false;
-}
-
-/** Map days past due (CURRENT_DATE - due_date, floored at 0) to a dashboard bucket. */
-export function bucketForDaysPastDue(days: number | null | undefined): CollectionsAgingBucketId | "unknown" {
-  if (days == null || !Number.isFinite(Number(days))) return "unknown";
-  const d = Math.max(0, Math.floor(Number(days)));
-  if (d <= 30) return "0-30";
-  if (d <= 60) return "30-60";
-  if (d <= 90) return "60-90";
-  if (d <= 120) return "90-120";
-  return "120+";
-}
-
-export function parseAgingBucket(raw: string | null | undefined): CollectionsAgingBucketId | null {
-  const value = String(raw || "")
-    .trim()
-    .replace(/\s+/g, "");
-  if (!value || value === "all") return null;
-  const decoded = decodeBucketToken(value);
-  return BUCKET_SET[decoded] || null;
-}
-
-function decodeBucketToken(value: string) {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
-export function agingBucketHref(basePath: string, bucket: CollectionsAgingBucketId) {
-  return basePath + "?" + COLLECTIONS_AGING_BUCKET_PARAM + "=" + encodeURIComponent(bucket);
-}
-
-export function lettersHrefForBucket(bucket: CollectionsAgingBucketId) {
-  return agingBucketHref(COLLECTIONS_LETTERS_HREF, bucket);
-}
-
-/** Coder 4 homepage card contract — one object per bucket, no extra SQL. */
-export type HomepageAgingBucket = {
+export type CollectionsAgingBucketDef = {
   id: CollectionsAgingBucketId;
   label: string;
-  customerCount: number;
-  openAmount: number;
-  currency: "USD";
+  /** Inclusive lower bound in days past due (0 = due today or later / unknown due date). */
+  minDays: number;
+  /** Exclusive upper bound; null means unbounded (120+). */
+  maxDaysExclusive: number | null;
+  description: string;
 };
 
-export type HomepageAgingBucketsResponse = {
-  buckets: HomepageAgingBucket[];
-};
+export const COLLECTIONS_AGING_BUCKETS: CollectionsAgingBucketDef[] = [
+  {
+    id: "0-30",
+    label: "0-30",
+    minDays: 0,
+    maxDaysExclusive: 30,
+    description: "0 ≤ days past due < 30 (includes current / not yet due and invoices with no due date)",
+  },
+  {
+    id: "30-60",
+    label: "30-60",
+    minDays: 30,
+    maxDaysExclusive: 60,
+    description: "30 ≤ days past due < 60",
+  },
+  {
+    id: "60-90",
+    label: "60-90",
+    minDays: 60,
+    maxDaysExclusive: 90,
+    description: "60 ≤ days past due < 90",
+  },
+  {
+    id: "90-120",
+    label: "90-120",
+    minDays: 90,
+    maxDaysExclusive: 120,
+    description: "90 ≤ days past due < 120",
+  },
+  {
+    id: "120+",
+    label: "120+",
+    minDays: 120,
+    maxDaysExclusive: null,
+    description: "days past due ≥ 120",
+  },
+];
 
-export function toHomepageAgingBuckets(summary: AgingSummaryResponse): HomepageAgingBucketsResponse {
-  const buckets: HomepageAgingBucket[] = [];
-  const list = Array.isArray(summary.buckets) ? summary.buckets : [];
-  for (let i = 0; i < list.length; i++) {
-    const row = list[i];
-    buckets.push({
-      id: row.id,
-      label: row.label || row.id,
-      customerCount: intCount(row.customerCount),
-      openAmount: money(row.openAmount),
-      currency: "USD",
-    });
-  }
-  return { buckets: buckets };
-}
-
-export function agingDrillHrefForBucket(bucket: CollectionsAgingBucketId) {
-  return agingBucketHref(COLLECTIONS_AGING_HREF, bucket);
-}
-
-export type AgingBucketCard = {
-  id: CollectionsAgingBucketId;
-  label: string;
-  customerCount: number;
-  openAmount: number;
-  invoiceCount: number;
-  currency: "USD";
-  href: string;
-  drillHref: string;
-};
-
-export type AgingTotals = {
-  customerCount: number;
-  openAmount: number;
-  invoiceCount: number;
-};
-
-export type AgingSummaryResponse = {
-  asOf: string;
-  source: { tables: string[] };
-  buckets: AgingBucketCard[];
-  totals: AgingTotals;
-  unknownDueDate: AgingTotals;
-  note: string;
-  bucketParam: typeof COLLECTIONS_AGING_BUCKET_PARAM;
-  bucketValues: CollectionsAgingBucketId[];
-};
-
-export type AgingInvoiceRow = {
+export type CollectionsAgingInvoice = {
   invoiceNum: string;
   invoiceDate: string | null;
   dueDate: string | null;
-  balance: number;
+  dueDateUnknown: boolean;
   daysPastDue: number;
-  bucket: CollectionsAgingBucketId | "unknown";
+  overdue: boolean;
+  bucketId: CollectionsAgingBucketId;
+  customerKey: string;
+  customerName: string;
+  balance: number;
+  totalAmount: number;
   terms: string;
   branch: string;
+  salesman: string;
+  custPo: string;
+  /** Always null until Coder 3 wires collection_letter_assignments. */
+  letterAssignment: CollectionLetterAssignment | null;
 };
 
-export type AgingCustomerRow = {
-  custNum: string;
-  customer: string;
+export type CollectionsAgingCustomer = {
+  customerKey: string;
+  customerName: string;
+  /** Balance of invoices in the selected bucket (or all buckets on the summary grain). */
+  balance: number;
+  /** Customer open AR across every bucket. */
+  openBalance: number;
+  invoiceCount: number;
+  overdueInvoiceCount: number;
+  maxDaysPastDue: number;
+  oldestDueDate: string | null;
   salesman: string;
   branch: string;
-  openAmount: number;
-  totalOpenAmount: number;
+  invoices: CollectionsAgingInvoice[];
+};
+
+export type CollectionsAgingBucketSummary = CollectionsAgingBucketDef & {
+  balance: number;
   invoiceCount: number;
-  maxDaysPastDue: number;
-  oldestBucket: CollectionsAgingBucketId | "unknown";
-  invoices?: AgingInvoiceRow[];
-};
-
-export type AgingCustomersResponse = {
-  asOf: string;
-  bucket: CollectionsAgingBucketId | null;
-  source: { tables: string[] };
   customerCount: number;
-  openAmount: number;
-  customers: AgingCustomerRow[];
-  limit: number;
-  offset: number;
-  note: string;
-  bucketParam: typeof COLLECTIONS_AGING_BUCKET_PARAM;
-  bucketValues: CollectionsAgingBucketId[];
+  overdueBalance: number;
+  apiHref: string;
+  lettersPath: string;
 };
 
-export type AgingQuery = {
-  bucket: CollectionsAgingBucketId | null;
-  q: string | null;
-  custNum: string | null;
-  includeInvoices: boolean;
-  limit: number;
-  offset: number;
+export type CollectionsAgingTotals = {
+  balance: number;
+  invoiceCount: number;
+  customerCount: number;
+  overdueBalance: number;
+  overdueInvoiceCount: number;
+  unknownDueDateBalance: number;
+  unknownDueDateInvoices: number;
 };
 
-export type AgingQueryResult = { ok: true; query: AgingQuery } | { ok: false; error: string };
+export type CollectionsAgingFilters = {
+  q?: string;
+  customer?: string;
+};
 
-const INVALID_BUCKET =
-  "Invalid bucket. Use " + COLLECTIONS_AGING_BUCKET_PARAM + "=0-30|30-60|60-90|90-120|120+";
-
-export function parseAgingQuery(request: Request): AgingQueryResult {
-  const { searchParams } = new URL(request.url);
-  return parseAgingSearchParams(searchParams);
-}
-
-export function parseAgingSearchParams(searchParams: URLSearchParams): AgingQueryResult {
-  const bucketRaw = searchParams.get(COLLECTIONS_AGING_BUCKET_PARAM);
-  const trimmedBucket = String(bucketRaw || "").trim();
-  let bucket: CollectionsAgingBucketId | null = null;
-  if (trimmedBucket && trimmedBucket !== "all") {
-    bucket = parseAgingBucket(trimmedBucket);
-    if (!bucket) return { ok: false, error: INVALID_BUCKET };
-  }
-  const q = emptyToNull(searchParams.get("q"));
-  const custNum = emptyToNull(searchParams.get("custNum") || searchParams.get("customer"));
-  const includeRaw = String(searchParams.get("includeInvoices") || "").trim().toLowerCase();
-  const includeInvoices = includeRaw === "1" || includeRaw === "true" || includeRaw === "yes";
-  const limit = clampInt(searchParams.get("limit"), 100, 1, 500);
-  const offset = clampInt(searchParams.get("offset"), 0, 0, 1_000_000);
-  return {
-    ok: true,
-    query: {
-      bucket: bucket,
-      q: q,
-      custNum: custNum,
-      includeInvoices: includeInvoices,
-      limit: limit,
-      offset: offset,
-    },
-  };
-}
-
-export function emptyAgingTotals(): AgingTotals {
-  return { customerCount: 0, openAmount: 0, invoiceCount: 0 };
-}
-
-export function emptyAgingBucket(id: CollectionsAgingBucketId): AgingBucketCard {
-  return {
-    id: id,
-    label: id,
-    customerCount: 0,
-    openAmount: 0,
-    invoiceCount: 0,
-    currency: "USD",
-    href: lettersHrefForBucket(id),
-    drillHref: agingDrillHrefForBucket(id),
-  };
-}
-
-export function emptyAgingSummary(asOf: string): AgingSummaryResponse {
-  const buckets: AgingBucketCard[] = [];
-  for (let i = 0; i < COLLECTIONS_AGING_BUCKETS.length; i++) {
-    buckets.push(emptyAgingBucket(COLLECTIONS_AGING_BUCKETS[i]));
-  }
-  return {
-    asOf: asOf,
-    source: { tables: COLLECTIONS_AGING_SOURCE_TABLES.slice() },
-    buckets: buckets,
-    totals: emptyAgingTotals(),
-    unknownDueDate: emptyAgingTotals(),
-    note: COLLECTIONS_AGING_NOTE,
-    bucketParam: COLLECTIONS_AGING_BUCKET_PARAM,
-    bucketValues: COLLECTIONS_AGING_BUCKETS.slice(),
-  };
-}
-
-export function money(n: unknown) {
+function money(n: unknown) {
   const value = Number(n);
   return Number.isFinite(value) ? value : 0;
 }
 
-export function intCount(n: unknown) {
-  const value = Number(n);
-  return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
-}
-
-export function textValue(value: unknown, fallback = "") {
+function text(value: unknown, fallback: string) {
   const out = String(value || "").trim();
   return out || fallback;
 }
 
-export function dateValue(value: unknown) {
-  const out = String(value || "").trim().slice(0, 10);
-  return out || null;
+export function agingBucketDef(id: CollectionsAgingBucketId): CollectionsAgingBucketDef {
+  for (let i = 0; i < COLLECTIONS_AGING_BUCKETS.length; i++) {
+    if (COLLECTIONS_AGING_BUCKETS[i].id === id) return COLLECTIONS_AGING_BUCKETS[i];
+  }
+  return COLLECTIONS_AGING_BUCKETS[0];
 }
 
-function emptyToNull(value: string | null) {
-  const text = (value || "").trim();
-  return text && text !== "all" ? text : null;
+export function parseAgingBucketParam(raw: string | null | undefined): CollectionsAgingBucketId | null {
+  const value = String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/%2b/gi, "+")
+    .replace(/\s+/g, "");
+  if (value === "0-30" || value === "0_30") return "0-30";
+  if (value === "30-60" || value === "30_60") return "30-60";
+  if (value === "60-90" || value === "60_90") return "60-90";
+  if (value === "90-120" || value === "90_120") return "90-120";
+  if (value === "120+" || value === "120plus" || value === "120-plus" || value === "120_plus") return "120+";
+  return null;
 }
 
-function clampInt(raw: string | null, fallback: number, min: number, max: number) {
-  const parsed = parseInt(String(raw || ""), 10);
-  if (!Number.isInteger(parsed)) return fallback;
-  return Math.min(max, Math.max(min, parsed));
+/**
+ * Map a signed days-past-due value (CURRENT_DATE - due_date) onto a Collections bucket.
+ * null / unknown due date → 0-30.
+ */
+export function bucketIdFromDaysPastDue(daysPastDueRaw: number | null | undefined, unknownDue?: boolean): CollectionsAgingBucketId {
+  if (unknownDue || daysPastDueRaw == null || !Number.isFinite(Number(daysPastDueRaw))) return "0-30";
+  const days = Math.max(0, Math.floor(Number(daysPastDueRaw)));
+  if (days < 30) return "0-30";
+  if (days < 60) return "30-60";
+  if (days < 90) return "60-90";
+  if (days < 120) return "90-120";
+  return "120+";
+}
+
+export function displayDaysPastDue(daysPastDueRaw: number | null | undefined): number {
+  if (daysPastDueRaw == null || !Number.isFinite(Number(daysPastDueRaw))) return 0;
+  return Math.max(0, Math.floor(Number(daysPastDueRaw)));
+}
+
+export function invoiceIsOverdue(daysPastDueRaw: number | null | undefined, unknownDue?: boolean): boolean {
+  if (unknownDue || daysPastDueRaw == null || !Number.isFinite(Number(daysPastDueRaw))) return false;
+  return Number(daysPastDueRaw) > 0;
+}
+
+export function agingApiHref(id: CollectionsAgingBucketId): string {
+  return COLLECTIONS_AGING_API + "/" + encodeURIComponent(id);
+}
+
+export function agingLettersPath(id: CollectionsAgingBucketId): string {
+  return COLLECTIONS_LETTERS_PATH + "?bucket=" + encodeURIComponent(id);
+}
+
+export function emptyAgingTotals(): CollectionsAgingTotals {
+  return {
+    balance: 0,
+    invoiceCount: 0,
+    customerCount: 0,
+    overdueBalance: 0,
+    overdueInvoiceCount: 0,
+    unknownDueDateBalance: 0,
+    unknownDueDateInvoices: 0,
+  };
+}
+
+export function emptyBucketSummaries(): CollectionsAgingBucketSummary[] {
+  const out: CollectionsAgingBucketSummary[] = [];
+  for (let i = 0; i < COLLECTIONS_AGING_BUCKETS.length; i++) {
+    const def = COLLECTIONS_AGING_BUCKETS[i];
+    out.push({
+      ...def,
+      balance: 0,
+      invoiceCount: 0,
+      customerCount: 0,
+      overdueBalance: 0,
+      apiHref: agingApiHref(def.id),
+      lettersPath: agingLettersPath(def.id),
+    });
+  }
+  return out;
+}
+
+export function normalizeAgingInvoice(partial: Partial<CollectionsAgingInvoice> & { daysPastDueRaw?: number | null }): CollectionsAgingInvoice {
+  const unknown = partial.dueDateUnknown != null ? partial.dueDateUnknown === true : !partial.dueDate;
+  const raw = partial.daysPastDueRaw != null ? partial.daysPastDueRaw : partial.daysPastDue;
+  const days = displayDaysPastDue(raw);
+  const bucketId = partial.bucketId || bucketIdFromDaysPastDue(raw == null ? null : Number(raw), unknown);
+  const customerKey = text(partial.customerKey, "Unknown");
+  return {
+    invoiceNum: text(partial.invoiceNum, ""),
+    invoiceDate: partial.invoiceDate || null,
+    dueDate: partial.dueDate || null,
+    dueDateUnknown: unknown,
+    daysPastDue: days,
+    overdue: invoiceIsOverdue(raw == null ? null : Number(raw), unknown),
+    bucketId: bucketId,
+    customerKey: customerKey,
+    customerName: text(partial.customerName, customerKey),
+    balance: money(partial.balance),
+    totalAmount: money(partial.totalAmount),
+    terms: text(partial.terms, "Unknown"),
+    branch: text(partial.branch, "Unknown"),
+    salesman: text(partial.salesman, "Unknown"),
+    custPo: text(partial.custPo, ""),
+    letterAssignment: partial.letterAssignment || null,
+  };
+}
+
+function invoiceMatchesFilters(invoice: CollectionsAgingInvoice, filters: CollectionsAgingFilters): boolean {
+  const customer = String(filters.customer || "").trim().toLowerCase();
+  if (customer && customer !== "all") {
+    const key = invoice.customerKey.toLowerCase();
+    const name = invoice.customerName.toLowerCase();
+    if (key !== customer && name !== customer) return false;
+  }
+  const q = String(filters.q || "").trim().toLowerCase();
+  if (!q) return true;
+  const hay = (
+    invoice.customerName +
+    " " +
+    invoice.customerKey +
+    " " +
+    invoice.invoiceNum +
+    " " +
+    invoice.salesman +
+    " " +
+    invoice.branch
+  ).toLowerCase();
+  return hay.indexOf(q) >= 0;
+}
+
+function compareInvoices(a: CollectionsAgingInvoice, b: CollectionsAgingInvoice) {
+  if (b.daysPastDue !== a.daysPastDue) return b.daysPastDue - a.daysPastDue;
+  const dueA = a.dueDate || "";
+  const dueB = b.dueDate || "";
+  if (dueA !== dueB) return dueA < dueB ? -1 : 1;
+  return a.invoiceNum < b.invoiceNum ? -1 : a.invoiceNum > b.invoiceNum ? 1 : 0;
+}
+
+function compareCustomers(a: CollectionsAgingCustomer, b: CollectionsAgingCustomer) {
+  if (b.maxDaysPastDue !== a.maxDaysPastDue) return b.maxDaysPastDue - a.maxDaysPastDue;
+  if (b.balance !== a.balance) return b.balance - a.balance;
+  return a.customerName < b.customerName ? -1 : a.customerName > b.customerName ? 1 : 0;
+}
+
+export function customerOpenBalances(invoices: CollectionsAgingInvoice[]): Record<string, number> {
+  const sums: Record<string, number> = {};
+  for (let i = 0; i < invoices.length; i++) {
+    const invoice = invoices[i];
+    const key = invoice.customerKey;
+    sums[key] = money(sums[key]) + invoice.balance;
+  }
+  return sums;
+}
+
+export function groupAgingCustomers(
+  invoices: CollectionsAgingInvoice[],
+  openBalances?: Record<string, number>
+): CollectionsAgingCustomer[] {
+  const byKey: Record<string, CollectionsAgingCustomer> = {};
+  const order: string[] = [];
+  for (let i = 0; i < invoices.length; i++) {
+    const invoice = invoices[i];
+    if (invoice.balance <= 0) continue;
+    const key = invoice.customerKey;
+    let customer = byKey[key];
+    if (!customer) {
+      customer = {
+        customerKey: key,
+        customerName: invoice.customerName,
+        balance: 0,
+        openBalance: openBalances && openBalances[key] != null ? money(openBalances[key]) : 0,
+        invoiceCount: 0,
+        overdueInvoiceCount: 0,
+        maxDaysPastDue: 0,
+        oldestDueDate: null,
+        salesman: invoice.salesman,
+        branch: invoice.branch,
+        invoices: [],
+      };
+      byKey[key] = customer;
+      order.push(key);
+    }
+    customer.balance += invoice.balance;
+    customer.invoiceCount += 1;
+    if (invoice.overdue) customer.overdueInvoiceCount += 1;
+    if (invoice.daysPastDue > customer.maxDaysPastDue) customer.maxDaysPastDue = invoice.daysPastDue;
+    if (invoice.dueDate && (!customer.oldestDueDate || invoice.dueDate < customer.oldestDueDate)) {
+      customer.oldestDueDate = invoice.dueDate;
+    }
+    customer.invoices.push(invoice);
+  }
+  const out: CollectionsAgingCustomer[] = [];
+  for (let i = 0; i < order.length; i++) {
+    const customer = byKey[order[i]];
+    if (!openBalances) customer.openBalance = customer.balance;
+    customer.invoices.sort(compareInvoices);
+    out.push(customer);
+  }
+  out.sort(compareCustomers);
+  return out;
+}
+
+export function summarizeAgingInvoices(invoices: CollectionsAgingInvoice[]): {
+  buckets: CollectionsAgingBucketSummary[];
+  totals: CollectionsAgingTotals;
+} {
+  const buckets = emptyBucketSummaries();
+  const index: Record<string, CollectionsAgingBucketSummary> = {};
+  for (let i = 0; i < buckets.length; i++) index[buckets[i].id] = buckets[i];
+  const totals = emptyAgingTotals();
+  const customers = new Set<string>();
+  const bucketCustomers: Record<string, Set<string>> = {};
+  for (let i = 0; i < buckets.length; i++) bucketCustomers[buckets[i].id] = new Set();
+
+  for (let i = 0; i < invoices.length; i++) {
+    const invoice = invoices[i];
+    if (invoice.balance <= 0) continue;
+    const bucket = index[invoice.bucketId];
+    if (!bucket) continue;
+    bucket.balance += invoice.balance;
+    bucket.invoiceCount += 1;
+    if (invoice.overdue) bucket.overdueBalance += invoice.balance;
+    bucketCustomers[invoice.bucketId].add(invoice.customerKey);
+    totals.balance += invoice.balance;
+    totals.invoiceCount += 1;
+    customers.add(invoice.customerKey);
+    if (invoice.overdue) {
+      totals.overdueBalance += invoice.balance;
+      totals.overdueInvoiceCount += 1;
+    }
+    if (invoice.dueDateUnknown) {
+      totals.unknownDueDateBalance += invoice.balance;
+      totals.unknownDueDateInvoices += 1;
+    }
+  }
+
+  for (let i = 0; i < buckets.length; i++) {
+    buckets[i].customerCount = bucketCustomers[buckets[i].id].size;
+  }
+  totals.customerCount = customers.size;
+  return { buckets: buckets, totals: totals };
+}
+
+export function invoicesInBucket(invoices: CollectionsAgingInvoice[], bucketId: CollectionsAgingBucketId): CollectionsAgingInvoice[] {
+  const out: CollectionsAgingInvoice[] = [];
+  for (let i = 0; i < invoices.length; i++) {
+    if (invoices[i].bucketId === bucketId) out.push(invoices[i]);
+  }
+  return out;
+}
+
+export function filterAgingInvoices(invoices: CollectionsAgingInvoice[], filters: CollectionsAgingFilters): CollectionsAgingInvoice[] {
+  const out: CollectionsAgingInvoice[] = [];
+  for (let i = 0; i < invoices.length; i++) {
+    if (invoiceMatchesFilters(invoices[i], filters)) out.push(invoices[i]);
+  }
+  return out;
+}
+
+export function buildAgingSummary(invoices: CollectionsAgingInvoice[], filters?: CollectionsAgingFilters) {
+  const filtered = filterAgingInvoices(invoices, filters || {});
+  const rolled = summarizeAgingInvoices(filtered);
+  return {
+    basis: "days_past_due" as const,
+    buckets: rolled.buckets,
+    totals: rolled.totals,
+    definitions: COLLECTIONS_AGING_BUCKETS,
+    note: COLLECTIONS_AGING_NOTE,
+  };
+}
+
+export function buildAgingBucketDetail(
+  invoices: CollectionsAgingInvoice[],
+  bucketId: CollectionsAgingBucketId,
+  filters?: CollectionsAgingFilters
+) {
+  const filtered = filterAgingInvoices(invoices, filters || {});
+  const openBalances = customerOpenBalances(filtered);
+  const inBucket = invoicesInBucket(filtered, bucketId);
+  const customers = groupAgingCustomers(inBucket, openBalances);
+  const rolled = summarizeAgingInvoices(inBucket);
+  const bucket = rolled.buckets.filter(function (row) {
+    return row.id === bucketId;
+  })[0] || emptyBucketSummaries().filter(function (row) {
+    return row.id === bucketId;
+  })[0];
+  return {
+    basis: "days_past_due" as const,
+    bucket: bucket,
+    customers: customers,
+    totals: rolled.totals,
+    note: COLLECTIONS_AGING_NOTE,
+  };
+}
+
+export function agingInvoiceFromSql(raw: Record<string, unknown>): CollectionsAgingInvoice {
+  const dueDate = dateText(raw.due_date);
+  const unknown = !dueDate;
+  const rawDays = raw.days_past_due_raw == null || raw.days_past_due_raw === "" ? null : Number(raw.days_past_due_raw);
+  return normalizeAgingInvoice({
+    invoiceNum: text(raw.invoice_num, ""),
+    invoiceDate: dateText(raw.inv_date),
+    dueDate: dueDate,
+    dueDateUnknown: unknown,
+    daysPastDueRaw: unknown ? null : rawDays,
+    customerKey: text(raw.customer_key, "Unknown"),
+    customerName: text(raw.customer_name, ""),
+    balance: money(raw.balance),
+    totalAmount: money(raw.total_amount),
+    terms: text(raw.terms, "Unknown"),
+    branch: text(raw.branch, "Unknown"),
+    salesman: text(raw.salesman, "Unknown"),
+    custPo: text(raw.cust_po, ""),
+    letterAssignment: null,
+  });
+}
+
+function dateText(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  const textValue = String(value).trim();
+  if (!textValue) return null;
+  return textValue.slice(0, 10);
 }
