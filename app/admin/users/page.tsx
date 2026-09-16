@@ -129,7 +129,8 @@ export default function AdminUsersPage() {
     <div className="max-w-5xl">
       <h1 className="text-2xl font-bold text-white mb-1">Users</h1>
       <p className="text-sm text-m-text-muted mb-6">
-        Master admin. Assigning multiple memberships is stored even though login activates one tenant in v1.
+        Master admin. One user can belong to multiple tenants. Login activates one tenant per session;
+        the user can switch among assigned tenants.
       </p>
       {error ? (
         <p className="mb-4 text-sm text-red-300" role="alert">

@@ -8,8 +8,10 @@ import {
   listUsersWithMemberships,
   setEndUserActive,
   setEndUserAllowedTabs,
+  setEndUserMemberships,
   setEndUserPassword,
 } from "../../../lib/auth/users";
+import { collectTenantIds } from "../../../lib/auth/sessionTenants";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../../../lib/auth/roles";
 import { displayAllowedTabs, GRANTABLE_TABS, sanitizeGrantableTabIds } from "../../../lib/nav/tabs";
 import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../lib/audit";
@@ -85,20 +87,20 @@ export async function POST(request: Request) {
     const body = await request.json().catch(function () {
       return {};
     });
-    const tenantId = String(body.tenantId || "");
+    const tenantIds = collectTenantIds({ tenantId: body.tenantId, tenantIds: body.tenantIds });
     const role = String(body.role || DEFAULT_MEMBERSHIP_ROLE);
     const username = String(body.username || "");
     const allowedTabs = parseAllowedTabsBody(body.allowedTabs);
     const user = await createEndUser({
       username: username,
       password: String(body.password || ""),
-      tenantId: tenantId,
+      tenantIds: tenantIds,
       role: role,
       allowedTabs: allowedTabs,
     });
     await writeAuditEvent({
       request: request,
-      tenantId: tenantId,
+      tenantId: tenantIds[0] || null,
       actorUserId: gated.userId,
       actorUsername: gated.username,
       action: AUDIT_ACTIONS.USER_CREATE,
@@ -107,7 +109,8 @@ export async function POST(request: Request) {
       summary: "Created user " + user.username,
       after: {
         username: user.username,
-        tenantId: tenantId,
+        tenantId: tenantIds[0] || null,
+        tenantIds: tenantIds,
         role: role,
         active: true,
         isMaster: false,
@@ -165,6 +168,38 @@ export async function PATCH(request: Request) {
         entityId: userId,
         summary: "Reset password for " + (existing && existing.username ? existing.username : userId),
         after: { passwordChanged: true },
+      });
+    }
+    if (Array.isArray(body.tenantIds)) {
+      const tenantIds = collectTenantIds({ tenantIds: body.tenantIds });
+      const beforeSnap: { tenantId: string; tenantName: string; role: string }[] = [];
+      for (let i = 0; i < memberships.length; i++) {
+        beforeSnap.push({
+          tenantId: memberships[i].tenantId,
+          tenantName: memberships[i].tenantName,
+          role: memberships[i].role,
+        });
+      }
+      const afterMemberships = await setEndUserMemberships(userId, tenantIds, body.role ? String(body.role) : undefined);
+      const afterSnap: { tenantId: string; tenantName: string; role: string }[] = [];
+      for (let i = 0; i < afterMemberships.length; i++) {
+        afterSnap.push({
+          tenantId: afterMemberships[i].tenantId,
+          tenantName: afterMemberships[i].tenantName,
+          role: afterMemberships[i].role,
+        });
+      }
+      await writeAuditEvent({
+        request: request,
+        tenantId: tenantIds[0] || tenantId,
+        actorUserId: gated.userId,
+        actorUsername: gated.username,
+        action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
+        entityType: "user",
+        entityId: userId,
+        summary: "Updated tenant memberships for " + (existing && existing.username ? existing.username : userId),
+        before: { memberships: beforeSnap },
+        after: { memberships: afterSnap },
       });
     }
     if (Array.isArray(body.allowedTabs)) {

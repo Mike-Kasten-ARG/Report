@@ -194,10 +194,11 @@ export default function UserMasterPage() {
   const [loading, setLoading] = useState(true);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [tenantId, setTenantId] = useState("");
+  const [createTenantIds, setCreateTenantIds] = useState<string[]>([]);
   const [role, setRole] = useState<MembershipRole>(DEFAULT_MEMBERSHIP_ROLE);
   const [createTabs, setCreateTabs] = useState<string[]>(GRANTABLE_TAB_IDS.slice());
   const [editTabs, setEditTabs] = useState<Record<string, string[]>>({});
+  const [editTenantIds, setEditTenantIds] = useState<Record<string, string[]>>({});
   const [resetPasswords, setResetPasswords] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
 
@@ -209,24 +210,33 @@ export default function UserMasterPage() {
     setUsers(list);
     const tenantList: TenantOpt[] = Array.isArray(data.tenants) ? data.tenants : [];
     setTenants(tenantList);
-    setTenantId(function (current) {
-      if (current) {
-        for (let i = 0; i < tenantList.length; i++) {
-          if (tenantList[i].id === current) return current;
+    const allTenantIds: string[] = [];
+    for (let i = 0; i < tenantList.length; i++) allTenantIds.push(tenantList[i].id);
+    setCreateTenantIds(function (current) {
+      if (current.length) {
+        const kept: string[] = [];
+        for (let i = 0; i < current.length; i++) {
+          if (hasId(allTenantIds, current[i])) kept.push(current[i]);
         }
+        return kept;
       }
-      return tenantList.length === 1 ? tenantList[0].id : current;
+      return tenantList.length === 1 ? [tenantList[0].id] : current;
     });
     const next: Record<string, string[]> = {};
+    const nextTenants: Record<string, string[]> = {};
     for (let i = 0; i < list.length; i++) {
       const mems = list[i].memberships || [];
+      const ids: string[] = [];
       for (let j = 0; j < mems.length; j++) {
+        ids.push(mems[j].tenantId);
         next[tabEditKey(list[i].id, mems[j].tenantId)] = Array.isArray(mems[j].allowedTabs)
           ? mems[j].allowedTabs.slice()
           : GRANTABLE_TAB_IDS.slice();
       }
+      nextTenants[list[i].id] = ids;
     }
     setEditTabs(next);
+    setEditTenantIds(nextTenants);
   }
 
   useEffect(function () {
@@ -243,8 +253,8 @@ export default function UserMasterPage() {
     e.preventDefault();
     setError("");
     setNotice("");
-    if (!tenantId) {
-      setError("Tenant is required.");
+    if (!createTenantIds.length) {
+      setError("Select at least one tenant.");
       return;
     }
     if (!username.trim()) {
@@ -263,7 +273,7 @@ export default function UserMasterPage() {
         body: JSON.stringify({
           username: username.trim(),
           password: password,
-          tenantId: tenantId,
+          tenantIds: createTenantIds,
           role: role,
           allowedTabs: createTabs,
         }),
@@ -272,9 +282,12 @@ export default function UserMasterPage() {
       if (!res.ok) throw new Error(data.error || "Create failed");
       setUsername("");
       setPassword("");
+      setCreateTenantIds([]);
       setRole(DEFAULT_MEMBERSHIP_ROLE);
       setCreateTabs(GRANTABLE_TAB_IDS.slice());
-      setNotice("User created. They can sign in with this username and password for that tenant only.");
+      setNotice(
+        "User created. They can sign in with this username and password and use any assigned tenant."
+      );
       await reload();
     } catch (err: any) {
       setError(err && err.message ? String(err.message) : "Create failed");
@@ -310,8 +323,9 @@ export default function UserMasterPage() {
       <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Master Settings</p>
       <h1 className="text-2xl font-bold text-white mb-1">User Master</h1>
       <p className="text-sm text-m-text-muted mb-6">
-        Create tenant end users. Each user is assigned one tenant, a membership role, and main-tab access
-        matching the live sidebar.
+        Create tenant end users. Attach one or more tenants (a user can belong to three tenants at once),
+        a membership role, and main-tab access matching the live sidebar. Login activates one tenant per
+        session; the user can switch among assigned tenants.
       </p>
       {error ? (
         <p className="mb-4 text-sm text-red-300" role="alert">
@@ -323,28 +337,33 @@ export default function UserMasterPage() {
       <form onSubmit={onCreate} className="bg-m-card border border-m-border rounded-lg p-4 mb-8">
         <h2 className="text-sm font-semibold text-white mb-3">Create user</h2>
         <div className="grid gap-3 md:grid-cols-2">
-          <div>
-            <label htmlFor="user-master-tenant" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
-              Tenant
-            </label>
-            <select
-              id="user-master-tenant"
-              required
-              value={tenantId}
-              onChange={function (e) {
-                setTenantId(e.target.value);
-              }}
-              className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
-            >
-              <option value="">Select tenant</option>
+          <div className="md:col-span-2">
+            <p id="user-master-tenants-label" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+              Tenants
+            </p>
+            <div className="flex flex-wrap gap-2" role="group" aria-labelledby="user-master-tenants-label">
               {tenants.map(function (t) {
+                const on = hasId(createTenantIds, t.id);
                 return (
-                  <option key={t.id} value={t.id}>
+                  <button
+                    type="button"
+                    key={t.id}
+                    onClick={function () {
+                      setCreateTenantIds(toggleId(createTenantIds, t.id));
+                    }}
+                    className={`px-2 py-1 rounded text-xs border ${
+                      on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
+                    }`}
+                  >
                     {t.name} · {t.companyTag}
-                  </option>
+                  </button>
                 );
               })}
-            </select>
+            </div>
+            <p className="mt-2 text-xs text-m-text-muted">
+              Select every tenant this user should access. Memberships are stored in public.memberships — no
+              sync job.
+            </p>
           </div>
           <div>
             <label htmlFor="user-master-username" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
@@ -432,6 +451,49 @@ export default function UserMasterPage() {
                       .join(" · ")
                   : "No tenant membership"}
               </p>
+              <p className="text-xs uppercase tracking-wide text-m-text-muted mb-2">Memberships</p>
+              <div className="flex flex-wrap gap-2 mb-3">
+                {tenants.map(function (t) {
+                  const ids = editTenantIds[u.id] || [];
+                  const on = hasId(ids, t.id);
+                  return (
+                    <button
+                      type="button"
+                      key={t.id}
+                      onClick={function () {
+                        setEditTenantIds(function (prev) {
+                          const next = Object.assign({}, prev);
+                          next[u.id] = toggleId(prev[u.id] || [], t.id);
+                          return next;
+                        });
+                      }}
+                      className={`px-2 py-1 rounded text-xs border ${
+                        on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
+                      }`}
+                    >
+                      {t.name} · {t.companyTag}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={function () {
+                  const ids = editTenantIds[u.id] || [];
+                  if (!ids.length) {
+                    setError("At least one tenant is required.");
+                    return;
+                  }
+                  patchUser(
+                    { userId: u.id, tenantIds: ids },
+                    "Tenant memberships saved for " + u.username + "."
+                  );
+                }}
+                className="mb-4 px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+              >
+                Save memberships
+              </button>
               {u.memberships.map(function (m) {
                 const key = tabEditKey(u.id, m.tenantId);
                 const selected = editTabs[key] || m.allowedTabs || [];
