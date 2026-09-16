@@ -33,7 +33,6 @@ function task(partial: Partial<CollectionTask>): CollectionTask {
     branch: "DAL",
     status: "open",
     priority: "medium",
-    promiseDate: null,
     followUpAt: null,
     owner: null,
     source: "ar-aging",

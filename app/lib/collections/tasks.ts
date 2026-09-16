@@ -21,12 +21,10 @@ export type CollectionTask = {
   status: CollectionTaskStatus;
   priority: CollectionTaskPriority;
   /**
-   * Follow-up due date. Exclusive field name: `followUpAt`.
-   * ISO date `YYYY-MM-DD`. Same field Coder 5 uses for promise-to-pay.
+   * Exclusive follow-up / promise date. Field name: `followUpAt`.
+   * ISO date `YYYY-MM-DD`. Coder 5 writes promises to this same field.
    */
   followUpAt: string | null;
-  /** @deprecated Use followUpAt. Kept null for older readers. */
-  promiseDate: string | null;
   /** Not populated until collector assignment exists. */
   owner: string | null;
   source: "ar-aging";
@@ -141,7 +139,6 @@ export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
     status: "open",
     priority: priorityFromAging({ agingBucket: agingBucket, daysPastDue: daysPastDue, overdueBalance: overdueBalance }),
     followUpAt: null,
-    promiseDate: null,
     owner: null,
     source: "ar-aging",
   };
