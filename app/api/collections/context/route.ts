@@ -22,6 +22,8 @@ export async function GET(request: Request) {
       promises: data.promises,
       notes: data.notes,
       brokenPromises: data.brokenPromises,
+      brokenPromiseCount: data.brokenPromiseCount,
+      openPromiseCount: data.openPromiseCount,
       pauseChase: data.pauseChase,
     });
   } catch (e: any) {

@@ -129,6 +129,69 @@ export function pauseChaseFromPromises(
   return false;
 }
 
+export type PromiseCustomerSummary = {
+  customerId: string;
+  customerName: string;
+  brokenPromiseCount: number;
+  openPromiseCount: number;
+  pauseChase: boolean;
+};
+
+/**
+ * Letters worklist join: counts per customerId from collection_promises
+ * (same table as PTP writes — not a parallel store).
+ */
+export function summarizePromisesByCustomer(
+  promises: Array<{
+    customerId: string;
+    customerName?: string;
+    status: string;
+    followUpAt: string;
+    broken?: boolean;
+  }>,
+  today?: string
+): PromiseCustomerSummary[] {
+  const list = Array.isArray(promises) ? promises : [];
+  const byId: Record<
+    string,
+    { customerId: string; customerName: string; brokenPromiseCount: number; openPromiseCount: number }
+  > = {};
+  const order: string[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    const customerId = String(row.customerId || "").trim();
+    if (!customerId) continue;
+    if (!byId[customerId]) {
+      byId[customerId] = {
+        customerId: customerId,
+        customerName: String(row.customerName || customerId).trim() || customerId,
+        brokenPromiseCount: 0,
+        openPromiseCount: 0,
+      };
+      order.push(customerId);
+    }
+    const bucket = byId[customerId];
+    if (!bucket.customerName || bucket.customerName === customerId) {
+      const name = String(row.customerName || "").trim();
+      if (name) bucket.customerName = name;
+    }
+    if (isOpenPromise(row.status, row.followUpAt, today)) bucket.openPromiseCount += 1;
+    else if (isPromiseBroken(row.status, row.followUpAt, today)) bucket.brokenPromiseCount += 1;
+  }
+  const out: PromiseCustomerSummary[] = [];
+  for (let j = 0; j < order.length; j++) {
+    const row = byId[order[j]];
+    out.push({
+      customerId: row.customerId,
+      customerName: row.customerName,
+      brokenPromiseCount: row.brokenPromiseCount,
+      openPromiseCount: row.openPromiseCount,
+      pauseChase: row.openPromiseCount > 0,
+    });
+  }
+  return out;
+}
+
 /** First transition to broken writes Coder 4 follow-up; later updates must not reset the date. */
 export function shouldWriteBrokenFollowUp(storedBefore: string, storedAfter: string): boolean {
   return parsePromiseStatus(storedAfter) === "broken" && parsePromiseStatus(storedBefore) !== "broken";

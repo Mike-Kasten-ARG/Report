@@ -13,6 +13,7 @@ import {
   promiseTaskId,
   requireFollowUpAt,
   shouldWriteBrokenFollowUp,
+  summarizePromisesByCustomer,
   toPromiseCalendarItem,
 } from "./promiseModel";
 import { taskFromArAgingRow } from "./tasks";
@@ -116,4 +117,25 @@ test("pauseChase is true only while an open PTP exists; broken follow-up writes 
   assert.equal(shouldWriteBrokenFollowUp("open", "broken"), true);
   assert.equal(shouldWriteBrokenFollowUp("broken", "broken"), false);
   assert.equal(shouldWriteBrokenFollowUp("open", "kept"), false);
+});
+
+test("promise summary counts broken vs open per customer for Letters worklist", function () {
+  const rows = summarizePromisesByCustomer(
+    [
+      { customerId: "C1", customerName: "Acme", status: "open", followUpAt: "2026-09-20" },
+      { customerId: "C1", customerName: "Acme", status: "open", followUpAt: "2026-09-01" },
+      { customerId: "C1", customerName: "Acme", status: "broken", followUpAt: "2026-08-01" },
+      { customerId: "C2", customerName: "Beta", status: "kept", followUpAt: "2026-09-01" },
+    ],
+    "2026-09-16"
+  );
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].customerId, "C1");
+  assert.equal(rows[0].brokenPromiseCount, 2);
+  assert.equal(rows[0].openPromiseCount, 1);
+  assert.equal(rows[0].pauseChase, true);
+  assert.equal(rows[1].customerId, "C2");
+  assert.equal(rows[1].brokenPromiseCount, 0);
+  assert.equal(rows[1].openPromiseCount, 0);
+  assert.equal(rows[1].pauseChase, false);
 });

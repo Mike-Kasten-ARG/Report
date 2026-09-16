@@ -12,7 +12,9 @@ import {
   pauseChaseFromPromises,
   requireFollowUpAt,
   shouldWriteBrokenFollowUp,
+  summarizePromisesByCustomer,
   utcToday,
+  type PromiseCustomerSummary,
 } from "./promiseModel";
 import { isUuid, newId } from "./ids";
 import type { CollectionNote, CollectionPromise } from "./types";
@@ -268,6 +270,55 @@ export async function listPromises(tenantId: string, filters: PromiseListFilters
   });
 }
 
+export async function loadPromiseSummaries(
+  tenantId: string,
+  filters: { customerId?: string | null; customerIds?: string[] | null } = {}
+): Promise<{ customers: PromiseCustomerSummary[]; byCustomerId: Record<string, PromiseCustomerSummary> }> {
+  const requested: string[] = [];
+  const seen: Record<string, boolean> = {};
+  function addId(value: unknown) {
+    const id = text(value);
+    if (!id || seen[id]) return;
+    seen[id] = true;
+    requested.push(id);
+  }
+  addId(filters.customerId);
+  const extra = Array.isArray(filters.customerIds) ? filters.customerIds : [];
+  for (let i = 0; i < extra.length; i++) addId(extra[i]);
+
+  const promises = await listPromises(tenantId, {
+    customerId: requested.length === 1 ? requested[0] : null,
+    limit: 5000,
+  });
+  let rows = promises;
+  if (requested.length > 1) {
+    rows = [];
+    for (let j = 0; j < promises.length; j++) {
+      if (seen[promises[j].customerId]) rows.push(promises[j]);
+    }
+  }
+  const customers = summarizePromisesByCustomer(rows);
+  const byCustomerId: Record<string, PromiseCustomerSummary> = {};
+  for (let k = 0; k < customers.length; k++) byCustomerId[customers[k].customerId] = customers[k];
+  if (requested.length) {
+    for (let n = 0; n < requested.length; n++) {
+      const id = requested[n];
+      if (!byCustomerId[id]) {
+        const empty: PromiseCustomerSummary = {
+          customerId: id,
+          customerName: id,
+          brokenPromiseCount: 0,
+          openPromiseCount: 0,
+          pauseChase: false,
+        };
+        customers.push(empty);
+        byCustomerId[id] = empty;
+      }
+    }
+  }
+  return { customers: customers, byCustomerId: byCustomerId };
+}
+
 export async function createPromise(opts: {
   tenantId: string;
   createdBy?: string | null;
@@ -466,6 +517,8 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
   promises: CollectionPromise[];
   notes: CollectionNote[];
   brokenPromises: CollectionPromise[];
+  brokenPromiseCount: number;
+  openPromiseCount: number;
   pauseChase: boolean;
 }> {
   const id = requireCustomerId(customerId);
@@ -479,14 +532,18 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
     listNotes(tenantId, { customerId: id, limit: 200 }),
   ]);
   const brokenPromises: CollectionPromise[] = [];
+  let openPromiseCount = 0;
   for (let i = 0; i < promises.length; i++) {
     if (promises[i].broken) brokenPromises.push(promises[i]);
+    if (promises[i].pauseChase) openPromiseCount += 1;
   }
   return {
     customerId: id,
     promises: promises,
     notes: notes,
     brokenPromises: brokenPromises,
+    brokenPromiseCount: brokenPromises.length,
+    openPromiseCount: openPromiseCount,
     pauseChase: pauseChaseFromPromises(promises),
   };
 }
