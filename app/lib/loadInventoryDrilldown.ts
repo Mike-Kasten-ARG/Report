@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productRollup } from "./inventoryLib";
-import { DEMAND_RULE, DEMAND_TYPE_NOTE, groupTopN, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
+import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
+import { skuInventoryRatios } from "./inventoryRatios";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 
@@ -48,6 +49,11 @@ function grainFor(metric: string, week: string | null): Grain {
     metric === "invRevenue" ||
     metric === "invValue" ||
     metric === "invTurns" ||
+    metric === "gmroi" ||
+    metric === "periodGmroi" ||
+    metric === "invGmPct" ||
+    metric === "invDio" ||
+    metric === "invCogsTurns" ||
     metric === "cover"
   ) {
     return "products";
@@ -90,6 +96,7 @@ function demandFields(product: { demandType: string; avgWeekly: number; peakWeek
 
 function productView(row: RollupRow) {
   const demand = demandFields(row);
+  const ratios = skuInventoryRatios({ sales12w: row.revenue12w, gp12w: row.gp12w, inventoryValue: row.value });
   return {
     prod: row.prod,
     warehouses: row.warehouses.join(", ") || "none",
@@ -108,6 +115,16 @@ function productView(row: RollupRow) {
     avail: row.avail,
     committed: row.committed,
     revenue12w: row.revenue12w,
+    gp12w: ratios.gp12w,
+    cogs12w: ratios.cogs12w,
+    gmPct: ratios.gmPct,
+    turns: ratios.turns,
+    turnsInfinite: ratios.turnsInfinite,
+    gmroi: ratios.gmroi,
+    gmroiInfinite: ratios.gmroiInfinite,
+    periodGmroi: ratios.periodGmroi,
+    cogsTurns: ratios.cogsTurns,
+    dio: ratios.dio,
     need: row.need,
     shortQty: row.shortQty,
     shortValue: row.shortValue,
@@ -197,6 +214,14 @@ const PRODUCT_COLUMNS: DrillColumn[] = [
   { key: "inbound", label: "Inbound transfer", format: "number" },
   { key: "avail", label: "Available", format: "number" },
   { key: "revenue12w", label: "12-week sales $", format: "money" },
+  { key: "gp12w", label: "12-week GP $", format: "money" },
+  { key: "cogs12w", label: "12-week COGS $", format: "money" },
+  { key: "gmPct", label: "GM %", format: "number" },
+  { key: "turns", label: "Turns (annualized)", format: "number" },
+  { key: "gmroi", label: "GMROI (annualized)", format: "number" },
+  { key: "periodGmroi", label: "12-week GMROI", format: "number" },
+  { key: "cogsTurns", label: "COGS turns (annualized)", format: "number" },
+  { key: "dio", label: "Days inventory", format: "number" },
   { key: "need", label: "Need (peak × 4)", format: "number" },
   { key: "shortQty", label: "Short qty", format: "number" },
   { key: "shortValue", label: "Short $", format: "money" },
@@ -390,8 +415,19 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   }
 
   const views = rolled.map(productView);
+  const gmroiMetric =
+    metric === "gmroi" ||
+    metric === "periodGmroi" ||
+    metric === "invGmPct" ||
+    metric === "invDio" ||
+    metric === "invCogsTurns" ||
+    metric === "invTurns";
   if (grain === "shorts") {
     views.sort((a, b) => b.shortValue - a.shortValue || b.shortQty - a.shortQty || String(a.prod).localeCompare(String(b.prod)));
+  } else if (metric === "gmroi" || metric === "periodGmroi") {
+    views.sort((a, b) => (b.gmroi || 0) - (a.gmroi || 0) || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
+  } else if (metric === "invTurns" || metric === "invCogsTurns") {
+    views.sort((a, b) => (b.turns || 0) - (a.turns || 0) || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
   } else {
     views.sort((a, b) => b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
   }
@@ -402,6 +438,9 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     if (grain === "shorts") {
       amount += views[i].shortValue;
       qty += views[i].shortQty;
+    } else if (gmroiMetric) {
+      amount += views[i].gp12w;
+      qty += views[i].value;
     } else {
       amount += views[i].value;
       qty += views[i].oh;
@@ -414,11 +453,11 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     subtitle: subtitle,
     grain: grain,
     dash: "inventory",
-    note: DEMAND_TYPE_NOTE,
-    amountLabel: grain === "shorts" ? "Short $" : "Stock value",
-    gpLabel: grain === "shorts" ? "Short qty" : "On hand",
+    note: gmroiMetric ? GMROI_RULE : DEMAND_TYPE_NOTE,
+    amountLabel: grain === "shorts" ? "Short $" : gmroiMetric ? "12-week GP $" : "Stock value",
+    gpLabel: grain === "shorts" ? "Short qty" : gmroiMetric ? "Stock value" : "On hand",
     amountFormat: "money",
-    gpFormat: "number",
+    gpFormat: gmroiMetric ? "money" : "number",
     totals: { rows: totalRows, revenue: amount, gp: qty },
     columns: PRODUCT_COLUMNS,
     rows: views.slice(offset, offset + pageSize),

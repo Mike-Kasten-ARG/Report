@@ -43,6 +43,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "Inventory value / shorts",
   },
   {
+    id: "inventory-gmroi",
+    question: "What is inventory GMROI and how fast is stock turning?",
+    domain: "Inventory",
+    expectedTools: ["get_inventory_gmroi"],
+    chip: "Inventory GMROI / turns",
+  },
+  {
     id: "ops-fill-bo",
     question: "What is fill rate and the backorder picture?",
     domain: "Operations",
@@ -124,6 +131,9 @@ export function suggestAskTools(question: string): string[] {
   }
 
   if (/short|at[- ]risk sku|stockout|lacking/.test(q)) addTool(hits, "get_inventory_shorts");
+  if (/inventory.*(gmroi|turn)|gmroi.*inventory|stock turn|inventory turn/.test(q)) {
+    addTool(hits, "get_inventory_gmroi");
+  }
   if (/inventory|on[- ]hand|stock value/.test(q)) addTool(hits, "get_inventory_overview");
 
   if (/fill rate|backorder|operations|cycle time/.test(q)) {

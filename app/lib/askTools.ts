@@ -16,7 +16,7 @@ import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
 import { loadReturnsOverview } from "./returnsLib";
 import { parseReturnsQuery } from "./returnsQuery";
-import { buildLacking, buildOverview, loadInventoryBundle } from "./inventoryLib";
+import { buildGmroi, buildLacking, buildOverview, loadInventoryBundle } from "./inventoryLib";
 import { parseInventoryQuery } from "./inventoryQuery";
 import { loadBackorders, loadOverview as loadOpsOverview } from "./opsLib";
 import { parseOpsQuery } from "./opsQuery";
@@ -711,7 +711,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ],
           nextSteps: [
             step("Open Inventory Overview", href(scoped, "/inventory-dash/overview")),
-            step("Inventory shorts", href(scoped, "/inventory-dash/shorts")),
+            step("GMROI / turns", href(scoped, "/inventory-dash/gmroi")),
           ],
         };
       } catch (e: any) {
@@ -942,6 +942,45 @@ const ASK_TOOLS: AskToolDef[] = [
     },
   },
   {
+    name: "get_inventory_gmroi",
+    description:
+      "Inventory GMROI and turns at SKU/filter grain: annualized GMROI, sales turns, GM%, DIO, and the highest/lowest GMROI products. Distinct from GL Dash GMROI (YTD GL GP / GL inventory).",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      try {
+        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/gmroi")), {
+          companyTag: scoped.companyTag,
+        });
+        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const data = buildGmroi(bundle, q);
+        return {
+          ok: true,
+          data: {
+            asOf: data.asOf,
+            kpis: data.kpis,
+            byLine: firstN(data.byLine, 6).map(function (row: any) {
+              return pick(row, ["label", "gmroi", "turns", "gmPct", "value", "gp12w"]);
+            }),
+            topGmroi: firstN(data.topGmroi, 6).map(function (row: any) {
+              return pick(row, ["prod", "vendor", "rank", "gmroi", "turns", "gmPct", "value", "gp12w"]);
+            }),
+            lowGmroi: firstN(data.lowGmroi, 6).map(function (row: any) {
+              return pick(row, ["prod", "vendor", "rank", "gmroi", "turns", "value", "gp12w"]);
+            }),
+          },
+          sources: [source("GMROI / Turns", href(scoped, "/inventory-dash/gmroi"), "SKU GMROI / inventory turns")],
+          nextSteps: [
+            step("Open GMROI / Turns", href(scoped, "/inventory-dash/gmroi")),
+            step("Inventory Overview", href(scoped, "/inventory-dash/overview")),
+          ],
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Inventory GMROI failed");
+      }
+    },
+  },
+  {
     name: "get_ops_backorders",
     description: "Operations backorders: open BO lines/$, average age, top warehouses and products still short.",
     parameters: schema(),
@@ -1024,7 +1063,7 @@ const ASK_TOOLS: AskToolDef[] = [
         sources: [source("Financial Ratios", href(scoped, "/gl-dash/ratios"), "quick ratio / CCC / GMROI")],
         nextSteps: [
           step("Open Financial Ratios", href(scoped, "/gl-dash/ratios")),
-          step("GL Overview", href(scoped, "/gl-dash/overview")),
+          step("Inventory GMROI / turns", href(scoped, "/inventory-dash/gmroi")),
         ],
       };
     },
