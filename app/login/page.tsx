@@ -1,7 +1,12 @@
 "use client";
 
-import { Suspense } from "react";
-import { FormEvent, useState } from "react";
+import { FormEvent, Suspense, useState } from "react";
+import {
+  AuthScreen,
+  authButtonClass,
+  authFieldClass,
+  authLabelClass,
+} from "../components/AuthScreen";
 import { loginAction } from "./actions";
 
 function LoginForm() {
@@ -32,7 +37,7 @@ function LoginForm() {
         } else if (code === "AUTH_CRYPT") {
           setError("App database role cannot call crypt(). In Neon as owner run: GRANT EXECUTE ON FUNCTION crypt(text, text) TO PUBLIC;");
         } else if (code === "not_found") {
-          setError("No user named \"" + username.trim() + "\". " + detail);
+          setError('No user named "' + username.trim() + '". ' + detail);
         } else if (code === "inactive") {
           setError("That user is inactive.");
         } else if (code === "bad_password") {
@@ -53,65 +58,56 @@ function LoginForm() {
   }
 
   return (
-    <div
-      className="min-h-dvh flex items-center justify-center bg-m-dark px-4 py-8"
-      style={{
-        paddingTop: "max(2rem, env(safe-area-inset-top, 0px))",
-        paddingBottom: "max(2rem, env(safe-area-inset-bottom, 0px))",
-      }}
-    >
-      <form
-        onSubmit={onSubmit}
-        className="w-full max-w-sm bg-m-card border border-m-border rounded-lg p-6 shadow-lg"
-      >
-        <div className="flex items-center gap-3 mb-1">
-          <img
-            src="/mcubed-bi-logo.png"
-            alt=""
-            width={36}
-            height={36}
-            className="h-9 w-9 shrink-0 object-contain"
-          />
-          <h1 className="text-2xl font-bold tracking-tight text-white">MCubed BI</h1>
-        </div>
-        <p className="text-sm text-m-text-muted mb-6">Sign in with your username</p>
+    <AuthScreen title="Sign in with your username">
+      <form onSubmit={onSubmit} noValidate>
         {error ? (
-          <p className="mb-4 text-sm text-red-300" role="alert">
+          <p id="login-error" className="mb-4 text-sm text-red-300" role="alert">
             {error}
           </p>
         ) : null}
-        <label className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">Username</label>
+        <label htmlFor="login-username" className={authLabelClass}>
+          Username
+        </label>
         <input
+          id="login-username"
           name="username"
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          className="w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-base text-m-text mb-4 focus:outline-none focus:border-m-accent"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "login-error" : undefined}
+          className={authFieldClass + " mb-4"}
         />
-        <label className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">Password</label>
+        <label htmlFor="login-password" className={authLabelClass}>
+          Password
+        </label>
         <input
+          id="login-password"
           name="password"
           type="password"
           autoComplete="current-password"
+          enterKeyHint="go"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-base text-m-text mb-6 focus:outline-none focus:border-m-accent"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "login-error" : undefined}
+          className={authFieldClass + " mb-6"}
         />
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full min-h-11 px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
-        >
+        <button type="submit" disabled={pending} aria-busy={pending} className={authButtonClass}>
           {pending ? "Signing in…" : "Sign in"}
         </button>
       </form>
-    </div>
+    </AuthScreen>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreen title="Sign in with your username">{null}</AuthScreen>}>
       <LoginForm />
     </Suspense>
   );
