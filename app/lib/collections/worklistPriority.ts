@@ -6,7 +6,10 @@
  *
  *   dollars        = customer open AR balance (tenant-scoped invoices)
  *   agingBand      = multiplier of the customer's worst (oldest) invoice bucket
- *   brokenPtpCount = count of broken promise-to-pay rows from Coder 5
+ *   brokenPtpCount = Coder 5 (#123) stable numeric read when published
+ *
+ * Until Coder 5 publishes path/shape, skip multiply: brokenPtpCount = 1.
+ * Do not invent a counter from promise row lists.
  *
  * Aging band multipliers (Letters buckets; Task List aliases map through
  * parseCollectionsBucket so 1-30→1, 91-150→4, 150+→5):
@@ -17,17 +20,10 @@
  *   120+   → 5
  *   unknown / missing → 1
  *
- * Broken PTP:
- *   Live: GET /api/collections/promises?broken=1 (tenant-scoped). Missing
- *   customer → 0. A zero count zeros the score; secondary sort is
- *   dollars × agingBand so the list still ranks by dollars and aging.
- *   Interim (Coder 5 APIs not live): brokenPtpCount = 1 (neutral multiplier).
- *   Does not invent promise history.
- *
  * Ownership:
- *   Applied on /collections/letters only. This helper is exported so Task List
- *   can import the same score later without forking the formula. This PR does
- *   not change Coder 4's high/medium/normal Task List labels or sort.
+ *   Applied on /collections/letters only. Shared helper so Task List can
+ *   import later without forking the formula. This PR does not change
+ *   Coder 4's high/medium/normal Task List labels or sort.
  *   Aging homepage (Coder 1) and letter PDF/assign APIs (Coder 3) are untouched.
  */
 
@@ -126,6 +122,7 @@ export function worstAgingBucket(
 /**
  * score = dollars × agingBand × brokenPtpCount
  * Negative dollars clamp to 0. Aging band clamps to ≥ 1. Broken PTP clamps to ≥ 0.
+ * Callers pass brokenPtp=1 (INTERIM_BROKEN_PTP) to skip multiply until Coder 5 lands.
  */
 export function worklistScore(opts: WorklistPriorityInput): number {
   const dollars = Math.max(0, money(opts.dollars));
@@ -195,7 +192,7 @@ export function priorityFormulaLabel(row: {
   const dollars = Math.max(0, money(row.dollars));
   const agingBand = Math.max(1, money(row.agingBand) || 1);
   const brokenPtp = Math.max(0, money(row.brokenPtp));
-  const interim = row.brokenPtpSource === "interim" ? " (interim brokenPtp=1)" : "";
+  const interim = row.brokenPtpSource !== "coder5" ? " (×1 until Coder 5 brokenPtpCount)" : "";
   return (
     "$" +
     dollars.toLocaleString("en-US", { maximumFractionDigits: 0 }) +

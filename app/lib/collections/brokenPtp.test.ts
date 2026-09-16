@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BROKEN_PTP_PROMISES_PATH,
+  BROKEN_PTP_COUNT_PATH,
   INTERIM_BROKEN_PTP,
   brokenPtpForCustomer,
   emptyBrokenPtpLookup,
   fetchBrokenPtpLookup,
-  parseBrokenPtpPayload,
+  parseBrokenPtpCountPayload,
 } from "./brokenPtp";
 
 test("interim lookup defaults brokenPtp to 1 without inventing rows", function () {
@@ -15,62 +15,32 @@ test("interim lookup defaults brokenPtp to 1 without inventing rows", function (
   assert.equal(lookup.defaultCount, INTERIM_BROKEN_PTP);
   assert.deepEqual(lookup.byCustomer, {});
   assert.equal(brokenPtpForCustomer(lookup, "C9"), 1);
+  assert.equal(BROKEN_PTP_COUNT_PATH, null);
 });
 
-test("live lookup uses 0 for customers with no broken PTP rows", function () {
+test("Coder 5 map uses published counts; missing customers stay factor 1", function () {
   const lookup = emptyBrokenPtpLookup({
-    source: "promises",
-    defaultCount: 0,
+    source: "coder5",
+    defaultCount: INTERIM_BROKEN_PTP,
     byCustomer: { C1: 3 },
   });
   assert.equal(brokenPtpForCustomer(lookup, "C1"), 3);
-  assert.equal(brokenPtpForCustomer(lookup, "C-missing"), 0);
+  assert.equal(brokenPtpForCustomer(lookup, "C-missing"), 1);
 });
 
-test("parseBrokenPtpPayload accepts counts map and customer bulk hook", function () {
-  assert.deepEqual(parseBrokenPtpPayload({ counts: { A: 2, B: 0 } }), { A: 2, B: 0 });
-  const bulk = parseBrokenPtpPayload({
-    customers: [
-      { id: "X", brokenPromiseCount: 4 },
-      { customerId: "Y", brokenPromises: [{}, {}] },
-    ],
-  });
-  assert.equal(bulk.X, 4);
-  assert.equal(bulk.Y, 2);
+test("parseBrokenPtpCountPayload ignores promise lists", function () {
+  assert.equal(parseBrokenPtpCountPayload({ promises: [{ customerId: "C1", broken: true }] }), null);
+  assert.equal(parseBrokenPtpCountPayload({ customers: [{ id: "X", brokenPromises: [{}, {}] }] }), null);
+  assert.deepEqual(parseBrokenPtpCountPayload({ customerId: "C9", brokenPtpCount: 5 }), { C9: 5 });
 });
 
-test("fetchBrokenPtpLookup uses Coder 5 promises?broken=1 and interims on 404", async function () {
-  assert.equal(BROKEN_PTP_PROMISES_PATH, "/api/collections/promises?broken=1");
-
-  const live = await fetchBrokenPtpLookup(async function (input) {
-    assert.equal(String(input), BROKEN_PTP_PROMISES_PATH);
-    return new Response(
-      JSON.stringify({
-        field: "followUpAt",
-        promises: [
-          { customerId: "1001", broken: true },
-          { customerId: "1001", status: "broken" },
-          { customerId: "1002", broken: true },
-        ],
-      }),
-      { status: 200, headers: { "content-type": "application/json" } }
-    );
+test("fetchBrokenPtpLookup is a no-op until BROKEN_PTP_COUNT_PATH is set", async function () {
+  let called = false;
+  const lookup = await fetchBrokenPtpLookup(async function () {
+    called = true;
+    return new Response(JSON.stringify({ counts: { C1: 9 } }), { status: 200 });
   });
-  assert.equal(live.source, "promises");
-  assert.equal(live.defaultCount, 0);
-  assert.equal(live.byCustomer["1001"], 2);
-  assert.equal(live.byCustomer["1002"], 1);
-
-  const missing = await fetchBrokenPtpLookup(async function () {
-    return new Response("no", { status: 404 });
-  });
-  assert.equal(missing.source, "interim");
-  assert.equal(missing.defaultCount, INTERIM_BROKEN_PTP);
-  assert.equal(missing.status, 404);
-
-  const unauth = await fetchBrokenPtpLookup(async function () {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
-  });
-  assert.equal(unauth.status, 401);
-  assert.equal(unauth.source, "interim");
+  assert.equal(called, false);
+  assert.equal(lookup.source, "interim");
+  assert.equal(lookup.path, null);
 });

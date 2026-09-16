@@ -1,24 +1,21 @@
 /**
- * Broken promise-to-pay counts for Letters worklist priority.
+ * Hook for Coder 5 (#123) broken-PTP counts on the Letters worklist.
  *
- * Consume Coder 5 (PR #123) — do not mount PromiseNotesPanel here and do not
- * invent PTP history. Tenant scope is the same session tenant as letterAuth.
+ * DO NOT invent a counter. Do not enumerate `promises[]` / `brokenPromises[]`
+ * and take `.length`. Coder 5 will expose a stable numeric `brokenPtpCount`
+ * read; until that path/shape is published, skip multiply (factor = 1) so:
  *
- * Live hook (preferred, batch — no per-customer N+1):
- *   GET /api/collections/promises?broken=1
- *   → { promises: [{ customerId, broken?: true }] }
- *
- * Per-customer (documented, not used for the worklist):
- *   GET /api/collections/context?customerId=
- *   → { brokenPromises: [...] }
- *
- * Optional bulk (if Coder 5 adds it later; parsed when present):
- *   GET /api/collections/context/customers?bucket=
- *   → { customers: [{ id, brokenPromiseCount | brokenPromises }] }
- *
- * Interim when those APIs 404 / are missing: defaultCount = 1 so
  *   score = dollars × agingBand × 1
- * That is a neutral multiplier, not fake promise rows.
+ *
+ * Accepted shapes ONLY (explicit numbers):
+ *   { brokenPtpCount: { "<customerId>": 2 } }
+ *   { counts: { "<customerId>": 2 } }
+ *   { customers: [{ id | customerId, brokenPtpCount | brokenPromiseCount: 2 }] }
+ *
+ * When Coder 5 publishes the path, set `BROKEN_PTP_COUNT_PATH` (and keep
+ * tenant-scoped fetch). Until then this module does not hit their APIs.
+ *
+ * Do not mount PromiseNotesPanel here. Aging homepage and letter PDF stay out.
  */
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -35,19 +32,22 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function truthyBroken(row: Record<string, unknown>): boolean {
-  const status = text(row.status || row.promiseStatus).toLowerCase();
-  if (row.broken === true || row.broken === 1 || row.broken === "1") return true;
-  if (status === "broken") return true;
-  return false;
+function explicitCount(row: Record<string, unknown>): number | null {
+  if (row.brokenPtpCount != null && row.brokenPtpCount !== "") return num(row.brokenPtpCount);
+  if (row.brokenPromiseCount != null && row.brokenPromiseCount !== "") return num(row.brokenPromiseCount);
+  return null;
 }
 
-export const BROKEN_PTP_PROMISES_PATH = "/api/collections/promises?broken=1";
+/**
+ * Set this when Coder 5 publishes the stable count read (path + query).
+ * `null` = skip fetch; factor 1.
+ */
+export const BROKEN_PTP_COUNT_PATH: string | null = null;
 
-/** Neutral multiplier while Coder 5 PTP APIs are not live. */
+/** Neutral multiplier until a published brokenPtpCount is on the payload. */
 export const INTERIM_BROKEN_PTP = 1;
 
-export type BrokenPtpSource = "promises" | "interim";
+export type BrokenPtpSource = "coder5" | "interim";
 
 export type BrokenPtpLookup = {
   source: BrokenPtpSource;
@@ -55,6 +55,7 @@ export type BrokenPtpLookup = {
   byCustomer: Record<string, number>;
   error: string | null;
   status: number;
+  path: string | null;
 };
 
 export function emptyBrokenPtpLookup(overrides?: Partial<BrokenPtpLookup>): BrokenPtpLookup {
@@ -64,6 +65,7 @@ export function emptyBrokenPtpLookup(overrides?: Partial<BrokenPtpLookup>): Brok
     byCustomer: {},
     error: null,
     status: 0,
+    path: BROKEN_PTP_COUNT_PATH,
     ...overrides,
   };
 }
@@ -76,69 +78,79 @@ export function brokenPtpForCustomer(lookup: BrokenPtpLookup, customerId: string
   return Math.max(0, num(lookup.defaultCount));
 }
 
-function addCount(byCustomer: Record<string, number>, customerId: string, n: number) {
+function putCount(byCustomer: Record<string, number>, customerId: string, n: number) {
   const id = text(customerId);
   if (!id) return;
-  const next = Math.max(0, num(n));
-  byCustomer[id] = (byCustomer[id] || 0) + next;
+  byCustomer[id] = Math.max(0, num(n));
 }
 
-function customerIdFromRow(row: Record<string, unknown>): string {
-  return text(row.customerId || row.customer_id || row.custNum || row.cust_num || row.customer || row.id);
+function readCountMap(value: unknown): Record<string, number> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const src = value as Record<string, unknown>;
+  const keys = Object.keys(src);
+  if (!keys.length) return null;
+  const out: Record<string, number> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const id = text(keys[i]);
+    if (!id) continue;
+    putCount(out, id, num(src[keys[i]]));
+  }
+  return Object.keys(out).length ? out : null;
 }
 
-/** Parse Coder 5 `{ promises }` / `{ brokenPromises }` / `{ counts }` / `{ customers }`. */
-export function parseBrokenPtpPayload(payload: unknown, brokenQueryAlreadyApplied = false): Record<string, number> {
-  const byCustomer: Record<string, number> = {};
+/**
+ * Parse a published Coder 5 count payload. Ignores promise row lists.
+ * Returns `null` when no explicit numeric count field is present.
+ */
+export function parseBrokenPtpCountPayload(payload: unknown): Record<string, number> | null {
   const wrapped = asRecord(payload);
+  if (!wrapped) return null;
 
-  if (wrapped && wrapped.counts && typeof wrapped.counts === "object" && !Array.isArray(wrapped.counts)) {
-    const counts = wrapped.counts as Record<string, unknown>;
-    Object.keys(counts).forEach(function (id) {
-      addCount(byCustomer, id, num(counts[id]));
-    });
-    if (Object.keys(byCustomer).length) return byCustomer;
+  const fromBrokenPtpCount = readCountMap(wrapped.brokenPtpCount);
+  if (fromBrokenPtpCount) return fromBrokenPtpCount;
+  const fromCounts = readCountMap(wrapped.counts);
+  if (fromCounts) return fromCounts;
+
+  if (typeof wrapped.brokenPtpCount === "number" && text(wrapped.customerId || wrapped.customer_id)) {
+    const one: Record<string, number> = {};
+    putCount(one, text(wrapped.customerId || wrapped.customer_id), wrapped.brokenPtpCount);
+    return one;
   }
 
-  let rows: unknown[] = [];
-  if (wrapped && Array.isArray(wrapped.promises)) rows = wrapped.promises;
-  else if (wrapped && Array.isArray(wrapped.brokenPromises)) rows = wrapped.brokenPromises;
-  else if (Array.isArray(payload)) rows = payload;
-  else if (wrapped && Array.isArray(wrapped.customers)) {
+  if (Array.isArray(wrapped.customers)) {
+    const out: Record<string, number> = {};
+    let found = false;
     for (let i = 0; i < wrapped.customers.length; i++) {
       const row = asRecord(wrapped.customers[i]);
       if (!row) continue;
-      const id = customerIdFromRow(row);
-      if (Array.isArray(row.brokenPromises)) {
-        addCount(byCustomer, id, row.brokenPromises.length);
-      } else if (row.brokenPromiseCount != null || row.brokenPtp != null || row.brokenPtpCount != null) {
-        addCount(byCustomer, id, num(row.brokenPromiseCount || row.brokenPtp || row.brokenPtpCount));
-      }
+      const count = explicitCount(row);
+      if (count == null) continue;
+      const id = text(row.customerId || row.customer_id || row.custNum || row.cust_num || row.id);
+      if (!id) continue;
+      putCount(out, id, count);
+      found = true;
     }
-    return byCustomer;
+    return found ? out : null;
   }
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = asRecord(rows[i]);
-    if (!row) continue;
-    if (!brokenQueryAlreadyApplied && !truthyBroken(row) && !Array.isArray(wrapped && wrapped.brokenPromises)) {
-      continue;
-    }
-    addCount(byCustomer, customerIdFromRow(row), 1);
-  }
-  return byCustomer;
+  return null;
 }
 
 export async function fetchBrokenPtpLookup(
   fetcher: typeof fetch = fetch
 ): Promise<BrokenPtpLookup> {
+  const path = BROKEN_PTP_COUNT_PATH;
+  if (!path) {
+    return emptyBrokenPtpLookup({ source: "interim", path: null });
+  }
   try {
-    const res = await fetcher(BROKEN_PTP_PROMISES_PATH, { cache: "no-store" });
+    const res = await fetcher(path, { cache: "no-store" });
     if (res.status === 401) {
       return emptyBrokenPtpLookup({
         source: "interim",
         error: "Unauthorized",
         status: 401,
+        path: path,
       });
     }
     if (res.status === 404 || res.status === 501) {
@@ -146,6 +158,7 @@ export async function fetchBrokenPtpLookup(
         source: "interim",
         error: null,
         status: res.status,
+        path: path,
       });
     }
     const payload = await res.json().catch(function () {
@@ -155,22 +168,34 @@ export async function fetchBrokenPtpLookup(
       const row = asRecord(payload);
       return emptyBrokenPtpLookup({
         source: "interim",
-        error: text(row && row.error) || "Broken PTP unavailable (" + res.status + ")",
+        error: text(row && row.error) || "Broken PTP count unavailable (" + res.status + ")",
         status: res.status,
+        path: path,
+      });
+    }
+    const counts = parseBrokenPtpCountPayload(payload);
+    if (!counts) {
+      return emptyBrokenPtpLookup({
+        source: "interim",
+        error: null,
+        status: res.status,
+        path: path,
       });
     }
     return {
-      source: "promises",
-      defaultCount: 0,
-      byCustomer: parseBrokenPtpPayload(payload, true),
+      source: "coder5",
+      defaultCount: INTERIM_BROKEN_PTP,
+      byCustomer: counts,
       error: null,
       status: res.status,
+      path: path,
     };
   } catch (e: any) {
     return emptyBrokenPtpLookup({
       source: "interim",
-      error: e && e.message ? String(e.message) : "Broken PTP request failed",
+      error: e && e.message ? String(e.message) : "Broken PTP count request failed",
       status: 0,
+      path: path,
     });
   }
 }

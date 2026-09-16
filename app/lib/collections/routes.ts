@@ -7,8 +7,10 @@
  * `../mikes360/customerHref`. Query param is `customer` on `/mikes-360/customer`.
  *
  * Letters worklist priority (score = dollars × agingBand × brokenPtpCount) lives in
- * `./worklistPriority`. Task List keeps high/medium/normal; import that helper later
- * if the numeric score should be shared — do not fork the formula.
+ * `./worklistPriority`. Until Coder 5 (#123) publishes a stable brokenPtpCount
+ * read, multiply is skipped (factor 1) via `./brokenPtp` — do not invent a counter.
+ * Task List keeps high/medium/normal; import the helper later if the numeric score
+ * should be shared — do not fork the formula.
  */
 
 export {
