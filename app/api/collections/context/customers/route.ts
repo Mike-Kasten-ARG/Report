@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { requireCollectionsTenant } from "../../../../lib/collections/auth";
+import { loadContextCustomers, parseContextBucket } from "../../../../lib/collections/contextCustomers";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * Customer list for Collection Letters context (notes + promises).
+ * Honors Coder 2's ?bucket= contract. Does not generate PDFs.
+ */
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireCollectionsTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const { searchParams } = new URL(request.url);
+    const data = await loadContextCustomers({
+      companyTag: scoped.companyTag,
+      bucket: parseContextBucket(searchParams.get("bucket")),
+      q: searchParams.get("q"),
+    });
+    return NextResponse.json(data);
+  } catch (e: any) {
+    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load customers" }, { status: 500 });
+  }
+}

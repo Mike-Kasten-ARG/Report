@@ -54,6 +54,9 @@ export const AUDIT_ACTIONS = {
   COLLECTIONS_LETTER_PDF: "collections.letter.pdf",
   COLLECTIONS_CHASE_PAUSE: "collections.chase.pause",
   COLLECTIONS_CHASE_RESUME: "collections.chase.resume",
+  COLLECTIONS_PROMISE_CREATE: "collections.promise.create",
+  COLLECTIONS_PROMISE_UPDATE: "collections.promise.update",
+  COLLECTIONS_NOTE_CREATE: "collections.note.create",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -107,6 +110,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "collections.letter.pdf": "Collections letter PDF",
   "collections.chase.pause": "Collections chase paused",
   "collections.chase.resume": "Collections chase resumed",
+  "collections.promise.create": "Collections promise logged",
+  "collections.promise.update": "Collections promise updated",
+  "collections.note.create": "Collections call note",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -158,6 +164,9 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.COLLECTIONS_LETTER_PDF, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTER_PDF] },
   { value: AUDIT_ACTIONS.COLLECTIONS_CHASE_PAUSE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_CHASE_PAUSE] },
   { value: AUDIT_ACTIONS.COLLECTIONS_CHASE_RESUME, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_CHASE_RESUME] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_PROMISE_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_PROMISE_CREATE] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_PROMISE_UPDATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_PROMISE_UPDATE] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_NOTE_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_NOTE_CREATE] },
 ];
 
 export function auditActionLabel(action: string) {

@@ -1,0 +1,385 @@
+import { getSql } from "../db";
+import {
+  displayPromiseStatus,
+  isPromiseBroken,
+  parseFollowUpAt,
+  parsePromiseStatus,
+  requireFollowUpAt,
+  utcToday,
+} from "./followUp";
+import { isUuid, newId } from "./ids";
+import type { CollectionNote, CollectionPromise } from "./types";
+
+export type { CollectionNote, CollectionPromise };
+
+export type PromiseListFilters = {
+  customerId?: string | null;
+  invoiceNum?: string | null;
+  status?: string | null;
+  broken?: boolean;
+  from?: string | null;
+  to?: string | null;
+  limit?: number;
+};
+
+function isPermissionError(e: any) {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  return msg.indexOf("permission denied") >= 0;
+}
+
+function isMissingRelation(e: any) {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
+}
+
+export function collectionsDbSetupError(e: any) {
+  const msg = e && e.message ? String(e.message) : "database write failed";
+  if (msg.indexOf("TODO(backend)") === 0) return msg;
+  return (
+    "TODO(backend): create public.collection_promises and public.collection_notes as the database owner (see app/lib/collections/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
+    msg
+  );
+}
+
+function text(value: unknown, fallback = ""): string {
+  const out = String(value == null ? "" : value).trim();
+  return out || fallback;
+}
+
+function iso(value: unknown): string {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+  const d = new Date(String(value || ""));
+  if (!isNaN(d.getTime())) return d.toISOString();
+  return new Date().toISOString();
+}
+
+function money(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function requireCustomerId(value: unknown): string {
+  const id = text(value).slice(0, 80);
+  if (!id) throw new Error("customerId is required");
+  return id;
+}
+
+function optionalInvoice(value: unknown): string | null {
+  const id = text(value).slice(0, 80);
+  return id || null;
+}
+
+function requireAmount(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) throw new Error("amount must be a number 0 or greater");
+  return Math.round(n * 100) / 100;
+}
+
+function requireNoteBody(value: unknown): string {
+  const body = String(value == null ? "" : value).trim();
+  if (!body) throw new Error("Note text is required");
+  if (body.length > 8000) throw new Error("Note text is too long");
+  return body;
+}
+
+function rowToPromise(row: any, today?: string): CollectionPromise {
+  const followUpAt = parseFollowUpAt(row.follow_up_at) || "";
+  const stored = parsePromiseStatus(row.status);
+  const broken = isPromiseBroken(stored, followUpAt, today);
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    customerId: text(row.customer_id, "Unknown"),
+    customerName: text(row.customer_name, text(row.customer_id, "Unknown")),
+    invoiceNum: optionalInvoice(row.invoice_num),
+    amount: money(row.amount),
+    followUpAt: followUpAt,
+    status: displayPromiseStatus(stored, followUpAt, today),
+    broken: broken,
+    createdBy: text(row.created_by) || null,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+function rowToNote(row: any): CollectionNote {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    customerId: text(row.customer_id, "Unknown"),
+    customerName: text(row.customer_name, text(row.customer_id, "Unknown")),
+    invoiceNum: optionalInvoice(row.invoice_num),
+    body: String(row.body || ""),
+    createdBy: text(row.created_by) || null,
+    createdAt: iso(row.created_at),
+  };
+}
+
+export async function ensureCollectionsContextSchema() {
+  const sql = getSql();
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS public.collection_promises (
+        id uuid PRIMARY KEY,
+        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+        customer_id text NOT NULL,
+        customer_name text NOT NULL DEFAULT '',
+        invoice_num text,
+        amount numeric NOT NULL DEFAULT 0,
+        follow_up_at date NOT NULL,
+        status text NOT NULL DEFAULT 'open',
+        created_by text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS collection_promises_tenant_follow_up_idx
+      ON public.collection_promises (tenant_id, follow_up_at, status)
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS collection_promises_tenant_customer_idx
+      ON public.collection_promises (tenant_id, customer_id, created_at DESC)
+    `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS public.collection_notes (
+        id uuid PRIMARY KEY,
+        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+        customer_id text NOT NULL,
+        customer_name text NOT NULL DEFAULT '',
+        invoice_num text,
+        body text NOT NULL,
+        created_by text,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
+      ON public.collection_notes (tenant_id, customer_id, created_at DESC)
+    `;
+  } catch (e: any) {
+    if (isPermissionError(e)) {
+      throw new Error(collectionsDbSetupError(e));
+    }
+    throw e;
+  }
+}
+
+function wrapDb<T>(fn: () => Promise<T>): Promise<T> {
+  return fn().catch(function (e: any) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      throw new Error(collectionsDbSetupError(e));
+    }
+    throw e;
+  });
+}
+
+export async function listPromises(tenantId: string, filters: PromiseListFilters = {}): Promise<CollectionPromise[]> {
+  if (!isUuid(tenantId)) throw new Error("Select a tenant");
+  await ensureCollectionsContextSchema();
+  const sql = getSql();
+  const customerId = text(filters.customerId) || null;
+  const invoiceNum = text(filters.invoiceNum) || null;
+  const status = text(filters.status).toLowerCase();
+  const from = parseFollowUpAt(filters.from);
+  const to = parseFollowUpAt(filters.to);
+  const brokenOnly = filters.broken === true;
+  const today = utcToday();
+  const limit = Math.min(500, Math.max(1, Number(filters.limit) || 200));
+
+  return wrapDb(async function () {
+    const rows = await sql`
+      SELECT id, tenant_id, customer_id, customer_name, invoice_num, amount, follow_up_at, status, created_by, created_at, updated_at
+      FROM public.collection_promises
+      WHERE tenant_id = ${tenantId}::uuid
+        AND (${customerId}::text IS NULL OR customer_id = ${customerId})
+        AND (${invoiceNum}::text IS NULL OR invoice_num = ${invoiceNum})
+        AND (${from}::date IS NULL OR follow_up_at >= ${from}::date)
+        AND (${to}::date IS NULL OR follow_up_at <= ${to}::date)
+        AND (
+          ${status}::text IS NULL OR ${status} = '' OR ${status} = 'all'
+          OR (
+            ${status} = 'broken'
+            AND (
+              status = 'broken'
+              OR (status = 'open' AND follow_up_at < ${today}::date)
+            )
+          )
+          OR (
+            ${status} <> 'broken'
+            AND status = ${status}
+          )
+        )
+        AND (
+          ${brokenOnly}::boolean IS NOT TRUE
+          OR status = 'broken'
+          OR (status = 'open' AND follow_up_at < ${today}::date)
+        )
+      ORDER BY follow_up_at ASC, created_at DESC
+      LIMIT ${limit}
+    `;
+    const out: CollectionPromise[] = [];
+    for (let i = 0; i < rows.length; i++) out.push(rowToPromise(rows[i], today));
+    return out;
+  });
+}
+
+export async function createPromise(opts: {
+  tenantId: string;
+  createdBy?: string | null;
+  customerId: unknown;
+  customerName?: unknown;
+  invoiceNum?: unknown;
+  amount: unknown;
+  followUpAt: unknown;
+  status?: unknown;
+}): Promise<CollectionPromise> {
+  if (!isUuid(opts.tenantId)) throw new Error("Select a tenant");
+  const customerId = requireCustomerId(opts.customerId);
+  const customerName = text(opts.customerName, customerId).slice(0, 200);
+  const invoiceNum = optionalInvoice(opts.invoiceNum);
+  const amount = requireAmount(opts.amount);
+  const followUpAt = requireFollowUpAt(opts.followUpAt);
+  const status = parsePromiseStatus(opts.status, "open");
+  const createdBy = text(opts.createdBy).slice(0, 80) || null;
+  await ensureCollectionsContextSchema();
+  const id = newId();
+  const sql = getSql();
+  return wrapDb(async function () {
+    const rows = await sql`
+      INSERT INTO public.collection_promises (
+        id, tenant_id, customer_id, customer_name, invoice_num, amount, follow_up_at, status, created_by, created_at, updated_at
+      ) VALUES (
+        ${id}::uuid,
+        ${opts.tenantId}::uuid,
+        ${customerId},
+        ${customerName},
+        ${invoiceNum},
+        ${amount},
+        ${followUpAt}::date,
+        ${status},
+        ${createdBy},
+        now(),
+        now()
+      )
+      RETURNING id, tenant_id, customer_id, customer_name, invoice_num, amount, follow_up_at, status, created_by, created_at, updated_at
+    `;
+    return rowToPromise(rows[0]);
+  });
+}
+
+export async function updatePromise(opts: {
+  tenantId: string;
+  id: string;
+  status?: unknown;
+  amount?: unknown;
+  followUpAt?: unknown;
+}): Promise<CollectionPromise | null> {
+  if (!isUuid(opts.tenantId) || !isUuid(opts.id)) return null;
+  await ensureCollectionsContextSchema();
+  const sql = getSql();
+  return wrapDb(async function () {
+    const existingRows = await sql`
+      SELECT id, tenant_id, customer_id, customer_name, invoice_num, amount, follow_up_at, status, created_by, created_at, updated_at
+      FROM public.collection_promises
+      WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
+      LIMIT 1
+    `;
+    if (!existingRows || !existingRows[0]) return null;
+    const existing = rowToPromise(existingRows[0]);
+    const status = opts.status != null ? parsePromiseStatus(opts.status, existing.status) : parsePromiseStatus(existing.status);
+    const amount = opts.amount != null ? requireAmount(opts.amount) : existing.amount;
+    const followUpAt = opts.followUpAt != null ? requireFollowUpAt(opts.followUpAt) : existing.followUpAt;
+    const rows = await sql`
+      UPDATE public.collection_promises
+      SET status = ${status},
+          amount = ${amount},
+          follow_up_at = ${followUpAt}::date,
+          updated_at = now()
+      WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
+      RETURNING id, tenant_id, customer_id, customer_name, invoice_num, amount, follow_up_at, status, created_by, created_at, updated_at
+    `;
+    return rows && rows[0] ? rowToPromise(rows[0]) : null;
+  });
+}
+
+export async function listNotes(
+  tenantId: string,
+  filters: { customerId?: string | null; invoiceNum?: string | null; limit?: number } = {}
+): Promise<CollectionNote[]> {
+  if (!isUuid(tenantId)) throw new Error("Select a tenant");
+  await ensureCollectionsContextSchema();
+  const sql = getSql();
+  const customerId = text(filters.customerId) || null;
+  const invoiceNum = text(filters.invoiceNum) || null;
+  const limit = Math.min(500, Math.max(1, Number(filters.limit) || 200));
+  return wrapDb(async function () {
+    const rows = await sql`
+      SELECT id, tenant_id, customer_id, customer_name, invoice_num, body, created_by, created_at
+      FROM public.collection_notes
+      WHERE tenant_id = ${tenantId}::uuid
+        AND (${customerId}::text IS NULL OR customer_id = ${customerId})
+        AND (${invoiceNum}::text IS NULL OR invoice_num = ${invoiceNum})
+      ORDER BY created_at DESC
+      LIMIT ${limit}
+    `;
+    const out: CollectionNote[] = [];
+    for (let i = 0; i < rows.length; i++) out.push(rowToNote(rows[i]));
+    return out;
+  });
+}
+
+export async function createNote(opts: {
+  tenantId: string;
+  createdBy?: string | null;
+  customerId: unknown;
+  customerName?: unknown;
+  invoiceNum?: unknown;
+  body: unknown;
+}): Promise<CollectionNote> {
+  if (!isUuid(opts.tenantId)) throw new Error("Select a tenant");
+  const customerId = requireCustomerId(opts.customerId);
+  const customerName = text(opts.customerName, customerId).slice(0, 200);
+  const invoiceNum = optionalInvoice(opts.invoiceNum);
+  const body = requireNoteBody(opts.body);
+  const createdBy = text(opts.createdBy).slice(0, 80) || null;
+  await ensureCollectionsContextSchema();
+  const id = newId();
+  const sql = getSql();
+  return wrapDb(async function () {
+    const rows = await sql`
+      INSERT INTO public.collection_notes (
+        id, tenant_id, customer_id, customer_name, invoice_num, body, created_by, created_at
+      ) VALUES (
+        ${id}::uuid,
+        ${opts.tenantId}::uuid,
+        ${customerId},
+        ${customerName},
+        ${invoiceNum},
+        ${body},
+        ${createdBy},
+        now()
+      )
+      RETURNING id, tenant_id, customer_id, customer_name, invoice_num, body, created_by, created_at
+    `;
+    return rowToNote(rows[0]);
+  });
+}
+
+export async function loadCustomerContext(tenantId: string, customerId: string): Promise<{
+  customerId: string;
+  promises: CollectionPromise[];
+  notes: CollectionNote[];
+  brokenPromises: CollectionPromise[];
+}> {
+  const id = requireCustomerId(customerId);
+  const [promises, notes] = await Promise.all([
+    listPromises(tenantId, { customerId: id, limit: 200 }),
+    listNotes(tenantId, { customerId: id, limit: 200 }),
+  ]);
+  const brokenPromises: CollectionPromise[] = [];
+  for (let i = 0; i < promises.length; i++) {
+    if (promises[i].broken) brokenPromises.push(promises[i]);
+  }
+  return { customerId: id, promises: promises, notes: notes, brokenPromises: brokenPromises };
+}

@@ -1,0 +1,83 @@
+import { NextResponse } from "next/server";
+import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
+import { requireCollectionsTenant } from "../../../lib/collections/auth";
+import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/followUp";
+import { createPromise, listPromises } from "../../../lib/collections/store";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+function boolParam(value: string | null): boolean {
+  const raw = String(value || "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes";
+}
+
+function clientError(msg: string) {
+  return /required|followUpAt|amount|customerId|Select a tenant/i.test(msg);
+}
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireCollectionsTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const { searchParams } = new URL(request.url);
+    const promises = await listPromises(scoped.tenant.tenantId, {
+      customerId: searchParams.get("customerId") || searchParams.get("customer"),
+      invoiceNum: searchParams.get("invoiceNum") || searchParams.get("invoice"),
+      status: searchParams.get("status"),
+      broken: boolParam(searchParams.get("broken")),
+      from: searchParams.get("from"),
+      to: searchParams.get("to"),
+      limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 200,
+    });
+    return NextResponse.json({
+      field: FOLLOW_UP_AT_FIELD,
+      promises: promises,
+    });
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message) : "Failed to load promises";
+    if (msg === "Select a tenant") {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const scoped = await requireCollectionsTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const body = await request.json().catch(function () {
+      return {};
+    });
+    const saved = await createPromise({
+      tenantId: scoped.tenant.tenantId,
+      createdBy: scoped.username,
+      customerId: body && (body.customerId || body.customer_id || body.custNum),
+      customerName: body && (body.customerName || body.customer_name || body.customer),
+      invoiceNum: body && (body.invoiceNum || body.invoice_num || body.invoice),
+      amount: body && body.amount,
+      followUpAt: body && (body.followUpAt || body.follow_up_at),
+      status: body && body.status,
+    });
+    const actor = auditActorFromTenant(scoped.tenant);
+    await writeAuditEvent({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      action: AUDIT_ACTIONS.COLLECTIONS_PROMISE_CREATE,
+      entityType: "collection_promise",
+      entityId: saved.id,
+      summary: "Logged promise-to-pay for " + saved.customerName + " (" + saved.followUpAt + ")",
+      after: saved,
+    });
+    return NextResponse.json({ promise: saved, field: FOLLOW_UP_AT_FIELD });
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message) : "Failed to log promise";
+    if (clientError(msg)) {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
