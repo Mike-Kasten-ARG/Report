@@ -141,6 +141,7 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
         tile.href === "/crm" ||
         tile.href === "/crm/accounts" ||
         tile.href === "/crm/contacts" ||
+        tile.href === "/crm/activity" ||
         tile.href === "/collections" ||
         tile.href === "/collections/homepage" ||
         tile.href === "/collections/task-list" ||

@@ -1,39 +1,48 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
-import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF } from "../../lib/crm/nav";
+import CrmActivityClient from "./CrmActivityClient";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Activity · MCubed CRM",
-  description: "CRM activity feed for accounts and contacts.",
+  description: "CRM notes and last-touch on accounts and contacts.",
 };
 
-export default function CrmActivityPage() {
-  const empty = activityEmptyCopy();
+function firstParam(value?: string | string[]): string {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return String(raw || "").trim();
+}
+
+/** Chrome-first: header paints immediately; notes load client-side from public.crm_activities. */
+export default function CrmActivityPage({
+  searchParams,
+}: {
+  searchParams: {
+    entityType?: string | string[];
+    entity_type?: string | string[];
+    entityId?: string | string[];
+    entity_id?: string | string[];
+    id?: string | string[];
+    nteCustomerId?: string | string[];
+    nte_customer_id?: string | string[];
+  };
+}) {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CrmPageHeader title="Activity">
-        Timeline of calls, notes, and emails across accounts and contacts. Chrome paints immediately — no
+        Notes and last-touch on Accounts and Contacts.{" "}
+        <code className="text-white/80">public.crm_activities</code> via{" "}
+        <code className="text-white/80">CRM_DATABASE_URL</code>. Chrome paints immediately — no
         full-book load on open.
       </CrmPageHeader>
       <div className="mt-6">
-        <CrmEmptyState
-          title={empty.title}
-          body={empty.body}
-          action={
-            <>
-              <Link href={CRM_ACCOUNTS_HREF} className="ui-btn-primary px-4">
-                Accounts
-              </Link>
-              <Link href={CRM_CONTACTS_HREF} className="ui-btn px-4">
-                Contacts
-              </Link>
-            </>
+        <CrmActivityClient
+          initialEntityType={firstParam(searchParams.entityType) || firstParam(searchParams.entity_type)}
+          initialEntityId={
+            firstParam(searchParams.entityId) || firstParam(searchParams.entity_id) || firstParam(searchParams.id)
           }
+          initialNteCustomerId={firstParam(searchParams.nteCustomerId) || firstParam(searchParams.nte_customer_id)}
         />
       </div>
     </div>

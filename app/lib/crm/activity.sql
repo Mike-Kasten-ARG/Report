@@ -1,0 +1,5 @@
+-- public.crm_activities already exists on CRM_DATABASE_URL (Hermes).
+-- B5 consumes it. Do not CREATE. Do not GRANT from this file.
+-- Columns used by the app (discovered at runtime):
+--   tenant, customer_id / contact_id / opportunity_id FKs,
+--   type, subject, body, created_by, created_at / updated_at.

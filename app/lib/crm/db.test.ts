@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CRM_ACCOUNTS_TABLE,
+  CRM_ACTIVITY_TABLE,
   CRM_CONTACTS_TABLE,
   CRM_DATABASE_URL_ENV,
   crmDatabaseStatus,
@@ -47,4 +48,5 @@ test("shared CRM helper source stays server-only", function () {
   assert.match(src, /Never NEXT_PUBLIC_/);
   assert.equal(CRM_ACCOUNTS_TABLE, "public.nte_customer");
   assert.equal(CRM_CONTACTS_TABLE, "public.nte_contacts");
+  assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");
 });

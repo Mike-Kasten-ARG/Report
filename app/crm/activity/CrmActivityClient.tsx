@@ -1,0 +1,187 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import CrmEmptyState from "../../components/crm/CrmEmptyState";
+import { UiError, UiLoading } from "../../components/UiStates";
+import { crmActivityNoteTypeLabel, type CrmActivityNote, type CrmLastTouch } from "../../lib/crm/activityModel";
+import { fetchCrmActivity } from "../../lib/crm/activityClient";
+import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
+import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF } from "../../lib/crm/nav";
+
+function firstParam(value?: string | string[]): string {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return String(raw || "").trim();
+}
+
+function fmtStamp(value: string) {
+  const raw = String(value || "");
+  if (!raw) return "—";
+  const date = raw.slice(0, 10);
+  const time = raw.length >= 16 ? raw.slice(11, 16) : "";
+  return time ? date + " " + time : date;
+}
+
+export default function CrmActivityClient({
+  initialEntityType,
+  initialEntityId,
+  initialNteCustomerId,
+}: {
+  initialEntityType?: string;
+  initialEntityId?: string;
+  initialNteCustomerId?: string;
+}) {
+  const [entityType, setEntityType] = useState(firstParam(initialEntityType));
+  const [notes, setNotes] = useState<CrmActivityNote[]>([]);
+  const [lastTouches, setLastTouches] = useState<CrmLastTouch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const filters = useMemo(
+    function () {
+      return {
+        entityType: entityType,
+        entityId: firstParam(initialEntityId),
+        nteCustomerId: firstParam(initialNteCustomerId),
+        limit: 100,
+      };
+    },
+    [entityType, initialEntityId, initialNteCustomerId]
+  );
+
+  useEffect(
+    function () {
+      let cancelled = false;
+      setLoading(true);
+      setError("");
+      fetchCrmActivity(filters).then(function (data) {
+        if (cancelled) return;
+        setNotes(data.notes);
+        setLastTouches(data.lastTouches);
+        setError(data.error || "");
+        setLoading(false);
+      });
+      return function () {
+        cancelled = true;
+      };
+    },
+    [filters]
+  );
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: "", name: "All" },
+          { id: "account", name: "Accounts" },
+          { id: "contact", name: "Contacts" },
+        ].map(function (item) {
+          const active = entityType === item.id;
+          return (
+            <button
+              key={item.id || "all"}
+              type="button"
+              onClick={function () {
+                setEntityType(item.id);
+              }}
+              className={`inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium ${
+                active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
+              }`}
+            >
+              {item.name}
+            </button>
+          );
+        })}
+      </div>
+
+      {loading ? (
+        <div className="mt-6">
+          <UiLoading label="Loading activity" />
+        </div>
+      ) : error ? (
+        <div className="mt-6">
+          <UiError title="Activity" error={error} />
+        </div>
+      ) : notes.length === 0 && lastTouches.length === 0 ? (
+        <div className="mt-6">
+          <CrmEmptyState
+            title={activityEmptyCopy().title}
+            body={activityEmptyCopy().body}
+            action={
+              <>
+                <Link href={CRM_ACCOUNTS_HREF} className="ui-btn-primary px-4">
+                  Accounts
+                </Link>
+                <Link href={CRM_CONTACTS_HREF} className="ui-btn px-4">
+                  Contacts
+                </Link>
+              </>
+            }
+          />
+        </div>
+      ) : (
+        <>
+          <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-m-text-muted">Recently touched</h2>
+          {lastTouches.length === 0 ? (
+            <p className="mt-3 text-sm text-m-text-muted">No last-touch dates yet. Add a note on an account or contact.</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[36rem] text-left text-sm">
+                <thead>
+                  <tr className="text-[11px] uppercase tracking-wide text-m-text-muted">
+                    <th className="px-3 py-2">Entity</th>
+                    <th className="px-3 py-2">Type</th>
+                    <th className="px-3 py-2">Last touch</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lastTouches.map(function (row) {
+                    return (
+                      <tr key={row.entityType + ":" + row.entityId} className="border-t border-m-border">
+                        <td className="px-3 py-2">
+                          <Link href={row.href} className="font-medium text-white hover:text-m-accent hover:underline">
+                            {row.entityName || row.entityId}
+                          </Link>
+                        </td>
+                        <td className="px-3 py-2 capitalize text-m-text-muted">{row.entityType}</td>
+                        <td className="px-3 py-2 text-m-text-muted">{fmtStamp(row.lastTouchAt)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-m-text-muted">Notes</h2>
+          {notes.length === 0 ? (
+            <p className="mt-3 text-sm text-m-text-muted">No notes yet.</p>
+          ) : (
+            <ol className="mt-3 space-y-3">
+              {notes.map(function (row) {
+                return (
+                  <li key={row.id} className="ui-card px-4 py-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <Link href={row.href} className="text-sm font-medium text-white hover:text-m-accent hover:underline">
+                        {row.entityName || row.entityId}
+                      </Link>
+                      <p className="text-xs text-m-text-muted">{fmtStamp(row.createdAt)}</p>
+                    </div>
+                    <p className="mt-1 text-xs uppercase tracking-wide text-m-accent">
+                      {crmActivityNoteTypeLabel(row.noteType)} · {row.entityType}
+                    </p>
+                    {row.subject && row.subject !== row.body ? (
+                      <p className="mt-2 text-sm font-medium text-white">{row.subject}</p>
+                    ) : null}
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-m-text">{row.body}</p>
+                    <p className="mt-2 text-xs text-m-text-muted">{row.createdBy || "Unknown"}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

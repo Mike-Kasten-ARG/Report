@@ -2,7 +2,9 @@
  * CRM shell chrome routes. Nav tabs only.
  * Coder 3 owns /crm/accounts + /crm/accounts/[id] and nests Quotes/Opps under /crm/opportunities.
  * Coder 4 owns /crm/contacts + /api/crm/contacts.
- * Activity is B6 chrome — append after Opportunities; do not insert above Contacts.
+ * Coder 2 owns Account↔Collections bridge on /crm/accounts/[id].
+ * Activity nav is chrome after Opportunities (B6). B5 owns notes/last-touch on public.crm_activities.
+ * Do not insert above Contacts. Do not edit /crm/opportunities pages.
  */
 
 export const CRM_HOME_HREF = "/crm/accounts";

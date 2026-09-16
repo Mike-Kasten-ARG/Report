@@ -121,19 +121,19 @@ test("productsForSession hides masterOnly entries unless isMaster / is_master", 
 test("master-only path helper covers CRM and Collections pages and APIs", function () {
   assert.equal(isMasterOnlyAppPath("/crm"), true);
   assert.equal(isMasterOnlyAppPath("/crm/future"), true);
-  assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts/abc"), true);
   assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/opportunities"), true);
   assert.equal(isMasterOnlyAppPath("/crm/activity"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts/1"), true);
-  assert.equal(isMasterOnlyAppPath("/crm/opportunities"), true);
   assert.equal(isMasterOnlyAppPath("/crm/quotes"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/opportunities"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/quotes"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/activity"), true);
   assert.equal(isMasterOnlyAppPath("/collections"), true);
   assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
   assert.equal(isMasterOnlyAppPath("/collections/task-list"), true);
@@ -182,6 +182,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/crm/accounts"), null);
   assert.equal(tabIdForPagePath("/crm/contacts"), null);
+  assert.equal(tabIdForPagePath("/crm/activity"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(tabIdForPagePath("/collections/task-list"), null);
@@ -191,6 +192,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/crm/accounts"), "");
   assert.equal(expandedSectionName("/crm/contacts"), "");
+  assert.equal(expandedSectionName("/crm/activity"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
   assert.equal(expandedSectionName("/collections/task-list"), "");
