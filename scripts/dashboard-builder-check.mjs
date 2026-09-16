@@ -43,6 +43,9 @@ check("nav api prefix", /"\/api\/dashboards"/.test(tabs) && /"\/api\/reports"/.t
 check("permission key unchanged", /MIKES_BUILDER_TAB_ID = MIKES_REPORT_BUILDER_TAB_ID/.test(tabs) && /MIKES_REPORT_BUILDER_TAB_ID = "mikes-report-builder"/.test(tabs));
 check("grantable default-on", /GRANTABLE_NAV = NAV_SECTIONS.filter/.test(tabs));
 check("schema table", /CREATE TABLE IF NOT EXISTS public\.mike_dashboards/.test(schemaSql));
+check("probe before ddl", /to_regclass/.test(schemaTs) && /information_schema\.tables/.test(schemaTs));
+check("skip create when present", /if \(hasDashboards\) return/.test(schemaTs));
+check("create only when missing", /if \(hasDashboards\) return/.test(schemaTs) && /CREATE TABLE IF NOT EXISTS public\.mike_dashboards/.test(schemaTs));
 check("schema tenant + owner", /tenant_id uuid NOT NULL/.test(schemaSql) && /created_by text NOT NULL/.test(schemaSql));
 check("schema scope check", /scope text NOT NULL DEFAULT 'user'/.test(schemaSql) && /CHECK \(scope IN \('user', 'tenant'\)\)/.test(schemaSql));
 check("schema pin", /pinned boolean NOT NULL DEFAULT false/.test(schemaSql));
