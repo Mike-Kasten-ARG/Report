@@ -43,16 +43,6 @@ export const NAV_SECTIONS: NavSection[] = [
     subtabs: [],
   },
   {
-    id: "briefing",
-    name: "Briefing settings",
-    icon: "⚙️",
-    path: "/briefing",
-    href: "/briefing",
-    pathPrefixes: ["/briefing"],
-    apiPrefixes: ["/api/briefing"],
-    subtabs: [],
-  },
-  {
     id: SETTINGS_TAB_ID,
     name: "Settings",
     icon: "🗂️",
@@ -217,6 +207,16 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Vendor Scorecard Slider", path: "/executive-scorecard-sliders/vendor" },
       { name: "Sales Scorecard Slider", path: "/executive-scorecard-sliders/sales" },
     ],
+  },
+  {
+    id: "briefing",
+    name: "Briefing settings",
+    icon: "⚙️",
+    path: "/briefing",
+    href: "/briefing",
+    pathPrefixes: ["/briefing"],
+    apiPrefixes: ["/api/briefing"],
+    subtabs: [],
   },
   {
     id: MASTER_SETTINGS_TAB_ID,
