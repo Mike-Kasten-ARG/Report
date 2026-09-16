@@ -1,6 +1,6 @@
 /**
- * Mike's 360 family. Customer, Vendor, and Salesman ship today.
- * Product Line stays a future slot — flip `shipped` when that lands.
+ * Mike's 360 family. Customer, Vendor, Salesman, and Product Line ship today.
+ * Product/SKU 360 is a sibling slot — add `product` without renaming this id/href.
  * Nav subtabs should come from shippedMikes360Types() so a later 360 does not fork the shell.
  */
 
@@ -19,7 +19,7 @@ export const MIKES_360_TYPES: Mikes360Type[] = [
   { id: "customer", name: "Customer 360", href: "/mikes-360/customer", shipped: true },
   { id: "vendor", name: "Vendor 360", href: "/mikes-360/vendor", shipped: true },
   { id: "salesman", name: "Salesman 360", href: "/mikes-360/salesman", shipped: true },
-  { id: "product-line", name: "Product Line 360", href: "/mikes-360/product-line", shipped: false },
+  { id: "product-line", name: "Product Line 360", href: "/mikes-360/product-line", shipped: true },
 ];
 
 export function shippedMikes360Types() {
