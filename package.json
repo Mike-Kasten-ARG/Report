@@ -7,10 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "npx --yes tsx --test app/lib/predictive/rules.test.ts app/lib/askSaved/normalize.test.ts app/lib/mom/mom.test.ts app/lib/dashboards/normalize.test.ts app/lib/dimensionFilters.test.ts app/lib/sidebarRail.test.ts app/lib/inventoryRatios.test.ts app/lib/mikes360/use360Load.test.ts app/lib/mikes360/productBrief.test.ts app/lib/mikes360/productLineBrief.test.ts app/lib/mikes360/catalog.test.ts app/lib/gmroiChart.test.ts app/lib/nav/home.test.ts app/lib/salespersonScorecard.test.ts app/lib/products.test.ts app/lib/collections/tasks.test.ts",
+    "test": "npx --yes tsx --test app/lib/predictive/rules.test.ts app/lib/askSaved/normalize.test.ts app/lib/askSchedules/normalize.test.ts app/lib/mom/mom.test.ts app/lib/dashboards/normalize.test.ts app/lib/dimensionFilters.test.ts app/lib/sidebarRail.test.ts app/lib/inventoryRatios.test.ts app/lib/mikes360/use360Load.test.ts app/lib/mikes360/productBrief.test.ts app/lib/mikes360/productLineBrief.test.ts app/lib/mikes360/catalog.test.ts app/lib/gmroiChart.test.ts app/lib/nav/home.test.ts app/lib/salespersonScorecard.test.ts app/lib/products.test.ts app/lib/collections/tasks.test.ts",
     "ask-eval": "node --experimental-strip-types scripts/ask-mike-eval.mjs",
     "report-check": "node --experimental-strip-types scripts/report-builder-check.mjs",
     "ask-saved-check": "node --experimental-strip-types scripts/ask-saved-check.mjs",
+    "ask-schedules-check": "node --experimental-strip-types scripts/ask-schedules-check.mjs",
     "mom-check": "node --experimental-strip-types scripts/mom-snapshots-check.mjs",
     "dashboard-check": "node --experimental-strip-types scripts/dashboard-builder-check.mjs",
     "inventory-gmroi-check": "node --experimental-strip-types scripts/inventory-gmroi-check.mjs"
