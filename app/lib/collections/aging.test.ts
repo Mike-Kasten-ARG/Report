@@ -14,6 +14,8 @@ import {
   displayDaysPastDue,
   invoiceIsOverdue,
   normalizeAgingInvoice,
+  agingBucketSqlBounds,
+  agingLiteFromSearch,
   parseAgingBucketParam,
   type CollectionsAgingInvoice,
 } from "./aging";
@@ -70,8 +72,19 @@ test("bucket path aliases decode 120+ and underscores", function () {
   assert.equal(parseAgingBucketParam("120 plus"), "120+");
   assert.equal(parseAgingBucketParam("120plus"), "120+");
   assert.equal(parseAgingBucketParam("nope"), null);
+  assert.equal(parseAgingBucketParam("invoices"), null);
   assert.equal(agingApiHref("120+"), COLLECTIONS_AGING_API + "/" + encodeURIComponent("120+"));
   assert.equal(agingLettersPath("60-90"), COLLECTIONS_LETTERS_PATH + "?bucket=" + encodeURIComponent("60-90"));
+});
+
+test("lite aging requests default on and SQL bounds keep unknown due dates in 0-30", function () {
+  assert.equal(agingLiteFromSearch(new URLSearchParams()), true);
+  assert.equal(agingLiteFromSearch(new URLSearchParams("lite=1")), true);
+  assert.equal(agingLiteFromSearch(new URLSearchParams("lite=0")), false);
+  assert.equal(agingLiteFromSearch(new URLSearchParams("full=1")), false);
+  assert.deepEqual(agingBucketSqlBounds("0-30"), { minDays: 0, maxDaysExclusive: 30, includeUnknownDue: true });
+  assert.deepEqual(agingBucketSqlBounds("90-120"), { minDays: 90, maxDaysExclusive: 120, includeUnknownDue: false });
+  assert.deepEqual(agingBucketSqlBounds("120+"), { minDays: 120, maxDaysExclusive: null, includeUnknownDue: false });
 });
 
 test("summary rolls $ and counts per bucket without mixing customers across buckets", function () {

@@ -1,19 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import CollectionCustomerDrawer from "../../components/collections/CollectionCustomerDrawer";
 import Customer360Link from "../../components/Customer360Link";
-import {
-  COLLECTIONS_BUCKETS,
-  collectionsBucketHref,
-  collectionsBucketLabel,
-  parseCollectionsBucket,
-  type CollectionsBucket,
-} from "../../lib/collections/buckets";
+import { collectionsBucketHref, collectionsBucketLabel, type CollectionsBucket } from "../../lib/collections/buckets";
 import { fetchLetterCustomers, type LetterCustomer } from "../../lib/collections/invoiceShape";
 import {
+  STUB_LETTER_TYPES,
   assignCollectionLetters,
   buildLetterActionBody,
   fetchLetterTypes,
@@ -53,12 +47,7 @@ function sharedCustomerId(customers: LetterCustomer[], selected: Record<string, 
   return found;
 }
 
-export default function CollectionLettersClient() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname() || "/collections/letters";
-  const bucket = parseCollectionsBucket(searchParams.get("bucket") || searchParams.get("aging"));
-
+export default function CollectionLettersClient({ bucket }: { bucket: CollectionsBucket | null }) {
   const [customers, setCustomers] = useState<LetterCustomer[]>([]);
   const [invoiceCount, setInvoiceCount] = useState(0);
   const [balance, setBalance] = useState(0);
@@ -66,10 +55,10 @@ export default function CollectionLettersClient() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [types, setTypes] = useState<LetterType[]>([]);
-  const [typesStub, setTypesStub] = useState(false);
+  const [types, setTypes] = useState<LetterType[]>(STUB_LETTER_TYPES);
+  const [typesStub, setTypesStub] = useState(true);
   const [typesNote, setTypesNote] = useState<string | null>(null);
-  const [typeId, setTypeId] = useState("");
+  const [typeId, setTypeId] = useState(STUB_LETTER_TYPES[0] ? STUB_LETTER_TYPES[0].id : "");
 
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -85,15 +74,8 @@ export default function CollectionLettersClient() {
       setLoading(true);
       setLoadError(null);
       setSelected({});
-      Promise.all([fetchLetterCustomers(bucket), fetchLetterTypes()]).then(function (results) {
+      fetchLetterTypes().then(function (letterTypes) {
         if (cancelled) return;
-        const invoices = results[0];
-        const letterTypes = results[1];
-        setCustomers(invoices.customers);
-        setInvoiceCount(invoices.invoiceCount);
-        setBalance(invoices.balance);
-        setSource(invoices.source);
-        setLoadError(invoices.status === 401 || letterTypes.status === 401 ? "Unauthorized" : invoices.error);
         setTypes(letterTypes.status === 401 ? [] : letterTypes.types);
         setTypesStub(letterTypes.stub);
         setTypesNote(
@@ -111,8 +93,30 @@ export default function CollectionLettersClient() {
           }
           return letterTypes.types[0] ? letterTypes.types[0].id : "";
         });
-        setLoading(false);
       });
+      fetchLetterCustomers(bucket, fetch, { lite: true })
+        .then(function (invoices) {
+          if (cancelled) return;
+          setCustomers(invoices.customers);
+          setInvoiceCount(invoices.invoiceCount);
+          setBalance(invoices.balance);
+          setSource(invoices.source);
+          setLoadError(invoices.status === 401 ? "Unauthorized" : invoices.error);
+          setLoading(false);
+          if (!invoices.truncated || invoices.status === 401) return;
+          return fetchLetterCustomers(bucket, fetch, { lite: false }).then(function (full) {
+            if (cancelled || full.error) return;
+            setCustomers(full.customers);
+            setInvoiceCount(full.invoiceCount);
+            setBalance(full.balance);
+            setSource(full.source);
+          });
+        })
+        .catch(function () {
+          if (cancelled) return;
+          setLoadError("Failed to load invoices");
+          setLoading(false);
+        });
       return function () {
         cancelled = true;
       };
@@ -156,18 +160,6 @@ export default function CollectionLettersClient() {
       return types[0] || null;
     },
     [types, typeId]
-  );
-
-  const setBucket = useCallback(
-    function (next: CollectionsBucket | null) {
-      const params = new URLSearchParams(searchParams.toString());
-      if (!next) params.delete("bucket");
-      else params.set("bucket", next);
-      params.delete("aging");
-      const qs = params.toString();
-      router.replace(qs ? pathname + "?" + qs : pathname);
-    },
-    [pathname, router, searchParams]
   );
 
   function toggleOpen(id: string) {
@@ -289,50 +281,8 @@ export default function CollectionLettersClient() {
 
   return (
     <div>
-      <div className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collection letters</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Select open invoices by aging bucket, assign a letter type, and print the PDF pack. Homepage drills use
-          <code className="mx-1 text-white/80">?bucket=0-30|30-60|60-90|90-120|120+</code>
-          (omit or <code className="text-white/80">all</code> for unfiltered).
-        </p>
-      </div>
-      <div className="mb-5 flex flex-wrap items-end gap-3">
-        <div>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Aging bucket</p>
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Aging bucket">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!bucket}
-              className={!bucket ? "ui-btn-primary px-3 text-xs" : "ui-btn px-3 text-xs"}
-              onClick={function () {
-                setBucket(null);
-              }}
-            >
-              All
-            </button>
-            {COLLECTIONS_BUCKETS.map(function (value) {
-              const active = bucket === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={active ? "ui-btn-primary px-3 text-xs" : "ui-btn px-3 text-xs"}
-                  onClick={function () {
-                    setBucket(value);
-                  }}
-                >
-                  {value}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <label className="min-w-[12rem] flex-1">
+      <div className="mb-5">
+        <label className="min-w-[12rem] max-w-xl">
           <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Find customer</span>
           <input
             className="ui-input"

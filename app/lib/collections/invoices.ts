@@ -12,10 +12,13 @@ import {
 export async function loadLetterCustomersByBucket(opts: {
   companyTag: string | null;
   bucket: CollectionsBucket | null;
+  lite?: boolean;
 }): Promise<LetterInvoicesPayload> {
   const sql = getSql();
   const companyTag = opts.companyTag;
   const bucket = opts.bucket;
+  const lite = opts.lite === true;
+  const limit = lite ? 300 : 2000;
   const rows = await sql`
     WITH parsed AS (
       SELECT
@@ -43,9 +46,10 @@ export async function loadLetterCustomersByBucket(opts: {
           ELSE NULL
         END as due_date
       FROM public.nte_accounting_open_ar ar
-      LEFT JOIN public.nte_invoice_h h
-        ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        LEFT JOIN public.nte_invoice_h h
+          ON (${lite}::boolean IS NOT TRUE)
+          AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
         AND NULLIF(TRIM(ar.invoice_num), '') IS NOT NULL
@@ -88,7 +92,7 @@ export async function loadLetterCustomersByBucket(opts: {
     FROM bucketed
     WHERE (${bucket}::text IS NULL OR age_bucket = ${bucket})
     ORDER BY balance DESC NULLS LAST, customer, invoice_num
-    LIMIT 2000
+    LIMIT ${limit}
   `;
 
   const invoices: LetterInvoice[] = [];
@@ -125,5 +129,7 @@ export async function loadLetterCustomersByBucket(opts: {
     customers: customers,
     invoiceCount: invoiceCount,
     balance: balance,
+    truncated: rows.length >= limit,
+    lite: lite,
   };
 }

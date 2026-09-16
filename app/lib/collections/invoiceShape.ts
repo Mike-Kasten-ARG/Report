@@ -32,6 +32,8 @@ export type LetterInvoicesPayload = {
   customers: LetterCustomer[];
   invoiceCount: number;
   balance: number;
+  truncated?: boolean;
+  lite?: boolean;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -188,6 +190,8 @@ export function parseLetterInvoicesPayload(
     customers: customers,
     invoiceCount: invoiceCount,
     balance: balance,
+    truncated: wrapped ? wrapped.truncated === true : false,
+    lite: wrapped ? wrapped.lite === true : false,
   };
 }
 
@@ -197,19 +201,24 @@ const AGING_INVOICE_PATHS = [
   "/api/collections/letters/invoices",
 ];
 
-function bucketQuery(bucket: CollectionsBucket | null): string {
-  if (!bucket) return "";
-  return "?bucket=" + encodeURIComponent(bucket);
+function bucketQuery(bucket: CollectionsBucket | null, lite: boolean): string {
+  const params = new URLSearchParams();
+  if (bucket) params.set("bucket", bucket);
+  if (lite) params.set("lite", "1");
+  const qs = params.toString();
+  return qs ? "?" + qs : "";
 }
 
 export async function fetchLetterCustomers(
   bucket: CollectionsBucket | null,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  opts?: { lite?: boolean }
 ): Promise<LetterInvoicesPayload & { error: string | null; status: number }> {
+  const lite = opts && opts.lite === false ? false : true;
   let lastError = "Aging invoices API unavailable";
   let lastStatus = 0;
   for (let i = 0; i < AGING_INVOICE_PATHS.length; i++) {
-    const path = AGING_INVOICE_PATHS[i] + bucketQuery(bucket);
+    const path = AGING_INVOICE_PATHS[i] + bucketQuery(bucket, lite);
     try {
       const res = await fetcher(path, { cache: "no-store" });
       lastStatus = res.status;

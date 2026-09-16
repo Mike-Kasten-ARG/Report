@@ -1,7 +1,6 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
+import CollectionLettersChrome, { lettersBucketFromSearch } from "./CollectionLettersChrome";
 import CollectionLettersClient from "./CollectionLettersClient";
-import { UiLoading } from "../../components/UiStates";
 
 export const dynamic = "force-dynamic";
 
@@ -10,10 +9,16 @@ export const metadata: Metadata = {
   description: "Assign collection letter types to open invoices and print PDFs.",
 };
 
-export default function CollectionLettersPage() {
+export default function CollectionLettersPage({
+  searchParams,
+}: {
+  searchParams: { bucket?: string | string[]; aging?: string | string[] };
+}) {
+  const bucket = lettersBucketFromSearch(searchParams);
   return (
-    <Suspense fallback={<UiLoading label="Loading collection letters" />}>
-      <CollectionLettersClient />
-    </Suspense>
+    <div>
+      <CollectionLettersChrome bucket={bucket} />
+      <CollectionLettersClient bucket={bucket} />
+    </div>
   );
 }
