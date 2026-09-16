@@ -8,6 +8,7 @@
 import {
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERS_HREF,
+  COLLECTIONS_OVER_PROMISE_HREF,
   COLLECTIONS_TASK_LIST_HREF,
 } from "./routes";
 
@@ -68,6 +69,9 @@ const LETTER_STARTERS: CollectionsAskStarter[] = [
 export function collectionsAskSurface(pathname: string): CollectionsAskSurface {
   const path = String(pathname || "");
   if (path === COLLECTIONS_TASK_LIST_HREF || path.indexOf(COLLECTIONS_TASK_LIST_HREF + "/") === 0) {
+    return "task-list";
+  }
+  if (path === COLLECTIONS_OVER_PROMISE_HREF || path.indexOf(COLLECTIONS_OVER_PROMISE_HREF + "/") === 0) {
     return "task-list";
   }
   if (path === COLLECTIONS_LETTERS_HREF || path.indexOf(COLLECTIONS_LETTERS_HREF + "/") === 0) {

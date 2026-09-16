@@ -1,16 +1,22 @@
 import Link from "next/link";
 import {
   COLLECTIONS_BUCKETS,
-  collectionsBucketHref,
   parseCollectionsBucket,
   type CollectionsBucket,
 } from "../../lib/collections/buckets";
+import { collectionsLettersWorkHref } from "../../lib/collections/routes";
 
 function tabClass(active: boolean) {
   return active ? "ui-btn-primary px-3 text-xs" : "ui-btn px-3 text-xs";
 }
 
-export default function CollectionLettersChrome({ bucket }: { bucket: CollectionsBucket | null }) {
+export default function CollectionLettersChrome({
+  bucket,
+  customer,
+}: {
+  bucket: CollectionsBucket | null;
+  customer?: string;
+}) {
   return (
     <div className="mb-6">
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
@@ -23,7 +29,12 @@ export default function CollectionLettersChrome({ bucket }: { bucket: Collection
       <div className="mt-5">
         <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Aging bucket</p>
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Aging bucket">
-          <Link href="/collections/letters" role="tab" aria-selected={!bucket} className={tabClass(!bucket)}>
+          <Link
+            href={collectionsLettersWorkHref({ customerId: customer })}
+            role="tab"
+            aria-selected={!bucket}
+            className={tabClass(!bucket)}
+          >
             All
           </Link>
           {COLLECTIONS_BUCKETS.map(function (value) {
@@ -31,7 +42,7 @@ export default function CollectionLettersChrome({ bucket }: { bucket: Collection
             return (
               <Link
                 key={value}
-                href={collectionsBucketHref(value)}
+                href={collectionsLettersWorkHref({ bucket: value, customerId: customer })}
                 role="tab"
                 aria-selected={active}
                 className={tabClass(active)}
@@ -53,4 +64,14 @@ export function lettersBucketFromSearch(searchParams: {
   const raw = Array.isArray(searchParams.bucket) ? searchParams.bucket[0] : searchParams.bucket;
   const aging = Array.isArray(searchParams.aging) ? searchParams.aging[0] : searchParams.aging;
   return parseCollectionsBucket(raw || aging);
+}
+
+export function lettersCustomerFromSearch(searchParams: {
+  customer?: string | string[];
+  customerId?: string | string[];
+} | null | undefined): string {
+  if (!searchParams) return "";
+  const raw = searchParams.customer != null ? searchParams.customer : searchParams.customerId;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return String(value || "").trim();
 }

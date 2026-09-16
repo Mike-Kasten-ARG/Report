@@ -1,0 +1,186 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { customer360Href } from "../mikes360/customerHref";
+import {
+  buildOverPromiseRows,
+  isNonKeptPromise,
+  overPromiseReasonLabel,
+  promisedCoverByInvoice,
+  summarizeOverPromise,
+  uniqueInvoiceIdsFromPromises,
+} from "./overPromise";
+import { summarizePromisesByCustomer } from "./promiseModel";
+import { collectionsLettersWorkHref } from "./routes";
+
+const TODAY = "2026-09-16";
+
+function invoice(partial: {
+  invoiceId: string;
+  openAmount: number;
+  customerId?: string;
+  customerName?: string;
+  dueDate?: string | null;
+  daysPastDue?: number | null;
+  status?: string;
+  bucket?: string;
+}) {
+  return {
+    invoiceId: partial.invoiceId,
+    invoiceNum: partial.invoiceId,
+    customerId: partial.customerId || "C1",
+    customerName: partial.customerName || "Acme",
+    openAmount: partial.openAmount,
+    dueDate: partial.dueDate === undefined ? "2026-08-01" : partial.dueDate,
+    daysPastDue: partial.daysPastDue === undefined ? 46 : partial.daysPastDue,
+    status: partial.status,
+    bucket: partial.bucket,
+    found: true,
+  };
+}
+
+function promise(partial: {
+  id: string;
+  invoiceIds?: string[];
+  invoiceNum?: string | null;
+  amount: number;
+  status: string;
+  followUpAt: string;
+  customerId?: string;
+  customerName?: string;
+  broken?: boolean;
+}) {
+  return {
+    id: partial.id,
+    customerId: partial.customerId || "C1",
+    customerName: partial.customerName || "Acme",
+    invoiceIds: partial.invoiceIds,
+    invoiceNum: partial.invoiceNum,
+    amount: partial.amount,
+    status: partial.status,
+    followUpAt: partial.followUpAt,
+    broken: partial.broken,
+  };
+}
+
+test("join is promise.invoiceIds[] — summary counts cannot produce invoice rows", function () {
+  const summary = summarizePromisesByCustomer(
+    [{ customerId: "C1", customerName: "Acme", status: "open", followUpAt: "2026-09-20" }],
+    TODAY
+  );
+  assert.equal(summary[0].brokenPromiseCount + summary[0].openPromiseCount > 0, true);
+  const rows = buildOverPromiseRows({
+    invoices: [invoice({ invoiceId: "INV-1", openAmount: 200 })],
+    promises: summary as never,
+    today: TODAY,
+  });
+  assert.equal(rows.length, 0);
+});
+
+test("promised $ sums open/non-kept promises that list the invoiceId", function () {
+  const cover = promisedCoverByInvoice(
+    [
+      promise({ id: "p1", invoiceIds: ["INV-1"], amount: 40, status: "open", followUpAt: "2026-09-20" }),
+      promise({ id: "p2", invoiceIds: ["INV-1", "INV-2"], amount: 25, status: "open", followUpAt: "2026-09-22" }),
+      promise({ id: "p3", invoiceIds: ["INV-1"], amount: 99, status: "kept", followUpAt: "2026-09-20" }),
+      promise({ id: "p4", invoiceIds: ["INV-1"], amount: 10, status: "cancelled", followUpAt: "2026-09-20" }),
+    ],
+    TODAY
+  );
+  assert.equal(cover["inv-1"].promisedAmount, 65);
+  assert.equal(cover["inv-2"].promisedAmount, 25);
+});
+
+test("open past followUpAt counts as non-kept/broken; kept does not", function () {
+  assert.equal(isNonKeptPromise(promise({ id: "a", amount: 1, status: "open", followUpAt: "2026-09-20" }), TODAY), true);
+  assert.equal(isNonKeptPromise(promise({ id: "b", amount: 1, status: "open", followUpAt: "2026-09-01" }), TODAY), true);
+  assert.equal(isNonKeptPromise(promise({ id: "c", amount: 1, status: "kept", followUpAt: "2026-09-01" }), TODAY), false);
+  assert.equal(isNonKeptPromise(promise({ id: "d", amount: 1, status: "cancelled", followUpAt: "2026-09-01" }), TODAY), false);
+  assert.equal(isNonKeptPromise(promise({ id: "e", amount: 1, status: "broken", followUpAt: "2026-09-20" }), TODAY), true);
+});
+
+test("include when open $ > promised $; skip invoices not on a PTP", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [
+      invoice({ invoiceId: "INV-1", openAmount: 150 }),
+      invoice({ invoiceId: "INV-2", openAmount: 50 }),
+      invoice({ invoiceId: "INV-9", openAmount: 999 }),
+    ],
+    promises: [promise({ id: "p1", invoiceIds: ["INV-1"], amount: 100, status: "open", followUpAt: "2026-09-20" })],
+    today: TODAY,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].invoiceId, "INV-1");
+  assert.equal(rows[0].promisedAmount, 100);
+  assert.equal(rows[0].openAmount, 150);
+  assert.equal(rows[0].delta, 50);
+  assert.equal(rows[0].overPromise, true);
+  assert.equal(rows[0].reason, "over-promise");
+});
+
+test("invoice covered exactly by open PTP is not over-promise", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [invoice({ invoiceId: "INV-1", openAmount: 100 })],
+    promises: [promise({ id: "p1", invoiceIds: ["INV-1"], amount: 100, status: "open", followUpAt: "2026-09-20" })],
+    today: TODAY,
+  });
+  assert.equal(rows.length, 0);
+});
+
+test("broken PTP with remaining open AR is included even when promised covers open", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [invoice({ invoiceId: "INV-1", openAmount: 100 })],
+    promises: [promise({ id: "p1", invoiceIds: ["INV-1"], amount: 100, status: "open", followUpAt: "2026-09-01" })],
+    today: TODAY,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].broken, true);
+  assert.equal(rows[0].overPromise, false);
+  assert.equal(rows[0].reason, "broken");
+  assert.equal(overPromiseReasonLabel(rows[0].reason), "Broken PTP");
+});
+
+test("broken + open $ over promised $ is labeled both", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [invoice({ invoiceId: "INV-7", openAmount: 200, daysPastDue: 90, bucket: "90-120" })],
+    promises: [promise({ id: "p1", invoiceIds: ["INV-7"], amount: 50, status: "broken", followUpAt: "2026-08-01" })],
+    today: TODAY,
+  });
+  assert.equal(rows[0].reason, "over-promise+broken");
+  assert.equal(rows[0].delta, 150);
+  assert.equal(rows[0].bucket, "90-120");
+  assert.equal(overPromiseReasonLabel(rows[0].reason), "Broken · Over-promise");
+});
+
+test("invoiceNum fallback lands on invoiceIds join; zero open is skipped", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [
+      invoice({ invoiceId: "INV-3", openAmount: 80 }),
+      invoice({ invoiceId: "INV-4", openAmount: 0 }),
+    ],
+    promises: [
+      promise({ id: "p1", invoiceNum: "INV-3", amount: 10, status: "open", followUpAt: "2026-09-20" }),
+      promise({ id: "p2", invoiceIds: ["INV-4"], amount: 1, status: "open", followUpAt: "2026-09-20" }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].invoiceId, "INV-3");
+  assert.deepEqual(uniqueInvoiceIdsFromPromises([
+    promise({ id: "p1", invoiceNum: "INV-3", amount: 10, status: "open", followUpAt: "2026-09-20" }),
+  ], TODAY), ["INV-3"]);
+});
+
+test("rows carry Customer 360 and Letters deep-links", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [invoice({ invoiceId: "INV-1", openAmount: 200, customerId: "1001", daysPastDue: 45 })],
+    promises: [promise({ id: "p1", invoiceIds: ["INV-1"], amount: 25, status: "open", followUpAt: "2026-09-20", customerId: "1001" })],
+    today: TODAY,
+  });
+  assert.equal(rows[0].customer360Href, customer360Href({ customerId: "1001" }));
+  assert.equal(rows[0].customer360Href, "/mikes-360/customer?customer=1001");
+  assert.equal(rows[0].lettersHref, collectionsLettersWorkHref({ bucket: "30-60", customerId: "1001" }));
+  assert.equal(rows[0].lettersHref, "/collections/letters?bucket=30-60&customer=1001");
+  const rolled = summarizeOverPromise(rows);
+  assert.equal(rolled.invoiceCount, 1);
+  assert.equal(rolled.deltaAmount, 175);
+});
