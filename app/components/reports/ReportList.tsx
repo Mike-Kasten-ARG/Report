@@ -191,8 +191,8 @@ export default function ReportList() {
     <div className="max-w-6xl">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-m-accent font-semibold">Ask Mike</p>
-          <h1 className="text-2xl font-bold text-white mt-1">Mike&apos;s Report Builder</h1>
+          <p className="text-[11px] uppercase tracking-[0.18em] text-m-text-muted font-semibold">Mike&apos;s Builder</p>
+          <h1 className="text-2xl font-bold text-white mt-1">Report Builder</h1>
           <p className="text-sm text-m-text-muted mt-2 max-w-2xl">
             Design print-quality Letter/A4 pages from tenant dashboards. Saved reports reopen later and{" "}
             <strong className="text-white font-medium">rerun live tenant data</strong> — layout is saved, metrics

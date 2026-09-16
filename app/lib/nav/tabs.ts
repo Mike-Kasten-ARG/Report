@@ -72,13 +72,12 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: MIKES_REPORT_BUILDER_TAB_ID,
-    name: "Mike's Report Builder",
+    name: "Mike's Builder",
     icon: "📰",
-    path: "/mikes-report-builder",
     href: "/mikes-report-builder",
     pathPrefixes: ["/mikes-report-builder"],
     apiPrefixes: ["/api/reports"],
-    subtabs: [],
+    subtabs: [{ name: "Report Builder", path: "/mikes-report-builder" }],
   },
   {
     id: "invoice-dash",
