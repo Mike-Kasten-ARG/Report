@@ -21,6 +21,8 @@ export default function CrmContactsPage({
     id?: string | string[];
     party_type?: string | string[];
     partyType?: string | string[];
+    contactType?: string | string[];
+    contact_type?: string | string[];
     name?: string | string[];
     email?: string | string[];
     nteCustomerId?: string | string[];
@@ -51,6 +53,7 @@ export default function CrmContactsPage({
           <CrmContactsClient
             initialId={firstParam(searchParams.id)}
             initialPartyType={firstParam(searchParams.party_type) || firstParam(searchParams.partyType)}
+            initialContactType={firstParam(searchParams.contactType) || firstParam(searchParams.contact_type)}
             initialName={firstParam(searchParams.name)}
             initialEmail={firstParam(searchParams.email)}
             initialNteCustomerId={
