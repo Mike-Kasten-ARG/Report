@@ -69,7 +69,12 @@ export default function AskMike({
   product,
   pendingQuestion,
   pendingPredict,
+  pendingSaved,
   onPendingConsumed,
+  starters,
+  welcome,
+  contextNote,
+  surface,
 }: {
   open: boolean;
   onClose: () => void;
@@ -84,7 +89,12 @@ export default function AskMike({
   product?: string;
   pendingQuestion?: string;
   pendingPredict?: boolean;
+  pendingSaved?: boolean;
   onPendingConsumed?: () => void;
+  starters?: { label: string; question: string }[];
+  welcome?: string;
+  contextNote?: string;
+  surface?: string;
 }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -95,10 +105,12 @@ export default function AskMike({
   const [predictDisclaimer, setPredictDisclaimer] = useState("");
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedDraftTick, setSavedDraftTick] = useState(0);
+  const chips = starters && starters.length ? starters : STARTERS;
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: "assistant",
       content:
+        welcome ||
         "I'm Mike. Ask about invoices, margin, scorecards, purchasing, returns, inventory, operations, orders, AR/AP, or GL. I only quote numbers the dashboards already compute.",
     },
   ]);
@@ -110,6 +122,12 @@ export default function AskMike({
     setPredictGroups(null);
     setPredictError(null);
   }, [year, month, salesman, branch, productLine, priceGroup]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (pendingSaved) setSavedOpen(true);
+    if (pendingSaved && !String(pendingQuestion || "").trim() && onPendingConsumed) onPendingConsumed();
+  }, [open, pendingSaved, pendingQuestion]);
 
   useEffect(() => {
     if (!open || !predictOn || predictGroups || predictLoading) return;
@@ -189,6 +207,7 @@ export default function AskMike({
           product: product || "",
           predict: usePredict,
           history,
+          surface: surface || "",
         }),
       });
       let data: any = {};
@@ -292,6 +311,7 @@ export default function AskMike({
               </button>
             </div>
             <p className="text-xs text-m-text-muted mt-1">
+              {contextNote ? contextNote + " · " : ""}
               Tenant data · year {year} · month {month} · salesman {salesman} · branch {branch}
               {productLine && productLine !== "all" ? " · product line " + productLine : ""}
               {priceGroup && priceGroup !== "all" ? " · price group " + priceGroup : ""}
@@ -450,7 +470,7 @@ export default function AskMike({
             <div>
               <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a grounded question</p>
               <div className="flex flex-wrap gap-1.5">
-                {STARTERS.map((starter) => (
+                {chips.map((starter) => (
                   <button
                     key={starter.label}
                     type="button"

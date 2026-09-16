@@ -28,6 +28,8 @@ export type AskQuestionInput = {
   history?: unknown;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
+  tenantId?: string | null;
+  surface?: unknown;
 };
 
 export type AskQuestionOk = {
@@ -80,7 +82,8 @@ function systemPrompt(
   predictMode?: boolean,
   productLine?: string,
   priceGroup?: string,
-  product?: string
+  product?: string,
+  surface?: string
 ) {
   const customerLine = customer
     ? "A customer is already selected: " +
@@ -140,6 +143,10 @@ ${productAskLine}
 ${productLineLine}${
     predictMode
       ? "\nYou are in Predict mode. Call get_predictions. Lead with labeled forecasts (confidence, drivers, one action). Do not present forecasts as booked facts."
+      : ""
+  }${
+    surface === "collections"
+      ? "\nThe user is in MCubed Collections (master-only). Prefer get_collections_aging, get_collections_tasks, and get_collections_kpis for aging buckets, follow-up queue, letters sent, and promise-to-pay. Next steps should point at /collections/homepage, /collections/task-list, and /collections/letters."
       : ""
   }`;
 }
@@ -218,10 +225,12 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const vendor = String(input.vendor || "").trim();
   const product = String(input.product || "").trim();
   const predictMode = !!input.predict;
+  const surface = String(input.surface || "").trim();
   const history = historyFromBody(input.history);
   const ctx: AskContext = {
     request: input.request,
     companyTag: input.companyTag,
+    tenantId: input.tenantId != null ? String(input.tenantId) : "",
     year: year,
     month: month,
     salesman: salesman,
@@ -238,7 +247,19 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const messages: any[] = [
     {
       role: "system",
-      content: systemPrompt(year, month, salesman, branch, customer, vendor, predictMode, productLine, priceGroup, product),
+      content: systemPrompt(
+        year,
+        month,
+        salesman,
+        branch,
+        customer,
+        vendor,
+        predictMode,
+        productLine,
+        priceGroup,
+        product,
+        surface
+      ),
     },
     ...history.map(function (m) {
       return { role: m.role, content: m.content };

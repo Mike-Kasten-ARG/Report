@@ -4,6 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { COLLECTIONS_NAV, collectionsNavActive } from "../lib/collections/routes";
+import CollectionsAskMikeHost, {
+  CollectionsAskMikeButton,
+  CollectionsAskMikeMobileButton,
+} from "./CollectionsAskMikeHost";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 
@@ -54,6 +58,7 @@ export default function CollectionsShell() {
             </span>
           </button>
           <ProductSwitcher variant="inline" className="min-w-0 flex-1" />
+          <CollectionsAskMikeMobileButton />
         </div>
       </header>
       {mobileOpen ? (
@@ -103,6 +108,9 @@ export default function CollectionsShell() {
               Close
             </button>
           </div>
+          <div className="mt-3">
+            <CollectionsAskMikeButton showLabels={showLabels} />
+          </div>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto py-2" aria-label="Collections">
           {COLLECTIONS_NAV.map(function (item) {
@@ -126,6 +134,11 @@ export default function CollectionsShell() {
         </nav>
         <SidebarAuth collapsed={!showLabels} />
       </aside>
+      <CollectionsAskMikeHost
+        onOpenChange={function (open) {
+          if (open) setMobileOpen(false);
+        }}
+      />
     </>
   );
 }

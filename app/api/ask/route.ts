@@ -41,6 +41,8 @@ export async function POST(request: Request) {
       history: body && body.history,
       allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
       isMaster: scoped.tenant ? scoped.tenant.isMaster : false,
+      tenantId: scoped.tenant ? scoped.tenant.tenantId : "",
+      surface: body && body.surface,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

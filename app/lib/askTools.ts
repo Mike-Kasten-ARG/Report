@@ -27,6 +27,7 @@ import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
 import { loadProduct360 } from "./mikes360/product360";
 import { runPredictions } from "./predictive/run";
+import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -42,6 +43,7 @@ export type AskToolResult = {
 export type AskContext = {
   request: Request;
   companyTag: string | null;
+  tenantId?: string | null;
   year: string;
   month: string;
   salesman: string;
@@ -55,7 +57,7 @@ export type AskContext = {
   isMaster?: boolean;
 };
 
-type AskToolDef = {
+export type AskToolDef = {
   name: string;
   description: string;
   parameters: {
@@ -94,6 +96,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
   return {
     request: ctx.request,
     companyTag: ctx.companyTag,
+    tenantId: ctx.tenantId,
     year: overrideFilter(ctx.year, args.year),
     month: overrideFilter(ctx.month, args.month),
     salesman: overrideFilter(ctx.salesman, args.salesman),
@@ -1363,6 +1366,10 @@ const ASK_TOOLS: AskToolDef[] = [
     },
   },
 ];
+
+for (let i = 0; i < COLLECTIONS_ASK_TOOLS.length; i++) {
+  ASK_TOOLS.push(COLLECTIONS_ASK_TOOLS[i]);
+}
 
 const BY_NAME: Record<string, AskToolDef> = {};
 for (let i = 0; i < ASK_TOOLS.length; i++) {

@@ -192,6 +192,7 @@ export async function sendAskScheduleMail(opts: {
     predict: isPredictMode(job.mode),
     allowedTabs: null,
     isMaster: true,
+    tenantId: job.tenantId,
   });
   if (!asked.ok) {
     await recordAskScheduleSend({

@@ -174,6 +174,16 @@ export function suggestAskTools(question: string): string[] {
 
   if (/open order|expir.*quote|\bquotes?\b/.test(q)) addTool(hits, "get_open_orders_summary");
 
+  if (
+    /days[- ]past[- ]due|aging bucket|open ar aging|collection letter|collections (aging|task|kpi|follow-?up)|promise to pay|\bptp\b|overdue follow-?up/.test(
+      q
+    )
+  ) {
+    addTool(hits, "get_collections_kpis");
+    if (/task|follow-?up|priority|queue/.test(q)) addTool(hits, "get_collections_tasks");
+    if (/aging|bucket|days[- ]past[- ]due|letter/.test(q)) addTool(hits, "get_collections_aging");
+  }
+
   if (/margin report|margin drop|bottom customer|bottom product/.test(q)) {
     addTool(hits, "get_invoice_margin");
   }
