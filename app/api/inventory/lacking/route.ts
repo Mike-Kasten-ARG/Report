@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { buildLacking, lackingExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { DEMAND_TYPE_NOTE, parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../../lib/export";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,15 +15,21 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const q = Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag });
-    const wantXlsx = new URL(request.url).searchParams.get("format") === "xlsx";
+    const format = parseExportFormat(request);
     const bundle = await loadInventoryBundle(companyTag);
 
-    if (!wantXlsx) {
+    if (!format) {
       return NextResponse.json(buildLacking(bundle, q));
     }
 
     const rows = lackingExportRows(bundle, q);
-    const buffer = buildXlsxBuffer({
+    return respondTableExport({
+      request: request,
+      tenant: scoped.tenant,
+      format: format,
+      action: AUDIT_ACTIONS.EXPORT_INVENTORY_SHORTS,
+      entityId: "inventory-shorts",
+      filenameBase: "inventory-shorts",
       sheetName: "Inventory Shorts",
       columns: [
         { key: "prod", label: "PROD#" },
@@ -49,26 +55,6 @@ export async function GET(request: Request) {
       note:
         "Need = peak weekly demand × 4. Short = max(0, need − on hand − on PO − inbound transfers). " +
         DEMAND_TYPE_NOTE,
-    });
-    const actor = auditActorFromTenant(scoped.tenant);
-    await writeAuditEvent({
-      request: request,
-      tenantId: actor.tenantId,
-      actorUserId: actor.actorUserId,
-      actorUsername: actor.actorUsername,
-      action: AUDIT_ACTIONS.EXPORT_INVENTORY_SHORTS,
-      entityType: "export",
-      entityId: "inventory-shorts",
-      summary: "Exported inventory-shorts.xlsx (" + rows.length + " rows)",
-      after: { filename: "inventory-shorts.xlsx", format: "xlsx", rowCount: rows.length },
-    });
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": 'attachment; filename="inventory-shorts.xlsx"',
-        "Cache-Control": "no-store",
-      },
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

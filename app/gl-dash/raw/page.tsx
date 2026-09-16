@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import ExportButtons from "../../components/ExportButtons";
 import { FilterMultiSelect, FilterSelect } from "../../components/OpenOrderControls";
 import { fmtAcct, fmtPct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
@@ -75,8 +76,6 @@ export default function GlRawPage() {
 
   const months = data?.months || [];
   const rows = data?.rows || [];
-  const exportHref = "/api/gl/raw" + (query.suffix ? query.suffix + "&format=xlsx" : "?format=xlsx");
-
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
@@ -110,11 +109,9 @@ export default function GlRawPage() {
       </p>
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border mb-6">
-        <h2 className="text-sm font-semibold text-white mb-1">Export to Excel</h2>
+        <h2 className="text-sm font-semibold text-white mb-1">Export</h2>
         <p className="text-xs text-m-text-muted mb-3">Download the 24-month matrix with Total, Previous, MoM, and MoM % for every group.</p>
-        <a href={exportHref} className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90">
-          Download Excel
-        </a>
+        <ExportButtons path="/api/gl/raw" suffix={query.suffix} />
       </div>
 
       <div className="bg-m-card rounded-lg border border-m-border overflow-auto max-h-[78vh]">

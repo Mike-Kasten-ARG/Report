@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import {
   lastNMonths,
   loadGlPeriods,
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
-    const wantXlsx = new URL(request.url).searchParams.get("format") === "xlsx";
+    const format = parseExportFormat(request);
     const loaded = await loadGlPeriods(q.year, 2, companyTag);
     const catalog: string[] = [];
     const periods = loaded.periods.filter((row) => {
@@ -95,7 +95,7 @@ export async function GET(request: Request) {
       years: loaded.pair,
     };
 
-    if (!wantXlsx) return NextResponse.json(payload);
+    if (!format) return NextResponse.json(payload);
 
     const columns: { key: string; label: string; format?: string }[] = [
       { key: "group", label: "GROUP" },
@@ -120,30 +120,16 @@ export async function GET(request: Request) {
       }
       return out;
     });
-    const buffer = buildXlsxBuffer({
+    return respondTableExport({
+      request: request,
+      tenant: scoped.tenant,
+      format: format,
+      action: AUDIT_ACTIONS.EXPORT_GL_RAW,
+      entityId: "gl-24-month",
+      filenameBase: "gl-24-month",
       sheetName: "GL 24 Month",
       columns: columns,
       rows: excelRows,
-    });
-    const actor = auditActorFromTenant(scoped.tenant);
-    await writeAuditEvent({
-      request: request,
-      tenantId: actor.tenantId,
-      actorUserId: actor.actorUserId,
-      actorUsername: actor.actorUsername,
-      action: AUDIT_ACTIONS.EXPORT_GL_RAW,
-      entityType: "export",
-      entityId: "gl-24-month",
-      summary: "Exported gl-24-month.xlsx (" + excelRows.length + " rows)",
-      after: { filename: "gl-24-month.xlsx", format: "xlsx", rowCount: excelRows.length },
-    });
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": 'attachment; filename="gl-24-month.xlsx"',
-        "Cache-Control": "no-store",
-      },
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

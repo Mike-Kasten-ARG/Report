@@ -3,12 +3,15 @@ import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import {
   SALES_SCORE_METRIC_IDS,
+  SALES_SCORE_METRICS,
   salesScoreFromTotals,
   salesLetterGrade,
   parseSalesScoreWeightsFromSearch,
 } from "../../lib/salesScorecard";
 import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS } from "../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../lib/export";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -209,6 +212,53 @@ export async function GET(request: Request) {
       "Each point is that calendar month vs the same month last year, using the current slider mix.";
     const momHint = "Last month compares this calendar month to the prior calendar month.";
     const sixHint = "Last 6 months compares this calendar month to the score from 6 months ago.";
+
+    const format = parseExportFormat(request);
+    if (format) {
+      const exportRows = [];
+      for (let i = 0; i < SALES_SCORE_METRICS.length; i++) {
+        const meta = SALES_SCORE_METRICS[i];
+        const row = metrics[meta.id];
+        exportRows.push({
+          metric: meta.name,
+          current: row ? row.current : null,
+          previous: row ? row.previous : null,
+          yoyPct: row ? row.yoyPct : null,
+          score: row ? row.score : null,
+          weight: row ? row.weight : 0,
+          contribution: row ? row.contribution : null,
+        });
+      }
+      exportRows.push({
+        metric: "Overall",
+        current: built.score,
+        previous: null,
+        yoyPct: momDelta,
+        score: built.score,
+        weight: 100,
+        contribution: built.score,
+      });
+      return respondTableExport({
+        request: request,
+        tenant: scoped.tenant,
+        format: format,
+        action: AUDIT_ACTIONS.EXPORT_SALES_SCORECARD,
+        entityId: "sales-scorecard",
+        filenameBase: "sales-scorecard",
+        sheetName: "Sales scorecard",
+        columns: [
+          { key: "metric", label: "Metric" },
+          { key: "current", label: "This year", format: "number" },
+          { key: "previous", label: "Last year", format: "number" },
+          { key: "yoyPct", label: "vs last year", format: "number" },
+          { key: "score", label: "Score", format: "number" },
+          { key: "weight", label: "Slider weight", format: "number" },
+          { key: "contribution", label: "Points", format: "number" },
+        ],
+        rows: exportRows,
+        note: "Overall grade " + grade.letter + " · " + (ytd.vsLabel || ""),
+      });
+    }
 
     return NextResponse.json({
       weights: weights,

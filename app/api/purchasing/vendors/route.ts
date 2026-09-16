@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { loadVendors } from "../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../lib/purchasingQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { exportIfRequested } from "../../../lib/export";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,7 +16,27 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const q = Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag });
-    return NextResponse.json(await loadVendors(q));
+    const data = await loadVendors(q);
+    const exported = await exportIfRequested(request, scoped.tenant, {
+      action: AUDIT_ACTIONS.EXPORT_PURCHASING_VENDORS,
+      entityId: "purchasing-vendors",
+      filenameBase: "purchasing-vendors",
+      sheetName: "Vendors",
+      columns: [
+        { key: "vendor", label: "Vendor" },
+        { key: "openCount", label: "Open POs", format: "number" },
+        { key: "openValue", label: "Open $", format: "money" },
+        { key: "orderedYtd", label: "YTD ordered", format: "money" },
+        { key: "receivedYtd", label: "YTD received", format: "money" },
+        { key: "avgLeadDays", label: "Avg lead days", format: "number" },
+        { key: "pctComplete", label: "Pct complete", format: "number" },
+        { key: "overdueOpens", label: "Overdue opens", format: "number" },
+      ],
+      rows: data.rows || [],
+      note: data.ruleNote,
+    });
+    if (exported) return exported;
+    return NextResponse.json(data);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

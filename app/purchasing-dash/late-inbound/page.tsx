@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
+import ExportButtons from "../../components/ExportButtons";
 import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
@@ -138,6 +139,10 @@ export default function PurchasingLateInboundPage() {
         />
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <p className="text-sm text-white font-medium">Open POs / lines still due</p>
+        <ExportButtons path="/api/purchasing/late-inbound" suffix={query.suffix} />
+      </div>
       <ChartContainer title="Open POs / lines still due">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

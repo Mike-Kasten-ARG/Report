@@ -2,15 +2,9 @@ import { GET as getExecutiveOverview } from "../../api/executive-overview/route"
 import { internalBriefRequest } from "../auth/sessionTenant";
 import { absoluteAppHref } from "./appUrl";
 import { resolveSelectedScorecardIds } from "./scorecards";
-import type { BriefContext, BriefSection } from "./types";
+import type { BriefContext, BriefSection, ComposedBrief } from "./types";
 
-export type ComposedBrief = {
-  subject: string;
-  html: string;
-  text: string;
-  asOf: string;
-  sections: BriefSection[];
-};
+export type { ComposedBrief };
 
 function esc(value: unknown) {
   return String(value == null ? "" : value)
@@ -41,8 +35,13 @@ function fmtDelta(value: number | null) {
   return sign + value.toFixed(1) + " pts";
 }
 
+function withSearch(path: string, search?: string) {
+  if (!search || search === "?") return path;
+  return path + (search.charAt(0) === "?" ? search : "?" + search);
+}
+
 function snapshotRequest(ctx: BriefContext) {
-  return internalBriefRequest(ctx.request, "/api/executive-overview", ctx.companyTag);
+  return internalBriefRequest(ctx.request, withSearch("/api/executive-overview", ctx.search), ctx.companyTag);
 }
 
 async function loadExecSnapshot(ctx: BriefContext) {
@@ -352,12 +351,13 @@ export async function composeMorningBrief(opts: {
   request: Request;
   selectedScorecardIds: string[];
   companyTag: string;
+  search?: string;
 }): Promise<ComposedBrief> {
   const companyTag = String(opts.companyTag || "").trim();
   if (!companyTag) {
     throw new Error("Select a tenant");
   }
-  const ctx: BriefContext = { request: opts.request, companyTag: companyTag };
+  const ctx: BriefContext = { request: opts.request, companyTag: companyTag, search: opts.search };
   const exec = await loadExecSnapshot(ctx);
   const sections = await loadSelectedSections(ctx, opts.selectedScorecardIds);
   const asOf =
@@ -383,5 +383,7 @@ export async function composeMorningBrief(opts: {
     text: renderText(payload),
     asOf: asOf,
     sections: sections,
+    exec: payload.exec,
+    execError: payload.execError,
   };
 }

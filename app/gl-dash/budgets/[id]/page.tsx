@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import ExportButtons from "../../../components/ExportButtons";
 import KPICard from "../../../components/KPICard";
 import { fmtAcct, fmtPct } from "../../../lib/glFormat";
 
@@ -230,25 +231,31 @@ export default function GlBudgetDetailPage() {
 
       <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
         <h2 className="text-sm font-semibold text-white">Lines</h2>
-        <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
-          GROUP
-          <select
-            value={groupFilter}
-            onChange={function (e) {
-              setGroupFilter(e.target.value);
-            }}
-            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-m-accent"
-          >
-            <option value="all">All groups</option>
-            {groups.map(function (g) {
-              return (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              );
-            })}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-end gap-3">
+        <ExportButtons
+          path={"/api/gl/budgets/" + encodeURIComponent(id)}
+          suffix={groupFilter !== "all" ? "?group=" + encodeURIComponent(groupFilter) : ""}
+        />
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+            GROUP
+            <select
+              value={groupFilter}
+              onChange={function (e) {
+                setGroupFilter(e.target.value);
+              }}
+              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-m-accent"
+            >
+              <option value="all">All groups</option>
+              {groups.map(function (g) {
+                return (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        </div>
       </div>
 
       <div className="bg-m-card rounded-lg border border-m-border overflow-auto max-h-[70vh]">
