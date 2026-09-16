@@ -12,6 +12,7 @@ export type Mikes360Filters = {
 
 export type Mikes360LoadMode = "core" | "slices" | "full";
 
+/** core = identity/KPIs first; slices = remaining panels. Default is a single full payload. */
 export function mikes360LoadMode(searchParams: URLSearchParams): Mikes360LoadMode {
   if (searchParams.get("core") === "1") return "core";
   if (searchParams.get("slices") === "1") return "slices";
