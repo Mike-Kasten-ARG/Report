@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import CollectionCustomerDrawer from "../../components/collections/CollectionCustomerDrawer";
 import PromiseNotesPanel from "../../components/collections/PromiseNotesPanel";
+import CollectionsCreateTaskForm from "../../components/CollectionsCreateTaskForm";
 import Customer360Link from "../../components/Customer360Link";
 import { collectionsBucketHref, collectionsBucketLabel, type CollectionsBucket } from "../../lib/collections/buckets";
 import { emptyBrokenPtpLookup, fetchBrokenPtpLookup, type BrokenPtpLookup } from "../../lib/collections/brokenPtp";
@@ -75,6 +76,8 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [drawerCustomer, setDrawerCustomer] = useState<LetterCustomer | null>(null);
+  const [createCustomer, setCreateCustomer] = useState<LetterCustomer | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
   const [busy, setBusy] = useState<"assign" | "print" | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -304,8 +307,8 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
 
   return (
     <div>
-      <div className="mb-5">
-        <label className="min-w-[12rem] max-w-xl">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <label className="min-w-[12rem] max-w-xl flex-1">
           <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Find customer</span>
           <input
             className="ui-input"
@@ -316,13 +319,51 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
             placeholder="Name or customer #"
           />
         </label>
-        <p className="mt-2 max-w-xl text-xs text-m-text-muted">
-          Sorted by <code className="text-white/80">{WORKLIST_PRIORITY_FORMULA}</code>
-          . Aging band 1–5 (0-30 → 120+). Broken PTP is
-          <code className="mx-1 text-white/80">(1 + brokenPromiseCount)</code>
-          from this tenant’s promise summary.
-        </p>
+        <button
+          type="button"
+          className="ui-btn-primary"
+          aria-expanded={showCreate}
+          onClick={function () {
+            setCreateCustomer(null);
+            setShowCreate(function (open) {
+              return !open;
+            });
+          }}
+        >
+          {showCreate && !createCustomer ? "Hide create task" : "Create a task"}
+        </button>
       </div>
+      <p className="mb-5 max-w-xl text-xs text-m-text-muted">
+        Sorted by <code className="text-white/80">{WORKLIST_PRIORITY_FORMULA}</code>
+        . Aging band 1–5 (0-30 → 120+). Broken PTP is
+        <code className="mx-1 text-white/80">(1 + brokenPromiseCount)</code>
+        from this tenant’s promise summary.
+      </p>
+
+      {showCreate ? (
+        <div className="mb-5">
+          <CollectionsCreateTaskForm
+            customerId={createCustomer ? createCustomer.id : ""}
+            customerName={createCustomer ? createCustomer.name : ""}
+            customers={
+              customers.length
+                ? customers.map(function (customer) {
+                    return { id: customer.id, name: customer.name };
+                  })
+                : undefined
+            }
+            onCreated={function () {
+              setFlash(
+                "Follow-up scheduled" +
+                  (createCustomer ? " for " + createCustomer.name : "") +
+                  ". Open Task List calendar to see it."
+              );
+              setShowCreate(false);
+              setCreateCustomer(null);
+            }}
+          />
+        </div>
+      ) : null}
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="ui-card px-4 py-3">
@@ -394,10 +435,20 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
       ) : null}
 
       {loading ? <UiLoading label="Loading collection letters" /> : null}
-      {!loading && loadError && !customers.length ? <UiError title="Collection letters" error={loadError} /> : null}
+      {!loading && loadError && !customers.length ? (
+        <div className="mb-5">
+          <UiError title="Collection letters" error={loadError} />
+          {loadError === "Unauthorized" ? null : (
+            <p className="mt-3 text-sm text-m-text-muted">
+              You can still create a follow-up task with a customer # and date.
+            </p>
+          )}
+        </div>
+      ) : null}
       {!loading && !loadError && !filtered.length ? (
         <UiEmpty>
-          No open invoices in {collectionsBucketLabel(bucket).toLowerCase()}. Drill from Aging or pick another bucket.
+          No open invoices in {collectionsBucketLabel(bucket).toLowerCase()}. Create a follow-up task below, drill from
+          Aging, or pick another bucket.
         </UiEmpty>
       ) : null}
 
@@ -478,6 +529,16 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
                     }}
                   >
                     Customer
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn shrink-0 px-3 text-xs"
+                    onClick={function () {
+                      setCreateCustomer(customer);
+                      setShowCreate(true);
+                    }}
+                  >
+                    Create task
                   </button>
                 </div>
                 {expanded ? (

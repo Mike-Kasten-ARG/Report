@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import CollectionsCreateTaskForm from "../CollectionsCreateTaskForm";
 import type { CollectionNote, CollectionPromise } from "../../lib/collections/types";
 
 export type PromiseNotesInvoice = {
@@ -219,6 +220,14 @@ export default function PromiseNotesPanel({
         </p>
       ) : null}
       {loading && !data ? <p className="text-sm text-m-text-muted">Loading notes and promises…</p> : null}
+
+      <section className="ui-card space-y-3 p-4">
+        <h3 className="text-sm font-semibold text-white">Create a task</h3>
+        <p className="text-xs leading-relaxed text-m-text-muted">
+          Follow-up date places this customer on the Task List calendar. Promise-to-pay uses the same date.
+        </p>
+        <CollectionsCreateTaskForm customerId={customerId} customerName={customerName} compact />
+      </section>
 
       {broken.length ? (
         <section className="rounded-xl border border-red-500/40 bg-red-950/25 p-4">

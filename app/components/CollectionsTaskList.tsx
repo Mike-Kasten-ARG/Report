@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import CollectionsCreateTaskForm from "./CollectionsCreateTaskForm";
 import CollectionsFollowUpDateField from "./CollectionsFollowUpDateField";
 import CollectionsTaskCalendar from "./CollectionsTaskCalendar";
 import Customer360Link from "./Customer360Link";
 import KPICard from "./KPICard";
 import { FilterSelect, compactCount, compactMoney } from "./OpenOrderControls";
-import { UiEmpty, UiError, UiLoading } from "./UiStates";
+import { UiEmpty, UiLoading } from "./UiStates";
 import {
   localIsoDate,
   normalizeFollowUpAt,
@@ -26,8 +27,9 @@ import {
 type TaskListResponse = {
   tasks?: CollectionTask[];
   summary?: CollectionTaskSummary;
-  source?: "ar-aging" | "empty";
+  source?: "ar-aging" | "follow-up" | "empty";
   note?: string;
+  agingUnavailable?: boolean;
   error?: string;
 };
 
@@ -66,6 +68,7 @@ export default function CollectionsTaskList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
 
   useEffect(() => {
     setDraftQ(q);
@@ -174,10 +177,6 @@ export default function CollectionsTaskList() {
     return <UiLoading label="Loading collections tasks" />;
   }
 
-  if (error && !data?.tasks) {
-    return <UiError title="Collections Task List" error={error} />;
-  }
-
   const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
   const summary = data?.summary || { openCount: 0, highPriority: 0, overdueBalance: 0, overdueInvoices: 0 };
   const note = data?.note || "";
@@ -190,9 +189,53 @@ export default function CollectionsTaskList() {
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collections Task List</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Follow-up queue for aged accounts receivable. Set a follow-up date on a customer to place them on the
-          calendar. Promise-to-pay dates use that same date.
+          calendar. Promise-to-pay dates use that same date. If aging is empty, create a follow-up task with a
+          customer and date.
         </p>
+        <button
+          type="button"
+          className="ui-btn-primary mt-4"
+          aria-expanded={showCreate}
+          onClick={function () {
+            setShowCreate(function (open) {
+              return !open;
+            });
+          }}
+        >
+          {showCreate ? "Hide create task" : "Create a task"}
+        </button>
       </div>
+
+      {showCreate ? (
+        <div className="mb-6">
+          <CollectionsCreateTaskForm
+            customers={
+              tasks.length
+                ? tasks.map(function (task) {
+                    return { id: task.customerKey, name: task.customerName };
+                  })
+                : undefined
+            }
+            onCreated={function (task) {
+              setData(function (prev) {
+                const prevTasks = prev && Array.isArray(prev.tasks) ? prev.tasks : [];
+                const nextTasks = [task].concat(
+                  prevTasks.filter(function (row) {
+                    return row.id !== task.id;
+                  })
+                );
+                return {
+                  ...(prev || {}),
+                  tasks: nextTasks,
+                  source: prev && prev.source === "ar-aging" ? "ar-aging" : "follow-up",
+                };
+              });
+              setError(null);
+              setShowCreate(false);
+            }}
+          />
+        </div>
+      ) : null}
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KPICard title="Open tasks" value={compactCount(summary.openCount)} subtitle="Customers in the queue" />
@@ -325,10 +368,26 @@ export default function CollectionsTaskList() {
           onSaveFollowUp={saveFollowUp}
         />
       ) : !tasks.length ? (
-        <UiEmpty>
-          No collections tasks yet. Aged and past-due open AR will appear here as customer follow-up
-          work. Current, on-time balances stay off this list.
-        </UiEmpty>
+        <div className="space-y-4">
+          <UiEmpty>
+            No collections tasks yet. Create a follow-up task with a customer and date to place them on the
+            calendar. Aged open AR will join this list when it is available.
+          </UiEmpty>
+          {showCreate ? null : (
+            <CollectionsCreateTaskForm
+              onCreated={function (task) {
+                setData(function (prev) {
+                  return {
+                    ...(prev || {}),
+                    tasks: [task],
+                    source: "follow-up",
+                  };
+                });
+                setError(null);
+              }}
+            />
+          )}
+        </div>
       ) : (
         <div className="ui-card overflow-hidden">
           <div className="overflow-x-auto table-scroll">

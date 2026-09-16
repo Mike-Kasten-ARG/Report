@@ -1,5 +1,7 @@
 import { getSql } from "../db";
+import { customerKeyFromTaskId } from "./createTask";
 import { normalizeFollowUpAt, type FollowUpSource } from "./followUp";
+import { promiseTaskId } from "./promiseModel";
 
 function isPermissionError(e: unknown) {
   const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
@@ -38,6 +40,14 @@ export async function ensureFollowUpSchema() {
       CREATE INDEX IF NOT EXISTS collection_task_follow_ups_tenant_day_idx
       ON public.collection_task_follow_ups (tenant_id, follow_up_at)
     `;
+    try {
+      await sql`
+        ALTER TABLE public.collection_task_follow_ups
+        ADD COLUMN IF NOT EXISTS customer_name text
+      `;
+    } catch {
+      // Name is display-only. Writes still succeed without the column.
+    }
   } catch (e) {
     if (isPermissionError(e) || isMissingRelation(e)) {
       throw new Error(followUpDbSetupError(e));
@@ -62,28 +72,63 @@ function sourceOf(value: unknown): FollowUpSource {
   return value === "promise" ? "promise" : "task";
 }
 
-export async function loadFollowUpsByTaskId(tenantId: string): Promise<Record<string, string>> {
+export type FollowUpRow = {
+  taskId: string;
+  followUpAt: string;
+  customerName: string | null;
+  source: FollowUpSource;
+};
+
+export async function loadFollowUpRows(tenantId: string): Promise<FollowUpRow[]> {
   const id = String(tenantId || "").trim();
-  const out: Record<string, string> = {};
-  if (!id) return out;
+  if (!id) return [];
   try {
     await ensureFollowUpSchema();
     const sql = getSql();
-    const rows = await sql`
-      SELECT task_id, follow_up_at
-      FROM public.collection_task_follow_ups
-      WHERE tenant_id = ${id}::uuid
-    `;
+    let rows: unknown[] = [];
+    try {
+      rows = await sql`
+        SELECT task_id, follow_up_at, source, customer_name
+        FROM public.collection_task_follow_ups
+        WHERE tenant_id = ${id}::uuid
+      `;
+    } catch {
+      rows = await sql`
+        SELECT task_id, follow_up_at, source
+        FROM public.collection_task_follow_ups
+        WHERE tenant_id = ${id}::uuid
+      `;
+    }
+    const out: FollowUpRow[] = [];
     for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] as { task_id?: unknown; follow_up_at?: unknown };
-      const taskId = String(row.task_id || "").trim();
+      const row = rows[i] as {
+        task_id?: unknown;
+        follow_up_at?: unknown;
+        source?: unknown;
+        customer_name?: unknown;
+      };
+      const taskId = promiseTaskId(String(row.task_id || "").trim());
       const followUpAt = normalizeFollowUpAt(row.follow_up_at);
-      if (taskId && followUpAt) out[taskId] = followUpAt;
+      if (!customerKeyFromTaskId(taskId) || !followUpAt) continue;
+      const name = String(row.customer_name || "").trim();
+      out.push({
+        taskId: taskId,
+        followUpAt: followUpAt,
+        customerName: name || null,
+        source: row.source === "promise" ? "promise" : "task",
+      });
     }
     return out;
   } catch {
-    return out;
+    return [];
   }
+}
+
+export async function loadFollowUpsByTaskId(tenantId: string): Promise<Record<string, string>> {
+  const rows = await loadFollowUpRows(tenantId);
+  const out: Record<string, string> = {};
+  for (let i = 0; i < rows.length; i++) out[rows[i].taskId] = rows[i].followUpAt;
+  return out;
 }
 
 export async function upsertFollowUp(opts: {
@@ -92,12 +137,14 @@ export async function upsertFollowUp(opts: {
   followUpAt: string | null;
   userId?: string;
   source?: FollowUpSource;
-}): Promise<{ taskId: string; followUpAt: string | null }> {
+  customerName?: string | null;
+}): Promise<{ taskId: string; followUpAt: string | null; customerName: string | null }> {
   const tenantId = requireTenantId(opts.tenantId);
-  const taskId = requireTaskId(opts.taskId);
+  const taskId = requireTaskId(promiseTaskId(opts.taskId));
   const followUpAt = normalizeFollowUpAt(opts.followUpAt);
   const userId = String(opts.userId || "").trim().slice(0, 80) || null;
   const source = sourceOf(opts.source);
+  const customerName = String(opts.customerName || "").trim().slice(0, 200) || null;
   await ensureFollowUpSchema();
   const sql = getSql();
   if (!followUpAt) {
@@ -105,17 +152,31 @@ export async function upsertFollowUp(opts: {
       DELETE FROM public.collection_task_follow_ups
       WHERE tenant_id = ${tenantId}::uuid AND task_id = ${taskId}
     `;
-    return { taskId: taskId, followUpAt: null };
+    return { taskId: taskId, followUpAt: null, customerName: customerName };
   }
-  await sql`
-    INSERT INTO public.collection_task_follow_ups (tenant_id, task_id, follow_up_at, source, updated_at, updated_by)
-    VALUES (${tenantId}::uuid, ${taskId}, ${followUpAt}::date, ${source}, now(), ${userId})
-    ON CONFLICT (tenant_id, task_id)
-    DO UPDATE SET
-      follow_up_at = EXCLUDED.follow_up_at,
-      source = EXCLUDED.source,
-      updated_at = now(),
-      updated_by = EXCLUDED.updated_by
-  `;
-  return { taskId: taskId, followUpAt: followUpAt };
+  try {
+    await sql`
+      INSERT INTO public.collection_task_follow_ups (tenant_id, task_id, follow_up_at, source, updated_at, updated_by, customer_name)
+      VALUES (${tenantId}::uuid, ${taskId}, ${followUpAt}::date, ${source}, now(), ${userId}, ${customerName})
+      ON CONFLICT (tenant_id, task_id)
+      DO UPDATE SET
+        follow_up_at = EXCLUDED.follow_up_at,
+        source = EXCLUDED.source,
+        updated_at = now(),
+        updated_by = EXCLUDED.updated_by,
+        customer_name = COALESCE(EXCLUDED.customer_name, public.collection_task_follow_ups.customer_name)
+    `;
+  } catch {
+    await sql`
+      INSERT INTO public.collection_task_follow_ups (tenant_id, task_id, follow_up_at, source, updated_at, updated_by)
+      VALUES (${tenantId}::uuid, ${taskId}, ${followUpAt}::date, ${source}, now(), ${userId})
+      ON CONFLICT (tenant_id, task_id)
+      DO UPDATE SET
+        follow_up_at = EXCLUDED.follow_up_at,
+        source = EXCLUDED.source,
+        updated_at = now(),
+        updated_by = EXCLUDED.updated_by
+    `;
+  }
+  return { taskId: taskId, followUpAt: followUpAt, customerName: customerName };
 }
