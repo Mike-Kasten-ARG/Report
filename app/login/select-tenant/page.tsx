@@ -5,7 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { AuthScreen, authButtonClass } from "../../components/AuthScreen";
-import { TENANT_FILTER_LIST_PATH, parseTenantList, type FilterTenant } from "../../lib/auth/tenantFilter";
+import {
+  TENANT_FILTER_LIST_PATH,
+  parseTenantList,
+  tenantsFromSession,
+  type FilterTenant,
+} from "../../lib/auth/tenantFilter";
 
 type TenantOpt = FilterTenant;
 
@@ -29,6 +34,14 @@ export default function SelectTenantPage() {
   }, [status, data, router]);
 
   useEffect(() => {
+    const fromSession = tenantsFromSession(data && data.user);
+    if (fromSession.length) {
+      setTenants(fromSession);
+      if (fromSession.length === 1) setSelected(fromSession[0].id);
+      setLoading(false);
+      return;
+    }
+    if (status !== "authenticated") return;
     let cancelled = false;
     fetch(TENANT_FILTER_LIST_PATH)
       .then(function (r) {
@@ -55,7 +68,7 @@ export default function SelectTenantPage() {
     return function () {
       cancelled = true;
     };
-  }, []);
+  }, [status, data]);
 
   async function onContinue() {
     setError("");

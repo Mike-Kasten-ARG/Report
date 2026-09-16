@@ -1,11 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { mergeCsvLists, parseCsvList } from "./dimensionFilters";
 import { listLabel } from "./inventoryQuery";
+import { useSelectedTenantId } from "./useTenantScope";
 
 export function useInventoryQuery() {
   const searchParams = useSearchParams();
+  const tenantId = useSelectedTenantId();
   const products = parseCsvList(searchParams, "product");
   const ranks = parseCsvList(searchParams, "rank");
   const warehouses = parseCsvList(searchParams, "warehouse");
@@ -24,8 +27,6 @@ export function useInventoryQuery() {
   if (vendors.length) params.set("vendor", vendors.join(","));
   if (demand && demand !== "all") params.set("demand", demand);
   if (valueAnalysis && valueAnalysis !== "all") params.set("valueAnalysis", valueAnalysis);
-  const qs = params.toString();
-
   return {
     products: products,
     ranks: ranks,
@@ -35,12 +36,14 @@ export function useInventoryQuery() {
     vendors: vendors,
     demand: demand,
     valueAnalysis: valueAnalysis,
+    tenantId: tenantId,
     productLabel: listLabel(products, "All products", "products"),
     rankLabel: listLabel(ranks, "All ranks", "ranks"),
     warehouseLabel: listLabel(warehouses, "All warehouses", "warehouses"),
     lineLabel: listLabel(lines, "All product lines", "lines"),
     priceGroupLabel: listLabel(priceGroups, "All price groups", "groups"),
     vendorLabel: listLabel(vendors, "All vendors", "vendors"),
-    suffix: qs ? "?" + qs : "",
+    suffix: querySuffix(params, tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

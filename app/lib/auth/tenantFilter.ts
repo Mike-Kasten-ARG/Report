@@ -16,10 +16,11 @@
  *   FilterTenant = { id, companyTag, name, displayLabel }
  *
  *   Injection points (do not hardcode tenant rows in the rail):
- *     1. Client prefers `session.user.tenants[]` when Coder 3 puts it on the JWT
+ *     1. Client prefers `session.user.tenants[]` (JWT; filled from memberships at login)
  *     2. Else GET `TENANT_FILTER_LIST_PATH` (`/api/auth/tenants`)
  *     3. Server list: `listTenantsForUser` in `listTenantsForUser.ts`
  *   Default delegate: `pickableTenantsForUser` in `app/lib/auth/users.ts`.
+ *   Non-master lists are membership-only (a 3-tenant user sees those 3).
  *   This file is client-safe and must not import join tables or `users.ts`.
  *
  * Selection (session / UI)
@@ -144,23 +145,39 @@ export function tenantsFromSession(user: TenantSessionSlice | null | undefined):
   return parseTenantList(user && user.tenants);
 }
 
-/** Ensure the session tenant appears even before GET /api/auth/tenants returns. */
+/**
+ * Left-rail options. Loaded memberships (or master pickable list) are the only
+ * options — a 3-tenant user must see those 3, not every tenant. Session tenant
+ * is a loading placeholder only when the list has not arrived yet.
+ */
 export function tenantsForFilterSelect(
   tenants: FilterTenant[],
   session: TenantSessionSlice | null | undefined
 ): FilterTenant[] {
+  if (tenants.length) return tenants;
   const currentId = selectedTenantId(session);
   if (!currentId) return tenants;
-  for (let i = 0; i < tenants.length; i++) {
-    if (tenants[i].id === currentId) return tenants;
-  }
   return [
     toFilterTenant({
       id: currentId,
       name: session && session.tenantName,
       companyTag: session && session.tenantCompanyTag,
     }),
-  ].concat(tenants);
+  ];
+}
+
+/** JWT/session.user.tenants[] payload (Coder 3 same shape). */
+export function sessionTenantOpts(raw: unknown): { id: string; name: string; companyTag: string }[] {
+  const listed = parseTenantList(raw);
+  const out: { id: string; name: string; companyTag: string }[] = [];
+  for (let i = 0; i < listed.length; i++) {
+    out.push({
+      id: listed[i].id,
+      name: listed[i].name,
+      companyTag: listed[i].companyTag,
+    });
+  }
+  return out;
 }
 
 export function tenantLabelFromSession(session: TenantSessionSlice | null | undefined): string {
@@ -170,4 +187,18 @@ export function tenantLabelFromSession(session: TenantSessionSlice | null | unde
     name: session && session.tenantName,
     companyTag: session && session.tenantCompanyTag,
   });
+}
+
+/**
+ * API fetch suffix. `_tenant` is a cache-buster so dashboards refetch when the
+ * session tenant changes. APIs ignore it and scope via requireApiTenant().
+ * Do not put `_tenant` on page Links — use hrefSuffix / omit tenantId.
+ */
+export function querySuffix(params: URLSearchParams, tenantId?: string): string {
+  const copy = new URLSearchParams(params.toString());
+  copy.delete("_tenant");
+  const id = str(tenantId);
+  if (id) copy.set("_tenant", id);
+  const qs = copy.toString();
+  return qs ? "?" + qs : "";
 }

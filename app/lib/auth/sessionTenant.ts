@@ -126,7 +126,11 @@ export async function requireApiTenant(request: Request): Promise<
   }
   try {
     const tenant = await getSessionTenant();
-    return { ok: true, tenant: tenant, companyTag: tenant.tenantCompanyTag };
+    const companyTag = String(tenant.tenantCompanyTag || "").trim();
+    if (!companyTag) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+    }
+    return { ok: true, tenant: tenant, companyTag: companyTag };
   } catch (e) {
     if (e instanceof TenantAuthError) {
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { useInvoiceQuery } from "./useInvoiceQuery";
 
 export function useOpsQuery() {
@@ -18,8 +19,6 @@ export function useOpsQuery() {
   if (base.priceGroup) params.set("priceGroup", base.priceGroup);
   if (warehouse) params.set("warehouse", warehouse);
   if (writer) params.set("writer", writer);
-  const qs = params.toString();
-
   const monthNum = base.month ? parseInt(base.month, 10) : NaN;
   const yearMonth =
     base.year && Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12
@@ -31,6 +30,7 @@ export function useOpsQuery() {
     warehouse: warehouse,
     writer: writer,
     yearMonth: yearMonth,
-    suffix: qs ? "?" + qs : "",
+    suffix: querySuffix(params, base.tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

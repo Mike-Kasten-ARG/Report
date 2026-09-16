@@ -1,10 +1,13 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { parseDimensionFilters } from "./dimensionFilters";
+import { useSelectedTenantId } from "./useTenantScope";
 
 export function useInvoiceQuery() {
   const searchParams = useSearchParams();
+  const tenantId = useSelectedTenantId();
   const year = searchParams.get("year") || "";
   const month = searchParams.get("month") || "";
   const salesman = searchParams.get("salesman") || "";
@@ -17,7 +20,6 @@ export function useInvoiceQuery() {
   if (branch) params.set("branch", branch);
   if (dims.productLine) params.set("productLine", dims.productLine);
   if (dims.priceGroup) params.set("priceGroup", dims.priceGroup);
-  const qs = params.toString();
   return {
     year,
     month,
@@ -27,6 +29,8 @@ export function useInvoiceQuery() {
     priceGroup: dims.priceGroup || "",
     productLines: dims.productLines,
     priceGroups: dims.priceGroups,
-    suffix: qs ? `?${qs}` : "",
+    tenantId: tenantId,
+    suffix: querySuffix(params, tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

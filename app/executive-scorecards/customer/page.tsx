@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import CustomerChooser from "../../components/CustomerChooser";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import {
   CUSTOMER_SCORE_METRICS,
   customerScoreWeightsQuery,
@@ -117,9 +118,8 @@ export default function CustomerScorecardPage() {
         if (pair[0]) params.set(decodeURIComponent(pair[0]), decodeURIComponent(pair[1] || ""));
       }
     }
-    const qs = params.toString();
-    return qs ? "?" + qs : "";
-  }, [query.year, query.month, query.salesman, query.branch, customer, weightQs]);
+    return querySuffix(params, query.tenantId);
+  }, [query.year, query.month, query.salesman, query.branch, query.tenantId, customer, weightQs]);
 
   const sliderHref = useMemo(() => {
     const params = new URLSearchParams();

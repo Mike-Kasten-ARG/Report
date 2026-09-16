@@ -11,6 +11,8 @@ import {
   tenantsForFilterSelect,
   tenantsFromSession,
   toFilterTenant,
+  querySuffix,
+  sessionTenantOpts,
 } from "./tenantFilter";
 
 test("YB slug maps to Y&B and never Hermes or raw YB", function () {
@@ -83,14 +85,59 @@ test("parseTenantList and tenantsFromSession accept Coder 3 session/API shapes",
   assert.equal(fromSession[0].displayLabel, "Y&B");
 });
 
-test("tenantsForFilterSelect prepends the session tenant when missing from the list", function () {
-  const listed = [
-    toFilterTenant({ id: "other", name: "Other Co", companyTag: "ot" }),
-  ];
+test("sessionTenantOpts keeps a 3-tenant membership payload without extras", function () {
+  const opts = sessionTenantOpts([
+    { id: "t-yb", name: "Hermes", companyTag: "yb" },
+    { tenantId: "t-a", tenantName: "Acme Lighting", tenantCompanyTag: "acme" },
+    { id: "t-b", name: "Beta Supply", company_tag: "beta" },
+    { name: "missing-id" },
+  ]);
+  assert.equal(opts.length, 3);
+  assert.deepEqual(opts, [
+    { id: "t-yb", name: "Hermes", companyTag: "yb" },
+    { id: "t-a", name: "Acme Lighting", companyTag: "acme" },
+    { id: "t-b", name: "Beta Supply", companyTag: "beta" },
+  ]);
+});
+
+test("querySuffix stamps _tenant so dashboard fetches refetch on tenant switch", function () {
+  const params = new URLSearchParams("year=2024&month=3");
+  assert.equal(querySuffix(params, ""), "?year=2024&month=3");
+  assert.equal(querySuffix(params, "t-yb"), "?year=2024&month=3&_tenant=t-yb");
+  const withOld = new URLSearchParams("year=2024&_tenant=old");
+  assert.equal(querySuffix(withOld, "t-new"), "?year=2024&_tenant=t-new");
+});
+
+test("tenantsForFilterSelect is membership-only once listed; session is a loading placeholder", function () {
   const session = { tenantId: "t-yb", tenantName: "Hermes", tenantCompanyTag: "yb" };
-  const mixed = tenantsForFilterSelect(listed, session);
-  assert.equal(mixed[0].id, "t-yb");
-  assert.equal(mixed[0].displayLabel, "Y&B");
-  assert.equal(mixed[1].id, "other");
-  assert.equal(tenantsForFilterSelect(mixed, session)[0].id, "t-yb");
+  const loading = tenantsForFilterSelect([], session);
+  assert.equal(loading.length, 1);
+  assert.equal(loading[0].id, "t-yb");
+  assert.equal(loading[0].displayLabel, "Y&B");
+
+  const memberships = parseTenantList([
+    { id: "t-yb", name: "Hermes", companyTag: "yb" },
+    { id: "t-a", name: "Acme Lighting", companyTag: "acme" },
+    { id: "t-b", name: "Beta Supply", companyTag: "beta" },
+  ]);
+  assert.equal(memberships.length, 3);
+  assert.equal(memberships[0].displayLabel, "Y&B");
+  const listed = tenantsForFilterSelect(memberships, session);
+  assert.equal(listed.length, 3);
+  assert.deepEqual(
+    listed.map(function (t) {
+      return t.id;
+    }),
+    ["t-yb", "t-a", "t-b"]
+  );
+
+  const foreign = { tenantId: "t-all", tenantName: "Everyone", tenantCompanyTag: "all" };
+  const onlyMemberships = tenantsForFilterSelect(memberships, foreign);
+  assert.equal(onlyMemberships.length, 3);
+  assert.equal(
+    onlyMemberships.some(function (t) {
+      return t.id === "t-all";
+    }),
+    false
+  );
 });
