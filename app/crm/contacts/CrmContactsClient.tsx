@@ -16,11 +16,13 @@ export default function CrmContactsClient({
   initialPartyType,
   initialName,
   initialEmail,
+  initialNteCustomerId,
 }: {
   initialId?: string;
   initialPartyType?: string;
   initialName?: string;
   initialEmail?: string;
+  initialNteCustomerId?: string;
 }) {
   const [partyType, setPartyType] = useState(initialPartyType || "");
   const [name, setName] = useState(initialName || "");
@@ -50,6 +52,7 @@ export default function CrmContactsClient({
         partyType: applied.partyType,
         name: applied.name,
         email: applied.email,
+        nteCustomerId: initialNteCustomerId,
         page: page,
         pageSize: 50,
       }).then(function (data) {
@@ -67,7 +70,7 @@ export default function CrmContactsClient({
         cancelled = true;
       };
     },
-    [applied.partyType, applied.name, applied.email, page]
+    [applied.partyType, applied.name, applied.email, initialNteCustomerId, page]
   );
 
   useEffect(
@@ -188,6 +191,15 @@ export default function CrmContactsClient({
           <p className="mt-1 text-sm text-m-text-muted">public.nte_contacts · Inform master</p>
         </div>
       </div>
+
+      {initialNteCustomerId ? (
+        <p className="mb-4 rounded-lg border border-m-border bg-m-card/50 px-3 py-2 text-sm text-m-text-muted">
+          Showing contacts for account{" "}
+          <Link href={"/crm/accounts/" + encodeURIComponent(initialNteCustomerId)} className="text-white hover:text-m-accent hover:underline">
+            {initialNteCustomerId}
+          </Link>
+        </p>
+      ) : null}
 
       {loading ? <UiLoading label="Loading contacts" /> : null}
       {!loading && error ? <UiError title="Contacts" error={error} /> : null}

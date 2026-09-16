@@ -23,6 +23,8 @@ export default function CrmContactsPage({
     partyType?: string | string[];
     name?: string | string[];
     email?: string | string[];
+    nteCustomerId?: string | string[];
+    nte_customer_id?: string | string[];
   };
 }) {
   return (
@@ -51,6 +53,9 @@ export default function CrmContactsPage({
             initialPartyType={firstParam(searchParams.party_type) || firstParam(searchParams.partyType)}
             initialName={firstParam(searchParams.name)}
             initialEmail={firstParam(searchParams.email)}
+            initialNteCustomerId={
+              firstParam(searchParams.nteCustomerId) || firstParam(searchParams.nte_customer_id)
+            }
           />
         </div>
       </main>

@@ -137,6 +137,7 @@ export function parseContactFilters(searchParams: URLSearchParams): {
   name: string;
   email: string;
   q: string;
+  nteCustomerId: string;
   page: number;
   pageSize: number;
 } {
@@ -144,11 +145,14 @@ export function parseContactFilters(searchParams: URLSearchParams): {
   const name = String(searchParams.get("name") || "").trim();
   const email = String(searchParams.get("email") || "").trim();
   const q = String(searchParams.get("q") || searchParams.get("query") || "").trim();
+  const nteCustomerId = String(
+    searchParams.get("nteCustomerId") || searchParams.get("nte_customer_id") || ""
+  ).trim();
   const pageRaw = parseInt(String(searchParams.get("page") || "1"), 10);
   const sizeRaw = parseInt(String(searchParams.get("pageSize") || searchParams.get("limit") || "50"), 10);
   const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   const pageSize = Number.isInteger(sizeRaw) ? Math.min(200, Math.max(1, sizeRaw)) : 50;
-  return { partyType, name, email, q, page, pageSize };
+  return { partyType, name, email, q, nteCustomerId, page, pageSize };
 }
 
 export function likePattern(value: string): string {

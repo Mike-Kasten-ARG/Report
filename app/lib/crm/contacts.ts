@@ -178,7 +178,7 @@ function orIlike(columns: string[], paramIndex: number): string {
 
 function buildFilterSql(
   map: ContactColumnMap,
-  filters: { partyType: string; name: string; email: string; q: string }
+  filters: { partyType: string; name: string; email: string; q: string; nteCustomerId: string }
 ): { sql: string; params: unknown[] } {
   const clauses: string[] = [];
   const params: unknown[] = [];
@@ -199,6 +199,13 @@ function buildFilterSql(
   if (filters.email && map.email) {
     params.push(likePattern(filters.email));
     clauses.push(orIlike([map.email], params.length));
+  }
+
+  if (filters.nteCustomerId && map.nteCustomerId) {
+    params.push(filters.nteCustomerId);
+    clauses.push(
+      "TRIM(COALESCE(" + quoteIdent(map.nteCustomerId) + "::text, '')) = $" + params.length
+    );
   }
 
   if (filters.q) {
@@ -248,6 +255,7 @@ export async function loadCrmContacts(filters: {
   name: string;
   email: string;
   q: string;
+  nteCustomerId: string;
   page: number;
   pageSize: number;
 }): Promise<CrmContactsPage> {

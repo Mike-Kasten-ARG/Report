@@ -45,6 +45,7 @@ export async function fetchCrmContacts(
     name?: string;
     email?: string;
     q?: string;
+    nteCustomerId?: string;
     page?: number;
     pageSize?: number;
   },
@@ -55,6 +56,7 @@ export async function fetchCrmContacts(
   if (filters.name) params.set("name", filters.name);
   if (filters.email) params.set("email", filters.email);
   if (filters.q) params.set("q", filters.q);
+  if (filters.nteCustomerId) params.set("nteCustomerId", filters.nteCustomerId);
   if (filters.page) params.set("page", String(filters.page));
   if (filters.pageSize) params.set("pageSize", String(filters.pageSize));
   const qs = params.toString();

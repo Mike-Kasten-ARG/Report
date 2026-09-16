@@ -11,7 +11,7 @@ import {
   quoteIdent,
   quoteRelation,
 } from "./contactsSource";
-import { crmAccountHref, crmContactDetailHref, crmContactsApiHref } from "./routes";
+import { crmAccountHref, crmContactDetailHref, crmContactsApiHref, crmContactsByAccountHref } from "./routes";
 
 test("quoteIdent rejects unsafe SQL identifiers", function () {
   assert.equal(quoteIdent("nte_contacts"), '"nte_contacts"');
@@ -93,16 +93,20 @@ test("account and contact routes stay on Coder 3 / Coder 4 contracts", function 
   assert.equal(crmAccountHref("Acme / East"), "/crm/accounts/Acme%20%2F%20East");
   assert.equal(crmAccountHref("  "), null);
   assert.equal(crmContactDetailHref("c1"), "/crm/contacts?id=c1");
+  assert.equal(crmContactsByAccountHref("YB-1001"), "/crm/contacts?nteCustomerId=YB-1001");
   assert.equal(crmContactsApiHref("c1"), "/api/crm/contacts/c1");
 });
 
 test("parseContactFilters reads party_type, name, email", function () {
   const filters = parseContactFilters(
-    new URLSearchParams("party_type=Person&name=Ada&email=ada@nte.test&page=2&pageSize=25")
+    new URLSearchParams(
+      "party_type=Person&name=Ada&email=ada@nte.test&nteCustomerId=YB-1001&page=2&pageSize=25"
+    )
   );
   assert.equal(filters.partyType, "Person");
   assert.equal(filters.name, "Ada");
   assert.equal(filters.email, "ada@nte.test");
+  assert.equal(filters.nteCustomerId, "YB-1001");
   assert.equal(filters.page, 2);
   assert.equal(filters.pageSize, 25);
   assert.equal(likePattern("a%b"), "%a\\%b%");
