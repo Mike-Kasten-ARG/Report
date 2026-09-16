@@ -31,6 +31,7 @@ export default function Sidebar() {
   const [expanded, setExpanded] = useState<string | null>(expandedFromPath(pathname));
   const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const [askPending, setAskPending] = useState("");
   const [salesmen, setSalesmen] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
 
@@ -38,6 +39,7 @@ export default function Sidebar() {
   const selectedMonth = searchParams.get("month") || "all";
   const selectedSalesman = searchParams.get("salesman") || "all";
   const selectedBranch = searchParams.get("branch") || "all";
+  const selectedCustomer = searchParams.get("customer") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
 
   const updateFilter = useCallback(
@@ -70,6 +72,16 @@ export default function Sidebar() {
   useEffect(() => {
     setExpanded(expandedFromPath(pathname));
   }, [pathname]);
+
+  useEffect(() => {
+    function onAsk(event: Event) {
+      const detail = (event as CustomEvent).detail || {};
+      setAskPending(String(detail.question || "").trim());
+      setAskOpen(true);
+    }
+    window.addEventListener("mcubed:ask-mike", onAsk);
+    return () => window.removeEventListener("mcubed:ask-mike", onAsk);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -269,6 +281,9 @@ export default function Sidebar() {
       month={selectedMonth}
       salesman={selectedSalesman}
       branch={selectedBranch}
+      customer={selectedCustomer}
+      pendingQuestion={askPending}
+      onPendingConsumed={() => setAskPending("")}
     />
     ) : null}
     </>

@@ -15,6 +15,7 @@ import {
   type CustomerScoreMetricResult,
   type CustomerScoreWeights,
 } from "../../lib/customerScorecard";
+import ExportButtons from "../../components/ExportButtons";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
@@ -210,6 +211,7 @@ export default function CustomerScorecardPage() {
               })
             }
           />
+          <ExportButtons path="/api/customer-scorecard" suffix={suffix} csvLabel="Export CSV" />
           <Link
             href={sliderHref}
             className="px-3 py-1.5 rounded border border-m-border text-sm text-m-text-muted hover:text-white hover:border-m-accent/50"

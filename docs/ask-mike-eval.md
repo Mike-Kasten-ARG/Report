@@ -1,6 +1,6 @@
 # Ask Mike eval pack
 
-Ten grounded questions across the dashes Ask Mike can read. Every numeric claim must come from a tenant-scoped dashboard API. If the number is unknown, Mike should say so and point at the matching dash.
+Grounded questions across the dashes Ask Mike can read. Every numeric claim must come from a tenant-scoped dashboard API. If the number is unknown, Mike should say so and point at the matching dash.
 
 | # | Domain | Question | Expected tools |
 |---|--------|----------|----------------|
@@ -14,6 +14,7 @@ Ten grounded questions across the dashes Ask Mike can read. Every numeric claim 
 | 8 | GL | What is GL net sales and the quick ratio? | `get_gl_overview`, `get_gl_ratios` |
 | 9 | Open Orders | How much is in open orders and expiring quotes? | `get_open_orders_summary` |
 | 10 | Scorecards | What is the sales scorecard grade? | `get_sales_scorecard` |
+| 11 | Customer 360 | How healthy is this customer and what should I do next? | `get_customer_360` |
 
 Cases live in `app/lib/askEval.ts` (`ASK_EVAL_CASES`). The same chips appear as starters in the Ask Mike panel.
 

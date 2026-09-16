@@ -11,6 +11,18 @@ import {
 
 const { auth } = NextAuth(authConfig);
 
+/** Public chrome files that must never be redirected to /login HTML. */
+const PUBLIC_BRAND_ASSETS = new Set([
+  "/favicon.ico",
+  "/icon",
+  "/icon.png",
+  "/apple-icon",
+  "/apple-icon.png",
+  "/mcubed-bi-logo.png",
+  "/robots.txt",
+  "/sitemap.xml",
+]);
+
 function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathname: string, search?: string) {
   const url = new URL(req.url);
   url.pathname = pathname;
@@ -29,6 +41,10 @@ function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } |
 
 export default auth((req) => {
   const path = req.nextUrl.pathname;
+
+  if (PUBLIC_BRAND_ASSETS.has(path)) {
+    return;
+  }
 
   const user = req.auth && req.auth.user;
   const loggedIn = !!(user && (user.userId || user.username));
@@ -101,5 +117,7 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/auth|api/cron).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|mcubed-bi-logo.png|robots.txt|sitemap.xml|api/auth|api/cron).*)",
+  ],
 };

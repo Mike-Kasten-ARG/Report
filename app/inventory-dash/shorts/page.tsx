@@ -19,6 +19,7 @@ import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
+import ExportButtons from "../../components/ExportButtons";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -92,8 +93,6 @@ export default function InventoryShortsPage() {
 
   const kpis = data?.kpis || {};
   const catalogs = data?.catalogs || {};
-  const exportHref = "/api/inventory/lacking" + (query.suffix ? query.suffix + "&format=xlsx" : "?format=xlsx");
-
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
@@ -150,9 +149,7 @@ export default function InventoryShortsPage() {
 
       <div className="bg-m-card rounded-lg p-4 border border-m-border mb-6">
         <p className="text-xs text-m-text-muted mb-3">{data?.rule}</p>
-        <a href={exportHref} className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90">
-          Download Excel
-        </a>
+        <ExportButtons path="/api/inventory/lacking" suffix={query.suffix} />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

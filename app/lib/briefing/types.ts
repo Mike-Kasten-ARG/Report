@@ -11,6 +11,17 @@ export type BriefSection = {
 export type BriefContext = {
   request: Request;
   companyTag: string;
+  search?: string;
+};
+
+export type ComposedBrief = {
+  subject: string;
+  html: string;
+  text: string;
+  asOf: string;
+  sections: BriefSection[];
+  exec?: any | null;
+  execError?: string | null;
 };
 
 export type ScorecardBriefEntry = {

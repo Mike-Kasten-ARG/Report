@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { loadReceipts } from "../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../lib/purchasingQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { exportIfRequested } from "../../../lib/export";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,7 +16,31 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const q = Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag });
-    return NextResponse.json(await loadReceipts(q));
+    const data = await loadReceipts(q);
+    const exported = await exportIfRequested(request, scoped.tenant, {
+      action: AUDIT_ACTIONS.EXPORT_PURCHASING_RECEIPTS,
+      entityId: "purchasing-receipts",
+      filenameBase: "purchasing-receipts",
+      sheetName: "Receipts",
+      columns: [
+        { key: "recDate", label: "Date", format: "date" },
+        { key: "poNum", label: "PO" },
+        { key: "rcvngNum", label: "Rcvng#" },
+        { key: "prod", label: "Product" },
+        { key: "qty", label: "Qty", format: "number" },
+        { key: "ext", label: "Ext $", format: "money" },
+        { key: "vendor", label: "Vendor" },
+        { key: "branch", label: "Branch" },
+        { key: "whse", label: "Whse" },
+        { key: "apInvoice", label: "AP invoice" },
+      ],
+      rows: data.rows || [],
+      note: data.ruleNote,
+      truncated: Number(data.totals && data.totals.matching) > Number(data.totals && data.totals.loaded),
+      totalRows: data.totals && data.totals.matching,
+    });
+    if (exported) return exported;
+    return NextResponse.json(data);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

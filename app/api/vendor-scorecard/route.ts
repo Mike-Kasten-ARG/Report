@@ -10,6 +10,8 @@ import {
 import { getSql, parseYearMonth } from "../../lib/db";
 import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS } from "../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../lib/export";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -300,6 +302,55 @@ export async function GET(request: Request) {
       if (b.score !== a.score) return b.score - a.score;
       return b.sales - a.sales;
     });
+
+    const format = parseExportFormat(request);
+    if (format) {
+      const exportRows = [];
+      for (let i = 0; i < byScore.length; i++) {
+        const row = byScore[i];
+        const peer = peers[row.vendor];
+        exportRows.push({
+          rank: i + 1,
+          vendor: row.vendor,
+          name: row.name,
+          score: row.score,
+          sales: row.sales,
+          gp: peer ? peer.gp : null,
+          gpPct: peer ? peer.gpPct : null,
+          ytd: peer ? peer.ytd : null,
+          lytd: peer ? peer.lytd : null,
+          growthPct: peer ? peer.growthPct : null,
+          fillPct: peer ? peer.fillPct : null,
+          returnPct: peer ? peer.returnPct : null,
+          lines: peer ? peer.lines : null,
+        });
+      }
+      return respondTableExport({
+        request: request,
+        tenant: scoped.tenant,
+        format: format,
+        action: AUDIT_ACTIONS.EXPORT_VENDOR_SCORECARD,
+        entityId: "vendor-scorecard-peers",
+        filenameBase: "vendor-scorecard-peers",
+        sheetName: "Vendor peers",
+        columns: [
+          { key: "rank", label: "Rank", format: "number" },
+          { key: "vendor", label: "Vendor" },
+          { key: "name", label: "Name" },
+          { key: "score", label: "Score", format: "number" },
+          { key: "sales", label: "Sales $", format: "money" },
+          { key: "gp", label: "GP $", format: "money" },
+          { key: "gpPct", label: "GP %", format: "number" },
+          { key: "ytd", label: "YTD $", format: "money" },
+          { key: "lytd", label: "LYTD $", format: "money" },
+          { key: "growthPct", label: "Growth %", format: "number" },
+          { key: "fillPct", label: "Fill %", format: "number" },
+          { key: "returnPct", label: "Return %", format: "number" },
+          { key: "lines", label: "Lines", format: "number" },
+        ],
+        rows: exportRows,
+      });
+    }
 
     let selectedKey = vendor;
     if (!selectedKey || !peers[selectedKey]) {

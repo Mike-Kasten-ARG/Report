@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import ExportButtons from "../../components/ExportButtons";
 import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
@@ -204,6 +205,10 @@ export default function PurchasingReceiptsPage() {
         {extraCount}{" "}
         receipt rows.
       </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <p className="text-sm text-white font-medium">Receipt rows</p>
+        <ExportButtons path="/api/purchasing/receipts" suffix={query.suffix} />
+      </div>
       <ChartContainer title="Receipt rows">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

@@ -158,7 +158,15 @@ export default function ExecutiveOverviewPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-1">☕ Morning Brief</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-1">
+        <h1 className="text-2xl font-bold text-white">☕ Morning Brief</h1>
+        <a
+          href={"/api/executive-overview/pdf" + query.suffix}
+          className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
+        >
+          Download Brief PDF
+        </a>
+      </div>
       <p className="text-sm text-m-text-muted mb-6">
         As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
       </p>

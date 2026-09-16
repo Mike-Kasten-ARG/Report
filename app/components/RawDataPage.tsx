@@ -141,18 +141,26 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
       {data?.note ? <p className="text-xs text-m-text-muted mb-6">{data.note}</p> : null}
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border mb-6">
-        <h2 className="text-sm font-semibold text-white mb-1">Export to Excel</h2>
+        <h2 className="text-sm font-semibold text-white mb-1">Export</h2>
         <p className="text-xs text-m-text-muted mb-3">
-          Download every row matching these filters as an .xlsx file
+          Download every row matching these filters
           {capped ? `, capped at ${EXPORT_ROW_MAX.toLocaleString("en-US")} rows` : ", not just this page"}.
           Large extracts can take a minute.
         </p>
-        <a
-          href={exportHref}
-          className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
-        >
-          Download Excel
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={exportHref + (exportHref.indexOf("?") >= 0 ? "&" : "?") + "format=csv"}
+            className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
+          >
+            Export CSV
+          </a>
+          <a
+            href={exportHref}
+            className="inline-flex items-center px-3 py-2 rounded border border-m-border text-sm text-white hover:border-m-accent"
+          >
+            Export Excel
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">

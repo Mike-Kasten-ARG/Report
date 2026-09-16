@@ -40,6 +40,9 @@ export default function AskMike({
   month,
   salesman,
   branch,
+  customer,
+  pendingQuestion,
+  onPendingConsumed,
 }: {
   open: boolean;
   onClose: () => void;
@@ -47,6 +50,9 @@ export default function AskMike({
   month: string;
   salesman: string;
   branch: string;
+  customer?: string;
+  pendingQuestion?: string;
+  onPendingConsumed?: () => void;
 }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -64,6 +70,14 @@ export default function AskMike({
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const next = String(pendingQuestion || "").trim();
+    if (!next || loading) return;
+    send(next);
+    if (onPendingConsumed) onPendingConsumed();
+  }, [open, pendingQuestion]);
+
   async function send(question?: string) {
     const text = (question ?? input).trim();
     if (!text || loading) return;
@@ -80,7 +94,7 @@ export default function AskMike({
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, year, month, salesman, branch, history }),
+        body: JSON.stringify({ question: text, year, month, salesman, branch, customer: customer || "", history }),
       });
       let data: any = {};
       try {
@@ -138,6 +152,7 @@ export default function AskMike({
             <h2 className="text-lg font-bold text-white">Ask Mike</h2>
             <p className="text-xs text-m-text-muted">
               Tenant data · year {year} · month {month} · salesman {salesman} · branch {branch}
+              {customer ? " · customer " + customer : ""}
             </p>
           </div>
           <button onClick={onClose} className="text-m-text hover:text-white px-2 py-1">

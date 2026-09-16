@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { auditActorFromTenant, auditGlBudgetSettingsSave } from "../../../../lib/audit";
+import { AUDIT_ACTIONS, auditActorFromTenant, auditGlBudgetSettingsSave } from "../../../../lib/audit";
 import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
+import { parseExportFormat, respondTableExport } from "../../../../lib/export";
 import { GL_BUDGET_STATUSES, type GlBudgetStatus } from "../../../../lib/glBudget/types";
 import {
   attachActuals,
@@ -26,6 +27,38 @@ export async function GET(request: Request, context: RouteContext) {
     if (!budget) return NextResponse.json({ error: "Budget not found" }, { status: 404 });
     const lines = await listGlBudgetLines(scoped.tenant.tenantId, id);
     const withActuals = await attachActuals(scoped.tenant.tenantCompanyTag, budget, lines);
+    const format = parseExportFormat(request);
+    if (format) {
+      const group = String(new URL(request.url).searchParams.get("group") || "").trim();
+      const exportLines =
+        group && group !== "all"
+          ? withActuals.lines.filter(function (line) {
+              return line.groupCode === group;
+            })
+          : withActuals.lines;
+      return respondTableExport({
+        request: request,
+        tenant: scoped.tenant,
+        format: format,
+        action: AUDIT_ACTIONS.EXPORT_GL_BUDGET_LINES,
+        entityId: id,
+        filenameBase: "gl-budget-lines",
+        sheetName: "Budget lines",
+        columns: [
+          { key: "glNum", label: "Account" },
+          { key: "glDesc", label: "Description" },
+          { key: "groupCode", label: "Group" },
+          { key: "period", label: "Period", format: "number" },
+          { key: "periodLabel", label: "Period label" },
+          { key: "amount", label: "Budget", format: "money" },
+          { key: "actual", label: "Actual", format: "money" },
+          { key: "variance", label: "Variance", format: "money" },
+          { key: "variancePct", label: "Var %", format: "number" },
+        ],
+        rows: exportLines,
+        note: budget.name + " · FY " + budget.fiscalYear,
+      });
+    }
     const totalBudget = lines.reduce(function (sum, line) {
       return sum + line.amount;
     }, 0);

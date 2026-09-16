@@ -18,6 +18,7 @@ import KPICard from "../../components/KPICard";
 import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AR_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useArQuery } from "../../lib/useArQuery";
+import ExportButtons from "../../components/ExportButtons";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -88,14 +89,17 @@ export default function ArOpenInvoicesPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <h1 className="text-2xl font-bold text-white">AR Open Invoices</h1>
-        <FilterSearchSelect
-          title="Customer"
-          value={query.customer}
-          options={data?.customers || []}
-          allLabel="All customers"
-          searchPlaceholder="Search customers"
-          onChange={(v) => setParam("customer", v)}
-        />
+        <div className="flex flex-wrap items-end gap-3">
+          <ExportButtons path="/api/ar/open" suffix={query.suffix} csvLabel="Export CSV" xlsxLabel="Export Excel" />
+          <FilterSearchSelect
+            title="Customer"
+            value={query.customer}
+            options={data?.customers || []}
+            allLabel="All customers"
+            searchPlaceholder="Search customers"
+            onChange={(v) => setParam("customer", v)}
+          />
+        </div>
       </div>
       <p className="text-lg text-m-text-muted mb-6">{query.customer || "All customers"}</p>
 

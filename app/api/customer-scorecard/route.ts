@@ -10,6 +10,8 @@ import {
 import { getSql, parseYearMonth } from "../../lib/db";
 import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS } from "../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../lib/export";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -392,6 +394,55 @@ export async function GET(request: Request) {
       if (b.score !== a.score) return b.score - a.score;
       return b.sales - a.sales;
     });
+
+    const format = parseExportFormat(request);
+    if (format) {
+      const exportRows = [];
+      for (let i = 0; i < byScore.length; i++) {
+        const row = byScore[i];
+        const peer = peers[row.cust];
+        exportRows.push({
+          rank: i + 1,
+          cust: row.cust,
+          name: row.name,
+          score: row.score,
+          sales: row.sales,
+          gp: peer ? peer.gp : null,
+          gpPct: peer ? peer.gpPct : null,
+          ytd: peer ? peer.ytd : null,
+          lytd: peer ? peer.lytd : null,
+          growthPct: peer ? peer.growthPct : null,
+          onTimePct: peer ? peer.onTimePct : null,
+          conversionPct: peer ? peer.conversionPct : null,
+          invoices: peer ? peer.invoices : null,
+        });
+      }
+      return respondTableExport({
+        request: request,
+        tenant: scoped.tenant,
+        format: format,
+        action: AUDIT_ACTIONS.EXPORT_CUSTOMER_SCORECARD,
+        entityId: "customer-scorecard-peers",
+        filenameBase: "customer-scorecard-peers",
+        sheetName: "Customer peers",
+        columns: [
+          { key: "rank", label: "Rank", format: "number" },
+          { key: "cust", label: "Customer #" },
+          { key: "name", label: "Customer" },
+          { key: "score", label: "Score", format: "number" },
+          { key: "sales", label: "Sales $", format: "money" },
+          { key: "gp", label: "GP $", format: "money" },
+          { key: "gpPct", label: "GP %", format: "number" },
+          { key: "ytd", label: "YTD $", format: "money" },
+          { key: "lytd", label: "LYTD $", format: "money" },
+          { key: "growthPct", label: "Growth %", format: "number" },
+          { key: "onTimePct", label: "On-time %", format: "number" },
+          { key: "conversionPct", label: "Quote conv %", format: "number" },
+          { key: "invoices", label: "Invoices", format: "number" },
+        ],
+        rows: exportRows,
+      });
+    }
 
     let selectedKey = customer;
     if (!selectedKey || !peers[selectedKey]) {

@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../../lib/export";
+import { loadArDrilldown } from "../../../lib/loadArDrilldown";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,6 +13,26 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
+    const format = parseExportFormat(request);
+    if (format) {
+      const data: any = await loadArDrilldown(request, "ar-open", { allRows: true });
+      const rows = Array.isArray(data.rows) ? data.rows : [];
+      const truncated = Number(data.totalRows || 0) > rows.length;
+      return respondTableExport({
+        request: request,
+        tenant: scoped.tenant,
+        format: format,
+        action: AUDIT_ACTIONS.EXPORT_AR_OPEN,
+        entityId: "ar-open",
+        filenameBase: "ar-open-invoices",
+        sheetName: "Open AR",
+        columns: Array.isArray(data.columns) ? data.columns : [],
+        rows: rows,
+        note: data.subtitle,
+        truncated: truncated,
+        totalRows: Number(data.totalRows || rows.length),
+      });
+    }
     const companyTag = scoped.companyTag;
     const sql = getSql();
     const q = Object.assign({}, parseArQuery(request, "open"), { companyTag: companyTag });

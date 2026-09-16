@@ -14,6 +14,7 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
+import ExportButtons from "../../components/ExportButtons";
 import OpsFilters from "../../components/OpsFilters";
 import { compactQty } from "../../components/OpenOrderControls";
 import { fmtPct } from "../../lib/glFormat";
@@ -65,7 +66,6 @@ export default function OpsWarehousePage() {
 
   const catalogs = data?.catalogs || {};
   const kpis = data?.kpis || {};
-  const exportHref = "/api/ops/warehouse" + (query.suffix ? query.suffix + "&format=xlsx" : "?format=xlsx");
 
   return (
     <div>
@@ -83,9 +83,12 @@ export default function OpsWarehousePage() {
       <p className="text-[11px] text-m-text-muted mb-4">{data?.ruleNote}</p>
 
       <div className="bg-m-card rounded-lg p-4 border border-m-border mb-6">
-        <a href={exportHref} className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90">
-          Download exception SKUs
-        </a>
+        <ExportButtons
+          path="/api/ops/warehouse"
+          suffix={query.suffix}
+          csvLabel="Export CSV"
+          xlsxLabel="Export Excel"
+        />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
