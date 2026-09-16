@@ -84,6 +84,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     expectedTools: ["get_customer_360"],
     chip: "Customer 360 health",
   },
+  {
+    id: "vendor-360",
+    question: "How healthy is this vendor and what should I do next?",
+    domain: "Vendor 360",
+    expectedTools: ["get_vendor_360"],
+    chip: "Vendor 360 health",
+  },
 ];
 
 function addTool(hits: string[], name: string) {
@@ -129,6 +136,10 @@ export function suggestAskTools(question: string): string[] {
 
   if (/this customer|customer 360|this account/.test(q)) {
     addTool(hits, "get_customer_360");
+  }
+
+  if (/this vendor|vendor 360/.test(q)) {
+    addTool(hits, "get_vendor_360");
   }
 
   if (/scorecard|grade/.test(q)) {

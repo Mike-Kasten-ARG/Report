@@ -41,6 +41,7 @@ export default function AskMike({
   salesman,
   branch,
   customer,
+  vendor,
   pendingQuestion,
   onPendingConsumed,
 }: {
@@ -51,6 +52,7 @@ export default function AskMike({
   salesman: string;
   branch: string;
   customer?: string;
+  vendor?: string;
   pendingQuestion?: string;
   onPendingConsumed?: () => void;
 }) {
@@ -94,7 +96,16 @@ export default function AskMike({
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, year, month, salesman, branch, customer: customer || "", history }),
+        body: JSON.stringify({
+          question: text,
+          year,
+          month,
+          salesman,
+          branch,
+          customer: customer || "",
+          vendor: vendor || "",
+          history,
+        }),
       });
       let data: any = {};
       try {
@@ -153,6 +164,7 @@ export default function AskMike({
             <p className="text-xs text-m-text-muted">
               Tenant data · year {year} · month {month} · salesman {salesman} · branch {branch}
               {customer ? " · customer " + customer : ""}
+              {vendor ? " · vendor " + vendor : ""}
             </p>
           </div>
           <button onClick={onClose} className="text-m-text hover:text-white px-2 py-1">

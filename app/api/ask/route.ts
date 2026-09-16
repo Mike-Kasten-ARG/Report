@@ -39,7 +39,7 @@ function openaiConfig(request: Request) {
   return { key: key, url: base + "/chat/completions", model: model };
 }
 
-function systemPrompt(year: string, month: string, salesman: string, branch: string, customer: string) {
+function systemPrompt(year: string, month: string, salesman: string, branch: string, customer: string, vendor: string) {
   const customerLine = customer
     ? "A customer is already selected: " +
       customer +
@@ -47,6 +47,13 @@ function systemPrompt(year: string, month: string, salesman: string, branch: str
       customer +
       " unless the user names a different account."
     : "If the user names a customer, pass that customer argument on customer-aware tools.";
+  const vendorLine = vendor
+    ? "A vendor is already selected: " +
+      vendor +
+      ". Prefer get_vendor_360 / get_vendor_scorecard and pass vendor=" +
+      vendor +
+      " unless the user names a different supplier."
+    : "If the user names a vendor, pass that vendor argument on vendor-aware tools.";
   return `You are Mike, the MCubed BI analyst for the signed-in tenant.
 
 Rules:
@@ -60,18 +67,25 @@ Rules:
 - Keep answers short. Do not mention sync gaps or extract freshness.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
-${customerLine}`;
+${customerLine}
+${vendorLine}`;
 }
 
-function fallbackToolCalls(question: string, customer: string) {
+function fallbackArgs(name: string, customer: string, vendor: string) {
+  const args: Record<string, string> = {};
+  if (customer && name.indexOf("customer") >= 0) args.customer = customer;
+  if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
+  return Object.keys(args).length ? JSON.stringify(args) : "{}";
+}
+
+function fallbackToolCalls(question: string, customer: string, vendor: string) {
   const names = suggestAskTools(question);
-  const args = customer ? JSON.stringify({ customer: customer }) : "{}";
   const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
   for (let i = 0; i < names.length; i++) {
     calls.push({
       id: "ask-fallback-" + names[i],
       type: "function",
-      function: { name: names[i], arguments: args },
+      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor) },
     });
   }
   return calls;
@@ -115,6 +129,7 @@ export async function POST(request: Request) {
     const salesman = String(body.salesman || "all");
     const branch = String(body.branch || "all");
     const customer = String(body.customer || "").trim();
+    const vendor = String(body.vendor || "").trim();
     const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const ctx: AskContext = {
       request: request,
@@ -124,10 +139,11 @@ export async function POST(request: Request) {
       salesman: salesman,
       branch: branch,
       customer: customer,
+      vendor: vendor,
     };
 
     const messages: any[] = [
-      { role: "system", content: systemPrompt(year, month, salesman, branch, customer) },
+      { role: "system", content: systemPrompt(year, month, salesman, branch, customer, vendor) },
       ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },
     ];
@@ -169,7 +185,7 @@ export async function POST(request: Request) {
       let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
       if (!toolCalls && !usedFallback && needsGrounding(question)) {
         usedFallback = true;
-        toolCalls = fallbackToolCalls(question, customer);
+        toolCalls = fallbackToolCalls(question, customer, vendor);
         messages.push({
           role: "assistant",
           content: "",

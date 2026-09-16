@@ -1,0 +1,535 @@
+"use client";
+// @ts-nocheck
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import AskMikeSummary from "../../components/AskMikeSummary";
+import ChartContainer from "../../components/ChartContainer";
+import KPICard from "../../components/KPICard";
+import { compactMoney } from "../../components/OpenOrderControls";
+import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
+import VendorChooser from "../../components/VendorChooser";
+import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
+import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function money(n: any) {
+  return compactMoney(Number(n) || 0);
+}
+
+function trendText(pct: any, vs: any) {
+  if (pct == null || !Number.isFinite(Number(pct))) return undefined;
+  const rounded = Number(pct);
+  return (rounded >= 0 ? "+" : "") + rounded.toFixed(1) + "% vs " + vs;
+}
+
+function fmtDate(value: any) {
+  const text = String(value || "").slice(0, 10);
+  return text || "—";
+}
+
+function KpiLink({ href, children }: { href: string; children: any }) {
+  return (
+    <Link href={href} className="block h-full cursor-pointer" title="Open matching dashboard">
+      {children}
+    </Link>
+  );
+}
+
+function SliceError({ label, error }: { label: string; error?: string }) {
+  if (!error) return null;
+  return <p className="text-xs text-red-300 mt-2">{label} unavailable: {error}</p>;
+}
+
+function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[]; empty: string }) {
+  if (!rows || !rows.length) {
+    return <p className="text-sm text-m-text-muted">{empty}</p>;
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-m-border">
+            {columns.map(function (col: any) {
+              return (
+                <th key={col.key} className="px-3 py-2 text-left text-[11px] uppercase tracking-wide text-m-text-muted font-medium">
+                  {col.label}
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(function (row: any, idx: number) {
+            return (
+              <tr key={idx} className="border-b border-m-border/60">
+                {columns.map(function (col: any) {
+                  const raw = row[col.key];
+                  const value = col.format === "money" ? money(raw) : col.format === "date" ? fmtDate(raw) : raw == null || raw === "" ? "—" : raw;
+                  return (
+                    <td key={col.key} className="px-3 py-2 text-white/90 whitespace-nowrap">
+                      {value}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function Vendor360Page() {
+  const query = useInvoiceQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { data: session } = useSession();
+  const canAskMike = canAccessTab(
+    {
+      isMaster: !!(session && session.user && session.user.isMaster),
+      allowedTabs: session && session.user ? session.user.allowedTabs : null,
+    },
+    ASK_MIKE_TAB_ID
+  );
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const vendor = searchParams.get("vendor") || "";
+
+  const setVendor = useCallback(
+    function (next: string) {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!next) params.delete("vendor");
+      else params.set("vendor", next);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  const suffix = useMemo(
+    function () {
+      const params = new URLSearchParams();
+      if (query.year) params.set("year", query.year);
+      if (query.month) params.set("month", query.month);
+      if (query.salesman) params.set("salesman", query.salesman);
+      if (query.branch) params.set("branch", query.branch);
+      if (vendor) params.set("vendor", vendor);
+      const qs = params.toString();
+      return qs ? "?" + qs : "";
+    },
+    [query.year, query.month, query.salesman, query.branch, vendor]
+  );
+
+  useEffect(
+    function () {
+      setLoading(true);
+      setError(null);
+      fetch("/api/mikes-360/vendor" + suffix)
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (d) {
+          if (d && d.error) setError(d.error);
+          else {
+            setData(d);
+            if (!vendor && d && d.selectedVendor) setVendor(d.selectedVendor);
+          }
+          setLoading(false);
+        })
+        .catch(function (err) {
+          setError(err.message || "Failed to fetch data");
+          setLoading(false);
+        });
+    },
+    [suffix]
+  );
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Vendor 360</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const identity = data && data.identity;
+  const sell = data && data.sellThrough;
+  const hrefs = (data && data.hrefs) || {};
+  const purchasing = data && data.purchasing && data.purchasing.data;
+  const ap = data && data.ap && data.ap.data;
+  const selected = data && data.scorecard && data.scorecard.selected;
+  const filters = { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch };
+  const digIn =
+    (data && data.digIn) ||
+    (data && data.scorecard ? buildVendorDigIn(data.scorecard, filters) : null) ||
+    emptyDigIn("Vendor", filters);
+  const compare = [
+    { name: "Sell-through", thisSpan: (sell && sell.ytd) || 0, priorSpan: (sell && sell.lytd) || 0 },
+  ];
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+        <div>
+          <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Mike&apos;s 360 Data</p>
+          <h1 className="text-2xl font-bold text-white mt-1">Vendor 360</h1>
+          <p className="text-sm text-m-text-muted mt-1 max-w-3xl">
+            One supplier, assembled from the tenant dashes you already have — open POs, receipts, late inbound, AP, and
+            the vendor scorecard. Numbers are not invented.
+          </p>
+          <p className="text-xs text-m-text-muted mt-1">
+            {(query.year ? query.year : "Last 3 years") +
+              (query.month ? " · month " + query.month : "") +
+              (query.salesman ? " · " + query.salesman : " · All salesmen") +
+              (query.branch ? " · branch " + query.branch : " · All branches")}
+          </p>
+        </div>
+        {identity ? <ScorecardDigIn model={digIn} /> : null}
+      </div>
+
+      <div className="mb-6">
+        <VendorChooser vendors={(data && data.vendors) || []} value={(identity && identity.vendor) || vendor} onChange={setVendor} />
+      </div>
+
+      {!identity ? (
+        <p className="text-m-text-muted">Choose a vendor to open the 360.</p>
+      ) : (
+        <>
+          <AskMikeSummary
+            name={identity.name}
+            letter={identity.letter}
+            score={selected && selected.score != null ? Number(selected.score) : null}
+            scoreHref={hrefs.scorecard || "/executive-scorecards/vendor"}
+            brief={data && data.mikeBrief}
+            sources={(data && data.sources) || []}
+            mikeSource={data && data.mikeSource}
+            canAskMike={canAskMike}
+            entityWord="vendor"
+            scoreTitle="Open Vendor Scorecard"
+          />
+
+          <div className="bg-m-card rounded-lg border border-m-border p-5 mb-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Identity</p>
+                <h2 className="text-xl font-bold text-white mt-1">{identity.name}</h2>
+                <p className="text-sm text-m-text-muted mt-1">Vendor # {identity.vendor}</p>
+                {identity.letterLabel ? <p className="text-xs text-m-text-muted mt-1">{identity.letterLabel}</p> : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link href={hrefs.openPos || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
+                  Open POs
+                </Link>
+                <Link href={hrefs.receipts || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
+                  Receipts
+                </Link>
+                <Link href={hrefs.lateInbound || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
+                  Late inbound
+                </Link>
+                <Link href={hrefs.ap || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
+                  Open AP
+                </Link>
+                <Link href={hrefs.scorecard || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
+                  Scorecard
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Purchasing</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <KpiLink href={hrefs.openPos || "/purchasing-dash/open-pos"}>
+              <KPICard
+                title="Open POs"
+                value={money(purchasing && purchasing.kpis && purchasing.kpis.openValue)}
+                subtitle={
+                  purchasing && purchasing.kpis
+                    ? purchasing.kpis.openCount + " POs"
+                    : "Open purchase orders"
+                }
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.receipts || "/purchasing-dash/receipts"}>
+              <KPICard
+                title="Receipts YTD"
+                value={money(purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)}
+                subtitle={
+                  purchasing && purchasing.kpis && purchasing.kpis.receiptsYtdCount
+                    ? purchasing.kpis.receiptsYtdCount + " receipts"
+                    : "From Purchasing receipts"
+                }
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.lateInbound || "/purchasing-dash/late-inbound"}>
+              <KPICard
+                title="Late inbound"
+                value={money(purchasing && purchasing.kpis && purchasing.kpis.lateValue)}
+                subtitle={
+                  purchasing && purchasing.kpis
+                    ? purchasing.kpis.lateCount + " late POs"
+                    : "Open POs past due"
+                }
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.vendors || "/purchasing-dash/vendors"}>
+              <KPICard
+                title="YTD ordered"
+                value={
+                  purchasing && purchasing.kpis && purchasing.kpis.orderedYtd != null
+                    ? money(purchasing.kpis.orderedYtd)
+                    : "—"
+                }
+                subtitle="Purchasing vendor rollup"
+              />
+            </KpiLink>
+          </div>
+          <SliceError label="Purchasing" error={data && data.purchasing && data.purchasing.error} />
+
+          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">AP</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <KpiLink href={hrefs.ap || "/ar-ap-dash/ap-open"}>
+              <KPICard
+                title="Open AP"
+                value={money(ap && ap.kpis && ap.kpis.balance)}
+                subtitle={ap && ap.kpis ? ap.kpis.invoices + " invoices" : "Current payables"}
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.apOverdue || "/ar-ap-dash/ap-open"}>
+              <KPICard
+                title="Overdue"
+                value={money(ap && ap.kpis && ap.kpis.overdueAmt)}
+                subtitle={ap && ap.kpis && ap.kpis.overduePct != null ? ap.kpis.overduePct.toFixed(0) + "% of open AP" : "Past due"}
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.ap || "/ar-ap-dash/ap-open"}>
+              <KPICard
+                title="Open discount"
+                value={money(ap && ap.kpis && ap.kpis.discount)}
+                subtitle="From AP Open"
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.apOverdue || "/ar-ap-dash/ap-open"}>
+              <KPICard
+                title="Overdue invoices"
+                value={ap && ap.kpis && ap.kpis.overdueInvoices != null ? String(ap.kpis.overdueInvoices) : "—"}
+                subtitle="Past-due AP invoices"
+              />
+            </KpiLink>
+          </div>
+          <SliceError label="AP" error={data && data.ap && data.ap.error} />
+
+          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Scorecard sell-through</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
+              <KPICard
+                title="YTD sell-through"
+                value={money(sell && sell.ytd)}
+                trend={trendText(sell && sell.growthPct, sell && sell.vsLabel ? sell.vsLabel : "LYTD")}
+                trendUp={!sell || sell.growthPct == null || sell.growthPct >= 0}
+                subtitle={sell && sell.lines ? sell.lines + " invoice lines" : "From vendor scorecard"}
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
+              <KPICard title="LYTD sell-through" value={money(sell && sell.lytd)} subtitle={sell && sell.vsLabel ? "Same span " + sell.vsLabel : "Last year to date"} />
+            </KpiLink>
+            <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
+              <KPICard
+                title="YTD GP"
+                value={money(sell && sell.gp)}
+                subtitle={sell && sell.gpPct != null ? sell.gpPct.toFixed(1) + "% of sell-through" : "Gross profit $"}
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
+              <KPICard
+                title="Fill %"
+                value={sell && sell.fillPct != null ? Number(sell.fillPct).toFixed(1) + "%" : "—"}
+                subtitle={
+                  sell && sell.returnPct != null
+                    ? "Returns " + Number(sell.returnPct).toFixed(1) + "%"
+                    : "Vendor scorecard fill"
+                }
+              />
+            </KpiLink>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
+            <ChartContainer title="YTD vs LYTD sell-through">
+              <p className="text-[10px] text-m-text-muted mb-2">Invoice lines for this vendor&apos;s product from the vendor scorecard — this span vs last year.</p>
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={compare} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                    <XAxis dataKey="name" tick={TICK} />
+                    <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
+                    <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
+                    <Legend />
+                    <Bar dataKey="thisSpan" name="This span" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="priorSpan" name="Prior span" fill="#6d2b78" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </ChartContainer>
+            <ChartContainer title="Open AP aging">
+              <p className="text-[10px] text-m-text-muted mb-2">Balance by days-open from AP Open invoices.</p>
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={(ap && ap.aging) || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                    <XAxis dataKey="label" tick={TICK} />
+                    <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
+                    <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
+                    <Bar dataKey="value" name="Balance" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <SliceError label="AP" error={data && data.ap && data.ap.error} />
+            </ChartContainer>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
+            <div className="bg-m-card rounded-lg border border-m-border p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-medium text-m-text-muted">Open POs</h3>
+                <Link href={hrefs.openPos || "#"} className="text-[11px] text-[#c2185b]">
+                  Open POs dash →
+                </Link>
+              </div>
+              <MiniTable
+                empty="No open POs for this vendor."
+                columns={[
+                  { key: "poNum", label: "PO #" },
+                  { key: "poDate", label: "PO date", format: "date" },
+                  { key: "dueDate", label: "Due", format: "date" },
+                  { key: "status", label: "Status" },
+                  { key: "ageDays", label: "Age" },
+                  { key: "openValue", label: "Open $", format: "money" },
+                ]}
+                rows={(purchasing && purchasing.openPos) || []}
+              />
+            </div>
+            <div className="bg-m-card rounded-lg border border-m-border p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-medium text-m-text-muted">Receipts</h3>
+                <Link href={hrefs.receipts || "#"} className="text-[11px] text-[#c2185b]">
+                  Receipts dash →
+                </Link>
+              </div>
+              <MiniTable
+                empty="No receipts for this vendor in this filter."
+                columns={[
+                  { key: "recDate", label: "Date", format: "date" },
+                  { key: "poNum", label: "PO #" },
+                  { key: "prod", label: "Product" },
+                  { key: "qty", label: "Qty" },
+                  { key: "ext", label: "Ext $", format: "money" },
+                ]}
+                rows={(purchasing && purchasing.receipts) || []}
+              />
+            </div>
+            <div className="bg-m-card rounded-lg border border-m-border p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-medium text-m-text-muted">Late inbound</h3>
+                <Link href={hrefs.lateInbound || "#"} className="text-[11px] text-[#c2185b]">
+                  Late inbound dash →
+                </Link>
+              </div>
+              <MiniTable
+                empty="No late inbound POs for this vendor."
+                columns={[
+                  { key: "poNum", label: "PO #" },
+                  { key: "dueDate", label: "Due", format: "date" },
+                  { key: "ageDays", label: "Age" },
+                  { key: "status", label: "Status" },
+                  { key: "openValue", label: "Open $", format: "money" },
+                  { key: "products", label: "Products" },
+                ]}
+                rows={(purchasing && purchasing.late) || []}
+              />
+            </div>
+            <div className="bg-m-card rounded-lg border border-m-border p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-medium text-m-text-muted">Open AP</h3>
+                <Link href={hrefs.ap || "#"} className="text-[11px] text-[#c2185b]">
+                  AP Open dash →
+                </Link>
+              </div>
+              <MiniTable
+                empty="No open AP invoices for this vendor."
+                columns={[
+                  { key: "invoiceNum", label: "Invoice #" },
+                  { key: "invDate", label: "Date", format: "date" },
+                  { key: "dueDate", label: "Due", format: "date" },
+                  { key: "status", label: "Status" },
+                  { key: "balance", label: "Balance", format: "money" },
+                ]}
+                rows={(ap && ap.recent) || []}
+              />
+            </div>
+            <div className="bg-m-card rounded-lg border border-m-border p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
+                <Link href={hrefs.scorecard || "#"} className="text-[11px] text-[#c2185b]">
+                  Full scorecard →
+                </Link>
+              </div>
+              {digIn && (digIn.driversHurt.length || digIn.driversHelp.length) ? (
+                <div className="space-y-3">
+                  {digIn.driversHurt.slice(0, 2).map(function (row: any) {
+                    return (
+                      <div key={row.id} className="rounded border border-m-border bg-m-dark/50 p-3">
+                        <p className="text-sm text-white font-medium">{row.name}</p>
+                        <p className="text-xs text-m-text-muted mt-0.5">{row.detail}</p>
+                        <p className="text-[11px] text-red-400 mt-1">Dragging the mix</p>
+                      </div>
+                    );
+                  })}
+                  {digIn.driversHelp.slice(0, 2).map(function (row: any) {
+                    return (
+                      <div key={row.id} className="rounded border border-m-border bg-m-dark/50 p-3">
+                        <p className="text-sm text-white font-medium">{row.name}</p>
+                        <p className="text-xs text-m-text-muted mt-0.5">{row.detail}</p>
+                        <p className="text-[11px] text-green-400 mt-1">Lifting the mix</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-sm text-m-text-muted">{digIn && digIn.summary ? digIn.summary : "No scorecard drivers in this filter."}</p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
