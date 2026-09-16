@@ -471,7 +471,21 @@ export function sanitizePolishedHeadline(text: string, health: string, fallback:
   const words = cleaned.split(" ");
   if (words.length > 50) cleaned = capWords(cleaned, 45);
   const lower = cleaned.toLowerCase();
-  if (lower.indexOf("healthy") < 0 && lower.indexOf("mixed") < 0 && lower.indexOf("strained") < 0) {
+  const healthBit = String(health || "").trim().toLowerCase();
+  if (healthBit && healthBit !== "healthy" && /^\s*healthy\b/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^\s*healthy\.?\s*/i, "");
+    cleaned = (health + ". " + cleaned).replace(/\s+/g, " ").trim();
+    return cleaned;
+  }
+  const hasHealthWord =
+    (healthBit && lower.indexOf(healthBit) >= 0) ||
+    lower.indexOf("healthy") >= 0 ||
+    lower.indexOf("mixed") >= 0 ||
+    lower.indexOf("strained") >= 0 ||
+    lower.indexOf("unscored") >= 0 ||
+    lower.indexOf("at risk") >= 0 ||
+    lower.indexOf("needs attention") >= 0;
+  if (!hasHealthWord && health) {
     cleaned = health + ". " + cleaned;
   }
   return cleaned;
