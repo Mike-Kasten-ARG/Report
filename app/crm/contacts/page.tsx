@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Contacts · MCubed CRM",
-  description: "CRM contacts from public.nte_contacts.",
+  description: "CRM contacts from BI NTE_CONTACTS_MASTER.",
 };
 
 function firstParam(value?: string | string[]): string {
