@@ -397,7 +397,7 @@ function pathMatchesPrefix(path: string, prefix: string): boolean {
 export function tabIdForPagePath(pathname: string): string | null {
   const path = pathname || "/";
   if (path === "/" || path === "/no-access") return null;
-  if (path.startsWith("/login")) return null;
+  if (path.startsWith("/login") || path.startsWith("/crm")) return null;
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
     for (let j = 0; j < section.pathPrefixes.length; j++) {
