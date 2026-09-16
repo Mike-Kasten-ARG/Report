@@ -44,7 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: SETTINGS_TAB_ID,
-    name: "Settings",
+    name: "Workspace",
     icon: "🗂️",
     href: "/settings/audit",
     tenantAlways: true,
