@@ -7,9 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "npx --yes tsx --test app/lib/predictive/rules.test.ts",
+    "test": "npx --yes tsx --test app/lib/predictive/rules.test.ts app/lib/mom/mom.test.ts",
     "ask-eval": "node --experimental-strip-types scripts/ask-mike-eval.mjs",
-    "report-check": "node --experimental-strip-types scripts/report-builder-check.mjs"
+    "report-check": "node --experimental-strip-types scripts/report-builder-check.mjs",
+    "mom-check": "node --experimental-strip-types scripts/mom-snapshots-check.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.9.0",

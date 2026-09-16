@@ -30,6 +30,7 @@ export const AUDIT_ACTIONS = {
   EXPORT_REPORT_CSV: "report.export.csv",
   REPORT_SCHEDULE_SAVE: "report.schedule.save",
   REPORT_EMAIL_SEND: "report.email.send",
+  MOM_SNAPSHOT_CAPTURE: "mom.snapshot.capture",
   /** Coder 2 — GL Budgets import. See hooks.ts. */
   GL_BUDGETS_IMPORT: "gl.budgets.import",
   /** Coder 2 — GL budget settings writes. See hooks.ts. */
@@ -69,6 +70,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "report.export.csv": "Report CSV export",
   "report.schedule.save": "Report email schedule",
   "report.email.send": "Report email send",
+  "mom.snapshot.capture": "MoM snapshot capture",
   "gl.budgets.import": "GL Budgets import",
   "gl.budget_settings.save": "GL budget settings",
   "tab.permissions.save": "Tab permissions",
@@ -103,6 +105,7 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.EXPORT_REPORT_CSV, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.EXPORT_REPORT_CSV] },
   { value: AUDIT_ACTIONS.REPORT_SCHEDULE_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.REPORT_SCHEDULE_SAVE] },
   { value: AUDIT_ACTIONS.REPORT_EMAIL_SEND, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.REPORT_EMAIL_SEND] },
+  { value: AUDIT_ACTIONS.MOM_SNAPSHOT_CAPTURE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.MOM_SNAPSHOT_CAPTURE] },
   { value: AUDIT_ACTIONS.GL_BUDGETS_IMPORT, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.GL_BUDGETS_IMPORT] },
   { value: AUDIT_ACTIONS.GL_BUDGET_SETTINGS_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.GL_BUDGET_SETTINGS_SAVE] },
   { value: AUDIT_ACTIONS.TAB_PERMISSIONS_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.TAB_PERMISSIONS_SAVE] },
