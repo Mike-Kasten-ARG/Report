@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import ContactCreateSheet from "../../components/crm/ContactCreateSheet";
 import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
 import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
 import ContactNameWithAccount from "../../components/crm/ContactNameWithAccount";
@@ -177,6 +178,24 @@ export default function CrmContactsClient({
 
   return (
     <div>
+      <div className="mb-5 flex items-center justify-end">
+        <ContactCreateSheet
+          initialNteCustomerId={nteCustomerId}
+          onCreated={function (contact) {
+            setContacts(function (rows) {
+              const next = [contact];
+              for (let i = 0; i < rows.length; i++) {
+                if (rows[i].id !== contact.id) next.push(rows[i]);
+              }
+              return next;
+            });
+            setTotal(function (n) {
+              return n + 1;
+            });
+            openContact(contact);
+          }}
+        />
+      </div>
       <form
         className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-5"
         onSubmit={function (event) {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isContactCreateParseError, parseContactCreate, splitContactName } from "./contactCreate";
 import { shapeContact } from "./contacts";
+import { CRM_CONTACT_CREATED_EVENT } from "./contactsAudit";
 import { normalizeCrmContact } from "./contactsClient";
 import {
   contactAccountLabel,
@@ -212,6 +214,35 @@ test("normalizeCrmContact keeps joined accountName for the list client", functio
   });
   assert.equal(contact && contact.accountName, "Acme Corp");
   assert.equal(contact && contactPrimaryLine(contact), "Jane Doe · Acme Corp");
+});
+
+test("parseContactCreate requires name and accepts B3 hygiene + account link", function () {
+  assert.equal(isContactCreateParseError(parseContactCreate({})), true);
+  const parsed = parseContactCreate({
+    name: "Jane Doe",
+    email: "jane@acme.test",
+    phone: "555-0100",
+    type: "AP",
+    nteCustomerId: "YB-1001",
+    isPrimaryEmail: true,
+    dontSendMassMail: true,
+  });
+  assert.equal(isContactCreateParseError(parsed), false);
+  if (isContactCreateParseError(parsed)) return;
+  assert.equal(parsed.name, "Jane Doe");
+  assert.equal(parsed.firstName, "Jane");
+  assert.equal(parsed.lastName, "Doe");
+  assert.equal(parsed.contactType, "AP");
+  assert.equal(parsed.nteCustomerId, "YB-1001");
+  assert.equal(parsed.isPrimaryEmail, true);
+  assert.equal(parsed.dontSendMassMail, true);
+  assert.equal(splitContactName("Ada Lovelace Byron").lastName, "Lovelace Byron");
+  const badType = parseContactCreate({ name: "Jane", contactType: "vendor" });
+  assert.equal(isContactCreateParseError(badType), true);
+});
+
+test("contact.created is the CRM audit event_type for + Contact", function () {
+  assert.equal(CRM_CONTACT_CREATED_EVENT, "contact.created");
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {

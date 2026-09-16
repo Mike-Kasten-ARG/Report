@@ -21,6 +21,7 @@ export type PgColumn = {
   table: string;
   name: string;
   dataType: string;
+  hasDefault?: boolean;
 };
 
 export type ContactColumnRole =

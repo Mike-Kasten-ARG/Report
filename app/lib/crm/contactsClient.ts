@@ -132,6 +132,35 @@ export async function fetchCrmContact(
   };
 }
 
+export async function createCrmContact(
+  input: {
+    name: string;
+    email?: string;
+    phone?: string;
+    title?: string;
+    contactType?: string | null;
+    nteCustomerId?: string;
+    isPrimaryEmail?: boolean | null;
+    dontSendMassMail?: boolean;
+  },
+  fetcher: typeof fetch = fetch
+): Promise<{ contact: CrmContact | null; error?: string; status: number }> {
+  const res = await fetcher(CRM_CONTACTS_API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body = await res.json().catch(function () {
+    return {};
+  });
+  const record = asRecord(body) || {};
+  return {
+    contact: normalizeCrmContact(record.contact),
+    error: text(record.error) || (res.ok ? "" : "Failed to create contact"),
+    status: res.status,
+  };
+}
+
 export async function patchCrmContact(
   id: string,
   patch: CrmContactHygienePatch,
