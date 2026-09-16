@@ -113,6 +113,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "Salesman 360 health",
   },
   {
+    id: "product-line-360",
+    question: "How healthy is this product line and what should I do next?",
+    domain: "Product Line 360",
+    expectedTools: ["get_product_line_360"],
+    chip: "Product Line 360 health",
+  },
+  {
     id: "product-360",
     question: "How healthy is this product and what should I do next?",
     domain: "Product 360",
@@ -182,7 +189,9 @@ export function suggestAskTools(question: string): string[] {
   if (/this vendor|vendor 360/.test(q)) {
     addTool(hits, "get_vendor_360");
   }
-  if (/this product|product 360|this sku/.test(q)) {
+  if (/this product line|product line 360|product-line 360/.test(q)) {
+    addTool(hits, "get_product_line_360");
+  } else if (/this product|product 360|this sku/.test(q)) {
     addTool(hits, "get_product_360");
   }
 

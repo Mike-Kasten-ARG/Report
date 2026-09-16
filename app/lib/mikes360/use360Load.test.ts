@@ -26,7 +26,10 @@ test("entitySelectedOn360Url ignores salesman on customer/vendor list filters", 
   assert.equal(entitySelectedOn360Url("/api/mikes-360/product?productLine=Wire&skipNarrative=1"), false);
   assert.equal(entitySelectedOn360Url("/api/mikes-360/product?product=ABC&skipNarrative=1"), true);
   assert.equal(entitySelectedOn360Url("/api/mikes-360/product?prod=ABC&skipNarrative=1"), true);
-  assert.equal(entitySelectedOn360Url("/api/mikes-360/product-line?productLine=Wire"), false);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/product-line?skipNarrative=1"), false);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/product-line?productLine=PIPE&skipNarrative=1"), true);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/product-line?productLine=PIPE,VALVE&skipNarrative=1"), false);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/product-line?priceGroup=PG1&skipNarrative=1"), false);
 });
 
 test("progressive360Urls only splits when an entity is selected", function () {
@@ -42,6 +45,14 @@ test("progressive360Urls only splits when an entity is selected", function () {
   assert.deepEqual(progressive360Urls("/api/mikes-360/product?product=ABC&skipNarrative=1"), {
     core: "/api/mikes-360/product?product=ABC&skipNarrative=1&core=1",
     slices: "/api/mikes-360/product?product=ABC&skipNarrative=1&slices=1",
+  });
+  assert.deepEqual(progressive360Urls("/api/mikes-360/product-line?productLine=PIPE&skipNarrative=1"), {
+    core: "/api/mikes-360/product-line?productLine=PIPE&skipNarrative=1&core=1",
+    slices: "/api/mikes-360/product-line?productLine=PIPE&skipNarrative=1&slices=1",
+  });
+  assert.deepEqual(progressive360Urls("/api/mikes-360/product-line?productLine=PIPE,VALVE&skipNarrative=1"), {
+    core: "",
+    slices: "",
   });
 });
 

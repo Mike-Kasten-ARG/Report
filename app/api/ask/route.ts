@@ -80,6 +80,14 @@ function systemPrompt(
       product +
       " unless the user names a different SKU."
     : "If the user names a product or SKU, prefer get_product_360.";
+  const productLineLine =
+    productLine && productLine !== "all"
+      ? "A product line is already selected: " +
+        productLine +
+        ". Prefer get_product_line_360 for line-level sales, inventory, and margin questions and pass productLine=" +
+        productLine +
+        " unless the user names a different line."
+      : "If the user names a product line or asks about a line's sales, inventory, GMROI, or margin, prefer get_product_line_360.";
   return `You are Mike, the MCubed BI analyst for the signed-in tenant.
 
 Rules:
@@ -97,22 +105,31 @@ Sidebar filters already applied unless you override them with tool arguments: ye
 ${customerLine}
 ${vendorLine}
 ${salesmanLine}
-${productAskLine}${
+${productAskLine}
+${productLineLine}${
     predictMode
       ? "\nYou are in Predict mode. Call get_predictions. Lead with labeled forecasts (confidence, drivers, one action). Do not present forecasts as booked facts."
       : ""
   }`;
 }
 
-function fallbackArgs(name: string, customer: string, vendor: string, product?: string) {
+function fallbackArgs(name: string, customer: string, vendor: string, product?: string, productLine?: string) {
   const args: Record<string, string> = {};
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
   if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
   if (product && name === "get_product_360") args.product = product;
+  if (productLine && productLine !== "all" && name.indexOf("product_line") >= 0) args.productLine = productLine;
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
 
-function fallbackToolCalls(question: string, customer: string, vendor: string, predictMode?: boolean, product?: string) {
+function fallbackToolCalls(
+  question: string,
+  customer: string,
+  vendor: string,
+  predictMode?: boolean,
+  product?: string,
+  productLine?: string
+) {
   const names = suggestAskTools(question);
   if (predictMode && names.indexOf("get_predictions") < 0) names.unshift("get_predictions");
   const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
@@ -120,7 +137,7 @@ function fallbackToolCalls(question: string, customer: string, vendor: string, p
     calls.push({
       id: "ask-fallback-" + names[i],
       type: "function",
-      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product) },
+      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine) },
     });
   }
   return calls;
@@ -232,7 +249,7 @@ export async function POST(request: Request) {
       let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
       if (!toolCalls && !usedFallback && needsGrounding(question)) {
         usedFallback = true;
-        toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, product);
+        toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, product, productLine);
         messages.push({
           role: "assistant",
           content: "",
