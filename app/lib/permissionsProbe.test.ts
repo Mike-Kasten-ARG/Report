@@ -49,3 +49,15 @@ test("setup errors stay TODO(backend) and list APIs stay usable", function () {
   assert.match(read("app/lib/theme/store.ts"), /TODO\(backend\): create public\.user_theme_preferences/);
   assert.match(read("app/lib/auth/tabPermissions.ts"), /TODO\(backend\): create public\.membership_tab_permissions/);
 });
+
+test("Custom Brief columns are probed and never ALTER-ed on the request path", function () {
+  const probe = read("app/lib/briefing/customBriefProbe.ts");
+  const settings = read("app/lib/briefing/settings.ts");
+  const pack = read("app/lib/briefing/custom-brief.sql");
+  assert.match(probe, /SELECT custom_brief_enabled, custom_brief_prompt_ids, custom_brief_user_id/);
+  assert.equal(settings.indexOf("ADD COLUMN IF NOT EXISTS custom_brief_"), -1);
+  assert.equal(probe.indexOf("ALTER TABLE"), -1);
+  assert.match(pack, /ADD COLUMN IF NOT EXISTS custom_brief_enabled/);
+  assert.match(pack, /ADD COLUMN IF NOT EXISTS custom_brief_prompt_ids/);
+  assert.match(pack, /ADD COLUMN IF NOT EXISTS custom_brief_user_id/);
+});

@@ -1,5 +1,7 @@
 -- Reference schema for Morning Brief storage.
 -- Production Neon already has tenant_id on these tables; do not run this as a migration.
+-- Custom Brief columns: apply app/lib/briefing/custom-brief.sql as the database owner.
+-- Request paths probe those columns and fail soft; they never ALTER.
 
 CREATE TABLE IF NOT EXISTS public.morning_brief_settings (
   tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id),
@@ -12,6 +14,9 @@ CREATE TABLE IF NOT EXISTS public.morning_brief_settings (
   last_sent_at timestamptz,
   last_sent_local_date text,
   last_error text,
+  custom_brief_enabled boolean NOT NULL DEFAULT false,
+  custom_brief_prompt_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  custom_brief_user_id text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 

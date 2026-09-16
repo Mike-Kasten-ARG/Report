@@ -71,11 +71,13 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "executive-overview",
     name: "Morning Brief",
     icon: "☕",
-    path: "/executive-overview",
     href: "/executive-overview",
     pathPrefixes: ["/executive-overview"],
     apiPrefixes: ["/api/executive-overview"],
-    subtabs: [],
+    subtabs: [
+      { name: "Morning Brief", path: "/executive-overview" },
+      { name: "Custom Brief", path: "/executive-overview/custom" },
+    ],
   },
   {
     id: "invoice-dash",

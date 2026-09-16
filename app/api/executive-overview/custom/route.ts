@@ -1,0 +1,128 @@
+import { NextResponse } from "next/server";
+import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
+import {
+  customBriefAsOf,
+  customBriefColumnsReady,
+  customBriefDbSetupError,
+  isMissingColumn,
+  resolveCustomBriefPrompts,
+  runCustomBriefSections,
+} from "../../../lib/briefing/customBrief";
+import { getBriefingSettings, isBriefingSetupError } from "../../../lib/briefing/settings";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+export const runtime = "nodejs";
+
+function queryVal(request: Request, name: string) {
+  try {
+    return new URL(request.url).searchParams.get(name);
+  } catch {
+    return null;
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireApiSessionTab("executive-overview");
+    if (!scoped.ok) return scoped.response;
+    const tenantId = scoped.tenant.tenantId;
+    const companyTag = scoped.tenant.tenantCompanyTag;
+    const asOf = customBriefAsOf();
+    let ready = false;
+    try {
+      ready = await customBriefColumnsReady();
+    } catch (e: unknown) {
+      if (isBriefingSetupError(e) || isMissingColumn(e)) {
+        return NextResponse.json({
+          enabled: false,
+          ready: false,
+          asOf: asOf,
+          timezone: "America/New_York",
+          sections: [],
+          dbError: customBriefDbSetupError(e),
+        });
+      }
+      throw e;
+    }
+    if (!ready) {
+      return NextResponse.json({
+        enabled: false,
+        ready: false,
+        asOf: asOf,
+        timezone: "America/New_York",
+        sections: [],
+        dbError: customBriefDbSetupError(),
+      });
+    }
+
+    let settings;
+    try {
+      settings = await getBriefingSettings(tenantId);
+    } catch (e: unknown) {
+      if (isBriefingSetupError(e)) {
+        return NextResponse.json({
+          enabled: false,
+          ready: true,
+          asOf: asOf,
+          timezone: "America/New_York",
+          sections: [],
+          dbError: e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Could not load briefing settings",
+        });
+      }
+      throw e;
+    }
+
+    if (!settings.customBriefEnabled) {
+      return NextResponse.json({
+        enabled: false,
+        ready: true,
+        asOf: asOf,
+        timezone: "America/New_York",
+        sections: [],
+        promptCount: settings.customBriefPromptIds.length,
+      });
+    }
+
+    const prompts = await resolveCustomBriefPrompts(
+      tenantId,
+      settings.customBriefUserId,
+      settings.customBriefPromptIds
+    );
+    const sections = await runCustomBriefSections({
+      request: request,
+      companyTag: companyTag,
+      tenantId: tenantId,
+      prompts: prompts,
+      year: queryVal(request, "year"),
+      month: queryVal(request, "month"),
+      salesman: queryVal(request, "salesman"),
+      branch: queryVal(request, "branch"),
+      productLine: queryVal(request, "productLine"),
+      priceGroup: queryVal(request, "priceGroup"),
+      allowedTabs: scoped.tenant.allowedTabs,
+      isMaster: scoped.tenant.isMaster,
+    });
+    return NextResponse.json({
+      enabled: true,
+      ready: true,
+      asOf: asOf,
+      timezone: "America/New_York",
+      sections: sections,
+      promptCount: prompts.length,
+    });
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message) : "Failed to load Custom Brief";
+    if (msg === "Select a tenant") {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return NextResponse.json({
+      enabled: false,
+      ready: false,
+      asOf: customBriefAsOf(),
+      timezone: "America/New_York",
+      sections: [],
+      error: msg,
+    });
+  }
+}

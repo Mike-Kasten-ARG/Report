@@ -4,6 +4,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import KPICard from "../components/KPICard";
+import MorningBriefSubnav from "../components/MorningBriefSubnav";
 import { compactMoney } from "../components/OpenOrderControls";
 import { UiError } from "../components/UiStates";
 import { fmtPct } from "../lib/glFormat";
@@ -151,6 +152,7 @@ export default function ExecutiveOverviewPage() {
           Download Brief PDF
         </a>
       </div>
+      <MorningBriefSubnav suffix={query.hrefSuffix} />
       <p className="text-sm text-m-text-muted mb-2 leading-relaxed">
         As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
       </p>

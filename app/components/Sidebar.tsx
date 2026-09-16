@@ -14,6 +14,7 @@ import {
   matchingNavSubtabs,
   navQueryNeedle,
   navSectionMatches,
+  navSubtabActive,
   stripSidebarFilterParams,
 } from "../lib/sidebarRail";
 import {
@@ -430,7 +431,13 @@ export default function Sidebar() {
                     key={tab.path}
                     href={buildHref(tab.path)}
                     className={`block rounded-lg px-3 py-2.5 pl-11 text-sm transition-colors min-h-11 ${
-                      pathname === tab.path || pathname.startsWith(tab.path + "/")
+                      navSubtabActive(
+                        pathname,
+                        tab.path,
+                        subtabs.map(function (row) {
+                          return row.path;
+                        })
+                      )
                         ? "bg-m-accent/10 text-m-accent font-medium"
                         : "text-m-text hover:text-white hover:bg-m-card/40"
                     }`}

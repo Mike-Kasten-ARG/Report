@@ -1,0 +1,187 @@
+import { isPredictMode } from "../askSaved/normalize";
+import type { SavedPromptMode } from "../askSaved/types";
+import { isUuid } from "../askSaved/ids";
+
+export const CUSTOM_BRIEF_PROMPT_MAX = 5;
+export const CUSTOM_BRIEF_PATH = "/executive-overview/custom";
+export const MORNING_BRIEF_PATH = "/executive-overview";
+export const CUSTOM_BRIEF_TIMEZONE = "America/New_York";
+
+export type CustomBriefConfig = {
+  customBriefEnabled: boolean;
+  customBriefPromptIds: string[];
+  customBriefUserId: string | null;
+};
+
+function parseJsonArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export function defaultCustomBriefConfig(): CustomBriefConfig {
+  return {
+    customBriefEnabled: false,
+    customBriefPromptIds: [],
+    customBriefUserId: null,
+  };
+}
+
+export function normalizeCustomBriefPromptIds(value: unknown): string[] {
+  const raw = parseJsonArray(value);
+  const seen: Record<string, boolean> = {};
+  const out: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = String(raw[i] || "").trim();
+    if (!isUuid(id) || seen[id]) continue;
+    seen[id] = true;
+    out.push(id);
+    if (out.length >= CUSTOM_BRIEF_PROMPT_MAX) break;
+  }
+  return out;
+}
+
+export function normalizeCustomBriefUserId(value: unknown): string | null {
+  const id = String(value == null ? "" : value)
+    .trim()
+    .slice(0, 80);
+  return id || null;
+}
+
+function boolish(value: unknown, fallback: boolean) {
+  if (value === true || value === "t" || value === "true") return true;
+  if (value === false || value === "f" || value === "false") return false;
+  return fallback;
+}
+
+export function pickCustomBriefFromRow(row: any): CustomBriefConfig {
+  if (!row) return defaultCustomBriefConfig();
+  const hasEnabled = Object.prototype.hasOwnProperty.call(row, "custom_brief_enabled");
+  const hasIds = Object.prototype.hasOwnProperty.call(row, "custom_brief_prompt_ids");
+  const hasUser = Object.prototype.hasOwnProperty.call(row, "custom_brief_user_id");
+  if (!hasEnabled && !hasIds && !hasUser) return defaultCustomBriefConfig();
+  return {
+    customBriefEnabled: boolish(row.custom_brief_enabled, false),
+    customBriefPromptIds: normalizeCustomBriefPromptIds(row.custom_brief_prompt_ids),
+    customBriefUserId: normalizeCustomBriefUserId(row.custom_brief_user_id),
+  };
+}
+
+export function customBriefNeedsColumns(patch: Partial<CustomBriefConfig>) {
+  if (patch.customBriefEnabled) return true;
+  if (patch.customBriefPromptIds && patch.customBriefPromptIds.length) return true;
+  if (patch.customBriefUserId) return true;
+  return false;
+}
+
+export function customBriefAsOf(now?: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: CUSTOM_BRIEF_TIMEZONE,
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).formatToParts(now || new Date());
+  const map: Record<string, string> = {};
+  for (let i = 0; i < parts.length; i++) map[parts[i].type] = parts[i].value;
+  return (map.month || "") + " " + (map.day || "") + ", " + (map.year || "");
+}
+
+export function isMissingColumn(e: unknown) {
+  const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
+  return (
+    msg.indexOf("does not exist") >= 0 ||
+    msg.indexOf("undefined column") >= 0 ||
+    msg.indexOf("undefined table") >= 0
+  );
+}
+
+export function customBriefDbSetupError(e?: unknown) {
+  const msg = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "";
+  if (msg.indexOf("TODO(backend)") === 0) return msg;
+  return (
+    "TODO(backend): add Custom Brief columns on public.morning_brief_settings as the database owner " +
+    "(see app/lib/briefing/custom-brief.sql). Request paths probe and do not ALTER. " +
+    msg
+  );
+}
+
+export type CustomBriefPromptMeta = {
+  id: string;
+  name: string;
+  prompt: string;
+  mode: SavedPromptMode;
+  missing: boolean;
+};
+
+export type CustomBriefLink = { label: string; href?: string; metric?: string };
+
+export type CustomBriefSection = {
+  id: string;
+  name: string;
+  prompt: string;
+  mode: SavedPromptMode;
+  predict: boolean;
+  answer: string | null;
+  sources: CustomBriefLink[];
+  nextSteps: CustomBriefLink[];
+  error: string | null;
+};
+
+export function sectionFromMissingPrompt(meta: CustomBriefPromptMeta): CustomBriefSection {
+  return {
+    id: meta.id,
+    name: meta.name || "Saved prompt",
+    prompt: meta.prompt,
+    mode: meta.mode,
+    predict: isPredictMode(meta.mode),
+    answer: null,
+    sources: [],
+    nextSteps: [],
+    error: "This Ask Mike saved prompt is no longer available.",
+  };
+}
+
+export function sectionFromAskError(meta: CustomBriefPromptMeta, error: string): CustomBriefSection {
+  return {
+    id: meta.id,
+    name: meta.name,
+    prompt: meta.prompt,
+    mode: meta.mode,
+    predict: isPredictMode(meta.mode),
+    answer: null,
+    sources: [],
+    nextSteps: [],
+    error: error || "Ask Mike could not answer this prompt.",
+  };
+}
+
+export function customBriefSectionsToEmail(sections: CustomBriefSection[]): {
+  title: string;
+  summary: string;
+  href: string;
+  bullets: string[];
+}[] {
+  const out: { title: string; summary: string; href: string; bullets: string[] }[] = [];
+  for (let i = 0; i < sections.length; i++) {
+    const row = sections[i];
+    const bullets: string[] = [];
+    if (row.prompt) bullets.push(row.prompt);
+    for (let s = 0; s < row.sources.length && bullets.length < 4; s++) {
+      bullets.push(row.sources[s].label);
+    }
+    out.push({
+      title: "Custom Brief · " + row.name + (row.predict ? " · Predict" : ""),
+      summary: row.error ? "Could not load this prompt: " + row.error : row.answer || "Mike did not return an answer.",
+      href: CUSTOM_BRIEF_PATH,
+      bullets: bullets,
+    });
+  }
+  return out;
+}

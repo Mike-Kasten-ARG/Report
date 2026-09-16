@@ -89,6 +89,10 @@ export async function runMorningBrief(opts: RunBriefOptions) {
     request: opts.request,
     selectedScorecardIds: settings.selectedScorecardIds,
     companyTag: companyTag,
+    tenantId: tenantId,
+    customBriefEnabled: settings.customBriefEnabled,
+    customBriefPromptIds: settings.customBriefPromptIds,
+    customBriefUserId: settings.customBriefUserId,
   });
 
   try {

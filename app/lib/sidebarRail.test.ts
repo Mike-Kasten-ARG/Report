@@ -6,6 +6,7 @@ import {
   homeNavMatches,
   matchingNavSubtabs,
   navSectionMatches,
+  navSubtabActive,
   sidebarFilterSummary,
   stripSidebarFilterParams,
 } from "./sidebarRail";
@@ -110,6 +111,14 @@ test("nav jump-to matches section names and nested subtabs", function () {
   assert.equal(homeNavMatches(""), true);
   assert.equal(homeNavMatches("ho"), true);
   assert.equal(homeNavMatches("gl"), false);
+});
+
+test("navSubtabActive prefers the longer Custom Brief path over Morning Brief", function () {
+  const siblings = ["/executive-overview", "/executive-overview/custom"];
+  assert.equal(navSubtabActive("/executive-overview", "/executive-overview", siblings), true);
+  assert.equal(navSubtabActive("/executive-overview/custom", "/executive-overview", siblings), false);
+  assert.equal(navSubtabActive("/executive-overview/custom", "/executive-overview/custom", siblings), true);
+  assert.equal(navSubtabActive("/invoice-dash/overview", "/invoice-dash/overview", ["/invoice-dash/overview", "/invoice-dash/detail"]), true);
 });
 
 test("filters-open localStorage key is stable", function () {
