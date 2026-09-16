@@ -150,8 +150,10 @@ export const NAV_SECTIONS: NavSection[] = [
     subtabs: [
       { name: "AR Open Invoices", path: "/ar-ap-dash/open" },
       { name: "AR Paid Invoices", path: "/ar-ap-dash/paid" },
+      { name: "AR MoM", path: "/ar-ap-dash/ar-mom" },
       { name: "AP Open Invoices", path: "/ar-ap-dash/ap-open" },
       { name: "AP Payments", path: "/ar-ap-dash/ap-payments" },
+      { name: "AP MoM", path: "/ar-ap-dash/ap-mom" },
     ],
   },
   {
@@ -165,6 +167,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Overview", path: "/inventory-dash/overview" },
       { name: "Value", path: "/inventory-dash/value" },
       { name: "Inventory Shorts", path: "/inventory-dash/shorts" },
+      { name: "MoM", path: "/inventory-dash/mom" },
     ],
   },
   {
@@ -401,6 +404,12 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
   if (isOpenApiPath(path)) return null;
   if (pathMatchesPrefix(path, "/api/ask")) return [ASK_MIKE_TAB_ID];
   if (pathMatchesPrefix(path, "/api/predict")) return [ASK_MIKE_TAB_ID, "executive-overview"];
+  if (pathMatchesPrefix(path, "/api/mom")) {
+    const section = searchParams && searchParams.get ? String(searchParams.get("section") || "").trim() : "";
+    if (section === "inventory") return ["inventory-dash"];
+    if (section === "ar" || section === "ap") return ["ar-ap-dash"];
+    return ["ar-ap-dash", "inventory-dash"];
+  }
   if (pathMatchesPrefix(path, "/api/drilldown")) {
     const dash = searchParams && searchParams.get ? searchParams.get("dash") : null;
     return [drilldownDashTabId(dash)];
