@@ -193,7 +193,7 @@ export function ScoreTrendBlock({
       <p className="text-sm text-m-text-muted mb-1">{title}</p>
       <ScoreSparkline points={shown} />
       {lookback === 6 && shown.length ? (
-        <div className="grid grid-cols-6 gap-1 mt-2">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 mt-2">
           {shown.map(function (row) {
             return (
               <div key={row.label} className="text-center">

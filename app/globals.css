@@ -24,10 +24,67 @@
   --m-accent-2-hex: #6d2b78;
 }
 
+html {
+  overflow-x: hidden;
+}
+
 body {
   background-color: rgb(var(--m-dark));
   color: rgb(var(--m-text));
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+a,
+[role="button"],
+summary {
+  touch-action: manipulation;
+}
+
+.app-main {
+  padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .app-main {
+    padding-top: 1.5rem;
+    padding-bottom: 1.5rem;
+  }
+}
+
+@media (max-width: 1023px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+.table-scroll,
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+@media (max-width: 1023px) {
+  .table-scroll table th:first-child,
+  .table-scroll table td:first-child,
+  .overflow-x-auto table th:first-child,
+  .overflow-x-auto table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: rgb(var(--m-card));
+    box-shadow: 1px 0 0 rgb(var(--m-border));
+  }
+
+  .table-scroll table thead th:first-child,
+  .overflow-x-auto table thead th:first-child {
+    z-index: 2;
+  }
 }
 
 ::-webkit-scrollbar {

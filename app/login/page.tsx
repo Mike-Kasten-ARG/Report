@@ -53,7 +53,13 @@ function LoginForm() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-m-dark px-4">
+    <div
+      className="min-h-dvh flex items-center justify-center bg-m-dark px-4 py-8"
+      style={{
+        paddingTop: "max(2rem, env(safe-area-inset-top, 0px))",
+        paddingBottom: "max(2rem, env(safe-area-inset-bottom, 0px))",
+      }}
+    >
       <form
         onSubmit={onSubmit}
         className="w-full max-w-sm bg-m-card border border-m-border rounded-lg p-6 shadow-lg"
@@ -80,7 +86,7 @@ function LoginForm() {
           autoComplete="username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-m-text mb-4 focus:outline-none focus:border-m-accent"
+          className="w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-base text-m-text mb-4 focus:outline-none focus:border-m-accent"
         />
         <label className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">Password</label>
         <input
@@ -89,12 +95,12 @@ function LoginForm() {
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-m-text mb-6 focus:outline-none focus:border-m-accent"
+          className="w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-base text-m-text mb-6 focus:outline-none focus:border-m-accent"
         />
         <button
           type="submit"
           disabled={pending}
-          className="w-full px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="w-full min-h-11 px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {pending ? "Signing in…" : "Sign in"}
         </button>
