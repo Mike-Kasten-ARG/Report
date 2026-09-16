@@ -21,7 +21,13 @@ test("isolated core module does not import heavy Brief slices", function () {
   assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
   assert.equal(/\bh\.inv_date\s*>=/.test(src), false);
   assert.equal(src.indexOf("lytdStart") >= 0, true);
+  assert.equal(src.indexOf("thisWeekStart") >= 0, true);
+  assert.equal(src.indexOf("lastWeekStart") >= 0, true);
+  assert.equal(src.indexOf("as this_week") >= 0, true);
+  assert.equal(src.indexOf("as last_week") >= 0, true);
+  assert.equal(src.indexOf("briefSalesScanStart") >= 0, true);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.scanCurrentYearOnly, true);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.weekScanMayStraddleYear, true);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.invDatePredicate, "h.inv_date::date");
 });
 
@@ -38,4 +44,12 @@ test("heavy Brief GET no longer runs CREATE INDEX on the request path", function
   const src = readRepo("app/api/executive-overview/route.ts");
   assert.equal(src.indexOf("ensureNteReadIndexes"), -1);
   assert.equal(src.indexOf("CREATE INDEX"), -1);
+});
+
+test("Morning Brief sales row includes this week and last week cards", function () {
+  const src = readRepo("app/executive-overview/page.tsx");
+  assert.equal(src.indexOf("This Week's Sales") >= 0, true);
+  assert.equal(src.indexOf("Last Week's Sales") >= 0, true);
+  assert.equal(src.indexOf("data?.thisWeek") >= 0, true);
+  assert.equal(src.indexOf("data?.lastWeek") >= 0, true);
 });

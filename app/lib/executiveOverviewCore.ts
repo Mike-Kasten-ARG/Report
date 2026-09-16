@@ -3,7 +3,7 @@ import { getSql, parseYearMonth } from "./db";
 import { dashHref } from "./dashHref";
 import { buildExecutiveExceptions, buildMorningBrief, isSyncGapZero } from "./executiveExceptions";
 import { shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
-import { executiveWindows } from "./years";
+import { briefSalesScanStart, executiveWindows } from "./years";
 
 /** Cheap parse for money text columns. Nested REPLACE is far cheaper than a regex on every row. */
 export const BRIEF_CORE_MONEY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -17,6 +17,8 @@ export const BRIEF_CORE_QUERY_CONTRACT = {
   money: BRIEF_CORE_MONEY_SQL,
   /** First paint scans this year only; LMTD/LYTD fill from slices. */
   scanCurrentYearOnly: true,
+  /** Last week may start in late December; scan uses min(ytdStart, lastWeekStart), never a full prior year. */
+  weekScanMayStraddleYear: true,
 };
 
 function num(value: unknown) {
@@ -122,11 +124,14 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const hrefs = briefDashHrefs(filters);
   const joinArHeader = shouldJoinInvoiceHForAr(salesman);
   const sql = getSql();
+  const salesScanStart = briefSalesScanStart(w);
 
   const [salesRows, arRows, apRows, invRows] = await Promise.all([
     sql`
       SELECT
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.yesterday}::date AND h.inv_date::date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as yesterday,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.thisWeekStart}::date AND h.inv_date::date < (${w.thisWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as this_week,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lastWeekStart}::date AND h.inv_date::date < (${w.lastWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as last_week,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.mtdStart}::date AND h.inv_date::date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as mtd,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd_gp
@@ -134,7 +139,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
-        AND h.inv_date::date >= ${w.ytdStart}::date
+        AND h.inv_date::date >= ${salesScanStart}::date
         AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day')
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -185,9 +190,12 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
 
   const sales = salesRows[0] || {};
   const yesterday = num(sales.yesterday);
+  const thisWeek = num(sales.this_week);
+  const lastWeek = num(sales.last_week);
   const mtd = num(sales.mtd);
   const ytd = num(sales.ytd);
   const ytdGp = num(sales.ytd_gp);
+  const thisWeekVsLastWeekPct = lastWeek ? (thisWeek - lastWeek) / Math.abs(lastWeek) : thisWeek ? 1 : 0;
   const ar = num(arRows[0] && arRows[0].ar);
   const ap = num(apRows[0] && apRows[0].ap);
   const inventoryValue = num(invRows[0] && invRows[0].inv_value);
@@ -239,6 +247,9 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     inventoryValue: inventoryValue,
     workingCapital: ar + inventoryValue - ap,
     yesterday: yesterday,
+    thisWeek: thisWeek,
+    lastWeek: lastWeek,
+    thisWeekVsLastWeekPct: thisWeekVsLastWeekPct,
     mtd: mtd,
     ytd: ytd,
     ytdGp: ytdGp,

@@ -32,6 +32,13 @@ test("read indexes cover nte_invoice_h tenant + inv_date without SELECT *", func
   assert.equal(joined.indexOf("((inv_date)::date)") >= 0, true);
 });
 
+test("full ledger query also sums this week and last week on billed invoices", function () {
+  const src = readFileSync(fileURLToPath(new URL("./executiveOverview.ts", import.meta.url)), "utf8");
+  assert.equal(src.indexOf("as this_week") >= 0, true);
+  assert.equal(src.indexOf("as last_week") >= 0, true);
+  assert.equal(src.indexOf("thisWeekVsLastWeekPct") >= 0, true);
+});
+
 test("Morning Brief invoice queries cast text inv_date to date before comparing", function () {
   const src = readFileSync(fileURLToPath(new URL("./executiveOverview.ts", import.meta.url)), "utf8");
   assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
@@ -48,6 +55,8 @@ test("slices mode does not reload core ledgers", function () {
 
 test("slice payload omits core KPIs so merge cannot zero them", function () {
   const sliced = pickBriefSlicePayload({
+    thisWeek: 0,
+    lastWeek: 0,
     ytd: 0,
     ar: 0,
     mikeBrief: { headline: "wipe me" },
@@ -58,6 +67,8 @@ test("slice payload omits core KPIs so merge cannot zero them", function () {
   assert.equal(sliced.partial, "slices");
   assert.equal("ytd" in sliced, false);
   assert.equal("ar" in sliced, false);
+  assert.equal("thisWeek" in sliced, false);
+  assert.equal("lastWeek" in sliced, false);
   assert.equal("mikeBrief" in sliced, false);
   assert.equal(sliced.fillRate, 0.95);
 });
@@ -67,6 +78,7 @@ test("core SQL contract stays slim: REPLACE money, no COUNT DISTINCT, no DDL", f
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCountDistinct, false);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCreateIndex, false);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.scanCurrentYearOnly, true);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.weekScanMayStraddleYear, true);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.invDatePredicate, "h.inv_date::date");
   assert.equal(BRIEF_CORE_MONEY_SQL.indexOf("REPLACE(REPLACE(TRIM") >= 0, true);
 });

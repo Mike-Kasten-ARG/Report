@@ -256,6 +256,8 @@ async function loadCoreLedger(opts: {
     sql`
       SELECT
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.yesterday}::date AND h.inv_date::date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as yesterday,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.thisWeekStart}::date AND h.inv_date::date < (${w.thisWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as this_week,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lastWeekStart}::date AND h.inv_date::date < (${w.lastWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as last_week,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.mtdStart}::date AND h.inv_date::date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as mtd,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lmtdStart}::date AND h.inv_date::date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lmtd,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as ytd,
@@ -520,6 +522,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
 
   const sales = (core && core.sales) || {};
   const yesterday = num(sales.yesterday);
+  const thisWeek = num(sales.this_week);
+  const lastWeek = num(sales.last_week);
   const mtd = num(sales.mtd);
   const lmtd = priorSales ? num(priorSales.lmtd) : num(sales.lmtd);
   const ytd = num(sales.ytd);
@@ -530,6 +534,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const ap = num(core && core.ap && core.ap.ap);
   const apOverdue = num(core && core.ap && core.ap.ap_overdue);
   const inventoryValue = num(core && core.inv && core.inv.inv_value);
+  const thisWeekVsLastWeekPct = pctChange(thisWeek, lastWeek);
   const mtdVsLmtdPct = pctChange(mtd, lmtd);
   const ytdVsLytdPct = pctChange(ytd, lytd);
   const arOverduePct = ar ? arOverdue / ar : 0;
@@ -636,6 +641,9 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     inventoryValue: inventoryValue,
     workingCapital: ar + inventoryValue - ap,
     yesterday: yesterday,
+    thisWeek: thisWeek,
+    lastWeek: lastWeek,
+    thisWeekVsLastWeekPct: thisWeekVsLastWeekPct,
     mtd: mtd,
     lmtd: lmtd,
     ytd: ytd,

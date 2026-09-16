@@ -271,7 +271,7 @@ function withDefaultSteps(existing: AskNextStep[], extras: AskNextStep[]) {
 const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
-    description: "Company health snapshot: YTD/MTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes.",
+    description: "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -287,6 +287,9 @@ const ASK_TOOLS: AskToolDef[] = [
           gradeLetter: d.gradeLetter,
           gradeScore: d.gradeScore,
           yesterday: d.yesterday,
+          thisWeek: d.thisWeek,
+          lastWeek: d.lastWeek,
+          thisWeekVsLastWeekPct: d.thisWeekVsLastWeekPct,
           mtd: d.mtd,
           ytd: d.ytd,
           lytd: d.lytd,

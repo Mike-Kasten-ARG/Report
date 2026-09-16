@@ -90,8 +90,13 @@ export default function ExecutiveOverviewPage() {
       ? "text-xs text-m-text-muted"
       : "text-sm font-medium " + (momUp ? "text-green-400" : "text-red-400");
   const yesterdaySub = w.yesterday ? "Invoices on " + w.yesterday : "Prior calendar day";
+  const thisWeekSub = w.thisWeekStart ? w.thisWeekStart + " → " + w.thisWeekEnd : "This week (Sun–Sat)";
+  const lastWeekSub = w.lastWeekStart ? w.lastWeekStart + " → " + w.lastWeekEnd : "Last week (Sun–Sat)";
   const mtdSub = w.mtdStart ? w.mtdStart + " → " + w.mtdEnd : "Month to date";
   const hasPriorSales = hasOwn(data, "lmtd") && hasOwn(data, "lytd");
+  const hasWeekSales = hasOwn(data, "thisWeek") && hasOwn(data, "lastWeek");
+  const thisWeekVsLastWeekPct =
+    data?.thisWeekVsLastWeekPct != null ? data.thisWeekVsLastWeekPct : vsPct(data?.thisWeek, data?.lastWeek);
   const mtdVsLmtdPct = data?.mtdVsLmtdPct != null ? data.mtdVsLmtdPct : vsPct(data?.mtd, data?.lmtd);
   const ytdVsLytdPct = data?.ytdVsLytdPct != null ? data.ytdVsLytdPct : vsPct(data?.ytd, data?.lytd);
   const compare = [
@@ -338,9 +343,11 @@ export default function ExecutiveOverviewPage() {
       </div>
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales</h2>
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 mb-8">
         {!data ? (
           <>
+            <PulseCard />
+            <PulseCard />
             <PulseCard />
             <PulseCard />
             <PulseCard />
@@ -351,6 +358,18 @@ export default function ExecutiveOverviewPage() {
           <>
         <KpiLink href={invoiceOverview}>
           <KPICard title="Yesterday" value={compactMoney(data?.yesterday || 0)} subtitle={yesterdaySub} />
+        </KpiLink>
+        <KpiLink href={invoiceOverview}>
+          <KPICard
+            title="This Week's Sales"
+            value={compactMoney(data?.thisWeek || 0)}
+            trend={hasWeekSales ? trendText(thisWeekVsLastWeekPct, "last week") : undefined}
+            trendUp={(thisWeekVsLastWeekPct || 0) >= 0}
+            subtitle={thisWeekSub}
+          />
+        </KpiLink>
+        <KpiLink href={invoiceOverview}>
+          <KPICard title="Last Week's Sales" value={compactMoney(data?.lastWeek || 0)} subtitle={lastWeekSub} />
         </KpiLink>
         <KpiLink href={invoiceOverview}>
           <KPICard

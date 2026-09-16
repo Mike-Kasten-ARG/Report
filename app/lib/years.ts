@@ -195,16 +195,52 @@ export function trailingScoreWindows(
   return out;
 }
 
-function priorIso(iso: string) {
+function addIsoDaysUtc(iso: string, days: number) {
   const y = parseInt(iso.slice(0, 4), 10);
   const m = parseInt(iso.slice(5, 7), 10);
   const d = parseInt(iso.slice(8, 10), 10);
-  const dt = new Date(Date.UTC(y, m - 1, d - 1));
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
   return isoDay(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
 }
 
+function priorIso(iso: string) {
+  return addIsoDaysUtc(iso, -1);
+}
+
+/** Sunday on or before an America/New_York calendar ISO date. Uses UTC date math on Y-M-D, not the host TZ. */
+export function sundayOnOrBefore(iso: string) {
+  const y = parseInt(iso.slice(0, 4), 10);
+  const m = parseInt(iso.slice(5, 7), 10);
+  const d = parseInt(iso.slice(8, 10), 10);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return addIsoDaysUtc(iso, -dow);
+}
+
 /**
- * CEO windows: yesterday, MTD vs last-month-to-date, YTD vs last-year-to-date.
+ * Sunday–Saturday week containing as-of (this week ends at as-of when incomplete)
+ * and the prior complete Sunday–Saturday week.
+ */
+export function weekSalesWindows(asOfIso: string) {
+  const thisWeekStart = sundayOnOrBefore(asOfIso);
+  const lastWeekEnd = addIsoDaysUtc(thisWeekStart, -1);
+  return {
+    thisWeekStart: thisWeekStart,
+    thisWeekEnd: asOfIso,
+    lastWeekStart: addIsoDaysUtc(lastWeekEnd, -6),
+    lastWeekEnd: lastWeekEnd,
+  };
+}
+
+/**
+ * First-paint invoice scan start: this year, plus last week when it straddles Jan 1.
+ * Never a full prior-year scan (LMTD/LYTD stay on slices).
+ */
+export function briefSalesScanStart(w: { ytdStart: string; lastWeekStart: string }) {
+  return w.lastWeekStart < w.ytdStart ? w.lastWeekStart : w.ytdStart;
+}
+
+/**
+ * CEO windows: yesterday, this/last week (Sun–Sat), MTD vs last-month-to-date, YTD vs last-year-to-date.
  * Sidebar year/month shift the as-of date; empty filters use today (America/New_York).
  */
 export function executiveWindows(year: number | null, month: number | null, now = new Date()) {
@@ -216,6 +252,7 @@ export function executiveWindows(year: number | null, month: number | null, now 
   const d = live || sameMonthLive ? asOf.day : lastDayOfMonth(y, m);
   const asOfIso = isoDay(y, m, d);
   const yesterday = priorIso(asOfIso);
+  const weeks = weekSalesWindows(asOfIso);
 
   let lmMonth = m - 1;
   let lmYear = y;
@@ -228,6 +265,10 @@ export function executiveWindows(year: number | null, month: number | null, now 
   return {
     asOf: asOfIso,
     yesterday: yesterday,
+    thisWeekStart: weeks.thisWeekStart,
+    thisWeekEnd: weeks.thisWeekEnd,
+    lastWeekStart: weeks.lastWeekStart,
+    lastWeekEnd: weeks.lastWeekEnd,
     mtdStart: isoDay(y, m, 1),
     mtdEnd: asOfIso,
     lmtdStart: isoDay(lmYear, lmMonth, 1),
