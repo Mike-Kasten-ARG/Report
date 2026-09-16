@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
+import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import { FilterMultiSelect } from "./OpenOrderControls";
 import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
@@ -145,7 +146,7 @@ export default function Sidebar() {
   return (
     <>
     <header
-      className="lg:hidden fixed top-0 inset-x-0 z-40 border-b border-m-border bg-m-sidebar/95 backdrop-blur-md"
+      className="lg:hidden fixed top-0 inset-x-0 z-40 overflow-visible border-b border-m-border bg-m-sidebar/95 backdrop-blur-md"
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
     >
       <div className="h-14 px-2 flex items-center gap-2">
@@ -159,16 +160,7 @@ export default function Sidebar() {
           <span className="sr-only">Open navigation</span>
           <span aria-hidden="true" className="text-xl leading-none">☰</span>
         </button>
-        <Link href="/" className="flex items-center gap-2 min-w-0" aria-label="MCubed BI">
-          <img
-            src="/mcubed-bi-logo.png"
-            alt=""
-            width={32}
-            height={32}
-            className="h-8 w-8 object-contain"
-          />
-          <span className="font-semibold tracking-tight text-white truncate">MCubed BI</span>
-        </Link>
+        <ProductSwitcher variant="inline" className="min-w-0 flex-1" isMaster={isMaster} />
         {canAskMike ? (
           <button
             type="button"
@@ -201,28 +193,18 @@ export default function Sidebar() {
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
       }}
     >
-      <div className={`${showLabels ? "p-4" : "px-2 py-3"} border-b border-m-border`}>
-        <div className={`flex mb-3 ${showLabels ? "items-center gap-2.5" : "flex-col items-center gap-2"}`}>
-          <Link href="/" className="flex items-center gap-2.5 min-w-0" aria-label="MCubed BI">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center">
-              <img
-                src="/mcubed-bi-logo.png"
-                alt=""
-                width={36}
-                height={36}
-                className="h-9 w-9 object-contain"
-              />
-            </span>
-            {showLabels ? (
-              <h1 className="text-[16px] font-semibold tracking-tight text-white leading-none truncate">
-                MCubed BI
-              </h1>
-            ) : null}
-          </Link>
+      <div className={`${showLabels ? "p-4" : "px-2 py-3"} relative z-10 overflow-visible border-b border-m-border`}>
+        <div className={`flex mb-3 ${showLabels ? "items-start gap-2.5" : "flex-col items-center gap-2"}`}>
+          <ProductSwitcher
+            variant="stacked"
+            collapsed={!showLabels}
+            className={showLabels ? "min-w-0 flex-1" : ""}
+            isMaster={isMaster}
+          />
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className={`hidden lg:inline-flex h-11 w-11 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
+            className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? "→" : "←"}

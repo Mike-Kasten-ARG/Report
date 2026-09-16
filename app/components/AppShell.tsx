@@ -5,15 +5,16 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import Sidebar from "./Sidebar";
 import { ThemeProvider } from "./ThemeProvider";
+import { isBareProductPath } from "../lib/products";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "";
-  const isLogin = pathname.startsWith("/login");
+  const isBareChrome = pathname.startsWith("/login") || isBareProductPath(pathname);
 
   return (
     <SessionProvider>
       <ThemeProvider>
-        {isLogin ? (
+        {isBareChrome ? (
           <div className="min-h-dvh bg-m-dark text-m-text">{children}</div>
         ) : (
           <div className="flex min-h-dvh">
