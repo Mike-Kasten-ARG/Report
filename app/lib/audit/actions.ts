@@ -52,6 +52,8 @@ export const AUDIT_ACTIONS = {
   DASHBOARD_DELETE: "dashboard.delete",
   COLLECTIONS_LETTER_ASSIGN: "collections.letter.assign",
   COLLECTIONS_LETTER_PDF: "collections.letter.pdf",
+  COLLECTIONS_CHASE_PAUSE: "collections.chase.pause",
+  COLLECTIONS_CHASE_RESUME: "collections.chase.resume",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -103,6 +105,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "dashboard.delete": "Dashboard deleted",
   "collections.letter.assign": "Collections letter assigned",
   "collections.letter.pdf": "Collections letter PDF",
+  "collections.chase.pause": "Collections chase paused",
+  "collections.chase.resume": "Collections chase resumed",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -152,6 +156,8 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.DASHBOARD_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.DASHBOARD_DELETE] },
   { value: AUDIT_ACTIONS.COLLECTIONS_LETTER_ASSIGN, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTER_ASSIGN] },
   { value: AUDIT_ACTIONS.COLLECTIONS_LETTER_PDF, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTER_PDF] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_CHASE_PAUSE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_CHASE_PAUSE] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_CHASE_RESUME, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_CHASE_RESUME] },
 ];
 
 export function auditActionLabel(action: string) {
