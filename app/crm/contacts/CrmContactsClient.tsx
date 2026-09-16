@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
 import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
-import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import ContactsEmptyState from "../../components/crm/ContactsEmptyState";
+import { UiLoading } from "../../components/UiStates";
 import { CRM_CONTACT_TYPES, parseContactType } from "../../lib/crm/contactHygiene";
+import { contactsEmptyView, hasContactListFilters } from "../../lib/crm/contactsEmpty";
 import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
+import { CRM_CONTACTS_HREF, contactAccountHref, crmAccountHref } from "../../lib/crm/routes";
 
 function dash(value: string): string {
   return value ? value : "—";
@@ -49,6 +52,9 @@ export default function CrmContactsClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<CrmContact | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const nteCustomerId = String(initialNteCustomerId || "").trim();
+  const accountHref = crmAccountHref(nteCustomerId);
 
   useEffect(
     function () {
@@ -60,26 +66,34 @@ export default function CrmContactsClient({
         contactType: applied.contactType,
         name: applied.name,
         email: applied.email,
-        nteCustomerId: initialNteCustomerId,
+        nteCustomerId: nteCustomerId,
         page: page,
         pageSize: 50,
-      }).then(function (data) {
-        if (cancelled) return;
-        setContacts(data.contacts);
-        setPartyTypes(data.partyTypes);
-        setTotal(data.total);
-        setPageSize(data.pageSize);
-        setSourceTable(data.source.table);
-        setColumns(data.source.columns);
-        setContactTables(data.source.contactTables || []);
-        setError(data.error || null);
-        setLoading(false);
-      });
+      })
+        .then(function (data) {
+          if (cancelled) return;
+          setContacts(data.contacts);
+          setPartyTypes(data.partyTypes);
+          setTotal(data.total);
+          setPageSize(data.pageSize);
+          setSourceTable(data.source.table);
+          setColumns(data.source.columns);
+          setContactTables(data.source.contactTables || []);
+          setError(data.error || null);
+          setLoading(false);
+        })
+        .catch(function (err) {
+          if (cancelled) return;
+          setContacts([]);
+          setTotal(0);
+          setError(err && err.message ? String(err.message) : "Failed to load contacts");
+          setLoading(false);
+        });
       return function () {
         cancelled = true;
       };
     },
-    [applied.partyType, applied.contactType, applied.name, applied.email, initialNteCustomerId, page]
+    [applied.partyType, applied.contactType, applied.name, applied.email, nteCustomerId, page, reloadToken]
   );
 
   useEffect(
@@ -110,6 +124,15 @@ export default function CrmContactsClient({
     setApplied({ partyType: partyType, contactType: contactType, name: name, email: email });
   }
 
+  function clearFilters() {
+    setPartyType("");
+    setContactType("");
+    setName("");
+    setEmail("");
+    setPage(1);
+    setApplied({ partyType: "", contactType: "", name: "", email: "" });
+  }
+
   function openContact(contact: CrmContact) {
     setDrawer(contact);
     const url = new URL(window.location.href);
@@ -126,6 +149,18 @@ export default function CrmContactsClient({
 
   const from = total ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(total, page * pageSize);
+  const filtersOn = hasContactListFilters(applied);
+  const emptyView =
+    !loading && (error || !contacts.length)
+      ? contactsEmptyView({
+          error: error,
+          nteCustomerId: nteCustomerId,
+          partyType: applied.partyType,
+          contactType: applied.contactType,
+          name: applied.name,
+          email: applied.email,
+        })
+      : null;
 
   return (
     <div>
@@ -200,10 +235,15 @@ export default function CrmContactsClient({
             placeholder="name@company.com"
           />
         </label>
-        <div className="flex items-end">
+        <div className="flex items-end gap-2">
           <button type="submit" className="ui-btn-primary w-full">
             Filter
           </button>
+          {filtersOn ? (
+            <button type="button" className="ui-btn px-3" onClick={clearFilters}>
+              Clear
+            </button>
+          ) : null}
         </div>
       </form>
 
@@ -218,23 +258,42 @@ export default function CrmContactsClient({
         </div>
         <div className="ui-card col-span-2 px-4 py-3 lg:col-span-1">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">CRM_DATABASE_URL</p>
-          <p className="mt-1 text-sm text-m-text-muted">public.nte_contacts · Hermes</p>
+          <p className="mt-1 text-sm text-m-text-muted">
+            {emptyView &&
+            (emptyView.kind === "missing_url" || emptyView.kind === "wrong_database")
+              ? "Not connected"
+              : "public.nte_contacts · Hermes"}
+          </p>
         </div>
       </div>
 
-      {initialNteCustomerId ? (
+      {nteCustomerId ? (
         <p className="mb-4 rounded-lg border border-m-border bg-m-card/50 px-3 py-2 text-sm text-m-text-muted">
           Showing contacts for account{" "}
-          <Link href={"/crm/accounts/" + encodeURIComponent(initialNteCustomerId)} className="text-white hover:text-m-accent hover:underline">
-            {initialNteCustomerId}
+          {accountHref ? (
+            <Link href={accountHref} className="text-white hover:text-m-accent hover:underline">
+              {nteCustomerId}
+            </Link>
+          ) : (
+            <span className="text-white">{nteCustomerId}</span>
+          )}
+          .{" "}
+          <Link href={CRM_CONTACTS_HREF} className="text-white hover:text-m-accent hover:underline">
+            View all contacts
           </Link>
         </p>
       ) : null}
 
       {loading ? <UiLoading label="Loading contacts" /> : null}
-      {!loading && error ? <UiError title="Contacts" error={error} /> : null}
-      {!loading && !error && !contacts.length ? (
-        <UiEmpty>No contacts match these filters.</UiEmpty>
+      {!loading && emptyView ? (
+        <ContactsEmptyState
+          view={emptyView}
+          nteCustomerId={nteCustomerId}
+          onClearFilters={filtersOn ? clearFilters : undefined}
+          onRetry={function () {
+            setReloadToken(reloadToken + 1);
+          }}
+        />
       ) : null}
 
       {!loading && !error && contacts.length ? (
@@ -255,6 +314,7 @@ export default function CrmContactsClient({
               </thead>
               <tbody>
                 {contacts.map(function (contact) {
+                  const href = contactAccountHref(contact);
                   return (
                     <tr
                       key={contact.id}
@@ -277,9 +337,9 @@ export default function CrmContactsClient({
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.phone)}</td>
                       <td className="px-4 py-3">
-                        {contact.accountHref && contact.nteCustomerId ? (
+                        {href && contact.nteCustomerId ? (
                           <Link
-                            href={contact.accountHref}
+                            href={href}
                             className="text-white hover:text-m-accent hover:underline"
                             onClick={function (event) {
                               event.stopPropagation();

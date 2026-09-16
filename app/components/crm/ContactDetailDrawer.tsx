@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import Customer360Link from "../Customer360Link";
 import type { CrmContact } from "../../lib/crm/contacts";
+import { contactAccountHref } from "../../lib/crm/routes";
 import ContactHygieneEditor from "./ContactHygieneEditor";
 
 function Field({ label, value }: { label: string; value: string }) {
@@ -49,6 +50,7 @@ export default function ContactDetailDrawer({
 
   if (!contact) return null;
 
+  const accountHref = contactAccountHref(contact);
   const extras = Object.keys(contact.fields)
     .filter(function (key) {
       const used = [
@@ -114,8 +116,8 @@ export default function ContactDetailDrawer({
             <div className="ui-card px-3 py-2">
               <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Account</dt>
               <dd className="mt-1 text-sm">
-                {contact.accountHref && contact.nteCustomerId ? (
-                  <Link href={contact.accountHref} className="font-medium text-white hover:text-m-accent hover:underline">
+                {accountHref ? (
+                  <Link href={accountHref} className="font-medium text-white hover:text-m-accent hover:underline">
                     {contact.nteCustomerId}
                   </Link>
                 ) : (

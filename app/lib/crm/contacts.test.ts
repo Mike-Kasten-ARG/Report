@@ -13,7 +13,7 @@ import {
   quoteRelation,
 } from "./contactsSource";
 import { crmContactsDatabaseUrlFromEnv } from "./contactsDb";
-import { crmAccountHref, crmContactDetailHref, crmContactsApiHref, crmContactsByAccountHref } from "./routes";
+import { contactAccountHref, crmAccountHref, crmContactDetailHref, crmContactsApiHref, crmContactsByAccountHref } from "./routes";
 
 test("pickContactsMasterTable prefers public.nte_contacts over master/crm names", function () {
   const picked = pickContactsMasterTable([
@@ -161,6 +161,7 @@ test("account and contact routes stay on Coder 3 / Coder 4 contracts", function 
   assert.equal(crmContactDetailHref("c1"), "/crm/contacts?id=c1");
   assert.equal(crmContactsByAccountHref("YB-1001"), "/crm/contacts?nteCustomerId=YB-1001");
   assert.equal(crmContactsApiHref("c1"), "/api/crm/contacts/c1");
+  assert.equal(contactAccountHref({ nteCustomerId: "YB-1001" }), "/crm/accounts/YB-1001");
 });
 
 test("parseContactFilters reads party_type, name, email", function () {
@@ -177,6 +178,11 @@ test("parseContactFilters reads party_type, name, email", function () {
   assert.equal(filters.page, 2);
   assert.equal(filters.pageSize, 25);
   assert.equal(likePattern("a%b"), "%a\\%b%");
+});
+
+test("parseContactFilters accepts nte_customer_id alias for Account deep-link", function () {
+  const filters = parseContactFilters(new URLSearchParams("nte_customer_id=YB-42"));
+  assert.equal(filters.nteCustomerId, "YB-42");
 });
 
 test("parseContactFilters keeps contactType off party_type", function () {
