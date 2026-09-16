@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { FOLLOW_UP_AT_FIELD } from "./followUp";
 import {
+  brokenPromiseFollowUp,
   displayPromiseStatus,
   invoiceIdsFromDb,
   isPromiseBroken,
@@ -14,6 +15,7 @@ import {
   shouldWriteBrokenFollowUp,
   toPromiseCalendarItem,
 } from "./promiseModel";
+import { taskFromArAgingRow } from "./tasks";
 
 test("followUpAt is the shared ISO date field name", function () {
   assert.equal(FOLLOW_UP_AT_FIELD, "followUpAt");
@@ -66,7 +68,32 @@ test("calendar items expose followUpAt for Task List, not a renamed due field", 
 });
 
 test("broken PTP maps to Coder 4 aging taskId cust:<customerId>", function () {
-  assert.equal(promiseTaskId("C1"), "cust:C1");
+  const aged = taskFromArAgingRow({
+    customerKey: "C1",
+    customerName: "Acme",
+    balance: 400,
+    overdueBalance: 400,
+    invoiceCount: 1,
+    overdueInvoiceCount: 1,
+    daysPastDue: 45,
+    oldestDueDate: "2026-08-01",
+    newestInvoiceDate: "2026-08-01",
+    salesman: "Pat",
+    branch: "DAL",
+    current: 0,
+    due_1_30: 0,
+    due_31_60: 400,
+    due_61_90: 0,
+    due_91_150: 0,
+    due_150_plus: 0,
+  });
+  assert.equal(aged.id, "cust:C1");
+  assert.equal(promiseTaskId("C1"), aged.id);
+  assert.equal(promiseTaskId("cust:C1"), aged.id);
+  const write = brokenPromiseFollowUp({ customerId: "C1", followUpAt: "2026-09-16" });
+  assert.equal(write.taskId, aged.id);
+  assert.equal(write.followUpAt, "2026-09-16");
+  assert.equal(write.source, "promise");
   assert.deepEqual(parseInvoiceIds(["A", "B"], "A"), ["A", "B"]);
   assert.deepEqual(parseInvoiceIds("INV-1"), ["INV-1"]);
   assert.deepEqual(invoiceIdsFromDb('["INV-1","INV-2"]', "INV-1"), ["INV-1", "INV-2"]);

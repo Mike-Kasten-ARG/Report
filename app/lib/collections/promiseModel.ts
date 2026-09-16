@@ -51,9 +51,34 @@ export function isOpenPromise(status: string, followUpAt: string, today?: string
   return displayPromiseStatus(status, followUpAt, today) === "open";
 }
 
-/** Aging-derived Task List id for this customer (Coder 4). */
+/**
+ * Same CollectionTask.id as `taskFromArAgingRow` (`cust:<customerKey>`).
+ * Letters may pass a raw cust_num or an already-prefixed task id.
+ */
 export function promiseTaskId(customerId: string): string {
-  return "cust:" + String(customerId || "").trim();
+  let key = String(customerId || "").trim();
+  if (key.slice(0, 5).toLowerCase() === "cust:") key = key.slice(5).trim();
+  return "cust:" + key;
+}
+
+export type BrokenPromiseFollowUp = {
+  taskId: string;
+  followUpAt: string;
+  source: "promise";
+};
+
+/**
+ * Calendar write for a broken PTP. Persists via Coder 4
+ * `upsertFollowUp` in followUpStore.ts (LIVE #118) — not a second store.
+ * PATCH /api/collections/tasks is the HTTP shape but hardcodes source "task";
+ * broken PTP must pass source "promise".
+ */
+export function brokenPromiseFollowUp(opts: { customerId: string; followUpAt?: unknown }): BrokenPromiseFollowUp {
+  return {
+    taskId: promiseTaskId(opts.customerId),
+    followUpAt: requireFollowUpAt(opts.followUpAt != null ? opts.followUpAt : utcToday()),
+    source: "promise",
+  };
 }
 
 export function parseInvoiceIds(value: unknown, extra?: unknown): string[] {

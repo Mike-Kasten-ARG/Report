@@ -1,6 +1,7 @@
 import { getSql } from "../db";
 import { upsertFollowUp } from "./followUpStore";
 import {
+  brokenPromiseFollowUp,
   displayPromiseStatus,
   invoiceIdsFromDb,
   isOpenPromise,
@@ -9,7 +10,6 @@ import {
   parseInvoiceIds,
   parsePromiseStatus,
   pauseChaseFromPromises,
-  promiseTaskId,
   requireFollowUpAt,
   shouldWriteBrokenFollowUp,
   utcToday,
@@ -195,15 +195,21 @@ function wrapDb<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
+/**
+ * Last write wins on collection_task_follow_ups. GET /api/collections/tasks
+ * only returns AR-aging–derived tasks, so a follow-up for a customer not yet
+ * on the aging list is stored but will not appear on the calendar until they
+ * are collections work (Coder 4 POST later if needed).
+ */
 async function writeBrokenFollowUp(opts: { tenantId: string; customerId: string; userId?: string | null }) {
-  const taskId = promiseTaskId(opts.customerId);
-  if (taskId === "cust:") return;
+  const write = brokenPromiseFollowUp({ customerId: opts.customerId, followUpAt: utcToday() });
+  if (write.taskId === "cust:") return;
   await upsertFollowUp({
     tenantId: opts.tenantId,
-    taskId: taskId,
-    followUpAt: utcToday(),
+    taskId: write.taskId,
+    followUpAt: write.followUpAt,
     userId: text(opts.userId) || undefined,
-    source: "promise",
+    source: write.source,
   });
 }
 
@@ -362,7 +368,11 @@ export async function updatePromise(opts: {
   });
   if (!result || !result.saved) return null;
   if (shouldWriteBrokenFollowUp(result.existingStored, result.storedStatus)) {
-    await writeBrokenFollowUp({ tenantId: opts.tenantId, customerId: result.customerId });
+    await writeBrokenFollowUp({
+      tenantId: opts.tenantId,
+      customerId: result.customerId,
+      userId: result.saved.createdBy,
+    });
   }
   return result.saved;
 }
