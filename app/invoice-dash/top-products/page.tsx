@@ -12,6 +12,8 @@ import {
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { FilterMultiSelect } from "../../components/OpenOrderControls";
+import { setCsvParam } from "../../lib/dimensionFilters";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -207,7 +209,7 @@ function CustomerTooltip({ active, payload }: any) {
 }
 
 export default function TopProducts() {
-  const { year, month, suffix } = useInvoiceQuery();
+  const { year, month, suffix, productLines, priceGroups } = useInvoiceQuery();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -216,8 +218,6 @@ export default function TopProducts() {
   const by = PRODUCT_RANK.some((opt) => opt.id === (searchParams.get("by") || "sales"))
     ? searchParams.get("by") || "sales"
     : "sales";
-  const productLine = searchParams.get("productLine") || "all";
-  const priceGroup = searchParams.get("priceGroup") || "all";
   const vendor = searchParams.get("vendor") || "all";
   const custBy = CUSTOMER_RANK.some((opt) => opt.id === (searchParams.get("custBy") || "sales"))
     ? searchParams.get("custBy") || "sales"
@@ -248,11 +248,20 @@ export default function TopProducts() {
     [pathname, router, searchParams]
   );
 
+  const setList = useCallback(
+    (key: string, values: string[]) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (key === "productLine") params.delete("line");
+      setCsvParam(params, key, values);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
   useEffect(() => {
     const params = new URLSearchParams(suffix.charAt(0) === "?" ? suffix.slice(1) : suffix);
     if (by && by !== "sales") params.set("by", by);
-    if (productLine !== "all") params.set("productLine", productLine);
-    if (priceGroup !== "all") params.set("priceGroup", priceGroup);
     if (vendor !== "all") params.set("vendor", vendor);
     const qs = params.toString();
     setLoading(true);
@@ -268,7 +277,7 @@ export default function TopProducts() {
         setError(err.message || "Failed to fetch data");
         setLoading(false);
       });
-  }, [year, month, suffix, by, productLine, priceGroup, vendor]);
+  }, [year, month, suffix, by, vendor]);
 
   useEffect(() => {
     const params = new URLSearchParams(suffix.charAt(0) === "?" ? suffix.slice(1) : suffix);
@@ -312,8 +321,8 @@ export default function TopProducts() {
       <p className="text-sm text-m-text-muted mb-6">Rank SKUs by the metric that matters, then slice by line, price group, or vendor.</p>
 
       <div className="flex flex-wrap items-end gap-3 mb-4">
-        <FilterSelect title="Product line" value={productLine} options={data?.productLines || []} allLabel="All lines" onChange={(v) => setParam("productLine", v)} />
-        <FilterSelect title="Price group" value={priceGroup} options={data?.priceGroups || []} allLabel="All price groups" onChange={(v) => setParam("priceGroup", v)} />
+        <FilterMultiSelect title="Product Line" values={productLines} options={data?.productLines || []} allLabel="All product lines" countNoun="lines" searchPlaceholder="Search product lines" onChange={(v) => setList("productLine", v)} />
+        <FilterMultiSelect title="Price Group" values={priceGroups} options={data?.priceGroups || []} allLabel="All price groups" countNoun="groups" searchPlaceholder="Search price groups" onChange={(v) => setList("priceGroup", v)} />
         <FilterSelect title="Vendor" value={vendor} options={data?.vendors || []} allLabel="All vendors" onChange={(v) => setParam("vendor", v)} />
       </div>
       <RankToggles options={PRODUCT_RANK} value={by} onChange={(id) => setParam("by", id)} />

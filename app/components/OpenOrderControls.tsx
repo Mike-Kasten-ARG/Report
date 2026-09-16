@@ -200,6 +200,9 @@ export function FilterMultiSelect({
   onChange,
   countNoun = "groups",
   searchPlaceholder = "Search groups",
+  fullWidth = false,
+  inline = false,
+  deferApply = false,
 }: {
   title: string;
   values: string[];
@@ -208,24 +211,31 @@ export function FilterMultiSelect({
   onChange: (values: string[]) => void;
   countNoun?: string;
   searchPlaceholder?: string;
+  fullWidth?: boolean;
+  inline?: boolean;
+  deferApply?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [draft, setDraft] = useState<string[]>(values);
   const rootRef = useRef<HTMLDivElement>(null);
-  const isAll = values.length === 0;
+  const selected = deferApply && open ? draft : values;
+  const isAll = selected.length === 0;
   const shown: string[] = [];
   const needle = q.trim().toLowerCase();
   for (let i = 0; i < options.length; i++) {
     const name = options[i];
     if (!needle || name.toLowerCase().indexOf(needle) >= 0) shown.push(name);
   }
-  for (let i = 0; i < values.length; i++) {
-    if (options.indexOf(values[i]) < 0 && shown.indexOf(values[i]) < 0) shown.push(values[i]);
+  for (let i = 0; i < selected.length; i++) {
+    if (options.indexOf(selected[i]) < 0 && shown.indexOf(selected[i]) < 0) shown.push(selected[i]);
   }
-  const label = isAll ? allLabel : values.length === 1 ? values[0] : values.length + " " + countNoun;
+  const label = values.length === 0 ? allLabel : values.length === 1 ? values[0] : values.length + " " + countNoun;
 
   useEffect(() => {
     if (!open) return;
+    setQ("");
+    setDraft(values.slice());
     function onDoc(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     }
@@ -240,38 +250,70 @@ export function FilterMultiSelect({
     };
   }, [open]);
 
-  function toggle(name: string) {
-    if (isAll) {
-      onChange([name]);
-      return;
-    }
-    const next: string[] = [];
-    let found = false;
-    for (let i = 0; i < values.length; i++) {
-      if (values[i] === name) found = true;
-      else next.push(values[i]);
-    }
-    if (!found) next.push(name);
+  function emit(next: string[]) {
     if (options.length && next.length >= options.length) onChange([]);
     else onChange(next);
   }
 
+  function toggle(name: string) {
+    const current = deferApply ? draft : values;
+    const baseIsAll = current.length === 0;
+    let next: string[] = [];
+    if (baseIsAll) {
+      next = [name];
+    } else {
+      let found = false;
+      for (let i = 0; i < current.length; i++) {
+        if (current[i] === name) found = true;
+        else next.push(current[i]);
+      }
+      if (!found) next.push(name);
+    }
+    if (options.length && next.length >= options.length) next = [];
+    if (deferApply) setDraft(next);
+    else emit(next);
+  }
+
+  function clear() {
+    if (deferApply) setDraft([]);
+    else onChange([]);
+  }
+
+  function apply() {
+    emit(draft);
+    setOpen(false);
+  }
+
+  const menuClass = inline
+    ? "relative z-40 mt-1 w-full rounded border border-m-border bg-m-card shadow-xl"
+    : "absolute left-0 top-full z-40 mt-1 w-64 rounded border border-m-border bg-m-card shadow-xl";
+
   return (
-    <div ref={rootRef} className="relative flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+    <div
+      ref={rootRef}
+      className={
+        "relative flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted" +
+        (fullWidth ? " w-full" : "")
+      }
+    >
       {title}
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className={SELECT_CLASS + " min-w-[11rem] text-left flex items-center justify-between gap-2 normal-case tracking-normal"}
+        className={
+          SELECT_CLASS +
+          (fullWidth ? " w-full min-h-11 " : " min-w-[11rem] ") +
+          "text-left flex items-center justify-between gap-2 normal-case tracking-normal"
+        }
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={isAll ? allLabel : values.join(", ")}
+        title={values.length ? values.join(", ") : allLabel}
       >
         <span className="truncate">{label}</span>
         <span className="text-m-text-muted">{open ? "▴" : "▾"}</span>
       </button>
       {open ? (
-        <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded border border-m-border bg-m-card shadow-xl">
+        <div className={menuClass}>
           <div className="p-2 border-b border-m-border">
             <input
               value={q}
@@ -281,16 +323,16 @@ export function FilterMultiSelect({
             />
           </div>
           <div className="flex items-center justify-between px-2 py-1.5 border-b border-m-border text-[10px]">
-            <button type="button" className="text-m-accent hover:underline" onClick={() => onChange([])}>
-              {allLabel}
+            <button type="button" className="text-m-accent hover:underline" onClick={clear}>
+              Clear
             </button>
             <span className="text-m-text-muted normal-case tracking-normal">
-              {isAll ? "Showing all" : values.length + " selected"}
+              {isAll ? "Showing all" : selected.length + " selected"}
             </span>
           </div>
           <ul className="max-h-64 overflow-auto py-1" role="listbox" aria-multiselectable="true">
             {shown.map((name) => {
-              const checked = !isAll && values.indexOf(name) >= 0;
+              const checked = !isAll && selected.indexOf(name) >= 0;
               return (
                 <li key={name}>
                   <label className="flex items-center gap-2 px-2 py-1.5 text-sm normal-case tracking-normal text-m-text hover:bg-m-dark cursor-pointer">
@@ -307,6 +349,24 @@ export function FilterMultiSelect({
             })}
             {!shown.length ? <li className="px-2 py-2 text-xs text-m-text-muted normal-case">No matching groups</li> : null}
           </ul>
+          {deferApply ? (
+            <div className="flex items-center justify-end gap-2 px-2 py-2 border-t border-m-border">
+              <button
+                type="button"
+                className="text-[10px] uppercase tracking-wide text-m-text-muted hover:text-white"
+                onClick={() => setOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="px-2 py-1 rounded bg-m-accent text-m-on-accent text-[10px] uppercase tracking-wide"
+                onClick={apply}
+              >
+                Apply
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

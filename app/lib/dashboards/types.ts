@@ -83,6 +83,8 @@ export type DashboardFilters = {
   month: string;
   salesman: string;
   branch: string;
+  productLine: string;
+  priceGroup: string;
 };
 
 export type ResolvedWidget = {

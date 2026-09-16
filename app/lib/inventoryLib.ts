@@ -33,6 +33,7 @@ export type WarehouseCell = {
 export type ProductMeta = {
   prod: string;
   productLine: string;
+  priceGroup: string;
   vendor: string;
   overallRank: string;
   avgWeekly: number;
@@ -173,6 +174,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
       SELECT
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
         MAX(NULLIF(TRIM(d."PROD.LINE"), '')) as product_line,
+        MAX(NULLIF(TRIM(d."PRICE.GROUP"), '')) as price_group,
         MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''))) as vendor
       FROM public.nte_invoice_d d
       WHERE 1=1
@@ -257,12 +259,13 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
     if (units > demandAcc[prod].peak) demandAcc[prod].peak = units;
   }
 
-  const attrByProd: Record<string, { productLine: string; vendor: string }> = {};
+  const attrByProd: Record<string, { productLine: string; priceGroup: string; vendor: string }> = {};
   for (let i = 0; i < attrRows.length; i++) {
     const row = attrRows[i];
     const prod = text(row.prod, "Unknown");
     attrByProd[prod] = {
       productLine: text(row.product_line, "Unknown"),
+      priceGroup: text(row.price_group, "Unknown"),
       vendor: text(row.vendor, "Unknown"),
     };
   }
@@ -280,6 +283,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
     products.push({
       prod: prod,
       productLine: attr ? attr.productLine : "Unknown",
+      priceGroup: attr ? attr.priceGroup : "Unknown",
       vendor: attr ? attr.vendor : "Unknown",
       overallRank: rankByProd[prod] || "Unranked",
       avgWeekly: avgWeekly,
@@ -320,9 +324,11 @@ export function filterCells(bundle: InventoryBundle, q: InventoryQuery, options?
     if (!matchesList(rank, q.ranks)) continue;
     if (!matchesList(cell.prod, q.products)) continue;
     const line = product ? product.productLine : "Unknown";
+    const priceGroup = product ? product.priceGroup : "Unknown";
     const vendor = product ? product.vendor : "Unknown";
     const demandType = product ? product.demandType : "No Demand";
     if (!matchesList(line, q.lines)) continue;
+    if (!matchesList(priceGroup, q.priceGroups || [])) continue;
     if (!matchesList(vendor, q.vendors)) continue;
     if (q.demand && demandType !== q.demand) continue;
     if (q.valueAnalysis && demandType !== q.valueAnalysis) continue;
@@ -333,6 +339,7 @@ export function filterCells(bundle: InventoryBundle, q: InventoryQuery, options?
         product || {
           prod: cell.prod,
           productLine: "Unknown",
+          priceGroup: "Unknown",
           vendor: "Unknown",
           overallRank: cell.overallRank || cell.whseRank || "Unranked",
           avgWeekly: 0,
@@ -353,6 +360,7 @@ export function filterCells(bundle: InventoryBundle, q: InventoryQuery, options?
       if (!matchesList(product.prod, q.products)) continue;
       if (!matchesList(product.overallRank || "Unranked", q.ranks)) continue;
       if (!matchesList(product.productLine, q.lines)) continue;
+      if (!matchesList(product.priceGroup || "Unknown", q.priceGroups || [])) continue;
       if (!matchesList(product.vendor, q.vendors)) continue;
       if (q.demand && product.demandType !== q.demand) continue;
       if (q.valueAnalysis && product.demandType !== q.valueAnalysis) continue;
@@ -369,6 +377,7 @@ export function catalogsFrom(bundle: InventoryBundle) {
   const ranks: string[] = [];
   const warehouses: string[] = [];
   const lines: string[] = [];
+  const priceGroups: string[] = [];
   const vendors: string[] = [];
   const products: string[] = [];
   const demandTypes: string[] = [];
@@ -382,6 +391,7 @@ export function catalogsFrom(bundle: InventoryBundle) {
     const p = bundle.products[i];
     if (p.prod && products.indexOf(p.prod) < 0) products.push(p.prod);
     if (p.productLine && lines.indexOf(p.productLine) < 0) lines.push(p.productLine);
+    if (p.priceGroup && priceGroups.indexOf(p.priceGroup) < 0) priceGroups.push(p.priceGroup);
     if (p.vendor && vendors.indexOf(p.vendor) < 0) vendors.push(p.vendor);
     if (p.demandType && demandTypes.indexOf(p.demandType) < 0) demandTypes.push(p.demandType);
     if (p.overallRank && ranks.indexOf(p.overallRank) < 0) ranks.push(p.overallRank);
@@ -394,6 +404,7 @@ export function catalogsFrom(bundle: InventoryBundle) {
     return a.localeCompare(b);
   });
   lines.sort();
+  priceGroups.sort();
   vendors.sort();
   products.sort();
   demandTypes.sort();
@@ -401,6 +412,7 @@ export function catalogsFrom(bundle: InventoryBundle) {
     ranks: ranks,
     warehouses: warehouses,
     lines: lines,
+    priceGroups: priceGroups,
     vendors: vendors,
     products: products,
     demandTypes: demandTypes.length ? demandTypes : ["Uniform Demand", "Variable Demand", "No Demand"],

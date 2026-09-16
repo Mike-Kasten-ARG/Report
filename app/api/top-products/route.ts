@@ -32,12 +32,10 @@ export async function GET(request: Request) {
     const companyTag = scoped.companyTag;
     const sql = getSql();
     const { searchParams } = new URL(request.url);
-    const { startDate, endDate, salesman, branch } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request);
     const byRaw = emptyToNull(searchParams.get("by")) || "sales";
     const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
     const dir = searchParams.get("dir") === "asc" ? "asc" : "desc";
-    const productLine = emptyToNull(searchParams.get("productLine"));
-    const priceGroup = emptyToNull(searchParams.get("priceGroup"));
     const vendor = emptyToNull(searchParams.get("vendor"));
     const rawLimit = parseInt(searchParams.get("limit") || "25", 10);
     const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 25 : rawLimit, 50));
@@ -92,8 +90,8 @@ export async function GET(request: Request) {
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
               AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
               AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-              AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) = LOWER(${productLine}))
-              AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) = LOWER(${priceGroup}))
+              AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+              AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
               AND (${vendor}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown')) = LOWER(${vendor}))
           ) line
           GROUP BY line.product

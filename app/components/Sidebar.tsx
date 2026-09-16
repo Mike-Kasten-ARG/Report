@@ -6,6 +6,8 @@ import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
 import SidebarAuth from "./SidebarAuth";
+import { FilterMultiSelect } from "./OpenOrderControls";
+import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
 import { sidebarYears } from "../lib/years";
 import { useSession } from "next-auth/react";
 import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS } from "../lib/nav/tabs";
@@ -36,11 +38,16 @@ export default function Sidebar() {
   const [askPendingPredict, setAskPendingPredict] = useState(false);
   const [salesmen, setSalesmen] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
+  const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
+  const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
   const selectedSalesman = searchParams.get("salesman") || "all";
   const selectedBranch = searchParams.get("branch") || "all";
+  const dimFilters = parseDimensionFilters(searchParams);
+  const selectedProductLines = dimFilters.productLines;
+  const selectedPriceGroups = dimFilters.priceGroups;
   const selectedCustomer = searchParams.get("customer") || "";
   const selectedVendor = searchParams.get("vendor") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
@@ -59,6 +66,17 @@ export default function Sidebar() {
     [searchParams, pathname, router]
   );
 
+  const updateList = useCallback(
+    (key: string, values: string[]) => {
+      const params = new URLSearchParams(searchParams.toString());
+      setCsvParam(params, key, values);
+      if (key === "productLine") params.delete("line");
+      const qs = params.toString();
+      router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+    },
+    [searchParams, pathname, router]
+  );
+
   const buildHref = useCallback(
     (path: string) => {
       const params = new URLSearchParams();
@@ -66,10 +84,12 @@ export default function Sidebar() {
       if (selectedMonth !== "all") params.set("month", selectedMonth);
       if (selectedSalesman !== "all") params.set("salesman", selectedSalesman);
       if (selectedBranch !== "all") params.set("branch", selectedBranch);
+      if (selectedProductLines.length) params.set("productLine", selectedProductLines.join(","));
+      if (selectedPriceGroups.length) params.set("priceGroup", selectedPriceGroups.join(","));
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth, selectedSalesman, selectedBranch]
+    [selectedYear, selectedMonth, selectedSalesman, selectedBranch, selectedProductLines, selectedPriceGroups]
   );
 
   useEffect(() => {
@@ -115,6 +135,8 @@ export default function Sidebar() {
         if (d?.error) return;
         setSalesmen(Array.isArray(d.salesmen) ? d.salesmen : []);
         setBranches(Array.isArray(d.branches) ? d.branches : []);
+        setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
+        setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
       })
       .catch(() => {});
   }, [selectedYear, selectedMonth]);
@@ -344,7 +366,7 @@ export default function Sidebar() {
           <select
             value={selectedBranch}
             onChange={(e) => updateFilter("branch", e.target.value)}
-            className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text focus:outline-none focus:border-m-accent"
+            className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
             title="Branch"
           >
             <option value="all">All Branches</option>
@@ -357,6 +379,34 @@ export default function Sidebar() {
               </option>
             ))}
           </select>
+          <div className="mb-2">
+            <FilterMultiSelect
+              title="Product Line"
+              values={selectedProductLines}
+              options={productLineOptions}
+              allLabel="All product lines"
+              countNoun="lines"
+              searchPlaceholder="Search product lines"
+              onChange={(v) => updateList("productLine", v)}
+              fullWidth
+              inline
+              deferApply
+            />
+          </div>
+          <div className="mb-2">
+            <FilterMultiSelect
+              title="Price Group"
+              values={selectedPriceGroups}
+              options={priceGroupOptions}
+              allLabel="All price groups"
+              countNoun="groups"
+              searchPlaceholder="Search price groups"
+              onChange={(v) => updateList("priceGroup", v)}
+              fullWidth
+              inline
+              deferApply
+            />
+          </div>
         </div>
       )}
       <SidebarAuth collapsed={!showLabels} />
@@ -369,6 +419,8 @@ export default function Sidebar() {
       month={selectedMonth}
       salesman={selectedSalesman}
       branch={selectedBranch}
+      productLine={selectedProductLines.join(",")}
+      priceGroup={selectedPriceGroups.join(",")}
       customer={selectedCustomer}
       vendor={selectedVendor}
       pendingQuestion={askPending}

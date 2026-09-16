@@ -156,6 +156,8 @@ export function predictContextFromAsk(opts: {
   month: string;
   salesman: string;
   branch: string;
+  productLine?: string;
+  priceGroup?: string;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
 }): PredictContext {
@@ -166,6 +168,8 @@ export function predictContextFromAsk(opts: {
     month: opts.month || "all",
     salesman: opts.salesman || "all",
     branch: opts.branch || "all",
+    productLine: opts.productLine || "all",
+    priceGroup: opts.priceGroup || "all",
     allowedTabs: opts.allowedTabs,
     isMaster: opts.isMaster,
   };

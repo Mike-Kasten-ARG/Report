@@ -9,6 +9,8 @@ export type ScorecardHrefFilters = {
   month?: string;
   salesman?: string;
   branch?: string;
+  productLine?: string;
+  priceGroup?: string;
 };
 
 export type DigInDriver = {
@@ -63,6 +65,8 @@ export function scorecardApiSuffix(filters: ScorecardHrefFilters, weightQs?: str
   setParam(params, "month", filters.month);
   setParam(params, "salesman", filters.salesman);
   setParam(params, "branch", filters.branch);
+  setParam(params, "productLine", filters.productLine);
+  setParam(params, "priceGroup", filters.priceGroup);
   if (weightQs) {
     const parts = weightQs.split("&");
     for (let i = 0; i < parts.length; i++) {
@@ -188,6 +192,8 @@ export function scorecardHref(
     setParam(params, "month", filters.month);
     setParam(params, "salesman", filters.salesman);
     setParam(params, "branch", filters.branch);
+    setParam(params, "productLine", filters.productLine);
+    setParam(params, "priceGroup", filters.priceGroup);
   }
   if (extra) {
     const keys = Object.keys(extra);

@@ -43,6 +43,8 @@ export type DrilldownQuery = {
   expireDays?: string;
   rank?: string;
   line?: string;
+  productLine?: string;
+  priceGroup?: string;
   demand?: string;
   valueAnalysis?: string;
   cover?: string;

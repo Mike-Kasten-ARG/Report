@@ -105,6 +105,8 @@ async function loadOpsSignals(request: Request, companyTag: string | null) {
   const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
   const salesman = q.salesman;
   const branch = q.branch;
+  const productLine = q.productLine;
+  const priceGroup = q.priceGroup;
   const kpiStart = q.kpiStart;
   const kpiEnd = q.kpiEnd;
   const rows = await sql`
@@ -120,6 +122,8 @@ async function loadOpsSignals(request: Request, companyTag: string | null) {
       AND h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date
       AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+      AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
   `;
   const ord = num(rows[0] && rows[0].ord);
   return {
@@ -250,7 +254,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { salesman, branch, year, month } = parseYearMonth(request);
+    const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request);
     const w = executiveWindows(year, month);
     const monthWindows = trailingScoreWindows(year, month, new Date(), false);
     const thisW = monthWindows[monthWindows.length - 1];
@@ -278,6 +282,8 @@ export async function GET(request: Request) {
       month: month,
       salesman: salesman,
       branch: branch,
+      productLine: productLine,
+      priceGroup: priceGroup,
     };
     const hrefs = {
       salesScorecard: dashHref("/executive-scorecards/sales", filters),
@@ -332,6 +338,13 @@ export async function GET(request: Request) {
         AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+          AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+            SELECT 1 FROM public.nte_invoice_d ddim
+            WHERE ddim."INVOICE#" = h.invoice_num
+              AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+              AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+              AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+          ))
       `,
       sql`
         SELECT
@@ -520,6 +533,8 @@ export async function GET(request: Request) {
           month: month != null ? String(month) : "all",
           salesman: salesman || "all",
           branch: branch || "all",
+          productLine: productLine || "all",
+          priceGroup: priceGroup || "all",
           allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
           isMaster: scoped.tenant ? scoped.tenant.isMaster : true,
         }).catch(function () {

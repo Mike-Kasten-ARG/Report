@@ -7,7 +7,7 @@ import type { Prediction, PredictContext } from "./types";
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
     path,
-    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch },
+    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch, productLine: ctx.productLine, priceGroup: ctx.priceGroup },
     extra
   );
 }

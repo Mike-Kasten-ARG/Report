@@ -15,6 +15,8 @@ export function askContextFromRequest(request: Request, companyTag: string | nul
     month: filterValue(filters.month),
     salesman: filterValue(filters.salesman),
     branch: filterValue(filters.branch),
+    productLine: filterValue(filters.productLine),
+    priceGroup: filterValue(filters.priceGroup),
   };
 }
 
@@ -65,6 +67,8 @@ export function filtersFromSearch(searchParams: URLSearchParams | { get(name: st
     month: String(searchParams.get("month") || "all"),
     salesman: String(searchParams.get("salesman") || "all"),
     branch: String(searchParams.get("branch") || "all"),
+    productLine: String(searchParams.get("productLine") || "all"),
+    priceGroup: String(searchParams.get("priceGroup") || "all"),
   };
 }
 
@@ -74,5 +78,7 @@ export function filtersFromBody(body: any): DashboardFilters {
     month: String((body && body.month) || "all"),
     salesman: String((body && body.salesman) || "all"),
     branch: String((body && body.branch) || "all"),
+    productLine: String((body && body.productLine) || "all"),
+    priceGroup: String((body && body.priceGroup) || "all"),
   };
 }

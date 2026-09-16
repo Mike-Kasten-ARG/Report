@@ -32,6 +32,8 @@ export type OpsQuery = {
   endDate: string;
   salesman: string | null;
   branch: string | null;
+  productLine: string | null;
+  priceGroup: string | null;
   year: number | null;
   month: number | null;
   warehouse: string | null;
@@ -74,6 +76,8 @@ export function parseOpsQuery(request: Request): OpsQuery {
     endDate: base.endDate,
     salesman: base.salesman,
     branch: base.branch,
+    productLine: base.productLine,
+    priceGroup: base.priceGroup,
     year: base.year,
     month: base.month,
     warehouse: emptyToNull(searchParams.get("warehouse")),

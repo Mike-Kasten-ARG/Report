@@ -15,7 +15,7 @@ import type { Prediction, PredictContext } from "./types";
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
     path,
-    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch },
+    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch, productLine: ctx.productLine, priceGroup: ctx.priceGroup },
     extra
   );
 }
@@ -28,6 +28,8 @@ function yearMonth(ctx: PredictContext) {
     month: Number.isInteger(monthRaw) ? monthRaw : null,
     salesman: ctx.salesman && ctx.salesman !== "all" ? ctx.salesman : null,
     branch: ctx.branch && ctx.branch !== "all" ? ctx.branch : null,
+    productLine: ctx.productLine && ctx.productLine !== "all" ? ctx.productLine : null,
+    priceGroup: ctx.priceGroup && ctx.priceGroup !== "all" ? ctx.priceGroup : null,
   };
 }
 
@@ -38,6 +40,8 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
   const companyTag = ctx.companyTag;
   const salesman = ym.salesman;
   const branch = ym.branch;
+  const productLine = ym.productLine;
+  const priceGroup = ym.priceGroup;
   const rows = await sql`
     SELECT
       x.cust,
@@ -64,6 +68,13 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
         AND h.inv_date::date >= (${w.lytdStart}::date - 30)
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+          SELECT 1 FROM public.nte_invoice_d ddim
+          WHERE ddim."INVOICE#" = h.invoice_num
+            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+        ))
       GROUP BY 1
     ) x
     WHERE GREATEST(0, CURRENT_DATE - x.last_invoice) >= 45
@@ -125,6 +136,8 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
   const companyTag = ctx.companyTag;
   const salesman = ym.salesman;
   const branch = ym.branch;
+  const productLine = ym.productLine;
+  const priceGroup = ym.priceGroup;
   const rows = await sql`
     SELECT
       l.cust,
@@ -154,6 +167,8 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
         AND h.inv_date::date >= (CURRENT_DATE - 365)
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+        AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
       GROUP BY 1, 3
     ) l
     INNER JOIN (
@@ -167,6 +182,8 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
         AND h.inv_date::date >= (CURRENT_DATE - 45)
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+        AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
       GROUP BY 1
     ) r ON r.cust = l.cust
     WHERE l.invoices >= 3
@@ -245,6 +262,8 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
   const companyTag = ctx.companyTag;
   const salesman = ym.salesman;
   const branch = ym.branch;
+  const productLine = ym.productLine;
+  const priceGroup = ym.priceGroup;
   const [customers, products] = await Promise.all([
     sql`
       SELECT
@@ -268,6 +287,13 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           AND h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+          AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+            SELECT 1 FROM public.nte_invoice_d ddim
+            WHERE ddim."INVOICE#" = h.invoice_num
+              AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+              AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+              AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+          ))
         GROUP BY 1
       ) x
       WHERE (x.gp - x.gp_ly) < 0 AND x.sales > 0
@@ -306,6 +332,8 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           AND h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         GROUP BY 1
       ) x
       WHERE (x.gp - x.gp_ly) < 0 AND x.sales > 0

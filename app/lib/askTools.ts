@@ -43,6 +43,8 @@ export type AskContext = {
   month: string;
   salesman: string;
   branch: string;
+  productLine?: string;
+  priceGroup?: string;
   customer?: string;
   vendor?: string;
   allowedTabs?: string[] | null;
@@ -65,6 +67,8 @@ const FILTER_PROPS: Record<string, { type: string; description: string }> = {
   month: { type: "string", description: "Override sidebar month 1-12, or all" },
   salesman: { type: "string", description: "Override sidebar salesman, or all" },
   branch: { type: "string", description: "Override sidebar branch, or all" },
+  productLine: { type: "string", description: "Override sidebar Product Line (csv), or all" },
+  priceGroup: { type: "string", description: "Override sidebar Price Group (csv), or all" },
 };
 
 function schema(extra?: Record<string, { type: string; description?: string }>) {
@@ -90,6 +94,8 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     month: overrideFilter(ctx.month, args.month),
     salesman: overrideFilter(ctx.salesman, args.salesman),
     branch: overrideFilter(ctx.branch, args.branch),
+    productLine: overrideFilter(ctx.productLine || "", args.productLine),
+    priceGroup: overrideFilter(ctx.priceGroup || "", args.priceGroup),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
     allowedTabs: ctx.allowedTabs,
@@ -116,6 +122,8 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
   if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
   if (ctx.salesman && ctx.salesman !== "all") params.set("salesman", ctx.salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
+  if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
+  if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
   if (extra) {
     const keys = Object.keys(extra);
     for (let i = 0; i < keys.length; i++) {
@@ -139,7 +147,7 @@ function askRequest(ctx: AskContext, path: string, extra?: Record<string, string
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
   return dashHref(
     path,
-    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch },
+    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch, productLine: ctx.productLine, priceGroup: ctx.priceGroup },
     extra
   );
 }
@@ -1083,6 +1091,8 @@ const ASK_TOOLS: AskToolDef[] = [
         month: scoped.month,
         salesman: scoped.salesman,
         branch: scoped.branch,
+        productLine: scoped.productLine,
+        priceGroup: scoped.priceGroup,
         allowedTabs: scoped.allowedTabs,
         isMaster: scoped.isMaster,
       });

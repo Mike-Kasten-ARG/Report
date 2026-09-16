@@ -17,6 +17,8 @@ export function askContextFromRequest(request: Request, companyTag: string | nul
     month: filterValue(filters.month),
     salesman: filterValue(filters.salesman),
     branch: filterValue(filters.branch),
+    productLine: filterValue(filters.productLine),
+    priceGroup: filterValue(filters.priceGroup),
   };
 }
 
@@ -54,6 +56,8 @@ async function loadMikeSays(ctx: AskContext): Promise<string> {
     if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
     if (ctx.salesman && ctx.salesman !== "all") params.set("salesman", ctx.salesman);
     if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
+    if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
+    if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
     const qs = params.toString();
     const req = new Request("http://ask.local/api/executive-overview" + (qs ? "?" + qs : ""), {
       headers: ctx.request.headers,
@@ -123,6 +127,8 @@ export function filtersFromSearch(searchParams: URLSearchParams | { get(name: st
     month: String(searchParams.get("month") || "all"),
     salesman: String(searchParams.get("salesman") || "all"),
     branch: String(searchParams.get("branch") || "all"),
+    productLine: String(searchParams.get("productLine") || "all"),
+    priceGroup: String(searchParams.get("priceGroup") || "all"),
   };
 }
 
@@ -132,5 +138,7 @@ export function filtersFromBody(body: any): ReportFilters {
     month: String((body && body.month) || "all"),
     salesman: String((body && body.salesman) || "all"),
     branch: String((body && body.branch) || "all"),
+    productLine: String((body && body.productLine) || "all"),
+    priceGroup: String((body && body.priceGroup) || "all"),
   };
 }
