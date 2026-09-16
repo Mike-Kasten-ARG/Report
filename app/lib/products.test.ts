@@ -68,6 +68,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
   assert.equal(productFromPath("/login").id, "bi");
   assert.equal(isBareProductPath("/crm"), true);
+  assert.equal(isBareProductPath("/crm/accounts"), true);
+  assert.equal(isBareProductPath("/crm/contacts"), true);
   assert.equal(isBareProductPath("/collections"), false);
   assert.equal(isBareProductPath("/collections/homepage"), false);
   assert.equal(isBareProductPath("/collections/task-list"), false);
@@ -150,6 +152,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
 test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm"), true);
   assert.equal(isCrmPath("/crm/future"), true);
+  assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/crm/contacts"), true);
   assert.equal(isCrmPath("/"), false);
   assert.equal(isCrmPath("/invoice-dash"), false);
@@ -160,6 +163,8 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCollectionsPath("/collections/letter-types"), true);
   assert.equal(isCollectionsPath("/collections/over-promise"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
+  assert.equal(tabIdForPagePath("/crm/accounts"), null);
+  assert.equal(tabIdForPagePath("/crm/contacts"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(tabIdForPagePath("/collections/task-list"), null);
@@ -167,6 +172,8 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(tabIdForPagePath("/collections/letter-types"), null);
   assert.equal(tabIdForPagePath("/collections/over-promise"), null);
   assert.equal(expandedSectionName("/crm"), "");
+  assert.equal(expandedSectionName("/crm/accounts"), "");
+  assert.equal(expandedSectionName("/crm/contacts"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
   assert.equal(expandedSectionName("/collections/task-list"), "");
