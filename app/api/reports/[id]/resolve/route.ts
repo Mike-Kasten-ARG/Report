@@ -16,7 +16,7 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
   try {
     const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
-    const report = await getReport(scoped.tenant.tenantId, ctx.params.id);
+    const report = await getReport(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
     const filters = filtersFromSearch(new URL(request.url).searchParams);
     const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters);

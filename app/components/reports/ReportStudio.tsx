@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { newId } from "../../lib/reports/ids";
 import { normalizeDoc } from "../../lib/reports/normalize";
@@ -48,6 +48,7 @@ function blankBlock(type: ReportBlock["type"]): ReportBlock {
 }
 
 export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | "preview" }) {
+  const router = useRouter();
   const search = useSearchParams();
   const qs = useMemo(function () {
     return filterQuery(search);
@@ -55,11 +56,13 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
   const [report, setReport] = useState<SavedReport | null>(null);
   const [doc, setDoc] = useState<ReportDoc | null>(null);
   const [name, setName] = useState("");
+  const [shared, setShared] = useState(false);
   const [pages, setPages] = useState<LaidOutPage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [assistQ, setAssistQ] = useState("");
   const [assistBusy, setAssistBusy] = useState(false);
@@ -78,6 +81,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
         setReport(data.report);
         setDoc(normalizeDoc(data.report.doc));
         setName(data.report.name);
+        setShared(!!data.report.shared);
       } catch (e: any) {
         setError(e && e.message ? e.message : "Failed to load");
       } finally {
@@ -148,18 +152,19 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
   }
 
   async function save() {
-    if (!doc) return;
+    if (!doc || !report || !report.mine) return;
     setSaving(true);
     setError(null);
     try {
       const res = await fetch("/api/reports/" + id, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name, doc: doc }),
+        body: JSON.stringify({ name: name, doc: doc, shared: shared }),
       });
       const data = await res.json();
       if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Save failed");
       setReport(data.report);
+      setShared(!!data.report.shared);
       setStatus("Saved");
     } catch (e: any) {
       setError(e && e.message ? e.message : "Save failed");
@@ -168,8 +173,27 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
     }
   }
 
+  async function copyMine() {
+    if (copying) return;
+    setCopying(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ copyFromId: id, name: name + " (copy)" }),
+      });
+      const data = await res.json();
+      if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Copy failed");
+      router.push("/mikes-report-builder/" + data.report.id + (qs ? "?" + qs : ""));
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Copy failed");
+      setCopying(false);
+    }
+  }
+
   async function exportPdf() {
-    await save();
+    if (report && report.mine) await save();
     const href = "/api/reports/" + id + "/export" + (qs ? "?" + qs : "");
     window.location.href = href;
   }
@@ -274,6 +298,8 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
   const editHref = "/mikes-report-builder/" + id + (qs ? "?" + qs : "");
   const previewHref = "/mikes-report-builder/" + id + "/preview" + (qs ? "?" + qs : "");
   const isPreview = mode === "preview";
+  const mine = !!report.mine;
+  const canEdit = mine && !isPreview;
 
   return (
     <div className={isPreview ? "" : "xl:-mx-2"}>
@@ -283,45 +309,78 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
         </Link>
         <input
           value={name}
+          readOnly={!mine}
           onChange={function (e) {
+            if (!mine) return;
             setName(e.target.value);
           }}
-          className="flex-1 min-w-[200px] bg-transparent border-b border-m-border text-white text-lg font-semibold focus:outline-none focus:border-m-accent"
+          className="flex-1 min-w-[200px] bg-transparent border-b border-m-border text-white text-lg font-semibold focus:outline-none focus:border-m-accent read-only:text-m-text"
         />
         <select
           value={doc.pageSize}
+          disabled={!mine}
           onChange={function (e) {
+            if (!mine) return;
             patchDoc(Object.assign({}, doc, { pageSize: e.target.value === "a4" ? "a4" : "letter" }));
           }}
-          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white"
+          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white disabled:opacity-60"
         >
           <option value="letter">Letter</option>
           <option value="a4">A4</option>
         </select>
         <select
           value={doc.orientation}
+          disabled={!mine}
           onChange={function (e) {
+            if (!mine) return;
             patchDoc(Object.assign({}, doc, { orientation: e.target.value === "landscape" ? "landscape" : "portrait" }));
           }}
-          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white"
+          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white disabled:opacity-60"
         >
           <option value="portrait">Portrait</option>
           <option value="landscape">Landscape</option>
         </select>
+        {mine ? (
+          <label className="flex items-center gap-1.5 text-[11px] text-m-text-muted">
+            <input
+              type="checkbox"
+              checked={shared}
+              onChange={function (e) {
+                setShared(e.target.checked);
+              }}
+            />
+            Share with tenant
+          </label>
+        ) : (
+          <span className="text-[11px] text-m-text-muted">
+            Shared by {report.ownerUsername || "another user"} · read only
+          </span>
+        )}
         <Link
           href={isPreview ? editHref : previewHref}
           className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
         >
-          {isPreview ? "Edit" : "Preview"}
+          {isPreview ? (mine ? "Edit" : "Open") : "Preview"}
         </Link>
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving}
-          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
+        {mine ? (
+          <button
+            type="button"
+            onClick={save}
+            disabled={saving}
+            className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={copyMine}
+            disabled={copying}
+            className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+          >
+            {copying ? "Copying…" : "Copy to mine"}
+          </button>
+        )}
         <button
           type="button"
           onClick={exportPdf}
@@ -335,10 +394,16 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
       ) : null}
       <p className="text-[11px] text-m-text-muted mb-4">
         {resolving ? "Refreshing live APIs…" : status} · sidebar year/month/salesman/branch apply to every block
+        {mine ? (shared ? " · visible to this tenant (opt-in)" : " · private to you") : ""}
       </p>
+      {!mine ? (
+        <div className="mb-4 bg-m-card border border-m-border rounded-lg p-3 text-sm text-m-text-muted">
+          This is someone else&apos;s shared report. Copy it to edit and save as your own.
+        </div>
+      ) : null}
 
-      <div className={isPreview ? "" : "grid xl:grid-cols-[240px_minmax(0,1fr)_300px] gap-4 items-start"}>
-        {!isPreview ? (
+      <div className={isPreview || !canEdit ? "" : "grid xl:grid-cols-[240px_minmax(0,1fr)_300px] gap-4 items-start"}>
+        {canEdit ? (
           <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
             <div>
               <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Pages</p>
@@ -427,7 +492,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
           <ReportCanvas pages={pages} scale={isPreview ? 0.92 : 0.72} />
         </div>
 
-        {!isPreview ? (
+        {canEdit ? (
           <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
             <div>
               <p className="text-[11px] uppercase tracking-wide text-m-accent font-semibold">Ask Mike</p>

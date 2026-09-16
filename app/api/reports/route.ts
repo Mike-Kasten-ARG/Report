@@ -5,6 +5,7 @@ import {
   MIKES_REPORT_BUILDER_TAB_ID,
   createReport,
   emptyDoc,
+  getReport,
   listReports,
   listReportTemplates,
   buildTemplateDoc,
@@ -18,7 +19,7 @@ export async function GET() {
   try {
     const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
-    const items = await listReports(scoped.tenant.tenantId);
+    const items = await listReports(scoped.tenant.tenantId, scoped.tenant.userId);
     return NextResponse.json({
       reports: items,
       templates: listReportTemplates(),
@@ -35,15 +36,27 @@ export async function POST(request: Request) {
     const body = await request.json().catch(function () {
       return {};
     });
+    const copyFromId = String((body && body.copyFromId) || "").trim();
     const templateId = String((body && body.templateId) || "").trim();
-    const fromTemplate = templateId ? buildTemplateDoc(templateId) : null;
-    const doc = fromTemplate || (body && body.doc ? normalizeDoc(body.doc) : emptyDoc());
-    const name = String((body && body.name) || (templateId ? templateName(templateId) : "") || "Untitled report");
+    let doc = body && body.doc ? normalizeDoc(body.doc) : emptyDoc();
+    let name = String((body && body.name) || "").trim();
+    if (copyFromId) {
+      const source = await getReport(scoped.tenant.tenantId, copyFromId, scoped.tenant.userId);
+      if (!source) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+      doc = source.doc;
+      name = name || source.name + " (copy)";
+    } else if (templateId) {
+      const fromTemplate = buildTemplateDoc(templateId);
+      if (fromTemplate) doc = fromTemplate;
+      name = name || templateName(templateId);
+    }
     const saved = await createReport({
       tenantId: scoped.tenant.tenantId,
-      name: name,
+      userId: scoped.tenant.userId,
+      username: scoped.tenant.username,
+      name: name || "Untitled report",
       doc: doc,
-      createdBy: scoped.tenant.username || scoped.tenant.userId,
+      shared: false,
     });
     const actor = auditActorFromTenant(scoped.tenant);
     await writeAuditEvent({
@@ -55,7 +68,13 @@ export async function POST(request: Request) {
       entityType: "report",
       entityId: saved.id,
       summary: "Created report " + saved.name,
-      after: { id: saved.id, name: saved.name, templateId: templateId || null },
+      after: {
+        id: saved.id,
+        name: saved.name,
+        templateId: templateId || null,
+        copyFromId: copyFromId || null,
+        shared: saved.shared,
+      },
     });
     return NextResponse.json({ report: saved });
   } catch (e: any) {

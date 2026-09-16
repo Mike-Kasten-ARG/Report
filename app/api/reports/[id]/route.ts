@@ -5,11 +5,19 @@ import { deleteReport, getReport, MIKES_REPORT_BUILDER_TAB_ID, normalizeDoc, upd
 
 export const dynamic = "force-dynamic";
 
+async function notWritableResponse(tenantId: string, id: string, userId: string) {
+  const viewable = await getReport(tenantId, id, userId);
+  if (viewable) {
+    return NextResponse.json({ error: "Only the owner can change this report" }, { status: 403 });
+  }
+  return NextResponse.json({ error: "Report not found" }, { status: 404 });
+}
+
 export async function GET(_request: Request, ctx: { params: { id: string } }) {
   try {
     const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
-    const report = await getReport(scoped.tenant.tenantId, ctx.params.id);
+    const report = await getReport(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
     return NextResponse.json({ report: report });
   } catch (e: any) {
@@ -26,11 +34,13 @@ export async function PUT(request: Request, ctx: { params: { id: string } }) {
     });
     const saved = await updateReport({
       tenantId: scoped.tenant.tenantId,
+      userId: scoped.tenant.userId,
       id: ctx.params.id,
       name: body && body.name != null ? String(body.name) : undefined,
       doc: body && body.doc ? normalizeDoc(body.doc) : undefined,
+      shared: body && body.shared != null ? body.shared === true : undefined,
     });
-    if (!saved) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+    if (!saved) return await notWritableResponse(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     const actor = auditActorFromTenant(scoped.tenant);
     await writeAuditEvent({
       request: request,
@@ -41,7 +51,12 @@ export async function PUT(request: Request, ctx: { params: { id: string } }) {
       entityType: "report",
       entityId: saved.id,
       summary: "Updated report " + saved.name,
-      after: { id: saved.id, name: saved.name, pageCount: saved.doc.pages.length },
+      after: {
+        id: saved.id,
+        name: saved.name,
+        pageCount: saved.doc.pages.length,
+        shared: saved.shared,
+      },
     });
     return NextResponse.json({ report: saved });
   } catch (e: any) {
@@ -53,9 +68,11 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
   try {
     const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
-    const existing = await getReport(scoped.tenant.tenantId, ctx.params.id);
-    const ok = await deleteReport(scoped.tenant.tenantId, ctx.params.id);
-    if (!ok) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+    const existing = await getReport(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId, {
+      forWrite: true,
+    });
+    const ok = await deleteReport(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
+    if (!ok) return await notWritableResponse(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     const actor = auditActorFromTenant(scoped.tenant);
     await writeAuditEvent({
       request: request,

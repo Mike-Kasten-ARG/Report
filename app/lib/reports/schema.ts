@@ -22,6 +22,12 @@ export function reportsDbSetupError(e: any) {
   );
 }
 
+function requireOwnerId(value: unknown): string {
+  const id = String(value || "").trim();
+  if (!id) throw new Error("Sign in is required to save reports");
+  return id.slice(0, 80);
+}
+
 export async function ensureReportsSchema() {
   const sql = getSql();
   try {
@@ -29,15 +35,33 @@ export async function ensureReportsSchema() {
       CREATE TABLE IF NOT EXISTS public.mike_reports (
         id uuid PRIMARY KEY,
         tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+        created_by text NOT NULL,
+        owner_username text,
         name text NOT NULL,
         doc jsonb NOT NULL DEFAULT '{}'::jsonb,
-        created_by text,
+        shared boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now()
       )
     `;
     await sql`
-      CREATE INDEX IF NOT EXISTS mike_reports_tenant_updated_idx
+      ALTER TABLE public.mike_reports
+        ADD COLUMN IF NOT EXISTS created_by text
+    `;
+    await sql`
+      ALTER TABLE public.mike_reports
+        ADD COLUMN IF NOT EXISTS owner_username text
+    `;
+    await sql`
+      ALTER TABLE public.mike_reports
+        ADD COLUMN IF NOT EXISTS shared boolean NOT NULL DEFAULT false
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS mike_reports_tenant_owner_updated_idx
+      ON public.mike_reports (tenant_id, created_by, updated_at DESC)
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS mike_reports_tenant_shared_updated_idx
       ON public.mike_reports (tenant_id, updated_at DESC)
     `;
   } catch (e: any) {
@@ -54,14 +78,22 @@ function countBlocks(doc: ReportDoc) {
   return n;
 }
 
-function rowToSaved(row: any): SavedReport {
+function boolish(value: unknown) {
+  return value === true || value === "t" || value === "true";
+}
+
+function rowToSaved(row: any, viewerUserId: string): SavedReport {
   const doc = normalizeDoc(row && row.doc);
+  const createdBy = String((row && row.created_by) || "").trim();
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     name: String(row.name || "Untitled report"),
     doc: doc,
-    createdBy: row.created_by ? String(row.created_by) : null,
+    createdBy: createdBy || null,
+    ownerUsername: row.owner_username ? String(row.owner_username) : null,
+    shared: boolish(row && row.shared),
+    mine: !!(createdBy && createdBy === viewerUserId),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),
   };
@@ -74,25 +106,30 @@ function toListItem(saved: SavedReport): ReportListItem {
     updatedAt: saved.updatedAt,
     createdAt: saved.createdAt,
     createdBy: saved.createdBy,
+    ownerUsername: saved.ownerUsername,
+    shared: saved.shared,
+    mine: saved.mine,
     pageCount: saved.doc.pages.length,
     blockCount: countBlocks(saved.doc),
   };
 }
 
-export async function listReports(tenantId: string): Promise<ReportListItem[]> {
+export async function listReports(tenantId: string, userId: string): Promise<ReportListItem[]> {
   if (!isUuid(tenantId)) throw new Error("Select a tenant");
+  const owner = requireOwnerId(userId);
   await ensureReportsSchema();
   const sql = getSql();
   try {
     const rows = await sql`
-      SELECT id, tenant_id, name, doc, created_by, created_at, updated_at
+      SELECT id, tenant_id, name, doc, created_by, owner_username, shared, created_at, updated_at
       FROM public.mike_reports
       WHERE tenant_id = ${tenantId}::uuid
+        AND (created_by = ${owner} OR shared IS TRUE)
       ORDER BY updated_at DESC
       LIMIT 200
     `;
     const out: ReportListItem[] = [];
-    for (let i = 0; i < rows.length; i++) out.push(toListItem(rowToSaved(rows[i])));
+    for (let i = 0; i < rows.length; i++) out.push(toListItem(rowToSaved(rows[i], owner)));
     return out;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
@@ -102,18 +139,35 @@ export async function listReports(tenantId: string): Promise<ReportListItem[]> {
   }
 }
 
-export async function getReport(tenantId: string, id: string): Promise<SavedReport | null> {
+export async function getReport(
+  tenantId: string,
+  id: string,
+  userId: string,
+  opts?: { forWrite?: boolean }
+): Promise<SavedReport | null> {
   if (!isUuid(tenantId) || !isUuid(id)) return null;
+  const owner = requireOwnerId(userId);
   await ensureReportsSchema();
   const sql = getSql();
   try {
-    const rows = await sql`
-      SELECT id, tenant_id, name, doc, created_by, created_at, updated_at
-      FROM public.mike_reports
-      WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid
-      LIMIT 1
-    `;
-    return rows && rows[0] ? rowToSaved(rows[0]) : null;
+    const rows = opts && opts.forWrite
+      ? await sql`
+          SELECT id, tenant_id, name, doc, created_by, owner_username, shared, created_at, updated_at
+          FROM public.mike_reports
+          WHERE id = ${id}::uuid
+            AND tenant_id = ${tenantId}::uuid
+            AND created_by = ${owner}
+          LIMIT 1
+        `
+      : await sql`
+          SELECT id, tenant_id, name, doc, created_by, owner_username, shared, created_at, updated_at
+          FROM public.mike_reports
+          WHERE id = ${id}::uuid
+            AND tenant_id = ${tenantId}::uuid
+            AND (created_by = ${owner} OR shared IS TRUE)
+          LIMIT 1
+        `;
+    return rows && rows[0] ? rowToSaved(rows[0], owner) : null;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(reportsDbSetupError(e));
@@ -124,25 +178,40 @@ export async function getReport(tenantId: string, id: string): Promise<SavedRepo
 
 export async function createReport(opts: {
   tenantId: string;
+  userId: string;
+  username?: string | null;
   name: string;
   doc: ReportDoc;
-  createdBy?: string | null;
+  shared?: boolean;
 }): Promise<SavedReport> {
   if (!isUuid(opts.tenantId)) throw new Error("Select a tenant");
+  const owner = requireOwnerId(opts.userId);
   await ensureReportsSchema();
   const id = newId();
   const name = String(opts.name || "Untitled report").trim().slice(0, 120) || "Untitled report";
   const doc = normalizeDoc(opts.doc);
   const docJson = JSON.stringify(doc);
-  const createdBy = opts.createdBy ? String(opts.createdBy).slice(0, 80) : null;
+  const ownerUsername = opts.username ? String(opts.username).trim().slice(0, 80) : null;
+  const shared = opts.shared === true;
   const sql = getSql();
   try {
     const rows = await sql`
-      INSERT INTO public.mike_reports (id, tenant_id, name, doc, created_by, created_at, updated_at)
-      VALUES (${id}::uuid, ${opts.tenantId}::uuid, ${name}, ${docJson}::jsonb, ${createdBy}, now(), now())
-      RETURNING id, tenant_id, name, doc, created_by, created_at, updated_at
+      INSERT INTO public.mike_reports (
+        id, tenant_id, created_by, owner_username, name, doc, shared, created_at, updated_at
+      ) VALUES (
+        ${id}::uuid,
+        ${opts.tenantId}::uuid,
+        ${owner},
+        ${ownerUsername},
+        ${name},
+        ${docJson}::jsonb,
+        ${shared},
+        now(),
+        now()
+      )
+      RETURNING id, tenant_id, name, doc, created_by, owner_username, shared, created_at, updated_at
     `;
-    return rowToSaved(rows[0]);
+    return rowToSaved(rows[0], owner);
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(reportsDbSetupError(e));
@@ -153,27 +222,34 @@ export async function createReport(opts: {
 
 export async function updateReport(opts: {
   tenantId: string;
+  userId: string;
   id: string;
   name?: string;
   doc?: ReportDoc;
+  shared?: boolean;
 }): Promise<SavedReport | null> {
-  const existing = await getReport(opts.tenantId, opts.id);
+  const existing = await getReport(opts.tenantId, opts.id, opts.userId, { forWrite: true });
   if (!existing) return null;
   const name =
     opts.name != null ? String(opts.name || "").trim().slice(0, 120) || existing.name : existing.name;
   const doc = opts.doc != null ? normalizeDoc(opts.doc) : existing.doc;
+  const shared = opts.shared != null ? opts.shared === true : existing.shared;
   const docJson = JSON.stringify(doc);
+  const owner = requireOwnerId(opts.userId);
   const sql = getSql();
   try {
     const rows = await sql`
       UPDATE public.mike_reports
       SET name = ${name},
           doc = ${docJson}::jsonb,
+          shared = ${shared},
           updated_at = now()
-      WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
-      RETURNING id, tenant_id, name, doc, created_by, created_at, updated_at
+      WHERE id = ${opts.id}::uuid
+        AND tenant_id = ${opts.tenantId}::uuid
+        AND created_by = ${owner}
+      RETURNING id, tenant_id, name, doc, created_by, owner_username, shared, created_at, updated_at
     `;
-    return rows && rows[0] ? rowToSaved(rows[0]) : null;
+    return rows && rows[0] ? rowToSaved(rows[0], owner) : null;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(reportsDbSetupError(e));
@@ -182,14 +258,17 @@ export async function updateReport(opts: {
   }
 }
 
-export async function deleteReport(tenantId: string, id: string): Promise<boolean> {
+export async function deleteReport(tenantId: string, id: string, userId: string): Promise<boolean> {
   if (!isUuid(tenantId) || !isUuid(id)) return false;
+  const owner = requireOwnerId(userId);
   await ensureReportsSchema();
   const sql = getSql();
   try {
     const rows = await sql`
       DELETE FROM public.mike_reports
-      WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid
+      WHERE id = ${id}::uuid
+        AND tenant_id = ${tenantId}::uuid
+        AND created_by = ${owner}
       RETURNING id
     `;
     return !!(rows && rows[0]);

@@ -92,7 +92,13 @@ export type SavedReport = {
   tenantId: string;
   name: string;
   doc: ReportDoc;
+  /** Session user id of the owner. */
   createdBy: string | null;
+  ownerUsername: string | null;
+  /** Opt-in: other users in the same tenant may view/export. Default false. */
+  shared: boolean;
+  /** True when the signed-in user owns this row. */
+  mine: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -103,6 +109,9 @@ export type ReportListItem = {
   updatedAt: string;
   createdAt: string;
   createdBy: string | null;
+  ownerUsername: string | null;
+  shared: boolean;
+  mine: boolean;
   pageCount: number;
   blockCount: number;
 };
