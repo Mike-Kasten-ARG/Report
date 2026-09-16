@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { useInvoiceQuery } from "./useInvoiceQuery";
 
 export function useReturnsQuery() {
@@ -24,8 +25,6 @@ export function useReturnsQuery() {
   if (q) params.set("q", q);
   if (sort) params.set("sort", sort);
   if (page) params.set("page", page);
-  const qs = params.toString();
-
   return {
     year: base.year,
     month: base.month,
@@ -36,6 +35,8 @@ export function useReturnsQuery() {
     q,
     sort,
     page,
-    suffix: qs ? "?" + qs : "",
+    tenantId: base.tenantId,
+    suffix: querySuffix(params, base.tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

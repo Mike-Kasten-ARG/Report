@@ -23,6 +23,7 @@ import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import VendorChooser from "../../components/VendorChooser";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -130,10 +131,9 @@ export default function Vendor360Page() {
       if (query.salesman) params.set("salesman", query.salesman);
       if (query.branch) params.set("branch", query.branch);
       if (vendor) params.set("vendor", vendor);
-      const qs = params.toString();
-      return withSkipNarrative(qs ? "?" + qs : "");
+      return withSkipNarrative(querySuffix(params, query.tenantId));
     },
-    [query.year, query.month, query.salesman, query.branch, vendor]
+    [query.year, query.month, query.salesman, query.branch, query.tenantId, vendor]
   );
   const { data, loading, error } = use360Load("/api/mikes-360/vendor" + suffix);
 

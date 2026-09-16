@@ -1,5 +1,6 @@
 import { auth } from "../auth";
 import HomeLaunchpad from "./components/HomeLaunchpad";
+import { tenantLabelFromSession } from "./lib/auth/tenantFilter";
 import { canShowAskMike, homeTiles } from "./lib/nav/home";
 
 export const metadata = {
@@ -16,12 +17,7 @@ export default async function Home() {
     allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
   };
   const username = user && user.username ? String(user.username) : "";
-  const tenantName =
-    user && user.tenantName
-      ? String(user.tenantName)
-      : user && user.tenantCompanyTag
-        ? String(user.tenantCompanyTag)
-        : "";
+  const tenantName = tenantLabelFromSession(user);
 
   return (
     <HomeLaunchpad

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { useInvoiceQuery } from "./useInvoiceQuery";
 
 export function useOpenOrderQuery() {
@@ -28,8 +29,6 @@ export function useOpenOrderQuery() {
   if (status) params.set("status", status);
   if (expireDays) params.set("expireDays", expireDays);
   if (state) params.set("state", state);
-  const qs = params.toString();
-
   return {
     ...base,
     warehouse,
@@ -40,6 +39,7 @@ export function useOpenOrderQuery() {
     status,
     expireDays,
     state,
-    suffix: qs ? "?" + qs : "",
+    suffix: querySuffix(params, base.tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
 import { canAccessTab } from "../nav/tabs";
 
+/**
+ * How dashboards read the selected tenant (BI 1.1 filter contract).
+ * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
+ * `useSession().update({ tenantId })` from the left-rail Tenant filter.
+ * List/display live in `tenantFilter.ts`. Do not read tenant from URL params.
+ */
 export type SessionTenant = {
   userId: string;
   username: string;
@@ -120,7 +126,11 @@ export async function requireApiTenant(request: Request): Promise<
   }
   try {
     const tenant = await getSessionTenant();
-    return { ok: true, tenant: tenant, companyTag: tenant.tenantCompanyTag };
+    const companyTag = String(tenant.tenantCompanyTag || "").trim();
+    if (!companyTag) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+    }
+    return { ok: true, tenant: tenant, companyTag: companyTag };
   } catch (e) {
     if (e instanceof TenantAuthError) {
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };

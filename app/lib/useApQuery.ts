@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { useInvoiceQuery } from "./useInvoiceQuery";
 
 export function useApQuery() {
@@ -21,8 +22,6 @@ export function useApQuery() {
   if (dueBucket) params.set("dueBucket", dueBucket);
   if (terms) params.set("terms", terms);
   if (payStatus) params.set("payStatus", payStatus);
-  const qs = params.toString();
-
   return {
     ...base,
     vendor,
@@ -30,6 +29,7 @@ export function useApQuery() {
     dueBucket,
     terms,
     payStatus,
-    suffix: qs ? "?" + qs : "",
+    suffix: querySuffix(params, base.tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

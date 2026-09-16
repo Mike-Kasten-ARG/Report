@@ -12,6 +12,8 @@ declare module "next-auth" {
       // TODO(v2): multi-select tenants / combined reporting across selected tenantIds
       allowedTenantIds: string[];
       allowedTabs?: string[];
+      /** Coder 3: optional membership-filtered list for the left-rail Tenant filter. */
+      tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
     };
   }
 
@@ -24,6 +26,7 @@ declare module "next-auth" {
     tenantName: string | null;
     allowedTenantIds: string[];
     allowedTabs?: string[];
+    tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
   }
 }
 
@@ -38,5 +41,6 @@ declare module "next-auth/jwt" {
     // TODO(v2): multi-select tenants / combined reporting across selected tenantIds
     allowedTenantIds: string[];
     allowedTabs?: string[];
+    tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
   }
 }
