@@ -7,8 +7,15 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
-import { FilterMultiSelect } from "./OpenOrderControls";
+import SidebarFilters from "./SidebarFilters";
 import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
+import {
+  homeNavMatches,
+  matchingNavSubtabs,
+  navQueryNeedle,
+  navSectionMatches,
+  stripSidebarFilterParams,
+} from "../lib/sidebarRail";
 import { sidebarYears } from "../lib/years";
 import { useSession } from "next-auth/react";
 import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS } from "../lib/nav/tabs";
@@ -41,6 +48,7 @@ export default function Sidebar() {
   const [branches, setBranches] = useState<string[]>([]);
   const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
   const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
+  const [navQuery, setNavQuery] = useState("");
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
@@ -79,6 +87,12 @@ export default function Sidebar() {
     [searchParams, pathname, router]
   );
 
+  const clearFilters = useCallback(() => {
+    const params = stripSidebarFilterParams(new URLSearchParams(searchParams.toString()));
+    const qs = params.toString();
+    router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+  }, [searchParams, pathname, router]);
+
   const buildHref = useCallback(
     (path: string) => {
       const params = new URLSearchParams();
@@ -114,6 +128,14 @@ export default function Sidebar() {
   }, [mobileOpen]);
 
   const showLabels = !collapsed || mobileOpen;
+  const navNeedle = navQueryNeedle(navQuery);
+  const searching = !!navNeedle;
+  const shownDashboards = searching
+    ? visibleDashboards.filter(function (dash) {
+        return navSectionMatches(dash, navQuery);
+      })
+    : visibleDashboards;
+  const showHome = homeNavMatches(navQuery);
 
   useEffect(() => {
     function onAsk(event: Event) {
@@ -230,7 +252,43 @@ export default function Sidebar() {
         </button>
         ) : null}
       </div>
-      <nav className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
+      {showLabels ? (
+        <SidebarFilters
+          selectedYear={selectedYear}
+          selectedMonth={selectedMonth}
+          selectedSalesman={selectedSalesman}
+          selectedBranch={selectedBranch}
+          selectedProductLines={selectedProductLines}
+          selectedPriceGroups={selectedPriceGroups}
+          yearOptions={yearOptions}
+          salesmen={salesmen}
+          branches={branches}
+          productLineOptions={productLineOptions}
+          priceGroupOptions={priceGroupOptions}
+          updateFilter={updateFilter}
+          updateList={updateList}
+          clearFilters={clearFilters}
+        />
+      ) : null}
+      <nav className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {showLabels ? (
+          <div className="shrink-0 px-2 pt-2 pb-1">
+            <label htmlFor="sidebar-nav-search" className="sr-only">
+              Jump to section
+            </label>
+            <input
+              id="sidebar-nav-search"
+              type="search"
+              value={navQuery}
+              onChange={(e) => setNavQuery(e.target.value)}
+              placeholder="Jump to…"
+              className="ui-input min-h-10"
+              autoComplete="off"
+            />
+          </div>
+        ) : null}
+        <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
+        {showHome ? (
         <Link
           href="/"
           aria-current={pathname === "/" ? "page" : undefined}
@@ -243,7 +301,11 @@ export default function Sidebar() {
           <span className="text-lg">⌂</span>
           {showLabels ? <span className="flex-1 text-left">Home</span> : null}
         </Link>
-        {visibleDashboards.map((dash) => (
+        ) : null}
+        {shownDashboards.map((dash) => {
+          const sectionOpen = searching || expanded === dash.name;
+          const subtabs = searching ? matchingNavSubtabs(dash, navQuery) : dash.subtabs;
+          return (
           <div key={dash.id} className="mb-0.5">
             {dash.path && !dash.subtabs.length ? (
               <Link
@@ -270,7 +332,7 @@ export default function Sidebar() {
               className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
                 dash.disabled
                   ? "text-m-text cursor-not-allowed opacity-50"
-                  : expanded === dash.name
+                  : sectionOpen
                   ? "text-white bg-m-card"
                   : "text-m-text hover:text-white hover:bg-m-card/50"
               }`}
@@ -280,14 +342,14 @@ export default function Sidebar() {
                 <>
                   <span className="flex-1 text-left">{dash.name}</span>
                   {dash.disabled && <span className="text-xs text-m-text-muted">Soon</span>}
-                  {!dash.disabled && <span className="text-m-text-muted">{expanded === dash.name ? "▾" : "▸"}</span>}
+                  {!dash.disabled && <span className="text-m-text-muted">{sectionOpen ? "▾" : "▸"}</span>}
                 </>
               )}
             </button>
             )}
-            {showLabels && expanded === dash.name && dash.subtabs.length > 0 && (
+            {showLabels && sectionOpen && subtabs.length > 0 && (
               <div className="mt-0.5 mb-1 space-y-0.5">
-                {dash.subtabs.map((tab) => (
+                {subtabs.map((tab) => (
                   <Link
                     key={tab.path}
                     href={buildHref(tab.path)}
@@ -303,107 +365,13 @@ export default function Sidebar() {
               </div>
             )}
           </div>
-        ))}
-      </nav>
-      {showLabels && (
-        <div className="p-4 border-t border-m-border shrink-0 max-h-[42vh] overflow-y-auto">
-          <p className="text-[11px] text-m-text-muted mb-2 font-semibold uppercase tracking-wider">Filters</p>
-          <select
-            value={selectedYear}
-            onChange={(e) => updateFilter("year", e.target.value)}
-            className="ui-input mb-2"
-          >
-            <option value="all">Last 3 years</option>
-            {selectedYear !== "all" && !yearOptions.includes(Number(selectedYear)) && (
-              <option value={selectedYear}>{selectedYear}</option>
-            )}
-            {yearOptions.map((year) => (
-              <option key={year} value={String(year)}>
-                {year}
-              </option>
-            ))}
-          </select>
-          <select
-            value={selectedMonth}
-            onChange={(e) => updateFilter("month", e.target.value)}
-            className="ui-input mb-2"
-          >
-            <option value="all">All Months</option>
-            <option value="1">January</option>
-            <option value="2">February</option>
-            <option value="3">March</option>
-            <option value="4">April</option>
-            <option value="5">May</option>
-            <option value="6">June</option>
-            <option value="7">July</option>
-            <option value="8">August</option>
-            <option value="9">September</option>
-            <option value="10">October</option>
-            <option value="11">November</option>
-            <option value="12">December</option>
-          </select>
-          <select
-            value={selectedSalesman}
-            onChange={(e) => updateFilter("salesman", e.target.value)}
-            className="ui-input mb-2"
-            title="Salesman"
-          >
-            <option value="all">All Salesmen</option>
-            {selectedSalesman !== "all" && !salesmen.includes(selectedSalesman) && (
-              <option value={selectedSalesman}>{selectedSalesman}</option>
-            )}
-            {salesmen.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={selectedBranch}
-            onChange={(e) => updateFilter("branch", e.target.value)}
-            className="ui-input mb-2"
-            title="Branch"
-          >
-            <option value="all">All Branches</option>
-            {selectedBranch !== "all" && !branches.includes(selectedBranch) && (
-              <option value={selectedBranch}>{selectedBranch}</option>
-            )}
-            {branches.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <div className="mb-2">
-            <FilterMultiSelect
-              title="Product Line"
-              values={selectedProductLines}
-              options={productLineOptions}
-              allLabel="All product lines"
-              countNoun="lines"
-              searchPlaceholder="Search product lines"
-              onChange={(v) => updateList("productLine", v)}
-              fullWidth
-              inline
-              deferApply
-            />
-          </div>
-          <div className="mb-2">
-            <FilterMultiSelect
-              title="Price Group"
-              values={selectedPriceGroups}
-              options={priceGroupOptions}
-              allLabel="All price groups"
-              countNoun="groups"
-              searchPlaceholder="Search price groups"
-              onChange={(v) => updateList("priceGroup", v)}
-              fullWidth
-              inline
-              deferApply
-            />
-          </div>
+          );
+        })}
+        {searching && !showHome && shownDashboards.length === 0 ? (
+          <p className="px-3 py-4 text-sm text-m-text-muted">No sections match</p>
+        ) : null}
         </div>
-      )}
+      </nav>
       <SidebarAuth collapsed={!showLabels} />
     </aside>
     {canAskMike ? (

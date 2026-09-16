@@ -1,0 +1,205 @@
+"use client";
+// @ts-nocheck
+
+import { useEffect, useState } from "react";
+import { FilterMultiSelect } from "./OpenOrderControls";
+import {
+  countActiveSidebarFilters,
+  readSidebarFiltersOpen,
+  sidebarFilterSummary,
+  writeSidebarFiltersOpen,
+} from "../lib/sidebarRail";
+
+type SidebarFiltersProps = {
+  selectedYear: string;
+  selectedMonth: string;
+  selectedSalesman: string;
+  selectedBranch: string;
+  selectedProductLines: string[];
+  selectedPriceGroups: string[];
+  yearOptions: number[];
+  salesmen: string[];
+  branches: string[];
+  productLineOptions: string[];
+  priceGroupOptions: string[];
+  updateFilter: (key: string, value: string) => void;
+  updateList: (key: string, values: string[]) => void;
+  clearFilters: () => void;
+};
+
+export default function SidebarFilters({
+  selectedYear,
+  selectedMonth,
+  selectedSalesman,
+  selectedBranch,
+  selectedProductLines,
+  selectedPriceGroups,
+  yearOptions,
+  salesmen,
+  branches,
+  productLineOptions,
+  priceGroupOptions,
+  updateFilter,
+  updateList,
+  clearFilters,
+}: SidebarFiltersProps) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setOpen(readSidebarFiltersOpen());
+  }, []);
+
+  function toggleOpen() {
+    setOpen(function (prev) {
+      const next = !prev;
+      writeSidebarFiltersOpen(next);
+      return next;
+    });
+  }
+
+  const snapshot = {
+    year: selectedYear,
+    month: selectedMonth,
+    salesman: selectedSalesman,
+    branch: selectedBranch,
+    productLines: selectedProductLines,
+    priceGroups: selectedPriceGroups,
+  };
+  const activeCount = countActiveSidebarFilters(snapshot);
+  const summary = sidebarFilterSummary(snapshot);
+  const label = activeCount > 0 ? "Filters (" + activeCount + " active)" : "Filters";
+
+  return (
+    <div className="shrink-0 border-b border-m-border bg-m-sidebar">
+      <div className="flex items-stretch gap-1 px-2 py-2">
+        <button
+          type="button"
+          onClick={toggleOpen}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 text-left hover:bg-m-card/70"
+          aria-expanded={open}
+          aria-controls={open ? "sidebar-filters-panel" : undefined}
+          title={summary || label}
+        >
+          <span className="shrink-0 text-m-text-muted" aria-hidden="true">
+            {open ? "▾" : "▸"}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium text-white">{label}</span>
+            {!open && summary ? (
+              <span className="mt-0.5 block truncate text-[11px] text-m-text-muted">{summary}</span>
+            ) : null}
+          </span>
+        </button>
+        {activeCount > 0 ? (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="shrink-0 rounded-lg px-2 text-xs font-medium text-m-accent hover:bg-m-card/70 hover:text-white"
+          >
+            Clear
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <div id="sidebar-filters-panel" className="max-h-[min(38vh,22rem)] overflow-y-auto px-3 pb-3">
+          <select
+            value={selectedYear}
+            onChange={(e) => updateFilter("year", e.target.value)}
+            className="ui-input mb-2"
+            title="Year"
+          >
+            <option value="all">Last 3 years</option>
+            {selectedYear !== "all" && !yearOptions.includes(Number(selectedYear)) && (
+              <option value={selectedYear}>{selectedYear}</option>
+            )}
+            {yearOptions.map((year) => (
+              <option key={year} value={String(year)}>
+                {year}
+              </option>
+            ))}
+          </select>
+          <select
+            value={selectedMonth}
+            onChange={(e) => updateFilter("month", e.target.value)}
+            className="ui-input mb-2"
+            title="Month"
+          >
+            <option value="all">All Months</option>
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+          <select
+            value={selectedSalesman}
+            onChange={(e) => updateFilter("salesman", e.target.value)}
+            className="ui-input mb-2"
+            title="Salesman"
+          >
+            <option value="all">All Salesmen</option>
+            {selectedSalesman !== "all" && !salesmen.includes(selectedSalesman) && (
+              <option value={selectedSalesman}>{selectedSalesman}</option>
+            )}
+            {salesmen.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={selectedBranch}
+            onChange={(e) => updateFilter("branch", e.target.value)}
+            className="ui-input mb-2"
+            title="Branch"
+          >
+            <option value="all">All Branches</option>
+            {selectedBranch !== "all" && !branches.includes(selectedBranch) && (
+              <option value={selectedBranch}>{selectedBranch}</option>
+            )}
+            {branches.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <div className="mb-2">
+            <FilterMultiSelect
+              title="Product Line"
+              values={selectedProductLines}
+              options={productLineOptions}
+              allLabel="All product lines"
+              countNoun="lines"
+              searchPlaceholder="Search product lines"
+              onChange={(v) => updateList("productLine", v)}
+              fullWidth
+              inline
+              deferApply
+            />
+          </div>
+          <div>
+            <FilterMultiSelect
+              title="Price Group"
+              values={selectedPriceGroups}
+              options={priceGroupOptions}
+              allLabel="All price groups"
+              countNoun="groups"
+              searchPlaceholder="Search price groups"
+              onChange={(v) => updateList("priceGroup", v)}
+              fullWidth
+              inline
+              deferApply
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
