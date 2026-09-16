@@ -1,6 +1,16 @@
 /**
- * Tenant-facing CRM audit events on existing public.crm_audit_events (Hermes).
- * Do not CREATE / ALTER / GRANT. tenant_id is uuid. Writes never block creates.
+ * Shared CRM audit helper + list for /crm/audit.
+ *
+ * Import path (Coder 1 / 3 / 4 create writers):
+ *   import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../lib/crm/audit";
+ *     (from app/api/crm/<resource>/route.ts)
+ *
+ * Event types (dotted): prospect.created, contact.created, opportunity.created,
+ * quote.created, activity.note.created.
+ *
+ * Inserts into existing public.crm_audit_events. tenant_id uuid.
+ * Prefer actor_id / actor_label. Non-blocking: catch/log, never fail the caller.
+ * Do not CREATE / ALTER / GRANT. Do not call writeCrmAuditEvent twice on the same create.
  */
 
 import { crmTenantMatchers, resolveCrmTenantId } from "./accountsModel";
@@ -8,6 +18,7 @@ import {
   CRM_AUDIT_EVENT_TYPES,
   CRM_AUDIT_TABLE,
   clampCrmAuditLimit,
+  crmAuditEventTypeAliases,
   clampCrmAuditOffset,
   crmAuditEntityHref,
   derivedCrmAuditEvent,
@@ -35,8 +46,10 @@ export {
   CRM_AUDIT_TABLE,
   crmAuditEntityHref,
   crmAuditEventLabel,
+  crmAuditEventTypeAliases,
   isCrmAuditTenantUuid,
   parseCrmAuditEventType,
+  toCrmAuditApiEvent,
 } from "./auditModel";
 export type { CrmAuditEvent, WriteCrmAuditEventInput } from "./auditModel";
 
@@ -318,8 +331,18 @@ async function listStoredCrmAuditEvents(opts: {
   const where = ["tenant_id = $1::uuid"];
   const eventType = parseCrmAuditEventType(opts.eventType);
   if (eventType) {
-    params.push(eventType);
-    where.push("event_type = $" + params.length);
+    const aliases = crmAuditEventTypeAliases(eventType);
+    if (aliases.length === 1) {
+      params.push(aliases[0]);
+      where.push("event_type = $" + params.length);
+    } else if (aliases.length) {
+      const placeholders: string[] = [];
+      for (let i = 0; i < aliases.length; i++) {
+        params.push(aliases[i]);
+        placeholders.push("$" + params.length);
+      }
+      where.push("event_type IN (" + placeholders.join(", ") + ")");
+    }
   }
   const countRows = await queryRows(
     sql,

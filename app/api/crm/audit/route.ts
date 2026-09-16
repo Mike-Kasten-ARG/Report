@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
-import { CRM_AUDIT_EVENT_OPTIONS, listCrmAuditEvents } from "../../../lib/crm/audit";
+import { CRM_AUDIT_EVENT_OPTIONS, listCrmAuditEvents, toCrmAuditApiEvent } from "../../../lib/crm/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +24,9 @@ export async function GET(request: Request) {
     });
     return NextResponse.json(
       {
-        events: listed.events,
+        events: listed.events.map(function (event) {
+          return { ...toCrmAuditApiEvent(event), derived: event.derived };
+        }),
         total: listed.total,
         limit: listed.limit,
         offset: listed.offset,

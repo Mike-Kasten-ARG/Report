@@ -13,6 +13,7 @@ import {
   clampCrmAuditOffset,
   crmAuditEntityHref,
   crmAuditEventLabel,
+  crmAuditEventTypeAliases,
   derivedCrmAuditEvent,
   filterCrmAuditEvents,
   isCrmAuditTenantUuid,
@@ -21,6 +22,7 @@ import {
   parseCrmAuditEventType,
   resolveCrmAuditFeed,
   sortCrmAuditEvents,
+  toCrmAuditApiEvent,
   type CrmAuditEvent,
 } from "./auditModel";
 import { resolveCrmTenantId } from "./accountsModel";
@@ -40,6 +42,7 @@ function stored(partial: Partial<CrmAuditEvent> & Pick<CrmAuditEvent, "id" | "cr
     entityId: partial.entityId || "opp-1",
     entityHref: partial.entityHref || "/crm/opportunities/opp-1",
     summary: partial.summary || "Opportunity added: Acme",
+    metadata: partial.metadata === undefined ? null : partial.metadata,
     derived: partial.derived === true,
   };
 }
@@ -55,15 +58,23 @@ test("CRM Audit nav is last and does not replace Activity notes", function () {
 });
 
 test("audit event types parse aliases and labels", function () {
+  assert.equal(CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE, "opportunity.created");
+  assert.equal(CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE, "contact.created");
+  assert.equal(CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE, "prospect.created");
   assert.equal(parseCrmAuditEventType("opportunity"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE);
+  assert.equal(parseCrmAuditEventType("opportunity.created"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE);
+  assert.equal(parseCrmAuditEventType("opportunity.create"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE);
   assert.equal(parseCrmAuditEventType("Quote added"), null);
   assert.equal(parseCrmAuditEventType("quotes"), CRM_AUDIT_EVENT_TYPES.QUOTE_CREATE);
   assert.equal(parseCrmAuditEventType("contact.create"), CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE);
+  assert.equal(parseCrmAuditEventType("contact.created"), CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE);
   assert.equal(parseCrmAuditEventType("prospects"), CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE);
   assert.equal(parseCrmAuditEventType("activity.note"), CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE);
   assert.equal(crmAuditEventLabel("opportunity.create"), "Opportunity added");
+  assert.equal(crmAuditEventLabel("opportunity.created"), "Opportunity added");
   assert.equal(crmAuditEventLabel("quote.create"), "Quote added");
   assert.equal(crmAuditEventLabel("mystery"), "mystery");
+  assert.deepEqual(crmAuditEventTypeAliases("contact.created"), ["contact.created", "contact.create"]);
 });
 
 test("audit entity hrefs land on CRM pages", function () {
@@ -83,15 +94,26 @@ test("map and derived rows keep timestamp, actor, event, entity, summary", funct
     tenant_id: "57baba9b-11f3-4fb2-af43-a0354a48421b",
     created_at: "2026-09-16T12:00:00.000Z",
     actor_label: "mike",
-    event_type: "opportunity.create",
+    event_type: "opportunity.created",
     entity_type: "opportunity",
     entity_id: "opp-1",
     summary: "Opportunity added: Acme",
+    metadata: { source: "test" },
   });
   assert.equal(mapped && mapped.actorLabel, "mike");
-  assert.equal(mapped && mapped.eventType, "opportunity.create");
+  assert.equal(mapped && mapped.eventType, "opportunity.created");
   assert.equal(mapped && mapped.entityHref, "/crm/opportunities/opp-1");
   assert.equal(mapped && mapped.derived, false);
+  assert.deepEqual(mapped && mapped.metadata, { source: "test" });
+  const api = mapped && toCrmAuditApiEvent(mapped);
+  assert.equal(api && api.actorId, "");
+  assert.equal(api && api.actorLabel, "mike");
+  assert.equal(api && api.eventType, "opportunity.created");
+  assert.equal(api && api.entityType, "opportunity");
+  assert.equal(api && api.entityId, "opp-1");
+  assert.equal(api && api.entityHref, "/crm/opportunities/opp-1");
+  assert.equal(api && api.summary, "Opportunity added: Acme");
+  assert.deepEqual(api && api.metadata, { source: "test" });
 
   const legacy = mapCrmAuditEventRow({
     id: "e2",
@@ -108,7 +130,7 @@ test("map and derived rows keep timestamp, actor, event, entity, summary", funct
   assert.equal(legacy && legacy.actorLabel, "hermes");
 
   const derived = derivedCrmAuditEvent({
-    eventType: "contact.create",
+    eventType: "contact.created",
     entityType: "contact",
     entityId: "c9",
     summary: "Contact added: Pat",
@@ -124,7 +146,7 @@ test("map and derived rows keep timestamp, actor, event, entity, summary", funct
 test("empty stored audit feed falls back to derived creates, then prefers stored", function () {
   const older = stored({ id: "s1", createdAt: "2026-09-01T00:00:00.000Z", summary: "stored" });
   const derived = derivedCrmAuditEvent({
-    eventType: "opportunity.create",
+    eventType: "opportunity.created",
     entityType: "opportunity",
     entityId: "opp-2",
     summary: "Opportunity added: Beta",
@@ -145,6 +167,7 @@ test("empty stored audit feed falls back to derived creates, then prefers stored
   const filtered = filterCrmAuditEvents([older, derived], "quote");
   assert.equal(filtered.length, 0);
   assert.equal(filterCrmAuditEvents([older], "opportunity").length, 1);
+  assert.equal(filterCrmAuditEvents([stored({ id: "legacy", createdAt: "2026-09-01T00:00:00.000Z", eventType: "opportunity.create" })], "opportunity.created").length, 1);
 
   const page = paginateCrmAuditEvents([older, derived, stored({ id: "s2", createdAt: "2026-08-01T00:00:00.000Z" })], 2, 2);
   assert.equal(page.events.length, 1);
@@ -172,12 +195,11 @@ test("audit SQL is schema-locked: existing Hermes table, tenant_id uuid, no CREA
   const route = readFileSync(join(here, "../../api/crm/audit/route.ts"), "utf8");
   assert.match(route, /listCrmAuditEvents/);
   assert.match(route, /requireCrmActivityApi/);
+  assert.match(route, /toCrmAuditApiEvent/);
   const page = readFileSync(join(here, "../../crm/audit/page.tsx"), "utf8");
   assert.doesNotMatch(page, /from "\.\.\/\.\.\/lib\/crm\/audit"/);
-  const opp = readFileSync(join(here, "../../api/crm/opportunities/route.ts"), "utf8");
-  assert.match(opp, /writeCrmAuditEvent/);
-  const quotes = readFileSync(join(here, "../../api/crm/quotes/route.ts"), "utf8");
-  assert.match(quotes, /writeCrmAuditEvent/);
+  assert.match(src, /export async function writeCrmAuditEvent/);
+  assert.match(src, /actor_id, actor_label/);
   const activity = readFileSync(join(here, "../../api/crm/activity/route.ts"), "utf8");
-  assert.match(activity, /writeCrmAuditEvent/);
+  assert.doesNotMatch(activity, /writeCrmAuditEvent/);
 });
