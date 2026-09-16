@@ -126,7 +126,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
 
 export function buildReportCsv(doc: ReportDoc, resolved: ResolvedMap, filters: ReportFilters) {
   const lines: string[] = [];
-  lines.push(csvEscape("Mike's Report Builder"));
+  lines.push(csvEscape("Mike's Builder"));
   lines.push(["As of", asOfLabel(filters), "exported", todayStamp()].map(csvEscape).join(","));
   lines.push(
     ["Filters", "year=" + filters.year, "month=" + filters.month, "salesman=" + filters.salesman, "branch=" + filters.branch]

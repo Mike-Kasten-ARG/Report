@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const checks = [];
+
+function check(name, ok, detail) {
+  checks.push({ name: name, ok: !!ok, detail: detail || "" });
+}
+
+function read(rel) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+const tabs = read("app/lib/nav/tabs.ts");
+const actions = read("app/lib/audit/actions.ts");
+const schemaSql = read("app/lib/dashboards/schema.sql");
+const schemaTs = read("app/lib/dashboards/schema.ts");
+const types = read("app/lib/dashboards/types.ts");
+const normalize = read("app/lib/dashboards/normalize.ts");
+const templates = read("app/lib/dashboards/templates.ts");
+const listApi = read("app/api/dashboards/route.ts");
+const itemApi = read("app/api/dashboards/[id]/route.ts");
+const previewApi = read("app/api/dashboards/preview/route.ts");
+const listUi = read("app/components/dashboards/DashboardList.tsx");
+const studioUi = read("app/components/dashboards/DashboardStudio.tsx");
+const listPage = read("app/mikes-builder/dashboards/page.tsx");
+const editPage = read("app/mikes-builder/dashboards/[id]/page.tsx");
+const askOpen = read("app/lib/askMikeOpen.ts");
+const reportCheck = read("scripts/report-builder-check.mjs");
+
+check("nav parent Mike's Builder", /name: "Mike's Builder"/.test(tabs) && !/name: "Mike's Report Builder"/.test(tabs));
+check("nav child Report Builder", /\{ name: "Report Builder", path: "\/mikes-report-builder" \}/.test(tabs));
+check(
+  "nav child Dashboard Builder",
+  /\{ name: "Dashboard Builder", path: "\/mikes-builder\/dashboards" \}/.test(tabs)
+);
+check("nav path prefix", /"\/mikes-builder"/.test(tabs) && /"\/mikes-report-builder"/.test(tabs));
+check("nav api prefix", /"\/api\/dashboards"/.test(tabs) && /"\/api\/reports"/.test(tabs));
+check("permission key unchanged", /MIKES_REPORT_BUILDER_TAB_ID = "mikes-report-builder"/.test(tabs));
+check("grantable default-on", /GRANTABLE_NAV = NAV_SECTIONS.filter/.test(tabs));
+check("schema table", /CREATE TABLE IF NOT EXISTS public\.mike_dashboards/.test(schemaSql));
+check("schema tenant + owner", /tenant_id uuid NOT NULL/.test(schemaSql) && /created_by text NOT NULL/.test(schemaSql));
+check("schema scope check", /scope text NOT NULL DEFAULT 'user'/.test(schemaSql) && /CHECK \(scope IN \('user', 'tenant'\)\)/.test(schemaSql));
+check("schema pin", /pinned boolean NOT NULL DEFAULT false/.test(schemaSql));
+check("store list tenant scoped", /tenant_id = \$\{tenantId\}::uuid/.test(schemaTs));
+check(
+  "store visibility user or tenant",
+  /created_by = \$\{owner\} OR scope = 'tenant'/.test(schemaTs)
+);
+check("store writes never take client tenant", !/body\.tenantId/.test(listApi) && !/body\.tenantId/.test(itemApi));
+check("types scope", /"user"/.test(types) && /"tenant"/.test(types));
+check("widget types", /"kpi"/.test(types) && /"chart"/.test(types) && /"table"/.test(types) && /"text"/.test(types) && /"ask"/.test(types));
+check("normalize scope", /normalizeScope/.test(normalize) && /tenant/.test(normalize));
+check("ask prompt helper", /buildDashboardAskPrompt/.test(normalize));
+check("templates executive", /id: "executive-snapshot"/.test(templates));
+check("api list gate", /requireApiSessionTab\(MIKES_REPORT_BUILDER_TAB_ID\)/.test(listApi));
+check("api stamps session user", /userId: scoped\.tenant\.userId/.test(listApi) && /tenantId: scoped\.tenant\.tenantId/.test(listApi));
+check("api item crud", /export async function GET/.test(itemApi) && /export async function PUT/.test(itemApi) && /export async function DELETE/.test(itemApi));
+check("preview reuses ask tools", /resolveDashboardLayout/.test(previewApi));
+check("audit actions", /DASHBOARD_CREATE/.test(actions) && /dashboard\.create/.test(actions) && /dashboard\.delete/.test(actions));
+check("list route", /DashboardList/.test(listPage));
+check("edit route", /DashboardStudio/.test(editPage));
+check("ui empty + scope", /No private dashboards yet/.test(listUi) && /Private to me/.test(listUi) && /Shared with tenant/.test(listUi));
+check("studio ask mike", /Summarize with Ask Mike/.test(studioUi) && /\/api\/ask\/saved/.test(studioUi));
+check("openAskMike predict opt", /predict/.test(askOpen));
+check("report builder check still present", /MIKES_REPORT_BUILDER_TAB_ID/.test(reportCheck));
+
+let failed = 0;
+for (let i = 0; i < checks.length; i++) {
+  const row = checks[i];
+  console.log((row.ok ? "PASS" : "FAIL") + "  " + row.name + (row.detail ? "  " + row.detail : ""));
+  if (!row.ok) failed += 1;
+}
+console.log("Dashboard builder check: " + (checks.length - failed) + "/" + checks.length);
+process.exit(failed ? 1 : 0);

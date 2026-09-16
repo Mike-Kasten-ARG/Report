@@ -1,0 +1,619 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
+import { openAskMike } from "../../lib/askMikeOpen";
+import { blankWidget } from "../../lib/dashboards/templates";
+import {
+  buildDashboardAskPrompt,
+  normalizeAskLink,
+  normalizeLayout,
+  normalizeWidth,
+} from "../../lib/dashboards/normalize";
+import type {
+  DashboardAskLink,
+  DashboardLayout,
+  DashboardResolvedMap,
+  DashboardScope,
+  DashboardWidget,
+  SavedDashboard,
+} from "../../lib/dashboards/types";
+import DashboardWidgetCard from "./DashboardWidgetCard";
+
+const WIDGET_LABEL: Record<string, string> = {
+  kpi: "KPI strip",
+  chart: "Chart",
+  table: "Data table",
+  text: "Note",
+  ask: "Ask Mike",
+};
+
+function filterQuery(search: URLSearchParams) {
+  const params = new URLSearchParams();
+  ["year", "month", "salesman", "branch"].forEach(function (key) {
+    const value = search.get(key);
+    if (value && value !== "all") params.set(key, value);
+  });
+  return params.toString();
+}
+
+export default function DashboardStudio({ id }: { id: string }) {
+  const search = useSearchParams();
+  const { data: session } = useSession();
+  const isMaster = !!(session && session.user && session.user.isMaster);
+  const allowedTabs = session && session.user ? session.user.allowedTabs : null;
+  const canAskMike = canAccessTab({ isMaster: isMaster, allowedTabs: allowedTabs }, ASK_MIKE_TAB_ID);
+  const qs = useMemo(
+    function () {
+      return filterQuery(search);
+    },
+    [search]
+  );
+  const [dashboard, setDashboard] = useState<SavedDashboard | null>(null);
+  const [layout, setLayout] = useState<DashboardLayout | null>(null);
+  const [name, setName] = useState("");
+  const [scope, setScope] = useState<DashboardScope>("user");
+  const [pinned, setPinned] = useState(false);
+  const [resolved, setResolved] = useState<DashboardResolvedMap>({});
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [askDraft, setAskDraft] = useState("");
+  const [askDraftName, setAskDraftName] = useState("");
+  const [askSaving, setAskSaving] = useState(false);
+
+  const load = useCallback(
+    async function () {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/dashboards/" + id);
+        const data = await res.json();
+        if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Failed to load");
+        setDashboard(data.dashboard);
+        setLayout(normalizeLayout(data.dashboard.layout));
+        setName(data.dashboard.name);
+        setScope(data.dashboard.scope === "tenant" ? "tenant" : "user");
+        setPinned(!!data.dashboard.pinned);
+      } catch (e: any) {
+        setError(e && e.message ? e.message : "Failed to load");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [id]
+  );
+
+  useEffect(
+    function () {
+      load();
+    },
+    [load]
+  );
+
+  const refreshPreview = useCallback(
+    async function (nextLayout: DashboardLayout) {
+      setResolving(true);
+      try {
+        const res = await fetch("/api/dashboards/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            layout: nextLayout,
+            year: search.get("year") || "all",
+            month: search.get("month") || "all",
+            salesman: search.get("salesman") || "all",
+            branch: search.get("branch") || "all",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Preview failed");
+        setResolved(data.resolved && typeof data.resolved === "object" ? data.resolved : {});
+        setStatus("Reran against live tenant APIs · layout is saved, metrics are not frozen");
+      } catch (e: any) {
+        setError(e && e.message ? e.message : "Preview failed");
+      } finally {
+        setResolving(false);
+      }
+    },
+    [search]
+  );
+
+  useEffect(
+    function () {
+      if (!layout) return;
+      refreshPreview(layout);
+    },
+    [layout, refreshPreview]
+  );
+
+  const canEdit = !!(dashboard && dashboard.canWrite);
+  const selected = useMemo(
+    function () {
+      if (!layout || !selectedId) return null;
+      for (let i = 0; i < layout.widgets.length; i++) {
+        if (layout.widgets[i].id === selectedId) return layout.widgets[i];
+      }
+      return null;
+    },
+    [layout, selectedId]
+  );
+
+  function patchLayout(next: DashboardLayout) {
+    setLayout(next);
+  }
+
+  function updateWidgets(widgets: DashboardWidget[]) {
+    if (!layout) return;
+    patchLayout(Object.assign({}, layout, { widgets: widgets }));
+  }
+
+  async function save() {
+    if (!layout || !dashboard || !canEdit) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/dashboards/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, layout: layout, scope: scope, pinned: pinned }),
+      });
+      const data = await res.json();
+      if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Save failed");
+      setDashboard(data.dashboard);
+      setScope(data.dashboard.scope === "tenant" ? "tenant" : "user");
+      setPinned(!!data.dashboard.pinned);
+      setStatus("Saved");
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function addWidget(type: DashboardWidget["type"]) {
+    if (!layout) return;
+    const widget = blankWidget(type);
+    updateWidgets(layout.widgets.concat([widget]));
+    setSelectedId(widget.id);
+  }
+
+  function moveWidget(widgetId: string, dir: number) {
+    if (!layout) return;
+    const idx = layout.widgets.findIndex(function (w) {
+      return w.id === widgetId;
+    });
+    if (idx < 0) return;
+    const next = layout.widgets.slice();
+    const target = idx + dir;
+    if (target < 0 || target >= next.length) return;
+    const tmp = next[idx];
+    next[idx] = next[target];
+    next[target] = tmp;
+    updateWidgets(next);
+  }
+
+  function removeWidget(widgetId: string) {
+    if (!layout) return;
+    updateWidgets(
+      layout.widgets.filter(function (w) {
+        return w.id !== widgetId;
+      })
+    );
+    if (selectedId === widgetId) setSelectedId(null);
+  }
+
+  function patchWidget(widgetId: string, patch: Partial<DashboardWidget>) {
+    if (!layout) return;
+    updateWidgets(
+      layout.widgets.map(function (w) {
+        if (w.id !== widgetId) return w;
+        return Object.assign({}, w, patch);
+      })
+    );
+  }
+
+  function summarize() {
+    if (!layout) return;
+    openAskMike(buildDashboardAskPrompt({ name: name || "Untitled dashboard", layout: layout }));
+  }
+
+  async function saveAskLink() {
+    if (!layout || !canAskMike) return;
+    const prompt = askDraft.trim();
+    if (!prompt) return;
+    setAskSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/ask/saved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: askDraftName.trim() || name + " prompt",
+          prompt: prompt,
+          mode: "normal",
+        }),
+      });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      const savedId = data && data.prompt && data.prompt.id ? String(data.prompt.id) : "";
+      const link = normalizeAskLink({
+        name: (data && data.prompt && data.prompt.name) || askDraftName || name,
+        prompt: (data && data.prompt && data.prompt.prompt) || prompt,
+        mode: (data && data.prompt && data.prompt.mode) || "normal",
+        savedPromptId: savedId || undefined,
+      });
+      if (!link) throw new Error("Could not attach prompt");
+      if (!res.ok) {
+        link.savedPromptId = undefined;
+        setStatus("Linked on this dashboard (Ask Mike saved list unavailable: " + (data.error || res.status) + ")");
+      } else {
+        setStatus("Saved to Ask Mike and linked on this dashboard");
+      }
+      patchLayout(Object.assign({}, layout, { askLinks: layout.askLinks.concat([link]) }));
+      setAskDraft("");
+      setAskDraftName("");
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Could not save Ask Mike prompt");
+    } finally {
+      setAskSaving(false);
+    }
+  }
+
+  function removeAskLink(linkId: string) {
+    if (!layout) return;
+    patchLayout(
+      Object.assign({}, layout, {
+        askLinks: layout.askLinks.filter(function (link) {
+          return link.id !== linkId;
+        }),
+      })
+    );
+  }
+
+  if (loading) {
+    return <p className="text-sm text-m-text-muted">Loading dashboard…</p>;
+  }
+  if (!layout || !dashboard) {
+    return (
+      <div>
+        <p className="text-sm text-red-300">{error || "Dashboard not found"}</p>
+        <Link href={"/mikes-builder/dashboards" + (qs ? "?" + qs : "")} className="text-sm text-m-accent mt-3 inline-block">
+          Back to Dashboard Builder
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div className="min-w-0">
+          <p className="text-[11px] uppercase tracking-[0.18em] text-m-text-muted font-semibold">Mike&apos;s Builder</p>
+          <div className="flex flex-wrap items-center gap-2 mt-1">
+            {canEdit ? (
+              <input
+                value={name}
+                onChange={function (e) {
+                  setName(e.target.value);
+                }}
+                className="bg-transparent text-2xl font-bold text-white border-b border-transparent focus:border-m-accent outline-none min-w-[12rem]"
+              />
+            ) : (
+              <h1 className="text-2xl font-bold text-white">{name}</h1>
+            )}
+          </div>
+          <p className="text-xs text-m-text-muted mt-2">
+            {dashboard.scope === "tenant" ? "Tenant-scoped" : "Private to you"}
+            {dashboard.ownerUsername && !dashboard.mine ? " · " + dashboard.ownerUsername : ""}
+            {" · "}
+            <Link href={"/mikes-builder/dashboards" + (qs ? "?" + qs : "")} className="text-m-accent hover:text-white">
+              All dashboards
+            </Link>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canAskMike ? (
+            <button
+              type="button"
+              onClick={summarize}
+              className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
+            >
+              Summarize with Ask Mike
+            </button>
+          ) : null}
+          {canEdit ? (
+            <>
+              <label className="text-xs text-m-text-muted flex items-center gap-1">
+                Scope
+                <select
+                  value={scope}
+                  disabled={!dashboard.mine}
+                  onChange={function (e) {
+                    setScope(e.target.value === "tenant" ? "tenant" : "user");
+                  }}
+                  className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white disabled:opacity-60"
+                  title={dashboard.mine ? "Owner can change scope" : "Only the owner can change scope"}
+                >
+                  <option value="user">User (private)</option>
+                  <option value="tenant">Tenant (shared)</option>
+                </select>
+              </label>
+              <label className="text-xs text-m-text-muted flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={pinned}
+                  onChange={function (e) {
+                    setPinned(e.target.checked);
+                  }}
+                />
+                Pin
+              </label>
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving}
+                className="px-3 py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {error ? (
+        <div className="mb-3 bg-red-900/20 border border-red-500/40 rounded p-2 text-sm text-red-200">{error}</div>
+      ) : null}
+      <p className="text-[11px] text-m-text-muted mb-4">
+        {resolving ? "Rerunning live tenant APIs…" : status || "Layout saved · metrics refresh on open"}
+        {" · "}sidebar year/month/salesman/branch apply to every widget
+      </p>
+
+      <div className={canEdit ? "grid xl:grid-cols-[220px_minmax(0,1fr)_280px] gap-4 items-start" : ""}>
+        {canEdit ? (
+          <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Widgets</p>
+              {layout.widgets.map(function (widget) {
+                return (
+                  <div
+                    key={widget.id}
+                    className={
+                      "flex items-center gap-1 px-2 py-1 rounded text-xs mb-1 " +
+                      (selectedId === widget.id ? "bg-m-dark text-white" : "text-m-text")
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="flex-1 text-left truncate"
+                      onClick={function () {
+                        setSelectedId(widget.id);
+                      }}
+                    >
+                      {WIDGET_LABEL[widget.type] || widget.type}
+                      {widget.title ? " · " + widget.title : ""}
+                    </button>
+                    <button type="button" onClick={function () { moveWidget(widget.id, -1); }} title="Up">
+                      ↑
+                    </button>
+                    <button type="button" onClick={function () { moveWidget(widget.id, 1); }} title="Down">
+                      ↓
+                    </button>
+                    <button type="button" onClick={function () { removeWidget(widget.id); }} title="Remove">
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+              {layout.widgets.length === 0 ? (
+                <p className="text-[11px] text-m-text-muted">No widgets yet. Add one below.</p>
+              ) : null}
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Add widget</p>
+              <div className="flex flex-wrap gap-1">
+                {(["kpi", "chart", "table", "text", "ask"] as const).map(function (type) {
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={function () {
+                        addWidget(type);
+                      }}
+                      className="px-2 py-1 rounded border border-m-border text-[11px] text-m-text hover:border-m-accent"
+                    >
+                      {WIDGET_LABEL[type]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </aside>
+        ) : null}
+
+        <div className="min-w-0">
+          {layout.widgets.length === 0 ? (
+            <div className="bg-m-card border border-m-border rounded-lg p-8 text-sm text-m-text-muted">
+              Empty dashboard. Add a KPI strip, chart, table, note, or Ask Mike card.
+            </div>
+          ) : (
+            <div className="grid grid-cols-12 gap-3">
+              {layout.widgets.map(function (widget) {
+                return (
+                  <DashboardWidgetCard
+                    key={widget.id}
+                    widget={widget}
+                    resolved={resolved[widget.id]}
+                    layout={layout}
+                    dashboardName={name}
+                    canAskMike={canAskMike}
+                    selected={selectedId === widget.id}
+                    onSelect={
+                      canEdit
+                        ? function () {
+                            setSelectedId(widget.id);
+                          }
+                        : undefined
+                    }
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {canEdit ? (
+          <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-m-accent font-semibold">Ask Mike</p>
+              <p className="text-xs text-m-text-muted mt-1 mb-2">
+                Opens the existing Ask Mike drawer with this dashboard as context. Linked prompts reuse{" "}
+                <code className="text-[10px]">/api/ask/saved</code>.
+              </p>
+              {canAskMike ? (
+                <>
+                  <input
+                    value={askDraftName}
+                    onChange={function (e) {
+                      setAskDraftName(e.target.value);
+                    }}
+                    placeholder="Prompt name"
+                    className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white mb-2"
+                  />
+                  <textarea
+                    value={askDraft}
+                    onChange={function (e) {
+                      setAskDraft(e.target.value);
+                    }}
+                    rows={3}
+                    placeholder="e.g. What needs attention on this dashboard?"
+                    className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white mb-2"
+                  />
+                  <button
+                    type="button"
+                    onClick={saveAskLink}
+                    disabled={askSaving || !askDraft.trim()}
+                    className="w-full py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium disabled:opacity-50"
+                  >
+                    {askSaving ? "Saving…" : "Save prompt + link"}
+                  </button>
+                </>
+              ) : (
+                <p className="text-xs text-m-text-muted">Grant Ask Mike on User Master to attach or launch prompts.</p>
+              )}
+              {layout.askLinks.length ? (
+                <ul className="mt-3 space-y-2">
+                  {layout.askLinks.map(function (link: DashboardAskLink) {
+                    return (
+                      <li key={link.id} className="border border-m-border rounded p-2">
+                        <p className="text-xs text-white font-medium">{link.name}</p>
+                        <p className="text-[11px] text-m-text-muted line-clamp-2 mt-0.5">{link.prompt}</p>
+                        <div className="flex gap-2 mt-2">
+                          {canAskMike ? (
+                            <button
+                              type="button"
+                              onClick={function () {
+                                openAskMike(link.prompt, { predict: link.mode === "Predict" });
+                              }}
+                              className="text-[11px] text-m-accent hover:text-white"
+                            >
+                              Run
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={function () {
+                              removeAskLink(link.id);
+                            }}
+                            className="text-[11px] text-m-text-muted hover:text-red-300"
+                          >
+                            Unlink
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+
+            {selected ? (
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Selected widget</p>
+                <label className="block text-[11px] text-m-text-muted mb-1">Title</label>
+                <input
+                  value={selected.title || ""}
+                  onChange={function (e) {
+                    patchWidget(selected.id, { title: e.target.value });
+                  }}
+                  className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mb-2"
+                />
+                <label className="block text-[11px] text-m-text-muted mb-1">Width</label>
+                <select
+                  value={selected.w}
+                  onChange={function (e) {
+                    patchWidget(selected.id, { w: normalizeWidth(e.target.value) });
+                  }}
+                  className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mb-2"
+                >
+                  <option value={3}>Quarter</option>
+                  <option value={4}>Third</option>
+                  <option value={6}>Half</option>
+                  <option value={12}>Full</option>
+                </select>
+                {selected.type === "text" ? (
+                  <textarea
+                    value={selected.text || ""}
+                    onChange={function (e) {
+                      patchWidget(selected.id, { text: e.target.value });
+                    }}
+                    rows={4}
+                    className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mt-2"
+                  />
+                ) : null}
+                {selected.type === "ask" ? (
+                  <>
+                    <textarea
+                      value={selected.askPrompt || ""}
+                      onChange={function (e) {
+                        patchWidget(selected.id, { askPrompt: e.target.value });
+                      }}
+                      rows={4}
+                      className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mt-2"
+                    />
+                    <label className="block text-[11px] text-m-text-muted mt-2 mb-1">Ask mode</label>
+                    <select
+                      value={selected.askMode === "Predict" ? "Predict" : "normal"}
+                      onChange={function (e) {
+                        patchWidget(selected.id, {
+                          askMode: e.target.value === "Predict" ? "Predict" : "normal",
+                        });
+                      }}
+                      className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white"
+                    >
+                      <option value="normal">Ask</option>
+                      <option value="Predict">Predict</option>
+                    </select>
+                  </>
+                ) : null}
+                {selected.tool ? (
+                  <p className="mt-2 text-[11px] text-m-accent">Grounded in {selected.tool}</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="text-xs text-m-text-muted">Select a widget to rename it or change width.</p>
+            )}
+          </aside>
+        ) : null}
+      </div>
+    </div>
+  );
+}
