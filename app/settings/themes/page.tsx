@@ -41,7 +41,7 @@ export default function ThemesPage() {
               }}
               aria-pressed={selected}
               className={
-                "text-left rounded-lg p-4 border transition-colors focus:outline-none focus:ring-2 focus:ring-m-accent " +
+                "text-left rounded-lg p-4 min-h-11 border transition-colors focus:outline-none focus:ring-2 focus:ring-m-accent " +
                 (selected
                   ? "bg-m-card border-m-accent ring-1 ring-m-accent"
                   : "bg-m-card/60 border-m-border hover:border-m-accent/50")

@@ -308,7 +308,7 @@ export default function BriefingSettingsPage() {
                     onClick={function () {
                       removeRecipient(email);
                     }}
-                    className="text-xs text-m-text-muted hover:text-white"
+                    className="min-h-11 px-2 text-xs text-m-text-muted hover:text-white"
                   >
                     Remove
                   </button>
@@ -319,7 +319,7 @@ export default function BriefingSettingsPage() {
         ) : (
           <p className="text-sm text-m-text-muted mb-4">No recipients yet.</p>
         )}
-        <form onSubmit={addRecipient} className="flex gap-2">
+        <form onSubmit={addRecipient} className="flex flex-col sm:flex-row gap-2">
           <input
             type="email"
             value={emailDraft}
@@ -327,11 +327,11 @@ export default function BriefingSettingsPage() {
               setEmailDraft(e.target.value);
             }}
             placeholder="name@company.com"
-            className="flex-1 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
+            className="flex-1 min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
           />
           <button
             type="submit"
-            className="px-3 py-2 rounded bg-m-border text-white text-sm hover:bg-[#3d2b5e]"
+            className="min-h-11 px-3 py-2 rounded bg-m-border text-white text-sm hover:bg-[#3d2b5e]"
           >
             Add
           </button>
@@ -353,7 +353,7 @@ export default function BriefingSettingsPage() {
                 }}
                 aria-pressed={on}
                 className={
-                  "px-3 py-1.5 rounded text-sm border " +
+                  "min-h-11 px-3 py-1.5 rounded text-sm border " +
                   (on
                     ? "bg-m-accent border-m-accent text-m-on-accent"
                     : "bg-m-dark border-m-border text-m-text-muted hover:text-white")
@@ -373,7 +373,7 @@ export default function BriefingSettingsPage() {
               onChange={function (e) {
                 patch({ sendTime: e.target.value });
               }}
-              className="mt-1 w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
+              className="mt-1 w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
             />
           </label>
           <label className="block">
@@ -383,7 +383,7 @@ export default function BriefingSettingsPage() {
               onChange={function (e) {
                 patch({ timezone: e.target.value });
               }}
-              className="mt-1 w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
+              className="mt-1 w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
             >
               {timezoneOptions.map(function (tz) {
                 return (
@@ -461,12 +461,12 @@ export default function BriefingSettingsPage() {
         )}
       </section>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col sm:flex-row flex-wrap gap-3">
         <button
           type="button"
           onClick={save}
           disabled={saving}
-          className="px-4 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="min-h-11 px-4 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save"}
         </button>
@@ -474,7 +474,7 @@ export default function BriefingSettingsPage() {
           type="button"
           onClick={sendTest}
           disabled={testing || saving}
-          className="px-4 py-2 rounded border border-m-border text-white text-sm hover:bg-m-card disabled:opacity-50"
+          className="min-h-11 px-4 py-2 rounded border border-m-border text-white text-sm hover:bg-m-card disabled:opacity-50"
         >
           {testing ? "Sending…" : "Send test brief now"}
         </button>
