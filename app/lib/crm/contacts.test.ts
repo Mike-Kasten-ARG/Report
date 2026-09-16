@@ -177,12 +177,23 @@ test("parseContactFilters reads party_type, name, email", function () {
   assert.equal(filters.nteCustomerId, "YB-1001");
   assert.equal(filters.page, 2);
   assert.equal(filters.pageSize, 25);
+  assert.equal(filters.lite, false);
+  assert.equal(filters.meta, false);
   assert.equal(likePattern("a%b"), "%a\\%b%");
 });
 
 test("parseContactFilters accepts nte_customer_id alias for Account deep-link", function () {
   const filters = parseContactFilters(new URLSearchParams("nte_customer_id=YB-42"));
   assert.equal(filters.nteCustomerId, "YB-42");
+});
+
+test("parseContactFilters lite and meta skip full-book flags", function () {
+  const lite = parseContactFilters(new URLSearchParams("lite=1"));
+  assert.equal(lite.lite, true);
+  assert.equal(lite.meta, false);
+  const meta = parseContactFilters(new URLSearchParams("meta=true"));
+  assert.equal(meta.meta, true);
+  assert.equal(meta.lite, false);
 });
 
 test("parseContactFilters keeps contactType off party_type", function () {

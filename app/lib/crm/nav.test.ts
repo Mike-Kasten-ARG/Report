@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CRM_ACCOUNTS_HREF,
+  CRM_ACTIVITY_HREF,
   CRM_CONTACTS_HREF,
   CRM_HOME_HREF,
   CRM_NAV,
@@ -9,22 +10,19 @@ import {
   crmNavActive,
 } from "./nav";
 
-test("CRM shell nav is Accounts | Contacts | Opportunities; Activity reserved", function () {
+test("CRM shell nav is Accounts | Contacts | Opportunities | Activity", function () {
   assert.deepEqual(CRM_NAV, [
     { id: "accounts", name: "Accounts", path: "/crm/accounts" },
     { id: "contacts", name: "Contacts", path: "/crm/contacts" },
     { id: "opportunities", name: "Opportunities", path: "/crm/opportunities" },
+    { id: "activity", name: "Activity", path: "/crm/activity" },
   ]);
-  assert.equal(
-    CRM_NAV.some(function (item) {
-      return item.id === "activity";
-    }),
-    false
-  );
   assert.equal(CRM_HOME_HREF, "/crm/accounts");
   assert.equal(CRM_ACCOUNTS_HREF, "/crm/accounts");
   assert.equal(CRM_CONTACTS_HREF, "/crm/contacts");
   assert.equal(CRM_OPPORTUNITIES_HREF, "/crm/opportunities");
+  assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
+  assert.equal(CRM_NAV[CRM_NAV.length - 1].id, "activity");
 });
 
 test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function () {
@@ -39,4 +37,8 @@ test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function 
   assert.equal(crmNavActive("/crm/opportunities", CRM_OPPORTUNITIES_HREF), true);
   assert.equal(crmNavActive("/crm/opportunities/q1", CRM_OPPORTUNITIES_HREF), true);
   assert.equal(crmNavActive("/crm/accounts", CRM_OPPORTUNITIES_HREF), false);
+  assert.equal(crmNavActive("/crm/activity", CRM_ACTIVITY_HREF), true);
+  assert.equal(crmNavActive("/crm/activity", CRM_CONTACTS_HREF), false);
+  assert.equal(crmNavActive("/crm/contacts", CRM_ACTIVITY_HREF), false);
+  assert.equal(crmNavActive("/crm/activity", CRM_OPPORTUNITIES_HREF), false);
 });

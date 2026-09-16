@@ -39,8 +39,8 @@ function CrmSessionControls() {
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <p className="max-w-[10rem] truncate text-sm font-medium text-white" title={user.username}>
+    <div className="flex min-w-0 shrink-0 items-center justify-end gap-2">
+      <p className="hidden max-w-[10rem] truncate text-sm font-medium text-white sm:block" title={user.username}>
         {user.username}
       </p>
       {isMaster && tenants.length > 0 ? (
@@ -49,7 +49,7 @@ function CrmSessionControls() {
           onChange={function (e) {
             onSwitch(e.target.value);
           }}
-          className="ui-input w-auto min-w-[8rem] max-w-[12rem]"
+          className="ui-input w-auto min-w-[7rem] max-w-[9rem] sm:max-w-[12rem]"
           title="Switch tenant"
         >
           {tenants.map(function (t) {
@@ -74,7 +74,7 @@ function CrmSessionControls() {
   );
 }
 
-/** B0 shell chrome. Do not edit Coder 3 Accounts or Coder 4 Contacts pages from here. */
+/** Shared CRM chrome. Accounts / Contacts / Activity pages own their bodies. */
 export default function CrmChrome() {
   const pathname = usePathname() || "";
 
@@ -83,29 +83,31 @@ export default function CrmChrome() {
       className="sticky top-0 z-20 border-b border-m-border bg-m-sidebar/95 backdrop-blur-md"
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
     >
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-        <ProductSwitcher variant="inline" className="min-w-0" />
-        <nav className="flex min-h-11 flex-wrap items-center gap-1" aria-label="CRM">
-          {CRM_NAV.map(function (item) {
-            const active = crmNavActive(pathname, item.path);
-            return (
-              <Link
-                key={item.id}
-                href={item.path}
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
-                }`}
-              >
-                {item.name}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="ml-auto">
-          <CrmSessionControls />
-        </div>
+      <div className="flex items-center gap-2 px-3 py-2 sm:px-6">
+        <ProductSwitcher variant="inline" className="min-w-0 flex-1" />
+        <CrmSessionControls />
       </div>
+      <nav
+        className="flex min-h-11 items-center gap-1 overflow-x-auto px-3 pb-2 sm:px-6"
+        aria-label="CRM"
+        style={{ WebkitOverflowScrolling: "touch" }}
+      >
+        {CRM_NAV.map(function (item) {
+          const active = crmNavActive(pathname, item.path);
+          return (
+            <Link
+              key={item.id}
+              href={item.path}
+              aria-current={active ? "page" : undefined}
+              className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
+              }`}
+            >
+              {item.name}
+            </Link>
+          );
+        })}
+      </nav>
     </header>
   );
 }
