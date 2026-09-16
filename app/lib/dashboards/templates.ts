@@ -21,7 +21,7 @@ export const DASHBOARD_TEMPLATES: {
     meta: {
       id: "executive-snapshot",
       name: "Executive snapshot",
-      description: "Morning Brief position, exceptions, and an Ask Mike summarize card — from the executive overview API.",
+      description: "Company health cards: sales, AR, working capital, exceptions, and an Ask Mike summary.",
       tools: ["get_executive_overview"],
     },
     build: function () {
@@ -73,7 +73,7 @@ export const DASHBOARD_TEMPLATES: {
     meta: {
       id: "sales-flash",
       name: "Sales flash",
-      description: "Invoice KPIs and a note — same Invoice Dash numbers Ask Mike already quotes.",
+      description: "Invoice book KPIs plus a note and an Ask Mike card for the current window.",
       tools: ["get_invoice_kpis"],
     },
     build: function () {
@@ -114,7 +114,7 @@ export const DASHBOARD_TEMPLATES: {
     meta: {
       id: "ar-collection",
       name: "AR collection",
-      description: "Open AR/AP balances and overdue concentration from the AR/AP summary tool.",
+      description: "Open AR/AP balances and the overdue customers driving the book.",
       tools: ["get_ar_ap_summary"],
     },
     build: function () {
@@ -173,7 +173,7 @@ export const DASHBOARD_TEMPLATES: {
     meta: {
       id: "purchasing-open-book",
       name: "Purchasing open book",
-      description: "Open PO count/$, YTD ordered/received, and needs-attention from Purchasing Overview.",
+      description: "Open POs, inbound risk, and what needs attention in purchasing.",
       tools: ["get_purchasing_overview"],
     },
     build: function () {
