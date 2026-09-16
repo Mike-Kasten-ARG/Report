@@ -70,7 +70,8 @@ test("Create Prospect INSERT also writes crm_audit_events; no DDL and no audit U
   assert.match(audit, /public\.crm_audit_events/);
   assert.match(audit, /prospect_created/);
   assert.doesNotMatch(audit, /CREATE TABLE/i);
-  assert.doesNotMatch(audit, /\/crm\/audit/);
+  assert.doesNotMatch(audit, /from "\.\/audit"/);
+  assert.doesNotMatch(audit, /app\/crm\/audit/);
   const route = readFileSync(join(here, "../../api/crm/prospects/route.ts"), "utf8");
   assert.match(route, /actorId: gated\.userId/);
   assert.match(route, /actorLabel: gated\.username/);
