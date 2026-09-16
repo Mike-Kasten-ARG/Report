@@ -9,8 +9,12 @@ import {
   sidebarFilterSummary,
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
+import type { FilterTenant } from "../lib/auth/tenantFilter";
 
 type SidebarFiltersProps = {
+  tenants: FilterTenant[];
+  selectedTenantId: string;
+  onTenantChange: (tenantId: string) => void;
   selectedYear: string;
   selectedMonth: string;
   selectedSalesman: string;
@@ -28,6 +32,9 @@ type SidebarFiltersProps = {
 };
 
 export default function SidebarFilters({
+  tenants,
+  selectedTenantId,
+  onTenantChange,
   selectedYear,
   selectedMonth,
   selectedSalesman,
@@ -57,7 +64,11 @@ export default function SidebarFilters({
     });
   }
 
+  const currentTenant = tenants.find(function (t) {
+    return t.id === selectedTenantId;
+  });
   const snapshot = {
+    tenantLabel: currentTenant ? currentTenant.displayLabel : "",
     year: selectedYear,
     month: selectedMonth,
     salesman: selectedSalesman,
@@ -68,6 +79,9 @@ export default function SidebarFilters({
   const activeCount = countActiveSidebarFilters(snapshot);
   const summary = sidebarFilterSummary(snapshot);
   const label = activeCount > 0 ? "Filters (" + activeCount + " active)" : "Filters";
+  const tenantIds = tenants.map(function (t) {
+    return t.id;
+  });
 
   return (
     <div className="shrink-0 border-b border-m-border bg-m-sidebar">
@@ -151,6 +165,23 @@ export default function SidebarFilters({
             {salesmen.map((name) => (
               <option key={name} value={name}>
                 {name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={selectedTenantId}
+            onChange={(e) => onTenantChange(e.target.value)}
+            className="ui-input mb-2"
+            title="Tenant"
+          >
+            {selectedTenantId && !tenantIds.includes(selectedTenantId) && (
+              <option value={selectedTenantId}>
+                {currentTenant ? currentTenant.displayLabel : selectedTenantId}
+              </option>
+            )}
+            {tenants.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.displayLabel}
               </option>
             ))}
           </select>

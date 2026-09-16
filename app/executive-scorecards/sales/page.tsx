@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import {
   SALES_SCORE_METRICS,
   loadSalesScoreWeights,
@@ -97,9 +98,8 @@ export default function SalesScorecardPage() {
         if (pair[0]) params.set(decodeURIComponent(pair[0]), decodeURIComponent(pair[1] || ""));
       }
     }
-    const qs = params.toString();
-    return qs ? "?" + qs : "";
-  }, [query.year, query.month, query.salesman, query.branch, weightQs]);
+    return querySuffix(params, query.tenantId);
+  }, [query.year, query.month, query.salesman, query.branch, query.tenantId, weightQs]);
 
   const sliderHref = useMemo(() => {
     const params = new URLSearchParams();

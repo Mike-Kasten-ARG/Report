@@ -17,6 +17,8 @@ const MONTH_SHORT = [
 ];
 
 export type SidebarFilterSnapshot = {
+  /** Display-only (session tenant). Not a URL param and not counted as "active". */
+  tenantLabel?: string;
   year: string;
   month: string;
   salesman: string;
@@ -48,6 +50,7 @@ export function countActiveSidebarFilters(filters: SidebarFilterSnapshot): numbe
 
 export function sidebarFilterSummary(filters: SidebarFilterSnapshot): string {
   const parts: string[] = [];
+  if (filters.tenantLabel) parts.push(filters.tenantLabel);
   if (filters.year && filters.year !== "all") parts.push(filters.year);
   if (filters.month && filters.month !== "all") {
     const idx = Number(filters.month);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { useInvoiceQuery } from "./useInvoiceQuery";
 
 function parseGroups(searchParams: URLSearchParams) {
@@ -37,8 +38,6 @@ export function useGlQuery() {
   if (report) params.set("report", report);
   if (groups.length) params.set("group", group);
   if (item) params.set("item", item);
-  const qs = params.toString();
-
   return {
     ...base,
     report,
@@ -46,6 +45,7 @@ export function useGlQuery() {
     groups,
     groupLabel: groupLabel(groups),
     item,
-    suffix: qs ? "?" + qs : "",
+    suffix: querySuffix(params, base.tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

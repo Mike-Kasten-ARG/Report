@@ -94,7 +94,7 @@ export default function PurchasingOverviewPage() {
     const row = attention[i];
     attentionItems.push(
       <li key={row.id}>
-        <Link href={(row.href || "/purchasing-dash/late-inbound") + query.suffix} className="flex items-start justify-between gap-3 py-3 hover:bg-white/5 -mx-2 px-2 rounded">
+        <Link href={(row.href || "/purchasing-dash/late-inbound") + (query.hrefSuffix || query.suffix)} className="flex items-start justify-between gap-3 py-3 hover:bg-white/5 -mx-2 px-2 rounded">
           <div>
             <p className="text-white text-sm font-medium">{row.title}</p>
             <p className="text-xs text-m-text-muted mt-1">{row.detail}</p>

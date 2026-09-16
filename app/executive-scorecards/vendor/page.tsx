@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import VendorChooser from "../../components/VendorChooser";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import {
   VENDOR_SCORE_METRICS,
   loadVendorScoreWeights,
@@ -116,9 +117,8 @@ export default function VendorScorecardPage() {
         if (pair[0]) params.set(decodeURIComponent(pair[0]), decodeURIComponent(pair[1] || ""));
       }
     }
-    const qs = params.toString();
-    return qs ? "?" + qs : "";
-  }, [query.year, query.month, query.salesman, query.branch, vendor, weightQs]);
+    return querySuffix(params, query.tenantId);
+  }, [query.year, query.month, query.salesman, query.branch, query.tenantId, vendor, weightQs]);
 
   const sliderHref = useMemo(() => {
     const params = new URLSearchParams();

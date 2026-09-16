@@ -6,6 +6,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTable from "./DataTable";
 import { EXPORT_ROW_MAX, formatDate, formatMoney, type DrilldownQuery } from "../lib/drilldown";
+import { querySuffix } from "../lib/auth/tenantFilter";
+import { useSelectedTenantId } from "../lib/useTenantScope";
 
 function formatCell(format: string | undefined, value: any) {
   if (format === "money") return formatMoney(Number(value));
@@ -38,7 +40,9 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const tenantId = useSelectedTenantId();
   const qs = searchParams.toString();
+  const fetchSuffix = querySuffix(new URLSearchParams(qs), tenantId);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +50,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
   useEffect(() => {
     setLoading(true);
     setError(null);
-    fetch(`/api/drilldown${qs ? `?${qs}` : ""}`)
+    fetch(`/api/drilldown${fetchSuffix}`)
       .then((r) => r.json())
       .then((d) => {
         if (d?.error) {
@@ -61,7 +65,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         setError(err.message || "Failed to fetch data");
         setLoading(false);
       });
-  }, [qs]);
+  }, [fetchSuffix]);
 
   const backHref = safeBack(searchParams.get("from") || defaultBack, defaultBack);
   const page = parseInt(searchParams.get("page") || "0", 10) || 0;

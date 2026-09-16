@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ASK_EVAL_CASES } from "../lib/askEval";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
+import { useSelectedTenantId } from "../lib/useTenantScope";
 import AskMikeSaved from "./AskMikeSaved";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 
@@ -96,6 +97,7 @@ export default function AskMike({
   contextNote?: string;
   surface?: string;
 }) {
+  const tenantId = useSelectedTenantId();
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"ask" | "predict">("ask");
@@ -121,7 +123,7 @@ export default function AskMike({
   useEffect(() => {
     setPredictGroups(null);
     setPredictError(null);
-  }, [year, month, salesman, branch, productLine, priceGroup]);
+  }, [year, month, salesman, branch, productLine, priceGroup, tenantId]);
 
   useEffect(() => {
     if (!open) return;
@@ -162,7 +164,7 @@ export default function AskMike({
       .finally(function () {
         setPredictLoading(false);
       });
-  }, [open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup]);
+  }, [open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });

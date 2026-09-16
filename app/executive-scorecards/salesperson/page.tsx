@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import SalespersonChooser from "../../components/SalespersonChooser";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import {
   SALESPERSON_SCORE_METRICS,
   loadSalespersonScoreWeights,
@@ -116,9 +117,8 @@ export default function SalespersonScorecardPage() {
         if (pair[0]) params.set(decodeURIComponent(pair[0]), decodeURIComponent(pair[1] || ""));
       }
     }
-    const qs = params.toString();
-    return qs ? "?" + qs : "";
-  }, [query.year, query.month, query.salesman, query.branch, salesperson, weightQs]);
+    return querySuffix(params, query.tenantId);
+  }, [query.year, query.month, query.salesman, query.branch, query.tenantId, salesperson, weightQs]);
 
   const sliderHref = useMemo(() => {
     const params = new URLSearchParams();

@@ -4,10 +4,39 @@ import { authConfig } from "./auth.config";
 import {
   authenticateUser,
   listMembershipTenants,
+  pickableTenantsForUser,
   userCanActivateTenant,
   type MembershipTenant,
+  type TenantRow,
 } from "./app/lib/auth/users";
+import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
+
+function jwtTenantsFromRows(rows: { id: string; name?: string | null; company_tag?: string | null }[]) {
+  const raw: { id: string; name: string | null; companyTag: string | null }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    raw.push({
+      id: rows[i].id,
+      name: rows[i].name || null,
+      companyTag: rows[i].company_tag || null,
+    });
+  }
+  return sessionTenantOpts(raw);
+}
+
+function membershipRows(memberships: MembershipTenant[]): TenantRow[] {
+  const out: TenantRow[] = [];
+  for (let i = 0; i < memberships.length; i++) {
+    out.push({
+      id: memberships[i].tenantId,
+      name: memberships[i].tenantName,
+      slug: null,
+      company_tag: memberships[i].tenantCompanyTag,
+      active: true,
+    });
+  }
+  return out;
+}
 
 function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
   const ids: string[] = [];
@@ -67,6 +96,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             tenantCompanyTag = memberships[0].tenantCompanyTag;
             tenantName = memberships[0].tenantName;
           }
+          const pickable = user.is_master
+            ? await pickableTenantsForUser({ userId: user.id, isMaster: true })
+            : membershipRows(memberships);
           return {
             id: user.id,
             name: user.username,
@@ -82,6 +114,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               tenantId: tenantId,
               memberships: memberships,
             }),
+            tenants: jwtTenantsFromRows(pickable),
           };
         } catch (err: unknown) {
           const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : "";
@@ -110,6 +143,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.tenantName = user.tenantName;
         token.allowedTenantIds = user.allowedTenantIds || [];
         token.allowedTabs = user.allowedTabs || [];
+        token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
       if (trigger === "update" && session && typeof session === "object" && "tenantId" in session) {
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
@@ -131,6 +165,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           tenantId: tenant.id,
           memberships: memberships,
         });
+        const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });
+        token.tenants = jwtTenantsFromRows(pickable);
       }
       return token;
     },
