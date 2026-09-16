@@ -39,7 +39,14 @@ function openaiConfig(request: Request) {
   return { key: key, url: base + "/chat/completions", model: model };
 }
 
-function systemPrompt(year: string, month: string, salesman: string, branch: string) {
+function systemPrompt(year: string, month: string, salesman: string, branch: string, customer: string) {
+  const customerLine = customer
+    ? "A customer is already selected: " +
+      customer +
+      ". Prefer get_customer_360 / get_customer_scorecard and pass customer=" +
+      customer +
+      " unless the user names a different account."
+    : "If the user names a customer, pass that customer argument on customer-aware tools.";
   return `You are Mike, the MCubed BI analyst for the signed-in tenant.
 
 Rules:
@@ -52,17 +59,19 @@ Rules:
 - Cross-domain questions should call more than one tool.
 - Keep answers short. Do not mention sync gaps or extract freshness.
 
-Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.`;
+Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
+${customerLine}`;
 }
 
-function fallbackToolCalls(question: string) {
+function fallbackToolCalls(question: string, customer: string) {
   const names = suggestAskTools(question);
+  const args = customer ? JSON.stringify({ customer: customer }) : "{}";
   const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
   for (let i = 0; i < names.length; i++) {
     calls.push({
       id: "ask-fallback-" + names[i],
       type: "function",
-      function: { name: names[i], arguments: "{}" },
+      function: { name: names[i], arguments: args },
     });
   }
   return calls;
@@ -105,6 +114,7 @@ export async function POST(request: Request) {
     const month = String(body.month || "all");
     const salesman = String(body.salesman || "all");
     const branch = String(body.branch || "all");
+    const customer = String(body.customer || "").trim();
     const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const ctx: AskContext = {
       request: request,
@@ -113,10 +123,11 @@ export async function POST(request: Request) {
       month: month,
       salesman: salesman,
       branch: branch,
+      customer: customer,
     };
 
     const messages: any[] = [
-      { role: "system", content: systemPrompt(year, month, salesman, branch) },
+      { role: "system", content: systemPrompt(year, month, salesman, branch, customer) },
       ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },
     ];
@@ -158,7 +169,7 @@ export async function POST(request: Request) {
       let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
       if (!toolCalls && !usedFallback && needsGrounding(question)) {
         usedFallback = true;
-        toolCalls = fallbackToolCalls(question);
+        toolCalls = fallbackToolCalls(question, customer);
         messages.push({
           role: "assistant",
           content: "",

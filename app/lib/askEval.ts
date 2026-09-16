@@ -77,6 +77,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     expectedTools: ["get_sales_scorecard"],
     chip: "Sales scorecard grade",
   },
+  {
+    id: "customer-360",
+    question: "How healthy is this customer and what should I do next?",
+    domain: "Customer 360",
+    expectedTools: ["get_customer_360"],
+    chip: "Customer 360 health",
+  },
 ];
 
 function addTool(hits: string[], name: string) {
@@ -120,13 +127,17 @@ export function suggestAskTools(question: string): string[] {
   }
   if (/ytd gp|gp%|gross profit|invoice/.test(q)) addTool(hits, "get_invoice_kpis");
 
+  if (/this customer|customer 360|this account/.test(q)) {
+    addTool(hits, "get_customer_360");
+  }
+
   if (/scorecard|grade/.test(q)) {
     addTool(hits, "get_sales_scorecard");
     if (/customer/.test(q)) addTool(hits, "get_customer_scorecard");
     if (/vendor/.test(q)) addTool(hits, "get_vendor_scorecard");
   }
 
-  if (/morning|brief|healthy|company health|exception/.test(q)) {
+  if (/morning|brief|company health|exception/.test(q) || (/healthy/.test(q) && hits.length === 0)) {
     addTool(hits, "get_executive_overview");
   }
 

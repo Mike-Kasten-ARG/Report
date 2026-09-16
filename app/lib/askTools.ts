@@ -20,6 +20,7 @@ import { buildLacking, buildOverview, loadInventoryBundle } from "./inventoryLib
 import { parseInventoryQuery } from "./inventoryQuery";
 import { loadBackorders, loadOverview as loadOpsOverview } from "./opsLib";
 import { parseOpsQuery } from "./opsQuery";
+import { loadCustomer360 } from "./mikes360/customer360";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -39,6 +40,7 @@ export type AskContext = {
   month: string;
   salesman: string;
   branch: string;
+  customer?: string;
 };
 
 type AskToolDef = {
@@ -82,7 +84,12 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     month: overrideFilter(ctx.month, args.month),
     salesman: overrideFilter(ctx.salesman, args.salesman),
     branch: overrideFilter(ctx.branch, args.branch),
+    customer: overrideFilter(ctx.customer || "", args.customer),
   };
+}
+
+function scopedCustomer(ctx: AskContext, args: Record<string, unknown>) {
+  return argText(args, "customer") || (ctx.customer && ctx.customer !== "all" ? String(ctx.customer).trim() : "");
 }
 
 function argText(args: Record<string, unknown>, key: string) {
@@ -300,11 +307,11 @@ const ASK_TOOLS: AskToolDef[] = [
     name: "get_customer_scorecard",
     description: "Score one customer (or the top account by sales) vs peers: sales, GP%, growth, on-time, conversion.",
     parameters: schema({
-      customer: { type: "string", description: "Customer number or name; omit for the top account" },
+      customer: { type: "string", description: "Customer number or name; omit for the page-selected or top account" },
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const customer = argText(args, "customer");
+      const customer = scopedCustomer(scoped, args);
       const extra = customer ? { customer: customer } : undefined;
       const result = await callGet(getCustomerScorecard, scoped, "/api/customer-scorecard", extra);
       if (!result.ok) return result;
@@ -323,9 +330,72 @@ const ASK_TOOLS: AskToolDef[] = [
         sources: [source("Customer Scorecard", selectedHref, "selected account vs peers")],
         nextSteps: [
           step("Open this customer scorecard", selectedHref),
-          step("Customer scorecards", href(scoped, "/executive-scorecards/customer")),
+          step("Customer 360", href(scoped, "/mikes-360/customer", d.selected && d.selected.cust ? { customer: d.selected.cust } : extra)),
         ],
       };
+    },
+  },
+  {
+    name: "get_customer_360",
+    description:
+      "Customer 360 for one account: identity, YTD/LYTD sales and GP, open AR + aging, open orders, outstanding quotes, scorecard grade, risks, and recommended actions. Prefer this when the user asks about one customer.",
+    parameters: schema({
+      customer: { type: "string", description: "Customer number or name; uses the page-selected customer when omitted" },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const customer = scopedCustomer(scoped, args);
+      try {
+        const data = await loadCustomer360({
+          request: scoped.request,
+          companyTag: scoped.companyTag,
+          year: scoped.year,
+          month: scoped.month,
+          salesman: scoped.salesman,
+          branch: scoped.branch,
+          customer: customer,
+          skipNarrative: true,
+        });
+        const selectedHref = data.identity
+          ? href(scoped, "/mikes-360/customer", { customer: data.identity.cust })
+          : href(scoped, "/mikes-360/customer");
+        return {
+          ok: true,
+          data: {
+            identity: data.identity,
+            sales: data.sales,
+            ar: data.ar && data.ar.data ? { kpis: data.ar.data.kpis, aging: data.ar.data.aging } : { error: data.ar && data.ar.error },
+            orders: data.orders && data.orders.data ? { kpis: data.orders.data.kpis } : { error: data.orders && data.orders.error },
+            quotes: data.quotes && data.quotes.data ? { kpis: data.quotes.data.kpis } : { error: data.quotes && data.quotes.error },
+            scorecard: data.scorecard && data.scorecard.selected
+              ? pick(data.scorecard.selected, ["cust", "name", "score", "rank", "ytd", "lytd", "growthPct", "gp", "invoices"])
+              : null,
+            brief: data.mikeBrief
+              ? {
+                  health: data.mikeBrief.health,
+                  headline: data.mikeBrief.headline,
+                  drivers: data.mikeBrief.drivers,
+                  risks: data.mikeBrief.risks,
+                  actions: data.mikeBrief.actions,
+                }
+              : null,
+          },
+          sources: data.sources && data.sources.length ? data.sources : [source("Customer 360", selectedHref, "assembled tenant dashes")],
+          nextSteps: withDefaultSteps(
+            (data.mikeBrief && data.mikeBrief.actions
+              ? data.mikeBrief.actions.map(function (row: { label: string; href: string }) {
+                  return step(row.label, row.href);
+                })
+              : []) as AskNextStep[],
+            [
+              step("Open Customer 360", selectedHref),
+              step("Customer Scorecard", href(scoped, "/executive-scorecards/customer", data.identity ? { customer: data.identity.cust } : undefined)),
+            ]
+          ),
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Customer 360 failed");
+      }
     },
   },
   {
@@ -433,11 +503,15 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_returns_overview",
     description: "Return $ / qty / GP, percent of sales, and top return customers and products for the window.",
-    parameters: schema(),
+    parameters: schema({
+      customer: { type: "string", description: "Optional customer number or name" },
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseReturnsQuery(askRequest(scoped, "/api/returns/overview")), {
+        const customer = scopedCustomer(scoped, args);
+        const extra = customer ? { customer: customer } : undefined;
+        const q = Object.assign({}, parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra)), {
           companyTag: scoped.companyTag,
         });
         const data = await loadReturnsOverview(q);
@@ -451,12 +525,20 @@ const ASK_TOOLS: AskToolDef[] = [
             needsAttention: firstN(data.needsAttention, 6),
           },
           sources: [
-            source("Returns Overview", href(scoped, "/returns-dash/overview"), "return $ / % of sales"),
-            source("Return Customers", href(scoped, "/returns-dash/customers"), "top return accounts"),
+            source(
+              "Returns Overview",
+              href(scoped, "/returns-dash/overview", extra),
+              "return $ / % of sales"
+            ),
+            source(
+              "Return Customers",
+              href(scoped, "/returns-dash/customers", extra),
+              "top return accounts"
+            ),
           ],
           nextSteps: withDefaultSteps(stepsFromRows(scoped, data.needsAttention, 2), [
-            step("Open Returns Overview", href(scoped, "/returns-dash/overview")),
-            step("Return customers", href(scoped, "/returns-dash/customers")),
+            step("Open Returns Overview", href(scoped, "/returns-dash/overview", extra)),
+            step("Return customers", href(scoped, "/returns-dash/customers", extra)),
           ]),
         };
       } catch (e: any) {
@@ -530,12 +612,16 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_open_orders_summary",
     description: "Open sales-order $ / count / GP and quote $ / conversion / expired share.",
-    parameters: schema(),
+    parameters: schema({
+      customer: { type: "string", description: "Optional customer number or name" },
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
+      const customer = scopedCustomer(scoped, args);
+      const extra = customer ? { customer: customer } : undefined;
       const [orders, quotes] = await Promise.all([
-        callGet(getOpenOrders, scoped, "/api/open-orders"),
-        callGet(getQuotes, scoped, "/api/quotes"),
+        callGet(getOpenOrders, scoped, "/api/open-orders", extra),
+        callGet(getQuotes, scoped, "/api/quotes", extra),
       ]);
       if (!orders.ok && !quotes.ok) {
         return failed(orders.error || quotes.error || "Open orders and quotes failed");
@@ -543,12 +629,17 @@ const ASK_TOOLS: AskToolDef[] = [
       const sources: AskSource[] = [];
       const nextSteps: AskNextStep[] = [];
       if (orders.ok) {
-        sources.push(source("Open Orders", href(scoped, "/open-order-dash/orders"), "open SO $ / aging"));
-        nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders")));
+        sources.push(source("Open Orders", href(scoped, "/open-order-dash/orders", extra), "open SO $ / aging"));
+        nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders", extra)));
       }
       if (quotes.ok) {
-        sources.push(source("Open Quotes", href(scoped, "/open-order-dash/quotes"), "quote $ / conversion / expired"));
-        nextSteps.push(step("Quotes expiring in 14 days", href(scoped, "/open-order-dash/quotes", { expireDays: "14" })));
+        sources.push(source("Open Quotes", href(scoped, "/open-order-dash/quotes", extra), "quote $ / conversion / expired"));
+        nextSteps.push(
+          step(
+            "Quotes expiring in 14 days",
+            href(scoped, "/open-order-dash/quotes", Object.assign({ expireDays: "14" }, extra || {}))
+          )
+        );
       }
       return {
         ok: true,
@@ -572,19 +663,25 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_ar_ap_summary",
     description: "Open AR and AP balances, overdue $ / count, and top overdue customers or vendors.",
-    parameters: schema(),
+    parameters: schema({
+      customer: { type: "string", description: "Optional customer number or name for AR" },
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
+      const customer = scopedCustomer(scoped, args);
+      const arExtra = customer ? { customer: customer } : undefined;
       const [ar, ap] = await Promise.all([
-        callGet(getArOpen, scoped, "/api/ar/open"),
+        callGet(getArOpen, scoped, "/api/ar/open", arExtra),
         callGet(getApOpen, scoped, "/api/ap/open"),
       ]);
       if (!ar.ok && !ap.ok) return failed(ar.error || ap.error || "AR/AP failed");
       const sources: AskSource[] = [];
       const nextSteps: AskNextStep[] = [];
       if (ar.ok) {
-        sources.push(source("AR Open", href(scoped, "/ar-ap-dash/open"), "open AR / overdue"));
-        nextSteps.push(step("Work AR overdue", href(scoped, "/ar-ap-dash/open", { overdue: "1" })));
+        sources.push(source("AR Open", href(scoped, "/ar-ap-dash/open", arExtra), "open AR / overdue"));
+        nextSteps.push(
+          step("Work AR overdue", href(scoped, "/ar-ap-dash/open", Object.assign({ overdue: "1" }, arExtra || {})))
+        );
       }
       if (ap.ok) {
         sources.push(source("AP Open", href(scoped, "/ar-ap-dash/ap-open"), "open AP / overdue"));
