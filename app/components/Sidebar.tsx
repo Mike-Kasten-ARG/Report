@@ -64,7 +64,7 @@ export default function Sidebar() {
       const params = new URLSearchParams();
       if (selectedYear !== "all") params.set("year", selectedYear);
       if (selectedMonth !== "all") params.set("month", selectedMonth);
-      if (selectedSalesman !== "all") params.set("salesman", selectedSalesman);
+      if (selectedSalesman !== "all" && path !== "/mikes-360/salesman") params.set("salesman", selectedSalesman);
       if (selectedBranch !== "all") params.set("branch", selectedBranch);
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;

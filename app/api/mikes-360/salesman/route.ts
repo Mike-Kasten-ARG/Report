@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
+import { mikes360LoadMode } from "../../../lib/mikes360/assemble";
 import { loadSalesman360 } from "../../../lib/mikes360/salesman360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
 
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
       salesman: filterText(searchParams.get("salesman")),
       branch: filterText(searchParams.get("branch")),
       skipNarrative: searchParams.get("skipNarrative") !== "0",
+      mode: mikes360LoadMode(searchParams),
     });
     return NextResponse.json(data);
   } catch (e: any) {

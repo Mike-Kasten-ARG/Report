@@ -2,6 +2,42 @@
 
 import { useEffect, useState } from "react";
 
+export function entitySelectedOn360Url(url: string) {
+  if (url.indexOf("/mikes-360/customer") >= 0) return /[?&]customer=/.test(url);
+  if (url.indexOf("/mikes-360/vendor") >= 0) return /[?&]vendor=/.test(url);
+  if (url.indexOf("/mikes-360/salesman") >= 0) return /[?&]salesman=/.test(url);
+  return false;
+}
+
+export function progressive360Urls(url: string) {
+  if (!entitySelectedOn360Url(url)) return { core: "", slices: "" };
+  const join = url.indexOf("?") >= 0 ? "&" : "?";
+  return { core: url + join + "core=1", slices: url + join + "slices=1" };
+}
+
+function keepLists(prev: any, next: any) {
+  const out = Object.assign({}, next);
+  if (!prev) return out;
+  if (Array.isArray(prev.customers) && (!next.customers || next.customers.length < prev.customers.length)) {
+    out.customers = prev.customers;
+  }
+  if (Array.isArray(prev.vendors) && (!next.vendors || next.vendors.length < prev.vendors.length)) {
+    out.vendors = prev.vendors;
+  }
+  if (Array.isArray(prev.salesmen) && (!next.salesmen || next.salesmen.length < prev.salesmen.length)) {
+    out.salesmen = prev.salesmen;
+  }
+  return out;
+}
+
+function merge360(prev: any, next: any) {
+  if (!next) return prev;
+  if (next.partial === "slices" && prev) {
+    return keepLists(prev, Object.assign({}, prev, next, { partial: prev.partial || "full" }));
+  }
+  return keepLists(prev, next);
+}
+
 export function use360Load(url: string) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -10,22 +46,65 @@ export function use360Load(url: string) {
   useEffect(
     function () {
       const ac = new AbortController();
-      setLoading(true);
       setError(null);
-      fetch(url, { signal: ac.signal })
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (d) {
-          if (d && d.error) setError(d.error);
-          else setData(d);
-          setLoading(false);
-        })
-        .catch(function (err) {
-          if (err && err.name === "AbortError") return;
-          setError(err && err.message ? err.message : "Failed to fetch data");
-          setLoading(false);
-        });
+      setData(function (prev: any) {
+        if (!prev) return entitySelectedOn360Url(url) ? {} : prev;
+        return {
+          customers: prev.customers || [],
+          vendors: prev.vendors || [],
+          salesmen: prev.salesmen || [],
+        };
+      });
+      setLoading(true);
+
+      function apply(d: any) {
+        if (d && d.error) setError(d.error);
+        else {
+          setError(null);
+          setData(function (prev: any) {
+            return merge360(prev, d);
+          });
+        }
+      }
+
+      function fail(err: any) {
+        if (err && err.name === "AbortError") return;
+        setError(err && err.message ? err.message : "Failed to fetch data");
+        setLoading(false);
+      }
+
+      const progressive = progressive360Urls(url);
+      if (progressive.core) {
+        fetch(progressive.core, { signal: ac.signal })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (d) {
+            if (ac.signal.aborted) return;
+            apply(d);
+            setLoading(false);
+            return fetch(progressive.slices, { signal: ac.signal }).then(function (r) {
+              return r.json();
+            });
+          })
+          .then(function (d) {
+            if (!d || ac.signal.aborted) return;
+            apply(d);
+          })
+          .catch(fail);
+      } else {
+        fetch(url, { signal: ac.signal })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (d) {
+            if (ac.signal.aborted) return;
+            apply(d);
+            setLoading(false);
+          })
+          .catch(fail);
+      }
+
       return function () {
         ac.abort();
       };

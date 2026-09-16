@@ -10,6 +10,14 @@ export type Mikes360Filters = {
   branch: string;
 };
 
+export type Mikes360LoadMode = "core" | "slices" | "full";
+
+export function mikes360LoadMode(searchParams: URLSearchParams): Mikes360LoadMode {
+  if (searchParams.get("core") === "1") return "core";
+  if (searchParams.get("slices") === "1") return "slices";
+  return "full";
+}
+
 export type Mikes360Call<T = any> = {
   ok: boolean;
   error: string;

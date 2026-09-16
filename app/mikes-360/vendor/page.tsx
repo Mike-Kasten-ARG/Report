@@ -188,6 +188,9 @@ export default function Vendor360Page() {
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
         </div>
       ) : null}
+      {loading && data && identity ? (
+        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "vendor"}…</p>
+      ) : null}
       {!identity && !loading ? (
         <p className="text-m-text-muted">Choose a vendor to open the 360.</p>
       ) : identity && data ? (

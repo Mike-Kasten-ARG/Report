@@ -92,6 +92,8 @@ export async function GET(request: Request) {
     scanStart = minIso(scanStart, trendBounds.start);
     scanEnd = maxIso(scanEnd, trendBounds.end);
     const customer = emptyToNull(searchParams.get("customer"));
+    const singleOnly = searchParams.get("single") === "1";
+    const customerMatch = singleOnly ? customer : null;
     const weights = parseCustomerScoreWeightsFromSearch(searchParams);
     const w0s = windows[0].start;
     const w0e = windows[0].end;
@@ -184,6 +186,7 @@ export async function GET(request: Request) {
               AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
               AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+              AND (${customerMatch}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${customerMatch}))
           ) line
           GROUP BY line.cust
         ) x
@@ -239,6 +242,7 @@ export async function GET(request: Request) {
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${customerMatch}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${customerMatch}))
         ) x
         WHERE x.paid_date IS NOT NULL
         GROUP BY x.cust
@@ -278,6 +282,7 @@ export async function GET(request: Request) {
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${customerMatch}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${customerMatch}))
           GROUP BY COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
         ) x
         WHERE x.quotes > 0
