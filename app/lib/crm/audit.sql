@@ -1,19 +1,14 @@
--- Tenant-facing CRM audit / create log on CRM_DATABASE_URL (Hermes).
--- The app also CREATE TABLE IF NOT EXISTS at runtime (see audit.ts).
--- Distinct from BI public.audit_events on DATABASE_URL.
-
-CREATE TABLE IF NOT EXISTS public.crm_audit_events (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  actor_id text,
-  actor_label text,
-  event_type text NOT NULL,
-  entity_type text NOT NULL,
-  entity_id text NOT NULL,
-  entity_href text,
-  summary text NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS crm_audit_events_tenant_created_idx
-  ON public.crm_audit_events (tenant_id, created_at DESC);
+-- public.crm_audit_events already exists on CRM_DATABASE_URL (Hermes shared Neon).
+-- SCHEMA LOCK (Hermes Lead): Do not CREATE. Do not ALTER. Do not GRANT from this file.
+-- Columns:
+--   id uuid PK
+--   tenant_id uuid NOT NULL → tenants (not text)
+--   created_at timestamptz
+--   actor_id / actor_label text null (prefer; actor_user_id / actor_text still present)
+--   event_type text NOT NULL
+--   entity_type text null
+--   entity_id text null
+--   entity_href text null
+--   summary text null
+--   metadata jsonb null
+-- Indexes already present: (tenant_id, created_at DESC) plus type/entity indexes.

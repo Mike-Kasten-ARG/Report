@@ -15,6 +15,7 @@ import {
   crmAuditEventLabel,
   derivedCrmAuditEvent,
   filterCrmAuditEvents,
+  isCrmAuditTenantUuid,
   mapCrmAuditEventRow,
   paginateCrmAuditEvents,
   parseCrmAuditEventType,
@@ -22,6 +23,8 @@ import {
   sortCrmAuditEvents,
   type CrmAuditEvent,
 } from "./auditModel";
+import { resolveCrmTenantId } from "./accountsModel";
+import { CRM_YB_TENANT_ID } from "./accountsRoutes";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -77,7 +80,7 @@ test("audit entity hrefs land on CRM pages", function () {
 test("map and derived rows keep timestamp, actor, event, entity, summary", function () {
   const mapped = mapCrmAuditEventRow({
     id: "e1",
-    tenant_id: "t1",
+    tenant_id: "57baba9b-11f3-4fb2-af43-a0354a48421b",
     created_at: "2026-09-16T12:00:00.000Z",
     actor_label: "mike",
     event_type: "opportunity.create",
@@ -90,13 +93,27 @@ test("map and derived rows keep timestamp, actor, event, entity, summary", funct
   assert.equal(mapped && mapped.entityHref, "/crm/opportunities/opp-1");
   assert.equal(mapped && mapped.derived, false);
 
+  const legacy = mapCrmAuditEventRow({
+    id: "e2",
+    tenant_id: "57baba9b-11f3-4fb2-af43-a0354a48421b",
+    created_at: "2026-09-16T12:01:00.000Z",
+    actor_user_id: "u-legacy",
+    actor_text: "hermes",
+    event_type: "quote.create",
+    entity_type: "quote",
+    entity_id: "q1",
+    summary: "Quote added: Q-1",
+  });
+  assert.equal(legacy && legacy.actorId, "u-legacy");
+  assert.equal(legacy && legacy.actorLabel, "hermes");
+
   const derived = derivedCrmAuditEvent({
     eventType: "contact.create",
     entityType: "contact",
     entityId: "c9",
     summary: "Contact added: Pat",
     createdAt: "2026-09-16T11:00:00.000Z",
-    tenantId: "t1",
+    tenantId: "57baba9b-11f3-4fb2-af43-a0354a48421b",
   });
   assert.equal(derived.derived, true);
   assert.equal(derived.id, "derived:contact:c9");
@@ -138,10 +155,20 @@ test("empty stored audit feed falls back to derived creates, then prefers stored
   assert.equal(clampCrmAuditOffset("-3"), 0);
 });
 
-test("audit SQL and API stay on CRM_DATABASE_URL", function () {
+test("audit SQL is schema-locked: existing Hermes table, tenant_id uuid, no CREATE", function () {
   const sql = readFileSync(join(here, "audit.sql"), "utf8");
-  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_audit_events/);
-  assert.match(sql, /tenant_id text NOT NULL/);
+  assert.match(sql, /Do not CREATE/);
+  assert.match(sql, /tenant_id uuid NOT NULL/);
+  assert.doesNotMatch(sql, /CREATE TABLE/);
+  const src = readFileSync(join(here, "audit.ts"), "utf8");
+  assert.doesNotMatch(src, /CREATE TABLE/);
+  assert.doesNotMatch(src, /ensureCrmAuditSchema/);
+  assert.match(src, /\$1::uuid/);
+  assert.match(src, /actor_id, actor_label/);
+  assert.match(src, /resolveCrmTenantId/);
+  assert.equal(isCrmAuditTenantUuid(CRM_YB_TENANT_ID), true);
+  assert.equal(isCrmAuditTenantUuid("yb"), false);
+  assert.equal(resolveCrmTenantId({ tenantCompanyTag: "YB" }), CRM_YB_TENANT_ID);
   const route = readFileSync(join(here, "../../api/crm/audit/route.ts"), "utf8");
   assert.match(route, /listCrmAuditEvents/);
   assert.match(route, /requireCrmActivityApi/);
