@@ -8,9 +8,12 @@
  * 3) POST /api/collections/letters/pdf    { letterTypeId|key, invoiceIds } → application/pdf
  */
 
+import { LETTER_INVOICE_MAX } from "./letterTypes";
+
 export const LETTER_TYPES_PATH = "/api/collections/letter-types";
 export const LETTERS_ASSIGN_PATH = "/api/collections/letters/assign";
 export const LETTERS_PDF_PATH = "/api/collections/letters/pdf";
+export { LETTER_INVOICE_MAX };
 
 export type LetterType = {
   id: string;
@@ -89,6 +92,7 @@ export function buildLetterActionBody(
     if (!id || seen[id]) continue;
     seen[id] = true;
     ids.push(id);
+    if (ids.length >= LETTER_INVOICE_MAX) break;
   }
   const body: LetterActionBody = {
     letterTypeId: type.id,
@@ -110,8 +114,8 @@ export type LetterTypesResult = {
 export async function fetchLetterTypes(fetcher: typeof fetch = fetch): Promise<LetterTypesResult> {
   try {
     const res = await fetcher(LETTER_TYPES_PATH, { cache: "no-store" });
-    if (res.status === 404) {
-      return { types: STUB_LETTER_TYPES, stub: true, error: null, status: 404 };
+    if (res.status === 401) {
+      return { types: [], stub: false, error: "Unauthorized", status: 401 };
     }
     const payload = await res.json().catch(function () {
       return null;
@@ -119,6 +123,9 @@ export async function fetchLetterTypes(fetcher: typeof fetch = fetch): Promise<L
     if (!res.ok) {
       const err = asRecord(payload);
       const message = text(err && err.error) || "Letter types unavailable (" + res.status + ")";
+      if (res.status === 403) {
+        return { types: [], stub: false, error: message, status: 403 };
+      }
       return { types: STUB_LETTER_TYPES, stub: true, error: message, status: res.status };
     }
     const types = parseLetterTypesPayload(payload);
@@ -159,13 +166,13 @@ export async function assignCollectionLetters(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (res.status === 404) {
+    if (res.status === 401) {
       return {
         ok: false,
-        optional: true,
+        optional: false,
         assignmentId: null,
-        error: "Assign API not landed yet (POST /api/collections/letters/assign)",
-        status: 404,
+        error: "Unauthorized",
+        status: 401,
       };
     }
     const payload = await res.json().catch(function () {
@@ -236,13 +243,8 @@ export async function printCollectionLettersPdf(
       }),
     });
     const contentType = String(res.headers.get("content-type") || "").toLowerCase();
-    if (res.status === 404) {
-      return {
-        ok: false,
-        pending: true,
-        status: 404,
-        error: "PDF API not landed yet (POST /api/collections/letters/pdf). Coder 3 owns generation.",
-      };
+    if (res.status === 401) {
+      return { ok: false, pending: false, status: 401, error: "Unauthorized" };
     }
     if (contentType.indexOf("application/pdf") >= 0) {
       if (!res.ok) {

@@ -79,6 +79,19 @@ test("parseLetterInvoicesPayload accepts Coder 1 customer→invoices and flat in
   assert.equal(flat.invoiceCount, 1);
 });
 
+test("fetchLetterCustomers returns Unauthorized without continuing on 401", async function () {
+  const calls: string[] = [];
+  async function fetcher(input: RequestInfo | URL) {
+    calls.push(String(input));
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+  }
+  const data = await fetchLetterCustomers("0-30", fetcher);
+  assert.equal(data.status, 401);
+  assert.equal(data.error, "Unauthorized");
+  assert.equal(data.customers.length, 0);
+  assert.equal(calls.length, 1);
+});
+
 test("fetchLetterCustomers prefers Coder 1 aging invoices then falls back", async function () {
   const calls: string[] = [];
   async function fetcher(input: RequestInfo | URL) {

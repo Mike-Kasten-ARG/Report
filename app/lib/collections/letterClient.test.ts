@@ -1,20 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  LETTER_INVOICE_MAX,
   STUB_LETTER_TYPES,
+  assignCollectionLetters,
   buildLetterActionBody,
+  fetchLetterTypes,
   parseLetterTypesPayload,
+  printCollectionLettersPdf,
 } from "./letterClient";
 
 test("parseLetterTypesPayload accepts locked array [{ id, name, key }]", function () {
   assert.deepEqual(
     parseLetterTypesPayload([
-      { id: "t1", name: "Reminder", key: "reminder" },
-      { id: "t2", name: "Final notice", key: "final-notice" },
+      { id: "reminder", name: "Reminder", key: "reminder" },
+      { id: "past-due", name: "Past due", key: "past-due" },
+      { id: "final-notice", name: "Final notice", key: "final-notice" },
     ]),
     [
-      { id: "t1", name: "Reminder", key: "reminder" },
-      { id: "t2", name: "Final notice", key: "final-notice" },
+      { id: "reminder", name: "Reminder", key: "reminder" },
+      { id: "past-due", name: "Past due", key: "past-due" },
+      { id: "final-notice", name: "Final notice", key: "final-notice" },
     ]
   );
 });
@@ -40,4 +46,68 @@ test("buildLetterActionBody sends letterTypeId, key, invoiceIds, optional custom
   });
   const multi = buildLetterActionBody({ id: "t1", name: "Reminder", key: "reminder" }, ["A"], null);
   assert.equal("customerId" in multi, false);
+});
+
+test("buildLetterActionBody caps invoiceIds at 250", function () {
+  const ids: string[] = [];
+  for (let i = 0; i < 300; i++) ids.push("INV-" + i);
+  const body = buildLetterActionBody({ id: "reminder", name: "Reminder", key: "reminder" }, ids);
+  assert.equal(body.invoiceIds.length, LETTER_INVOICE_MAX);
+  assert.equal(LETTER_INVOICE_MAX, 250);
+});
+
+test("fetchLetterTypes returns Unauthorized without stubbing on 401", async function () {
+  async function fetcher() {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+  }
+  const result = await fetchLetterTypes(fetcher);
+  assert.equal(result.status, 401);
+  assert.equal(result.error, "Unauthorized");
+  assert.equal(result.stub, false);
+  assert.equal(result.types.length, 0);
+});
+
+test("assignCollectionLetters returns { ok, assignmentId } and Unauthorized on 401", async function () {
+  const body = { letterTypeId: "reminder", key: "reminder", invoiceIds: ["INV-1"] };
+  const ok = await assignCollectionLetters(body, async function () {
+    return new Response(JSON.stringify({ ok: true, assignmentId: "asg-1" }), { status: 200 });
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.assignmentId, "asg-1");
+  assert.equal(ok.status, 200);
+
+  const unauth = await assignCollectionLetters(body, async function () {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+  });
+  assert.equal(unauth.ok, false);
+  assert.equal(unauth.status, 401);
+  assert.equal(unauth.error, "Unauthorized");
+  assert.equal(unauth.assignmentId, null);
+});
+
+test("printCollectionLettersPdf returns application/pdf via fetch→blob", async function () {
+  const body = { letterTypeId: "past-due", key: "past-due", invoiceIds: ["INV-1"] };
+  const printed = await printCollectionLettersPdf(body, async function () {
+    return new Response(new Uint8Array([37, 80, 68, 70]), {
+      status: 200,
+      headers: {
+        "content-type": "application/pdf",
+        "content-disposition": 'attachment; filename="collection-letter.pdf"',
+      },
+    });
+  });
+  assert.equal(printed.ok, true);
+  if (!printed.ok) throw new Error("expected pdf");
+  assert.equal(printed.kind, "pdf");
+  if (printed.kind !== "pdf") throw new Error("expected blob");
+  assert.equal(printed.filename, "collection-letter.pdf");
+  assert.ok(printed.blob.size > 0);
+
+  const unauth = await printCollectionLettersPdf(body, async function () {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+  });
+  assert.equal(unauth.ok, false);
+  if (unauth.ok) throw new Error("expected 401");
+  assert.equal(unauth.status, 401);
+  assert.equal(unauth.error, "Unauthorized");
 });

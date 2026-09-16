@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import CollectionCustomerDrawer from "../../components/collections/CollectionCustomerDrawer";
 import {
   COLLECTIONS_BUCKETS,
   collectionsBucketHref,
@@ -17,6 +18,7 @@ import {
   fetchLetterTypes,
   printCollectionLettersPdf,
   triggerPdfDownload,
+  LETTER_INVOICE_MAX,
   type LetterType,
 } from "../../lib/collections/letterClient";
 
@@ -71,6 +73,7 @@ export default function CollectionLettersClient() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
+  const [drawerCustomer, setDrawerCustomer] = useState<LetterCustomer | null>(null);
   const [busy, setBusy] = useState<"assign" | "print" | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -89,10 +92,16 @@ export default function CollectionLettersClient() {
         setInvoiceCount(invoices.invoiceCount);
         setBalance(invoices.balance);
         setSource(invoices.source);
-        setLoadError(invoices.error);
-        setTypes(letterTypes.types);
+        setLoadError(invoices.status === 401 || letterTypes.status === 401 ? "Unauthorized" : invoices.error);
+        setTypes(letterTypes.status === 401 ? [] : letterTypes.types);
         setTypesStub(letterTypes.stub);
-        setTypesNote(letterTypes.stub ? letterTypes.error || "Using stub letter types until Coder 3 GET /api/collections/letter-types is live." : null);
+        setTypesNote(
+          letterTypes.status === 401
+            ? null
+            : letterTypes.stub
+              ? letterTypes.error || "Letter types fallback in use."
+              : null
+        );
         setTypeId(function (current) {
           if (current) {
             for (let i = 0; i < letterTypes.types.length; i++) {
@@ -218,14 +227,18 @@ export default function CollectionLettersClient() {
     const body = buildLetterActionBody(selectedType, selectedIds, sharedCustomerId(customers, selected));
     const result = await assignCollectionLetters(body);
     setBusy(null);
+    if (result.status === 401) {
+      setActionError("Unauthorized");
+      return;
+    }
     if (result.ok) {
       setFlash(
         "Assigned " +
           selectedType.name +
           " to " +
-          selectedIds.length +
+          body.invoiceIds.length +
           " invoice" +
-          (selectedIds.length === 1 ? "" : "s") +
+          (body.invoiceIds.length === 1 ? "" : "s") +
           (result.assignmentId ? " · " + result.assignmentId : "") +
           "."
       );
@@ -247,27 +260,30 @@ export default function CollectionLettersClient() {
     setActionError(null);
     setFlash(null);
     const body = buildLetterActionBody(selectedType, selectedIds, sharedCustomerId(customers, selected));
-    const assigned = await assignCollectionLetters(body);
-    if (assigned.ok) {
-      setFlash("Assigned " + selectedType.name + ". Opening PDF…");
-    } else if (!assigned.optional) {
-      setBusy(null);
-      setActionError(assigned.error || "Assign failed.");
-      return;
-    }
     const printed = await printCollectionLettersPdf(body);
     setBusy(null);
-    if (printed.ok && printed.kind === "pdf") {
-      triggerPdfDownload(printed.blob, printed.filename);
-      setFlash("Printed " + selectedType.name + " for " + selectedIds.length + " invoice" + (selectedIds.length === 1 ? "" : "s") + ".");
+    if (!printed.ok) {
+      setActionError(printed.status === 401 ? "Unauthorized" : printed.error);
       return;
     }
-    if (printed.ok && printed.kind === "url") {
+    if (printed.kind === "pdf") {
+      triggerPdfDownload(printed.blob, printed.filename);
+      setFlash(
+        "Printed " +
+          selectedType.name +
+          " for " +
+          body.invoiceIds.length +
+          " invoice" +
+          (body.invoiceIds.length === 1 ? "" : "s") +
+          "."
+      );
+      return;
+    }
+    if (printed.kind === "url") {
       window.open(printed.url, "_blank", "noopener,noreferrer");
       setFlash("Opened PDF for " + selectedType.name + ".");
       return;
     }
-    setActionError(printed.ok === false ? printed.error : "PDF print failed.");
   }
 
   return (
@@ -369,6 +385,7 @@ export default function CollectionLettersClient() {
           </label>
           <p className="text-sm text-m-text-muted">
             {selectedIds.length ? compactCount(selectedIds.length) + " selected" : "No invoices selected"}
+            {selectedIds.length > LETTER_INVOICE_MAX ? " · first " + LETTER_INVOICE_MAX + " will print" : ""}
             {typesStub ? " · letter types stubbed" : ""}
           </p>
         </div>
@@ -450,6 +467,15 @@ export default function CollectionLettersClient() {
                       <span className="mt-0.5 block text-sm text-white">{compactMoney(customer.balance)}</span>
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    className="ui-btn shrink-0 px-3 text-xs"
+                    onClick={function () {
+                      setDrawerCustomer(customer);
+                    }}
+                  >
+                    Customer
+                  </button>
                 </div>
                 {expanded ? (
                   <div className="border-t border-m-border/70">
@@ -505,6 +531,12 @@ export default function CollectionLettersClient() {
         Drill URL: <code className="text-white/80">{collectionsBucketHref(bucket)}</code>
         {source ? " · invoices from " + source : ""}
       </p>
+      <CollectionCustomerDrawer
+        customer={drawerCustomer}
+        onClose={function () {
+          setDrawerCustomer(null);
+        }}
+      />
     </div>
   );
 }

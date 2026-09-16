@@ -213,6 +213,17 @@ export async function fetchLetterCustomers(
     try {
       const res = await fetcher(path, { cache: "no-store" });
       lastStatus = res.status;
+      if (res.status === 401) {
+        return {
+          bucket: bucket,
+          source: "none",
+          customers: [],
+          invoiceCount: 0,
+          balance: 0,
+          error: "Unauthorized",
+          status: 401,
+        };
+      }
       if (res.status === 404) {
         lastError = path + " not found";
         continue;
