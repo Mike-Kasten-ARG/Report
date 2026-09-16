@@ -20,9 +20,6 @@ export default function HomeLaunchpad({
   tenantName,
   canAskMike,
 }: HomeLaunchpadProps) {
-  const who = username || "there";
-  const tenant = tenantName || "your workspace";
-
   return (
     <div className="relative mx-auto w-full max-w-6xl">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-8 h-48 overflow-hidden">
@@ -42,10 +39,11 @@ export default function HomeLaunchpad({
           />
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              Welcome back, {who}
+              {username ? "Welcome back, " + username : "Welcome back"}
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-m-text-muted">
-              {tenant}. Choose a destination — only workspaces you can access are shown.
+              {tenantName ? tenantName + ". " : ""}
+              Choose a destination — only workspaces you can access are shown.
             </p>
           </div>
         </div>
