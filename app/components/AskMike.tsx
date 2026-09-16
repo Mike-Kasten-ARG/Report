@@ -62,6 +62,8 @@ export default function AskMike({
   month,
   salesman,
   branch,
+  productLine,
+  priceGroup,
   customer,
   vendor,
   pendingQuestion,
@@ -74,6 +76,8 @@ export default function AskMike({
   month: string;
   salesman: string;
   branch: string;
+  productLine?: string;
+  priceGroup?: string;
   customer?: string;
   vendor?: string;
   pendingQuestion?: string;
@@ -103,7 +107,7 @@ export default function AskMike({
   useEffect(() => {
     setPredictGroups(null);
     setPredictError(null);
-  }, [year, month, salesman, branch]);
+  }, [year, month, salesman, branch, productLine, priceGroup]);
 
   useEffect(() => {
     if (!open || !predictOn || predictGroups || predictLoading) return;
@@ -114,6 +118,8 @@ export default function AskMike({
     if (month && month !== "all") params.set("month", month);
     if (salesman && salesman !== "all") params.set("salesman", salesman);
     if (branch && branch !== "all") params.set("branch", branch);
+    if (productLine && productLine !== "all") params.set("productLine", productLine);
+    if (priceGroup && priceGroup !== "all") params.set("priceGroup", priceGroup);
     fetch("/api/predict" + (params.toString() ? "?" + params.toString() : ""))
       .then(function (res) {
         return res.json().then(function (data) {
@@ -136,7 +142,7 @@ export default function AskMike({
       .finally(function () {
         setPredictLoading(false);
       });
-  }, [open, predictOn, predictGroups, predictLoading, year, month, salesman, branch]);
+  }, [open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -174,6 +180,8 @@ export default function AskMike({
           month,
           salesman,
           branch,
+          productLine: productLine || "all",
+          priceGroup: priceGroup || "all",
           customer: customer || "",
           vendor: vendor || "",
           predict: usePredict,
@@ -282,6 +290,8 @@ export default function AskMike({
             </div>
             <p className="text-xs text-m-text-muted mt-1">
               Tenant data · year {year} · month {month} · salesman {salesman} · branch {branch}
+              {productLine && productLine !== "all" ? " · product line " + productLine : ""}
+              {priceGroup && priceGroup !== "all" ? " · price group " + priceGroup : ""}
               {customer ? " · customer " + customer : ""}
               {vendor ? " · vendor " + vendor : ""}
             </p>

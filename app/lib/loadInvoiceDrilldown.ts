@@ -22,7 +22,7 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const { searchParams } = new URL(request.url);
-  const { startDate, endDate, salesman, branch } = parseYearMonth(request);
+  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request);
   const metric = emptyToNull(searchParams.get("metric")) || "invoices";
   const state = emptyToNull(searchParams.get("state"));
   const shipVia = emptyToNull(searchParams.get("shipVia"));
@@ -45,6 +45,8 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
   if (startDate) filters.push(`${startDate} to ${endDate}`);
   if (salesman) filters.push(`Salesman: ${salesman}`);
   if (branch) filters.push(`Branch: ${branch}`);
+  if (productLine) filters.push(`Product Line: ${productLine}`);
+  if (priceGroup) filters.push(`Price Group: ${priceGroup}`);
   if (state) filters.push(`State: ${state}`);
   if (shipVia) filters.push(`Ship via: ${shipVia}`);
   if (product) filters.push(`Product: ${product}`);
@@ -67,6 +69,13 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+              SELECT 1 FROM public.nte_invoice_d ddim
+              WHERE ddim."INVOICE#" = h.invoice_num
+                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+                AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+            ))
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -90,6 +99,13 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+              SELECT 1 FROM public.nte_invoice_d ddim
+              WHERE ddim."INVOICE#" = h.invoice_num
+                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+                AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+            ))
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -150,6 +166,8 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -178,6 +196,8 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
             AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
             AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -244,6 +264,13 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+              SELECT 1 FROM public.nte_invoice_d ddim
+              WHERE ddim."INVOICE#" = h.invoice_num
+                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+                AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+            ))
           AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
           AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
           AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})
@@ -271,6 +298,13 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+              SELECT 1 FROM public.nte_invoice_d ddim
+              WHERE ddim."INVOICE#" = h.invoice_num
+                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+                AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+            ))
           AND (${state}::text IS NULL OR COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') = ${state})
           AND (${shipVia}::text IS NULL OR COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') = ${shipVia})
           AND (${invoice}::text IS NULL OR TRIM(h.invoice_num) = ${invoice})

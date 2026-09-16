@@ -7,7 +7,7 @@ import type { ReportDoc, ReportFilters, ResolvedMap } from "./types";
 import type { LaidOutPage } from "./layout";
 
 export function emptyReportFilters(): ReportFilters {
-  return { year: "all", month: "all", salesman: "all", branch: "all" };
+  return { year: "all", month: "all", salesman: "all", branch: "all", productLine: "all", priceGroup: "all" };
 }
 
 export type LiveReportRender = {

@@ -151,4 +151,6 @@ export type ReportFilters = {
   month: string;
   salesman: string;
   branch: string;
+  productLine: string;
+  priceGroup: string;
 };

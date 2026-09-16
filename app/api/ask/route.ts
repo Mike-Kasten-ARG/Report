@@ -46,7 +46,9 @@ function systemPrompt(
   branch: string,
   customer: string,
   vendor: string,
-  predictMode?: boolean
+  predictMode?: boolean,
+  productLine?: string,
+  priceGroup?: string
 ) {
   const customerLine = customer
     ? "A customer is already selected: " +
@@ -83,7 +85,7 @@ Rules:
 - Cross-domain questions should call more than one tool.
 - Keep answers short. Do not mention sync gaps or extract freshness.
 
-Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
+Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}, productLine=${productLine || "all"}, priceGroup=${priceGroup || "all"}.
 ${customerLine}
 ${vendorLine}
 ${salesmanLine}${
@@ -151,6 +153,8 @@ export async function POST(request: Request) {
     const month = String(body.month || "all");
     const salesman = String(body.salesman || "all");
     const branch = String(body.branch || "all");
+    const productLine = String(body.productLine || "all");
+    const priceGroup = String(body.priceGroup || "all");
     const customer = String(body.customer || "").trim();
     const vendor = String(body.vendor || "").trim();
     const predictMode = !!body.predict;
@@ -162,6 +166,8 @@ export async function POST(request: Request) {
       month: month,
       salesman: salesman,
       branch: branch,
+      productLine: productLine,
+      priceGroup: priceGroup,
       customer: customer,
       vendor: vendor,
       allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
@@ -171,7 +177,7 @@ export async function POST(request: Request) {
     const messages: any[] = [
       {
         role: "system",
-        content: systemPrompt(year, month, salesman, branch, customer, vendor, predictMode),
+        content: systemPrompt(year, month, salesman, branch, customer, vendor, predictMode, productLine, priceGroup),
       },
       ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },

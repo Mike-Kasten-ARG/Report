@@ -178,7 +178,7 @@ export default function VendorScorecardPage() {
   const peerCount = Number(data?.peers) || 0;
   const digIn = buildVendorDigIn(
     data,
-    { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch },
+    { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch, productLine: query.productLine, priceGroup: query.priceGroup },
     lookbackCopy(data, lookback)
   );
 

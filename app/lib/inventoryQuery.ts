@@ -1,3 +1,5 @@
+import { mergeCsvLists, parseCsvList } from "./dimensionFilters";
+
 export const COVER_WEEKS = 4;
 export const DEMAND_WEEKS = 12;
 export const DONUT_SLICE_MAX = 8;
@@ -15,24 +17,14 @@ function emptyToNull(value: string | null) {
   return text && text !== "all" ? text : null;
 }
 
-export function parseCsvList(searchParams: URLSearchParams, key: string) {
-  const out: string[] = [];
-  const all = searchParams.getAll(key);
-  for (let i = 0; i < all.length; i++) {
-    const chunks = String(all[i] || "").split(",");
-    for (let j = 0; j < chunks.length; j++) {
-      const t = chunks[j].trim();
-      if (t && t !== "all" && out.indexOf(t) < 0) out.push(t);
-    }
-  }
-  return out;
-}
+export { parseCsvList } from "./dimensionFilters";
 
 export type InventoryQuery = {
   products: string[];
   ranks: string[];
   warehouses: string[];
   lines: string[];
+  priceGroups: string[];
   vendors: string[];
   demand: string | null;
   valueAnalysis: string | null;
@@ -48,7 +40,8 @@ export function parseInventoryQuery(request: Request): InventoryQuery {
     products: products,
     ranks: parseCsvList(searchParams, "rank"),
     warehouses: parseCsvList(searchParams, "warehouse"),
-    lines: parseCsvList(searchParams, "line"),
+    lines: mergeCsvLists(searchParams, ["productLine", "line"]),
+    priceGroups: parseCsvList(searchParams, "priceGroup"),
     vendors: parseCsvList(searchParams, "vendor"),
     demand: emptyToNull(searchParams.get("demand")),
     valueAnalysis: emptyToNull(searchParams.get("valueAnalysis")),

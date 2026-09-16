@@ -23,6 +23,8 @@ export function parseReturnsQuery(request: Request) {
     endDate: base.endDate,
     salesman: base.salesman,
     branch: base.branch,
+    productLine: base.productLine,
+    priceGroup: base.priceGroup,
     year: base.year,
     month: base.month,
     kpiStart: ytd.ytdStart,

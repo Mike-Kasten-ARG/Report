@@ -56,6 +56,8 @@ export type PredictContext = {
   month: string;
   salesman: string;
   branch: string;
+  productLine?: string;
+  priceGroup?: string;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
 };
