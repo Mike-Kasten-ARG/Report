@@ -75,7 +75,7 @@ export default function EntityChooser({
 
   return (
     <div className="w-full max-w-xl">
-      <label className="block text-[10px] uppercase tracking-wide text-m-text-muted mb-1">{label}</label>
+      <label className="block text-[11px] uppercase tracking-wider text-m-text-muted mb-1.5 font-medium">{label}</label>
       <input
         ref={inputRef}
         value={q}
@@ -99,7 +99,7 @@ export default function EntityChooser({
           }
         }}
         placeholder={placeholder}
-        className="w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
+        className="ui-input"
         aria-label={placeholder}
       />
       {selected ? (
@@ -110,7 +110,7 @@ export default function EntityChooser({
       ) : (
         <p className="text-xs text-m-text-muted mt-1">{noneLabel}</p>
       )}
-      <ul className="mt-2 max-h-48 overflow-auto rounded border border-m-border bg-m-card">
+      <ul className="mt-2 max-h-48 overflow-auto rounded-xl border border-m-border bg-m-card">
         {shown.map(function (row, idx) {
           const isSel = row.id === value;
           const highlighted = idx === active;

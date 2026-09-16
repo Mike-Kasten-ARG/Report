@@ -34,6 +34,43 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-x: hidden;
   -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@layer components {
+  .ui-card {
+    @apply rounded-xl border border-m-border bg-m-card;
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.04), 0 10px 28px rgb(0 0 0 / 0.16);
+  }
+
+  .ui-spinner {
+    @apply h-8 w-8 animate-spin rounded-full border-2 border-m-border border-t-m-accent;
+  }
+
+  .ui-loading {
+    @apply flex h-64 flex-col items-center justify-center gap-3;
+  }
+
+  .ui-empty {
+    @apply rounded-xl border border-dashed border-m-border bg-m-card/35 px-4 py-10 text-center text-sm leading-relaxed text-m-text-muted;
+  }
+
+  .ui-error {
+    @apply rounded-xl border border-red-500/40 bg-red-950/25 p-4;
+  }
+
+  .ui-input {
+    @apply w-full min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text placeholder:text-m-text-muted/70 focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25;
+  }
+
+  .ui-btn {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-m-border px-3 py-2 text-sm font-medium text-white transition-colors hover:border-m-accent/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/50;
+  }
+
+  .ui-btn-primary {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-m-accent px-3 py-2 text-sm font-semibold text-m-on-accent hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60;
+  }
 }
 
 button,
@@ -50,9 +87,30 @@ summary {
 
 @media (min-width: 1024px) {
   .app-main {
-    padding-top: 1.5rem;
-    padding-bottom: 1.5rem;
+    padding-top: 1.75rem;
+    padding-bottom: 1.75rem;
   }
+}
+
+/* Shared chrome polish — scoped to authenticated pages, not /login. */
+.app-main h1 {
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.app-main .rounded-lg {
+  border-radius: 0.75rem;
+}
+
+.app-main .bg-m-card {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04), 0 8px 24px rgb(0 0 0 / 0.14);
+}
+
+.app-main table thead th {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 @media (max-width: 1023px) {

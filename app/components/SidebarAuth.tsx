@@ -37,10 +37,10 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
   }
 
   return (
-    <div className="p-4 border-t border-m-border shrink-0 space-y-2">
+    <div className="p-4 border-t border-m-border shrink-0 space-y-2.5">
       {!collapsed ? (
         <>
-          <p className="text-xs text-m-text truncate" title={user.username}>
+          <p className="text-sm font-medium text-white truncate" title={user.username}>
             {user.username}
           </p>
           <p className="text-xs text-m-text-muted truncate" title={user.tenantName || ""}>
@@ -54,7 +54,7 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
                   onChange={function (e) {
                     onSwitch(e.target.value);
                   }}
-                  className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text focus:outline-none focus:border-m-accent"
+                  className="ui-input"
                   title="Switch tenant"
                 >
                   {tenants.map(function (t) {
@@ -73,7 +73,7 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
             onClick={function () {
               signOut({ callbackUrl: "/login" });
             }}
-            className="w-full min-h-11 px-2 py-2 rounded border border-m-border text-sm text-white hover:border-m-accent"
+            className="ui-btn w-full"
           >
             Sign out
           </button>
@@ -85,12 +85,12 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
           onClick={function () {
             signOut({ callbackUrl: "/login" });
           }}
-          className="w-full text-xs text-m-text-muted hover:text-white"
+          className="flex h-11 w-full items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white"
         >
           ⎋
         </button>
       )}
-      {!collapsed ? <p className="text-xs text-m-text">MCubed BI v1.0</p> : null}
+      {!collapsed ? <p className="text-[11px] text-m-text-muted/80">MCubed BI v1.0</p> : null}
     </div>
   );
 }

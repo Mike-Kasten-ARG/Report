@@ -29,7 +29,7 @@ function DriverList({
       ) : (
         <ul className="space-y-2">
           {rows.map((row) => (
-            <li key={row.id} className="bg-m-card border border-m-border rounded-md p-3">
+            <li key={row.id} className="bg-m-card border border-m-border rounded-xl p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm text-white font-medium">{row.name}</p>
@@ -97,13 +97,13 @@ export function ScorecardDigInDrawer({
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end">
-      <button type="button" className="hidden sm:block flex-1 bg-black/50" onClick={onClose} aria-label="Close Dig in" />
+      <button type="button" className="hidden sm:block flex-1 bg-black/55 backdrop-blur-[2px]" onClick={onClose} aria-label="Close Dig in" />
       <section
         id={panelId}
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className="w-full sm:max-w-lg h-dvh max-h-dvh bg-m-dark border-l border-m-border flex flex-col shadow-2xl"
+        className="w-full sm:max-w-lg h-dvh max-h-dvh bg-m-sidebar border-l border-m-border flex flex-col shadow-2xl"
         style={{
           paddingTop: "env(safe-area-inset-top, 0px)",
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
@@ -111,24 +111,24 @@ export function ScorecardDigInDrawer({
       >
         <header className="p-4 border-b border-m-border flex items-start justify-between gap-3">
           <div>
-            <h2 id={labelledBy} className="text-lg font-bold text-white">
+            <h2 id={labelledBy} className="text-lg font-semibold tracking-tight text-white">
               {model.title}
             </h2>
-            {model.subtitle ? <p className="text-xs text-m-text-muted mt-0.5">{model.subtitle}</p> : null}
+            {model.subtitle ? <p className="text-xs text-m-text-muted mt-0.5 leading-relaxed">{model.subtitle}</p> : null}
           </div>
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="shrink-0 h-11 px-3 rounded border border-m-border text-m-text-muted hover:text-white focus:outline-none focus:ring-2 focus:ring-m-accent"
+            className="ui-btn shrink-0 px-3 text-m-text-muted hover:text-white"
             aria-label="Close"
           >
             Close
           </button>
         </header>
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
-          <section className="bg-m-card border border-m-border rounded-lg p-4">
-            <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Score snapshot</p>
+          <section className="bg-m-card border border-m-border rounded-xl p-4">
+            <p className="text-[11px] uppercase tracking-wider text-m-text-muted mb-2">Score snapshot</p>
             <p className="text-white text-lg font-semibold">
               {model.letter ? model.letter + " · " : ""}
               {model.score == null ? "—" : model.score.toFixed(1) + " / 100"}
@@ -139,8 +139,8 @@ export function ScorecardDigInDrawer({
           </section>
 
           {model.summary ? (
-            <section className="bg-m-card border border-m-border rounded-lg p-4">
-              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Why this score</p>
+            <section className="bg-m-card border border-m-border rounded-xl p-4">
+              <p className="text-[11px] uppercase tracking-wider text-m-text-muted mb-2">Why this score</p>
               <p className="text-sm text-white leading-relaxed">{model.summary}</p>
             </section>
           ) : null}
@@ -172,7 +172,7 @@ export function ScorecardDigInDrawer({
                 {model.movers.map((mover) => (
                   <li
                     key={mover.id + "-" + mover.label}
-                    className="bg-m-card border border-m-border rounded-md p-3 flex items-start justify-between gap-3"
+                    className="bg-m-card border border-m-border rounded-xl p-3 flex items-start justify-between gap-3"
                   >
                     <p className="text-sm text-white">{mover.name}</p>
                     <p
@@ -252,7 +252,7 @@ export function ScorecardDigIn({
       <button
         type="button"
         className={
-          "inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-md bg-m-accent text-m-on-accent text-sm font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-m-card " +
+          "inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-lg bg-m-accent text-m-on-accent text-sm font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-m-card " +
           (className || "")
         }
         aria-expanded={open}

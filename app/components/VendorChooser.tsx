@@ -83,7 +83,7 @@ export default function VendorChooser({
           }
         }}
         placeholder="Search vendor name or number"
-        className="w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
+        className="ui-input"
         aria-label="Search vendors"
       />
       {selected ? (
@@ -94,7 +94,7 @@ export default function VendorChooser({
       ) : (
         <p className="text-xs text-m-text-muted mt-1">Choose a vendor to score</p>
       )}
-      <ul className="mt-2 max-h-48 overflow-auto rounded border border-m-border bg-m-card">
+      <ul className="mt-2 max-h-48 overflow-auto rounded-xl border border-m-border bg-m-card">
         {shown.map(function (row, idx) {
           const isSel = row.vendor === value;
           const highlighted = idx === active;
