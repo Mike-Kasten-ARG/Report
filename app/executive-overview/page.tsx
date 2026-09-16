@@ -63,6 +63,18 @@ function PulseCard() {
   return <div className="h-[5.5rem] rounded-xl border border-m-border bg-m-card animate-pulse" />;
 }
 
+function hasOwn(obj: any, key: string) {
+  return !!(obj && Object.prototype.hasOwnProperty.call(obj, key) && obj[key] != null);
+}
+
+function vsPct(curr: any, prev: any) {
+  if (curr == null || prev == null || !Number.isFinite(Number(curr)) || !Number.isFinite(Number(prev))) return undefined;
+  const c = Number(curr);
+  const p = Number(prev);
+  if (!p) return c ? 1 : 0;
+  return (c - p) / Math.abs(p);
+}
+
 export default function ExecutiveOverviewPage() {
   const query = useInvoiceQuery();
   const { data, loading, filling, error } = useBriefLoad(query.suffix);
@@ -79,6 +91,9 @@ export default function ExecutiveOverviewPage() {
       : "text-sm font-medium " + (momUp ? "text-green-400" : "text-red-400");
   const yesterdaySub = w.yesterday ? "Invoices on " + w.yesterday : "Prior calendar day";
   const mtdSub = w.mtdStart ? w.mtdStart + " → " + w.mtdEnd : "Month to date";
+  const hasPriorSales = hasOwn(data, "lmtd") && hasOwn(data, "lytd");
+  const mtdVsLmtdPct = data?.mtdVsLmtdPct != null ? data.mtdVsLmtdPct : vsPct(data?.mtd, data?.lmtd);
+  const ytdVsLytdPct = data?.ytdVsLytdPct != null ? data.ytdVsLytdPct : vsPct(data?.ytd, data?.lytd);
   const compare = [
     { name: "MTD", thisSpan: data?.mtd || 0, priorSpan: data?.lmtd || 0 },
     { name: "YTD", thisSpan: data?.ytd || 0, priorSpan: data?.lytd || 0 },
@@ -136,7 +151,7 @@ export default function ExecutiveOverviewPage() {
       </p>
       {filling ? (
         <p className="text-[11px] text-m-accent mb-4" role="status">
-          Filling ops, shorts, and forecasts…
+          Filling LMTD, ops, shorts, and forecasts…
         </p>
       ) : (
         <div className="mb-4" />
@@ -341,31 +356,39 @@ export default function ExecutiveOverviewPage() {
           <KPICard
             title="MTD"
             value={compactMoney(data?.mtd || 0)}
-            trend={trendText(data?.mtdVsLmtdPct, "LMTD")}
-            trendUp={(data?.mtdVsLmtdPct || 0) >= 0}
+            trend={hasPriorSales ? trendText(mtdVsLmtdPct, "LMTD") : undefined}
+            trendUp={(mtdVsLmtdPct || 0) >= 0}
             subtitle={mtdSub}
           />
         </KpiLink>
         <KpiLink href={invoiceOverview}>
-          <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
+          {hasOwn(data, "lmtd") ? (
+            <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
+          ) : (
+            <PulseCard />
+          )}
         </KpiLink>
         <KpiLink href={invoiceOverview}>
           <KPICard
             title="YTD"
             value={compactMoney(data?.ytd || 0)}
-            trend={trendText(data?.ytdVsLytdPct, "LYTD")}
-            trendUp={(data?.ytdVsLytdPct || 0) >= 0}
+            trend={hasPriorSales ? trendText(ytdVsLytdPct, "LYTD") : undefined}
+            trendUp={(ytdVsLytdPct || 0) >= 0}
             subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
           />
         </KpiLink>
         <KpiLink href={invoiceOverview}>
-          <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
+          {hasOwn(data, "lytd") ? (
+            <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
+          ) : (
+            <PulseCard />
+          )}
         </KpiLink>
           </>
         )}
       </div>
 
-      {data ? <BriefCompareChart compare={compare} /> : (
+      {data && hasPriorSales ? <BriefCompareChart compare={compare} /> : (
         <div className="h-64 rounded-xl border border-m-border bg-m-card animate-pulse mb-8" />
       )}
 

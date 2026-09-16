@@ -6,13 +6,9 @@ export const BRIEF_SLICES_START_DELAY_MS = 250;
 
 export const BRIEF_CORE_KPI_KEYS = [
   "ytd",
-  "lytd",
   "mtd",
-  "lmtd",
   "yesterday",
   "ytdGp",
-  "mtdVsLmtdPct",
-  "ytdVsLytdPct",
   "ar",
   "ap",
   "inventoryValue",

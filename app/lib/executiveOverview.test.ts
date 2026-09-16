@@ -66,5 +66,7 @@ test("core SQL contract stays slim: REPLACE money, no COUNT DISTINCT, no DDL", f
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesRegexpReplace, false);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCountDistinct, false);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCreateIndex, false);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.scanCurrentYearOnly, true);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.invDatePredicate, "h.inv_date::date");
   assert.equal(BRIEF_CORE_MONEY_SQL.indexOf("REPLACE(REPLACE(TRIM") >= 0, true);
 });

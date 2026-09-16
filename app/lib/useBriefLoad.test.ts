@@ -57,6 +57,19 @@ test("core KPI keys include the first-paint money fields", function () {
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("ytd") >= 0, true);
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("ar") >= 0, true);
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("mikeBrief") >= 0, true);
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lmtd") >= 0, false);
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lytd") >= 0, false);
+});
+
+test("mergeBrief lets slices fill LMTD/LYTD onto core", function () {
+  const merged = mergeBrief(
+    { ytd: 100, mtd: 20, partial: "core" },
+    { partial: "slices", lmtd: 18, lytd: 90, fillRate: 0.94 }
+  );
+  assert.equal(merged.ytd, 100);
+  assert.equal(merged.lmtd, 18);
+  assert.equal(merged.lytd, 90);
+  assert.equal(merged.fillRate, 0.94);
 });
 
 test("sidebar filters defer on Morning Brief so they do not contend with core SQL", function () {

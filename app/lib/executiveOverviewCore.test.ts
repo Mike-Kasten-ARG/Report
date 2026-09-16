@@ -18,9 +18,11 @@ test("isolated core module does not import heavy Brief slices", function () {
   assert.equal(src.indexOf("REGEXP_REPLACE("), -1);
   assert.equal(src.indexOf("ensureNteReadIndexes"), -1);
   assert.equal(src.indexOf("CREATE INDEX"), -1);
-  assert.equal(src.indexOf(BRIEF_CORE_MONEY_SQL) >= 0, true);
-  assert.equal(src.indexOf("REPLACE(REPLACE(TRIM") >= 0, true);
-  assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCountDistinct, false);
+  assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
+  assert.equal(/\bh\.inv_date\s*>=/.test(src), false);
+  assert.equal(src.indexOf("lytdStart") >= 0, true);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.scanCurrentYearOnly, true);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.invDatePredicate, "h.inv_date::date");
 });
 
 test("core route stays a thin lambda on the slim loader", function () {

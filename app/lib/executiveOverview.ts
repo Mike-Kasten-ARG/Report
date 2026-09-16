@@ -22,7 +22,7 @@ import {
   salesScoreFromTotals,
 } from "./salesScorecard";
 import { executiveWindows, trailingScoreWindows } from "./years";
-import { briefDashHrefs, loadExecutiveOverviewCore } from "./executiveOverviewCore";
+import { briefDashHrefs, loadBriefPriorSalesWindows, loadExecutiveOverviewCore } from "./executiveOverviewCore";
 import {
   pickBriefSlicePayload,
   slicesShouldLoadCore,
@@ -470,6 +470,19 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         return null;
       })
     : Promise.resolve(null);
+  const priorSalesP =
+    mode === "slices"
+      ? loadBriefPriorSalesWindows({
+          companyTag: companyTag,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+          w: w,
+        }).catch(function () {
+          return { lmtd: 0, lytd: 0 };
+        })
+      : Promise.resolve(null);
   const predictP = needPredict
     ? bundleP
         .then(function (bundle) {
@@ -494,7 +507,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         })
     : Promise.resolve(null);
 
-  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult] = await Promise.all([
+  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales] = await Promise.all([
     coreP,
     opsP,
     quotesP,
@@ -502,14 +515,15 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     openOrdersP,
     purchasingP,
     predictP,
+    priorSalesP,
   ]);
 
   const sales = (core && core.sales) || {};
   const yesterday = num(sales.yesterday);
   const mtd = num(sales.mtd);
-  const lmtd = num(sales.lmtd);
+  const lmtd = priorSales ? num(priorSales.lmtd) : num(sales.lmtd);
   const ytd = num(sales.ytd);
-  const lytd = num(sales.lytd);
+  const lytd = priorSales ? num(priorSales.lytd) : num(sales.lytd);
   const ytdGp = num(sales.ytd_gp);
   const ar = num(core && core.ar && core.ar.ar);
   const arOverdue = num(core && core.ar && core.ar.ar_overdue);

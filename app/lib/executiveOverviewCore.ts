@@ -12,16 +12,15 @@ export const BRIEF_CORE_QUERY_CONTRACT = {
   usesRegexpReplace: false,
   usesCountDistinct: false,
   usesCreateIndex: false,
+  /** Same predicate as #156 — inv_date is text; do not compare the bare column to ::date. */
+  invDatePredicate: "h.inv_date::date",
   money: BRIEF_CORE_MONEY_SQL,
+  /** First paint scans this year only; LMTD/LYTD fill from slices. */
+  scanCurrentYearOnly: true,
 };
 
 function num(value: unknown) {
   return Number(value) || 0;
-}
-
-function pctChange(curr: number, prev: number) {
-  if (!prev) return curr ? 1 : 0;
-  return (curr - prev) / Math.abs(prev);
 }
 
 export function briefDashHrefs(filters: {
@@ -54,8 +53,56 @@ export type LoadExecutiveOverviewCoreOpts = {
   companyTag: string | null;
 };
 
+export type BriefSalesFilterOpts = {
+  companyTag: string | null;
+  salesman: string | null;
+  branch: string | null;
+  productLine: string | null;
+  priceGroup: string | null;
+  w: ReturnType<typeof executiveWindows>;
+};
+
 /**
- * First-paint Morning Brief payload: 5 sales windows + AR/AP/inventory totals.
+ * LMTD + LYTD only. Runs on the slices lambda so first paint does not seq-scan last year.
+ * Date predicate matches #156 (`h.inv_date::date`); Coder 4 owns that hotfix on loadCoreLedger.
+ */
+export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
+  const sql = getSql();
+  const companyTag = opts.companyTag;
+  const salesman = opts.salesman;
+  const branch = opts.branch;
+  const productLine = opts.productLine;
+  const priceGroup = opts.priceGroup;
+  const w = opts.w;
+  const priorScanEnd = w.lmtdEnd > w.lytdEnd ? w.lmtdEnd : w.lytdEnd;
+  const rows = await sql`
+    SELECT
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lmtdStart}::date AND h.inv_date::date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lmtd,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lytd
+    FROM public.nte_invoice_h h
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND h.inv_date IS NOT NULL
+      AND h.inv_date::date >= ${w.lytdStart}::date
+      AND h.inv_date::date < (${priorScanEnd}::date + INTERVAL '1 day')
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+        SELECT 1 FROM public.nte_invoice_d ddim
+        WHERE ddim."INVOICE#" = h.invoice_num
+          AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+      ))
+  `;
+  return {
+    lmtd: num(rows[0] && rows[0].lmtd),
+    lytd: num(rows[0] && rows[0].lytd),
+  };
+}
+
+/**
+ * First-paint Morning Brief payload: this-year sales windows + AR/AP/inventory totals.
  * No COUNT DISTINCT, no overdue date parse, no invoice_h⋈AR unless salesman is set,
  * no inventory bundle / purchasing / predictions / LLM.
  */
@@ -64,9 +111,6 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const companyTag = opts.companyTag;
   const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request);
   const w = executiveWindows(year, month);
-  const scanDates = [w.yesterday, w.lmtdStart, w.lytdStart].sort();
-  const scanStart = scanDates[0];
-  const scanEnd = w.ytdEnd;
   const filters = {
     year: year,
     month: month,
@@ -82,18 +126,16 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const [salesRows, arRows, apRows, invRows] = await Promise.all([
     sql`
       SELECT
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.yesterday}::date AND h.inv_date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as yesterday,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.mtdStart}::date AND h.inv_date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as mtd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.lmtdStart}::date AND h.inv_date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lmtd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.lytdStart}::date AND h.inv_date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lytd,
-        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd_gp
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.yesterday}::date AND h.inv_date::date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as yesterday,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.mtdStart}::date AND h.inv_date::date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as mtd,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd_gp
       FROM public.nte_invoice_h h
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
-        AND h.inv_date >= ${scanStart}::date
-        AND h.inv_date < (${scanEnd}::date + INTERVAL '1 day')
+        AND h.inv_date::date >= ${w.ytdStart}::date
+        AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day')
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
@@ -144,15 +186,11 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const sales = salesRows[0] || {};
   const yesterday = num(sales.yesterday);
   const mtd = num(sales.mtd);
-  const lmtd = num(sales.lmtd);
   const ytd = num(sales.ytd);
-  const lytd = num(sales.lytd);
   const ytdGp = num(sales.ytd_gp);
   const ar = num(arRows[0] && arRows[0].ar);
   const ap = num(apRows[0] && apRows[0].ap);
   const inventoryValue = num(invRows[0] && invRows[0].inv_value);
-  const mtdVsLmtdPct = pctChange(mtd, lmtd);
-  const ytdVsLytdPct = pctChange(ytd, lytd);
   const syncGapYesterday = isSyncGapZero(yesterday, ytd);
   const syncGapMonth = isSyncGapZero(mtd, ytd);
 
@@ -163,8 +201,8 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     gradeLabel: "",
     momDelta: null,
     ytd: ytd,
-    lytd: lytd,
-    ytdVsLytdPct: Math.round(ytdVsLytdPct * 1000) / 1000,
+    lytd: 0,
+    ytdVsLytdPct: null,
     ar: ar,
     arOverdue: 0,
     arOverduePct: 0,
@@ -202,12 +240,8 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     workingCapital: ar + inventoryValue - ap,
     yesterday: yesterday,
     mtd: mtd,
-    lmtd: lmtd,
     ytd: ytd,
-    lytd: lytd,
     ytdGp: ytdGp,
-    mtdVsLmtdPct: mtdVsLmtdPct,
-    ytdVsLytdPct: ytdVsLytdPct,
     gradeLetter: "—",
     gradeScore: null,
     gradeLabel: "",
@@ -240,3 +274,4 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     partial: "core",
   };
 }
+

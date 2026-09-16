@@ -25,7 +25,7 @@ export function briefFiltersDeferMs(pathname: string) {
 
 /** Slices must not echo core money/headline fields — Object.assign would zero KPIs. */
 export function pickBriefSlicePayload(payload: Record<string, unknown>) {
-  return {
+  const out: Record<string, unknown> = {
     partial: "slices",
     fillRate: payload.fillRate,
     backorderRate: payload.backorderRate,
@@ -46,4 +46,7 @@ export function pickBriefSlicePayload(payload: Record<string, unknown>) {
     exceptions: payload.exceptions,
     hrefs: payload.hrefs,
   };
+  if ("lmtd" in payload) out.lmtd = payload.lmtd;
+  if ("lytd" in payload) out.lytd = payload.lytd;
+  return out;
 }
