@@ -12,6 +12,10 @@
  *      body { letterTypeId | key, invoiceIds: string[] }
  *      → application/pdf (one print pack, one page per invoice)
  *
+ * GET  /api/collections/letters/history
+ *      ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf&from=&to=&limit=
+ *      → { events: [{ id, action, when, user, template, invoiceIds, customerId }] }
+ *
  * Customer 360 from a letter row (do not invent a second 360 route):
  *   import { customer360Href } from "../mikes360/customerHref"
  *   customer360Href({ customerId }) → /mikes-360/customer?customer=<cust_num>
