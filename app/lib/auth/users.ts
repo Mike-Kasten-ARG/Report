@@ -297,6 +297,28 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
   return out;
 }
 
+export async function listUsernamesInTenant(tenantId: string): Promise<{ id: string; username: string }[]> {
+  const id = str(tenantId);
+  if (!id) return [];
+  const sql = getSql();
+  const rows = await sql`
+    SELECT DISTINCT u.id, u.username
+    FROM public.users u
+    INNER JOIN public.memberships m ON m.user_id = u.id
+    WHERE m.tenant_id = ${id}::uuid
+    ORDER BY u.username
+  `;
+  const out: { id: string; username: string }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as Record<string, unknown>;
+    const userId = str(row.id);
+    const username = str(row.username);
+    if (!userId || !username) continue;
+    out.push({ id: userId, username: username });
+  }
+  return out;
+}
+
 export async function countActiveMasters() {
   const sql = getSql();
   const rows = await sql`

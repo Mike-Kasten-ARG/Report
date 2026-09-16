@@ -1,3 +1,7 @@
+/**
+ * Master-only audit list (all tenants, optional tenant filter).
+ * Tenant users use GET /api/settings/audit, which locks to session.tenantId.
+ */
 import { NextResponse } from "next/server";
 import { requireMasterSession } from "../../../lib/auth/sessionTenant";
 import { listActiveTenants, listUsersWithMemberships } from "../../../lib/auth/users";
