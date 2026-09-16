@@ -16,6 +16,7 @@ Grounded questions across the dashes Ask Mike can read. Every numeric claim must
 | 10 | Scorecards | What is the sales scorecard grade? | `get_sales_scorecard` |
 | 11 | Customer 360 | How healthy is this customer and what should I do next? | `get_customer_360` |
 | 12 | Vendor 360 | How healthy is this vendor and what should I do next? | `get_vendor_360` |
+| 13 | Salesman 360 | How healthy is this salesman and what should I do next? | `get_salesman_360` |
 
 Cases live in `app/lib/askEval.ts` (`ASK_EVAL_CASES`). The same chips appear as starters in the Ask Mike panel.
 

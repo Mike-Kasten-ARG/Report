@@ -21,6 +21,7 @@ import { parseInventoryQuery } from "./inventoryQuery";
 import { loadBackorders, loadOverview as loadOpsOverview } from "./opsLib";
 import { parseOpsQuery } from "./opsQuery";
 import { loadCustomer360 } from "./mikes360/customer360";
+import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
 
 export type AskSource = { label: string; href: string; metric?: string };
@@ -305,6 +306,7 @@ const ASK_TOOLS: AskToolDef[] = [
         sources: [source("Sales Scorecard", href(scoped, "/executive-scorecards/sales"), "YTD grade vs LYTD")],
         nextSteps: [
           step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
+          step("Salesman 360", href(scoped, "/mikes-360/salesman")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
         ],
       };
@@ -402,6 +404,69 @@ const ASK_TOOLS: AskToolDef[] = [
         };
       } catch (e: any) {
         return failed(e && e.message ? String(e.message) : "Customer 360 failed");
+      }
+    },
+  },
+  {
+    name: "get_salesman_360",
+    description:
+      "Salesman 360 for one rep: identity, YTD/LYTD sales and GP, sales scorecard grade, top customers, margin signals, open orders, outstanding quotes, risks, and recommended actions. Prefer this when the user asks about one salesman or a salesman's book.",
+    parameters: schema({
+      salesman: { type: "string", description: "Salesman name or code; uses the page-selected sidebar salesman when omitted" },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      try {
+        const data = await loadSalesman360({
+          request: scoped.request,
+          companyTag: scoped.companyTag,
+          year: scoped.year,
+          month: scoped.month,
+          salesman: scoped.salesman,
+          branch: scoped.branch,
+          skipNarrative: true,
+        });
+        const selectedHref = data.identity
+          ? href(scoped, "/mikes-360/salesman", { salesman: data.identity.name })
+          : href(scoped, "/mikes-360/salesman");
+        return {
+          ok: true,
+          data: {
+            identity: data.identity,
+            sales: data.sales
+              ? pick(data.sales, ["ytd", "lytd", "growthPct", "gp", "gpPct", "invoices", "customers", "avgInvoice", "vsLabel"])
+              : null,
+            scorecard: data.scorecard
+              ? pick(data.scorecard, ["score", "grade", "gradeLabel", "invoices", "vsLabel"])
+              : null,
+            topCustomers: data.topCustomers && data.topCustomers.data ? data.topCustomers.data.rows : { error: data.topCustomers && data.topCustomers.error },
+            orders: data.orders && data.orders.data ? { kpis: data.orders.data.kpis } : { error: data.orders && data.orders.error },
+            quotes: data.quotes && data.quotes.data ? { kpis: data.quotes.data.kpis } : { error: data.quotes && data.quotes.error },
+            brief: data.mikeBrief
+              ? {
+                  health: data.mikeBrief.health,
+                  headline: data.mikeBrief.headline,
+                  drivers: data.mikeBrief.drivers,
+                  risks: data.mikeBrief.risks,
+                  actions: data.mikeBrief.actions,
+                }
+              : null,
+          },
+          sources: data.sources && data.sources.length ? data.sources : [source("Salesman 360", selectedHref, "assembled tenant dashes")],
+          nextSteps: withDefaultSteps(
+            (data.mikeBrief && data.mikeBrief.actions
+              ? data.mikeBrief.actions.map(function (row: { label: string; href: string }) {
+                  return step(row.label, row.href);
+                })
+              : []) as AskNextStep[],
+            [
+              step("Open Salesman 360", selectedHref),
+              step("Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
+            ]
+          ),
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Salesman 360 failed");
       }
     },
   },
