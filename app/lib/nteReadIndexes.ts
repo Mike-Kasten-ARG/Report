@@ -6,8 +6,9 @@ import { getSql } from "./db";
  * callers must ignore that and still run sargable aggregates.
  */
 export const NTE_READ_INDEX_SQL = [
+  `DROP INDEX IF EXISTS public.nte_invoice_h_tenant_inv_date_idx`,
   `CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_inv_date_idx
-     ON public.nte_invoice_h ((TRIM(tenant_id::text)), inv_date)`,
+     ON public.nte_invoice_h ((TRIM(tenant_id::text)), ((inv_date)::date))`,
   `CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_invoice_num_idx
      ON public.nte_invoice_h ((TRIM(tenant_id::text)), invoice_num)`,
   `CREATE INDEX IF NOT EXISTS nte_invoice_d_tenant_invoice_idx
@@ -59,6 +60,6 @@ export function nteInvoiceHHasTenantDateIndexSql() {
   const joined = NTE_READ_INDEX_SQL.join("\n");
   return (
     joined.indexOf("nte_invoice_h_tenant_inv_date_idx") >= 0 &&
-    joined.indexOf("(TRIM(tenant_id::text)), inv_date") >= 0
+    joined.indexOf("(TRIM(tenant_id::text)), ((inv_date)::date)") >= 0
   );
 }

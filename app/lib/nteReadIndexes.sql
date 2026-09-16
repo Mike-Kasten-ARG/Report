@@ -2,8 +2,9 @@
 -- Runtime ensureNteReadIndexes() applies these with CREATE INDEX IF NOT EXISTS
 -- and ignores grant failures on the shared Neon role.
 
+DROP INDEX IF EXISTS public.nte_invoice_h_tenant_inv_date_idx;
 CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_inv_date_idx
-  ON public.nte_invoice_h ((TRIM(tenant_id::text)), inv_date);
+  ON public.nte_invoice_h ((TRIM(tenant_id::text)), ((inv_date)::date));
 
 CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_invoice_num_idx
   ON public.nte_invoice_h ((TRIM(tenant_id::text)), invoice_num);
