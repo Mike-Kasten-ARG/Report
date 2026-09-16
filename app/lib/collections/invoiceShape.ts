@@ -1,4 +1,5 @@
 import { parseCollectionsBucket, type CollectionsBucket } from "./buckets";
+import { LETTER_INVOICES_PATH, letterInvoicesQuery, type LetterLoadMode } from "./letterLoad";
 
 function num(value: unknown) {
   return Number(value) || 0;
@@ -29,6 +30,7 @@ export type LetterCustomer = {
 export type LetterInvoicesPayload = {
   bucket: CollectionsBucket | null;
   source: string;
+  partial?: "core" | "slices" | "full";
   customers: LetterCustomer[];
   invoiceCount: number;
   balance: number;
@@ -94,10 +96,11 @@ function customerFromRow(value: unknown): LetterCustomer | null {
   let balance = 0;
   for (let k = 0; k < invoices.length; k++) balance += invoices[k].balance;
   if (!invoices.length && row.balance != null) balance = num(row.balance);
+  const statedCount = num(row.invoiceCount || row.invoice_count);
   return {
     id: customerId,
     name: customerName,
-    invoiceCount: invoices.length || num(row.invoiceCount || row.invoice_count),
+    invoiceCount: statedCount || invoices.length,
     balance: balance,
     invoices: invoices,
   };
@@ -178,13 +181,17 @@ export function parseLetterInvoicesPayload(
   let invoiceCount = 0;
   let balance = 0;
   for (let i = 0; i < customers.length; i++) {
-    invoiceCount += customers[i].invoices.length;
+    invoiceCount += customers[i].invoiceCount || customers[i].invoices.length;
     balance += customers[i].balance;
   }
+
+  const partialRaw = textField(wrapped && wrapped.partial);
+  const partial = partialRaw === "core" || partialRaw === "slices" || partialRaw === "full" ? partialRaw : undefined;
 
   return {
     bucket: bucket,
     source: textField(wrapped && wrapped.source) || "unknown",
+    partial: partial,
     customers: customers,
     invoiceCount: invoiceCount,
     balance: balance,
@@ -202,10 +209,53 @@ function bucketQuery(bucket: CollectionsBucket | null): string {
   return "?bucket=" + encodeURIComponent(bucket);
 }
 
+function emptyLetterFetch(
+  bucket: CollectionsBucket | null,
+  error: string | null,
+  status: number
+): LetterInvoicesPayload & { error: string | null; status: number } {
+  return {
+    bucket: bucket,
+    source: "none",
+    customers: [],
+    invoiceCount: 0,
+    balance: 0,
+    error: error,
+    status: status,
+  };
+}
+
 export async function fetchLetterCustomers(
   bucket: CollectionsBucket | null,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  opts?: { mode?: LetterLoadMode }
 ): Promise<LetterInvoicesPayload & { error: string | null; status: number }> {
+  const mode = opts && opts.mode ? opts.mode : "full";
+  if (mode === "core" || mode === "slices") {
+    const path = LETTER_INVOICES_PATH + letterInvoicesQuery(bucket, mode);
+    try {
+      const res = await fetcher(path, { cache: "no-store" });
+      if (res.status === 401) return emptyLetterFetch(bucket, "Unauthorized", 401);
+      const payload = await res.json().catch(function () {
+        return null;
+      });
+      if (!res.ok) {
+        const row = asRecord(payload);
+        return emptyLetterFetch(
+          bucket,
+          textField(row && row.error) || "Failed to load invoices (" + res.status + ")",
+          res.status
+        );
+      }
+      const parsed = parseLetterInvoicesPayload(payload, bucket);
+      parsed.source = parsed.source === "unknown" ? path : parsed.source;
+      parsed.partial = parsed.partial || mode;
+      return Object.assign({}, parsed, { error: null, status: res.status });
+    } catch (e: any) {
+      return emptyLetterFetch(bucket, e && e.message ? String(e.message) : "Invoices request failed", 0);
+    }
+  }
+
   let lastError = "Aging invoices API unavailable";
   let lastStatus = 0;
   for (let i = 0; i < AGING_INVOICE_PATHS.length; i++) {
@@ -214,15 +264,7 @@ export async function fetchLetterCustomers(
       const res = await fetcher(path, { cache: "no-store" });
       lastStatus = res.status;
       if (res.status === 401) {
-        return {
-          bucket: bucket,
-          source: "none",
-          customers: [],
-          invoiceCount: 0,
-          balance: 0,
-          error: "Unauthorized",
-          status: 401,
-        };
+        return emptyLetterFetch(bucket, "Unauthorized", 401);
       }
       if (res.status === 404) {
         lastError = path + " not found";
