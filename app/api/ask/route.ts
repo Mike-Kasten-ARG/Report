@@ -48,7 +48,8 @@ function systemPrompt(
   vendor: string,
   predictMode?: boolean,
   productLine?: string,
-  priceGroup?: string
+  priceGroup?: string,
+  product?: string
 ) {
   const customerLine = customer
     ? "A customer is already selected: " +
@@ -72,6 +73,13 @@ function systemPrompt(
         salesman +
         " unless the user names a different rep."
       : "If the user names a salesman or asks about a rep's book, prefer get_salesman_360.";
+  const productAskLine = product
+    ? "A product/SKU is already selected: " +
+      product +
+      ". Prefer get_product_360 and pass product=" +
+      product +
+      " unless the user names a different SKU."
+    : "If the user names a product or SKU, prefer get_product_360.";
   const productLineLine =
     productLine && productLine !== "all"
       ? "A product line is already selected: " +
@@ -97,6 +105,7 @@ Sidebar filters already applied unless you override them with tool arguments: ye
 ${customerLine}
 ${vendorLine}
 ${salesmanLine}
+${productAskLine}
 ${productLineLine}${
     predictMode
       ? "\nYou are in Predict mode. Call get_predictions. Lead with labeled forecasts (confidence, drivers, one action). Do not present forecasts as booked facts."
@@ -104,10 +113,11 @@ ${productLineLine}${
   }`;
 }
 
-function fallbackArgs(name: string, customer: string, vendor: string, productLine?: string) {
+function fallbackArgs(name: string, customer: string, vendor: string, product?: string, productLine?: string) {
   const args: Record<string, string> = {};
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
   if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
+  if (product && name === "get_product_360") args.product = product;
   if (productLine && productLine !== "all" && name.indexOf("product_line") >= 0) args.productLine = productLine;
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
@@ -117,6 +127,7 @@ function fallbackToolCalls(
   customer: string,
   vendor: string,
   predictMode?: boolean,
+  product?: string,
   productLine?: string
 ) {
   const names = suggestAskTools(question);
@@ -126,7 +137,7 @@ function fallbackToolCalls(
     calls.push({
       id: "ask-fallback-" + names[i],
       type: "function",
-      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, productLine) },
+      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine) },
     });
   }
   return calls;
@@ -173,6 +184,7 @@ export async function POST(request: Request) {
     const priceGroup = String(body.priceGroup || "all");
     const customer = String(body.customer || "").trim();
     const vendor = String(body.vendor || "").trim();
+    const product = String(body.product || "").trim();
     const predictMode = !!body.predict;
     const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const ctx: AskContext = {
@@ -186,6 +198,7 @@ export async function POST(request: Request) {
       priceGroup: priceGroup,
       customer: customer,
       vendor: vendor,
+      product: product,
       allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
       isMaster: scoped.tenant ? scoped.tenant.isMaster : false,
     };
@@ -193,7 +206,7 @@ export async function POST(request: Request) {
     const messages: any[] = [
       {
         role: "system",
-        content: systemPrompt(year, month, salesman, branch, customer, vendor, predictMode, productLine, priceGroup),
+        content: systemPrompt(year, month, salesman, branch, customer, vendor, predictMode, productLine, priceGroup, product),
       },
       ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },
@@ -236,7 +249,7 @@ export async function POST(request: Request) {
       let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
       if (!toolCalls && !usedFallback && needsGrounding(question)) {
         usedFallback = true;
-        toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, productLine);
+        toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, product, productLine);
         messages.push({
           role: "assistant",
           content: "",

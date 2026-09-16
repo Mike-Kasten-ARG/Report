@@ -66,6 +66,7 @@ export default function AskMike({
   priceGroup,
   customer,
   vendor,
+  product,
   pendingQuestion,
   pendingPredict,
   onPendingConsumed,
@@ -80,6 +81,7 @@ export default function AskMike({
   priceGroup?: string;
   customer?: string;
   vendor?: string;
+  product?: string;
   pendingQuestion?: string;
   pendingPredict?: boolean;
   onPendingConsumed?: () => void;
@@ -184,6 +186,7 @@ export default function AskMike({
           priceGroup: priceGroup || "all",
           customer: customer || "",
           vendor: vendor || "",
+          product: product || "",
           predict: usePredict,
           history,
         }),
@@ -294,6 +297,7 @@ export default function AskMike({
               {priceGroup && priceGroup !== "all" ? " · price group " + priceGroup : ""}
               {customer ? " · customer " + customer : ""}
               {vendor ? " · vendor " + vendor : ""}
+              {product ? " · product " + product : ""}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
