@@ -37,6 +37,11 @@ export const MIKES_360_TAB_ID = "mikes-360";
 
 export const MIKES_REPORT_BUILDER_TAB_ID = "mikes-report-builder";
 
+/** Child of Mike's Builder. Add later siblings (e.g. Dashboard Builder) to this list, not as top-level nav. */
+export const MIKES_BUILDER_SUBTABS: NavSubtab[] = [
+  { name: "Report Builder", path: "/mikes-report-builder" },
+];
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
@@ -74,10 +79,10 @@ export const NAV_SECTIONS: NavSection[] = [
     id: MIKES_REPORT_BUILDER_TAB_ID,
     name: "Mike's Builder",
     icon: "📰",
-    href: "/mikes-report-builder",
+    href: MIKES_BUILDER_SUBTABS[0].path,
     pathPrefixes: ["/mikes-report-builder"],
     apiPrefixes: ["/api/reports"],
-    subtabs: [{ name: "Report Builder", path: "/mikes-report-builder" }],
+    subtabs: MIKES_BUILDER_SUBTABS,
   },
   {
     id: "invoice-dash",
