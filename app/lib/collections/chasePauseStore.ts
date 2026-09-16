@@ -82,15 +82,18 @@ export async function listOpenPtps(opts: {
   const invoiceId = text(opts.invoiceId) || null;
   try {
     const sql = getSql();
+    const invoiceJson = JSON.stringify(invoiceId ? [invoiceId] : []);
     const rows = await sql`
       SELECT customer_id, invoice_num
       FROM public.collection_promises
       WHERE tenant_id = ${tenantId}::uuid
         AND status = 'open'
+        AND follow_up_at >= CURRENT_DATE
         AND (${customerId}::text IS NULL OR customer_id = ${customerId})
         AND (
           ${invoiceId}::text IS NULL
           OR invoice_num = ${invoiceId}
+          OR invoice_ids @> ${invoiceJson}::jsonb
           OR (
             invoice_num IS NULL
             AND ${customerId}::text IS NOT NULL
