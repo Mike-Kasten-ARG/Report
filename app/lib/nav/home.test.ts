@@ -5,9 +5,29 @@ import {
   MASTER_SETTINGS_TAB_ID,
   NAV_SECTIONS,
   SETTINGS_TAB_ID,
+  canAccessTab,
   expandedSectionName,
   tabIdForPagePath,
 } from "./tabs";
+
+const EXPECTED_NAV_NAMES = [
+  "Morning Brief",
+  "Invoice Dash",
+  "Returns Dash",
+  "GL Dash",
+  "AR/AP Dash",
+  "Open Order Dash",
+  "Inventory Dash",
+  "Operations Dash",
+  "Purchasing Dash",
+  "Executive Scorecards",
+  "Mike's 360 Data",
+  "Mike's Builder",
+  "Workspace",
+  "Executive Scorecard Sliders",
+  "Briefing settings",
+  "Master Settings",
+];
 
 function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   return homeTiles(access).map(function (tile) {
@@ -15,7 +35,23 @@ function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   });
 }
 
-test("master launchpad includes every live sidebar section, including User Master", function () {
+test("sidebar catalog is Mike's 16-section order (Open Orders once, after AR/AP)", function () {
+  assert.deepEqual(
+    NAV_SECTIONS.map(function (section) {
+      return section.name;
+    }),
+    EXPECTED_NAV_NAMES
+  );
+  assert.equal(NAV_SECTIONS.length, 16);
+  const openOrderHits = NAV_SECTIONS.filter(function (section) {
+    return section.id === "open-order-dash";
+  });
+  assert.equal(openOrderHits.length, 1);
+  assert.equal(NAV_SECTIONS[4].name, "AR/AP Dash");
+  assert.equal(NAV_SECTIONS[5].name, "Open Order Dash");
+});
+
+test("master launchpad tiles match sidebar order and include User Master", function () {
   const found = ids({ isMaster: true, allowedTabs: [] });
   const expected = NAV_SECTIONS.filter(function (section) {
     return !section.disabled;
@@ -23,18 +59,32 @@ test("master launchpad includes every live sidebar section, including User Maste
     return section.id;
   });
   assert.deepEqual(found, expected);
+  assert.deepEqual(
+    homeTiles({ isMaster: true, allowedTabs: [] }).map(function (tile) {
+      return tile.name;
+    }),
+    EXPECTED_NAV_NAMES
+  );
   assert.ok(found.indexOf(MASTER_SETTINGS_TAB_ID) >= 0);
   assert.equal(canShowAskMike({ isMaster: true, allowedTabs: [] }), true);
 });
 
-test("restricted user only sees granted tabs plus Workspace", function () {
-  const found = ids({
+test("restricted user homepage tiles follow canAccessTab in catalog order", function () {
+  const access = {
     isMaster: false,
     allowedTabs: ["invoice-dash", "gl-dash"],
+  };
+  const found = ids(access);
+  const sidebarVisible = NAV_SECTIONS.filter(function (section) {
+    return canAccessTab(access, section.id);
+  }).map(function (section) {
+    return section.id;
   });
-  assert.deepEqual(found, [SETTINGS_TAB_ID, "invoice-dash", "gl-dash"]);
+  assert.deepEqual(found, sidebarVisible);
+  assert.deepEqual(found, ["invoice-dash", "gl-dash", SETTINGS_TAB_ID]);
   assert.equal(found.indexOf(MASTER_SETTINGS_TAB_ID), -1);
   assert.equal(found.indexOf("returns-dash"), -1);
+  assert.equal(found.indexOf("open-order-dash"), -1);
   assert.equal(canShowAskMike({ isMaster: false, allowedTabs: ["invoice-dash"] }), false);
   assert.equal(canShowAskMike({ isMaster: false, allowedTabs: ["ask-mike"] }), true);
 });
