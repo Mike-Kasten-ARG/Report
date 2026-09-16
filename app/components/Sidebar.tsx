@@ -25,6 +25,7 @@ import {
   type FilterTenant,
 } from "../lib/auth/tenantFilter";
 import { sidebarYears } from "../lib/years";
+import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
 import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS } from "../lib/nav/tabs";
 
@@ -214,21 +215,28 @@ export default function Sidebar() {
   }, [currentTenantId]);
 
   useEffect(() => {
+    let cancelled = false;
     const params = new URLSearchParams();
     if (selectedYear !== "all") params.set("year", selectedYear);
     if (selectedMonth !== "all") params.set("month", selectedMonth);
     const qs = params.toString();
-    fetch(`/api/filters${qs ? `?${qs}` : ""}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.error) return;
-        setSalesmen(Array.isArray(d.salesmen) ? d.salesmen : []);
-        setBranches(Array.isArray(d.branches) ? d.branches : []);
-        setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
-        setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
-      })
-      .catch(() => {});
-  }, [selectedYear, selectedMonth, currentTenantId]);
+    const timer = setTimeout(function () {
+      fetch(`/api/filters${qs ? `?${qs}` : ""}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (cancelled || d?.error) return;
+          setSalesmen(Array.isArray(d.salesmen) ? d.salesmen : []);
+          setBranches(Array.isArray(d.branches) ? d.branches : []);
+          setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
+          setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
+        })
+        .catch(() => {});
+    }, briefFiltersDeferMs(pathname));
+    return function () {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [selectedYear, selectedMonth, pathname, currentTenantId]);
 
   return (
     <>
