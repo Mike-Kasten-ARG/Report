@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MCubed BI — Marketing Sheet</title>
+  <style>
+    @font-face {
+      font-family: "Cinzel";
+      font-style: normal;
+      font-weight: 600 700;
+      font-display: swap;
+      src: url("assets/cinzel-latin.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Fraunces";
+      font-style: normal;
+      font-weight: 500 700;
+      font-display: swap;
+      src: url("assets/fraunces-latin.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      font-style: normal;
+      font-weight: 400 600;
+      font-display: swap;
+      src: url("assets/source-serif-latin.woff2") format("woff2");
+    }
+
+    :root {
+      --paper: #f3ecdc;
+      --ink: #14110e;
+      --navy: #0b1624;
+      --navy-2: #132033;
+      --gold: #c4a15a;
+      --gold-deep: #8d6e2f;
+      --wine: #9b1b48;
+      --muted: #5c5348;
+      --rule: rgba(20, 17, 14, 0.18);
+    }
+
+    @page {
+      size: letter;
+      margin: 0;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #d8d0c0;
+    }
+
+    body {
+      font-family: "Source Serif 4", "Times New Roman", Times, serif;
+      color: var(--ink);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .sheet {
+      width: 8.5in;
+      height: 11in;
+      margin: 0 auto;
+      background:
+        radial-gradient(ellipse at 92% 8%, rgba(196, 161, 90, 0.09), transparent 36%),
+        linear-gradient(180deg, #f7f1e4 0%, var(--paper) 28%, #efe6d2 100%);
+      position: relative;
+      overflow: hidden;
+      padding: 0.38in 0.46in 0.32in;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sheet::before {
+      content: "M³";
+      position: absolute;
+      right: -0.08in;
+      bottom: 1.15in;
+      font-family: "Cinzel", serif;
+      font-size: 2.7in;
+      line-height: 1;
+      color: rgba(11, 22, 36, 0.045);
+      pointer-events: none;
+      letter-spacing: -0.04em;
+    }
+
+    .marks {
+      position: absolute;
+      inset: 0.14in;
+      border: 0.6px solid rgba(20, 17, 14, 0.14);
+      pointer-events: none;
+    }
+    .marks::before,
+    .marks::after {
+      content: "";
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border: 1px solid var(--gold-deep);
+    }
+    .marks::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+    .marks::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+
+    .meander {
+      height: 9px;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='9' viewBox='0 0 28 9'><path fill='none' stroke='%238d6e2f' stroke-width='1.15' d='M0 7.2h4.2V1.8h5.2v5.4H7.2V3.6h6.4v3.6h4.6V1.8h5.2v5.4H21V3.6H28'/></svg>");
+      background-repeat: repeat-x;
+      background-size: 28px 9px;
+      opacity: 0.85;
+    }
+
+    header.mast {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 0.08in;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.16in;
+      min-width: 0;
+    }
+
+    .brand img {
+      width: 1.06in;
+      height: 1.06in;
+      object-fit: contain;
+      display: block;
+    }
+
+    .wordmark {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .wordmark strong {
+      font-family: "Cinzel", serif;
+      font-weight: 700;
+      font-size: 26px;
+      letter-spacing: 0.04em;
+      line-height: 1;
+    }
+
+    .wordmark span {
+      font-family: "Cinzel", serif;
+      font-size: 9px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--gold-deep);
+    }
+
+    .plate-meta {
+      text-align: right;
+    }
+
+    .plate-meta .kicker {
+      font-family: "Cinzel", serif;
+      font-size: 9px;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: var(--gold-deep);
+    }
+
+    .plate-meta p {
+      margin: 5px 0 0;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.16fr 0.84fr;
+      gap: 0.24in;
+      padding: 0.18in 0 0.15in;
+      align-items: stretch;
+    }
+
+    .eyebrow {
+      font-family: "Cinzel", serif;
+      font-size: 9.5px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--wine);
+      margin: 0 0 8px;
+    }
+
+    h1 {
+      font-family: "Fraunces", "Times New Roman", serif;
+      font-weight: 700;
+      font-size: 41px;
+      line-height: 0.96;
+      letter-spacing: -0.025em;
+      margin: 0 0 11px;
+    }
+
+    h1 em {
+      font-style: italic;
+      font-weight: 560;
+      color: #2a2218;
+    }
+
+    .deck {
+      margin: 0 0 11px;
+      font-size: 13.4px;
+      line-height: 1.38;
+      max-width: 3.85in;
+    }
+
+    .decision {
+      margin: 0 0 10px;
+      padding: 9px 0 0;
+      border-top: 1px solid var(--gold);
+      font-size: 13.6px;
+      line-height: 1.35;
+    }
+
+    .same-books {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      max-width: 3.85in;
+    }
+
+    .decision strong {
+      font-family: "Fraunces", serif;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .brief {
+      background: #efe6d0;
+      color: var(--navy);
+      padding: 0.15in 0.15in 0.18in;
+      position: relative;
+      box-shadow:
+        0 0 0 1px var(--gold-deep) inset,
+        0 0 0 4px #efe6d0,
+        0 0 0 5px var(--gold);
+    }
+
+    .brief .tag {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: "Cinzel", serif;
+      font-size: 8.5px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--gold-deep);
+    }
+
+    .brief h2 {
+      font-family: "Fraunces", serif;
+      font-weight: 700;
+      font-size: 18px;
+      margin: 7px 0 2px;
+      letter-spacing: -0.02em;
+    }
+
+    .brief .sub {
+      margin: 0 0 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .brief .says {
+      margin: 0 0 9px;
+      font-size: 12.2px;
+      line-height: 1.35;
+      font-style: italic;
+    }
+
+    .brief .says b {
+      font-family: "Cinzel", serif;
+      font-style: normal;
+      font-size: 8px;
+      letter-spacing: 0.18em;
+      color: var(--wine);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .needs {
+      margin: 0;
+      padding: 8px 0 0;
+      border-top: 1px solid rgba(141, 110, 47, 0.35);
+      list-style: none;
+    }
+
+    .needs li {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(20, 17, 14, 0.08);
+    }
+
+    .needs span {
+      color: var(--wine);
+      font-family: "Cinzel", serif;
+      font-size: 8px;
+      letter-spacing: 0.1em;
+      flex-shrink: 0;
+    }
+
+    .sample {
+      position: absolute;
+      right: 8px;
+      bottom: 5px;
+      font-family: "Cinzel", serif;
+      font-size: 7px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(141, 110, 47, 0.7);
+    }
+
+    .colonnade {
+      border-top: 1px solid var(--gold);
+      border-bottom: 1px solid var(--gold);
+      padding: 0.12in 0 0.13in;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+    }
+
+    .bay {
+      padding: 0 0.12in;
+      border-left: 1px solid var(--rule);
+    }
+    .bay:first-child { padding-left: 0; border-left: 0; }
+    .bay:last-child { padding-right: 0; }
+
+    .cap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 5px;
+    }
+
+    .cap svg { display: block; }
+
+    .cap b {
+      font-family: "Cinzel", serif;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+    }
+
+    .bay p {
+      margin: 0;
+      font-size: 11.4px;
+      line-height: 1.32;
+      color: #2c261e;
+    }
+
+    .cockpit {
+      margin: 0.16in 0 0.14in;
+      background: var(--navy);
+      color: #f4ecdc;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      min-height: 1.78in;
+    }
+
+    .cockpit article {
+      padding: 0.16in 0.18in;
+    }
+
+    .cockpit article + article {
+      border-left: 1px solid rgba(196, 161, 90, 0.32);
+    }
+
+    .cockpit .lab {
+      font-family: "Cinzel", serif;
+      font-size: 8.5px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin: 0 0 6px;
+    }
+
+    .cockpit h3 {
+      font-family: "Fraunces", serif;
+      font-weight: 700;
+      font-size: 20px;
+      margin: 0 0 7px;
+      letter-spacing: -0.02em;
+    }
+
+    .cockpit p {
+      margin: 0;
+      font-size: 12.3px;
+      line-height: 1.38;
+      color: #ece3d0;
+    }
+
+    .asks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 10px;
+    }
+
+    .asks i {
+      font-style: normal;
+      font-size: 10px;
+      color: #0b1624;
+      background: #e8d7a8;
+      padding: 3px 7px;
+      font-family: "Source Serif 4", serif;
+    }
+
+    .now {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      padding-top: 0.04in;
+    }
+
+    .now h3,
+    .soon-line span {
+      font-family: "Cinzel", serif;
+      font-size: 10px;
+      letter-spacing: 0.24em;
+    }
+
+    .now h3 { margin: 0 0 8px; }
+
+    .ship {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 10px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .ship li {
+      flex: 1 1 calc(25% - 8px);
+      min-width: 1.55in;
+      font-size: 11.4px;
+      line-height: 1.28;
+      padding: 9px 10px 10px;
+      border: 1px solid rgba(141, 110, 47, 0.35);
+      background: rgba(255, 250, 240, 0.35);
+    }
+
+    .ship b {
+      display: block;
+      font-family: "Fraunces", serif;
+      font-weight: 700;
+      font-size: 12px;
+      margin-bottom: 2px;
+    }
+
+    .soon-line {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 8px 0 0;
+      border-top: 1px solid var(--gold);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .soon-line span {
+      color: var(--gold-deep);
+      flex-shrink: 0;
+    }
+
+    footer.colophon {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      margin-top: auto;
+      padding-top: 0.1in;
+      border-top: 1px solid var(--ink);
+    }
+
+    footer.colophon .mail {
+      font-family: "Cinzel", serif;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+    }
+
+    footer.colophon small {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    @media screen and (min-width: 900px) {
+      html, body { min-height: 100%; }
+      body { padding: 28px 0 48px; }
+      .sheet { box-shadow: 0 18px 50px rgba(20, 17, 14, 0.22); }
+    }
+  </style>
+</head>
+<body>
+  <article class="sheet" aria-label="MCubed BI marketing sheet">
+    <div class="marks" aria-hidden="true"></div>
+
+    <header class="mast">
+      <div class="brand">
+        <img src="assets/mcubed-bi-logo.png" width="512" height="512" alt="MCubed BI temple and laurel seal" />
+        <div class="wordmark">
+          <strong>MCubed BI</strong>
+          <span>Business Intelligence</span>
+        </div>
+      </div>
+      <div class="plate-meta">
+        <div class="kicker">Marketing sheet · One page</div>
+        <p>The full-suite dashboard of the ERP.</p>
+      </div>
+    </header>
+
+    <div class="meander" aria-hidden="true"></div>
+
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Sell · Buy · Fill · Cash &amp; books</p>
+        <h1>The entire ERP.<br /><em>One place to decide.</em></h1>
+        <p class="deck">
+          MCubed BI is the operating picture over the whole house — invoices and quotes,
+          purchasing, warehouse fill, and the cash-and-books stack — read in one sitting
+          instead of five exports.
+        </p>
+        <p class="decision">
+          <strong>Faster business decisions.</strong>
+          Ask Mike and Morning Brief sit on top of those same books, so the morning
+          argument is about the next move, not which report is current.
+        </p>
+        <p class="same-books">One tenant. One year / month / salesman / branch. The whole ERP, already filtered.</p>
+      </div>
+
+      <aside class="brief">
+        <div class="tag">
+          <span>Morning Brief</span>
+          <span>CEO cockpit</span>
+        </div>
+        <h2>Needs attention</h2>
+        <p class="sub">Exceptions first. Then the rest of the house.</p>
+        <p class="says">
+          <b>Mike Says</b>
+          “Sales is holding the grade, but overdue AR and late inbound are the two
+          places I would spend the first twenty minutes.”
+        </p>
+        <ul class="needs">
+          <li>AR past terms, largest balances <span>→</span></li>
+          <li>Inbound POs past promise date <span>→</span></li>
+          <li>Quotes aging out this week <span>→</span></li>
+        </ul>
+        <div class="sample">Illustrative</div>
+      </aside>
+    </section>
+
+    <section class="colonnade" aria-label="ERP suite">
+      <div class="bay">
+        <div class="cap">
+          <svg width="11" height="16" viewBox="0 0 11 16" aria-hidden="true">
+            <rect x="1" y="0" width="9" height="2" fill="#8d6e2f"/>
+            <rect x="3.5" y="2" width="4" height="12" fill="#8d6e2f"/>
+            <rect x="0" y="14" width="11" height="2" fill="#8d6e2f"/>
+          </svg>
+          <b>Sell</b>
+        </div>
+        <p>Invoices, open orders, quotes, returns, and the Invoice Margin Report — plus sales scorecards you can Dig in.</p>
+      </div>
+      <div class="bay">
+        <div class="cap">
+          <svg width="11" height="16" viewBox="0 0 11 16" aria-hidden="true">
+            <rect x="1" y="0" width="9" height="2" fill="#8d6e2f"/>
+            <rect x="3.5" y="2" width="4" height="12" fill="#8d6e2f"/>
+            <rect x="0" y="14" width="11" height="2" fill="#8d6e2f"/>
+          </svg>
+          <b>Buy</b>
+        </div>
+        <p>Purchasing overview, open POs, receipts, vendors, and late inbound — the supply side of the same day.</p>
+      </div>
+      <div class="bay">
+        <div class="cap">
+          <svg width="11" height="16" viewBox="0 0 11 16" aria-hidden="true">
+            <rect x="1" y="0" width="9" height="2" fill="#8d6e2f"/>
+            <rect x="3.5" y="2" width="4" height="12" fill="#8d6e2f"/>
+            <rect x="0" y="14" width="11" height="2" fill="#8d6e2f"/>
+          </svg>
+          <b>Fill</b>
+        </div>
+        <p>Inventory value and shorts, warehouse, cycle times, and backorders — whether the order can actually ship.</p>
+      </div>
+      <div class="bay">
+        <div class="cap">
+          <svg width="11" height="16" viewBox="0 0 11 16" aria-hidden="true">
+            <rect x="1" y="0" width="9" height="2" fill="#8d6e2f"/>
+            <rect x="3.5" y="2" width="4" height="12" fill="#8d6e2f"/>
+            <rect x="0" y="14" width="11" height="2" fill="#8d6e2f"/>
+          </svg>
+          <b>Cash &amp; books</b>
+        </div>
+        <p>GL overview, cash flow, ratios, imported budgets, and AR/AP — the books next to the warehouse, not after it.</p>
+      </div>
+    </section>
+
+    <section class="cockpit" aria-label="AI">
+      <article>
+        <p class="lab">Grounded AI · Multi-domain</p>
+        <h3>Ask Mike</h3>
+        <p>
+          Ask across the suite. Mike only quotes numbers the dashboards already compute —
+          invoices, margin, scorecards, purchasing, inventory, operations, orders, AR/AP, and GL.
+        </p>
+        <div class="asks">
+          <i>Where is GP slipping?</i>
+          <i>Which POs are late?</i>
+          <i>What is overdue in AR?</i>
+        </div>
+      </article>
+      <article>
+        <p class="lab">Daily decision cockpit</p>
+        <h3>Morning Brief</h3>
+        <p>
+          The first screen of the day: company health, a written <em>Mike Says</em>, and a
+          <em>Needs attention</em> exception list with a path into the dash that owns the problem.
+        </p>
+      </article>
+    </section>
+
+    <section class="now">
+      <h3>Now on the floor</h3>
+      <ul class="ship">
+        <li><b>Morning Brief</b> Exceptions plus Mike Says</li>
+        <li><b>Ask Mike</b> Multi-domain, grounded tools</li>
+        <li><b>GL Budgets</b> Import and track to the books</li>
+        <li><b>Scorecards + Dig in</b> Customer, vendor, sales</li>
+        <li><b>Invoice Margin Report</b> GP and margin health</li>
+        <li><b>Workspace Audit Trail</b> Tenant log of who changed what</li>
+        <li><b>Per-tab permissions</b> Grant only the dashes a user needs</li>
+      </ul>
+      <p class="soon-line">
+        <span>Coming soon</span>
+        Mike’s 360 / Customer 360 is in flight — a single-account brief across sales, AR, orders, and quotes. Not sold as live on this sheet.
+      </p>
+    </section>
+
+    <div class="meander" aria-hidden="true" style="margin-top: 0.12in;"></div>
+
+    <footer class="colophon">
+      <div>
+        <div class="mail">info@mcubedbi.net</div>
+        <small>Questions and walkthroughs — that address only.</small>
+      </div>
+      <small>Print · US Letter · MCubed BI</small>
+    </footer>
+  </article>
+</body>
+</html>
