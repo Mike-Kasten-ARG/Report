@@ -59,7 +59,7 @@ check("on screen preview", /On screen/.test(listUi) && /On screen/.test(studioUi
 check("csv export", /export function buildReportCsv/.test(csv) && /format === "csv"/.test(exportApi));
 check("pdf export still", /EXPORT_REPORT_PDF/.test(exportApi));
 check("email schedule schema", /mike_report_schedules/.test(schemaSql) && /attach_csv/.test(schemaSql));
-check("email send + cron", /sendSavedReportMail/.test(sendMail) && /report-mail/.test(cron) && /report-mail/.test(vercel));
+check("email send + cron", /sendSavedReportMail/.test(sendMail) && /runScheduledReportMail/.test(cron) && /report-mail/.test(vercel));
 check("audit email", /REPORT_EMAIL_SEND/.test(actions) && /REPORT_SCHEDULE_SAVE/.test(actions) && /EXPORT_REPORT_CSV/.test(actions));
 check("schedule owner only", /forWrite: true/.test(schedule));
 
