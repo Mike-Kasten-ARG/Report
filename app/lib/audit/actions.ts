@@ -50,6 +50,8 @@ export const AUDIT_ACTIONS = {
   DASHBOARD_CREATE: "dashboard.create",
   DASHBOARD_UPDATE: "dashboard.update",
   DASHBOARD_DELETE: "dashboard.delete",
+  COLLECTIONS_LETTER_ASSIGN: "collections.letter.assign",
+  COLLECTIONS_LETTER_PDF: "collections.letter.pdf",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -99,6 +101,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "dashboard.create": "Dashboard created",
   "dashboard.update": "Dashboard updated",
   "dashboard.delete": "Dashboard deleted",
+  "collections.letter.assign": "Collections letter assigned",
+  "collections.letter.pdf": "Collections letter PDF",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -146,6 +150,8 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.DASHBOARD_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.DASHBOARD_CREATE] },
   { value: AUDIT_ACTIONS.DASHBOARD_UPDATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.DASHBOARD_UPDATE] },
   { value: AUDIT_ACTIONS.DASHBOARD_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.DASHBOARD_DELETE] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_LETTER_ASSIGN, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTER_ASSIGN] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_LETTER_PDF, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTER_PDF] },
 ];
 
 export function auditActionLabel(action: string) {

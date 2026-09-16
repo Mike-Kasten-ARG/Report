@@ -105,6 +105,10 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letter-types"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letters/assign"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letters/pdf"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/letters"), true);
   assert.equal(isMasterOnlyAppPath("/"), false);
   assert.equal(isMasterOnlyAppPath("/invoice-dash"), false);
   assert.equal(isMasterOnlyAppPath("/api/orders"), false);
@@ -118,6 +122,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/invoice-dash"), false);
   assert.equal(isCollectionsPath("/collections"), true);
   assert.equal(isCollectionsPath("/collections/homepage"), true);
+  assert.equal(isCollectionsPath("/collections/letters"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
