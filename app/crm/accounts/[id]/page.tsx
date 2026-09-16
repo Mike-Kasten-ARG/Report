@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Customer360Link from "../../../components/Customer360Link";
+import AccountActivitySlot from "../../../components/crm/AccountActivitySlot";
 import { UiError } from "../../../components/UiStates";
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
@@ -91,6 +92,9 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
           </div>
           <AccountCollectionsBridge customerId={collectionsCustomerId} ptp={ptp} />
         </>
+      ) : null}
+      {account ? (
+        <AccountActivitySlot nteCustomerId={account.nteCustomerId} accountName={account.name} />
       ) : null}
     </CrmAccountsFrame>
   );

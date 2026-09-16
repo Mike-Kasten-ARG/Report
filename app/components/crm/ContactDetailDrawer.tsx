@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import Customer360Link from "../Customer360Link";
 import type { CrmContact } from "../../lib/crm/contacts";
 import { contactAccountHref } from "../../lib/crm/routes";
+import ContactActivitySlot from "./ContactActivitySlot";
 import ContactHygieneEditor from "./ContactHygieneEditor";
 
 function Field({ label, value }: { label: string; value: string }) {
@@ -137,6 +138,11 @@ export default function ContactDetailDrawer({
               return <Field key={key} label={key} value={contact.fields[key]} />;
             })}
           </dl>
+          <ContactActivitySlot
+            contactId={contact.id}
+            contactName={contact.name}
+            nteCustomerId={contact.nteCustomerId}
+          />
         </div>
       </aside>
     </div>

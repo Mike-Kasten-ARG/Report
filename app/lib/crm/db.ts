@@ -6,6 +6,8 @@
  *
  * Coder 3 Accounts: public.nte_customer via getCrmAccountsSql() (accounts-scoped) or getCrmSql() here.
  * Coder 4 Contacts: public.nte_contacts via getContactsSql() (contacts-scoped) or getCrmSql() here.
+ * B5 Activity: existing public.crm_activities (notes + last-touch) via getCrmSql().
+ * Do not CREATE. Do not query DATABASE_URL for CRM activity.
  * Inform name NTE_CONTACTS_MASTER is catalog-only — do not query DATABASE_URL for contacts.
  * Do not rebuild Hermes.
  */
@@ -19,6 +21,9 @@ export const CRM_ACCOUNTS_TABLE = "public.nte_customer";
 
 /** Coder 4 — Contacts. Inform master name NTE_CONTACTS_MASTER only. */
 export const CRM_CONTACTS_TABLE = "public.nte_contacts";
+
+/** B5 — existing Hermes public.crm_activities. Do not CREATE. */
+export const CRM_ACTIVITY_TABLE = "public.crm_activities";
 
 export function crmDatabaseUrlFromEnv(env: NodeJS.Dict<string> = process.env): string {
   const url = String(env.CRM_DATABASE_URL || "").trim();
