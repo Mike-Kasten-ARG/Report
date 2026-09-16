@@ -1,11 +1,11 @@
 /**
  * INJECTION POINT for Coder 3 (memberships) — server-only.
  *
- * Filter UI does not query join tables. Today this delegates to
- * `pickableTenantsForUser` (existing memberships SQL in users.ts).
+ * GET /api/auth/tenants calls this. Filter UI does not query join tables.
+ * Today this delegates to `pickableTenantsForUser` (public.memberships in users.ts).
  *
- * When Coder 3 lands membership-filtered GET /api/.../tenants, replace this
- * body (or change TENANT_FILTER_LIST_PATH). Do not hardcode tenant rows here.
+ * When Coder 3 lands listSessionTenantsForUser on main, swap the import here.
+ * Do not hardcode tenant rows.
  */
 import { pickableTenantsForUser } from "./users";
 import { toFilterTenant, type FilterTenant } from "./tenantFilter";

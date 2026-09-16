@@ -5,22 +5,24 @@
  * `public.memberships` (or any join table). Feed lists through `listTenantsForUser`.
  *
  * ---------------------------------------------------------------------------
- * List (filter options)
- *   Today: GET /api/auth/tenants  (`TENANT_FILTER_LIST_PATH`)
- *   Later (Coder 3): same shape from GET /api/.../tenants or session.user.tenants[]
+ * List (filter options) — GET /api/auth/tenants is the live source of truth.
+ *   Coder 3 (#154): membership-filtered via pickableTenantsForUser / public.memberships.
+ *   A 3-tenant user sees those 3 only (not every tenant). Master: all active tenants.
  *   → {
  *       tenants: FilterTenant[],   // membership-filtered (or all, if master)
+ *       tenantIds: string[],
+ *       activeTenantId: string | null,
+ *       activeTenant: FilterTenant | null,
  *       isMaster: boolean,
- *       selectedTenantId: string   // session.user.tenantId, "" if none
+ *       selectedTenantId: string   // alias of activeTenantId ("" if none)
  *     }
  *   FilterTenant = { id, companyTag, name, displayLabel }
  *
  *   Injection points (do not hardcode tenant rows in the rail):
- *     1. Client prefers `session.user.tenants[]` (JWT; filled from memberships at login)
- *     2. Else GET `TENANT_FILTER_LIST_PATH` (`/api/auth/tenants`)
+ *     1. GET `TENANT_FILTER_LIST_PATH` (`/api/auth/tenants`) — live memberships
+ *     2. `session.user.tenants[]` — JWT snapshot (loading placeholder / Coder 3)
  *     3. Server list: `listTenantsForUser` in `listTenantsForUser.ts`
  *   Default delegate: `pickableTenantsForUser` in `app/lib/auth/users.ts`.
- *   Non-master lists are membership-only (a 3-tenant user sees those 3).
  *   This file is client-safe and must not import join tables or `users.ts`.
  *
  * Selection (session / UI)
@@ -68,7 +70,7 @@ export type TenantSessionSlice = {
   tenantId?: string | null;
   tenantCompanyTag?: string | null;
   tenantName?: string | null;
-  /** Coder 3: optional membership-filtered list. Filter UI prefers this when present. */
+  /** Coder 3: membership snapshot on the JWT. Live list is GET /api/auth/tenants. */
   tenants?: unknown;
 };
 
@@ -140,9 +142,43 @@ export function parseTenantList(raw: unknown): FilterTenant[] {
   return out;
 }
 
-/** Coder 3 session hook: non-empty session.user.tenants[] wins over GET /api/auth/tenants. */
+/** JWT snapshot. Live filter options come from GET /api/auth/tenants. */
 export function tenantsFromSession(user: TenantSessionSlice | null | undefined): FilterTenant[] {
   return parseTenantList(user && user.tenants);
+}
+
+/**
+ * GET /api/auth/tenants (Coder 3) or a raw tenants array.
+ * Extra fields (tenantIds, activeTenantId, activeTenant, isMaster) are ignored here.
+ */
+export function parseAuthTenantsPayload(raw: unknown): FilterTenant[] {
+  if (Array.isArray(raw)) return parseTenantList(raw);
+  if (!raw || typeof raw !== "object") return [];
+  return parseTenantList((raw as { tenants?: unknown }).tenants);
+}
+
+/** Canonical payload for GET /api/auth/tenants (ours + Coder 3 #154 fields). */
+export function authTenantsPayload(opts: {
+  tenants: FilterTenant[];
+  selectedTenantId?: string | null;
+  isMaster: boolean;
+}) {
+  const tenants = opts.tenants;
+  const selected = str(opts.selectedTenantId);
+  const tenantIds: string[] = [];
+  let activeTenant: FilterTenant | null = null;
+  for (let i = 0; i < tenants.length; i++) {
+    tenantIds.push(tenants[i].id);
+    if (selected && tenants[i].id === selected) activeTenant = tenants[i];
+  }
+  return {
+    tenants: tenants,
+    tenantIds: tenantIds,
+    activeTenantId: selected || null,
+    activeTenant: activeTenant,
+    isMaster: !!opts.isMaster,
+    selectedTenantId: selected,
+  };
 }
 
 /**

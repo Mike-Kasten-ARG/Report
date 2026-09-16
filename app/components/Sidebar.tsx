@@ -19,7 +19,7 @@ import {
 import {
   selectedTenantId as sessionTenantId,
   TENANT_FILTER_LIST_PATH,
-  parseTenantList,
+  parseAuthTenantsPayload,
   tenantsFromSession,
   tenantsForFilterSelect,
   type FilterTenant,
@@ -58,6 +58,7 @@ export default function Sidebar() {
   const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
   const [navQuery, setNavQuery] = useState("");
   const [tenants, setTenants] = useState<FilterTenant[]>([]);
+  const [tenantsLoaded, setTenantsLoaded] = useState(false);
   const [tenantPending, setTenantPending] = useState(false);
 
   const selectedYear = searchParams.get("year") || "all";
@@ -80,9 +81,10 @@ export default function Sidebar() {
   );
   const tenantOptions = useMemo(
     function () {
-      return tenantsForFilterSelect(sessionTenants.length ? sessionTenants : tenants, session && session.user);
+      if (tenantsLoaded) return tenants;
+      return tenantsForFilterSelect(sessionTenants, session && session.user);
     },
-    [sessionTenants, tenants, session]
+    [tenantsLoaded, tenants, sessionTenants, session]
   );
 
   const updateFilter = useCallback(
@@ -195,7 +197,6 @@ export default function Sidebar() {
   }, []);
 
   useEffect(() => {
-    if (sessionTenants.length) return;
     let cancelled = false;
     fetch(TENANT_FILTER_LIST_PATH)
       .then(function (r) {
@@ -203,14 +204,14 @@ export default function Sidebar() {
       })
       .then(function (d) {
         if (cancelled) return;
-        const listed = parseTenantList(d && d.tenants);
-        if (listed.length) setTenants(listed);
+        setTenants(parseAuthTenantsPayload(d));
+        setTenantsLoaded(true);
       })
       .catch(function () {});
     return function () {
       cancelled = true;
     };
-  }, [currentTenantId, sessionTenants.length]);
+  }, [currentTenantId]);
 
   useEffect(() => {
     const params = new URLSearchParams();

@@ -13,6 +13,8 @@ import {
   toFilterTenant,
   querySuffix,
   sessionTenantOpts,
+  parseAuthTenantsPayload,
+  authTenantsPayload,
 } from "./tenantFilter";
 
 test("YB slug maps to Y&B and never Hermes or raw YB", function () {
@@ -106,6 +108,45 @@ test("querySuffix stamps _tenant so dashboard fetches refetch on tenant switch",
   assert.equal(querySuffix(params, "t-yb"), "?year=2024&month=3&_tenant=t-yb");
   const withOld = new URLSearchParams("year=2024&_tenant=old");
   assert.equal(querySuffix(withOld, "t-new"), "?year=2024&_tenant=t-new");
+});
+
+test("GET /api/auth/tenants 3-tenant membership payload is membership-only with Y&B", function () {
+  const payload = {
+    tenants: [
+      { id: "t-yb", name: "Hermes", companyTag: "yb" },
+      { id: "t-a", name: "Acme Lighting", companyTag: "acme" },
+      { id: "t-b", name: "Beta Supply", companyTag: "beta" },
+    ],
+    tenantIds: ["t-yb", "t-a", "t-b"],
+    activeTenantId: "t-yb",
+    activeTenant: { id: "t-yb", name: "Hermes", companyTag: "yb" },
+    isMaster: false,
+  };
+  const listed = parseAuthTenantsPayload(payload);
+  assert.equal(listed.length, 3);
+  assert.equal(listed[0].displayLabel, "Y&B");
+  assert.deepEqual(
+    listed.map(function (t) {
+      return t.id;
+    }),
+    ["t-yb", "t-a", "t-b"]
+  );
+  const serialized = authTenantsPayload({
+    tenants: listed,
+    selectedTenantId: "t-yb",
+    isMaster: false,
+  });
+  assert.deepEqual(serialized.tenantIds, ["t-yb", "t-a", "t-b"]);
+  assert.equal(serialized.activeTenantId, "t-yb");
+  assert.equal(serialized.selectedTenantId, "t-yb");
+  assert.equal(serialized.activeTenant && serialized.activeTenant.displayLabel, "Y&B");
+  assert.equal(serialized.isMaster, false);
+  assert.equal(
+    listed.some(function (t) {
+      return t.id === "t-all";
+    }),
+    false
+  );
 });
 
 test("tenantsForFilterSelect is membership-only once listed; session is a loading placeholder", function () {

@@ -7,7 +7,7 @@ import { useSession } from "next-auth/react";
 import { AuthScreen, authButtonClass } from "../../components/AuthScreen";
 import {
   TENANT_FILTER_LIST_PATH,
-  parseTenantList,
+  parseAuthTenantsPayload,
   tenantsFromSession,
   type FilterTenant,
 } from "../../lib/auth/tenantFilter";
@@ -36,10 +36,10 @@ export default function SelectTenantPage() {
   useEffect(() => {
     const fromSession = tenantsFromSession(data && data.user);
     if (fromSession.length) {
-      setTenants(fromSession);
+      setTenants(function (prev) {
+        return prev.length ? prev : fromSession;
+      });
       if (fromSession.length === 1) setSelected(fromSession[0].id);
-      setLoading(false);
-      return;
     }
     if (status !== "authenticated") return;
     let cancelled = false;
@@ -54,7 +54,7 @@ export default function SelectTenantPage() {
           setLoading(false);
           return;
         }
-        const list = parseTenantList(d.tenants);
+        const list = parseAuthTenantsPayload(d);
         setTenants(list);
         if (list.length === 1) setSelected(list[0].id);
         setLoading(false);
