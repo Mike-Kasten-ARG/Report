@@ -1,12 +1,17 @@
-export const CRM_OPPORTUNITY_STAGES = ["Lead", "Qualified", "Quote", "Won", "Lost"] as const;
+export const CRM_OPPORTUNITY_STAGES = ["Lead", "Quote", "Won", "Lost"] as const;
 export type CrmOpportunityStage = (typeof CRM_OPPORTUNITY_STAGES)[number];
+export const CRM_OPEN_OPPORTUNITY_STAGES = ["Lead", "Quote"] as const;
+export type CrmOpenOpportunityStage = (typeof CRM_OPEN_OPPORTUNITY_STAGES)[number];
+
+/** Retired stage. Existing rows migrate to Quote. */
+export const CRM_RETIRED_QUALIFIED_STAGE = "Qualified";
 
 const STAGE_SET: Record<string, CrmOpportunityStage> = {
   lead: "Lead",
   new: "Lead",
   open: "Lead",
-  qualified: "Qualified",
-  qualify: "Qualified",
+  qualified: "Quote",
+  qualify: "Quote",
   quote: "Quote",
   quoted: "Quote",
   quoting: "Quote",
@@ -110,7 +115,17 @@ export function parseOpportunityStage(value: unknown): CrmOpportunityStage {
   const compact = raw.toLowerCase().replace(/[^a-z]/g, "");
   if (compact === "closedwon") return "Won";
   if (compact === "closedlost") return "Lost";
+  if (compact === "qualified" || compact === "qualify") return "Quote";
   return "Lead";
+}
+
+export function isOpenOpportunityStage(value: unknown): value is CrmOpenOpportunityStage {
+  return CRM_OPEN_OPPORTUNITY_STAGES.indexOf(value as CrmOpenOpportunityStage) >= 0;
+}
+
+export function isRetiredQualifiedStage(value: unknown): boolean {
+  const raw = textField(value).toLowerCase().replace(/[^a-z]/g, "");
+  return raw === "qualified" || raw === "qualify";
 }
 
 export function unknownStageLabel(value: unknown): string {
@@ -126,7 +141,6 @@ export function unknownStageLabel(value: unknown): string {
 export function emptyStageBuckets(): Record<CrmOpportunityStage, CrmOpportunity[]> {
   return {
     Lead: [],
-    Qualified: [],
     Quote: [],
     Won: [],
     Lost: [],

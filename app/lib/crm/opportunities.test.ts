@@ -17,9 +17,14 @@ import {
   quoteMatchesQuery,
   requireColumn,
   CRM_OPPORTUNITY_STAGES,
+  CRM_OPEN_OPPORTUNITY_STAGES,
+  isOpenOpportunityStage,
+  isRetiredQualifiedStage,
 } from "./opportunityModel";
 import {
   CRM_OPPORTUNITIES_API_HREF,
+  CRM_OPPORTUNITIES_DASH_API_HREF,
+  CRM_OPPORTUNITIES_DASH_HREF,
   CRM_OPPORTUNITIES_HREF,
   CRM_OPPORTUNITIES_TABLE,
   CRM_QUOTES_API_HREF,
@@ -40,6 +45,8 @@ import { crmDatabaseUrlFromEnv } from "./accountsModel";
 test("opportunity routes prefer /crm/opportunities and Account nteCustomerId links", function () {
   assert.equal(CRM_OPPORTUNITIES_HREF, "/crm/opportunities");
   assert.equal(CRM_OPPORTUNITIES_API_HREF, "/api/crm/opportunities");
+  assert.equal(CRM_OPPORTUNITIES_DASH_HREF, "/crm/opportunities/dash");
+  assert.equal(CRM_OPPORTUNITIES_DASH_API_HREF, "/api/crm/opportunities/dash");
   assert.equal(CRM_QUOTES_HREF, "/crm/quotes");
   assert.equal(CRM_QUOTES_API_HREF, "/api/crm/quotes");
   assert.equal(CRM_OPPORTUNITIES_TABLE, "public.crm_opportunities");
@@ -61,17 +68,23 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(stageQueryFromParams({ stage: ["Quote"] }), "Quote");
 });
 
-test("pipeline stages are Lead → Qualified → Quote → Won/Lost", function () {
-  assert.deepEqual(CRM_OPPORTUNITY_STAGES, ["Lead", "Qualified", "Quote", "Won", "Lost"]);
+test("pipeline stages are Lead → Quote → Won/Lost; Qualified maps to Quote", function () {
+  assert.deepEqual(CRM_OPPORTUNITY_STAGES, ["Lead", "Quote", "Won", "Lost"]);
+  assert.deepEqual(CRM_OPEN_OPPORTUNITY_STAGES, ["Lead", "Quote"]);
   assert.equal(parseOpportunityStage("Lead"), "Lead");
-  assert.equal(parseOpportunityStage("qualified"), "Qualified");
+  assert.equal(parseOpportunityStage("qualified"), "Quote");
+  assert.equal(parseOpportunityStage("Qualified"), "Quote");
   assert.equal(parseOpportunityStage("QUOTE"), "Quote");
   assert.equal(parseOpportunityStage("closed-won"), "Won");
   assert.equal(parseOpportunityStage("Closed Lost"), "Lost");
   assert.equal(parseOpportunityStage(""), "Lead");
   assert.equal(parseOpportunityStage("unknown-stage"), "Lead");
   assert.equal(isCrmOpportunityStage("Won"), true);
+  assert.equal(isCrmOpportunityStage("Qualified"), false);
   assert.equal(isCrmOpportunityStage("Open"), false);
+  assert.equal(isOpenOpportunityStage("Quote"), true);
+  assert.equal(isOpenOpportunityStage("Won"), false);
+  assert.equal(isRetiredQualifiedStage("qualified"), true);
 });
 
 test("pipeline grouping and totals", function () {
@@ -156,7 +169,7 @@ test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", func
   assert.equal(isWriteParseError(created), false);
   if (!isWriteParseError(created)) {
     assert.equal(created.name, "Forklift");
-    assert.equal(created.stage, "Qualified");
+    assert.equal(created.stage, "Quote");
     assert.equal(created.nteCustomerId, "cust-1");
     assert.equal(created.amount, 1200);
     assert.equal(created.closeDate, "2026-10-01");
