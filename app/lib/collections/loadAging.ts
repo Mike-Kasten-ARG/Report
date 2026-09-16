@@ -1,6 +1,7 @@
 import { getSql } from "../db";
 import {
   COLLECTIONS_AGING_NOTE,
+  agingBucketSqlBounds,
   agingInvoiceFromSql,
   buildAgingBucketDetail,
   buildAgingSummary,
@@ -10,6 +11,7 @@ import {
 } from "./aging";
 
 export const COLLECTIONS_AGING_INVOICE_MAX = 20000;
+export const COLLECTIONS_AGING_LITE_INVOICE_MAX = 300;
 
 export type CollectionsAgingLoadResult = {
   asOf: string | null;
@@ -20,13 +22,33 @@ export type CollectionsAgingLoadResult = {
   error?: string;
 };
 
+export type LoadOpenArAgingOpts = {
+  companyTag: string;
+  bucket?: CollectionsAgingBucketId | null;
+  lite?: boolean;
+  limit?: number;
+};
+
 function asRecord(row: unknown): Record<string, unknown> {
   if (row && typeof row === "object") return row as Record<string, unknown>;
   return {};
 }
 
-export async function loadOpenArAgingInvoices(opts: { companyTag: string }): Promise<CollectionsAgingLoadResult> {
+export async function loadOpenArAgingInvoices(opts: LoadOpenArAgingOpts): Promise<CollectionsAgingLoadResult> {
   const companyTag = String(opts.companyTag || "").trim() || null;
+  const bucket = opts.bucket || null;
+  const lite = opts.lite === true;
+  const bounds = bucket ? agingBucketSqlBounds(bucket) : null;
+  const minDays = bounds ? bounds.minDays : null;
+  const maxDaysExclusive = bounds ? bounds.maxDaysExclusive : null;
+  const includeUnknownDue = bounds ? bounds.includeUnknownDue : true;
+  const limit = Math.max(
+    1,
+    Math.min(
+      COLLECTIONS_AGING_INVOICE_MAX,
+      opts.limit != null ? opts.limit : lite ? COLLECTIONS_AGING_LITE_INVOICE_MAX : COLLECTIONS_AGING_INVOICE_MAX
+    )
+  );
   const empty: CollectionsAgingLoadResult = {
     asOf: null,
     invoices: [],
@@ -82,14 +104,26 @@ export async function loadOpenArAgingInvoices(opts: { companyTag: string }): Pro
           END as due_date
         FROM public.nte_accounting_open_ar ar
         LEFT JOIN public.nte_invoice_h h
-          ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          ON (${lite}::boolean IS NOT TRUE)
+          AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
           AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         WHERE 1=1
           AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
       ) x
       WHERE x.balance > 0
+        AND (
+          ${bucket}::text IS NULL
+          OR (
+            (x.due_date IS NULL AND ${includeUnknownDue}::boolean)
+            OR (
+              x.due_date IS NOT NULL
+              AND GREATEST(0, CURRENT_DATE - x.due_date) >= ${minDays}::int
+              AND (${maxDaysExclusive}::int IS NULL OR GREATEST(0, CURRENT_DATE - x.due_date) < ${maxDaysExclusive}::int)
+            )
+          )
+        )
       ORDER BY CASE WHEN x.due_date IS NULL THEN NULL ELSE CURRENT_DATE - x.due_date END DESC NULLS LAST, x.customer_name, x.invoice_num
-      LIMIT ${COLLECTIONS_AGING_INVOICE_MAX}
+      LIMIT ${limit}
     `;
     const invoices: CollectionsAgingInvoice[] = [];
     let asOf: string | null = null;
@@ -104,7 +138,7 @@ export async function loadOpenArAgingInvoices(opts: { companyTag: string }): Pro
       asOf: asOf,
       invoices: invoices,
       source: invoices.length ? "ar-open" : "empty",
-      truncated: rows.length >= COLLECTIONS_AGING_INVOICE_MAX,
+      truncated: rows.length >= limit,
       note: COLLECTIONS_AGING_NOTE,
     };
   } catch {
@@ -131,13 +165,21 @@ export async function loadCollectionsAgingBucket(opts: {
   companyTag: string;
   bucket: CollectionsAgingBucketId;
   filters?: CollectionsAgingFilters;
+  lite?: boolean;
+  limit?: number;
 }) {
-  const loaded = await loadOpenArAgingInvoices({ companyTag: opts.companyTag });
+  const loaded = await loadOpenArAgingInvoices({
+    companyTag: opts.companyTag,
+    bucket: opts.bucket,
+    lite: opts.lite,
+    limit: opts.limit,
+  });
   const detail = buildAgingBucketDetail(loaded.invoices, opts.bucket, opts.filters);
   return {
     asOf: loaded.asOf,
     source: loaded.source,
     truncated: loaded.truncated,
+    lite: opts.lite === true,
     error: loaded.error,
     ...detail,
   };
