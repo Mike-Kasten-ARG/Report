@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mikes360LoadMode } from "./assemble";
+import { entitySelectedOn360Url, progressive360Urls, withSkipNarrative } from "./use360Load";
+
+test("withSkipNarrative adds the flag to an empty query", function () {
+  assert.equal(withSkipNarrative(""), "?skipNarrative=1");
+});
+
+test("withSkipNarrative appends to an existing query", function () {
+  assert.equal(withSkipNarrative("?salesman=Lee"), "?salesman=Lee&skipNarrative=1");
+});
+
+test("withSkipNarrative does not duplicate the flag", function () {
+  assert.equal(withSkipNarrative("?skipNarrative=1"), "?skipNarrative=1");
+});
+
+test("entitySelectedOn360Url ignores salesman on customer/vendor list filters", function () {
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/customer?skipNarrative=1&salesman=Lee"), false);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/customer?customer=1001&skipNarrative=1"), true);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/vendor?salesman=Lee&skipNarrative=1"), false);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/vendor?vendor=ACME&skipNarrative=1"), true);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/salesman?skipNarrative=1"), false);
+  assert.equal(entitySelectedOn360Url("/api/mikes-360/salesman?salesman=Lee&skipNarrative=1"), true);
+});
+
+test("progressive360Urls only splits when an entity is selected", function () {
+  assert.deepEqual(progressive360Urls("/api/mikes-360/customer?skipNarrative=1"), { core: "", slices: "" });
+  assert.deepEqual(progressive360Urls("/api/mikes-360/customer?customer=1001&skipNarrative=1"), {
+    core: "/api/mikes-360/customer?customer=1001&skipNarrative=1&core=1",
+    slices: "/api/mikes-360/customer?customer=1001&skipNarrative=1&slices=1",
+  });
+});
+
+test("mikes360LoadMode reads core and slices flags", function () {
+  assert.equal(mikes360LoadMode(new URLSearchParams("skipNarrative=1")), "full");
+  assert.equal(mikes360LoadMode(new URLSearchParams("core=1")), "core");
+  assert.equal(mikes360LoadMode(new URLSearchParams("slices=1")), "slices");
+});

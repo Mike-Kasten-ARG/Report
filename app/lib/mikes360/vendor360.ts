@@ -4,10 +4,10 @@ import { GET as getApOpen } from "../../api/ap/open/route";
 import { GET as getOpenPos } from "../../api/purchasing/open-pos/route";
 import { GET as getReceipts } from "../../api/purchasing/receipts/route";
 import { GET as getLateInbound } from "../../api/purchasing/late-inbound/route";
-import { GET as getPurchasingVendors } from "../../api/purchasing/vendors/route";
 import { dashHref } from "../dashHref";
 import { loadApDrilldown } from "../loadApDrilldown";
 import { buildVendorDigIn } from "../scorecardDigIn";
+import { listVendorsLite } from "./lists";
 import {
   buildVendor360Brief,
   defaultVendor360Sources,
@@ -18,6 +18,7 @@ import {
   type Vendor360Snap,
   type Vendor360Source,
 } from "./vendorBrief";
+import { polish360Headline, type Mikes360LoadMode } from "./assemble";
 
 export type Vendor360Filters = {
   year: string;
@@ -31,6 +32,7 @@ export type Vendor360LoadOpts = Vendor360Filters & {
   companyTag: string | null;
   vendor: string;
   skipNarrative?: boolean;
+  mode?: Mikes360LoadMode;
 };
 
 function num(value: unknown) {
@@ -95,20 +97,6 @@ function metricRaw(metrics: any, id: string) {
   return Number.isFinite(n) ? n : null;
 }
 
-function matchPurchasingVendor(rows: any[], vendor: string, name: string) {
-  const keys: string[] = [];
-  const vendorKey = text(vendor).toLowerCase();
-  const nameKey = text(name).toLowerCase();
-  if (vendorKey) keys.push(vendorKey);
-  if (nameKey && keys.indexOf(nameKey) < 0) keys.push(nameKey);
-  if (!keys.length || !Array.isArray(rows)) return null;
-  for (let i = 0; i < rows.length; i++) {
-    const rowVendor = text(rows[i] && rows[i].vendor).toLowerCase();
-    if (rowVendor && keys.indexOf(rowVendor) >= 0) return rows[i];
-  }
-  return null;
-}
-
 function bucketSums(rows: any[], key: string, amountKey: string, order: string[]) {
   const sums: Record<string, number> = {};
   for (let i = 0; i < order.length; i++) sums[order[i]] = 0;
@@ -130,51 +118,14 @@ function bucketSums(rows: any[], key: string, amountKey: string, order: string[]
   return out;
 }
 
-function openaiConfig(request: Request) {
-  const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN || "";
-  const directKey = process.env.OPENAI_API_KEY || process.env.OPENAI_KEY || "";
-  const gatewayKey = process.env.AI_GATEWAY_API_KEY || "";
-  const key = directKey || gatewayKey || oidc;
-  const useGateway = !directKey;
-  const base = (
-    process.env.OPENAI_BASE_URL ||
-    (useGateway ? "https://ai-gateway.vercel.sh/v1" : "https://api.openai.com/v1")
-  ).replace(/\/$/, "");
-  const model = process.env.OPENAI_MODEL || (useGateway ? "openai/gpt-4o-mini" : "gpt-4o-mini");
-  return { key: key, url: base + "/chat/completions", model: model };
-}
-
 async function polishBrief(request: Request, snap: Vendor360Snap, brief: Vendor360Brief) {
-  const cfg = openaiConfig(request);
-  if (!cfg.key) return { brief: brief, source: "rules" as const };
-  try {
-    const res = await fetch(cfg.url, {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + cfg.key,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: cfg.model,
-        temperature: 0.2,
-        messages: [
-          {
-            role: "system",
-            content: "You are Mike. Rewrite the supplied vendor headline only. Do not invent metrics.",
-          },
-          { role: "user", content: vendor360Prompt(snap, brief) },
-        ],
-      }),
-    });
-    const data = await res.json();
-    const textValue = String(
-      (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || ""
-    ).trim();
-    if (!res.ok || !textValue) return { brief: brief, source: "rules" as const };
-    return { brief: polishVendor360Brief(brief, textValue), source: "ai" as const };
-  } catch {
-    return { brief: brief, source: "rules" as const };
-  }
+  const polished = await polish360Headline(
+    request,
+    "You are Mike. Rewrite the supplied vendor headline only. Do not invent metrics.",
+    vendor360Prompt(snap, brief)
+  );
+  if (!polished.text) return { brief: brief, source: "rules" as const };
+  return { brief: polishVendor360Brief(brief, polished.text), source: polished.source };
 }
 
 function sliceOf<T>(value: T | null, error: string) {
@@ -189,64 +140,76 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     branch: opts.branch,
   };
   const vendor = text(opts.vendor);
-  const scorecardExtra = vendor ? { vendor: vendor } : undefined;
-  const scorecard = await callGet(
-    getVendorScorecard,
-    opts.request,
-    "/api/vendor-scorecard",
-    filters,
-    scorecardExtra
-  );
-  const vendors = Array.isArray(scorecard.data && scorecard.data.vendors) ? scorecard.data.vendors : [];
-  const selected = scorecard.data && scorecard.data.selected ? scorecard.data.selected : null;
-  const vendorKey = text((selected && selected.vendor) || vendor);
-  const name = text((selected && selected.name) || "");
-
-  if (!vendorKey) {
+  const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
+  if (!vendor) {
+    let vendors: { vendor: string; name: string }[] = [];
+    let listError = "";
+    try {
+      vendors = await listVendorsLite(opts.request, opts.companyTag);
+    } catch (e: any) {
+      listError = e && e.message ? String(e.message) : "Vendor list failed";
+    }
     return {
       vendors: vendors,
       selectedVendor: "",
       identity: null,
       purchasing: null,
       ap: null,
-      scorecard: scorecard.data,
+      scorecard: null,
       hrefs: {},
       sources: [],
       mikeBrief: null,
       mikeSource: "rules",
-      errors: scorecard.ok ? [] : [scorecard.error],
+      errors: listError ? [listError] : [],
     };
   }
 
-  const purchasingVendors = await callGet(
-    getPurchasingVendors,
-    opts.request,
-    "/api/purchasing/vendors",
-    filters
-  );
-  const purchasingRows = Array.isArray(purchasingVendors.data && purchasingVendors.data.rows)
-    ? purchasingVendors.data.rows
-    : [];
-  const purchasingMatch = matchPurchasingVendor(purchasingRows, vendorKey, name);
-  const purchasingVendor = text((purchasingMatch && purchasingMatch.vendor) || vendorKey);
-  const purchasingExtra = purchasingVendor ? { vendor: purchasingVendor } : undefined;
+  const scorecardExtra = { vendor: vendor, single: "1" };
+  const vendorKey = vendor;
+  const purchasingExtra = { vendor: vendorKey };
   const apExtra = { vendor: vendorKey };
-
   const apRowsReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "ap-open",
     vendor: vendorKey,
     pageSize: "100",
   });
+  const emptyCall = { ok: true as const, error: "", data: null };
+  const emptyDrill = { rows: [] };
+  const scorecardCall = function () {
+    return callGet(getVendorScorecard, opts.request, "/api/vendor-scorecard", filters, scorecardExtra);
+  };
+  const sliceCalls = function () {
+    return Promise.all([
+      callGet(getOpenPos, opts.request, "/api/purchasing/open-pos", filters, purchasingExtra),
+      callGet(getReceipts, opts.request, "/api/purchasing/receipts", filters, purchasingExtra),
+      callGet(getLateInbound, opts.request, "/api/purchasing/late-inbound", filters, purchasingExtra),
+      callGet(getApOpen, opts.request, "/api/ap/open", filters, apExtra),
+      loadApDrilldown(apRowsReq, "ap-open").catch(function (e: any) {
+        return { error: e && e.message ? String(e.message) : "AP drilldown failed" };
+      }),
+    ]);
+  };
 
-  const [openPos, receipts, lateInbound, ap, apRows] = await Promise.all([
-    callGet(getOpenPos, opts.request, "/api/purchasing/open-pos", filters, purchasingExtra),
-    callGet(getReceipts, opts.request, "/api/purchasing/receipts", filters, purchasingExtra),
-    callGet(getLateInbound, opts.request, "/api/purchasing/late-inbound", filters, purchasingExtra),
-    callGet(getApOpen, opts.request, "/api/ap/open", filters, apExtra),
-    loadApDrilldown(apRowsReq, "ap-open").catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "AP drilldown failed" };
-    }),
-  ]);
+  let scorecard = emptyCall;
+  let openPos = emptyCall;
+  let receipts = emptyCall;
+  let lateInbound = emptyCall;
+  let ap = emptyCall;
+  let apRows: any = emptyDrill;
+  if (mode === "core") {
+    scorecard = await scorecardCall();
+  } else if (mode === "slices") {
+    [openPos, receipts, lateInbound, ap, apRows] = await sliceCalls();
+  } else {
+    const loaded = await Promise.all([scorecardCall(), sliceCalls()] as const);
+    scorecard = loaded[0];
+    [openPos, receipts, lateInbound, ap, apRows] = loaded[1];
+  }
+  const vendors: { vendor: string; name: string }[] = [];
+  const selected = scorecard.data && scorecard.data.selected ? scorecard.data.selected : null;
+  const name = text((selected && selected.name) || vendor);
+  const purchasingMatch = null;
+  const purchasingVendor = vendorKey;
 
   const openPoList = openPos.ok && Array.isArray(openPos.data && openPos.data.rows) ? openPos.data.rows : [];
   const receiptList = receipts.ok && Array.isArray(receipts.data && receipts.data.rows) ? receipts.data.rows : [];
@@ -359,9 +322,10 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
   };
 
   const rulesBrief = buildVendor360Brief(snap);
-  const mike = opts.skipNarrative
-    ? { brief: rulesBrief, source: "skipped" as const }
-    : await polishBrief(opts.request, snap, rulesBrief);
+  const mike =
+    mode === "slices" || opts.skipNarrative
+      ? { brief: rulesBrief, source: "skipped" as const }
+      : await polishBrief(opts.request, snap, rulesBrief);
   const sources: Vendor360Source[] = defaultVendor360Sources(hrefs);
 
   const errors: string[] = [];
@@ -371,9 +335,8 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
   if (!lateInbound.ok && lateInbound.error) errors.push(lateInbound.error);
   if (!ap.ok && ap.error) errors.push(ap.error);
   if (apRows.error) errors.push(String(apRows.error));
-  if (!purchasingVendors.ok && purchasingVendors.error) errors.push(purchasingVendors.error);
 
-  return {
+  const payload: any = {
     vendors: vendors,
     selectedVendor: vendorKey,
     identity: {
@@ -433,4 +396,15 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     mikeSource: mike.source,
     errors: errors,
   };
+  if (mode === "slices") {
+    return {
+      selectedVendor: payload.selectedVendor,
+      purchasing: payload.purchasing,
+      ap: payload.ap,
+      errors: payload.errors,
+      partial: "slices",
+    };
+  }
+  if (mode === "core") payload.partial = "core";
+  return payload;
 }

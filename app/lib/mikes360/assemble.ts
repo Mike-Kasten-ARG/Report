@@ -10,6 +10,15 @@ export type Mikes360Filters = {
   branch: string;
 };
 
+export type Mikes360LoadMode = "core" | "slices" | "full";
+
+/** core = identity/KPIs first; slices = remaining panels. Default is a single full payload. */
+export function mikes360LoadMode(searchParams: URLSearchParams): Mikes360LoadMode {
+  if (searchParams.get("core") === "1") return "core";
+  if (searchParams.get("slices") === "1") return "slices";
+  return "full";
+}
+
 export type Mikes360Call<T = any> = {
   ok: boolean;
   error: string;
@@ -125,27 +134,36 @@ export async function polish360Headline(request: Request, system: string, user: 
   const cfg = openaiConfig(request);
   if (!cfg.key) return { text: "", source: "rules" as const };
   try {
-    const res = await fetch(cfg.url, {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + cfg.key,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: cfg.model,
-        temperature: 0.2,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      }),
-    });
-    const data = await res.json();
-    const textValue = String(
-      (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || ""
-    ).trim();
-    if (!res.ok || !textValue) return { text: "", source: "rules" as const };
-    return { text: textValue, source: "ai" as const };
+    const ac = new AbortController();
+    const timer = setTimeout(function () {
+      ac.abort();
+    }, 4000);
+    try {
+      const res = await fetch(cfg.url, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + cfg.key,
+          "Content-Type": "application/json",
+        },
+        signal: ac.signal,
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: 0.2,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+        }),
+      });
+      const data = await res.json();
+      const textValue = String(
+        (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || ""
+      ).trim();
+      if (!res.ok || !textValue) return { text: "", source: "rules" as const };
+      return { text: textValue, source: "ai" as const };
+    } finally {
+      clearTimeout(timer);
+    }
   } catch {
     return { text: "", source: "rules" as const };
   }

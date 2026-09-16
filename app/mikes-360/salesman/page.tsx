@@ -2,7 +2,7 @@
 // @ts-nocheck
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -33,6 +33,7 @@ import {
   trendText,
 } from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
+import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { buildSalesDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -51,9 +52,6 @@ export default function Salesman360Page() {
     },
     ASK_MIKE_TAB_ID
   );
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const salesman = searchParams.get("salesman") || "";
 
   const setSalesman = useCallback(
@@ -75,36 +73,13 @@ export default function Salesman360Page() {
       if (salesman) params.set("salesman", salesman);
       if (query.branch) params.set("branch", query.branch);
       const qs = params.toString();
-      return qs ? "?" + qs : "";
+      return withSkipNarrative(qs ? "?" + qs : "");
     },
     [query.year, query.month, salesman, query.branch]
   );
+  const { data, loading, error } = use360Load("/api/mikes-360/salesman" + suffix);
 
-  useEffect(
-    function () {
-      setLoading(true);
-      setError(null);
-      fetch("/api/mikes-360/salesman" + suffix)
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (d) {
-          if (d && d.error) setError(d.error);
-          else setData(d);
-          setLoading(false);
-        })
-        .catch(function (err) {
-          setError(err.message || "Failed to fetch data");
-          setLoading(false);
-        });
-    },
-    [suffix]
-  );
-
-  if (loading && !data) return <Mikes360Loading />;
-  if (error) return <Mikes360Error title="Salesman 360" error={error} />;
-
-  const identity = data && data.identity;
+  const identity = (data && data.identity) || (salesman ? { name: salesman, code: "", letter: "", letterLabel: "" } : null);
   const sales = data && data.sales;
   const hrefs = (data && data.hrefs) || {};
   const ar = data && data.ar && data.ar.data;
@@ -154,9 +129,14 @@ export default function Salesman360Page() {
         />
       </div>
 
-      {!identity ? (
+      {error ? <Mikes360Error title="Salesman 360" error={error} /> : null}
+      {loading && !data ? <Mikes360Loading /> : null}
+      {loading && data && identity ? (
+        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "salesman"}…</p>
+      ) : null}
+      {!identity && !loading ? (
         <p className="text-m-text-muted">Choose a salesman to open the 360.</p>
-      ) : (
+      ) : identity && data ? (
         <>
           <AskMikeSummary
             name={identity.name}
@@ -443,7 +423,7 @@ export default function Salesman360Page() {
             </div>
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 }
