@@ -1,0 +1,57 @@
+import { NextResponse } from "next/server";
+import { requireApiTenant } from "../auth/sessionTenant";
+import { COLLECTIONS_AGING_BUCKETS, parseAgingBucketParam } from "./aging";
+import { toHomepageAgingBuckets } from "./agingHomepage";
+import { loadCollectionsAgingBucket, loadCollectionsAgingSummary } from "./loadAging";
+
+function agingFilters(searchParams: URLSearchParams) {
+  return {
+    q: searchParams.get("q") || "",
+    customer: searchParams.get("customer") || searchParams.get("custNum") || "",
+  };
+}
+
+/** Coder 4 card alias: GET /api/collections/aging/buckets — same loader as GET /api/collections/aging. */
+export async function respondAgingBuckets(request: Request) {
+  const scoped = await requireApiTenant(request);
+  if (!scoped.ok) return scoped.response;
+  const { searchParams } = new URL(request.url);
+  const summary = await loadCollectionsAgingSummary({
+    companyTag: String(scoped.companyTag || ""),
+    filters: agingFilters(searchParams),
+  });
+  const cards = toHomepageAgingBuckets(summary);
+  return NextResponse.json({
+    buckets: cards.buckets,
+    totals: cards.totals,
+    asOf: summary.asOf,
+    truncated: summary.truncated,
+    note: summary.note,
+    bucketParam: "bucket",
+  });
+}
+
+/** Customer drill alias of GET /api/collections/aging/:bucket */
+export async function respondAgingCustomers(request: Request, bucketFromPath?: string) {
+  const scoped = await requireApiTenant(request);
+  if (!scoped.ok) return scoped.response;
+  const { searchParams } = new URL(request.url);
+  const bucket = parseAgingBucketParam(bucketFromPath || searchParams.get("bucket"));
+  if (!bucket) {
+    return NextResponse.json(
+      {
+        error: "Unknown aging bucket. Use bucket=0-30|30-60|60-90|90-120|120+",
+        buckets: COLLECTIONS_AGING_BUCKETS.map(function (row) {
+          return row.id;
+        }),
+      },
+      { status: 400 }
+    );
+  }
+  const data = await loadCollectionsAgingBucket({
+    companyTag: String(scoped.companyTag || ""),
+    bucket: bucket,
+    filters: agingFilters(searchParams),
+  });
+  return NextResponse.json(data);
+}
