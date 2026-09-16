@@ -22,6 +22,8 @@ const query = read("app/lib/inventoryQuery.ts");
 const api = read("app/api/inventory/gmroi/route.ts");
 const page = read("app/inventory-dash/gmroi/page.tsx");
 const overview = read("app/inventory-dash/overview/page.tsx");
+const charts = read("app/components/GmroiCharts.tsx");
+const chartLib = read("app/lib/gmroiChart.ts");
 const ask = read("app/lib/askTools.ts");
 const evalSrc = read("app/lib/askEval.ts");
 const drill = read("app/lib/loadInventoryDrilldown.ts");
@@ -38,9 +40,13 @@ check("GMROI formula documented", /LINE\.NET\.GP\$/.test(query) && /annualizedGm
 check("distinct from GL YTD GMROI", /GL Dash GMROI/.test(query));
 check("page filters + export + dig-in", /ExportButtons/.test(page) && /dash: "inventory"/.test(page) && /FilterMultiSelect/.test(page));
 check("overview surfaces GMROI", /gmroiByRank/.test(overview) && /metric: "gmroi"/.test(overview));
+check("highest/lowest SKU bars", /GmroiSkuBars/.test(page) && /toSkuBarRows/.test(page) && /tone="high"/.test(page) && /tone="low"/.test(page));
+check("rank GMROI chart on GMROI + Overview", /GmroiRankGroupChart/.test(page) && /GmroiRankGroupChart/.test(overview));
+check("SKU bars use independent domain + rank labels", /gmroiDomain/.test(chartLib) && /axisLabel/.test(chartLib) && /skuBarFill/.test(charts));
+check("rank chart is grouped horizontal bars", /layout="vertical"/.test(charts) && /Uniform Demand/.test(charts) && /Variable Demand/.test(charts));
 check("Ask Mike tool", /get_inventory_gmroi/.test(ask) && /get_inventory_gmroi/.test(evalSrc));
 check("drilldown grain", /metric === "gmroi"/.test(drill));
-check("ratio unit tests wired", /inventoryRatios\.test\.ts/.test(pkg));
+check("ratio unit tests wired", /inventoryRatios\.test\.ts/.test(pkg) && /gmroiChart\.test\.ts/.test(pkg));
 check("stays off predictive", !/from "\.\/predictive/.test(lib) && !/from "\.\.\/lib\/predictive/.test(page));
 
 let failed = 0;
