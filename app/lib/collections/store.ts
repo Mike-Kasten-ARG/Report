@@ -45,7 +45,7 @@ export function collectionsDbSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
   return (
-    "TODO(backend): create public.collection_promises and public.collection_notes as the database owner (see app/lib/collections/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
+    "TODO(backend): create public.collection_promises and public.collection_notes as the database owner (see app/lib/collections/promises.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
     msg
   );
 }
