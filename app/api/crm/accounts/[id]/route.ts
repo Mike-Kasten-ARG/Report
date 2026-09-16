@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { getCrmAccount } from "../../../../lib/crm/accounts";
+import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(_request: Request, context: { params: { id: string } }) {
+  try {
+    const gated = await requireCrmAccountsApi();
+    if (!gated.ok) return gated.response;
+    const nteCustomerId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
+    if (!nteCustomerId) {
+      return NextResponse.json({ error: "nteCustomerId is required" }, { status: 400 });
+    }
+    const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId });
+    if (!account) {
+      return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    }
+    return NextResponse.json({ account: account, tenantId: gated.tenantId });
+  } catch (e: any) {
+    return NextResponse.json(
+      { error: e && e.message ? String(e.message) : "Failed to load CRM account" },
+      { status: 500 }
+    );
+  }
+}
