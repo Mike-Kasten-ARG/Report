@@ -159,7 +159,7 @@ export default function Sidebar() {
           <span className="sr-only">Open navigation</span>
           <span aria-hidden="true" className="text-xl leading-none">☰</span>
         </button>
-        <ProductSwitcher variant="inline" className="min-w-0 flex-1" />
+        <ProductSwitcher variant="inline" className="min-w-0 flex-1" isMaster={isMaster} />
         {canAskMike ? (
           <button
             type="button"
@@ -198,6 +198,7 @@ export default function Sidebar() {
             variant="stacked"
             collapsed={!showLabels}
             className={showLabels ? "min-w-0 flex-1" : ""}
+            isMaster={isMaster}
           />
           <button
             type="button"

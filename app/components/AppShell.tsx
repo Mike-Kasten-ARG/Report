@@ -5,11 +5,11 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import Sidebar from "./Sidebar";
 import { ThemeProvider } from "./ThemeProvider";
-import { isCrmPath } from "../lib/products";
+import { isBareProductPath } from "../lib/products";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "";
-  const isBareChrome = pathname.startsWith("/login") || isCrmPath(pathname);
+  const isBareChrome = pathname.startsWith("/login") || isBareProductPath(pathname);
 
   return (
     <SessionProvider>

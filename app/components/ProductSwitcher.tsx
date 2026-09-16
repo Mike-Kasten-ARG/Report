@@ -2,22 +2,32 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { PRODUCTS, productFromPath } from "../lib/products";
+import { productFromPath, productsForSession, sessionIsMaster } from "../lib/products";
 
 type ProductSwitcherProps = {
   variant?: "stacked" | "inline";
   collapsed?: boolean;
   className?: string;
+  /** Optional override. Defaults to session.user.isMaster / is_master. */
+  isMaster?: boolean;
 };
 
 export default function ProductSwitcher({
   variant = "stacked",
   collapsed = false,
   className = "",
+  isMaster: isMasterProp,
 }: ProductSwitcherProps) {
   const pathname = usePathname() || "/";
+  const { data: session } = useSession();
+  const isMaster =
+    typeof isMasterProp === "boolean"
+      ? isMasterProp
+      : sessionIsMaster(session && session.user);
   const current = productFromPath(pathname);
+  const items = productsForSession({ isMaster });
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -64,7 +74,7 @@ export default function ProductSwitcher({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label={"Switch product, current " + current.name}
+        aria-label={"Switch product, current " + current.label}
         onClick={function () {
           setOpen(function (next) {
             return !next;
@@ -95,7 +105,7 @@ export default function ProductSwitcher({
                   : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
               }
             >
-              {current.name}
+              {current.label}
             </span>
             <span aria-hidden="true" className="shrink-0 text-xs text-m-text-muted">
               {open ? "▴" : "▾"}
@@ -110,7 +120,7 @@ export default function ProductSwitcher({
           aria-label="Products"
           className="absolute left-0 top-full z-[80] mt-1 w-56 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
         >
-          {PRODUCTS.map(function (product) {
+          {items.map(function (product) {
             const active = product.id === current.id;
             return (
               <Link
@@ -126,7 +136,7 @@ export default function ProductSwitcher({
                 }}
               >
                 <span className="min-w-0">
-                  <span className="block font-medium">{product.name}</span>
+                  <span className="block font-medium">{product.label}</span>
                   <span className="block text-xs text-m-text-muted">{product.description}</span>
                 </span>
                 {active ? (
