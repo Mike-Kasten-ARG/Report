@@ -16,10 +16,10 @@ export async function GET(request: Request) {
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load CRM contacts";
     const missing =
-      /DATABASE_URL is not set|NTE_CONTACTS_MASTER was not found on BI DATABASE_URL/i.test(msg);
+      /CRM_DATABASE_URL is not set|public\.nte_contacts was not found on CRM_DATABASE_URL/i.test(msg);
     const contactTables = e instanceof ContactsSourceError ? e.contactTables : [];
     return NextResponse.json(
-      { error: msg, source: { env: "DATABASE_URL", contactTables: contactTables } },
+      { error: msg, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
       { status: missing ? 503 : 500 }
     );
   }

@@ -1,7 +1,6 @@
 /**
- * Inform NTE_CONTACTS_MASTER on BI Neon (DATABASE_URL).
- * Prefer public.nte_contacts_master (any casing), then public.nte_contacts.
- * Do not hard-depend on Hermes crm_contacts.
+ * Inform NTE_CONTACTS_MASTER on Hermes CRM Neon = public.nte_contacts.
+ * Prefer that table via CRM_DATABASE_URL. Do not hard-depend on crm_contacts.
  */
 
 export const CONTACTS_TABLE_SCHEMA = "public";
@@ -168,11 +167,11 @@ export function likePattern(value: string): string {
 }
 
 export const CONTACTS_SEARCHED_RELATIONS = [
+  'public.nte_contacts',
+  'public."nte_contacts"',
+  'public."NTE_CONTACTS"',
   'public.nte_contacts_master',
   'public."NTE_CONTACTS_MASTER"',
-  'public."nte_contacts_master"',
-  'public.nte_contacts',
-  'public."NTE_CONTACTS"',
 ];
 
 export function formatContactTableName(hit: ContactTableHit): string {
@@ -180,13 +179,13 @@ export function formatContactTableName(hit: ContactTableHit): string {
 }
 
 export function pickContactsMasterTable(tables: ContactTableHit[]): ContactTableHit | null {
-  let alias: ContactTableHit | null = null;
+  let master: ContactTableHit | null = null;
   for (let i = 0; i < tables.length; i++) {
     const row = tables[i];
     if (String(row.schema || "").toLowerCase() !== CONTACTS_TABLE_SCHEMA) continue;
     const norm = normalizeIdent(row.name);
-    if (norm === CONTACTS_MASTER_NORM) return row;
-    if (norm === CONTACTS_ALIAS_NORM && !alias) alias = row;
+    if (norm === CONTACTS_ALIAS_NORM) return row;
+    if (norm === CONTACTS_MASTER_NORM && !master) master = row;
   }
-  return alias;
+  return master;
 }

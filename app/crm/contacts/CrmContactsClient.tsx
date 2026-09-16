@@ -37,7 +37,7 @@ export default function CrmContactsClient({
   const [partyTypes, setPartyTypes] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(50);
-  const [sourceTable, setSourceTable] = useState("public.nte_contacts_master");
+  const [sourceTable, setSourceTable] = useState("public.nte_contacts");
   const [columns, setColumns] = useState<string[]>([]);
   const [contactTables, setContactTables] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -189,8 +189,8 @@ export default function CrmContactsClient({
           <p className="mt-1 truncate text-sm font-medium text-white">{sourceTable}</p>
         </div>
         <div className="ui-card col-span-2 px-4 py-3 lg:col-span-1">
-          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">BI DATABASE_URL</p>
-          <p className="mt-1 text-sm text-m-text-muted">NTE_CONTACTS_MASTER · Inform</p>
+          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">CRM_DATABASE_URL</p>
+          <p className="mt-1 text-sm text-m-text-muted">public.nte_contacts · Hermes</p>
         </div>
       </div>
 

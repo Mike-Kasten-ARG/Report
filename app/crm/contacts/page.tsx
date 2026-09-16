@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Contacts · MCubed CRM",
-  description: "CRM contacts from BI NTE_CONTACTS_MASTER.",
+  description: "CRM contacts from public.nte_contacts.",
 };
 
 function firstParam(value?: string | string[]): string {
@@ -44,7 +44,8 @@ export default function CrmContactsPage({
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed CRM</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Contacts</h1>
         <p className="mt-2 max-w-2xl text-sm text-m-text-muted">
-          Inform NTE_CONTACTS_MASTER on BI Neon via <code className="text-white/80">DATABASE_URL</code>
+          <code className="text-white/80">public.nte_contacts</code> via{" "}
+          <code className="text-white/80">CRM_DATABASE_URL</code>
         </p>
         <div className="mt-6">
           <CrmContactsClient

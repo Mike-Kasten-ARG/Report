@@ -1,6 +1,6 @@
-import { getContactsMasterSql } from "./contactsDb";
+import { getContactsSql } from "./contactsDb";
 import {
-  CONTACTS_MASTER_NORM,
+  CONTACTS_ALIAS_NORM,
   CONTACTS_SEARCHED_RELATIONS,
   CONTACTS_TABLE_SCHEMA,
   contactDisplayName,
@@ -34,7 +34,7 @@ export type CrmContact = {
 };
 
 export type CrmContactsSource = {
-  env: "DATABASE_URL";
+  env: "CRM_DATABASE_URL";
   table: string;
   columns: string[];
   mapped: ContactColumnMap;
@@ -166,7 +166,7 @@ function missingMasterError(contactTables: ContactTableHit[]): ContactsSourceErr
   const names = contactTables.map(formatContactTableName);
   const listed = names.length ? names.join(", ") : "(none)";
   return new ContactsSourceError(
-    "NTE_CONTACTS_MASTER was not found on BI DATABASE_URL. " +
+    "public.nte_contacts was not found on CRM_DATABASE_URL. " +
       "Searched: " +
       CONTACTS_SEARCHED_RELATIONS.join(", ") +
       ". public tables matching %contact%: " +
@@ -211,7 +211,7 @@ async function resolveContactsTable(sql: NeonSql): Promise<{
   }
   if (!columns.length) {
     throw new Error(
-      formatContactTableName(picked) + " exists on BI DATABASE_URL but has no columns."
+      formatContactTableName(picked) + " exists on CRM_DATABASE_URL but has no columns."
     );
   }
   return {
@@ -219,7 +219,7 @@ async function resolveContactsTable(sql: NeonSql): Promise<{
     table: table,
     columns: columns,
     contactTables: contactTables,
-    usedMasterName: picked.name.replace(/[^A-Za-z0-9]/g, "").toLowerCase() === CONTACTS_MASTER_NORM,
+    usedMasterName: picked.name.replace(/[^A-Za-z0-9]/g, "").toLowerCase() === CONTACTS_ALIAS_NORM,
   };
 }
 
@@ -298,7 +298,7 @@ function sourceOf(
   usedMasterName: boolean
 ): CrmContactsSource {
   return {
-    env: "DATABASE_URL",
+    env: "CRM_DATABASE_URL",
     table: schema + "." + table,
     columns: columns.map(function (col) {
       return col.name;
@@ -318,7 +318,7 @@ export async function loadCrmContacts(filters: {
   page: number;
   pageSize: number;
 }): Promise<CrmContactsPage> {
-  const sql = asSql(getContactsMasterSql());
+  const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
   const rel = quoteRelation(resolved.schema, resolved.table);
@@ -390,7 +390,7 @@ export async function loadCrmContacts(filters: {
 export async function loadCrmContact(id: string): Promise<{ contact: CrmContact; source: CrmContactsSource } | null> {
   const wanted = String(id || "").trim();
   if (!wanted) return null;
-  const sql = asSql(getContactsMasterSql());
+  const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
   const rel = quoteRelation(resolved.schema, resolved.table);

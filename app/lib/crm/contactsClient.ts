@@ -83,8 +83,8 @@ export async function fetchCrmContacts(
         }).filter(Boolean)
       : [],
     source: {
-      env: "DATABASE_URL",
-      table: text(source && source.table) || "public.nte_contacts_master",
+      env: "CRM_DATABASE_URL",
+      table: text(source && source.table) || "public.nte_contacts",
       columns: source && Array.isArray(source.columns) ? source.columns.map(function (value) {
         return text(value);
       }).filter(Boolean) : [],
