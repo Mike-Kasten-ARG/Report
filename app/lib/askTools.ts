@@ -8,23 +8,28 @@ import { GET as getQuotes } from "../api/quotes/route";
 import { GET as getArOpen } from "../api/ar/open/route";
 import { GET as getApOpen } from "../api/ap/open/route";
 import { GET as getGlOverview } from "../api/gl/overview/route";
+import { GET as getGlRatios } from "../api/gl/ratios/route";
+import { GET as getGlCashFlow } from "../api/gl/cash-flow/route";
+import { GET as getInvoiceMargin } from "../api/invoice/margin/route";
 import { dashHref } from "./dashHref";
-import { loadPurchasingOverview } from "./purchasingLib";
+import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
 import { loadReturnsOverview } from "./returnsLib";
 import { parseReturnsQuery } from "./returnsQuery";
-import { buildOverview, loadInventoryBundle } from "./inventoryLib";
+import { buildLacking, buildOverview, loadInventoryBundle } from "./inventoryLib";
 import { parseInventoryQuery } from "./inventoryQuery";
-import { loadOverview as loadOpsOverview } from "./opsLib";
+import { loadBackorders, loadOverview as loadOpsOverview } from "./opsLib";
 import { parseOpsQuery } from "./opsQuery";
 
-export type AskSource = { label: string; href: string };
+export type AskSource = { label: string; href: string; metric?: string };
+export type AskNextStep = { label: string; href: string };
 
 export type AskToolResult = {
   ok: boolean;
   error?: string;
   data?: any;
   sources?: AskSource[];
+  nextSteps?: AskNextStep[];
 };
 
 export type AskContext = {
@@ -152,6 +157,69 @@ function failed(error: string): AskToolResult {
   return { ok: false, error: error };
 }
 
+function source(label: string, hrefValue: string, metric?: string): AskSource {
+  const src: AskSource = { label: label, href: hrefValue };
+  if (metric) src.metric = metric;
+  return src;
+}
+
+function step(label: string, hrefValue: string): AskNextStep {
+  return { label: label, href: hrefValue };
+}
+
+function hrefFromRaw(ctx: AskContext, raw: unknown) {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  if (/^https?:\/\//i.test(text)) return text;
+  const q = text.indexOf("?");
+  const path = q >= 0 ? text.slice(0, q) : text;
+  const extra: Record<string, string | undefined> = {};
+  if (q >= 0) {
+    const params = new URLSearchParams(text.slice(q + 1));
+    params.forEach(function (value, key) {
+      extra[key] = value;
+    });
+  }
+  return href(ctx, path, extra);
+}
+
+function stepsFromRows(ctx: AskContext, rows: unknown, limit: number): AskNextStep[] {
+  const out: AskNextStep[] = [];
+  const list = Array.isArray(rows) ? rows : [];
+  for (let i = 0; i < list.length && out.length < limit; i++) {
+    const row = list[i] || {};
+    const link = hrefFromRaw(ctx, row.href);
+    const label = String(row.action || row.title || row.name || row.detail || "").trim();
+    if (!link || !label) continue;
+    let found = false;
+    for (let j = 0; j < out.length; j++) {
+      if (out[j].href === link) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) out.push(step(label, link));
+  }
+  return out;
+}
+
+function withDefaultSteps(existing: AskNextStep[], extras: AskNextStep[]) {
+  const out = existing.slice();
+  for (let i = 0; i < extras.length && out.length < 3; i++) {
+    const next = extras[i];
+    if (!next || !next.href || !next.label) continue;
+    let found = false;
+    for (let j = 0; j < out.length; j++) {
+      if (out[j].href === next.href) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) out.push(next);
+  }
+  return out.slice(0, 3);
+}
+
 const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
@@ -191,7 +259,11 @@ const ASK_TOOLS: AskToolDef[] = [
           expiringQuoteDollars: d.expiringQuoteDollars,
           exceptions: firstN(d.exceptions, 8),
         },
-        sources: [{ label: "Morning Briefing", href: href(scoped, "/executive-overview") }],
+        sources: [source("Morning Briefing", href(scoped, "/executive-overview"), "YTD/MTD KPIs + exceptions")],
+        nextSteps: withDefaultSteps(stepsFromRows(scoped, d.exceptions, 3), [
+          step("Open Morning Briefing", href(scoped, "/executive-overview")),
+          step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
+        ]),
       };
     },
   },
@@ -216,7 +288,11 @@ const ASK_TOOLS: AskToolDef[] = [
           metrics: d.metrics,
           mom: d.mom,
         },
-        sources: [{ label: "Sales Scorecard", href: href(scoped, "/executive-scorecards/sales") }],
+        sources: [source("Sales Scorecard", href(scoped, "/executive-scorecards/sales"), "YTD grade vs LYTD")],
+        nextSteps: [
+          step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
       };
     },
   },
@@ -244,7 +320,11 @@ const ASK_TOOLS: AskToolDef[] = [
           selected: d.selected,
           mom: d.mom,
         },
-        sources: [{ label: "Customer Scorecard", href: selectedHref }],
+        sources: [source("Customer Scorecard", selectedHref, "selected account vs peers")],
+        nextSteps: [
+          step("Open this customer scorecard", selectedHref),
+          step("Customer scorecards", href(scoped, "/executive-scorecards/customer")),
+        ],
       };
     },
   },
@@ -272,7 +352,11 @@ const ASK_TOOLS: AskToolDef[] = [
           selected: d.selected,
           mom: d.mom,
         },
-        sources: [{ label: "Vendor Scorecard", href: selectedHref }],
+        sources: [source("Vendor Scorecard", selectedHref, "selected supplier vs peers")],
+        nextSteps: [
+          step("Open this vendor scorecard", selectedHref),
+          step("Vendor scorecards", href(scoped, "/executive-scorecards/vendor")),
+        ],
       };
     },
   },
@@ -301,8 +385,12 @@ const ASK_TOOLS: AskToolDef[] = [
           "previousPeriod",
         ]),
         sources: [
-          { label: "Invoice Overview", href: href(scoped, "/invoice-dash/overview") },
-          { label: "Invoice Detail", href: href(scoped, "/invoice-dash/detail") },
+          source("Invoice Overview", href(scoped, "/invoice-dash/overview"), "merchandise $ / GP% / invoices"),
+          source("Invoice Detail", href(scoped, "/invoice-dash/detail"), "invoice lines"),
+        ],
+        nextSteps: [
+          step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
+          step("Margin Report", href(scoped, "/invoice-dash/margin")),
         ],
       };
     },
@@ -329,9 +417,13 @@ const ASK_TOOLS: AskToolDef[] = [
             needsAttention: firstN(data.needsAttention, 6),
           },
           sources: [
-            { label: "Purchasing Overview", href: href(scoped, "/purchasing-dash/overview") },
-            { label: "Open POs", href: href(scoped, "/purchasing-dash/open-pos") },
+            source("Purchasing Overview", href(scoped, "/purchasing-dash/overview"), "open PO $ / YTD ordered"),
+            source("Open POs", href(scoped, "/purchasing-dash/open-pos"), "open purchase orders"),
           ],
+          nextSteps: withDefaultSteps(stepsFromRows(scoped, data.needsAttention, 2), [
+            step("Open Purchasing Overview", href(scoped, "/purchasing-dash/overview")),
+            step("Late inbound", href(scoped, "/purchasing-dash/late-inbound")),
+          ]),
         };
       } catch (e: any) {
         return failed(e && e.message ? String(e.message) : "Purchasing overview failed");
@@ -359,9 +451,13 @@ const ASK_TOOLS: AskToolDef[] = [
             needsAttention: firstN(data.needsAttention, 6),
           },
           sources: [
-            { label: "Returns Overview", href: href(scoped, "/returns-dash/overview") },
-            { label: "Return Customers", href: href(scoped, "/returns-dash/customers") },
+            source("Returns Overview", href(scoped, "/returns-dash/overview"), "return $ / % of sales"),
+            source("Return Customers", href(scoped, "/returns-dash/customers"), "top return accounts"),
           ],
+          nextSteps: withDefaultSteps(stepsFromRows(scoped, data.needsAttention, 2), [
+            step("Open Returns Overview", href(scoped, "/returns-dash/overview")),
+            step("Return customers", href(scoped, "/returns-dash/customers")),
+          ]),
         };
       } catch (e: any) {
         return failed(e && e.message ? String(e.message) : "Returns overview failed");
@@ -389,8 +485,12 @@ const ASK_TOOLS: AskToolDef[] = [
             cover: data.cover,
           },
           sources: [
-            { label: "Inventory Overview", href: href(scoped, "/inventory-dash/overview") },
-            { label: "Inventory Shorts", href: href(scoped, "/inventory-dash/shorts") },
+            source("Inventory Overview", href(scoped, "/inventory-dash/overview"), "as-of inventory value"),
+            source("Inventory Shorts", href(scoped, "/inventory-dash/shorts"), "at-risk SKUs"),
+          ],
+          nextSteps: [
+            step("Open Inventory Overview", href(scoped, "/inventory-dash/overview")),
+            step("Inventory shorts", href(scoped, "/inventory-dash/shorts")),
           ],
         };
       } catch (e: any) {
@@ -416,7 +516,11 @@ const ASK_TOOLS: AskToolDef[] = [
             vsLabel: data.vsLabel,
             kpis: data.kpis,
           },
-          sources: [{ label: "Operations Overview", href: href(scoped, "/operations-dash/overview") }],
+          sources: [source("Operations Overview", href(scoped, "/operations-dash/overview"), "fill rate / backorder rate")],
+          nextSteps: [
+            step("Open Operations Overview", href(scoped, "/operations-dash/overview")),
+            step("Backorders", href(scoped, "/operations-dash/backorders")),
+          ],
         };
       } catch (e: any) {
         return failed(e && e.message ? String(e.message) : "Operations overview failed");
@@ -437,8 +541,15 @@ const ASK_TOOLS: AskToolDef[] = [
         return failed(orders.error || quotes.error || "Open orders and quotes failed");
       }
       const sources: AskSource[] = [];
-      if (orders.ok) sources.push({ label: "Open Orders", href: href(scoped, "/open-order-dash/orders") });
-      if (quotes.ok) sources.push({ label: "Open Quotes", href: href(scoped, "/open-order-dash/quotes") });
+      const nextSteps: AskNextStep[] = [];
+      if (orders.ok) {
+        sources.push(source("Open Orders", href(scoped, "/open-order-dash/orders"), "open SO $ / aging"));
+        nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders")));
+      }
+      if (quotes.ok) {
+        sources.push(source("Open Quotes", href(scoped, "/open-order-dash/quotes"), "quote $ / conversion / expired"));
+        nextSteps.push(step("Quotes expiring in 14 days", href(scoped, "/open-order-dash/quotes", { expireDays: "14" })));
+      }
       return {
         ok: true,
         data: {
@@ -454,6 +565,7 @@ const ASK_TOOLS: AskToolDef[] = [
             : { error: quotes.error },
         },
         sources: sources,
+        nextSteps: nextSteps.slice(0, 3),
       };
     },
   },
@@ -469,8 +581,15 @@ const ASK_TOOLS: AskToolDef[] = [
       ]);
       if (!ar.ok && !ap.ok) return failed(ar.error || ap.error || "AR/AP failed");
       const sources: AskSource[] = [];
-      if (ar.ok) sources.push({ label: "AR Open", href: href(scoped, "/ar-ap-dash/open") });
-      if (ap.ok) sources.push({ label: "AP Open", href: href(scoped, "/ar-ap-dash/ap-open") });
+      const nextSteps: AskNextStep[] = [];
+      if (ar.ok) {
+        sources.push(source("AR Open", href(scoped, "/ar-ap-dash/open"), "open AR / overdue"));
+        nextSteps.push(step("Work AR overdue", href(scoped, "/ar-ap-dash/open", { overdue: "1" })));
+      }
+      if (ap.ok) {
+        sources.push(source("AP Open", href(scoped, "/ar-ap-dash/ap-open"), "open AP / overdue"));
+        nextSteps.push(step("Review AP overdue", href(scoped, "/ar-ap-dash/ap-open", { overdue: "1" })));
+      }
       return {
         ok: true,
         data: {
@@ -482,6 +601,7 @@ const ASK_TOOLS: AskToolDef[] = [
             : { error: ap.error },
         },
         sources: sources,
+        nextSteps: nextSteps.slice(0, 3),
       };
     },
   },
@@ -501,8 +621,207 @@ const ASK_TOOLS: AskToolDef[] = [
           compare: firstN(d.compare, 8),
         },
         sources: [
-          { label: "GL Overview", href: href(scoped, "/gl-dash/overview") },
-          { label: "Financial Ratios", href: href(scoped, "/gl-dash/ratios") },
+          source("GL Overview", href(scoped, "/gl-dash/overview"), "net sales / GM% / quick ratio"),
+          source("Financial Ratios", href(scoped, "/gl-dash/ratios"), "liquidity and cash-cycle ratios"),
+        ],
+        nextSteps: [
+          step("Open GL Overview", href(scoped, "/gl-dash/overview")),
+          step("Financial Ratios", href(scoped, "/gl-dash/ratios")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_invoice_margin",
+    description: "Invoice Margin Report: YTD/MTD GP$, GP%, top/bottom customers and products, and the largest margin drops vs last year.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getInvoiceMargin, scoped, "/api/invoice/margin");
+      if (!result.ok) return result;
+      const d = result.data || {};
+      const drops = firstN(d.needsAttention, 8).map(function (row: any) {
+        return pick(row, ["kind", "key", "name", "sales", "margin", "marginLy", "marginPct", "drop"]);
+      });
+      return {
+        ok: true,
+        data: {
+          vsLabel: d.vsLabel,
+          ytdStart: d.ytdStart,
+          ytdEnd: d.ytdEnd,
+          salesYtd: d.salesYtd,
+          salesLytd: d.salesLytd,
+          marginYtd: d.marginYtd,
+          marginLytd: d.marginLytd,
+          marginPctYtd: d.marginPctYtd,
+          marginPctLytd: d.marginPctLytd,
+          salesMtd: d.salesMtd,
+          marginMtd: d.marginMtd,
+          marginPctMtd: d.marginPctMtd,
+          topCustomers: firstN(d.topCustomers, 5),
+          bottomCustomers: firstN(d.bottomCustomers, 5),
+          topProducts: firstN(d.topProducts, 5),
+          bottomProducts: firstN(d.bottomProducts, 5),
+          largestDrops: drops,
+        },
+        sources: [source("Margin Report", href(scoped, "/invoice-dash/margin"), "YTD/MTD GP$ and GP%")],
+        nextSteps: [
+          step("Open Margin Report", href(scoped, "/invoice-dash/margin")),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_inventory_shorts",
+    description: "Inventory shorts: at-risk SKU count, short $, zero-on-hand with demand, and the worst short products.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      try {
+        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/lacking")), {
+          companyTag: scoped.companyTag,
+        });
+        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const data = buildLacking(bundle, q);
+        return {
+          ok: true,
+          data: {
+            asOf: data.asOf,
+            kpis: data.kpis,
+            worst: firstN(data.worst, 8).map(function (row: any) {
+              return pick(row, ["prod", "vendor", "rank", "oh", "onPo", "shortQty", "shortValue", "weeksCover"]);
+            }),
+            zeroOh: firstN(data.zeroOh, 6),
+          },
+          sources: [source("Inventory Shorts", href(scoped, "/inventory-dash/shorts"), "short $ / at-risk SKUs")],
+          nextSteps: [
+            step("Work inventory shorts", href(scoped, "/inventory-dash/shorts")),
+            step("Inventory value", href(scoped, "/inventory-dash/value")),
+          ],
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Inventory shorts failed");
+      }
+    },
+  },
+  {
+    name: "get_ops_backorders",
+    description: "Operations backorders: open BO lines/$, average age, top warehouses and products still short.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      try {
+        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/backorders")), {
+          companyTag: scoped.companyTag,
+        });
+        const data = await loadBackorders(q);
+        return {
+          ok: true,
+          data: {
+            totals: data.totals,
+            byWarehouse: firstN(data.byWarehouse, 8),
+            byProd: firstN(data.byProd, 8),
+            openOrders: firstN(data.openOrders, 6),
+          },
+          sources: [source("Operations Backorders", href(scoped, "/operations-dash/backorders"), "open BO $ / age")],
+          nextSteps: [
+            step("Open backorders", href(scoped, "/operations-dash/backorders")),
+            step("Operations Overview", href(scoped, "/operations-dash/overview")),
+          ],
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Operations backorders failed");
+      }
+    },
+  },
+  {
+    name: "get_purchasing_late_inbound",
+    description: "Late inbound POs: still-open purchase orders past request/promise date, with vendor and open $.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      try {
+        const q = Object.assign({}, parsePurchasingQuery(askRequest(scoped, "/api/purchasing/late-inbound")), {
+          companyTag: scoped.companyTag,
+        });
+        const data = await loadLateInbound(q);
+        return {
+          ok: true,
+          data: {
+            totals: data.totals,
+            rows: firstN(data.rows, 8).map(function (row: any) {
+              return pick(row, ["poNum", "vendor", "buyer", "dueDate", "openValue", "ageDays", "status"]);
+            }),
+          },
+          sources: [source("Late inbound", href(scoped, "/purchasing-dash/late-inbound"), "overdue open POs")],
+          nextSteps: [
+            step("Late inbound POs", href(scoped, "/purchasing-dash/late-inbound")),
+            step("Open POs", href(scoped, "/purchasing-dash/open-pos")),
+          ],
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Late inbound failed");
+      }
+    },
+  },
+  {
+    name: "get_gl_ratios",
+    description: "GL financial ratios as-of: quick/cash ratio, DSO/DIO/DPO, cash conversion cycle, GMROI, working capital.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getGlRatios, scoped, "/api/gl/ratios");
+      if (!result.ok) return result;
+      const d = result.data || {};
+      return {
+        ok: true,
+        data: {
+          asOf: d.asOf,
+          netSales: d.netSales,
+          cash: d.cash,
+          inventory: d.inventory,
+          currentAssets: d.currentAssets,
+          currentLiabilities: d.currentLiabilities,
+          cards: firstN(d.cards, 12),
+        },
+        sources: [source("Financial Ratios", href(scoped, "/gl-dash/ratios"), "quick ratio / CCC / GMROI")],
+        nextSteps: [
+          step("Open Financial Ratios", href(scoped, "/gl-dash/ratios")),
+          step("GL Overview", href(scoped, "/gl-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_gl_cash_flow",
+    description: "GL cash-flow statement: begin/end cash, operating/investing/financing, net income, and the largest source/use.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getGlCashFlow, scoped, "/api/gl/cash-flow");
+      if (!result.ok) return result;
+      const d = result.data || {};
+      return {
+        ok: true,
+        data: {
+          year: d.year,
+          asOf: d.asOf,
+          asOfLabel: d.asOfLabel,
+          beginCash: d.beginCash,
+          endCash: d.endCash,
+          netChange: d.netChange,
+          operating: d.operating,
+          investing: d.investing,
+          financing: d.financing,
+          netIncome: d.netIncome,
+          source: d.source,
+          use: d.use,
+        },
+        sources: [source("GL Cash Flow", href(scoped, "/gl-dash/cash-flow"), "operating / investing / financing")],
+        nextSteps: [
+          step("Open Cash Flow", href(scoped, "/gl-dash/cash-flow")),
+          step("GL Overview", href(scoped, "/gl-dash/overview")),
         ],
       };
     },
@@ -569,4 +888,22 @@ export function mergeAskSources(existing: AskSource[], next?: AskSource[]) {
     if (!found) out.push(src);
   }
   return out;
+}
+
+export function mergeAskNextSteps(existing: AskNextStep[], next?: AskNextStep[]) {
+  const out = existing.slice();
+  if (!next) return out;
+  for (let i = 0; i < next.length; i++) {
+    const stepRow = next[i];
+    if (!stepRow || !stepRow.href || !stepRow.label) continue;
+    let found = false;
+    for (let j = 0; j < out.length; j++) {
+      if (out[j].href === stepRow.href) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) out.push(stepRow);
+  }
+  return out.slice(0, 3);
 }

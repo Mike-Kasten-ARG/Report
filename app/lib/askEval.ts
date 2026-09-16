@@ -1,0 +1,236 @@
+export type AskEvalCase = {
+  id: string;
+  question: string;
+  domain: string;
+  expectedTools: string[];
+  chip: string;
+};
+
+export const ASK_EVAL_CASES: AskEvalCase[] = [
+  {
+    id: "brief-health",
+    question: "How healthy is the company this morning?",
+    domain: "Morning Brief",
+    expectedTools: ["get_executive_overview"],
+    chip: "Company health",
+  },
+  {
+    id: "invoice-gp",
+    question: "What is YTD GP% on invoices?",
+    domain: "Invoice",
+    expectedTools: ["get_invoice_kpis"],
+    chip: "YTD GP%",
+  },
+  {
+    id: "returns-customers",
+    question: "Which customers have the most return dollars?",
+    domain: "Returns",
+    expectedTools: ["get_returns_overview"],
+    chip: "Top return customers",
+  },
+  {
+    id: "purchasing-open-late",
+    question: "How much is open on POs and which inbound is late?",
+    domain: "Purchasing",
+    expectedTools: ["get_purchasing_overview", "get_purchasing_late_inbound"],
+    chip: "Open PO $ / late inbound",
+  },
+  {
+    id: "inventory-shorts",
+    question: "What is inventory value and which SKUs are short?",
+    domain: "Inventory",
+    expectedTools: ["get_inventory_overview", "get_inventory_shorts"],
+    chip: "Inventory value / shorts",
+  },
+  {
+    id: "ops-fill-bo",
+    question: "What is fill rate and the backorder picture?",
+    domain: "Operations",
+    expectedTools: ["get_operations_overview", "get_ops_backorders"],
+    chip: "Fill rate / backorders",
+  },
+  {
+    id: "ar-ap-overdue",
+    question: "How much AR is overdue versus AP overdue?",
+    domain: "AR/AP",
+    expectedTools: ["get_ar_ap_summary"],
+    chip: "AR vs AP overdue",
+  },
+  {
+    id: "gl-ratio",
+    question: "What is GL net sales and the quick ratio?",
+    domain: "GL",
+    expectedTools: ["get_gl_overview", "get_gl_ratios"],
+    chip: "GL net sales / quick ratio",
+  },
+  {
+    id: "orders-quotes",
+    question: "How much is in open orders and expiring quotes?",
+    domain: "Open Orders",
+    expectedTools: ["get_open_orders_summary"],
+    chip: "Open orders / quotes",
+  },
+  {
+    id: "sales-grade",
+    question: "What is the sales scorecard grade?",
+    domain: "Scorecards",
+    expectedTools: ["get_sales_scorecard"],
+    chip: "Sales scorecard grade",
+  },
+];
+
+function addTool(hits: string[], name: string) {
+  if (hits.indexOf(name) < 0) hits.push(name);
+}
+
+/** Keyword router used as a last-resort tool fallback and for the eval pack. */
+export function suggestAskTools(question: string): string[] {
+  const q = String(question || "").toLowerCase();
+  const hits: string[] = [];
+
+  if (/return/.test(q)) addTool(hits, "get_returns_overview");
+
+  if (/open po|purchase|purchasing|overdue inbound|late inbound|\bpo[s]?\b/.test(q)) {
+    addTool(hits, "get_purchasing_overview");
+    if (/late|overdue inbound|inbound/.test(q)) addTool(hits, "get_purchasing_late_inbound");
+  }
+
+  if (/short|at[- ]risk sku|stockout|lacking/.test(q)) addTool(hits, "get_inventory_shorts");
+  if (/inventory|on[- ]hand|stock value/.test(q)) addTool(hits, "get_inventory_overview");
+
+  if (/fill rate|backorder|operations|cycle time/.test(q)) {
+    addTool(hits, "get_operations_overview");
+    if (/backorder/.test(q)) addTool(hits, "get_ops_backorders");
+  }
+
+  if (/\bar\b|\bap\b|receivable|payable/.test(q) && !/open po|inbound|purchase/.test(q)) {
+    addTool(hits, "get_ar_ap_summary");
+  }
+
+  if (/quick ratio|gmroi|\bdio\b|\bdso\b|\bdpo\b|cash conversion|working capital/.test(q)) {
+    addTool(hits, "get_gl_ratios");
+  }
+  if (/cash flow|operating cash/.test(q)) addTool(hits, "get_gl_cash_flow");
+  if (/\bgl\b|net sales|income statement|balance sheet/.test(q)) addTool(hits, "get_gl_overview");
+
+  if (/open order|expir.*quote|\bquotes?\b/.test(q)) addTool(hits, "get_open_orders_summary");
+
+  if (/margin report|margin drop|bottom customer|bottom product/.test(q)) {
+    addTool(hits, "get_invoice_margin");
+  }
+  if (/ytd gp|gp%|gross profit|invoice/.test(q)) addTool(hits, "get_invoice_kpis");
+
+  if (/scorecard|grade/.test(q)) {
+    addTool(hits, "get_sales_scorecard");
+    if (/customer/.test(q)) addTool(hits, "get_customer_scorecard");
+    if (/vendor/.test(q)) addTool(hits, "get_vendor_scorecard");
+  }
+
+  if (/morning|brief|healthy|company health|exception/.test(q)) {
+    addTool(hits, "get_executive_overview");
+  }
+
+  if (/ytd|mtd/.test(q) && hits.length === 0) addTool(hits, "get_invoice_kpis");
+  if (!hits.length) addTool(hits, "get_executive_overview");
+  return hits.slice(0, 4);
+}
+
+export function needsGrounding(question: string) {
+  const q = String(question || "").trim().toLowerCase();
+  if (!q) return false;
+  if (q.length < 48 && /^(hi|hello|hey|thanks|thank you|what can you|who are you|help)\b/.test(q)) {
+    return false;
+  }
+  return true;
+}
+
+export type AskEvalLiveInput = {
+  toolsCalled: string[];
+  sources: { label?: string; href?: string }[];
+  nextSteps?: { label?: string; href?: string }[];
+  answer: string;
+  error?: string;
+};
+
+export type AskEvalLiveResult = {
+  id: string;
+  pass: boolean;
+  reasons: string[];
+};
+
+export function scoreAskEval(evalCase: AskEvalCase, live: AskEvalLiveInput): AskEvalLiveResult {
+  const reasons: string[] = [];
+  const tools = live.toolsCalled || [];
+  const sources = live.sources || [];
+  const steps = live.nextSteps || [];
+  const answer = String(live.answer || "").trim();
+
+  if (live.error) reasons.push("request error: " + live.error);
+  if (!answer) reasons.push("empty answer");
+
+  let toolHit = false;
+  for (let i = 0; i < evalCase.expectedTools.length; i++) {
+    if (tools.indexOf(evalCase.expectedTools[i]) >= 0) {
+      toolHit = true;
+      break;
+    }
+  }
+  if (!toolHit) reasons.push("missing expected tool (called " + (tools.join(", ") || "none") + ")");
+
+  if (!sources.length) reasons.push("no source chips");
+  if (needsGrounding(evalCase.question) && !steps.length && !sources.length) {
+    reasons.push("no next-step or source links");
+  }
+
+  const invented = /\b(approximately|roughly|i estimate|i'd guess|i guess|around \d)/i.test(answer);
+  if (invented) reasons.push("answer sounds estimated");
+
+  return {
+    id: evalCase.id,
+    pass: reasons.length === 0,
+    reasons: reasons,
+  };
+}
+
+export function runOfflineAskEval(registeredTools: string[]) {
+  const results: {
+    id: string;
+    question: string;
+    domain: string;
+    expectedTools: string[];
+    suggested: string[];
+    pass: boolean;
+    reasons: string[];
+  }[] = [];
+
+  for (let i = 0; i < ASK_EVAL_CASES.length; i++) {
+    const evalCase = ASK_EVAL_CASES[i];
+    const suggested = suggestAskTools(evalCase.question);
+    const reasons: string[] = [];
+    for (let t = 0; t < evalCase.expectedTools.length; t++) {
+      const name = evalCase.expectedTools[t];
+      if (registeredTools.indexOf(name) < 0) reasons.push("tool not registered: " + name);
+      if (suggested.indexOf(name) < 0) reasons.push("router missed: " + name);
+    }
+    results.push({
+      id: evalCase.id,
+      question: evalCase.question,
+      domain: evalCase.domain,
+      expectedTools: evalCase.expectedTools,
+      suggested: suggested,
+      pass: reasons.length === 0,
+      reasons: reasons,
+    });
+  }
+
+  let passed = 0;
+  for (let i = 0; i < results.length; i++) {
+    if (results[i].pass) passed += 1;
+  }
+  return {
+    passed: passed,
+    failed: results.length - passed,
+    total: results.length,
+    results: results,
+  };
+}

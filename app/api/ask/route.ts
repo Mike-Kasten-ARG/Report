@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../lib/auth/sessionTenant";
+import { needsGrounding, suggestAskTools } from "../../lib/askEval";
 import {
   type AskContext,
+  type AskNextStep,
   type AskSource,
+  mergeAskNextSteps,
   mergeAskSources,
   openaiAskTools,
   runAskTool,
@@ -42,13 +45,27 @@ function systemPrompt(year: string, month: string, salesman: string, branch: str
 Rules:
 - Every number must come from a tool result. Never invent, estimate, round-up from memory, or reuse figures from chat history unless a tool just returned them.
 - Cite the metric name and the window from the tool JSON (MTD, YTD, LYTD, LMTD, or as-of date).
-- Include 1-3 dashboard links from tool "sources" when they help the user drill in.
+- Name the source dash in plain language (example: "from Purchasing overview"). The UI also shows source chips.
+- When useful, include 1-3 next steps that match tool "nextSteps" / "sources" links (same dashboards the Overview pages drill into).
 - If a tool returns error or empty data, say you do not have that data and name the right dash. Do not fill gaps with guesses.
 - If no tool covers the question (payroll, HR, forecasts, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
 - Cross-domain questions should call more than one tool.
-- Keep answers short.
+- Keep answers short. Do not mention sync gaps or extract freshness.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.`;
+}
+
+function fallbackToolCalls(question: string) {
+  const names = suggestAskTools(question);
+  const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
+  for (let i = 0; i < names.length; i++) {
+    calls.push({
+      id: "ask-fallback-" + names[i],
+      type: "function",
+      function: { name: names[i], arguments: "{}" },
+    });
+  }
+  return calls;
 }
 
 export async function GET(request: Request) {
@@ -107,6 +124,9 @@ export async function POST(request: Request) {
     const tools = openaiAskTools();
     let answer = "";
     let sources: AskSource[] = [];
+    let nextSteps: AskNextStep[] = [];
+    const toolsCalled: string[] = [];
+    let usedFallback = false;
 
     for (let i = 0; i < 8; i++) {
       const res = await fetch(url, {
@@ -135,13 +155,28 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "No response from Mike" }, { status: 500 });
       }
 
-      if (msg.tool_calls && msg.tool_calls.length) {
-        messages.push({ role: "assistant", content: msg.content || "", tool_calls: msg.tool_calls });
-        for (let c = 0; c < msg.tool_calls.length; c++) {
-          const call = msg.tool_calls[c];
+      let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
+      if (!toolCalls && !usedFallback && needsGrounding(question)) {
+        usedFallback = true;
+        toolCalls = fallbackToolCalls(question);
+        messages.push({
+          role: "assistant",
+          content: "",
+          tool_calls: toolCalls,
+        });
+      } else if (toolCalls) {
+        messages.push({ role: "assistant", content: msg.content || "", tool_calls: toolCalls });
+      }
+
+      if (toolCalls && toolCalls.length) {
+        for (let c = 0; c < toolCalls.length; c++) {
+          const call = toolCalls[c];
+          const name = String((call.function && call.function.name) || "");
+          if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
           const args = parseArgs(call.function && call.function.arguments);
-          const result = await runAskTool(String((call.function && call.function.name) || ""), ctx, args);
+          const result = await runAskTool(name, ctx, args);
           sources = mergeAskSources(sources, result.sources);
+          nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
           messages.push({
             role: "tool",
             tool_call_id: call.id,
@@ -156,10 +191,17 @@ export async function POST(request: Request) {
     }
 
     if (!answer) {
-      answer = "I could not complete that question from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue.";
+      answer =
+        "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
     }
 
-    return NextResponse.json({ answer: answer, sources: sources.slice(0, 6), chart: null });
+    return NextResponse.json({
+      answer: answer,
+      sources: sources.slice(0, 6),
+      nextSteps: nextSteps.slice(0, 3),
+      tools: toolsCalled,
+      chart: null,
+    });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }
