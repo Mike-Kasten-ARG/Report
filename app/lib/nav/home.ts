@@ -37,7 +37,10 @@ function blurbFor(id: string): string {
   return HOME_BLURBS[id] || "Open this workspace.";
 }
 
-/** Sidebar destinations the current user may open from the home launchpad. */
+/**
+ * Homepage command-center tiles: same catalog and order as the left sidebar.
+ * Visibility matches Sidebar — skip any section canAccessTab would hide.
+ */
 export function homeTiles(opts: TabAccess): HomeTile[] {
   const tiles: HomeTile[] = [];
   for (let i = 0; i < NAV_SECTIONS.length; i++) {

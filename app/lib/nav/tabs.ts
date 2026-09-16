@@ -1,6 +1,8 @@
 /**
  * Single source of truth for main-tab ids.
  * Keys match live sidebar sections (path prefixes), not a parallel taxonomy.
+ * Array order drives the left sidebar and homepage command-center tiles;
+ * each surface still filters with canAccessTab (per-tab User Master grants).
  * Ask Mike is sidebar chrome (not a nav row) but is still a grantable permission.
  */
 
@@ -74,37 +76,6 @@ export const NAV_SECTIONS: NavSection[] = [
     pathPrefixes: ["/executive-overview"],
     apiPrefixes: ["/api/executive-overview"],
     subtabs: [],
-  },
-  {
-    id: SETTINGS_TAB_ID,
-    name: "Workspace",
-    icon: "🗂️",
-    href: "/settings/themes",
-    tenantAlways: true,
-    pathPrefixes: ["/settings"],
-    apiPrefixes: ["/api/settings"],
-    subtabs: [
-      { name: "Themes", path: "/settings/themes" },
-      { name: "Audit Trail", path: "/settings/audit" },
-    ],
-  },
-  {
-    id: MIKES_360_TAB_ID,
-    name: "Mike's 360 Data",
-    icon: "🧭",
-    href: mikes360HomeHref(),
-    pathPrefixes: ["/mikes-360"],
-    apiPrefixes: ["/api/mikes-360"],
-    subtabs: mikes360NavSubtabs(),
-  },
-  {
-    id: MIKES_BUILDER_TAB_ID,
-    name: "Mike's Builder",
-    icon: "📰",
-    href: MIKES_BUILDER_REPORT_SUBTAB.path,
-    pathPrefixes: mikesBuilderPathPrefixes(),
-    apiPrefixes: ["/api/reports", "/api/dashboards"],
-    subtabs: MIKES_BUILDER_SUBTABS,
   },
   {
     id: "invoice-dash",
@@ -183,6 +154,19 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    id: "open-order-dash",
+    name: "Open Order Dash",
+    icon: "📋",
+    href: "/open-order-dash/orders",
+    pathPrefixes: ["/open-order-dash"],
+    apiPrefixes: ["/api/open-orders", "/api/quotes"],
+    subtabs: [
+      { name: "Open Orders", path: "/open-order-dash/orders" },
+      { name: "Open Quotes", path: "/open-order-dash/quotes" },
+      { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
+    ],
+  },
+  {
     id: "inventory-dash",
     name: "Inventory Dash",
     icon: "📦",
@@ -228,19 +212,6 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    id: "open-order-dash",
-    name: "Open Order Dash",
-    icon: "📋",
-    href: "/open-order-dash/orders",
-    pathPrefixes: ["/open-order-dash"],
-    apiPrefixes: ["/api/open-orders", "/api/quotes"],
-    subtabs: [
-      { name: "Open Orders", path: "/open-order-dash/orders" },
-      { name: "Open Quotes", path: "/open-order-dash/quotes" },
-      { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
-    ],
-  },
-  {
     id: "executive-scorecards",
     name: "Executive Scorecards",
     icon: "🏆",
@@ -257,6 +228,37 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Vendor Scorecard", path: "/executive-scorecards/vendor" },
       { name: "Sales Scorecard", path: "/executive-scorecards/sales" },
       { name: "Salesperson Scorecard", path: "/executive-scorecards/salesperson" },
+    ],
+  },
+  {
+    id: MIKES_360_TAB_ID,
+    name: "Mike's 360 Data",
+    icon: "🧭",
+    href: mikes360HomeHref(),
+    pathPrefixes: ["/mikes-360"],
+    apiPrefixes: ["/api/mikes-360"],
+    subtabs: mikes360NavSubtabs(),
+  },
+  {
+    id: MIKES_BUILDER_TAB_ID,
+    name: "Mike's Builder",
+    icon: "📰",
+    href: MIKES_BUILDER_REPORT_SUBTAB.path,
+    pathPrefixes: mikesBuilderPathPrefixes(),
+    apiPrefixes: ["/api/reports", "/api/dashboards"],
+    subtabs: MIKES_BUILDER_SUBTABS,
+  },
+  {
+    id: SETTINGS_TAB_ID,
+    name: "Workspace",
+    icon: "🗂️",
+    href: "/settings/themes",
+    tenantAlways: true,
+    pathPrefixes: ["/settings"],
+    apiPrefixes: ["/api/settings"],
+    subtabs: [
+      { name: "Themes", path: "/settings/themes" },
+      { name: "Audit Trail", path: "/settings/audit" },
     ],
   },
   {
