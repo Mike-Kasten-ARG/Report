@@ -1,0 +1,213 @@
+export type CollectionTaskStatus = "open" | "in_progress" | "promised" | "escalated";
+
+export type CollectionTaskPriority = "high" | "medium" | "normal";
+
+export type AgingBucket = "Current" | "1-30" | "31-60" | "61-90" | "91-150" | "150+";
+
+export type CollectionTask = {
+  id: string;
+  customerKey: string;
+  customerName: string;
+  balance: number;
+  overdueBalance: number;
+  invoiceCount: number;
+  overdueInvoiceCount: number;
+  agingBucket: AgingBucket;
+  daysPastDue: number;
+  oldestDueDate: string | null;
+  newestInvoiceDate: string | null;
+  salesman: string;
+  branch: string;
+  status: CollectionTaskStatus;
+  priority: CollectionTaskPriority;
+  /** Not populated until promise-to-pay workflow exists. */
+  promiseDate: string | null;
+  /** Not populated until collector assignment exists. */
+  owner: string | null;
+  source: "ar-aging";
+};
+
+export type ArAgingCustomerRow = {
+  customerKey: string;
+  customerName: string;
+  balance: number;
+  overdueBalance: number;
+  invoiceCount: number;
+  overdueInvoiceCount: number;
+  daysPastDue: number;
+  oldestDueDate: string | null;
+  newestInvoiceDate: string | null;
+  salesman: string;
+  branch: string;
+  current: number;
+  due_1_30: number;
+  due_31_60: number;
+  due_61_90: number;
+  due_91_150: number;
+  due_150_plus: number;
+};
+
+export type CollectionTaskFilters = {
+  q?: string;
+  agingBucket?: string;
+  priority?: string;
+  status?: string;
+};
+
+export type CollectionTaskSummary = {
+  openCount: number;
+  highPriority: number;
+  overdueBalance: number;
+  overdueInvoices: number;
+};
+
+export const AGING_BUCKETS: AgingBucket[] = ["Current", "1-30", "31-60", "61-90", "91-150", "150+"];
+
+export const TASK_STATUSES: CollectionTaskStatus[] = ["open", "in_progress", "promised", "escalated"];
+
+export const TASK_PRIORITIES: CollectionTaskPriority[] = ["high", "medium", "normal"];
+
+export const COLLECTIONS_TASK_NOTE =
+  "Tasks are derived from open AR aging. Promise dates, collector assignment, and payment posting are not in this release.";
+
+function money(n: unknown) {
+  const value = Number(n);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function int(n: unknown) {
+  const value = Number(n);
+  return Number.isFinite(value) ? Math.round(value) : 0;
+}
+
+function text(value: unknown, fallback: string) {
+  const out = String(value || "").trim();
+  return out || fallback;
+}
+
+function dateText(value: unknown) {
+  const out = String(value || "").trim().slice(0, 10);
+  return out || null;
+}
+
+export function agingBucketFromDue(row: ArAgingCustomerRow): AgingBucket {
+  if (money(row.due_150_plus) > 0) return "150+";
+  if (money(row.due_91_150) > 0) return "91-150";
+  if (money(row.due_61_90) > 0) return "61-90";
+  if (money(row.due_31_60) > 0) return "31-60";
+  if (money(row.due_1_30) > 0) return "1-30";
+  return "Current";
+}
+
+export function priorityFromAging(opts: { agingBucket: AgingBucket; daysPastDue: number; overdueBalance: number }): CollectionTaskPriority {
+  if (opts.agingBucket === "150+" || opts.agingBucket === "91-150" || opts.daysPastDue >= 90) return "high";
+  if (opts.agingBucket === "61-90" || opts.daysPastDue >= 60 || opts.overdueBalance > 0) return "medium";
+  return "normal";
+}
+
+/** Current, on-time AR is not a collections task yet. */
+export function isCollectionsWork(row: ArAgingCustomerRow): boolean {
+  if (money(row.overdueBalance) > 0) return true;
+  if (int(row.overdueInvoiceCount) > 0) return true;
+  if (int(row.daysPastDue) > 0) return true;
+  const bucket = agingBucketFromDue(row);
+  return bucket !== "Current";
+}
+
+export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
+  const customerKey = text(row.customerKey, "Unknown");
+  const agingBucket = agingBucketFromDue(row);
+  const daysPastDue = Math.max(0, int(row.daysPastDue));
+  const overdueBalance = money(row.overdueBalance);
+  return {
+    id: "cust:" + customerKey,
+    customerKey: customerKey,
+    customerName: text(row.customerName, customerKey),
+    balance: money(row.balance),
+    overdueBalance: overdueBalance,
+    invoiceCount: Math.max(0, int(row.invoiceCount)),
+    overdueInvoiceCount: Math.max(0, int(row.overdueInvoiceCount)),
+    agingBucket: agingBucket,
+    daysPastDue: daysPastDue,
+    oldestDueDate: dateText(row.oldestDueDate),
+    newestInvoiceDate: dateText(row.newestInvoiceDate),
+    salesman: text(row.salesman, "Unknown"),
+    branch: text(row.branch, "Unknown"),
+    status: "open",
+    priority: priorityFromAging({ agingBucket: agingBucket, daysPastDue: daysPastDue, overdueBalance: overdueBalance }),
+    promiseDate: null,
+    owner: null,
+    source: "ar-aging",
+  };
+}
+
+export function tasksFromArAging(rows: ArAgingCustomerRow[]): CollectionTask[] {
+  const out: CollectionTask[] = [];
+  const list = Array.isArray(rows) ? rows : [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row || money(row.balance) <= 0) continue;
+    if (!isCollectionsWork(row)) continue;
+    out.push(taskFromArAgingRow(row));
+  }
+  out.sort(function (a, b) {
+    if (a.priority !== b.priority) {
+      const rank = { high: 0, medium: 1, normal: 2 };
+      return rank[a.priority] - rank[b.priority];
+    }
+    if (b.daysPastDue !== a.daysPastDue) return b.daysPastDue - a.daysPastDue;
+    return b.overdueBalance - a.overdueBalance;
+  });
+  return out;
+}
+
+export function summarizeCollectionTasks(tasks: CollectionTask[]): CollectionTaskSummary {
+  const summary: CollectionTaskSummary = {
+    openCount: 0,
+    highPriority: 0,
+    overdueBalance: 0,
+    overdueInvoices: 0,
+  };
+  for (let i = 0; i < tasks.length; i++) {
+    const task = tasks[i];
+    summary.openCount += 1;
+    if (task.priority === "high") summary.highPriority += 1;
+    summary.overdueBalance += task.overdueBalance;
+    summary.overdueInvoices += task.overdueInvoiceCount;
+  }
+  return summary;
+}
+
+export function filterCollectionTasks(tasks: CollectionTask[], filters: CollectionTaskFilters): CollectionTask[] {
+  const q = String(filters.q || "").trim().toLowerCase();
+  const aging = String(filters.agingBucket || "").trim();
+  const priority = String(filters.priority || "").trim();
+  const status = String(filters.status || "").trim();
+  const out: CollectionTask[] = [];
+  for (let i = 0; i < tasks.length; i++) {
+    const task = tasks[i];
+    if (aging && aging !== "all" && task.agingBucket !== aging) continue;
+    if (priority && priority !== "all" && task.priority !== priority) continue;
+    if (status && status !== "all" && task.status !== status) continue;
+    if (q) {
+      const hay =
+        (task.customerName + " " + task.customerKey + " " + task.salesman + " " + task.branch).toLowerCase();
+      if (hay.indexOf(q) < 0) continue;
+    }
+    out.push(task);
+  }
+  return out;
+}
+
+export function statusLabel(status: CollectionTaskStatus) {
+  if (status === "in_progress") return "In progress";
+  if (status === "promised") return "Promised";
+  if (status === "escalated") return "Escalated";
+  return "Open";
+}
+
+export function priorityLabel(priority: CollectionTaskPriority) {
+  if (priority === "high") return "High";
+  if (priority === "medium") return "Medium";
+  return "Normal";
+}

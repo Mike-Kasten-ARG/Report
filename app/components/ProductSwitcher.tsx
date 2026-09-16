@@ -1,0 +1,144 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import { PRODUCTS, productFromPath } from "../lib/products";
+
+type ProductSwitcherProps = {
+  variant?: "stacked" | "inline";
+  collapsed?: boolean;
+  className?: string;
+};
+
+export default function ProductSwitcher({
+  variant = "stacked",
+  collapsed = false,
+  className = "",
+}: ProductSwitcherProps) {
+  const pathname = usePathname() || "/";
+  const current = productFromPath(pathname);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const showName = variant === "inline" || !collapsed;
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      const root = rootRef.current;
+      if (!root) return;
+      if (event.target instanceof Node && !root.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return function () {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const logoSize = variant === "inline" ? "h-8 w-8" : "h-9 w-9";
+  const logoPx = variant === "inline" ? 32 : 36;
+
+  return (
+    <div ref={rootRef} className={`relative min-w-0 ${className}`}>
+      <button
+        type="button"
+        className={
+          variant === "stacked"
+            ? `flex min-w-0 w-full ${
+                showName ? "flex-col items-start gap-2 p-1" : "items-center justify-center"
+              } rounded-lg text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60`
+            : "flex min-h-11 min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
+        }
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-label={"Switch product, current " + current.name}
+        onClick={function () {
+          setOpen(function (next) {
+            return !next;
+          });
+        }}
+      >
+        <span
+          className={
+            variant === "stacked" && !showName
+              ? "inline-flex h-10 w-10 shrink-0 items-center justify-center"
+              : "inline-flex shrink-0 items-center justify-center"
+          }
+        >
+          <img
+            src="/mcubed-bi-logo.png"
+            alt=""
+            width={logoPx}
+            height={logoPx}
+            className={logoSize + " object-contain"}
+          />
+        </span>
+        {showName ? (
+          <span className="flex min-w-0 items-center gap-1">
+            <span
+              className={
+                variant === "inline"
+                  ? "truncate font-semibold tracking-tight text-white"
+                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
+              }
+            >
+              {current.name}
+            </span>
+            <span aria-hidden="true" className="shrink-0 text-xs text-m-text-muted">
+              {open ? "▴" : "▾"}
+            </span>
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Products"
+          className="absolute left-0 top-full z-[80] mt-1 w-56 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
+        >
+          {PRODUCTS.map(function (product) {
+            const active = product.id === current.id;
+            return (
+              <Link
+                key={product.id}
+                href={product.href}
+                role="menuitem"
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm ${
+                  active ? "bg-m-dark/70 text-white" : "text-m-text hover:bg-m-dark hover:text-white"
+                }`}
+                onClick={function () {
+                  setOpen(false);
+                }}
+              >
+                <span className="min-w-0">
+                  <span className="block font-medium">{product.name}</span>
+                  <span className="block text-xs text-m-text-muted">{product.description}</span>
+                </span>
+                {active ? (
+                  <span className="shrink-0 text-xs text-m-accent" aria-hidden="true">
+                    ●
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}

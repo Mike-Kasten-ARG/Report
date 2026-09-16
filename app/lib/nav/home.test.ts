@@ -6,6 +6,7 @@ import {
   NAV_SECTIONS,
   SETTINGS_TAB_ID,
   expandedSectionName,
+  tabIdForPagePath,
 } from "./tabs";
 
 function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
@@ -55,4 +56,17 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(expandedSectionName("/"), "");
   assert.equal(expandedSectionName("/no-access"), "");
   assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dash");
+});
+
+test("Collections and CRM product shells are not grantable BI tabs", function () {
+  assert.equal(expandedSectionName("/collections/homepage"), "");
+  assert.equal(expandedSectionName("/crm"), "");
+  assert.equal(tabIdForPagePath("/collections/homepage"), null);
+  assert.equal(tabIdForPagePath("/crm"), null);
+  assert.equal(
+    homeTiles({ isMaster: true, allowedTabs: [] }).some(function (tile) {
+      return tile.id === "collections" || tile.id === "crm" || tile.href === "/collections/homepage";
+    }),
+    false
+  );
 });
