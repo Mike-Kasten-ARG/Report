@@ -23,6 +23,7 @@ import { parseOpsQuery } from "./opsQuery";
 import { loadCustomer360 } from "./mikes360/customer360";
 import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
+import { runPredictions } from "./predictive/run";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -44,6 +45,8 @@ export type AskContext = {
   branch: string;
   customer?: string;
   vendor?: string;
+  allowedTabs?: string[] | null;
+  isMaster?: boolean;
 };
 
 type AskToolDef = {
@@ -89,6 +92,8 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     branch: overrideFilter(ctx.branch, args.branch),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
+    allowedTabs: ctx.allowedTabs,
+    isMaster: ctx.isMaster,
   };
 }
 
@@ -1054,6 +1059,74 @@ const ASK_TOOLS: AskToolDef[] = [
           step("Open Cash Flow", href(scoped, "/gl-dash/cash-flow")),
           step("GL Overview", href(scoped, "/gl-dash/overview")),
         ],
+      };
+    },
+  },
+  {
+    name: "get_predictions",
+    description:
+      "Rule-based forecasts (not facts): stockout, slow-movers, overstock, location imbalance, churn, buy-gap, margin erosion, late POs, supplier reliability, collections. Each item has confidence, drivers, and one action. Types without location data are skipped.",
+    parameters: schema({
+      type: {
+        type: "string",
+        description:
+          "Optional predictor id: stockout, slow_mover, overstock, location_imbalance, churn, buy_gap, margin_erosion, late_po, supplier_reliability, collections",
+      },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const wanted = argText(args, "type").toLowerCase();
+      const result = await runPredictions({
+        request: scoped.request,
+        companyTag: scoped.companyTag,
+        year: scoped.year,
+        month: scoped.month,
+        salesman: scoped.salesman,
+        branch: scoped.branch,
+        allowedTabs: scoped.allowedTabs,
+        isMaster: scoped.isMaster,
+      });
+      const groups = wanted
+        ? result.groups.filter(function (row) {
+            return row.type === wanted;
+          })
+        : result.groups;
+      const compact = groups.map(function (group) {
+        return {
+          type: group.type,
+          typeLabel: group.typeLabel,
+          skipped: group.skipped,
+          skipReason: group.skipReason,
+          items: firstN(group.items, 5).map(function (item: any) {
+            return pick(item, [
+              "id",
+              "kind",
+              "title",
+              "forecast",
+              "confidence",
+              "confidencePct",
+              "drivers",
+              "action",
+              "href",
+            ]);
+          }),
+        };
+      });
+      const firstHref = result.predictions[0] && result.predictions[0].href;
+      return {
+        ok: true,
+        data: {
+          disclaimer: result.disclaimer,
+          labeled: true,
+          groups: compact,
+        },
+        sources: [
+          source("Ask Mike Predict", href(scoped, "/executive-overview"), "labeled forecasts"),
+          source("Morning Brief", href(scoped, "/executive-overview"), "nightly forecasts"),
+        ],
+        nextSteps: firstHref
+          ? [step("Open the top forecast action", firstHref), step("Morning Brief forecasts", href(scoped, "/executive-overview"))]
+          : [step("Morning Brief forecasts", href(scoped, "/executive-overview"))],
       };
     },
   },

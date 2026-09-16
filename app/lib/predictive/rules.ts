@@ -1,0 +1,248 @@
+import type { ConfidenceBand, Prediction, PredictorGroup, PredictorId } from "./types";
+import { PREDICT_ITEM_LIMIT, PREDICTORS } from "./types";
+
+export function confidenceBand(score: number): ConfidenceBand {
+  if (score >= 75) return "High";
+  if (score >= 50) return "Med";
+  return "Low";
+}
+
+export function clampScore(score: number) {
+  if (!Number.isFinite(score)) return 0;
+  if (score < 0) return 0;
+  if (score > 100) return 100;
+  return Math.round(score);
+}
+
+export function moneyLabel(value: number) {
+  const n = Number(value) || 0;
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
+  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
+  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+export function qtyLabel(value: number, digits = 1) {
+  const n = Number(value) || 0;
+  if (Math.abs(n) >= 100) return n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return (Math.round(n * Math.pow(10, digits)) / Math.pow(10, digits)).toFixed(digits);
+}
+
+export function pctLabel(value: number, digits = 0) {
+  if (!Number.isFinite(value)) return "n/a";
+  return (value * 100).toFixed(digits) + "%";
+}
+
+export function daysLabel(value: number) {
+  const n = Math.round(Number(value) || 0);
+  return String(n) + (n === 1 ? " day" : " days");
+}
+
+/** Cover weeks needed from velocity + vendor lead time (fallback = 4-week inventory cover). */
+export function coverWeeksFromLead(leadDays: number | null, fallbackWeeks: number) {
+  const fb = fallbackWeeks > 0 ? fallbackWeeks : 4;
+  if (leadDays == null || !Number.isFinite(leadDays) || leadDays <= 0) return fb;
+  return Math.max(fb, leadDays / 7);
+}
+
+export function shortVsCover(oh: number, incoming: number, avgWeekly: number, coverWeeks: number) {
+  const need = Math.max(0, avgWeekly * coverWeeks);
+  return Math.max(0, need - Math.max(0, oh) - Math.max(0, incoming));
+}
+
+export function excessVsCover(oh: number, need: number) {
+  return Math.max(0, Math.max(0, oh) - Math.max(0, need));
+}
+
+/** True when a SKU is stocked in 2+ real warehouses. */
+export function hasLocationSplit(warehouses: string[]) {
+  const seen: string[] = [];
+  for (let i = 0; i < warehouses.length; i++) {
+    const w = String(warehouses[i] || "").trim();
+    if (!w || w.toLowerCase() === "unknown") continue;
+    if (seen.indexOf(w) < 0) seen.push(w);
+  }
+  return seen.length >= 2;
+}
+
+export type ImbalanceInput = {
+  surplusWh: string;
+  surplusOh: number;
+  deficitWh: string;
+  deficitOh: number;
+  totalOh: number;
+};
+
+/** Surplus warehouse holds most of the stock while another location is empty/thin. */
+export function isLocationImbalance(row: ImbalanceInput) {
+  if (!(row.totalOh > 0) || !(row.surplusOh > 0)) return false;
+  if (row.surplusWh === row.deficitWh) return false;
+  const share = row.surplusOh / row.totalOh;
+  const thin = row.deficitOh <= 0 || row.surplusOh >= 4 * Math.max(1, row.deficitOh);
+  return share >= 0.7 && thin;
+}
+
+export type ChurnInput = {
+  daysSinceLast: number;
+  prior90Sales: number;
+  last90Sales: number;
+  ytd: number;
+  lytd: number;
+};
+
+export function churnScore(row: ChurnInput) {
+  if (!(row.prior90Sales > 0 || row.lytd > 0)) return 0;
+  if (!(row.daysSinceLast >= 45)) return 0;
+  let score = 40;
+  if (row.daysSinceLast >= 90) score += 25;
+  else if (row.daysSinceLast >= 60) score += 15;
+  if (row.last90Sales <= 0 && row.prior90Sales > 0) score += 20;
+  if (row.lytd > 0 && row.ytd < row.lytd * 0.7) score += 15;
+  if (row.lytd > 0 && row.ytd <= 0) score += 10;
+  return clampScore(score);
+}
+
+export type BuyGapInput = {
+  invoices: number;
+  daysSinceLine: number;
+  typicalGapDays: number;
+  daysSinceAny: number;
+  lineSales: number;
+};
+
+export function typicalGapDays(firstBuy: string, lastBuy: string, invoices: number) {
+  if (!(invoices >= 2)) return 0;
+  const first = Date.parse(firstBuy);
+  const last = Date.parse(lastBuy);
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last <= first) return 0;
+  const span = (last - first) / 86400000;
+  return span / Math.max(1, invoices - 1);
+}
+
+export function buyGapThreshold(typical: number) {
+  const doubled = typical > 0 ? typical * 2 : 60;
+  if (doubled < 45) return 45;
+  if (doubled > 120) return 120;
+  return doubled;
+}
+
+export function isBuyGap(row: BuyGapInput) {
+  if (!(row.invoices >= 3)) return false;
+  if (!(row.lineSales > 0)) return false;
+  if (!(row.daysSinceAny >= 0 && row.daysSinceAny <= 45)) return false;
+  const threshold = buyGapThreshold(row.typicalGapDays);
+  return row.daysSinceLine >= threshold;
+}
+
+export type CollectionsInput = {
+  openAr: number;
+  overdue: number;
+  currentAge: number;
+  aged61: number;
+  aged91: number;
+};
+
+/** New invoices still landing while the book is slipping into 61+/91+. */
+export function collectionsAcceleration(row: CollectionsInput) {
+  if (!(row.openAr > 0)) return 0;
+  const overduePct = row.overdue / row.openAr;
+  const agedShare = row.aged61 / row.openAr;
+  const oldShare = row.aged91 / row.openAr;
+  const hasFresh = row.currentAge > 0;
+  if (hasFresh && agedShare >= 0.4 && overduePct >= 0.15) {
+    return clampScore(55 + agedShare * 40 + Math.min(15, overduePct * 30));
+  }
+  if (hasFresh && oldShare >= 0.25 && row.aged91 > row.currentAge) {
+    return clampScore(50 + oldShare * 45);
+  }
+  if (overduePct >= 0.35 && row.aged91 > 0) {
+    return clampScore(45 + overduePct * 50);
+  }
+  return 0;
+}
+
+export function supplierRiskScore(opts: {
+  openCount: number;
+  overdueOpens: number | null;
+  pctComplete: number | null;
+  fillPct: number | null;
+  onTimePct: number | null;
+}) {
+  const open = Math.max(0, opts.openCount);
+  const overdue = opts.overdueOpens == null ? 0 : Math.max(0, opts.overdueOpens);
+  const overdueShare = open > 0 ? overdue / open : 0;
+  const fill =
+    opts.fillPct != null && Number.isFinite(opts.fillPct)
+      ? opts.fillPct > 1
+        ? opts.fillPct / 100
+        : opts.fillPct
+      : opts.pctComplete;
+  const onTime =
+    opts.onTimePct != null && Number.isFinite(opts.onTimePct)
+      ? opts.onTimePct > 1
+        ? opts.onTimePct / 100
+        : opts.onTimePct
+      : open > 0
+        ? 1 - overdueShare
+        : null;
+  let score = 0;
+  if (overdueShare >= 0.25) score += 35 + Math.min(20, overdueShare * 40);
+  if (fill != null && fill < 0.9) score += 30 + Math.min(20, (0.9 - fill) * 80);
+  if (onTime != null && onTime < 0.85) score += 25 + Math.min(15, (0.85 - onTime) * 60);
+  return {
+    score: clampScore(score),
+    overdueShare: overdueShare,
+    fill: fill,
+    onTime: onTime,
+  };
+}
+
+export function emptyGroup(
+  type: PredictorId,
+  skipReason: string | null
+): PredictorGroup {
+  const def = PREDICTORS.filter(function (row) {
+    return row.id === type;
+  })[0];
+  return {
+    type: type,
+    typeLabel: def ? def.typeLabel : type,
+    category: def ? def.category : "inventory",
+    tabId: def ? def.tabId : "",
+    skipped: !!skipReason,
+    skipReason: skipReason,
+    items: [],
+  };
+}
+
+export function sortPredictions(rows: Prediction[]) {
+  return rows.slice().sort(function (a, b) {
+    if (b.confidencePct !== a.confidencePct) return b.confidencePct - a.confidencePct;
+    return a.id < b.id ? -1 : 1;
+  });
+}
+
+export function limitPredictions(rows: Prediction[], limit = PREDICT_ITEM_LIMIT) {
+  return sortPredictions(rows).slice(0, limit);
+}
+
+export function flattenGroups(groups: PredictorGroup[]) {
+  const out: Prediction[] = [];
+  for (let i = 0; i < groups.length; i++) {
+    const items = groups[i].items;
+    for (let j = 0; j < items.length; j++) out.push(items[j]);
+  }
+  return sortPredictions(out);
+}
+
+export function topPredictions(rows: Prediction[], n: number) {
+  return sortPredictions(rows).slice(0, n);
+}
+
+export function predictionSentence(body: string) {
+  const text = String(body || "").trim();
+  if (!text) return "Prediction: not enough dashboard data to forecast this.";
+  if (/^prediction\b/i.test(text) || /^forecast\b/i.test(text)) return text;
+  return "Prediction: " + text;
+}

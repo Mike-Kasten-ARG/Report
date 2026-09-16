@@ -1,0 +1,308 @@
+import { getSql } from "../db";
+import { dashHref } from "../dashHref";
+import { loadLateInbound, loadVendors } from "../purchasingLib";
+import { parsePurchasingQuery } from "../purchasingQuery";
+import { loadPoSchema, qi, runSql, sqlDate, sqlText } from "../purchasingSchema";
+import { ytdLytdWindow } from "../years";
+import { makePrediction } from "./format";
+import { daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
+import type { Prediction, PredictContext } from "./types";
+
+function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
+  return dashHref(
+    path,
+    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch },
+    extra
+  );
+}
+
+function predictRequest(ctx: PredictContext) {
+  const params = new URLSearchParams();
+  if (ctx.year && ctx.year !== "all") params.set("year", ctx.year);
+  if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
+  if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
+  const qs = params.toString();
+  return new Request("http://predict.local/api/purchasing/overview" + (qs ? "?" + qs : ""), {
+    headers: ctx.request.headers,
+    method: "GET",
+  });
+}
+
+export type VendorLeadMap = Record<string, number>;
+
+export type PurchasingPredictBundle = {
+  late: Awaited<ReturnType<typeof loadLateInbound>>;
+  vendors: Awaited<ReturnType<typeof loadVendors>>;
+  fillByVendor: Record<string, number>;
+  onTimeByVendor: Record<string, number>;
+  leadByVendor: VendorLeadMap;
+};
+
+export async function loadPurchasingPredictBundle(ctx: PredictContext): Promise<PurchasingPredictBundle> {
+  const q = Object.assign({}, parsePurchasingQuery(predictRequest(ctx)), {
+    companyTag: ctx.companyTag,
+  });
+  const [late, vendors, fillByVendor, onTimeByVendor] = await Promise.all([
+    loadLateInbound(q),
+    loadVendors(q),
+    loadInvoiceFillByVendor(ctx),
+    loadReceiptOnTimeByVendor(ctx),
+  ]);
+  const leadByVendor: VendorLeadMap = {};
+  const rows = (vendors && vendors.rows) || [];
+  for (let i = 0; i < rows.length; i++) {
+    const name = String(rows[i].vendor || "").trim().toLowerCase();
+    const lead = Number(rows[i].avgLeadDays);
+    if (name && Number.isFinite(lead) && lead > 0) leadByVendor[name] = lead;
+  }
+  return {
+    late: late,
+    vendors: vendors,
+    fillByVendor: fillByVendor,
+    onTimeByVendor: onTimeByVendor,
+    leadByVendor: leadByVendor,
+  };
+}
+
+async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<string, number>> {
+  const sql = getSql();
+  const yearRaw = ctx.year && ctx.year !== "all" ? parseInt(ctx.year, 10) : NaN;
+  const monthRaw = ctx.month && ctx.month !== "all" ? parseInt(ctx.month, 10) : NaN;
+  const w = ytdLytdWindow(
+    Number.isInteger(yearRaw) ? yearRaw : null,
+    Number.isInteger(monthRaw) ? monthRaw : null
+  );
+  const companyTag = ctx.companyTag;
+  const rows = await sql`
+    SELECT
+      x.vendor,
+      CASE WHEN x.orig_qty > 0 THEN (1 - LEAST(x.bo_qty, x.orig_qty) / x.orig_qty) ELSE NULL END as fill
+    FROM (
+      SELECT
+        COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') as vendor,
+        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as orig_qty,
+        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
+      FROM public.nte_invoice_d d
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date
+      GROUP BY 1
+    ) x
+    WHERE x.orig_qty >= 20
+    ORDER BY x.orig_qty DESC
+    LIMIT 80
+  `;
+  const map: Record<string, number> = {};
+  for (let i = 0; i < rows.length; i++) {
+    const name = String(rows[i].vendor || "").trim().toLowerCase();
+    const fill = Number(rows[i].fill);
+    if (name && Number.isFinite(fill)) map[name] = fill;
+  }
+  return map;
+}
+
+async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<string, number>> {
+  try {
+    const schema = await loadPoSchema();
+    if (!schema.hasHeader || !schema.hasReceipts) return {};
+    const recDate = schema.r.recDate ? "r." + qi(schema.r.recDate) : null;
+    const recPo = schema.r.poNum ? "r." + qi(schema.r.poNum) : null;
+    const hPo = schema.h.poNum ? "h." + qi(schema.h.poNum) : null;
+    const req = schema.h.reqDate ? "h." + qi(schema.h.reqDate) : null;
+    const est = schema.h.estDel ? "h." + qi(schema.h.estDel) : null;
+    const vendor = schema.h.vendor
+      ? sqlText("h." + qi(schema.h.vendor), "Unknown")
+      : schema.h.vendorNum
+        ? sqlText("h." + qi(schema.h.vendorNum), "Unknown")
+        : null;
+    const dueCol = req || est;
+    if (!recDate || !recPo || !hPo || !vendor || !dueCol) return {};
+    const due = req && est ? "COALESCE(" + sqlDate(req) + ", " + sqlDate(est) + ")" : sqlDate(dueCol);
+    const tag = ctx.companyTag ? String(ctx.companyTag).replace(/'/g, "''") : "";
+    const tenant = tag
+      ? " AND TRIM(h.tenant_id::text) = '" + tag + "' AND TRIM(r.tenant_id::text) = '" + tag + "'"
+      : "";
+    const rows = await runSql(
+      "SELECT x.vendor as vendor, CASE WHEN x.n > 0 THEN x.on_time / x.n ELSE NULL END as on_time FROM (" +
+        " SELECT " +
+        vendor +
+        " as vendor, SUM(CASE WHEN x.first_rec <= x.due THEN 1 ELSE 0 END)::numeric as on_time, COUNT(*)::numeric as n FROM (" +
+        " SELECT " +
+        vendor +
+        " as vendor, MIN(" +
+        sqlDate(recDate) +
+        ") as first_rec, " +
+        due +
+        " as due FROM public.nte_po_h h INNER JOIN public.nte_po_receipts r ON TRIM((" +
+        recPo +
+        ")::text) = TRIM((" +
+        hPo +
+        ")::text) WHERE " +
+        due +
+        " IS NOT NULL" +
+        tenant +
+        " GROUP BY " +
+        vendor +
+        ", " +
+        hPo +
+        ", " +
+        due +
+        ") x GROUP BY 1) x WHERE x.n >= 3",
+      []
+    );
+    const map: Record<string, number> = {};
+    for (let i = 0; i < rows.length; i++) {
+      const name = String(rows[i].vendor || "").trim().toLowerCase();
+      const onTime = Number(rows[i].on_time);
+      if (name && Number.isFinite(onTime)) map[name] = onTime;
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBundle): Prediction[] {
+  const rows = (bundle.late && bundle.late.rows) || [];
+  const out: Prediction[] = [];
+  const matching = bundle.late && bundle.late.totals ? Number(bundle.late.totals.matching) || rows.length : rows.length;
+  const openValue = bundle.late && bundle.late.totals ? Number(bundle.late.totals.openValue) || 0 : 0;
+  if (matching > 0) {
+    let score = 62 + Math.min(18, matching);
+    if (openValue >= 25000) score += 10;
+    out.push(
+      makePrediction({
+        type: "late_po",
+        typeLabel: "Late PO / inbound risk",
+        subjectKey: "rollup",
+        title: "Forecast inbound risk · " + String(matching) + " late open POs",
+        forecast:
+          String(matching) +
+          " open POs are already past promise — inbound risk stays elevated if those dates do not move in.",
+        confidencePct: score,
+        drivers: [
+          String(matching) + " still-open POs past request/promise (or aged 14+ days)",
+          openValue ? "Open value on the late list " + moneyLabel(openValue) : "Open value not mapped on nte_po_h",
+          bundle.late && bundle.late.ruleNote ? String(bundle.late.ruleNote).split(" TODO")[0] : "Late inbound rule from Purchasing",
+        ],
+        action: "Work Purchasing late inbound — expedite or reset promise dates.",
+        href: href(ctx, "/purchasing-dash/late-inbound"),
+        subject: { kind: "po-set", key: "late", name: "Late inbound" },
+        metrics: { matching: matching, openValue: openValue },
+      })
+    );
+  }
+  for (let i = 0; i < rows.length && i < 5; i++) {
+    const row = rows[i];
+    const po = String(row.poNum || "").trim();
+    if (!po) continue;
+    const age = Number(row.ageDays) || 0;
+    let score = 60;
+    if (age >= 21) score += 12;
+    if (Number(row.openValue) >= 5000) score += 8;
+    out.push(
+      makePrediction({
+        type: "late_po",
+        typeLabel: "Late PO / inbound risk",
+        subjectKey: po,
+        title: "Forecast late inbound · PO " + po,
+        forecast:
+          "PO " +
+          po +
+          " (" +
+          String(row.vendor || "vendor") +
+          ") is forecast to keep missing the dock if it stays open past " +
+          String(row.dueDate || "promise") +
+          ".",
+        confidencePct: score,
+        drivers: [
+          "Vendor " + String(row.vendor || "Unknown"),
+          row.dueDate ? "Due " + String(row.dueDate) : "Aged " + daysLabel(age) + " from PO date",
+          row.openValue != null ? "Open " + moneyLabel(Number(row.openValue) || 0) : "Open $ not mapped",
+          row.products ? "Open lines " + String(row.products) : "Header-level late PO",
+        ],
+        action: "Open this late PO and expedite or split the receipt.",
+        href: href(ctx, "/purchasing-dash/late-inbound", { po: po }),
+        subject: { kind: "po", key: po, name: po },
+        metrics: {
+          ageDays: age,
+          openValue: row.openValue == null ? null : Number(row.openValue) || 0,
+          dueDate: row.dueDate || null,
+        },
+      })
+    );
+  }
+  return limitPredictions(out);
+}
+
+export function predictSupplierReliability(
+  ctx: PredictContext,
+  bundle: PurchasingPredictBundle
+): Prediction[] {
+  const rows = (bundle.vendors && bundle.vendors.rows) || [];
+  const out: Prediction[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const vendor = String(row.vendor || "").trim();
+    if (!vendor) continue;
+    const key = vendor.toLowerCase();
+    const risk = supplierRiskScore({
+      openCount: Number(row.openCount) || 0,
+      overdueOpens: row.overdueOpens == null ? null : Number(row.overdueOpens),
+      pctComplete: row.pctComplete == null ? null : Number(row.pctComplete),
+      fillPct: bundle.fillByVendor[key] == null ? null : bundle.fillByVendor[key],
+      onTimePct: bundle.onTimeByVendor[key] == null ? null : bundle.onTimeByVendor[key],
+    });
+    if (risk.score < 50) continue;
+    const drivers: string[] = [];
+    if (row.overdueOpens != null) {
+      drivers.push(
+        String(row.overdueOpens) +
+          " overdue open POs of " +
+          String(row.openCount || 0) +
+          " open (" +
+          pctLabel(risk.overdueShare, 0) +
+          ")"
+      );
+    }
+    if (risk.onTime != null) {
+      drivers.push("On-time receipt/promise " + pctLabel(risk.onTime, 0) + " (when dates exist)");
+    }
+    if (risk.fill != null) {
+      drivers.push(
+        (bundle.fillByVendor[key] != null ? "Invoice fill (1 − BO/ordered) " : "PO line complete ") +
+          pctLabel(risk.fill, 0)
+      );
+    }
+    if (row.avgLeadDays != null) drivers.push("Avg PO→receipt lead " + daysLabel(Number(row.avgLeadDays)));
+    if (!drivers.length) continue;
+
+    out.push(
+      makePrediction({
+        type: "supplier_reliability",
+        typeLabel: "Supplier reliability",
+        subjectKey: vendor,
+        title: "Forecast supplier risk · " + vendor,
+        forecast:
+          vendor +
+          " looks unreliable on inbound timing/fill if recent PO and invoice fill patterns hold.",
+        confidencePct: risk.score,
+        drivers: drivers,
+        action: "Open Vendor 360 and reset stocking or dual-source.",
+        href: href(ctx, "/mikes-360/vendor", { vendor: vendor }),
+        subject: { kind: "vendor", key: vendor, name: vendor },
+        metrics: {
+          openCount: Number(row.openCount) || 0,
+          overdueOpens: row.overdueOpens == null ? null : Number(row.overdueOpens),
+          pctComplete: row.pctComplete == null ? null : Number(row.pctComplete),
+          fill: risk.fill,
+          onTime: risk.onTime,
+        },
+      })
+    );
+  }
+  return limitPredictions(out);
+}

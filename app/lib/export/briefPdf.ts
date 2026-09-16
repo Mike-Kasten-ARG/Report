@@ -132,6 +132,37 @@ function buildLines(composed: ComposedBrief): PdfLine[] {
     }
   }
 
+  const predictionGroups = (exec && Array.isArray(exec.predictionGroups) && exec.predictionGroups) || [];
+  if (predictionGroups.length) {
+    out.push({ text: "", size: 8, gap: 8 });
+    out.push(...heading("Forecasts — not facts"));
+    if (exec && exec.predictDisclaimer) out.push(...para(String(exec.predictDisclaimer), 9));
+    const max = Math.min(8, predictionGroups.length);
+    for (let i = 0; i < max; i++) {
+      const group = predictionGroups[i];
+      const item = group.items && group.items[0];
+      if (group.skipped) {
+        out.push(...para(String(group.typeLabel) + " — skipped: " + String(group.skipReason || "unavailable"), 10));
+      } else if (!item) {
+        out.push(...para(String(group.typeLabel) + " — no forecast signal", 10));
+      } else {
+        out.push(
+          ...para(
+            "PREDICTION · " +
+              String(group.typeLabel) +
+              " · " +
+              String(item.confidence || "") +
+              " — " +
+              String(item.forecast || ""),
+            10,
+            true
+          )
+        );
+        if (item.action) out.push(...para(String(item.action), 9));
+      }
+    }
+  }
+
   const sections = composed.sections || [];
   if (sections.length) {
     out.push({ text: "", size: 8, gap: 8 });

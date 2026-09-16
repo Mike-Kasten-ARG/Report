@@ -388,6 +388,7 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
   const path = pathname || "/";
   if (isOpenApiPath(path)) return null;
   if (pathMatchesPrefix(path, "/api/ask")) return [ASK_MIKE_TAB_ID];
+  if (pathMatchesPrefix(path, "/api/predict")) return [ASK_MIKE_TAB_ID, "executive-overview"];
   if (pathMatchesPrefix(path, "/api/drilldown")) {
     const dash = searchParams && searchParams.get ? searchParams.get("dash") : null;
     return [drilldownDashTabId(dash)];
