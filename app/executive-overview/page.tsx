@@ -1,18 +1,8 @@
 "use client";
 // @ts-nocheck
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import ChartContainer from "../components/ChartContainer";
 import KPICard from "../components/KPICard";
 import { compactMoney } from "../components/OpenOrderControls";
 import { UiError } from "../components/UiStates";
@@ -20,7 +10,14 @@ import { fmtPct } from "../lib/glFormat";
 import { useBriefLoad } from "../lib/useBriefLoad";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
-const TICK = { fill: "#9e8fb8", fontSize: 11 };
+const BriefCompareChart = dynamic(function () {
+  return import("../components/BriefCompareChart");
+}, {
+  ssr: false,
+  loading: function () {
+    return <div className="h-64 rounded-xl border border-m-border bg-m-card animate-pulse mb-8" />;
+  },
+});
 
 function trendText(pct: number, vs: string) {
   if (pct == null || !Number.isFinite(pct)) return undefined;
@@ -368,24 +365,7 @@ export default function ExecutiveOverviewPage() {
         )}
       </div>
 
-      {data ? (
-      <ChartContainer title="This span vs prior span">
-        <p className="text-[10px] text-m-text-muted mb-2">MTD vs last-month-to-date · YTD vs last-year-to-date</p>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={compare} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-              <XAxis dataKey="name" tick={TICK} />
-              <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-              <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
-              <Legend />
-              <Bar dataKey="thisSpan" name="This span" fill="#c2185b" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="priorSpan" name="Prior span" fill="#6d2b78" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </ChartContainer>
-      ) : (
+      {data ? <BriefCompareChart compare={compare} /> : (
         <div className="h-64 rounded-xl border border-m-border bg-m-card animate-pulse mb-8" />
       )}
 

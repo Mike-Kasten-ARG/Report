@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { executiveOverviewLoadMode, shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
+import { BRIEF_CORE_MONEY_SQL, BRIEF_CORE_QUERY_CONTRACT } from "./executiveOverviewCore";
+import {
+  executiveOverviewLoadMode,
+  pickBriefSlicePayload,
+  shouldJoinInvoiceHForAr,
+  slicesShouldLoadCore,
+} from "./executiveOverviewMode";
 import { NTE_READ_INDEX_SQL, nteInvoiceHHasTenantDateIndexSql } from "./nteReadIndexes";
 
 test("executiveOverviewLoadMode reads core and slices flags", function () {
@@ -32,4 +38,33 @@ test("Morning Brief invoice queries cast text inv_date to date before comparing"
   assert.equal(src.indexOf("h.inv_date::date <") >= 0, true);
   assert.equal(/\bh\.inv_date\s*>=/.test(src), false);
   assert.equal(/\bh\.inv_date\s*</.test(src), false);
+});
+
+test("slices mode does not reload core ledgers", function () {
+  assert.equal(slicesShouldLoadCore("core"), true);
+  assert.equal(slicesShouldLoadCore("full"), true);
+  assert.equal(slicesShouldLoadCore("slices"), false);
+});
+
+test("slice payload omits core KPIs so merge cannot zero them", function () {
+  const sliced = pickBriefSlicePayload({
+    ytd: 0,
+    ar: 0,
+    mikeBrief: { headline: "wipe me" },
+    fillRate: 0.95,
+    exceptions: [{ id: "ops-fill" }],
+    hrefs: { opsOverview: "/operations-dash/overview" },
+  });
+  assert.equal(sliced.partial, "slices");
+  assert.equal("ytd" in sliced, false);
+  assert.equal("ar" in sliced, false);
+  assert.equal("mikeBrief" in sliced, false);
+  assert.equal(sliced.fillRate, 0.95);
+});
+
+test("core SQL contract stays slim: REPLACE money, no COUNT DISTINCT, no DDL", function () {
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesRegexpReplace, false);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCountDistinct, false);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCreateIndex, false);
+  assert.equal(BRIEF_CORE_MONEY_SQL.indexOf("REPLACE(REPLACE(TRIM") >= 0, true);
 });

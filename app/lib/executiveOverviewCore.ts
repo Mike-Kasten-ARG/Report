@@ -1,0 +1,242 @@
+// @ts-nocheck
+import { getSql, parseYearMonth } from "./db";
+import { dashHref } from "./dashHref";
+import { buildExecutiveExceptions, buildMorningBrief, isSyncGapZero } from "./executiveExceptions";
+import { shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
+import { executiveWindows } from "./years";
+
+/** Cheap parse for money text columns. Nested REPLACE is far cheaper than a regex on every row. */
+export const BRIEF_CORE_MONEY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
+
+export const BRIEF_CORE_QUERY_CONTRACT = {
+  usesRegexpReplace: false,
+  usesCountDistinct: false,
+  usesCreateIndex: false,
+  money: BRIEF_CORE_MONEY_SQL,
+};
+
+function num(value: unknown) {
+  return Number(value) || 0;
+}
+
+function pctChange(curr: number, prev: number) {
+  if (!prev) return curr ? 1 : 0;
+  return (curr - prev) / Math.abs(prev);
+}
+
+export function briefDashHrefs(filters: {
+  year: number | null;
+  month: number | null;
+  salesman: string | null;
+  branch: string | null;
+  productLine: string | null;
+  priceGroup: string | null;
+}) {
+  return {
+    salesScorecard: dashHref("/executive-scorecards/sales", filters),
+    invoiceOverview: dashHref("/invoice-dash/overview", filters),
+    arOpen: dashHref("/ar-ap-dash/open", filters),
+    arOverdue: dashHref("/ar-ap-dash/open", filters, { overdue: "1" }),
+    apOpen: dashHref("/ar-ap-dash/ap-open", filters),
+    inventoryValue: dashHref("/inventory-dash/value", filters),
+    inventoryShorts: dashHref("/inventory-dash/shorts", filters),
+    opsOverview: dashHref("/operations-dash/overview", filters),
+    opsBackorders: dashHref("/operations-dash/backorders", filters),
+    quotesExpiring: dashHref("/open-order-dash/quotes", filters, { expireDays: "14" }),
+    openOrders: dashHref("/open-order-dash/orders", filters),
+    purchasingLate: dashHref("/purchasing-dash/late-inbound", filters),
+    purchasingOverview: dashHref("/purchasing-dash/overview", filters),
+  };
+}
+
+export type LoadExecutiveOverviewCoreOpts = {
+  request: Request;
+  companyTag: string | null;
+};
+
+/**
+ * First-paint Morning Brief payload: 5 sales windows + AR/AP/inventory totals.
+ * No COUNT DISTINCT, no overdue date parse, no invoice_h⋈AR unless salesman is set,
+ * no inventory bundle / purchasing / predictions / LLM.
+ */
+export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreOpts) {
+  const request = opts.request;
+  const companyTag = opts.companyTag;
+  const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request);
+  const w = executiveWindows(year, month);
+  const scanDates = [w.yesterday, w.lmtdStart, w.lytdStart].sort();
+  const scanStart = scanDates[0];
+  const scanEnd = w.ytdEnd;
+  const filters = {
+    year: year,
+    month: month,
+    salesman: salesman,
+    branch: branch,
+    productLine: productLine,
+    priceGroup: priceGroup,
+  };
+  const hrefs = briefDashHrefs(filters);
+  const joinArHeader = shouldJoinInvoiceHForAr(salesman);
+  const sql = getSql();
+
+  const [salesRows, arRows, apRows, invRows] = await Promise.all([
+    sql`
+      SELECT
+        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.yesterday}::date AND h.inv_date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as yesterday,
+        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.mtdStart}::date AND h.inv_date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as mtd,
+        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.lmtdStart}::date AND h.inv_date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lmtd,
+        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd,
+        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.lytdStart}::date AND h.inv_date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lytd,
+        COALESCE(SUM(CASE WHEN h.inv_date >= ${w.ytdStart}::date AND h.inv_date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd_gp
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND h.inv_date >= ${scanStart}::date
+        AND h.inv_date < (${scanEnd}::date + INTERVAL '1 day')
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+          SELECT 1 FROM public.nte_invoice_d ddim
+          WHERE ddim."INVOICE#" = h.invoice_num
+            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+        ))
+    `,
+    sql`
+      SELECT
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ar.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ar
+      FROM public.nte_accounting_open_ar ar
+      LEFT JOIN public.nte_invoice_h h ON (${joinArHeader}::boolean)
+        AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    `,
+    sql`
+      SELECT
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ap
+      FROM public.nte_accounting_open_ap ap
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
+    `,
+    sql`
+      SELECT COALESCE(SUM(
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."01_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."02_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."03_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."04_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."05_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."06_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."07_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."08_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)
+      ), 0) as inv_value
+      FROM public.nte_inventory_value v
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+    `,
+  ]);
+
+  const sales = salesRows[0] || {};
+  const yesterday = num(sales.yesterday);
+  const mtd = num(sales.mtd);
+  const lmtd = num(sales.lmtd);
+  const ytd = num(sales.ytd);
+  const lytd = num(sales.lytd);
+  const ytdGp = num(sales.ytd_gp);
+  const ar = num(arRows[0] && arRows[0].ar);
+  const ap = num(apRows[0] && apRows[0].ap);
+  const inventoryValue = num(invRows[0] && invRows[0].inv_value);
+  const mtdVsLmtdPct = pctChange(mtd, lmtd);
+  const ytdVsLytdPct = pctChange(ytd, lytd);
+  const syncGapYesterday = isSyncGapZero(yesterday, ytd);
+  const syncGapMonth = isSyncGapZero(mtd, ytd);
+
+  const snap = {
+    asOf: w.asOf,
+    gradeLetter: "—",
+    gradeScore: null,
+    gradeLabel: "",
+    momDelta: null,
+    ytd: ytd,
+    lytd: lytd,
+    ytdVsLytdPct: Math.round(ytdVsLytdPct * 1000) / 1000,
+    ar: ar,
+    arOverdue: 0,
+    arOverduePct: 0,
+    ap: ap,
+    inventoryValue: inventoryValue,
+    workingCapital: ar + inventoryValue - ap,
+    fillRate: null,
+    backorderRate: null,
+    shortValue: 0,
+    atRiskSkus: 0,
+    openOrders: 0,
+    openOrderSales: 0,
+    agedOpenOrders: 0,
+    agedOpenSales: 0,
+    expiringQuotes: 0,
+    expiringQuoteDollars: 0,
+    overdueOpenPos: null,
+    openPoCount: null,
+    openPoValue: null,
+    syncGapYesterday: syncGapYesterday,
+    syncGapMonth: syncGapMonth,
+    hrefs: hrefs,
+  };
+  const exceptions = buildExecutiveExceptions(snap);
+  const brief = buildMorningBrief(snap, exceptions);
+
+  return {
+    windows: w,
+    ar: ar,
+    arOverdue: 0,
+    arOverduePct: 0,
+    ap: ap,
+    apOverdue: 0,
+    inventoryValue: inventoryValue,
+    workingCapital: ar + inventoryValue - ap,
+    yesterday: yesterday,
+    mtd: mtd,
+    lmtd: lmtd,
+    ytd: ytd,
+    lytd: lytd,
+    ytdGp: ytdGp,
+    mtdVsLmtdPct: mtdVsLmtdPct,
+    ytdVsLytdPct: ytdVsLytdPct,
+    gradeLetter: "—",
+    gradeScore: null,
+    gradeLabel: "",
+    momDelta: null,
+    fillRate: null,
+    backorderRate: null,
+    shortValue: 0,
+    atRiskSkus: 0,
+    openOrders: 0,
+    openOrderSales: 0,
+    agedOpenOrders: 0,
+    agedOpenSales: 0,
+    expiringQuotes: 0,
+    expiringQuoteDollars: 0,
+    overdueOpenPos: null,
+    openPoCount: null,
+    openPoValue: null,
+    syncGapYesterday: syncGapYesterday,
+    syncGapMonth: syncGapMonth,
+    hrefs: hrefs,
+    exceptions: exceptions,
+    predictions: [],
+    predictionGroups: [],
+    predictDisclaimer: "",
+    question: "How healthy is my company?",
+    health: brief.health,
+    mikeBrief: brief,
+    mikeSays: brief.text,
+    mikeSource: "skipped",
+    partial: "core",
+  };
+}

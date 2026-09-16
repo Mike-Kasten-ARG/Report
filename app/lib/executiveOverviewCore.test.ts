@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { BRIEF_CORE_MONEY_SQL, BRIEF_CORE_QUERY_CONTRACT } from "./executiveOverviewCore";
+
+function readRepo(rel: string) {
+  return fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+}
+
+test("isolated core module does not import heavy Brief slices", function () {
+  const src = readRepo("app/lib/executiveOverviewCore.ts");
+  assert.equal(src.indexOf("inventoryLib"), -1);
+  assert.equal(src.indexOf("purchasingLib"), -1);
+  assert.equal(src.indexOf("predictive"), -1);
+  assert.equal(src.indexOf("polish360Headline"), -1);
+  assert.equal(src.indexOf("COUNT(DISTINCT"), -1);
+  assert.equal(src.indexOf("REGEXP_REPLACE("), -1);
+  assert.equal(src.indexOf("ensureNteReadIndexes"), -1);
+  assert.equal(src.indexOf("CREATE INDEX"), -1);
+  assert.equal(src.indexOf(BRIEF_CORE_MONEY_SQL) >= 0, true);
+  assert.equal(src.indexOf("REPLACE(REPLACE(TRIM") >= 0, true);
+  assert.equal(BRIEF_CORE_QUERY_CONTRACT.usesCountDistinct, false);
+});
+
+test("core route stays a thin lambda on the slim loader", function () {
+  const src = readRepo("app/api/executive-overview/core/route.ts");
+  assert.equal(src.indexOf("loadExecutiveOverviewCore") >= 0, true);
+  assert.equal(src.indexOf("ensureNteReadIndexes"), -1);
+  assert.equal(/\bloadExecutiveOverview\b/.test(src), false);
+  assert.equal(src.indexOf("inventoryLib"), -1);
+  assert.equal(src.indexOf("purchasingLib"), -1);
+});
+
+test("heavy Brief GET no longer runs CREATE INDEX on the request path", function () {
+  const src = readRepo("app/api/executive-overview/route.ts");
+  assert.equal(src.indexOf("ensureNteReadIndexes"), -1);
+  assert.equal(src.indexOf("CREATE INDEX"), -1);
+});

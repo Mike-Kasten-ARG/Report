@@ -1,6 +1,5 @@
 // @ts-nocheck
 import { getSql, parseYearMonth } from "./db";
-import { dashHref } from "./dashHref";
 import {
   buildExecutiveExceptions,
   buildMorningBrief,
@@ -23,10 +22,22 @@ import {
   salesScoreFromTotals,
 } from "./salesScorecard";
 import { executiveWindows, trailingScoreWindows } from "./years";
-import { shouldJoinInvoiceHForAr, type ExecutiveOverviewLoadMode } from "./executiveOverviewMode";
+import { briefDashHrefs, loadExecutiveOverviewCore } from "./executiveOverviewCore";
+import {
+  pickBriefSlicePayload,
+  slicesShouldLoadCore,
+  shouldJoinInvoiceHForAr,
+  type ExecutiveOverviewLoadMode,
+} from "./executiveOverviewMode";
 
 export type { ExecutiveOverviewLoadMode } from "./executiveOverviewMode";
-export { executiveOverviewLoadMode, shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
+export {
+  executiveOverviewLoadMode,
+  pickBriefSlicePayload,
+  shouldJoinInvoiceHForAr,
+  slicesShouldLoadCore,
+} from "./executiveOverviewMode";
+export { briefDashHrefs, loadExecutiveOverviewCore } from "./executiveOverviewCore";
 
 function num(value: unknown) {
   return Number(value) || 0;
@@ -395,23 +406,13 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     productLine: productLine,
     priceGroup: priceGroup,
   };
-  const hrefs = {
-    salesScorecard: dashHref("/executive-scorecards/sales", filters),
-    invoiceOverview: dashHref("/invoice-dash/overview", filters),
-    arOpen: dashHref("/ar-ap-dash/open", filters),
-    arOverdue: dashHref("/ar-ap-dash/open", filters, { overdue: "1" }),
-    apOpen: dashHref("/ar-ap-dash/ap-open", filters),
-    inventoryValue: dashHref("/inventory-dash/value", filters),
-    inventoryShorts: dashHref("/inventory-dash/shorts", filters),
-    opsOverview: dashHref("/operations-dash/overview", filters),
-    opsBackorders: dashHref("/operations-dash/backorders", filters),
-    quotesExpiring: dashHref("/open-order-dash/quotes", filters, { expireDays: "14" }),
-    openOrders: dashHref("/open-order-dash/orders", filters),
-    purchasingLate: dashHref("/purchasing-dash/late-inbound", filters),
-    purchasingOverview: dashHref("/purchasing-dash/overview", filters),
-  };
+  if (mode === "core") {
+    return loadExecutiveOverviewCore({ request: request, companyTag: companyTag });
+  }
+
+  const hrefs = briefDashHrefs(filters);
   const weights = parseSalesScoreWeightsFromSearch(new URL(request.url).searchParams);
-  const needCore = true;
+  const needCore = slicesShouldLoadCore(mode);
   const needSlices = mode !== "core";
   const needPredict = mode !== "core" && (mode === "slices" || !skipNarrative);
   const needLlm = mode === "full" && !skipNarrative;
@@ -658,7 +659,6 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     mikeSays: mike.text,
     mikeSource: mike.source,
   };
-  if (mode === "core") payload.partial = "core";
-  if (mode === "slices") payload.partial = "slices";
+  if (mode === "slices") return pickBriefSlicePayload(payload);
   return payload;
 }
