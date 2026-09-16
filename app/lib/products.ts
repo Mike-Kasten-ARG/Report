@@ -8,6 +8,10 @@
  * page/API prefixes in middleware via isMasterOnlyAppPath().
  */
 
+import { COLLECTIONS_HOME_HREF } from "./collections/routes";
+
+export { COLLECTIONS_HOME_HREF };
+
 export type ProductChrome = "app" | "bare";
 
 export type Product = {
@@ -32,8 +36,6 @@ export type Product = {
   /** "bare" = full-viewport product shell (no BI sidebar). */
   chrome: ProductChrome;
 };
-
-export const COLLECTIONS_HOME_HREF = "/collections/homepage";
 
 export const PRODUCTS: Product[] = [
   {

@@ -1,4 +1,6 @@
 import { getSql } from "../db";
+import { applyFollowUps } from "./followUp";
+import { loadFollowUpsByTaskId } from "./followUpStore";
 import {
   COLLECTIONS_TASK_NOTE,
   filterCollectionTasks,
@@ -40,8 +42,16 @@ function asRow(raw: Record<string, unknown>): ArAgingCustomerRow {
   };
 }
 
+async function mergeFollowUps(tasks: CollectionTask[], tenantId?: string): Promise<CollectionTask[]> {
+  const id = String(tenantId || "").trim();
+  if (!id || !tasks.length) return tasks;
+  const byTaskId = await loadFollowUpsByTaskId(id);
+  return applyFollowUps(tasks, byTaskId);
+}
+
 export async function loadCollectionTasks(opts: {
   companyTag: string;
+  tenantId?: string;
   filters?: CollectionTaskFilters;
 }): Promise<CollectionTaskListResult> {
   const companyTag = String(opts.companyTag || "").trim() || null;
@@ -159,7 +169,8 @@ export async function loadCollectionTasks(opts: {
       mapped.push(asRow(rows[i] as Record<string, unknown>));
     }
     const all = tasksFromArAging(mapped);
-    const tasks = filterCollectionTasks(all, opts.filters || {});
+    const stamped = await mergeFollowUps(all, opts.tenantId);
+    const tasks = filterCollectionTasks(stamped, opts.filters || {});
     return {
       tasks: tasks,
       summary: summarizeCollectionTasks(tasks),

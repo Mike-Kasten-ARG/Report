@@ -2,9 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import CollectionsFollowUpDateField from "./CollectionsFollowUpDateField";
+import CollectionsTaskCalendar from "./CollectionsTaskCalendar";
 import KPICard from "./KPICard";
 import { FilterSelect, compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
+import {
+  localIsoDate,
+  normalizeFollowUpAt,
+  scheduledFollowUpCount,
+} from "../lib/collections/followUp";
 import {
   AGING_BUCKETS,
   TASK_PRIORITIES,
@@ -50,10 +57,14 @@ export default function CollectionsTaskList() {
   const aging = searchParams.get("aging") || "all";
   const priority = searchParams.get("priority") || "all";
   const status = searchParams.get("status") || "all";
+  const view = searchParams.get("view") === "calendar" ? "calendar" : "list";
+  const calendarView = searchParams.get("cal") === "week" ? "week" : "month";
+  const selectedDay = normalizeFollowUpAt(searchParams.get("day")) || localIsoDate();
   const [draftQ, setDraftQ] = useState(q);
   const [data, setData] = useState<TaskListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
 
   useEffect(() => {
     setDraftQ(q);
@@ -110,6 +121,54 @@ export default function CollectionsTaskList() {
     };
   }, [suffix]);
 
+  const saveFollowUp = useCallback(function (taskId: string, followUpAt: string | null) {
+    const next = normalizeFollowUpAt(followUpAt);
+    setSavingId(taskId);
+    setData(function (prev) {
+      if (!prev || !Array.isArray(prev.tasks)) return prev;
+      return {
+        ...prev,
+        tasks: prev.tasks.map(function (task) {
+          if (task.id !== taskId) return task;
+          return { ...task, followUpAt: next };
+        }),
+      };
+    });
+    fetch("/api/collections/tasks", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ taskId: taskId, followUpAt: next }),
+    })
+      .then(function (r) {
+        return r.json().then(function (body) {
+          return { ok: r.ok, body: body as { followUpAt?: string | null; error?: string } };
+        });
+      })
+      .then(function (res) {
+        if (!res.ok || res.body?.error) {
+          setError(String(res.body?.error || "Failed to save follow-up date"));
+          return;
+        }
+        const saved = normalizeFollowUpAt(res.body.followUpAt);
+        setData(function (prev) {
+          if (!prev || !Array.isArray(prev.tasks)) return prev;
+          return {
+            ...prev,
+            tasks: prev.tasks.map(function (task) {
+              if (task.id !== taskId) return task;
+              return { ...task, followUpAt: saved };
+            }),
+          };
+        });
+      })
+      .catch(function (err) {
+        setError(err instanceof Error ? err.message : "Failed to save follow-up date");
+      })
+      .finally(function () {
+        setSavingId(null);
+      });
+  }, []);
+
   if (loading && !data) {
     return <UiLoading label="Loading collections tasks" />;
   }
@@ -121,6 +180,7 @@ export default function CollectionsTaskList() {
   const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
   const summary = data?.summary || { openCount: 0, highPriority: 0, overdueBalance: 0, overdueInvoices: 0 };
   const note = data?.note || "";
+  const followUps = scheduledFollowUpCount(tasks);
 
   return (
     <div>
@@ -128,16 +188,17 @@ export default function CollectionsTaskList() {
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collections Task List</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Follow-up queue for aged accounts receivable. Each row is one customer with open AR that is past due or
-          aging — ready to bind to collector workflows later. Payment posting is not in this release.
+          Follow-up queue for aged accounts receivable. Set a follow-up date on a customer to place them on the
+          calendar. Promise-to-pay dates use that same date.
         </p>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KPICard title="Open tasks" value={compactCount(summary.openCount)} subtitle="Customers in the queue" />
         <KPICard title="High priority" value={compactCount(summary.highPriority)} subtitle="91+ days or 91–150 / 150+" />
         <KPICard title="Overdue balance" value={compactMoney(summary.overdueBalance)} subtitle="Past-due open AR" />
         <KPICard title="Past-due invoices" value={compactCount(summary.overdueInvoices)} subtitle="Invoices past due date" />
+        <KPICard title="Follow-ups" value={compactCount(followUps)} subtitle="Tasks with a follow-up date" />
       </div>
 
       <form
@@ -210,6 +271,35 @@ export default function CollectionsTaskList() {
         </button>
       </form>
 
+      <div className="mb-4 inline-flex rounded-lg border border-m-border p-0.5" role="tablist" aria-label="Task views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "list"}
+          className={`min-h-11 rounded-md px-4 text-sm ${
+            view === "list" ? "bg-m-card text-white" : "text-m-text-muted hover:text-white"
+          }`}
+          onClick={function () {
+            setParam("view", "list");
+          }}
+        >
+          List
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "calendar"}
+          className={`min-h-11 rounded-md px-4 text-sm ${
+            view === "calendar" ? "bg-m-card text-white" : "text-m-text-muted hover:text-white"
+          }`}
+          onClick={function () {
+            setParam("view", "calendar");
+          }}
+        >
+          Calendar
+        </button>
+      </div>
+
       {note ? <p className="mb-4 text-xs leading-relaxed text-m-text-muted">{note}</p> : null}
       {error ? (
         <div className="ui-error mb-4" role="alert">
@@ -219,7 +309,21 @@ export default function CollectionsTaskList() {
 
       {loading ? <p className="mb-3 text-xs text-m-text-muted">Refreshing…</p> : null}
 
-      {!tasks.length ? (
+      {view === "calendar" ? (
+        <CollectionsTaskCalendar
+          tasks={tasks}
+          selectedDay={selectedDay}
+          calendarView={calendarView}
+          savingId={savingId}
+          onSelectDay={function (day) {
+            setParam("day", day);
+          }}
+          onCalendarView={function (next) {
+            setParam("cal", next === "week" ? "week" : "month");
+          }}
+          onSaveFollowUp={saveFollowUp}
+        />
+      ) : !tasks.length ? (
         <UiEmpty>
           No collections tasks yet. Aged and past-due open AR will appear here as customer follow-up
           work. Current, on-time balances stay off this list.
@@ -227,7 +331,7 @@ export default function CollectionsTaskList() {
       ) : (
         <div className="ui-card overflow-hidden">
           <div className="overflow-x-auto table-scroll">
-            <table className="w-full min-w-[56rem] text-sm">
+            <table className="w-full min-w-[64rem] text-sm">
               <thead>
                 <tr className="border-b border-m-border bg-m-card">
                   <th className="px-4 py-3 text-left text-m-text-muted">Customer</th>
@@ -239,7 +343,7 @@ export default function CollectionsTaskList() {
                   <th className="px-4 py-3 text-left text-m-text-muted">Oldest due</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Priority</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Status</th>
-                  <th className="px-4 py-3 text-left text-m-text-muted">Owner / promise</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Follow-up</th>
                 </tr>
               </thead>
               <tbody>
@@ -269,9 +373,13 @@ export default function CollectionsTaskList() {
                         <PriorityBadge priority={task.priority} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-white/90">{statusLabel(task.status)}</td>
-                      <td className="px-4 py-3 text-xs text-m-text-muted">
-                        {task.owner || "Unassigned"}
-                        <span className="block">Promise {fmtDate(task.promiseDate)}</span>
+                      <td className="px-4 py-3">
+                        <CollectionsFollowUpDateField
+                          taskId={task.id}
+                          followUpAt={task.followUpAt}
+                          disabled={savingId === task.id}
+                          onSave={saveFollowUp}
+                        />
                       </td>
                     </tr>
                   );
