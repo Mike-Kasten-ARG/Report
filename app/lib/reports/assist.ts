@@ -89,6 +89,27 @@ const RECIPES: Recipe[] = [
     },
   },
   {
+    test: /salesperson scorecard|salesman scorecard|rep scorecard/,
+    tool: "get_salesperson_scorecard",
+    blocks: function () {
+      return [
+        {
+          type: "scorecard",
+          title: "Salesperson scorecard",
+          tool: "get_salesperson_scorecard",
+          bind: {
+            scorecard: {
+              gradePath: "selected.rank",
+              scorePath: "selected.score",
+              labelPath: "selected.name",
+              metricsPath: "selected.metrics",
+            },
+          },
+        },
+      ];
+    },
+  },
+  {
     test: /scorecard|grade/,
     tool: "get_sales_scorecard",
     blocks: function () {
