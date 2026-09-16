@@ -68,7 +68,7 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       tone: "empty",
       title: "CRM_DATABASE_URL is not set",
       body:
-        "Contacts read public.nte_contacts through CRM_DATABASE_URL (Hermes). That env var is missing, so this list cannot load. Not inventing rows.",
+        "Contacts read public.nte_contacts through CRM_DATABASE_URL. That env var is missing, so this list cannot load. Not inventing rows.",
     };
   }
   if (sourceKind === "wrong_database") {
@@ -77,7 +77,7 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       tone: "empty",
       title: "CRM_DATABASE_URL must not be the BI database",
       body:
-        "Contacts must use Hermes CRM_DATABASE_URL, not DATABASE_URL. The list cannot load until those URLs are different.",
+        "Contacts must use CRM_DATABASE_URL, not DATABASE_URL. The list cannot load until those URLs are different.",
     };
   }
   if (sourceKind === "missing_table") {

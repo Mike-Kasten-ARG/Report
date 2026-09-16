@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { AUDIT_ACTION_LABELS } from "../lib/audit/actions";
+import { tenantUiLabel } from "../lib/auth/tenantFilter";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
 type UserOpt = { id: string; username: string };
@@ -68,9 +69,11 @@ function prettyJson(value: unknown) {
 }
 
 function tenantLabel(ev: AuditEvent) {
-  if (ev.tenantName) {
-    return ev.tenantCompanyTag ? ev.tenantName + " · " + ev.tenantCompanyTag : ev.tenantName;
-  }
+  const mapped = tenantUiLabel({
+    name: ev.tenantName,
+    companyTag: ev.tenantCompanyTag,
+  });
+  if (ev.tenantName || ev.tenantCompanyTag) return mapped;
   if (ev.tenantId) return ev.tenantId;
   return "Global";
 }
@@ -178,7 +181,7 @@ export default function AuditTrailView(props: AuditTrailViewProps) {
                 {tenants.map(function (t) {
                   return (
                     <option key={t.id} value={t.id}>
-                      {t.name} · {t.companyTag}
+                      {tenantUiLabel(t)}
                     </option>
                   );
                 })}

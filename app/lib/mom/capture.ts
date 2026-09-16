@@ -4,6 +4,7 @@ import { GET as getApOpen } from "../../api/ap/open/route";
 import { GET as getApPaid } from "../../api/ap/paid/route";
 import { internalBriefRequest } from "../auth/sessionTenant";
 import { buildLacking, buildOverview, buildValue, loadInventoryBundle } from "../inventoryLib";
+import { tenantUiLabel } from "../auth/tenantFilter";
 import { freezeSectionKpis } from "./freeze";
 import { buildMomPreviewSvg } from "./preview";
 import type { MomCaptureKind, MomFrozenKpis, MomSection } from "./types";
@@ -92,7 +93,7 @@ export async function captureSectionSnapshot(opts: {
   const previewSvg = buildMomPreviewSvg({
     section: opts.section,
     monthKey: opts.monthKey,
-    tenantName: opts.tenantName,
+    tenantName: tenantUiLabel({ name: opts.tenantName, companyTag: opts.companyTag }),
     kpis: kpis,
     captureKind: opts.captureKind,
   });

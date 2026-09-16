@@ -294,7 +294,7 @@ export default function CrmContactsClient({
             {emptyView &&
             (emptyView.kind === "missing_url" || emptyView.kind === "wrong_database")
               ? "Not connected"
-              : "public.nte_contacts · Hermes"}
+              : "public.nte_contacts · MCubed CRM"}
           </p>
         </div>
       </div>

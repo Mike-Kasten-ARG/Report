@@ -21,10 +21,13 @@ test("Contacts empty copy is honest about CRM_DATABASE_URL vs filters vs account
   assert.doesNotMatch(missing.body, /match these filters/i);
 
   const wrongDb = contactsEmptyView({
-    error: "CRM tables must use CRM_DATABASE_URL (Hermes), not DATABASE_URL",
+    error: "CRM tables must use CRM_DATABASE_URL, not DATABASE_URL",
   });
   assert.equal(wrongDb.kind, "wrong_database");
   assert.equal(wrongDb.tone, "empty");
+  assert.match(wrongDb.body, /CRM_DATABASE_URL/);
+  assert.doesNotMatch(missing.title + missing.body, /Hermes/i);
+  assert.doesNotMatch(wrongDb.title + wrongDb.body, /Hermes/i);
 
   const missingTable = contactsEmptyView({
     error:

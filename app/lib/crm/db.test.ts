@@ -35,7 +35,12 @@ test("shared CRM helper uses CRM_DATABASE_URL and rejects DATABASE_URL", functio
   assert.equal(isCrmDatabaseConfigured(env), false);
   assert.throws(function () {
     crmDatabaseUrlFromEnv(env);
-  }, /Hermes/);
+  }, /not DATABASE_URL/);
+  try {
+    crmDatabaseUrlFromEnv(env);
+  } catch (err) {
+    assert.doesNotMatch(String((err as Error).message), /Hermes/i);
+  }
 
   env.CRM_DATABASE_URL = CRM_URL;
   assert.equal(isCrmDatabaseConfigured(env), true);

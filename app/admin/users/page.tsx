@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { tenantUiLabel } from "../../lib/auth/tenantFilter";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
 type Membership = { tenantId: string; tenantName: string; tenantCompanyTag: string };
@@ -179,7 +180,7 @@ export default function AdminUsersPage() {
                   on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
                 }`}
               >
-                {t.name}
+                {tenantUiLabel(t)}
               </button>
             );
           })}
@@ -210,7 +211,7 @@ export default function AdminUsersPage() {
                 {u.memberships.length
                   ? u.memberships
                       .map(function (m) {
-                        return m.tenantName;
+                        return tenantUiLabel(m);
                       })
                       .join(", ")
                   : "none"}
@@ -233,7 +234,7 @@ export default function AdminUsersPage() {
                         on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
                       }`}
                     >
-                      {t.name}
+                      {tenantUiLabel(t)}
                     </button>
                   );
                 })}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runMorningBrief } from "../../../lib/briefing/run";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -36,7 +37,12 @@ export async function POST(request: Request) {
       action: AUDIT_ACTIONS.BRIEFING_TEST_SEND,
       entityType: "briefing_settings",
       entityId: scoped.tenant.tenantId,
-      summary: "Sent a test Morning Brief for " + (scoped.tenant.tenantName || scoped.tenant.tenantCompanyTag),
+      summary:
+        "Sent a test Morning Brief for " +
+        tenantUiLabel({
+          name: scoped.tenant.tenantName,
+          companyTag: scoped.tenant.tenantCompanyTag,
+        }),
       after: {
         subject: result && result.subject ? result.subject : null,
         recipients: result && result.recipients ? result.recipients : null,

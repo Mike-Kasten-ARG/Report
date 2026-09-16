@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   TENANT_DISPLAY_YB,
   TENANT_SLUG_YB,
@@ -8,6 +11,7 @@ import {
   selectedTenantId,
   tenantDisplayLabel,
   tenantLabelFromSession,
+  tenantUiLabel,
   tenantsForFilterSelect,
   tenantsFromSession,
   toFilterTenant,
@@ -38,6 +42,13 @@ test("non-YB tenants use the company name and skip Hermes", function () {
   assert.equal(tenantDisplayLabel({ companyTag: "nte", name: "Hermes" }), "NTE");
   assert.equal(tenantDisplayLabel({ name: "Hermes" }), "Tenant");
   assert.equal(tenantDisplayLabel({}), "Tenant");
+});
+
+test("tenantUiLabel maps membership rows and prefers stamped displayLabel", function () {
+  assert.equal(tenantUiLabel({ companyTag: "yb", name: "Hermes" }), "Y&B");
+  assert.equal(tenantUiLabel({ tenantName: "Hermes", tenantCompanyTag: "yb" }), "Y&B");
+  assert.equal(tenantUiLabel({ displayLabel: "Y&B", name: "Hermes" }), "Y&B");
+  assert.equal(tenantUiLabel({ name: "Acme Lighting", companyTag: "acme" }), "Acme Lighting");
 });
 
 test("toFilterTenant stamps displayLabel Y&B on yb company_tag", function () {
@@ -182,3 +193,29 @@ test("tenantsForFilterSelect is membership-only once listed; session is a loadin
     false
   );
 });
+
+function walkUiFiles(dir: string, out: string[] = []): string[] {
+  const names = readdirSync(dir);
+  for (let i = 0; i < names.length; i++) {
+    const p = join(dir, names[i]);
+    const st = statSync(p);
+    if (st.isDirectory()) {
+      walkUiFiles(p, out);
+      continue;
+    }
+    if (names[i].endsWith(".tsx") || names[i] === "contactsEmpty.ts") out.push(p);
+  }
+  return out;
+}
+
+test("app UI files never contain user-facing Hermes copy", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const appRoot = join(here, "../..");
+  const files = walkUiFiles(appRoot);
+  const hits: string[] = [];
+  for (let i = 0; i < files.length; i++) {
+    if (/hermes/i.test(readFileSync(files[i], "utf8"))) hits.push(files[i].slice(appRoot.length + 1));
+  }
+  assert.deepEqual(hits, []);
+});
+
