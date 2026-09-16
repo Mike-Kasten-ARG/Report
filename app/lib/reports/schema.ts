@@ -28,92 +28,120 @@ function requireOwnerId(value: unknown): string {
   return id.slice(0, 80);
 }
 
+function relPresent(value: unknown) {
+  return value === true || value === "t" || value === "true";
+}
+
 export async function ensureReportsSchema() {
   const sql = getSql();
+  let hasReports = false;
+  let hasSchedules = false;
+  let hasSendLog = false;
   try {
-    await sql`SELECT 1 FROM public.mike_reports LIMIT 0`;
-    await sql`SELECT 1 FROM public.mike_report_schedules LIMIT 0`;
-    await sql`SELECT 1 FROM public.mike_report_send_log LIMIT 0`;
-    return;
+    const rows = await sql`
+      SELECT
+        (
+          to_regclass('public.mike_reports') IS NOT NULL
+          OR EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'mike_reports'
+          )
+        ) AS reports,
+        (
+          to_regclass('public.mike_report_schedules') IS NOT NULL
+          OR EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'mike_report_schedules'
+          )
+        ) AS schedules,
+        (
+          to_regclass('public.mike_report_send_log') IS NOT NULL
+          OR EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'mike_report_send_log'
+          )
+        ) AS send_log
+    `;
+    const row = (rows && rows[0] ? rows[0] : {}) as {
+      reports?: unknown;
+      schedules?: unknown;
+      send_log?: unknown;
+    };
+    hasReports = relPresent(row.reports);
+    hasSchedules = relPresent(row.schedules);
+    hasSendLog = relPresent(row.send_log);
   } catch (probeErr: any) {
     if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
       throw new Error(reportsDbSetupError(probeErr));
     }
-    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
-      throw probeErr;
-    }
+    throw probeErr;
   }
+  if (hasReports && hasSchedules && hasSendLog) return;
 
   try {
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.mike_reports (
-        id uuid PRIMARY KEY,
-        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
-        created_by text NOT NULL,
-        owner_username text,
-        name text NOT NULL,
-        doc jsonb NOT NULL DEFAULT '{}'::jsonb,
-        shared boolean NOT NULL DEFAULT false,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )
-    `;
-    await sql`
-      ALTER TABLE public.mike_reports
-        ADD COLUMN IF NOT EXISTS created_by text
-    `;
-    await sql`
-      ALTER TABLE public.mike_reports
-        ADD COLUMN IF NOT EXISTS owner_username text
-    `;
-    await sql`
-      ALTER TABLE public.mike_reports
-        ADD COLUMN IF NOT EXISTS shared boolean NOT NULL DEFAULT false
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS mike_reports_tenant_owner_updated_idx
-      ON public.mike_reports (tenant_id, created_by, updated_at DESC)
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS mike_reports_tenant_shared_updated_idx
-      ON public.mike_reports (tenant_id, updated_at DESC)
-    `;
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.mike_report_schedules (
-        report_id uuid PRIMARY KEY REFERENCES public.mike_reports(id) ON DELETE CASCADE,
-        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
-        created_by text NOT NULL,
-        recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
-        days_of_week jsonb NOT NULL DEFAULT '[1,2,3,4,5]'::jsonb,
-        send_time text NOT NULL DEFAULT '07:00',
-        tz_name text NOT NULL DEFAULT 'America/New_York',
-        enabled boolean NOT NULL DEFAULT false,
-        attach_pdf boolean NOT NULL DEFAULT true,
-        attach_csv boolean NOT NULL DEFAULT false,
-        last_sent_at timestamptz,
-        last_sent_local_date text,
-        last_error text,
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )
-    `;
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.mike_report_send_log (
-        id serial PRIMARY KEY,
-        report_id uuid NOT NULL REFERENCES public.mike_reports(id) ON DELETE CASCADE,
-        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
-        sent_at timestamptz NOT NULL DEFAULT now(),
-        local_date text,
-        recipients jsonb,
-        subject text,
-        ok boolean NOT NULL DEFAULT false,
-        error text,
-        is_test boolean NOT NULL DEFAULT false
-      )
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS mike_report_schedules_enabled_idx
-      ON public.mike_report_schedules (tenant_id, enabled)
-    `;
+    if (!hasReports) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.mike_reports (
+          id uuid PRIMARY KEY,
+          tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+          created_by text NOT NULL,
+          owner_username text,
+          name text NOT NULL,
+          doc jsonb NOT NULL DEFAULT '{}'::jsonb,
+          shared boolean NOT NULL DEFAULT false,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS mike_reports_tenant_owner_updated_idx
+        ON public.mike_reports (tenant_id, created_by, updated_at DESC)
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS mike_reports_tenant_shared_updated_idx
+        ON public.mike_reports (tenant_id, updated_at DESC)
+      `;
+    }
+    if (!hasSchedules) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.mike_report_schedules (
+          report_id uuid PRIMARY KEY REFERENCES public.mike_reports(id) ON DELETE CASCADE,
+          tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+          created_by text NOT NULL,
+          recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
+          days_of_week jsonb NOT NULL DEFAULT '[1,2,3,4,5]'::jsonb,
+          send_time text NOT NULL DEFAULT '07:00',
+          tz_name text NOT NULL DEFAULT 'America/New_York',
+          enabled boolean NOT NULL DEFAULT false,
+          attach_pdf boolean NOT NULL DEFAULT true,
+          attach_csv boolean NOT NULL DEFAULT false,
+          last_sent_at timestamptz,
+          last_sent_local_date text,
+          last_error text,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS mike_report_schedules_enabled_idx
+        ON public.mike_report_schedules (tenant_id, enabled)
+      `;
+    }
+    if (!hasSendLog) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.mike_report_send_log (
+          id serial PRIMARY KEY,
+          report_id uuid NOT NULL REFERENCES public.mike_reports(id) ON DELETE CASCADE,
+          tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+          sent_at timestamptz NOT NULL DEFAULT now(),
+          local_date text,
+          recipients jsonb,
+          subject text,
+          ok boolean NOT NULL DEFAULT false,
+          error text,
+          is_test boolean NOT NULL DEFAULT false
+        )
+      `;
+    }
   } catch (e: any) {
     if (isPermissionError(e)) {
       throw new Error(reportsDbSetupError(e));

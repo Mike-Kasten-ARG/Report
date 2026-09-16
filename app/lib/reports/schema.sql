@@ -58,6 +58,8 @@ CREATE INDEX IF NOT EXISTS mike_report_schedules_enabled_idx
   ON public.mike_report_schedules (tenant_id, enabled);
 
 -- Run this file as neondb_owner. Replace authenticator if DATABASE_URL uses a different role.
+-- App probes information_schema / to_regclass and skips CREATE when tables already exist.
+-- CREATE TABLE IF NOT EXISTS still requires CREATE on schema public — do not rely on it for normal use.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_reports TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_report_schedules TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_report_send_log TO authenticator;

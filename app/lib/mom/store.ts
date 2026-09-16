@@ -1,6 +1,6 @@
 import { getSql } from "../db";
 import { parseMonthKey } from "./clock";
-import { ensureMomSchema } from "./schema";
+import { ensureMomSchema, momDbSetupError } from "./schema";
 import { isMomSection, type MomCaptureKind, type MomFrozenKpis, type MomSection, type MomSnapshotRow } from "./types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,6 +13,14 @@ function requireTenantUuid(value: unknown) {
   const id = str(value);
   if (!UUID_RE.test(id)) throw new Error("Select a tenant");
   return id;
+}
+
+function wrapMomDb(e: any): never {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  if (msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0) {
+    throw new Error(momDbSetupError(e));
+  }
+  throw e;
 }
 
 function parseKpis(value: unknown): MomFrozenKpis {
@@ -58,7 +66,8 @@ export async function listMomSnapshots(tenantId: string, section: MomSection): P
   const id = requireTenantUuid(tenantId);
   await ensureMomSchema();
   const sql = getSql();
-  const rows = await sql`
+  try {
+    const rows = await sql`
     SELECT
       id,
       section,
@@ -73,12 +82,15 @@ export async function listMomSnapshots(tenantId: string, section: MomSection): P
       AND section = ${section}
     ORDER BY month_key DESC
   `;
-  const out: MomSnapshotRow[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const mapped = mapRow(rows[i], id);
-    if (mapped) out.push(mapped);
+    const out: MomSnapshotRow[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const mapped = mapRow(rows[i], id);
+      if (mapped) out.push(mapped);
+    }
+    return out;
+  } catch (e: any) {
+    return wrapMomDb(e);
   }
-  return out;
 }
 
 export async function getMomSnapshot(tenantId: string, section: MomSection, monthKey: string): Promise<MomSnapshotRow | null> {
@@ -137,7 +149,8 @@ export async function insertMomSnapshot(opts: {
   const sql = getSql();
   const kpisJson = JSON.stringify(opts.kpis);
   const asOf = opts.asOf ? String(opts.asOf) : null;
-  const rows = await sql`
+  try {
+    const rows = await sql`
     INSERT INTO public.mom_snapshots (
       tenant_id, section, month_key, capture_kind, as_of, kpis, preview_svg
     ) VALUES (
@@ -160,9 +173,12 @@ export async function insertMomSnapshot(opts: {
       kpis,
       (preview_svg IS NOT NULL AND length(preview_svg) > 0) as has_preview
   `;
-  if (rows && rows[0]) {
-    return { inserted: true, row: mapRow(rows[0], id) };
+    if (rows && rows[0]) {
+      return { inserted: true, row: mapRow(rows[0], id) };
+    }
+    const existing = await getMomSnapshot(id, opts.section, opts.monthKey);
+    return { inserted: false, row: existing };
+  } catch (e: any) {
+    return wrapMomDb(e);
   }
-  const existing = await getMomSnapshot(id, opts.section, opts.monthKey);
-  return { inserted: false, row: existing };
 }

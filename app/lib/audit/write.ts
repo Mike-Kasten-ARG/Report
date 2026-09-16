@@ -47,6 +47,11 @@ function isPermissionError(e: any) {
   return msg.indexOf("permission denied") >= 0;
 }
 
+function isMissingRelation(e: any) {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
+}
+
 export function auditDbSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
@@ -105,6 +110,17 @@ function requestMeta(request?: Request) {
 
 export async function ensureAuditSchema() {
   const sql = getSql();
+  try {
+    await sql`SELECT 1 FROM public.audit_events LIMIT 0`;
+    return;
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      throw new Error(auditDbSetupError(probeErr));
+    }
+    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
+      throw probeErr;
+    }
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.audit_events (

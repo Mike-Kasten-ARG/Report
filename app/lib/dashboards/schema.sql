@@ -25,4 +25,6 @@ CREATE INDEX IF NOT EXISTS mike_dashboards_tenant_scope_updated_idx
   ON public.mike_dashboards (tenant_id, scope, pinned DESC, updated_at DESC);
 
 -- Replace authenticator with the role in DATABASE_URL if different.
+-- App probes information_schema / to_regclass and skips CREATE when the table already exists.
+-- CREATE TABLE IF NOT EXISTS still requires CREATE on schema public — do not rely on it for normal use.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_dashboards TO authenticator;

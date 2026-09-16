@@ -33,7 +33,8 @@ export default function GlBudgetsPage() {
   async function reload() {
     const res = await fetch("/api/gl/budgets");
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to load budgets");
+    if (data && data.dbError) setError(String(data.dbError));
+    if (!res.ok && !Array.isArray(data.budgets)) throw new Error(data.error || "Failed to load budgets");
     setBudgets(Array.isArray(data.budgets) ? data.budgets : []);
   }
 

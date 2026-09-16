@@ -68,9 +68,12 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
         return r.json();
       })
       .then(function (d) {
-        if (d && d.error) setError(d.error);
-        else {
+        if (d && d.error && !d.months) {
+          setError(d.error);
+        } else {
           setData(d);
+          if (d && d.dbError) setError(String(d.dbError));
+          else if (d && d.error) setError(d.error);
           if (!useMonth && d && d.selectedMonth) setMonth(d.selectedMonth);
         }
         setLoading(false);

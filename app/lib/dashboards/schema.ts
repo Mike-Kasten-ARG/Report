@@ -29,8 +29,32 @@ function requireOwnerId(value: unknown): string {
   return id.slice(0, 80);
 }
 
+function relPresent(value: unknown) {
+  return value === true || value === "t" || value === "true";
+}
+
 export async function ensureDashboardsSchema() {
   const sql = getSql();
+  let hasDashboards = false;
+  try {
+    const rows = await sql`
+      SELECT (
+        to_regclass('public.mike_dashboards') IS NOT NULL
+        OR EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'mike_dashboards'
+        )
+      ) AS present
+    `;
+    hasDashboards = relPresent(rows && rows[0] && (rows[0] as { present?: unknown }).present);
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      throw new Error(dashboardsDbSetupError(probeErr));
+    }
+    throw probeErr;
+  }
+  if (hasDashboards) return;
+
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.mike_dashboards (
@@ -43,24 +67,9 @@ export async function ensureDashboardsSchema() {
         scope text NOT NULL DEFAULT 'user',
         pinned boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(),
-        updated_at timestamptz NOT NULL DEFAULT now()
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT mike_dashboards_scope_chk CHECK (scope IN ('user', 'tenant'))
       )
-    `;
-    await sql`
-      ALTER TABLE public.mike_dashboards
-        ADD COLUMN IF NOT EXISTS created_by text
-    `;
-    await sql`
-      ALTER TABLE public.mike_dashboards
-        ADD COLUMN IF NOT EXISTS owner_username text
-    `;
-    await sql`
-      ALTER TABLE public.mike_dashboards
-        ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'user'
-    `;
-    await sql`
-      ALTER TABLE public.mike_dashboards
-        ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false
     `;
     await sql`
       CREATE INDEX IF NOT EXISTS mike_dashboards_tenant_owner_updated_idx

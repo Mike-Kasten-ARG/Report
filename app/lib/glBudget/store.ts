@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { getSql } from "../db";
 import { fiscalYearNum, loadGlPeriods, monthLabel, type GlPeriod } from "../glLib";
-import { ensureGlBudgetSchema } from "./schema";
+import { ensureGlBudgetSchema, glBudgetDbSetupError } from "./schema";
 import type { GlBudgetHeader, GlBudgetLine, GlBudgetLineActual, GlBudgetStatus } from "./types";
 import { GL_BUDGET_STATUSES } from "./types";
 
@@ -27,6 +27,14 @@ function asStatus(value: unknown): GlBudgetStatus {
     if (GL_BUDGET_STATUSES[i] === s) return GL_BUDGET_STATUSES[i];
   }
   return "draft";
+}
+
+function wrapGlBudgetDb(e: any): never {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  if (msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0) {
+    throw new Error(glBudgetDbSetupError(e));
+  }
+  throw e;
 }
 
 function mapHeader(row: Record<string, unknown>, extras?: { lineCount?: number; totalAmount?: number }): GlBudgetHeader {
@@ -59,7 +67,8 @@ function mapLine(row: Record<string, unknown>): GlBudgetLine {
 export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]> {
   await ensureGlBudgetSchema();
   const sql = getSql();
-  const rows = await sql`
+  try {
+    const rows = await sql`
     SELECT
       b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
       COUNT(l.id)::int AS line_count,
@@ -70,12 +79,15 @@ export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]>
     GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at
     ORDER BY b.fiscal_year DESC, b.name ASC
   `;
-  const out: GlBudgetHeader[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const mapped = mapHeader(rows[i] as Record<string, unknown>);
-    if (mapped.id) out.push(mapped);
+    const out: GlBudgetHeader[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const mapped = mapHeader(rows[i] as Record<string, unknown>);
+      if (mapped.id) out.push(mapped);
+    }
+    return out;
+  } catch (e: any) {
+    return wrapGlBudgetDb(e);
   }
-  return out;
 }
 
 export async function getGlBudget(tenantId: string, budgetId: string): Promise<GlBudgetHeader | null> {
@@ -136,7 +148,7 @@ export async function createGlBudget(input: {
     if (msg.toLowerCase().indexOf("gl_budget_tenant_name_year_uidx") >= 0 || msg.toLowerCase().indexOf("duplicate") >= 0) {
       throw new Error("A budget named \"" + name + "\" already exists for fiscal year " + fiscalYear);
     }
-    throw e;
+    wrapGlBudgetDb(e);
   }
   const created = await getGlBudget(input.tenantId, id);
   if (!created) throw new Error("Budget was not created");
