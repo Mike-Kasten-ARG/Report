@@ -2,7 +2,17 @@
  * Collections chrome routes.
  * Homepage is the Aging Dashboard mount (Coder 1 owns UI + GET /api/collections/aging).
  * Task List keeps the existing queue. Letters is Coder 2 — pass ?bucket= for drills.
+ *
+ * Customer 360 deep links (Task List + Letters): import customer360Href from
+ * `../mikes360/customerHref`. Query param is `customer` on `/mikes-360/customer`.
  */
+
+export {
+  MIKES_360_CUSTOMER_HREF,
+  MIKES_360_CUSTOMER_QUERY_PARAM,
+  customer360Href,
+  customer360Id,
+} from "../mikes360/customerHref";
 
 export const COLLECTIONS_HOME_HREF = "/collections/homepage";
 export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";

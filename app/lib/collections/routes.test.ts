@@ -7,6 +7,7 @@ import {
   COLLECTIONS_TASK_LIST_HREF,
   collectionsLettersHref,
   collectionsNavActive,
+  customer360Href,
   isLetterBucketId,
   letterBucketFromSearch,
   LETTER_BUCKET_IDS,
@@ -38,6 +39,11 @@ test("letter drills encode bucket on /collections/letters", function () {
   assert.equal(letterBucketFromSearch({ bucket: "30-60" }), "30-60");
   assert.equal(letterBucketFromSearch({ bucket: ["120+", "0-30"] }), "120+");
   assert.equal(letterBucketFromSearch({}), "");
+});
+
+test("Collections re-exports Customer 360 deep links for Task List and Letters", function () {
+  assert.equal(customer360Href({ customerKey: "1001" }), "/mikes-360/customer?customer=1001");
+  assert.equal(customer360Href({ customerId: "C9" }), "/mikes-360/customer?customer=C9");
 });
 
 test("Collections nav active matching does not bleed across sibling routes", function () {
