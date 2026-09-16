@@ -1,0 +1,86 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import Customer360Link from "../../../components/Customer360Link";
+import { UiError } from "../../../components/UiStates";
+import { getCrmAccount } from "../../../lib/crm/accounts";
+import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
+import { CRM_ACCOUNTS_HREF, crmAccount360Href, crmContactsHref } from "../../../lib/crm/accountsRoutes";
+import CrmAccountsFrame from "../CrmAccountsFrame";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Account · MCubed CRM",
+  description: "CRM account detail from public.nte_customer.",
+};
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="ui-card px-4 py-3">
+      <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">{label}</dt>
+      <dd className="mt-1 break-words text-sm text-white">{value || "—"}</dd>
+    </div>
+  );
+}
+
+export default async function CrmAccountDetailPage({ params }: { params: { id: string } }) {
+  const nteCustomerId = decodeURIComponent(String(params.id || "")).trim();
+  if (!nteCustomerId) notFound();
+
+  let error = "";
+  let account = null;
+  try {
+    const tenantId = await crmAccountsTenantId();
+    account = await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId });
+  } catch (e: any) {
+    error = e && e.message ? String(e.message) : "Failed to load CRM account";
+  }
+
+  if (!error && !account) notFound();
+
+  return (
+    <CrmAccountsFrame>
+      <Link href={CRM_ACCOUNTS_HREF} className="text-sm text-m-text-muted hover:text-white">
+        ← Accounts
+      </Link>
+      {error ? (
+        <div className="mt-6">
+          <UiError title="Account" error={error} />
+        </div>
+      ) : account ? (
+        <>
+          <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Account</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">
+            {account.name || "Untitled account"}
+          </h1>
+          <p className="mt-1 text-sm text-m-text-muted">
+            nteCustomerId <code className="text-white/80">{account.nteCustomerId}</code>
+          </p>
+          <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Account number" value={account.accountNumber} />
+            <Field label="Status" value={account.status} />
+            <Field label="Phone" value={account.phone} />
+            <Field label="Email" value={account.email} />
+            <Field label="Credit hold" value={account.creditHold ? "Hold" : "OK"} />
+            <Field label="Inform customer id" value={account.informCustomerId} />
+          </dl>
+          <div className="mt-6 flex flex-wrap gap-3">
+            {crmAccount360Href(account.informCustomerId) ? (
+              <Customer360Link customerId={account.informCustomerId} className="ui-btn-primary px-4">
+                Open Customer 360
+              </Customer360Link>
+            ) : (
+              <p className="text-sm text-m-text-muted">
+                Customer 360 is available when <code className="text-white/80">inform_customer_id</code> is set.
+              </p>
+            )}
+            <Link href={crmContactsHref(account.nteCustomerId)} className="ui-btn px-4">
+              Contacts
+            </Link>
+          </div>
+        </>
+      ) : null}
+    </CrmAccountsFrame>
+  );
+}
