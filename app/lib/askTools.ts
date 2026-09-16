@@ -25,6 +25,7 @@ import { loadCustomer360 } from "./mikes360/customer360";
 import { loadProductLine360 } from "./mikes360/productLine360";
 import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
+import { loadProduct360 } from "./mikes360/product360";
 import { runPredictions } from "./predictive/run";
 
 export type AskSource = { label: string; href: string; metric?: string };
@@ -49,6 +50,7 @@ export type AskContext = {
   priceGroup?: string;
   customer?: string;
   vendor?: string;
+  product?: string;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
 };
@@ -100,6 +102,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     priceGroup: overrideFilter(ctx.priceGroup || "", args.priceGroup),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
+    product: overrideFilter(ctx.product || "", args.product),
     allowedTabs: ctx.allowedTabs,
     isMaster: ctx.isMaster,
   };
@@ -111,6 +114,10 @@ function scopedCustomer(ctx: AskContext, args: Record<string, unknown>) {
 
 function scopedVendor(ctx: AskContext, args: Record<string, unknown>) {
   return argText(args, "vendor") || (ctx.vendor && ctx.vendor !== "all" ? String(ctx.vendor).trim() : "");
+}
+
+function scopedProduct(ctx: AskContext, args: Record<string, unknown>) {
+  return argText(args, "product") || argText(args, "prod") || (ctx.product && ctx.product !== "all" ? String(ctx.product).trim() : "");
 }
 
 function scopedProductLine(ctx: AskContext, args: Record<string, unknown>) {
@@ -622,6 +629,70 @@ const ASK_TOOLS: AskToolDef[] = [
         };
       } catch (e: any) {
         return failed(e && e.message ? String(e.message) : "Vendor 360 failed");
+      }
+    },
+  },
+  {
+    name: "get_product_360",
+    description:
+      "Product/SKU 360 for one item: identity, YTD/LYTD sales and GP, inventory value, GMROI/turns, shorts, returns, open orders, risks, and recommended actions. Prefer this when the user asks about one product or SKU.",
+    parameters: schema({
+      product: { type: "string", description: "Product/SKU number; uses the page-selected product when omitted" },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const product = scopedProduct(scoped, args);
+      try {
+        const data = await loadProduct360({
+          request: scoped.request,
+          companyTag: scoped.companyTag,
+          year: scoped.year,
+          month: scoped.month,
+          salesman: scoped.salesman,
+          branch: scoped.branch,
+          productLine: scoped.productLine,
+          priceGroup: scoped.priceGroup,
+          product: product,
+          skipNarrative: true,
+        });
+        const selectedHref = data.identity
+          ? href(scoped, "/mikes-360/product", { product: data.identity.product })
+          : href(scoped, "/mikes-360/product");
+        return {
+          ok: true,
+          data: {
+            identity: data.identity,
+            sales: data.sales
+              ? pick(data.sales, ["ytd", "lytd", "growthPct", "gp", "gpPct", "units", "invoices", "customers", "vsLabel"])
+              : null,
+            inventory: data.inventory && data.inventory.data ? { kpis: data.inventory.data.kpis } : { error: data.inventory && data.inventory.error },
+            orders: data.orders && data.orders.data ? { kpis: data.orders.data.kpis } : { error: data.orders && data.orders.error },
+            returns: data.returns && data.returns.data ? { kpis: data.returns.data.kpis } : { error: data.returns && data.returns.error },
+            brief: data.mikeBrief
+              ? {
+                  health: data.mikeBrief.health,
+                  headline: data.mikeBrief.headline,
+                  drivers: data.mikeBrief.drivers,
+                  risks: data.mikeBrief.risks,
+                  actions: data.mikeBrief.actions,
+                }
+              : null,
+          },
+          sources: data.sources && data.sources.length ? data.sources : [source("Product 360", selectedHref, "assembled tenant dashes")],
+          nextSteps: withDefaultSteps(
+            (data.mikeBrief && data.mikeBrief.actions
+              ? data.mikeBrief.actions.map(function (row: { label: string; href: string }) {
+                  return step(row.label, row.href);
+                })
+              : []) as AskNextStep[],
+            [
+              step("Open Product 360", selectedHref),
+              step("Inventory Overview", href(scoped, "/inventory-dash/overview", data.identity ? { prod: data.identity.product } : undefined)),
+            ]
+          ),
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Product 360 failed");
       }
     },
   },
