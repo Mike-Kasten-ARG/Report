@@ -90,6 +90,7 @@ export type AgingBucketCard = {
   customerCount: number;
   openAmount: number;
   invoiceCount: number;
+  currency: "USD";
   href: string;
   drillHref: string;
 };
@@ -206,6 +207,7 @@ export function emptyAgingBucket(id: CollectionsAgingBucketId): AgingBucketCard 
     customerCount: 0,
     openAmount: 0,
     invoiceCount: 0,
+    currency: "USD",
     href: lettersHrefForBucket(id),
     drillHref: agingDrillHrefForBucket(id),
   };

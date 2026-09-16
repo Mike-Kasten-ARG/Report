@@ -1,19 +1,7 @@
-import type { Metadata } from "next";
-import CollectionsAgingCards from "../../components/CollectionsAgingCards";
-import CollectionsAgingDrill from "../../components/CollectionsAgingDrill";
+import { redirect } from "next/navigation";
+import { COLLECTIONS_HOME_HREF } from "../../lib/products";
 
-export const metadata: Metadata = {
-  title: "Aging · MCubed Collections",
-  description: "Open AR aging by days past due for Collections.",
-};
-
-export const dynamic = "force-dynamic";
-
-export default function CollectionsAgingPage() {
-  return (
-    <div>
-      <CollectionsAgingCards />
-      <CollectionsAgingDrill />
-    </div>
-  );
+/** Aging Dashboard lives at /collections/homepage. Coder 4 owns product nav. */
+export default function CollectionsAgingRedirect() {
+  redirect(COLLECTIONS_HOME_HREF);
 }
