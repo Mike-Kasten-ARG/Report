@@ -8,7 +8,6 @@ import {
   tabIdForPagePath,
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
-import { isCrmPath } from "./app/lib/products";
 
 const { auth } = NextAuth(authConfig);
 
@@ -44,11 +43,6 @@ export default auth((req) => {
   const path = req.nextUrl.pathname;
 
   if (PUBLIC_BRAND_ASSETS.has(path)) {
-    return;
-  }
-
-  // CRM is a public product shell until it has its own auth. Do not reuse BI login.
-  if (isCrmPath(path)) {
     return;
   }
 

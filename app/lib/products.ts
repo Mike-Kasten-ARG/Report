@@ -1,4 +1,10 @@
-export type ProductId = "bi" | "collections" | "crm";
+/**
+ * Shared logo product-switcher catalog.
+ * `masterOnly` is the hook Coder 5 uses to hide CRM/Collections from non-masters
+ * and to harden `/crm`, `/collections`, and matching APIs. Do not add a second gate.
+ */
+
+export type ProductId = "bi" | "crm" | "collections";
 
 export type Product = {
   id: ProductId;
@@ -6,12 +12,14 @@ export type Product = {
   shortName: string;
   href: string;
   description: string;
+  /** Visible in the logo switcher only for master login; routes/APIs also master-gated. */
+  masterOnly?: boolean;
+  pathPrefixes: string[];
+  apiPrefixes: string[];
 };
 
-/**
- * Shared logo-menu catalog. BI, Collections, and CRM share one ProductSwitcher.
- * CRM is a coming-soon shell until that product lands its own auth.
- */
+export const COLLECTIONS_HOME_HREF = "/collections/homepage";
+
 export const PRODUCTS: Product[] = [
   {
     id: "bi",
@@ -19,13 +27,8 @@ export const PRODUCTS: Product[] = [
     shortName: "BI",
     href: "/",
     description: "Business intelligence",
-  },
-  {
-    id: "collections",
-    name: "MCubed Collections",
-    shortName: "Collections",
-    href: "/collections/homepage",
-    description: "AR collections task list",
+    pathPrefixes: [],
+    apiPrefixes: [],
   },
   {
     id: "crm",
@@ -33,12 +36,40 @@ export const PRODUCTS: Product[] = [
     shortName: "CRM",
     href: "/crm",
     description: "Coming soon",
+    masterOnly: true,
+    pathPrefixes: ["/crm"],
+    apiPrefixes: ["/api/crm"],
+  },
+  {
+    id: "collections",
+    name: "MCubed Collections",
+    shortName: "Collections",
+    href: COLLECTIONS_HOME_HREF,
+    description: "AR collections task list",
+    masterOnly: true,
+    pathPrefixes: ["/collections"],
+    apiPrefixes: ["/api/collections"],
   },
 ];
 
-export const COLLECTIONS_HOME_HREF = "/collections/homepage";
+function pathMatchesPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(prefix + "/");
+}
 
-function findProduct(id: ProductId): Product {
+function productMatchesPath(product: Product, pathname: string, kind: "page" | "api" | "any"): boolean {
+  const prefixes =
+    kind === "page"
+      ? product.pathPrefixes
+      : kind === "api"
+        ? product.apiPrefixes
+        : product.pathPrefixes.concat(product.apiPrefixes);
+  for (let i = 0; i < prefixes.length; i++) {
+    if (pathMatchesPrefix(pathname, prefixes[i])) return true;
+  }
+  return false;
+}
+
+function productById(id: ProductId): Product {
   for (let i = 0; i < PRODUCTS.length; i++) {
     if (PRODUCTS[i].id === id) return PRODUCTS[i];
   }
@@ -46,23 +77,53 @@ function findProduct(id: ProductId): Product {
 }
 
 export function isCrmPath(pathname: string): boolean {
-  const path = pathname || "/";
-  return path === "/crm" || path.startsWith("/crm/");
+  return productMatchesPath(productById("crm"), pathname || "/", "page");
 }
 
 export function isCollectionsPath(pathname: string): boolean {
-  const path = pathname || "/";
-  return path === "/collections" || path.startsWith("/collections/");
+  return productMatchesPath(productById("collections"), pathname || "/", "page");
 }
 
-/** Login and CRM are full-bleed; Collections has its own product chrome. */
+/** True for /crm, /collections, and their /api/* counterparts. */
+export function isMasterOnlyAppPath(pathname: string): boolean {
+  const path = pathname || "/";
+  for (let i = 0; i < PRODUCTS.length; i++) {
+    const product = PRODUCTS[i];
+    if (!product.masterOnly) continue;
+    if (productMatchesPath(product, path, "any")) return true;
+  }
+  return false;
+}
+
+/** CRM coming-soon is full-bleed. Collections has its own Task List chrome. */
 export function isBareProductPath(pathname: string): boolean {
   const path = pathname || "/";
   return path.startsWith("/login") || isCrmPath(path);
 }
 
+export function canSeeProduct(product: Product, isMaster: boolean): boolean {
+  return !product.masterOnly || !!isMaster;
+}
+
+export function visibleProducts(isMaster: boolean): Product[] {
+  const out: Product[] = [];
+  for (let i = 0; i < PRODUCTS.length; i++) {
+    if (canSeeProduct(PRODUCTS[i], isMaster)) out.push(PRODUCTS[i]);
+  }
+  return out;
+}
+
 export function productFromPath(pathname: string): Product {
-  if (isCollectionsPath(pathname)) return findProduct("collections");
-  if (isCrmPath(pathname)) return findProduct("crm");
-  return findProduct("bi");
+  const path = pathname || "/";
+  for (let i = 0; i < PRODUCTS.length; i++) {
+    const product = PRODUCTS[i];
+    if (productMatchesPath(product, path, "page")) return product;
+  }
+  return PRODUCTS[0];
+}
+
+export function visibleProductFromPath(pathname: string, isMaster: boolean): Product {
+  const current = productFromPath(pathname);
+  if (canSeeProduct(current, isMaster)) return current;
+  return PRODUCTS[0];
 }

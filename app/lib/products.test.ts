@@ -5,23 +5,55 @@ import {
   isBareProductPath,
   isCollectionsPath,
   isCrmPath,
+  isMasterOnlyAppPath,
   productFromPath,
   PRODUCTS,
+  visibleProductFromPath,
+  visibleProducts,
 } from "./products";
 import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs";
 import { homeTiles } from "./nav/home";
 
-test("product catalog is BI, Collections, and CRM in one switcher", function () {
+test("product catalog is BI, CRM, and Collections with masterOnly on CRM and Collections", function () {
+  const flags: Record<string, boolean> = {};
+  for (let i = 0; i < PRODUCTS.length; i++) {
+    flags[PRODUCTS[i].id] = !!PRODUCTS[i].masterOnly;
+  }
+  assert.equal(flags.bi, false);
+  assert.equal(flags.crm, true);
+  assert.equal(flags.collections, true);
   assert.deepEqual(
     PRODUCTS.map(function (p) {
       return { id: p.id, href: p.href };
     }),
     [
       { id: "bi", href: "/" },
-      { id: "collections", href: COLLECTIONS_HOME_HREF },
       { id: "crm", href: "/crm" },
+      { id: "collections", href: COLLECTIONS_HOME_HREF },
     ]
   );
+});
+
+test("non-master switcher is BI-only", function () {
+  assert.deepEqual(
+    visibleProducts(false).map(function (p) {
+      return p.id;
+    }),
+    ["bi"]
+  );
+  assert.equal(visibleProductFromPath("/crm", false).id, "bi");
+  assert.equal(visibleProductFromPath("/collections/homepage", false).id, "bi");
+});
+
+test("master switcher includes CRM and MCubed Collections", function () {
+  assert.deepEqual(
+    visibleProducts(true).map(function (p) {
+      return p.id;
+    }),
+    ["bi", "crm", "collections"]
+  );
+  assert.equal(visibleProductFromPath("/crm", true).id, "crm");
+  assert.equal(visibleProductFromPath("/collections/homepage", true).id, "collections");
 });
 
 test("productFromPath maps collections and CRM; every other route is BI", function () {
@@ -33,6 +65,16 @@ test("productFromPath maps collections and CRM; every other route is BI", functi
   assert.equal(productFromPath("/").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
   assert.equal(productFromPath("/login").id, "bi");
+});
+
+test("master-only path helper covers pages and APIs without wiring a second gate", function () {
+  assert.equal(isMasterOnlyAppPath("/crm"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm"), true);
+  assert.equal(isMasterOnlyAppPath("/"), false);
+  assert.equal(isMasterOnlyAppPath("/invoice-dash"), false);
+  assert.equal(isMasterOnlyAppPath("/api/orders"), false);
 });
 
 test("Collections and CRM are not grantable BI sidebar tabs", function () {
