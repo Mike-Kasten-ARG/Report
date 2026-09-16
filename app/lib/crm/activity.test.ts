@@ -137,3 +137,15 @@ test("B5 does not CREATE crm_activities", function () {
   assert.match(msg, /crm_activities/);
   assert.doesNotMatch(msg, /Hermes CREATE needed/);
 });
+
+test("Activity page paints chrome first and loads crm_activities client-side", function () {
+  const page = readFileSync(join(here, "../../crm/activity/page.tsx"), "utf8");
+  assert.match(page, /CrmPageHeader/);
+  assert.match(page, /CrmActivityClient/);
+  assert.match(page, /public\.crm_activities/);
+  assert.doesNotMatch(page, /listCrmActivity/);
+  assert.doesNotMatch(page, /from "\.\.\/\.\.\/lib\/crm\/activity"/);
+  const client = readFileSync(join(here, "../../crm/activity/CrmActivityClient.tsx"), "utf8");
+  assert.match(client, /activityEmptyCopy/);
+  assert.match(client, /fetchCrmActivity/);
+});

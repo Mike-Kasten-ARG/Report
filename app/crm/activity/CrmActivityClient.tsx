@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import CrmEmptyState from "../../components/crm/CrmEmptyState";
+import { UiError, UiLoading } from "../../components/UiStates";
 import { crmActivityNoteTypeLabel, type CrmActivityNote, type CrmLastTouch } from "../../lib/crm/activityModel";
 import { fetchCrmActivity } from "../../lib/crm/activityClient";
+import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
+import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF } from "../../lib/crm/nav";
 
 function firstParam(value?: string | string[]): string {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -99,11 +102,28 @@ export default function CrmActivityClient({
         <div className="mt-6">
           <UiError title="Activity" error={error} />
         </div>
+      ) : notes.length === 0 && lastTouches.length === 0 ? (
+        <div className="mt-6">
+          <CrmEmptyState
+            title={activityEmptyCopy().title}
+            body={activityEmptyCopy().body}
+            action={
+              <>
+                <Link href={CRM_ACCOUNTS_HREF} className="ui-btn-primary px-4">
+                  Accounts
+                </Link>
+                <Link href={CRM_CONTACTS_HREF} className="ui-btn px-4">
+                  Contacts
+                </Link>
+              </>
+            }
+          />
+        </div>
       ) : (
         <>
           <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-m-text-muted">Recently touched</h2>
           {lastTouches.length === 0 ? (
-            <UiEmpty>No last-touch dates yet. Add a note on an account or contact.</UiEmpty>
+            <p className="mt-3 text-sm text-m-text-muted">No last-touch dates yet. Add a note on an account or contact.</p>
           ) : (
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[36rem] text-left text-sm">
