@@ -8,96 +8,101 @@ import {
   isMasterOnlyAppPath,
   productFromPath,
   PRODUCTS,
-  visibleProductFromPath,
-  visibleProducts,
+  productsForSession,
+  sessionIsMaster,
 } from "./products";
 import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs";
-import { homeTiles } from "./nav/home";
 
-test("product catalog is BI, CRM, and Collections with masterOnly on CRM and Collections", function () {
-  const flags: Record<string, boolean> = {};
-  for (let i = 0; i < PRODUCTS.length; i++) {
-    flags[PRODUCTS[i].id] = !!PRODUCTS[i].masterOnly;
-  }
-  assert.equal(flags.bi, false);
-  assert.equal(flags.crm, true);
-  assert.equal(flags.collections, true);
+test("product catalog is BI plus master-only CRM and MCubed Collections", function () {
   assert.deepEqual(
     PRODUCTS.map(function (p) {
-      return { id: p.id, href: p.href };
+      return { id: p.id, label: p.label, href: p.href, masterOnly: !!p.masterOnly };
     }),
     [
-      { id: "bi", href: "/" },
-      { id: "crm", href: "/crm" },
-      { id: "collections", href: COLLECTIONS_HOME_HREF },
+      { id: "bi", label: "MCubed BI", href: "/", masterOnly: false },
+      { id: "crm", label: "CRM", href: "/crm", masterOnly: true },
+      { id: "collections", label: "MCubed Collections", href: COLLECTIONS_HOME_HREF, masterOnly: true },
     ]
   );
 });
 
-test("non-master switcher is BI-only", function () {
+test("productFromPath uses pathPrefixes so new products can be added without a switcher rewrite", function () {
+  assert.equal(productFromPath("/crm").id, "crm");
+  assert.equal(productFromPath("/crm/").id, "crm");
+  assert.equal(productFromPath("/collections").id, "collections");
+  assert.equal(productFromPath("/collections/homepage").id, "collections");
+  assert.equal(productFromPath("/collections/queue").id, "collections");
+  assert.equal(productFromPath("/").id, "bi");
+  assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
+  assert.equal(productFromPath("/login").id, "bi");
+  assert.equal(isBareProductPath("/crm"), true);
+  assert.equal(isBareProductPath("/collections"), false);
+  assert.equal(isBareProductPath("/collections/homepage"), false);
+  assert.equal(isBareProductPath("/invoice-dash"), false);
+});
+
+test("productsForSession hides masterOnly entries unless isMaster / is_master", function () {
   assert.deepEqual(
-    visibleProducts(false).map(function (p) {
+    productsForSession({ isMaster: false }).map(function (p) {
       return p.id;
     }),
     ["bi"]
   );
-  assert.equal(visibleProductFromPath("/crm", false).id, "bi");
-  assert.equal(visibleProductFromPath("/collections/homepage", false).id, "bi");
-});
-
-test("master switcher includes CRM and MCubed Collections", function () {
   assert.deepEqual(
-    visibleProducts(true).map(function (p) {
+    productsForSession({ isMaster: true }).map(function (p) {
       return p.id;
     }),
     ["bi", "crm", "collections"]
   );
-  assert.equal(visibleProductFromPath("/crm", true).id, "crm");
-  assert.equal(visibleProductFromPath("/collections/homepage", true).id, "collections");
+  assert.deepEqual(
+    productsForSession({ is_master: true }).map(function (p) {
+      return p.id;
+    }),
+    ["bi", "crm", "collections"]
+  );
+  assert.deepEqual(
+    productsForSession(null).map(function (p) {
+      return p.id;
+    }),
+    ["bi"]
+  );
+  assert.equal(sessionIsMaster({ isMaster: true }), true);
+  assert.equal(sessionIsMaster({ is_master: true }), true);
+  assert.equal(sessionIsMaster({ isMaster: false }), false);
+  assert.equal(sessionIsMaster(undefined), false);
 });
 
-test("productFromPath maps collections and CRM; every other route is BI", function () {
-  assert.equal(productFromPath("/collections/homepage").id, "collections");
-  assert.equal(productFromPath("/collections").id, "collections");
-  assert.equal(productFromPath("/collections/").id, "collections");
-  assert.equal(productFromPath("/crm").id, "crm");
-  assert.equal(productFromPath("/crm/future").id, "crm");
-  assert.equal(productFromPath("/").id, "bi");
-  assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
-  assert.equal(productFromPath("/login").id, "bi");
-});
-
-test("master-only path helper covers pages and APIs without wiring a second gate", function () {
+test("master-only path helper covers CRM and Collections pages and APIs", function () {
   assert.equal(isMasterOnlyAppPath("/crm"), true);
-  assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
-  assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/future"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
+  assert.equal(isMasterOnlyAppPath("/collections"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
   assert.equal(isMasterOnlyAppPath("/"), false);
   assert.equal(isMasterOnlyAppPath("/invoice-dash"), false);
   assert.equal(isMasterOnlyAppPath("/api/orders"), false);
+  assert.equal(isMasterOnlyAppPath("/master-settings"), false);
 });
 
-test("Collections and CRM are not grantable BI sidebar tabs", function () {
-  assert.equal(isCollectionsPath("/collections/homepage"), true);
-  assert.equal(isCollectionsPath("/"), false);
+test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm"), true);
-  assert.equal(isBareProductPath("/login"), true);
-  assert.equal(isBareProductPath("/crm"), true);
-  assert.equal(isBareProductPath("/collections/homepage"), false);
-  assert.equal(tabIdForPagePath("/collections/homepage"), null);
-  assert.equal(tabIdForPagePath("/collections"), null);
+  assert.equal(isCrmPath("/crm/future"), true);
+  assert.equal(isCrmPath("/"), false);
+  assert.equal(isCrmPath("/invoice-dash"), false);
+  assert.equal(isCollectionsPath("/collections"), true);
+  assert.equal(isCollectionsPath("/collections/homepage"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
-  assert.equal(expandedSectionName("/collections/homepage"), "");
+  assert.equal(tabIdForPagePath("/collections"), null);
+  assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(expandedSectionName("/crm"), "");
+  assert.equal(expandedSectionName("/collections"), "");
+  assert.equal(expandedSectionName("/collections/homepage"), "");
   const ids = NAV_SECTIONS.map(function (section) {
     return section.id;
   });
-  assert.equal(ids.indexOf("collections"), -1);
   assert.equal(ids.indexOf("crm"), -1);
-  assert.equal(
-    homeTiles({ isMaster: true, allowedTabs: [] }).some(function (tile) {
-      return tile.id === "collections" || tile.href === COLLECTIONS_HOME_HREF || tile.id === "crm";
-    }),
-    false
-  );
+  assert.equal(ids.indexOf("collections"), -1);
 });

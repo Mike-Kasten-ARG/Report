@@ -8,6 +8,7 @@ import {
   tabIdForPagePath,
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
+import { isMasterOnlyAppPath } from "./app/lib/products";
 
 const { auth } = NextAuth(authConfig);
 
@@ -79,7 +80,8 @@ export default auth((req) => {
     path.startsWith("/master-settings") ||
     path.startsWith("/api/master-settings") ||
     path.startsWith("/admin") ||
-    path.startsWith("/api/admin");
+    path.startsWith("/api/admin") ||
+    isMasterOnlyAppPath(path);
 
   if (masterOnlyPath) {
     if (!isMaster) {

@@ -10,7 +10,7 @@ import { isBareProductPath, isCollectionsPath } from "../lib/products";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "";
-  const isBareChrome = isBareProductPath(pathname);
+  const isBareChrome = pathname.startsWith("/login") || isBareProductPath(pathname);
   const isCollections = isCollectionsPath(pathname);
 
   return (

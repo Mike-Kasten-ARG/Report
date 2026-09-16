@@ -1,21 +1,35 @@
 /**
  * Shared logo product-switcher catalog.
- * `masterOnly` is the hook Coder 5 uses to hide CRM/Collections from non-masters
- * and to harden `/crm`, `/collections`, and matching APIs. Do not add a second gate.
+ * Append a row to PRODUCTS to register a product (id, label, href, pathPrefixes).
+ * ProductSwitcher maps this array — do not fork the component for a new product.
+ *
+ * `masterOnly` is the one flag for Coder 3 (CRM) and Coder 4 (Collections):
+ * hide in the logo dropdown unless sessionIsMaster(), and reject matching
+ * page/API prefixes in middleware via isMasterOnlyAppPath().
  */
 
-export type ProductId = "bi" | "crm" | "collections";
+export type ProductChrome = "app" | "bare";
 
 export type Product = {
-  id: ProductId;
-  name: string;
-  shortName: string;
+  id: string;
+  /** Wordmark / menu label. */
+  label: string;
   href: string;
   description: string;
-  /** Visible in the logo switcher only for master login; routes/APIs also master-gated. */
+  /**
+   * When true, the switcher hides this entry unless sessionIsMaster() is true.
+   * Matching pathPrefixes and apiPrefixes are also master-gated in middleware.
+   */
   masterOnly?: boolean;
+  /**
+   * Path prefixes that select this product as current.
+   * Empty prefixes = default product (BI) for unmatched routes.
+   */
   pathPrefixes: string[];
-  apiPrefixes: string[];
+  /** Optional API prefixes gated with the same masterOnly flag. */
+  apiPrefixes?: string[];
+  /** "bare" = full-viewport product shell (no BI sidebar). */
+  chrome: ProductChrome;
 };
 
 export const COLLECTIONS_HOME_HREF = "/collections/homepage";
@@ -23,32 +37,32 @@ export const COLLECTIONS_HOME_HREF = "/collections/homepage";
 export const PRODUCTS: Product[] = [
   {
     id: "bi",
-    name: "MCubed BI",
-    shortName: "BI",
+    label: "MCubed BI",
     href: "/",
     description: "Business intelligence",
+    masterOnly: false,
     pathPrefixes: [],
-    apiPrefixes: [],
+    chrome: "app",
   },
   {
     id: "crm",
-    name: "MCubed CRM",
-    shortName: "CRM",
+    label: "CRM",
     href: "/crm",
-    description: "Coming soon",
+    description: "MCubed CRM",
     masterOnly: true,
     pathPrefixes: ["/crm"],
     apiPrefixes: ["/api/crm"],
+    chrome: "bare",
   },
   {
     id: "collections",
-    name: "MCubed Collections",
-    shortName: "Collections",
+    label: "MCubed Collections",
     href: COLLECTIONS_HOME_HREF,
     description: "AR collections task list",
     masterOnly: true,
     pathPrefixes: ["/collections"],
     apiPrefixes: ["/api/collections"],
+    chrome: "app",
   },
 ];
 
@@ -56,32 +70,31 @@ function pathMatchesPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(prefix + "/");
 }
 
-function productMatchesPath(product: Product, pathname: string, kind: "page" | "api" | "any"): boolean {
-  const prefixes =
-    kind === "page"
-      ? product.pathPrefixes
-      : kind === "api"
-        ? product.apiPrefixes
-        : product.pathPrefixes.concat(product.apiPrefixes);
-  for (let i = 0; i < prefixes.length; i++) {
-    if (pathMatchesPrefix(pathname, prefixes[i])) return true;
-  }
-  return false;
-}
-
-function productById(id: ProductId): Product {
-  for (let i = 0; i < PRODUCTS.length; i++) {
-    if (PRODUCTS[i].id === id) return PRODUCTS[i];
-  }
+export function defaultProduct(): Product {
   return PRODUCTS[0];
 }
 
+export function productFromPath(pathname: string): Product {
+  const path = pathname || "/";
+  for (let i = 0; i < PRODUCTS.length; i++) {
+    const product = PRODUCTS[i];
+    for (let j = 0; j < product.pathPrefixes.length; j++) {
+      if (pathMatchesPrefix(path, product.pathPrefixes[j])) return product;
+    }
+  }
+  return defaultProduct();
+}
+
+export function isBareProductPath(pathname: string): boolean {
+  return productFromPath(pathname).chrome === "bare";
+}
+
 export function isCrmPath(pathname: string): boolean {
-  return productMatchesPath(productById("crm"), pathname || "/", "page");
+  return productFromPath(pathname).id === "crm";
 }
 
 export function isCollectionsPath(pathname: string): boolean {
-  return productMatchesPath(productById("collections"), pathname || "/", "page");
+  return productFromPath(pathname).id === "collections";
 }
 
 /** True for /crm, /collections, and their /api/* counterparts. */
@@ -90,40 +103,35 @@ export function isMasterOnlyAppPath(pathname: string): boolean {
   for (let i = 0; i < PRODUCTS.length; i++) {
     const product = PRODUCTS[i];
     if (!product.masterOnly) continue;
-    if (productMatchesPath(product, path, "any")) return true;
+    for (let j = 0; j < product.pathPrefixes.length; j++) {
+      if (pathMatchesPrefix(path, product.pathPrefixes[j])) return true;
+    }
+    const apis = product.apiPrefixes || [];
+    for (let k = 0; k < apis.length; k++) {
+      if (pathMatchesPrefix(path, apis[k])) return true;
+    }
   }
   return false;
 }
 
-/** CRM coming-soon is full-bleed. Collections has its own Task List chrome. */
-export function isBareProductPath(pathname: string): boolean {
-  const path = pathname || "/";
-  return path.startsWith("/login") || isCrmPath(path);
+/** True for master sessions. Accepts camelCase isMaster and snake_case is_master. */
+export function sessionIsMaster(
+  user: { isMaster?: boolean; is_master?: boolean } | null | undefined
+): boolean {
+  if (!user) return false;
+  return !!(user.isMaster || user.is_master);
 }
 
-export function canSeeProduct(product: Product, isMaster: boolean): boolean {
-  return !product.masterOnly || !!isMaster;
-}
-
-export function visibleProducts(isMaster: boolean): Product[] {
+/** Products the logo switcher should list for this session. */
+export function productsForSession(
+  user: { isMaster?: boolean; is_master?: boolean } | null | undefined
+): Product[] {
+  const isMaster = sessionIsMaster(user);
   const out: Product[] = [];
   for (let i = 0; i < PRODUCTS.length; i++) {
-    if (canSeeProduct(PRODUCTS[i], isMaster)) out.push(PRODUCTS[i]);
+    const product = PRODUCTS[i];
+    if (product.masterOnly && !isMaster) continue;
+    out.push(product);
   }
   return out;
-}
-
-export function productFromPath(pathname: string): Product {
-  const path = pathname || "/";
-  for (let i = 0; i < PRODUCTS.length; i++) {
-    const product = PRODUCTS[i];
-    if (productMatchesPath(product, path, "page")) return product;
-  }
-  return PRODUCTS[0];
-}
-
-export function visibleProductFromPath(pathname: string, isMaster: boolean): Product {
-  const current = productFromPath(pathname);
-  if (canSeeProduct(current, isMaster)) return current;
-  return PRODUCTS[0];
 }

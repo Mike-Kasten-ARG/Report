@@ -1,32 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { visibleProductFromPath, visibleProducts } from "../lib/products";
+import { productFromPath, productsForSession, sessionIsMaster } from "../lib/products";
 
 type ProductSwitcherProps = {
   variant?: "stacked" | "inline";
   collapsed?: boolean;
   className?: string;
+  /** Optional override. Defaults to session.user.isMaster / is_master. */
+  isMaster?: boolean;
 };
 
 export default function ProductSwitcher({
   variant = "stacked",
   collapsed = false,
   className = "",
+  isMaster: isMasterProp,
 }: ProductSwitcherProps) {
   const pathname = usePathname() || "/";
+  const router = useRouter();
   const { data: session } = useSession();
-  const isMaster = !!(session && session.user && session.user.isMaster);
-  const products = visibleProducts(isMaster);
-  const current = visibleProductFromPath(pathname, isMaster);
+  const isMaster =
+    typeof isMasterProp === "boolean"
+      ? isMasterProp
+      : sessionIsMaster(session && session.user);
+  const current = productFromPath(pathname);
+  const items = productsForSession({ isMaster });
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const showName = variant === "inline" || !collapsed;
-  const showMenu = products.length > 1;
 
   useEffect(() => {
     setOpen(false);
@@ -54,41 +60,6 @@ export default function ProductSwitcher({
 
   const logoSize = variant === "inline" ? "h-8 w-8" : "h-9 w-9";
   const logoPx = variant === "inline" ? 32 : 36;
-  const nameClass =
-    variant === "inline"
-      ? "truncate font-semibold tracking-tight text-white"
-      : "truncate text-[16px] font-semibold leading-none tracking-tight text-white";
-
-  const logo = (
-    <span
-      className={
-        variant === "stacked" && !showName
-          ? "inline-flex h-10 w-10 shrink-0 items-center justify-center"
-          : "inline-flex shrink-0 items-center justify-center"
-      }
-    >
-      <img
-        src="/mcubed-bi-logo.png"
-        alt=""
-        width={logoPx}
-        height={logoPx}
-        className={logoSize + " object-contain"}
-      />
-    </span>
-  );
-
-  if (!showMenu) {
-    const staticClass =
-      variant === "stacked"
-        ? `flex min-w-0 ${showName ? "items-center gap-2.5" : "items-center justify-center"}`
-        : "flex min-h-11 min-w-0 items-center gap-2";
-    return (
-      <Link href={current.href} className={`${staticClass} ${className}`} aria-label={current.name}>
-        {logo}
-        {showName ? <span className={nameClass}>{current.name}</span> : null}
-      </Link>
-    );
-  }
 
   return (
     <div ref={rootRef} className={`relative min-w-0 ${className}`}>
@@ -104,17 +75,39 @@ export default function ProductSwitcher({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label={"Switch product, current " + current.name}
+        aria-label={"Switch product, current " + current.label}
         onClick={function () {
           setOpen(function (next) {
             return !next;
           });
         }}
       >
-        {logo}
+        <span
+          className={
+            variant === "stacked" && !showName
+              ? "inline-flex h-10 w-10 shrink-0 items-center justify-center"
+              : "inline-flex shrink-0 items-center justify-center"
+          }
+        >
+          <img
+            src="/mcubed-bi-logo.png"
+            alt=""
+            width={logoPx}
+            height={logoPx}
+            className={logoSize + " object-contain"}
+          />
+        </span>
         {showName ? (
           <span className="flex min-w-0 items-center gap-1">
-            <span className={nameClass}>{current.name}</span>
+            <span
+              className={
+                variant === "inline"
+                  ? "truncate font-semibold tracking-tight text-white"
+                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
+              }
+            >
+              {current.label}
+            </span>
             <span aria-hidden="true" className="shrink-0 text-xs text-m-text-muted">
               {open ? "▴" : "▾"}
             </span>
@@ -127,8 +120,11 @@ export default function ProductSwitcher({
           role="menu"
           aria-label="Products"
           className="absolute left-0 top-full z-[80] mt-1 w-56 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
+          onPointerDown={function (event) {
+            event.stopPropagation();
+          }}
         >
-          {products.map(function (product) {
+          {items.map(function (product) {
             const active = product.id === current.id;
             return (
               <Link
@@ -139,12 +135,18 @@ export default function ProductSwitcher({
                 className={`flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm ${
                   active ? "bg-m-dark/70 text-white" : "text-m-text hover:bg-m-dark hover:text-white"
                 }`}
-                onClick={function () {
+                onClick={function (event) {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    setOpen(false);
+                    return;
+                  }
+                  event.preventDefault();
                   setOpen(false);
+                  router.push(product.href);
                 }}
               >
                 <span className="min-w-0">
-                  <span className="block font-medium">{product.name}</span>
+                  <span className="block font-medium">{product.label}</span>
                   <span className="block text-xs text-m-text-muted">{product.description}</span>
                 </span>
                 {active ? (
