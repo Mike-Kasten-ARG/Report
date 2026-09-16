@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  COLLECTIONS_HOME_HREF,
+  COLLECTIONS_LETTERS_HREF,
+  COLLECTIONS_NAV,
+  COLLECTIONS_TASK_LIST_HREF,
+  collectionsLettersHref,
+  collectionsNavActive,
+  isLetterBucketId,
+  letterBucketFromSearch,
+  LETTER_BUCKET_IDS,
+} from "./routes";
+
+test("Collections nav is Homepage (Aging), Task List, and Letters", function () {
+  assert.deepEqual(
+    COLLECTIONS_NAV.map(function (item) {
+      return { id: item.id, name: item.name, path: item.path };
+    }),
+    [
+      { id: "homepage", name: "Homepage (Aging)", path: "/collections/homepage" },
+      { id: "task-list", name: "Task List", path: "/collections/task-list" },
+      { id: "letters", name: "Letters", path: "/collections/letters" },
+    ]
+  );
+  assert.equal(COLLECTIONS_HOME_HREF, "/collections/homepage");
+  assert.equal(COLLECTIONS_TASK_LIST_HREF, "/collections/task-list");
+  assert.equal(COLLECTIONS_LETTERS_HREF, "/collections/letters");
+});
+
+test("letter drills encode bucket on /collections/letters", function () {
+  assert.deepEqual(LETTER_BUCKET_IDS.slice(), ["0-30", "30-60", "60-90", "90-120", "120+"]);
+  assert.equal(collectionsLettersHref(), "/collections/letters");
+  assert.equal(collectionsLettersHref("0-30"), "/collections/letters?bucket=0-30");
+  assert.equal(collectionsLettersHref("120+"), "/collections/letters?bucket=120%2B");
+  assert.equal(isLetterBucketId("90-120"), true);
+  assert.equal(isLetterBucketId("current"), false);
+  assert.equal(letterBucketFromSearch({ bucket: "30-60" }), "30-60");
+  assert.equal(letterBucketFromSearch({ bucket: ["120+", "0-30"] }), "120+");
+  assert.equal(letterBucketFromSearch({}), "");
+});
+
+test("Collections nav active matching does not bleed across sibling routes", function () {
+  assert.equal(collectionsNavActive("/collections/homepage", COLLECTIONS_HOME_HREF), true);
+  assert.equal(collectionsNavActive("/collections/task-list", COLLECTIONS_HOME_HREF), false);
+  assert.equal(collectionsNavActive("/collections/letters", COLLECTIONS_HOME_HREF), false);
+  assert.equal(collectionsNavActive("/collections/task-list", COLLECTIONS_TASK_LIST_HREF), true);
+  assert.equal(collectionsNavActive("/collections/homepage", COLLECTIONS_TASK_LIST_HREF), false);
+  assert.equal(collectionsNavActive("/collections/letters", COLLECTIONS_LETTERS_HREF), true);
+  assert.equal(collectionsNavActive("/collections/letters/preview", COLLECTIONS_LETTERS_HREF), true);
+});

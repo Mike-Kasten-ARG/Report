@@ -1,0 +1,64 @@
+/**
+ * Collections chrome routes.
+ * Homepage is the Aging Dashboard mount (Coder 1 owns UI + GET /api/collections/aging).
+ * Task List keeps the existing queue. Letters is Coder 2 — pass ?bucket= for drills.
+ */
+
+export const COLLECTIONS_HOME_HREF = "/collections/homepage";
+export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";
+export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
+
+/** Aging buckets Coder 1 drills into Letters with. */
+export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as const;
+export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
+
+export type CollectionsNavItem = {
+  id: "homepage" | "task-list" | "letters";
+  name: string;
+  path: string;
+  icon: string;
+};
+
+export const COLLECTIONS_NAV: CollectionsNavItem[] = [
+  {
+    id: "homepage",
+    name: "Homepage (Aging)",
+    path: COLLECTIONS_HOME_HREF,
+    icon: "📊",
+  },
+  {
+    id: "task-list",
+    name: "Task List",
+    path: COLLECTIONS_TASK_LIST_HREF,
+    icon: "✅",
+  },
+  {
+    id: "letters",
+    name: "Letters",
+    path: COLLECTIONS_LETTERS_HREF,
+    icon: "✉️",
+  },
+];
+
+export function isLetterBucketId(value: string): value is LetterBucketId {
+  return LETTER_BUCKET_IDS.indexOf(value as LetterBucketId) >= 0;
+}
+
+/** `/collections/letters?bucket=0-30` (and the other four buckets). */
+export function collectionsLettersHref(bucket?: string | null): string {
+  const id = String(bucket || "").trim();
+  if (!id) return COLLECTIONS_LETTERS_HREF;
+  return COLLECTIONS_LETTERS_HREF + "?bucket=" + encodeURIComponent(id);
+}
+
+export function letterBucketFromSearch(searchParams: { bucket?: string | string[] } | null | undefined): string {
+  if (!searchParams) return "";
+  const raw = searchParams.bucket;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return String(value || "").trim();
+}
+
+export function collectionsNavActive(pathname: string, path: string): boolean {
+  const current = pathname || "";
+  return current === path || current.startsWith(path + "/");
+}
