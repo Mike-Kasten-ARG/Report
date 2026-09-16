@@ -4,12 +4,16 @@ import { getSql, parseYearMonth } from "../../lib/db";
 import { dashHref } from "../../lib/dashHref";
 import {
   buildExecutiveExceptions,
-  fallbackMorningBrief,
+  buildMorningBrief,
+  formatMorningBriefText,
   isSyncGapZero,
   morningBriefPrompt,
+  sanitizePolishedHeadline,
 } from "../../lib/executiveExceptions";
 import { buildLacking, loadInventoryBundle } from "../../lib/inventoryLib";
 import { clampRate, parseOpsQuery } from "../../lib/opsQuery";
+import { loadPurchasingOverview } from "../../lib/purchasingLib";
+import { parsePurchasingQuery } from "../../lib/purchasingQuery";
 import {
   DEFAULT_SALES_SCORE_WEIGHTS,
   parseSalesScoreWeightsFromSearch,
@@ -48,9 +52,9 @@ function openaiConfig(request: Request) {
 }
 
 async function mikeSays(request: Request, snap: any, exceptions: any[]) {
-  const fallback = fallbackMorningBrief(snap, exceptions);
+  const brief = buildMorningBrief(snap, exceptions);
   const cfg = openaiConfig(request);
-  if (!cfg.key) return { text: fallback, source: "rules" };
+  if (!cfg.key) return { brief: brief, text: brief.text, source: "rules" };
   try {
     const res = await fetch(cfg.url, {
       method: "POST",
@@ -62,8 +66,11 @@ async function mikeSays(request: Request, snap: any, exceptions: any[]) {
         model: cfg.model,
         temperature: 0.2,
         messages: [
-          { role: "system", content: "You are Mike. Be direct, numeric, and CEO-brief. Max 100 words." },
-          { role: "user", content: morningBriefPrompt(snap, exceptions) },
+          {
+            role: "system",
+            content: "You are Mike. Rewrite the supplied CEO headline only. Do not invent metrics.",
+          },
+          { role: "user", content: morningBriefPrompt(snap, exceptions, brief) },
         ],
       }),
     });
@@ -71,14 +78,27 @@ async function mikeSays(request: Request, snap: any, exceptions: any[]) {
     const text = String(
       (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || ""
     ).trim();
-    if (!res.ok || !text) return { text: fallback, source: "rules" };
-    return { text: text, source: "ai" };
+    if (!res.ok || !text) return { brief: brief, text: brief.text, source: "rules" };
+    const headline = sanitizePolishedHeadline(text, brief.health, brief.headline);
+    const polished = {
+      health: brief.health,
+      headline: headline,
+      drivers: brief.drivers,
+      actions: brief.actions,
+      text: formatMorningBriefText({
+        health: brief.health,
+        headline: headline,
+        drivers: brief.drivers,
+        actions: brief.actions,
+      }),
+    };
+    return { brief: polished, text: polished.text, source: "ai" };
   } catch {
-    return { text: fallback, source: "rules" };
+    return { brief: brief, text: brief.text, source: "rules" };
   }
 }
 
-async function loadFillRate(request: Request, companyTag: string | null) {
+async function loadOpsSignals(request: Request, companyTag: string | null) {
   const sql = getSql();
   const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
   const salesman = q.salesman;
@@ -88,7 +108,8 @@ async function loadFillRate(request: Request, companyTag: string | null) {
   const rows = await sql`
     SELECT
       COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as shp,
-      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ord
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ord,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${kpiStart}::date AND ${kpiEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as bo
     FROM public.nte_invoice_d d
     INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
     WHERE 1=1
@@ -98,7 +119,69 @@ async function loadFillRate(request: Request, companyTag: string | null) {
       AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
   `;
-  return clampRate(num(rows[0] && rows[0].shp), num(rows[0] && rows[0].ord));
+  const ord = num(rows[0] && rows[0].ord);
+  return {
+    fillRate: clampRate(num(rows[0] && rows[0].shp), ord),
+    backorderRate: clampRate(num(rows[0] && rows[0].bo), ord),
+  };
+}
+
+async function loadOpenOrderSignals(salesman: string | null, branch: string | null, companyTag: string | null) {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT
+      COUNT(*)::numeric as orders,
+      COALESCE(SUM(order_amt), 0) as sales,
+      COALESCE(SUM(CASE WHEN age_days >= 91 THEN 1 ELSE 0 END), 0) as aged_orders,
+      COALESCE(SUM(CASE WHEN age_days >= 91 THEN order_amt ELSE 0 END), 0) as aged_sales
+    FROM (
+      SELECT
+        COALESCE(
+          NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+          NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric,
+          0
+        ) as order_amt,
+        GREATEST(
+          0,
+          CURRENT_DATE - (
+            CASE
+              WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
+              WHEN TRIM(h."date") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h."date")::timestamp::date
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+              WHEN TRIM(h."date") ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{8}'), 'YYYYMMDD')
+              ELSE NULL
+            END
+          )
+        ) as age_days
+      FROM public.nte_so_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    ) x
+  `;
+  return {
+    orders: num(rows[0] && rows[0].orders),
+    sales: num(rows[0] && rows[0].sales),
+    agedOrders: num(rows[0] && rows[0].aged_orders),
+    agedSales: num(rows[0] && rows[0].aged_sales),
+  };
+}
+
+async function loadPurchasingSignals(request: Request, companyTag: string | null) {
+  const q = Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag });
+  const data = await loadPurchasingOverview(q);
+  const kpis = (data && data.kpis) || {};
+  const overdue = kpis.overdueOpenPos;
+  const openCount = kpis.openPoCount;
+  if (overdue == null && openCount == null) return null;
+  return {
+    overdueOpenPos: overdue == null || !Number.isFinite(Number(overdue)) ? null : num(overdue),
+    openPoCount: openCount == null || !Number.isFinite(Number(openCount)) ? null : num(openCount),
+    openPoValue: kpis.openPoValue == null || !Number.isFinite(Number(kpis.openPoValue)) ? null : num(kpis.openPoValue),
+  };
 }
 
 async function loadExpiringQuotes(salesman: string | null, branch: string | null, companyTag: string | null) {
@@ -198,15 +281,20 @@ export async function GET(request: Request) {
       salesScorecard: dashHref("/executive-scorecards/sales", filters),
       invoiceOverview: dashHref("/invoice-dash/overview", filters),
       arOpen: dashHref("/ar-ap-dash/open", filters),
+      arOverdue: dashHref("/ar-ap-dash/open", filters, { overdue: "1" }),
       apOpen: dashHref("/ar-ap-dash/ap-open", filters),
       inventoryValue: dashHref("/inventory-dash/value", filters),
       inventoryShorts: dashHref("/inventory-dash/shorts", filters),
       opsOverview: dashHref("/operations-dash/overview", filters),
+      opsBackorders: dashHref("/operations-dash/backorders", filters),
       quotesExpiring: dashHref("/open-order-dash/quotes", filters, { expireDays: "14" }),
+      openOrders: dashHref("/open-order-dash/orders", filters),
+      purchasingLate: dashHref("/purchasing-dash/late-inbound", filters),
+      purchasingOverview: dashHref("/purchasing-dash/overview", filters),
     };
     const weights = parseSalesScoreWeightsFromSearch(new URL(request.url).searchParams);
 
-    const [salesRows, arRows, apRows, invRows, fillRate, quotes, shorts] = await Promise.all([
+    const [salesRows, arRows, apRows, invRows, ops, quotes, shorts, openOrders, purchasing] = await Promise.all([
       sql`
         SELECT
           COALESCE(SUM(CASE WHEN h.inv_date::date = ${w.yesterday}::date THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as yesterday,
@@ -302,14 +390,20 @@ export async function GET(request: Request) {
       
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})`,
-      loadFillRate(request, companyTag).catch(function () {
-        return null;
+      loadOpsSignals(request, companyTag).catch(function () {
+        return { fillRate: null, backorderRate: null };
       }),
       loadExpiringQuotes(salesman, branch, companyTag).catch(function () {
         return { count: 0, dollars: 0 };
       }),
       loadShorts(companyTag).catch(function () {
         return { shortValue: 0, atRiskSkus: 0 };
+      }),
+      loadOpenOrderSignals(salesman, branch, companyTag).catch(function () {
+        return { orders: 0, sales: 0, agedOrders: 0, agedSales: 0 };
+      }),
+      loadPurchasingSignals(request, companyTag).catch(function () {
+        return null;
       }),
     ]);
 
@@ -379,6 +473,8 @@ export async function GET(request: Request) {
         ? Math.round((thisScored.score - priorScored.score) * 10) / 10
         : null;
 
+    const fillRate = ops && ops.fillRate != null ? ops.fillRate : null;
+    const backorderRate = ops && ops.backorderRate != null ? ops.backorderRate : null;
     const snap = {
       asOf: w.asOf,
       gradeLetter: grade.letter,
@@ -395,17 +491,28 @@ export async function GET(request: Request) {
       inventoryValue: inventoryValue,
       workingCapital: ar + inventoryValue - ap,
       fillRate: fillRate,
+      backorderRate: backorderRate,
       shortValue: shorts.shortValue,
       atRiskSkus: shorts.atRiskSkus,
+      openOrders: openOrders.orders,
+      openOrderSales: openOrders.sales,
+      agedOpenOrders: openOrders.agedOrders,
+      agedOpenSales: openOrders.agedSales,
       expiringQuotes: quotes.count,
       expiringQuoteDollars: quotes.dollars,
+      overdueOpenPos: purchasing ? purchasing.overdueOpenPos : null,
+      openPoCount: purchasing ? purchasing.openPoCount : null,
+      openPoValue: purchasing ? purchasing.openPoValue : null,
       syncGapYesterday: syncGapYesterday,
       syncGapMonth: syncGapMonth,
       hrefs: hrefs,
     };
     const skipNarrative = new URL(request.url).searchParams.get("skipNarrative") === "1";
     const exceptions = buildExecutiveExceptions(snap);
-    const mike = skipNarrative ? { text: "", source: "skipped" } : await mikeSays(request, snap, exceptions);
+    const deterministic = buildMorningBrief(snap, exceptions);
+    const mike = skipNarrative
+      ? { text: "", source: "skipped", brief: deterministic }
+      : await mikeSays(request, snap, exceptions);
 
     return NextResponse.json({
       windows: w,
@@ -429,15 +536,25 @@ export async function GET(request: Request) {
       gradeLabel: grade.label,
       momDelta: momDelta,
       fillRate: fillRate,
+      backorderRate: backorderRate,
       shortValue: shorts.shortValue,
       atRiskSkus: shorts.atRiskSkus,
+      openOrders: openOrders.orders,
+      openOrderSales: openOrders.sales,
+      agedOpenOrders: openOrders.agedOrders,
+      agedOpenSales: openOrders.agedSales,
       expiringQuotes: quotes.count,
       expiringQuoteDollars: quotes.dollars,
+      overdueOpenPos: purchasing ? purchasing.overdueOpenPos : null,
+      openPoCount: purchasing ? purchasing.openPoCount : null,
+      openPoValue: purchasing ? purchasing.openPoValue : null,
       syncGapYesterday: syncGapYesterday,
       syncGapMonth: syncGapMonth,
       hrefs: hrefs,
       exceptions: exceptions,
       question: "How healthy is my company?",
+      health: mike.brief ? mike.brief.health : deterministic.health,
+      mikeBrief: mike.brief,
       mikeSays: mike.text,
       mikeSource: mike.source,
     });

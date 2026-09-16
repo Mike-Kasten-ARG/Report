@@ -1,12 +1,30 @@
 // @ts-nocheck
 
-type ExecutiveException = {
+export type ExceptionSeverityLabel = "critical" | "high" | "watch";
+
+export type ExecutiveException = {
   id: string;
   severity: number;
+  severityLabel: ExceptionSeverityLabel;
   title: string;
+  metric: string;
+  why: string;
   detail: string;
   action: string;
   href: string;
+};
+
+export type MorningBriefAction = {
+  label: string;
+  href: string;
+};
+
+export type MorningBrief = {
+  health: string;
+  headline: string;
+  drivers: string[];
+  actions: MorningBriefAction[];
+  text: string;
 };
 
 function compact(n: number) {
@@ -18,13 +36,45 @@ function compact(n: number) {
 }
 
 function capWords(text: string, max: number) {
-  const parts = String(text || "").trim().split(/\s+/);
+  const parts = String(text || "")
+    .trim()
+    .split(/\s+/);
   if (parts.length <= max) return parts.join(" ");
   return parts.slice(0, max).join(" ");
 }
 
+function countLabel(n: number) {
+  return Math.round(Number(n) || 0).toLocaleString("en-US");
+}
+
+function pctPoints(n: number, digits: number) {
+  return (Number(n) * 100).toFixed(digits);
+}
+
 export function isSyncGapZero(amount: number, ytd: number) {
   return !(Number(amount) > 0) && Number(ytd) > 0;
+}
+
+export function severityLabelFor(score: number): ExceptionSeverityLabel {
+  if (score >= 80) return "critical";
+  if (score >= 55) return "high";
+  return "watch";
+}
+
+function pushException(rows: ExecutiveException[], row: Omit<ExecutiveException, "severityLabel" | "detail">) {
+  const metric = String(row.metric || "").trim();
+  const why = String(row.why || "").trim();
+  rows.push({
+    id: row.id,
+    severity: row.severity,
+    severityLabel: severityLabelFor(row.severity),
+    title: row.title,
+    metric: metric,
+    why: why,
+    detail: metric && why ? metric + " — " + why : metric || why,
+    action: row.action,
+    href: row.href,
+  });
 }
 
 function healthLabel(score: number, exceptions: ExecutiveException[]) {
@@ -36,126 +86,167 @@ function healthLabel(score: number, exceptions: ExecutiveException[]) {
 
 export function buildExecutiveExceptions(input: any): ExecutiveException[] {
   const rows: ExecutiveException[] = [];
+  const hrefs = (input && input.hrefs) || {};
   const ytd = Number(input.ytd) || 0;
   const syncGapMonth = !!input.syncGapMonth;
 
   const gradeScore = Number(input.gradeScore);
   const gradeLetter = String(input.gradeLetter || "");
   if (Number.isFinite(gradeScore) && gradeScore < 50) {
-    rows.push({
+    pushException(rows, {
       id: "sales-grade",
-      severity: Math.min(95, 55 + (50 - gradeScore)),
+      severity: Math.min(95, 58 + (50 - gradeScore)),
       title: "Sales grade " + (gradeLetter || "F"),
-      detail:
-        "Sales scorecard is " +
-        gradeLetter +
-        " (" +
-        gradeScore.toFixed(1) +
-        "/100) versus last year.",
+      metric: gradeLetter + " · " + gradeScore.toFixed(1) + "/100 vs last year",
+      why: "The YTD scorecard is behind last year — mix, not a single invoice, is the issue.",
       action: "Open the Sales Scorecard and see which metric is dragging the mix.",
-      href: input.hrefs.salesScorecard,
+      href: hrefs.salesScorecard,
     });
   }
 
   const ytdPct = Number(input.ytdVsLytdPct);
   if (Number.isFinite(ytdPct) && ytdPct <= -0.05 && ytd > 0) {
-    rows.push({
+    pushException(rows, {
       id: "ytd",
-      severity: Math.min(92, 40 + Math.abs(ytdPct) * 120),
+      severity: Math.min(92, 50 + Math.abs(ytdPct) * 160),
       title: "YTD behind last year",
-      detail:
-        "YTD sales " +
+      metric:
         compact(ytd) +
-        " are " +
-        (ytdPct * 100).toFixed(1) +
+        " YTD · " +
+        pctPoints(ytdPct, 1) +
         "% vs LYTD " +
-        compact(Number(input.lytd) || 0) +
-        ".",
+        compact(Number(input.lytd) || 0),
+      why: "The year is behind the same span last year — check salesman and branch mix before the gap hardens.",
       action: "Open Invoice Overview and check salesman / branch mix.",
-      href: input.hrefs.invoiceOverview,
+      href: hrefs.invoiceOverview,
     });
   }
 
   const mom = input.momDelta;
-  if (
-    !syncGapMonth &&
-    mom != null &&
-    Number.isFinite(Number(mom)) &&
-    Number(mom) <= -5
-  ) {
-    rows.push({
+  if (!syncGapMonth && mom != null && Number.isFinite(Number(mom)) && Number(mom) <= -5) {
+    pushException(rows, {
       id: "sales-mom",
-      severity: Math.min(80, 35 + Math.abs(Number(mom))),
+      severity: Math.min(80, 40 + Math.abs(Number(mom)) * 2),
       title: "Score slipped vs last month",
-      detail: "Calendar-month sales score is " + Number(mom).toFixed(1) + " pts vs last month.",
+      metric: Number(mom).toFixed(1) + " pts vs last month",
+      why: "The calendar-month sales grade cooled — catch it before YTD follows.",
       action: "Open the Sales Scorecard Last month view.",
-      href: input.hrefs.salesScorecard,
+      href: hrefs.salesScorecard,
     });
   }
 
   const arOverduePct = Number(input.arOverduePct) || 0;
   const arOverdue = Number(input.arOverdue) || 0;
   if (arOverduePct >= 0.15 && arOverdue > 0) {
-    rows.push({
+    pushException(rows, {
       id: "ar-overdue",
-      severity: Math.min(98, 35 + arOverduePct * 70),
+      severity: Math.min(98, 48 + arOverduePct * 140),
       title: "Overdue AR",
-      detail:
+      metric:
         compact(arOverdue) +
-        " overdue (" +
-        (arOverduePct * 100).toFixed(0) +
+        " overdue · " +
+        pctPoints(arOverduePct, 0) +
         "% of open AR " +
-        compact(Number(input.ar) || 0) +
-        ").",
+        compact(Number(input.ar) || 0),
+      why: "Cash sitting in past-due invoices is the fastest lever on working capital this morning.",
       action: "Work AR Open overdue invoices.",
-      href: input.hrefs.arOpen,
+      href: hrefs.arOverdue || hrefs.arOpen,
     });
   }
 
   const shortValue = Number(input.shortValue) || 0;
   const atRiskSkus = Number(input.atRiskSkus) || 0;
   if (shortValue > 25000 || atRiskSkus >= 25) {
-    rows.push({
+    pushException(rows, {
       id: "inventory-shorts",
-      severity: Math.min(88, 30 + shortValue / 80000 + Math.min(20, atRiskSkus / 10)),
+      severity: Math.min(88, 42 + Math.min(30, shortValue / 15000) + Math.min(16, atRiskSkus / 4)),
       title: "Inventory shorts",
-      detail:
-        compact(shortValue) +
-        " short across " +
-        atRiskSkus.toLocaleString("en-US") +
-        " at-risk SKUs.",
+      metric: compact(shortValue) + " short · " + countLabel(atRiskSkus) + " at-risk SKUs",
+      why: "Short A-items starve fill rate and push orders onto backorder.",
       action: "Cover Inventory Shorts — A items first.",
-      href: input.hrefs.inventoryShorts,
+      href: hrefs.inventoryShorts,
     });
   }
 
   const fillRate = input.fillRate;
   if (fillRate != null && Number.isFinite(Number(fillRate)) && Number(fillRate) < 0.9) {
     const pct = Number(fillRate) * 100;
-    rows.push({
+    pushException(rows, {
       id: "ops-fill",
-      severity: Math.min(86, 40 + (90 - pct) * (14 / 10)),
+      severity: Math.min(86, 50 + (90 - pct) * 2.2),
       title: "Fill rate",
-      detail: "Ops fill is " + pct.toFixed(1) + "% of qty ordered this period.",
-      action: "Open Operations fill & rates and backorders.",
-      href: input.hrefs.opsOverview,
+      metric: pct.toFixed(1) + "% of qty ordered this period",
+      why: "Missed fills become backorders and lost next-day revenue.",
+      action: "Open Operations fill & rates.",
+      href: hrefs.opsOverview,
+    });
+  }
+
+  const backorderRate = input.backorderRate;
+  if (backorderRate != null && Number.isFinite(Number(backorderRate)) && Number(backorderRate) >= 0.08) {
+    const pct = Number(backorderRate) * 100;
+    pushException(rows, {
+      id: "ops-backorders",
+      severity: Math.min(84, 42 + pct * 2.8),
+      title: "Backorders",
+      metric: pct.toFixed(1) + "% of qty ordered on backorder",
+      why: "Open backorders are promises already missed — clear them or reset the customer.",
+      action: "Open Operations backorders.",
+      href: hrefs.opsBackorders || hrefs.opsOverview,
+    });
+  }
+
+  const openOrders = Number(input.openOrders) || 0;
+  const openOrderSales = Number(input.openOrderSales) || 0;
+  const agedOpenOrders = Number(input.agedOpenOrders) || 0;
+  const agedOpenSales = Number(input.agedOpenSales) || 0;
+  if (agedOpenOrders >= 8 || agedOpenSales > 25000) {
+    pushException(rows, {
+      id: "open-orders",
+      severity: Math.min(82, 38 + Math.min(28, agedOpenSales / 4000) + Math.min(16, agedOpenOrders / 2)),
+      title: "Aged open orders",
+      metric:
+        countLabel(agedOpenOrders) +
+        " orders 91+ days · " +
+        compact(agedOpenSales) +
+        (openOrders ? " of " + countLabel(openOrders) + " open (" + compact(openOrderSales) + ")" : ""),
+      why: "Stale open orders tie up inventory and hide service failures until the customer calls.",
+      action: "Work Open Orders aging 91+ days.",
+      href: hrefs.openOrders,
     });
   }
 
   const quoteCount = Number(input.expiringQuotes) || 0;
   const quoteDollars = Number(input.expiringQuoteDollars) || 0;
   if (quoteCount > 0 && quoteDollars > 0) {
-    rows.push({
+    pushException(rows, {
       id: "quotes",
-      severity: Math.min(75, 22 + Math.min(40, quoteDollars / 25000) + Math.min(12, quoteCount / 8)),
+      severity: Math.min(75, 28 + Math.min(32, quoteDollars / 8000) + Math.min(12, quoteCount / 5)),
       title: "Quotes expiring",
-      detail:
-        quoteCount.toLocaleString("en-US") +
-        " open quotes totaling " +
-        compact(quoteDollars) +
-        " expire in 14 days.",
+      metric: countLabel(quoteCount) + " open quotes · " + compact(quoteDollars) + " expire in 14 days",
+      why: "Expiring quotes are near-term revenue that dies if nobody calls today.",
       action: "Work Open Quotes expiring in 14 days.",
-      href: input.hrefs.quotesExpiring,
+      href: hrefs.quotesExpiring,
+    });
+  }
+
+  const overduePos = input.overdueOpenPos;
+  const openPoCount = input.openPoCount;
+  const openPoValue = Number(input.openPoValue) || 0;
+  if (overduePos != null && Number.isFinite(Number(overduePos)) && Number(overduePos) > 0) {
+    pushException(rows, {
+      id: "purchasing-late",
+      severity: Math.min(80, 42 + Math.min(32, Number(overduePos) * 2.5)),
+      title: "Late inbound POs",
+      metric:
+        countLabel(Number(overduePos)) +
+        " open POs past promise" +
+        (openPoCount != null && Number.isFinite(Number(openPoCount))
+          ? " · " + countLabel(Number(openPoCount)) + " open (" + compact(openPoValue) + ")"
+          : ""),
+      why: "Late inbound stock is what turns shorts into fill misses.",
+      action: "Open Purchasing late inbound.",
+      href: hrefs.purchasingLate || hrefs.purchasingOverview,
     });
   }
 
@@ -163,13 +254,13 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
     if (b.severity !== a.severity) return b.severity - a.severity;
     return a.id < b.id ? -1 : 1;
   });
-  return rows.slice(0, 5);
+  return rows.slice(0, 7);
 }
 
 function pickPositive(input: any, exceptions: ExecutiveException[]) {
   const ytdPct = Number(input.ytdVsLytdPct);
   if (Number.isFinite(ytdPct) && ytdPct >= 0.03) {
-    return "YTD sales are " + (ytdPct * 100).toFixed(1) + "% ahead of last year.";
+    return "YTD sales are " + pctPoints(ytdPct, 1) + "% ahead of last year.";
   }
   const fillRate = input.fillRate;
   if (fillRate != null && Number(fillRate) >= 0.92) {
@@ -177,65 +268,138 @@ function pickPositive(input: any, exceptions: ExecutiveException[]) {
   }
   const wc = Number(input.workingCapital) || 0;
   if (wc > 0) {
-    return (
-      "Working capital (AR + inventory − AP) is " +
-      compact(wc) +
-      " with inventory " +
-      compact(Number(input.inventoryValue) || 0) +
-      " against AP " +
-      compact(Number(input.ap) || 0) +
-      "."
-    );
+    return "Working capital (AR + inventory − AP) is " + compact(wc) + ".";
   }
   if (!exceptions.length) return "No single fire on the exception list.";
   return "The books still have " + compact(Number(input.ytd) || 0) + " billed year to date.";
 }
 
-export function fallbackMorningBrief(input: any, exceptions: ExecutiveException[]) {
-  const label = healthLabel(Number(input.gradeScore) || 0, exceptions);
-  const top = exceptions[0];
-  const risk = top
-    ? "Biggest risk: " + top.detail
-    : "Biggest risk: nothing is flashing — keep watching collections, fill, and quotes.";
-  const positive = "One positive: " + pickPositive(input, exceptions);
-  const actions: string[] = [];
+function buildDrivers(input: any, exceptions: ExecutiveException[]) {
+  const drivers: string[] = [];
   const n = Math.min(3, exceptions.length);
   for (let i = 0; i < n; i++) {
-    actions.push(String(i + 1) + ") " + exceptions[i].action);
+    const row = exceptions[i];
+    drivers.push(row.metric ? row.title + ": " + row.metric : row.detail);
   }
-  if (!actions.length) {
-    actions.push("1) Stay on collections, fill, and quote follow-up.");
+  if (drivers.length >= 2) return drivers.slice(0, 3);
+
+  const gradeLetter = String(input.gradeLetter || "");
+  const gradeScore = Number(input.gradeScore);
+  if (gradeLetter && Number.isFinite(gradeScore) && !exceptions.some(function (row) { return row.id === "sales-grade"; })) {
+    drivers.push("Sales grade " + gradeLetter + " (" + gradeScore.toFixed(1) + "/100) versus last year.");
   }
-  if (input.syncGapYesterday || input.syncGapMonth) {
-    // Mention lag only as context, never as a sales collapse.
-    return capWords(
-      label +
-        ". " +
-        risk +
-        " " +
-        positive +
-        " Actions: " +
-        actions.join(" ") +
-        " Invoice extract looks behind (yesterday/MTD at $0) — do not read that as a sales crash.",
-      100
+  const ytdPct = Number(input.ytdVsLytdPct);
+  if (Number.isFinite(ytdPct) && Number(input.ytd) > 0 && !exceptions.some(function (row) { return row.id === "ytd"; })) {
+    const verb = ytdPct >= 0 ? "ahead of" : "behind";
+    drivers.push(
+      "YTD sales " + compact(Number(input.ytd) || 0) + " are " + pctPoints(Math.abs(ytdPct), 1) + "% " + verb + " LYTD."
     );
   }
-  return capWords(label + ". " + risk + " " + positive + " Actions: " + actions.join(" "), 100);
+  const fillRate = input.fillRate;
+  if (fillRate != null && Number.isFinite(Number(fillRate)) && !exceptions.some(function (row) { return row.id === "ops-fill"; })) {
+    drivers.push("Fill rate is " + (Number(fillRate) * 100).toFixed(1) + "% of qty ordered this period.");
+  }
+  if (drivers.length < 2) {
+    drivers.push(pickPositive(input, exceptions));
+  }
+  const unique: string[] = [];
+  for (let i = 0; i < drivers.length; i++) {
+    if (unique.indexOf(drivers[i]) < 0) unique.push(drivers[i]);
+  }
+  return unique.slice(0, 3);
 }
 
-export function morningBriefPrompt(input: any, exceptions: ExecutiveException[]) {
+function buildActions(exceptions: ExecutiveException[], hrefFallback: string): MorningBriefAction[] {
+  const actions: MorningBriefAction[] = [];
+  const n = Math.min(3, exceptions.length);
+  for (let i = 0; i < n; i++) {
+    actions.push({
+      label: exceptions[i].action,
+      href: exceptions[i].href || hrefFallback,
+    });
+  }
+  if (!actions.length) {
+    actions.push({
+      label: "Stay on collections, fill, and quote follow-up.",
+      href: hrefFallback,
+    });
+  }
+  return actions;
+}
+
+function defaultHeadline(input: any, exceptions: ExecutiveException[], health: string) {
+  const gradeLetter = String(input.gradeLetter || "—");
+  const gradeScore = Number(input.gradeScore);
+  const gradeBit =
+    Number.isFinite(gradeScore) ? "Sales grade " + gradeLetter + " (" + gradeScore.toFixed(1) + "/100)." : "Sales grade " + gradeLetter + ".";
+  const top = exceptions[0];
+  if (top) {
+    return health + ". " + gradeBit + " Biggest risk: " + (top.metric || top.detail) + ".";
+  }
+  return health + ". " + gradeBit + " " + pickPositive(input, exceptions);
+}
+
+export function formatMorningBriefText(brief: {
+  health: string;
+  headline: string;
+  drivers: string[];
+  actions: MorningBriefAction[];
+}) {
+  const lines: string[] = [];
+  lines.push(String(brief.headline || brief.health || "").trim());
+  if (brief.drivers && brief.drivers.length) {
+    lines.push("");
+    lines.push("Drivers");
+    for (let i = 0; i < brief.drivers.length; i++) lines.push("• " + brief.drivers[i]);
+  }
+  if (brief.actions && brief.actions.length) {
+    lines.push("");
+    lines.push("Actions");
+    for (let i = 0; i < brief.actions.length; i++) {
+      lines.push(String(i + 1) + ") " + brief.actions[i].label);
+    }
+  }
+  return lines.join("\n").trim();
+}
+
+export function buildMorningBrief(input: any, exceptions: ExecutiveException[]): MorningBrief {
+  const health = healthLabel(Number(input.gradeScore) || 0, exceptions);
+  const drivers = buildDrivers(input, exceptions);
+  const fallbackHref = (input.hrefs && input.hrefs.invoiceOverview) || "/executive-overview";
+  const actions = buildActions(exceptions, fallbackHref);
+  const headline = defaultHeadline(input, exceptions, health);
+  return {
+    health: health,
+    headline: headline,
+    drivers: drivers,
+    actions: actions,
+    text: formatMorningBriefText({ health: health, headline: headline, drivers: drivers, actions: actions }),
+  };
+}
+
+export function fallbackMorningBrief(input: any, exceptions: ExecutiveException[]) {
+  return buildMorningBrief(input, exceptions).text;
+}
+
+export function morningBriefPrompt(input: any, exceptions: ExecutiveException[], brief: MorningBrief) {
   return (
-    "You are Mike, the MCubed BI analyst for an electrical wholesale distributor. Write a CEO morning brief.\n\n" +
-    "Structure exactly, in this order:\n" +
-    "1) A one-word label: Healthy, Mixed, or Strained.\n" +
-    "2) Biggest risk: one sentence from the exception list.\n" +
-    "3) One positive: one sentence.\n" +
-    "4) Actions: up to three numbered items that match the exception actions.\n\n" +
-    "Hard rules: max 100 words. Use ONLY these numbers. No markdown headings. " +
-    "If syncGapYesterday or syncGapMonth is true, yesterday/MTD/current-month zeros are extract lag — NEVER call that a sales crisis or collapse.\n\n" +
+    "You are Mike, the MCubed BI analyst for an electrical wholesale distributor. " +
+    "Rewrite ONLY the CEO headline below. Keep the same facts and numbers. " +
+    "Do not add metrics that are not in the facts. Do not invent drivers or actions.\n\n" +
+    "Rules:\n" +
+    "- Start with the health label: " +
+    brief.health +
+    ".\n" +
+    "- One or two sentences, max 45 words.\n" +
+    "- Plain text only. No markdown. No bullet list.\n" +
+    "- If yesterday or MTD is $0 while YTD is positive, that is extract lag — never call it a sales crash.\n\n" +
+    "Headline to rewrite:\n" +
+    brief.headline +
+    "\n\nFacts (JSON):\n" +
     JSON.stringify(
       {
         asOf: input.asOf,
+        health: brief.health,
         gradeLetter: input.gradeLetter,
         gradeScore: input.gradeScore,
         momDelta: input.momDelta,
@@ -245,20 +409,60 @@ export function morningBriefPrompt(input: any, exceptions: ExecutiveException[])
         ar: input.ar,
         arOverdue: input.arOverdue,
         arOverduePct: input.arOverduePct,
-        ap: input.ap,
-        inventoryValue: input.inventoryValue,
         workingCapital: input.workingCapital,
         fillRate: input.fillRate,
+        backorderRate: input.backorderRate,
         shortValue: input.shortValue,
         atRiskSkus: input.atRiskSkus,
+        openOrders: input.openOrders,
+        agedOpenOrders: input.agedOpenOrders,
+        agedOpenSales: input.agedOpenSales,
         expiringQuotes: input.expiringQuotes,
         expiringQuoteDollars: input.expiringQuoteDollars,
-        syncGapYesterday: input.syncGapYesterday,
-        syncGapMonth: input.syncGapMonth,
-        exceptions: exceptions,
+        overdueOpenPos: input.overdueOpenPos,
+        openPoCount: input.openPoCount,
+        exceptions: exceptions.map(function (row) {
+          return {
+            id: row.id,
+            title: row.title,
+            metric: row.metric,
+            why: row.why,
+            action: row.action,
+          };
+        }),
+        drivers: brief.drivers,
+        actions: brief.actions.map(function (row) {
+          return row.label;
+        }),
       },
       null,
       2
     )
   );
+}
+
+export function sanitizePolishedHeadline(text: string, health: string, fallback: string) {
+  let cleaned = String(text || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .trim();
+  if (cleaned.charAt(0) === "{") {
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (parsed && parsed.headline) cleaned = String(parsed.headline);
+    } catch (_e) {}
+  }
+  cleaned = cleaned
+    .replace(/[*_#>`]/g, "")
+    .replace(/^["'\s]+|["'\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return fallback;
+  if (cleaned.length > 420) return fallback;
+  const words = cleaned.split(" ");
+  if (words.length > 50) cleaned = capWords(cleaned, 45);
+  const lower = cleaned.toLowerCase();
+  if (lower.indexOf("healthy") < 0 && lower.indexOf("mixed") < 0 && lower.indexOf("strained") < 0) {
+    cleaned = health + ". " + cleaned;
+  }
+  return cleaned;
 }
