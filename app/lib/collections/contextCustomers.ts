@@ -1,6 +1,8 @@
 import { getSql } from "../db";
 import { num } from "../arQuery";
-import { parseCollectionsBucket, type CollectionsBucket } from "./buckets";
+
+export const COLLECTIONS_BUCKETS = ["0-30", "30-60", "60-90", "90-120", "120+"] as const;
+export type CollectionsBucket = (typeof COLLECTIONS_BUCKETS)[number];
 
 export type ContextInvoice = {
   invoiceNum: string;
@@ -172,6 +174,23 @@ export async function loadContextCustomers(opts: {
   };
 }
 
+const BUCKET_ALIASES: Record<string, CollectionsBucket> = {
+  "0-30": "0-30",
+  "30-60": "30-60",
+  "31-60": "30-60",
+  "60-90": "60-90",
+  "61-90": "60-90",
+  "90-120": "90-120",
+  "91-120": "90-120",
+  "120+": "120+",
+  "120-plus": "120+",
+};
+
+/** Honors Coder 2 Letters ?bucket= contract without owning buckets.ts. */
 export function parseContextBucket(value: unknown): CollectionsBucket | null {
-  return parseCollectionsBucket(value);
+  const raw = String(value == null ? "" : value)
+    .trim()
+    .toLowerCase();
+  if (!raw || raw === "all" || raw === "*") return null;
+  return BUCKET_ALIASES[raw] || null;
 }
