@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERS_HREF,
+  COLLECTIONS_LETTER_TYPES_HREF,
   COLLECTIONS_MANAGER_STRIP_HREF,
   COLLECTIONS_NAV,
   COLLECTIONS_TASK_LIST_HREF,
@@ -20,7 +21,7 @@ test("manager strip mounts on Homepage and Task List routes", function () {
   assert.equal(COLLECTIONS_MANAGER_STRIP_HREF, "/api/collections/manager-strip");
 });
 
-test("Collections nav is Homepage (Aging), Task List, and Letters", function () {
+test("Collections nav is Homepage (Aging), Task List, Letters, and Letter types", function () {
   assert.deepEqual(
     COLLECTIONS_NAV.map(function (item) {
       return { id: item.id, name: item.name, path: item.path };
@@ -29,11 +30,13 @@ test("Collections nav is Homepage (Aging), Task List, and Letters", function () 
       { id: "homepage", name: "Homepage (Aging)", path: "/collections/homepage" },
       { id: "task-list", name: "Task List", path: "/collections/task-list" },
       { id: "letters", name: "Letters", path: "/collections/letters" },
+      { id: "letter-types", name: "Letter types", path: "/collections/letter-types" },
     ]
   );
   assert.equal(COLLECTIONS_HOME_HREF, "/collections/homepage");
   assert.equal(COLLECTIONS_TASK_LIST_HREF, "/collections/task-list");
   assert.equal(COLLECTIONS_LETTERS_HREF, "/collections/letters");
+  assert.equal(COLLECTIONS_LETTER_TYPES_HREF, "/collections/letter-types");
 });
 
 test("letter drills encode bucket on /collections/letters", function () {
@@ -61,4 +64,7 @@ test("Collections nav active matching does not bleed across sibling routes", fun
   assert.equal(collectionsNavActive("/collections/homepage", COLLECTIONS_TASK_LIST_HREF), false);
   assert.equal(collectionsNavActive("/collections/letters", COLLECTIONS_LETTERS_HREF), true);
   assert.equal(collectionsNavActive("/collections/letters/preview", COLLECTIONS_LETTERS_HREF), true);
+  assert.equal(collectionsNavActive("/collections/letter-types", COLLECTIONS_LETTERS_HREF), false);
+  assert.equal(collectionsNavActive("/collections/letter-types", COLLECTIONS_LETTER_TYPES_HREF), true);
+  assert.equal(collectionsNavActive("/collections/letters", COLLECTIONS_LETTER_TYPES_HREF), false);
 });

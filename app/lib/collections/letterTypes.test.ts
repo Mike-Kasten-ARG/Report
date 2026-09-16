@@ -1,13 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  bodyFromParagraphs,
   fillLetterText,
   isLetterSelectionError,
+  isLetterTypeWriteError,
+  isSeededLetterKey,
   letterTemplate,
   listLetterTypes,
+  paragraphsFromBody,
   parseLetterSelection,
+  parseLetterTypeWrite,
+  publicLetterTypes,
   resolveLetterType,
+  seedLetterMasters,
+  slugifyLetterKey,
   uniqueInvoiceIds,
+  wantsAllLetterTypes,
 } from "./letterTypes";
 
 test("letter type list is Reminder / Past due / Final notice with id+name+key", function () {
@@ -18,6 +27,14 @@ test("letter type list is Reminder / Past due / Final notice with id+name+key", 
   ]);
 });
 
+test("public GET payload stays [{ id, name, key }] even when masters have extra fields", function () {
+  const masters = seedLetterMasters();
+  assert.equal(masters[0].body.length > 0, true);
+  assert.deepEqual(publicLetterTypes(masters), listLetterTypes());
+  assert.equal(typeof masters[0].subject, "string");
+  assert.equal(Array.isArray(masters[0].paragraphs), true);
+});
+
 test("resolveLetterType accepts id, key, or display name", function () {
   assert.equal(resolveLetterType("reminder")?.id, "reminder");
   assert.equal(resolveLetterType("past-due")?.name, "Past due");
@@ -25,6 +42,16 @@ test("resolveLetterType accepts id, key, or display name", function () {
   assert.equal(resolveLetterType("final_notice")?.id, "final-notice");
   assert.equal(resolveLetterType("Final notice")?.key, "final-notice");
   assert.equal(resolveLetterType("nope"), null);
+});
+
+test("resolveLetterType uses live catalog for custom types and skips inactive ones when omitted", function () {
+  const catalog = [
+    { id: "legal-hold", name: "Legal hold", key: "legal-hold" },
+    { id: "reminder", name: "Reminder", key: "reminder" },
+  ];
+  assert.equal(resolveLetterType("legal-hold", catalog)?.name, "Legal hold");
+  assert.equal(resolveLetterType("LEGAL_HOLD", catalog)?.id, "legal-hold");
+  assert.equal(resolveLetterType("past-due", catalog), null);
 });
 
 test("parseLetterSelection accepts letterTypeId or key plus invoiceIds", function () {
@@ -42,6 +69,7 @@ test("parseLetterSelection accepts letterTypeId or key plus invoiceIds", functio
   const byKey = parseLetterSelection({ key: "past-due", invoiceIds: ["A"] });
   assert.equal(isLetterSelectionError(byKey), false);
   if (!isLetterSelectionError(byKey)) {
+    assert.equal(byId && !isLetterSelectionError(byId) ? byId.letterType.id : "", "reminder");
     assert.equal(byKey.letterType.id, "past-due");
   }
   const missing = parseLetterSelection({ letterTypeId: "reminder", invoiceIds: [] });
@@ -65,4 +93,52 @@ test("templates fill invoice placeholders", function () {
   });
   assert.equal(text.indexOf("1001") >= 0, true);
   assert.equal(text.indexOf("$50.00") >= 0, true);
+});
+
+test("letterTemplate prefers live master body text over seed copy", function () {
+  const type = resolveLetterType("reminder")!;
+  const live = letterTemplate(type, {
+    subject: "Custom subject {invoiceId}",
+    greeting: "Hello,",
+    paragraphs: ["Pay {balance} for {invoiceId} now."],
+    closing: "Thanks",
+  });
+  assert.equal(live.subject, "Custom subject {invoiceId}");
+  assert.equal(live.paragraphs[0], "Pay {balance} for {invoiceId} now.");
+  assert.equal(live.closing, "Thanks");
+});
+
+test("body split/join and slug helpers", function () {
+  assert.deepEqual(paragraphsFromBody("One\n\nTwo\n\n"), ["One", "Two"]);
+  assert.deepEqual(paragraphsFromBody("One\nTwo"), ["One", "Two"]);
+  assert.equal(bodyFromParagraphs(["One", "Two"]), "One\n\nTwo");
+  assert.equal(slugifyLetterKey("Legal Hold"), "legal-hold");
+  assert.equal(isSeededLetterKey("final_notice"), true);
+  assert.equal(isSeededLetterKey("legal-hold"), false);
+  assert.equal(wantsAllLetterTypes(new URLSearchParams("all=1")), true);
+  assert.equal(wantsAllLetterTypes(new URLSearchParams("includeInactive=true")), true);
+  assert.equal(wantsAllLetterTypes(new URLSearchParams()), false);
+});
+
+test("parseLetterTypeWrite creates and patches template fields", function () {
+  const created = parseLetterTypeWrite({
+    name: "Legal hold",
+    body: "Do not destroy records for {invoiceId}.\nBalance {balance}.",
+  });
+  assert.equal(isLetterTypeWriteError(created), false);
+  if (!isLetterTypeWriteError(created)) {
+    assert.equal(created.key, "legal-hold");
+    assert.equal(created.paragraphs.length, 2);
+    assert.equal(created.active, true);
+  }
+  const seeded = seedLetterMasters()[1];
+  const deactivated = parseLetterTypeWrite({ active: false }, { partial: true, existing: seeded });
+  assert.equal(isLetterTypeWriteError(deactivated), false);
+  if (!isLetterTypeWriteError(deactivated)) {
+    assert.equal(deactivated.active, false);
+    assert.equal(deactivated.key, "past-due");
+    assert.equal(deactivated.paragraphs[0], seeded.paragraphs[0]);
+  }
+  const renameKey = parseLetterTypeWrite({ key: "nope" }, { partial: true, existing: seeded });
+  assert.equal(isLetterTypeWriteError(renameKey), true);
 });

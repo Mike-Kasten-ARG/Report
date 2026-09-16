@@ -46,6 +46,27 @@ test("print pack is a multi-page PDF with one page per invoice", function () {
   assert.equal(text.indexOf("not emailed") >= 0, true);
 });
 
+test("print pack uses live master template text", function () {
+  const type = resolveLetterType("reminder")!;
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    template: {
+      id: type.id,
+      name: type.name,
+      key: type.key,
+      subject: "LIVE-MASTER-SUBJECT {invoiceId}",
+      greeting: "Hello AP,",
+      paragraphs: ["LIVE-MASTER-BODY pay {balance} for {invoiceId}."],
+      closing: "Regards",
+    },
+    invoices: [invoice({ invoiceId: "LIVE-99", balance: 42 })],
+    asOf: "2026-09-16",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("LIVE-MASTER-SUBJECT LIVE-99") >= 0, true);
+  assert.equal(text.indexOf("LIVE-MASTER-BODY") >= 0, true);
+});
+
 test("final notice PDF still prints when the AR row is missing", function () {
   const type = resolveLetterType("final-notice")!;
   const pdf = buildCollectionLetterPdf({

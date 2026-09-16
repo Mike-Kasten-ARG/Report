@@ -8,6 +8,7 @@ import {
   type LetterHistoryFilters,
 } from "./letterHistory";
 import type { CollectionLetterType } from "./letterTypes";
+import { listLetterTypeMasters } from "./letterTypeStore";
 
 function isPermissionError(e: any) {
   const msg = String((e && e.message) || e || "").toLowerCase();
@@ -118,6 +119,12 @@ export async function listLetterHistory(opts: {
   const to = filters && filters.to ? filters.to : null;
   const limit = filters && filters.limit ? filters.limit : 100;
   const invoiceJson = invoiceId ? JSON.stringify([invoiceId]) : null;
+  let catalog: CollectionLetterType[] = [];
+  try {
+    catalog = await listLetterTypeMasters();
+  } catch {
+    catalog = [];
+  }
   const rows = await sql`
     SELECT id, letter_type_id, customer_id, invoice_ids, assigned_by, assigned_by_user_id, action, created_at
     FROM public.collection_letter_assignments
@@ -133,7 +140,7 @@ export async function listLetterHistory(opts: {
   `;
   const out: LetterHistoryEvent[] = [];
   for (let i = 0; i < rows.length; i++) {
-    out.push(mapLetterHistoryRow(rows[i]));
+    out.push(mapLetterHistoryRow(rows[i], catalog));
   }
   return out;
 }

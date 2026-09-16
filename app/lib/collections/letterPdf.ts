@@ -1,6 +1,7 @@
 import {
   fillLetterText,
   letterTemplate,
+  type CollectionLetterTemplate,
   type CollectionLetterType,
 } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
@@ -69,11 +70,12 @@ function heading(text: string): PdfLine[] {
 
 function invoiceLines(opts: {
   type: CollectionLetterType;
+  template?: CollectionLetterTemplate;
   invoice: LetterInvoice;
   asOf: string;
   tenantName: string;
 }): PdfLine[] {
-  const template = letterTemplate(opts.type);
+  const template = opts.template || letterTemplate(opts.type);
   const invoice = opts.invoice;
   const values = {
     invoiceId: invoice.invoiceId || "—",
@@ -237,6 +239,7 @@ export function letterPdfFilename(type: CollectionLetterType, asOf: string) {
 
 export function buildCollectionLetterPdf(opts: {
   type: CollectionLetterType;
+  template?: CollectionLetterTemplate;
   invoices: LetterInvoice[];
   asOf?: string;
   tenantName?: string;
@@ -255,7 +258,13 @@ export function buildCollectionLetterPdf(opts: {
   } else {
     for (let i = 0; i < invoices.length; i++) {
       const groups = paginate(
-        invoiceLines({ type: opts.type, invoice: invoices[i], asOf: asOf, tenantName: tenantName })
+        invoiceLines({
+          type: opts.type,
+          template: opts.template,
+          invoice: invoices[i],
+          asOf: asOf,
+          tenantName: tenantName,
+        })
       );
       for (let p = 0; p < groups.length; p++) pages.push(groups[p]);
     }

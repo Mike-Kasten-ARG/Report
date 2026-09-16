@@ -4,13 +4,16 @@ import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
-import { isLetterSelectionError, parseLetterSelection } from "../../../../lib/collections/letterTypes";
+import { isLetterSelectionError, letterTemplate, parseLetterSelection } from "../../../../lib/collections/letterTypes";
+import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Coder 2: POST { letterTypeId|key, invoiceIds } → application/pdf print pack. */
+/** Coder 2/4: POST { letterTypeId|key, invoiceIds } → application/pdf print pack.
+ *  Body text is loaded from live letter type masters (not hardcoded #119 templates).
+ */
 export async function POST(request: Request) {
   try {
     const scoped = await requireCollectionsTenant(request);
@@ -18,10 +21,16 @@ export async function POST(request: Request) {
     const body = await request.json().catch(function () {
       return {};
     });
-    const parsed = parseLetterSelection(body);
+    const catalog = await listLetterTypeMasters({ activeOnly: true });
+    const parsed = parseLetterSelection(body, catalog);
     if (isLetterSelectionError(parsed)) {
       return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
     }
+    const master =
+      catalog.find(function (row) {
+        return row.id === parsed.letterType.id || row.key === parsed.letterType.key;
+      }) || null;
+    const template = letterTemplate(parsed.letterType, master);
     const invoices = await loadLetterInvoices({
       companyTag: scoped.companyTag,
       invoiceIds: parsed.invoiceIds,
@@ -30,6 +39,7 @@ export async function POST(request: Request) {
     const asOf = new Date().toISOString().slice(0, 10);
     const buffer = buildCollectionLetterPdf({
       type: parsed.letterType,
+      template: template,
       invoices: invoices,
       asOf: asOf,
       tenantName: scoped.tenant.tenantName,
