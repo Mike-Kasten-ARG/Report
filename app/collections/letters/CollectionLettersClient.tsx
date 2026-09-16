@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import CollectionCustomerDrawer from "../../components/collections/CollectionCustomerDrawer";
+import PromiseNotesPanel from "../../components/collections/PromiseNotesPanel";
 import Customer360Link from "../../components/Customer360Link";
 import { collectionsBucketHref, collectionsBucketLabel, type CollectionsBucket } from "../../lib/collections/buckets";
 import { fetchLetterCustomers, type LetterCustomer } from "../../lib/collections/invoiceShape";
@@ -494,7 +495,15 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
         onClose={function () {
           setDrawerCustomer(null);
         }}
-      />
+      >
+        {drawerCustomer ? (
+          <PromiseNotesPanel
+            customerId={drawerCustomer.id}
+            customerName={drawerCustomer.name}
+            invoices={drawerCustomer.invoices}
+          />
+        ) : null}
+      </CollectionCustomerDrawer>
     </div>
   );
 }

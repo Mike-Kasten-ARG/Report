@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
+import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
+import { loadCustomerContext } from "../../../lib/collections/store";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireCollectionsTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const { searchParams } = new URL(request.url);
+    const customerId = String(searchParams.get("customerId") || searchParams.get("customer") || "").trim();
+    if (!customerId) {
+      return NextResponse.json({ error: "customerId is required" }, { status: 400 });
+    }
+    const data = await loadCustomerContext(scoped.tenant.tenantId, customerId);
+    return NextResponse.json({
+      field: FOLLOW_UP_AT_FIELD,
+      customerId: data.customerId,
+      promises: data.promises,
+      notes: data.notes,
+      brokenPromises: data.brokenPromises,
+      brokenPromiseCount: data.brokenPromiseCount,
+      openPromiseCount: data.openPromiseCount,
+      pauseChase: data.pauseChase,
+    });
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message) : "Failed to load customer context";
+    if (msg === "Select a tenant" || /customerId is required/i.test(msg)) {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}

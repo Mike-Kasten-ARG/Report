@@ -15,3 +15,5 @@
 -- Aging GET APIs return invoice.letterAssignment = null. Coder 3 can left-join the
 -- latest row whose invoice_ids contains invoice_num for this tenant.
 -- Email is out of scope.
+--
+-- Promise-to-pay + call notes DDL: app/lib/collections/promises.sql
