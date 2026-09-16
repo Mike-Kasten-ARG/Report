@@ -274,7 +274,7 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
   const kpis = (block.bind && block.bind.kpis) || [];
   if (!kpis.length) return;
   titleBlock(cur, block.title);
-  const cols = Math.min(kpis.length, cur.width > 520 ? 6 : 4);
+  const cols = Math.min(kpis.length, cur.width > 700 ? 4 : 3);
   const gap = 6;
   const cardW = (cur.width - gap * (cols - 1)) / cols;
   const cardH = 44;
