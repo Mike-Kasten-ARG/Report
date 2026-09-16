@@ -12,6 +12,11 @@
  *   Contacts slot     /crm/contacts?nteCustomerId=<nteCustomerId>
  *   Customer 360      /mikes-360/customer?customer=<inform_customer_id>
  *                     only when inform_customer_id is present (existing BI 360 contract)
+ *   Collections       Account detail only (see collectionsBridge.ts):
+ *                     Aging /collections/homepage
+ *                     Letters /collections/letters?customer=<cust_num>&bucket=… if known
+ *                     Task List /collections/task-list
+ *                     Open PTP GET /api/collections/promises/summary?customerId=
  */
 
 import { customer360Href, customer360Id } from "../mikes360/customerHref";

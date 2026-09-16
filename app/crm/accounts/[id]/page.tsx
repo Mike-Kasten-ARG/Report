@@ -6,6 +6,9 @@ import { UiError } from "../../../components/UiStates";
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
 import { CRM_ACCOUNTS_HREF, crmAccount360Href, crmContactsHref } from "../../../lib/crm/accountsRoutes";
+import { crmCollectionsCustomerId } from "../../../lib/crm/collectionsBridge";
+import { loadCrmCollectionsPtpCounts } from "../../../lib/crm/loadCollectionsPtp";
+import AccountCollectionsBridge from "./AccountCollectionsBridge";
 import CrmAccountsFrame from "../CrmAccountsFrame";
 
 export const dynamic = "force-dynamic";
@@ -30,14 +33,21 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
 
   let error = "";
   let account = null;
+  let tenantId = "";
   try {
-    const tenantId = await crmAccountsTenantId();
+    tenantId = await crmAccountsTenantId();
     account = await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId });
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM account";
   }
 
   if (!error && !account) notFound();
+
+  const collectionsCustomerId = account ? crmCollectionsCustomerId(account) : "";
+  const ptp =
+    account && collectionsCustomerId && tenantId
+      ? await loadCrmCollectionsPtpCounts({ tenantId: tenantId, customerId: collectionsCustomerId })
+      : null;
 
   return (
     <CrmAccountsFrame>
@@ -79,6 +89,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
               Contacts
             </Link>
           </div>
+          <AccountCollectionsBridge customerId={collectionsCustomerId} ptp={ptp} />
         </>
       ) : null}
     </CrmAccountsFrame>
