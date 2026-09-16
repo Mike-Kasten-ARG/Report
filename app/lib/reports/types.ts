@@ -112,8 +112,22 @@ export type ReportListItem = {
   ownerUsername: string | null;
   shared: boolean;
   mine: boolean;
+  emailEnabled: boolean;
   pageCount: number;
   blockCount: number;
+};
+
+export type ReportSchedule = {
+  recipients: string[];
+  daysOfWeek: number[];
+  sendTime: string;
+  timezone: string;
+  enabled: boolean;
+  attachPdf: boolean;
+  attachCsv: boolean;
+  lastSentAt: string | null;
+  lastError: string | null;
+  lastSentLocalDate: string | null;
 };
 
 export type ReportTemplateMeta = {

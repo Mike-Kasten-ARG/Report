@@ -3,13 +3,10 @@ import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../.
 import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
 import { fileStamp } from "../../../../lib/export/tableExport";
 import {
-  askContextFromRequest,
-  buildReportPdf,
   filtersFromSearch,
   getReport,
-  layoutReport,
   MIKES_REPORT_BUILDER_TAB_ID,
-  resolveReportDoc,
+  renderLiveReport,
 } from "../../../../lib/reports";
 
 export const runtime = "nodejs";
@@ -30,13 +27,39 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
     if (!scoped.ok) return scoped.response;
     const report = await getReport(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+    const format = String(new URL(request.url).searchParams.get("format") || "pdf").toLowerCase();
     const filters = filtersFromSearch(new URL(request.url).searchParams);
-    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters);
-    const resolved = await resolveReportDoc(report.doc, askCtx);
-    const pages = layoutReport(report.doc, resolved, filters);
-    const buffer = buildReportPdf(pages);
-    const filename = safeName(report.name) + "-" + fileStamp() + ".pdf";
+    const live = await renderLiveReport({
+      doc: report.doc,
+      request: request,
+      companyTag: scoped.tenant.tenantCompanyTag,
+      filters: filters,
+    });
+    const stamp = safeName(report.name) + "-" + fileStamp();
     const actor = auditActorFromTenant(scoped.tenant);
+    if (format === "csv") {
+      const filename = stamp + ".csv";
+      await writeAuditEvent({
+        request: request,
+        tenantId: actor.tenantId,
+        actorUserId: actor.actorUserId,
+        actorUsername: actor.actorUsername,
+        action: AUDIT_ACTIONS.EXPORT_REPORT_CSV,
+        entityType: "report",
+        entityId: report.id,
+        summary: "Exported report CSV " + filename,
+        after: { filename: filename, format: "csv", name: report.name },
+      });
+      return new NextResponse(live.csv, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="' + filename + '"',
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    const filename = stamp + ".pdf";
     await writeAuditEvent({
       request: request,
       tenantId: actor.tenantId,
@@ -46,9 +69,9 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
       entityType: "report",
       entityId: report.id,
       summary: "Exported report PDF " + filename,
-      after: { filename: filename, format: "pdf", pageCount: pages.length, name: report.name },
+      after: { filename: filename, format: "pdf", pageCount: live.pages.length, name: report.name },
     });
-    return new NextResponse(new Uint8Array(buffer), {
+    return new NextResponse(new Uint8Array(live.pdf), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
@@ -57,6 +80,6 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
       },
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "PDF failed" }, { status: 500 });
+    return NextResponse.json({ error: e && e.message ? e.message : "Export failed" }, { status: 500 });
   }
 }

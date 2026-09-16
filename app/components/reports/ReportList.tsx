@@ -124,6 +124,9 @@ export default function ReportList() {
                     <Link href={rowHref(row.id)} className="text-white font-medium hover:text-m-accent">
                       {row.name}
                     </Link>
+                    {row.emailEnabled ? (
+                      <span className="ml-2 text-[10px] uppercase tracking-wide text-m-accent">Email on</span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">
                     {row.pageCount} · {row.blockCount} blocks
@@ -137,6 +140,17 @@ export default function ReportList() {
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">{timeLabel(row.updatedAt)}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <Link
+                      href={
+                        "/mikes-report-builder/" +
+                        row.id +
+                        "/preview" +
+                        (search.toString() ? "?" + search.toString() : "")
+                      }
+                      className="text-xs text-m-accent hover:text-white mr-3"
+                    >
+                      On screen
+                    </Link>
                     {kind === "shared" ? (
                       <button
                         type="button"
@@ -180,8 +194,10 @@ export default function ReportList() {
           <p className="text-[11px] uppercase tracking-[0.18em] text-m-accent font-semibold">Ask Mike</p>
           <h1 className="text-2xl font-bold text-white mt-1">Mike&apos;s Report Builder</h1>
           <p className="text-sm text-m-text-muted mt-2 max-w-2xl">
-            Design print-quality Letter/A4 pages from tenant dashboards. Saved reports are private to you in this
-            tenant unless you opt in to share. Templates are read-only starters — using one creates your own copy.
+            Design print-quality Letter/A4 pages from tenant dashboards. Saved reports reopen later and{" "}
+            <strong className="text-white font-medium">rerun live tenant data</strong> — layout is saved, metrics
+            refresh. Open on screen, export PDF or CSV, and optionally email a schedule. Reports stay private to you
+            unless you opt in to share. Templates are read-only starters — using one creates your own copy.
           </p>
         </div>
         <button

@@ -22,3 +22,37 @@ CREATE INDEX IF NOT EXISTS mike_reports_tenant_owner_updated_idx
 CREATE INDEX IF NOT EXISTS mike_reports_tenant_shared_updated_idx
   ON public.mike_reports (tenant_id, updated_at DESC)
   WHERE shared IS TRUE;
+
+-- Per-report email schedule (owner-only). Layout is saved; each send reruns live APIs.
+CREATE TABLE IF NOT EXISTS public.mike_report_schedules (
+  report_id uuid PRIMARY KEY REFERENCES public.mike_reports(id) ON DELETE CASCADE,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+  created_by text NOT NULL,
+  recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
+  days_of_week jsonb NOT NULL DEFAULT '[1,2,3,4,5]'::jsonb,
+  send_time text NOT NULL DEFAULT '07:00',
+  tz_name text NOT NULL DEFAULT 'America/New_York',
+  enabled boolean NOT NULL DEFAULT false,
+  attach_pdf boolean NOT NULL DEFAULT true,
+  attach_csv boolean NOT NULL DEFAULT false,
+  last_sent_at timestamptz,
+  last_sent_local_date text,
+  last_error text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.mike_report_send_log (
+  id serial PRIMARY KEY,
+  report_id uuid NOT NULL REFERENCES public.mike_reports(id) ON DELETE CASCADE,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  local_date text,
+  recipients jsonb,
+  subject text,
+  ok boolean NOT NULL DEFAULT false,
+  error text,
+  is_test boolean NOT NULL DEFAULT false
+);
+
+CREATE INDEX IF NOT EXISTS mike_report_schedules_enabled_idx
+  ON public.mike_report_schedules (tenant_id, enabled);

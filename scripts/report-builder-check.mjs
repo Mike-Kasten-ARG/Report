@@ -26,6 +26,12 @@ const listApi = read("app/api/reports/route.ts");
 const reportApi = read("app/api/reports/[id]/route.ts");
 const listUi = read("app/components/reports/ReportList.tsx");
 const studioUi = read("app/components/reports/ReportStudio.tsx");
+const csv = read("app/lib/reports/exportCsv.ts");
+const sendMail = read("app/lib/reports/sendMail.ts");
+const schedule = read("app/lib/reports/schedule.ts");
+const vercel = read("vercel.json");
+const cron = read("app/api/cron/report-mail/route.ts");
+const exportApi = read("app/api/reports/[id]/export/route.ts");
 
 check("nav section", /MIKES_REPORT_BUILDER_TAB_ID/.test(tabs) && /\/mikes-report-builder/.test(tabs));
 check("grantable default-on", /GRANTABLE_NAV = NAV_SECTIONS.filter/.test(tabs));
@@ -41,13 +47,21 @@ check("studio route", /ReportList/.test(listPage));
 check("schema owner + tenant", /created_by text NOT NULL/.test(schemaSql) && /tenant_id uuid NOT NULL/.test(schemaSql));
 check("schema share opt-in", /shared boolean NOT NULL DEFAULT false/.test(schemaSql));
 check("list owner scoped", /listReports\(tenantId: string, userId: string\)/.test(schemaTs));
-check("list hides other drafts", /created_by = \$\{owner\} OR shared IS TRUE/.test(schemaTs));
+check("list hides other drafts", /created_by = \$\{owner\} OR r\.shared IS TRUE/.test(schemaTs) || /created_by = \$\{owner\} OR shared IS TRUE/.test(schemaTs));
 check("write owner only", /created_by = \$\{owner\}/.test(schemaTs) && /forWrite/.test(schemaTs));
 check("types ownership fields", /ownerUsername/.test(types) && /shared: boolean/.test(types) && /mine: boolean/.test(types));
 check("api stamps userId", /userId: scoped\.tenant\.userId/.test(listApi) && /shared: false/.test(listApi));
 check("api owner writes", /scoped\.tenant\.userId/.test(reportApi) && /Only the owner can change this report/.test(reportApi));
 check("ui your reports", /Your reports/.test(listUi) && /Shared with this tenant/.test(listUi));
 check("ui share opt-in", /Share with tenant/.test(studioUi) && /Copy to mine/.test(studioUi));
+check("rerun live", /renderLiveReport/.test(read("app/lib/reports/render.ts")) && /Run live/.test(studioUi));
+check("on screen preview", /On screen/.test(listUi) && /On screen/.test(studioUi));
+check("csv export", /export function buildReportCsv/.test(csv) && /format === "csv"/.test(exportApi));
+check("pdf export still", /EXPORT_REPORT_PDF/.test(exportApi));
+check("email schedule schema", /mike_report_schedules/.test(schemaSql) && /attach_csv/.test(schemaSql));
+check("email send + cron", /sendSavedReportMail/.test(sendMail) && /report-mail/.test(cron) && /report-mail/.test(vercel));
+check("audit email", /REPORT_EMAIL_SEND/.test(actions) && /REPORT_SCHEDULE_SAVE/.test(actions) && /EXPORT_REPORT_CSV/.test(actions));
+check("schedule owner only", /forWrite: true/.test(schedule));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

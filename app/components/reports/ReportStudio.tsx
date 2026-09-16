@@ -8,6 +8,7 @@ import { normalizeDoc } from "../../lib/reports/normalize";
 import type { LaidOutPage } from "../../lib/reports/layout";
 import type { ReportBlock, ReportDoc, SavedReport } from "../../lib/reports/types";
 import ReportCanvas from "./ReportCanvas";
+import ReportSchedulePanel from "./ReportSchedulePanel";
 
 const ASSIST_CHIPS = [
   "add YTD sales vs LY by branch",
@@ -116,7 +117,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
         const data = await res.json();
         if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Preview failed");
         setPages(Array.isArray(data.pages) ? data.pages : []);
-        setStatus("Live data from tenant APIs");
+        setStatus("Reran against live tenant APIs · layout is saved, metrics are not frozen");
       } catch (e: any) {
         setError(e && e.message ? e.message : "Preview failed");
       } finally {
@@ -192,10 +193,16 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
     }
   }
 
-  async function exportPdf() {
-    if (report && report.mine) await save();
-    const href = "/api/reports/" + id + "/export" + (qs ? "?" + qs : "");
+  async function exportFile(format: "pdf" | "csv") {
+    if (report && report.mine && format === "pdf") await save();
+    const href = "/api/reports/" + id + "/export?format=" + format + (qs ? "&" + qs : "");
     window.location.href = href;
+  }
+
+  async function runLive() {
+    if (!doc) return;
+    setStatus("Rerunning live tenant APIs…");
+    await refreshPreview(doc);
   }
 
   async function ask(question?: string) {
@@ -356,11 +363,19 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
             Shared by {report.ownerUsername || "another user"} · read only
           </span>
         )}
+        <button
+          type="button"
+          onClick={runLive}
+          disabled={resolving}
+          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+        >
+          {resolving ? "Running…" : "Run live"}
+        </button>
         <Link
           href={isPreview ? editHref : previewHref}
           className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
         >
-          {isPreview ? (mine ? "Edit" : "Open") : "Preview"}
+          {isPreview ? (mine ? "Edit" : "Open") : "On screen"}
         </Link>
         {mine ? (
           <button
@@ -383,17 +398,29 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
         )}
         <button
           type="button"
-          onClick={exportPdf}
+          onClick={function () {
+            exportFile("pdf");
+          }}
           className="px-3 py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium"
         >
           Export PDF
+        </button>
+        <button
+          type="button"
+          onClick={function () {
+            exportFile("csv");
+          }}
+          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
+        >
+          Export CSV
         </button>
       </div>
       {error ? (
         <div className="mb-3 bg-red-900/20 border border-red-500/40 rounded p-2 text-sm text-red-200">{error}</div>
       ) : null}
       <p className="text-[11px] text-m-text-muted mb-4">
-        {resolving ? "Refreshing live APIs…" : status} · sidebar year/month/salesman/branch apply to every block
+        {resolving ? "Rerunning live tenant APIs…" : status || "Layout saved · metrics refresh on open/run"}
+        {" · "}sidebar year/month/salesman/branch apply to every block
         {mine ? (shared ? " · visible to this tenant (opt-in)" : " · private to you") : ""}
       </p>
       {!mine ? (
@@ -615,9 +642,17 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
             ) : (
               <p className="text-xs text-m-text-muted">Select a block to rename it, or ask Mike to propose a section.</p>
             )}
+            <div className="border-t border-m-border pt-3">
+              <ReportSchedulePanel reportId={id} canEdit={mine} />
+            </div>
           </aside>
         ) : null}
       </div>
+      {mine && !canEdit ? (
+        <div className="mt-4 max-w-xl bg-m-card border border-m-border rounded-lg p-3">
+          <ReportSchedulePanel reportId={id} canEdit={mine} />
+        </div>
+      ) : null}
     </div>
   );
 }

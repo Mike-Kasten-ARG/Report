@@ -17,7 +17,7 @@ export function reportsDbSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
   return (
-    "TODO(backend): create public.mike_reports as the database owner (see app/lib/reports/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
+    "TODO(backend): create public.mike_reports / mike_report_schedules / mike_report_send_log as the database owner (see app/lib/reports/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
     msg
   );
 }
@@ -64,6 +64,42 @@ export async function ensureReportsSchema() {
       CREATE INDEX IF NOT EXISTS mike_reports_tenant_shared_updated_idx
       ON public.mike_reports (tenant_id, updated_at DESC)
     `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS public.mike_report_schedules (
+        report_id uuid PRIMARY KEY REFERENCES public.mike_reports(id) ON DELETE CASCADE,
+        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+        created_by text NOT NULL,
+        recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
+        days_of_week jsonb NOT NULL DEFAULT '[1,2,3,4,5]'::jsonb,
+        send_time text NOT NULL DEFAULT '07:00',
+        tz_name text NOT NULL DEFAULT 'America/New_York',
+        enabled boolean NOT NULL DEFAULT false,
+        attach_pdf boolean NOT NULL DEFAULT true,
+        attach_csv boolean NOT NULL DEFAULT false,
+        last_sent_at timestamptz,
+        last_sent_local_date text,
+        last_error text,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS public.mike_report_send_log (
+        id serial PRIMARY KEY,
+        report_id uuid NOT NULL REFERENCES public.mike_reports(id) ON DELETE CASCADE,
+        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+        sent_at timestamptz NOT NULL DEFAULT now(),
+        local_date text,
+        recipients jsonb,
+        subject text,
+        ok boolean NOT NULL DEFAULT false,
+        error text,
+        is_test boolean NOT NULL DEFAULT false
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS mike_report_schedules_enabled_idx
+      ON public.mike_report_schedules (tenant_id, enabled)
+    `;
   } catch (e: any) {
     if (isPermissionError(e)) {
       throw new Error(reportsDbSetupError(e));
@@ -99,7 +135,7 @@ function rowToSaved(row: any, viewerUserId: string): SavedReport {
   };
 }
 
-function toListItem(saved: SavedReport): ReportListItem {
+function toListItem(saved: SavedReport, emailEnabled: boolean): ReportListItem {
   return {
     id: saved.id,
     name: saved.name,
@@ -109,6 +145,7 @@ function toListItem(saved: SavedReport): ReportListItem {
     ownerUsername: saved.ownerUsername,
     shared: saved.shared,
     mine: saved.mine,
+    emailEnabled: emailEnabled,
     pageCount: saved.doc.pages.length,
     blockCount: countBlocks(saved.doc),
   };
@@ -121,15 +158,19 @@ export async function listReports(tenantId: string, userId: string): Promise<Rep
   const sql = getSql();
   try {
     const rows = await sql`
-      SELECT id, tenant_id, name, doc, created_by, owner_username, shared, created_at, updated_at
-      FROM public.mike_reports
-      WHERE tenant_id = ${tenantId}::uuid
-        AND (created_by = ${owner} OR shared IS TRUE)
-      ORDER BY updated_at DESC
+      SELECT r.id, r.tenant_id, r.name, r.doc, r.created_by, r.owner_username, r.shared,
+             r.created_at, r.updated_at, s.enabled AS email_enabled
+      FROM public.mike_reports r
+      LEFT JOIN public.mike_report_schedules s ON s.report_id = r.id
+      WHERE r.tenant_id = ${tenantId}::uuid
+        AND (r.created_by = ${owner} OR r.shared IS TRUE)
+      ORDER BY r.updated_at DESC
       LIMIT 200
     `;
     const out: ReportListItem[] = [];
-    for (let i = 0; i < rows.length; i++) out.push(toListItem(rowToSaved(rows[i], owner)));
+    for (let i = 0; i < rows.length; i++) {
+      out.push(toListItem(rowToSaved(rows[i], owner), boolish(rows[i] && rows[i].email_enabled)));
+    }
     return out;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {

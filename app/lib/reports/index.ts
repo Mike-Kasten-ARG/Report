@@ -4,6 +4,7 @@ export type {
   ReportBlock,
   ReportFilters,
   ReportListItem,
+  ReportSchedule,
   ReportTemplateMeta,
   SavedReport,
   ResolvedMap,
@@ -14,6 +15,8 @@ export { listReportTemplates, buildTemplateDoc, templateName } from "./templates
 export { layoutReport, PAPER_THEME } from "./layout";
 export type { LaidOutPage, LaidItem } from "./layout";
 export { buildReportPdf } from "./composePdf";
+export { buildReportCsv } from "./exportCsv";
+export { renderLiveReport, emptyReportFilters } from "./render";
 export { resolveReportDoc, askContextFromRequest, filtersFromSearch, filtersFromBody } from "./resolve";
 export { proposeReportBlocks } from "./assist";
 export {
@@ -25,3 +28,10 @@ export {
   ensureReportsSchema,
   reportsDbSetupError,
 } from "./schema";
+export {
+  defaultReportSchedule,
+  getReportSchedule,
+  saveReportSchedule,
+  ensureReportScheduleSchema,
+} from "./schedule";
+export { sendTestReportMail, runScheduledReportMail } from "./sendMail";
