@@ -55,7 +55,13 @@ function sharedCustomerId(customers: LetterCustomer[], selected: Record<string, 
   return found;
 }
 
-export default function CollectionLettersClient({ bucket }: { bucket: CollectionsBucket | null }) {
+export default function CollectionLettersClient({
+  bucket,
+  customer,
+}: {
+  bucket: CollectionsBucket | null;
+  customer?: string;
+}) {
   const [customers, setCustomers] = useState<LetterCustomer[]>([]);
   const [ptpLookup, setPtpLookup] = useState<BrokenPtpLookup>(function () {
     return emptyBrokenPtpLookup();
@@ -73,7 +79,7 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
 
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(customer || "");
   const [drawerCustomer, setDrawerCustomer] = useState<LetterCustomer | null>(null);
   const [busy, setBusy] = useState<"assign" | "print" | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -138,6 +144,35 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
       };
     },
     [bucket]
+  );
+
+  useEffect(
+    function () {
+      setQuery(customer || "");
+    },
+    [customer]
+  );
+
+  useEffect(
+    function () {
+      const key = String(customer || "").trim().toLowerCase();
+      if (!key || !customers.length) return;
+      setOpen(function (prev) {
+        const next = Object.assign({}, prev);
+        let changed = false;
+        for (let i = 0; i < customers.length; i++) {
+          const row = customers[i];
+          if (row.id.toLowerCase() === key || row.name.toLowerCase() === key) {
+            if (!next[row.id]) {
+              next[row.id] = true;
+              changed = true;
+            }
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
+    [customer, customers]
   );
 
   const ranked = useMemo(
