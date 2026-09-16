@@ -21,9 +21,11 @@ export default function Customer360Link({
   id,
   children,
   className,
+  badge = true,
 }: Customer360HrefInput & {
   children: ReactNode;
   className?: string;
+  badge?: boolean;
 }) {
   const input = { customerKey, customer, customerId, id };
   const key = customer360Id(input);
@@ -37,7 +39,9 @@ export default function Customer360Link({
       title={"Open Customer 360 for " + key}
     >
       {children}
-      <span className="text-[10px] font-medium uppercase tracking-wide text-m-accent">360</span>
+      {badge ? (
+        <span className="text-[10px] font-medium uppercase tracking-wide text-m-accent">360</span>
+      ) : null}
     </Link>
   );
 }
