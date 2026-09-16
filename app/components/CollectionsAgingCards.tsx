@@ -4,15 +4,45 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
-import type { AgingBucketCard, AgingSummaryResponse } from "../lib/collections/aging";
+import {
+  COLLECTIONS_AGING_BUCKETS,
+  lettersHrefForBucket,
+  type CollectionsAgingBucketId,
+  type HomepageAgingBucket,
+} from "../lib/collections/aging";
 
 type AgingCardsProps = {
-  /** Page chrome + h1 for /collections/homepage. */
   asPage?: boolean;
 };
 
+type BucketsResponse = {
+  buckets?: HomepageAgingBucket[];
+  totals?: { customerCount?: number; openAmount?: number; invoiceCount?: number };
+  asOf?: string;
+  error?: string;
+};
+
+function asBucketId(value: string): CollectionsAgingBucketId | null {
+  for (let i = 0; i < COLLECTIONS_AGING_BUCKETS.length; i++) {
+    if (COLLECTIONS_AGING_BUCKETS[i] === value) return COLLECTIONS_AGING_BUCKETS[i];
+  }
+  return null;
+}
+
+function cardHref(card: HomepageAgingBucket & { href?: string; lettersPath?: string }) {
+  const fromApi = String(card.lettersPath || card.href || "").trim();
+  if (fromApi) return fromApi;
+  const id = asBucketId(card.id);
+  return id ? lettersHrefForBucket(id) : "/collections/letters?bucket=" + encodeURIComponent(card.id);
+}
+
+function cardAmount(card: HomepageAgingBucket & { balance?: number }) {
+  if (card.openAmount != null && Number.isFinite(Number(card.openAmount))) return Number(card.openAmount);
+  return Number(card.balance) || 0;
+}
+
 export default function CollectionsAgingCards({ asPage = false }: AgingCardsProps) {
-  const [data, setData] = useState<AgingSummaryResponse | null>(null);
+  const [data, setData] = useState<BucketsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,10 +50,10 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch("/api/collections/aging")
+    fetch("/api/collections/aging/buckets")
       .then(function (r) {
         return r.json().then(function (body) {
-          return { ok: r.ok, body: body as AgingSummaryResponse & { error?: string } };
+          return { ok: r.ok, body: body as BucketsResponse };
         });
       })
       .then(function (res) {
@@ -53,8 +83,10 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
   }
 
   const buckets = Array.isArray(data?.buckets) ? data.buckets : [];
-  const totals = data?.totals || { customerCount: 0, openAmount: 0, invoiceCount: 0 };
+  const totals = data?.totals || {};
   const TitleTag = asPage ? "h1" : "h2";
+  const totalCustomers = Number(totals.customerCount) || 0;
+  const totalOpen = Number(totals.openAmount) || 0;
 
   return (
     <section aria-label="AR aging buckets">
@@ -62,24 +94,20 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
         <TitleTag className="mt-2 text-2xl font-semibold tracking-tight text-white">Aging Dashboard</TitleTag>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Open AR by days past due. Each bucket is drillable into Letters with{" "}
+          Open AR by days past due. Click a bucket to open Letters with{" "}
           <code className="text-white/80">?bucket=0-30</code> through <code className="text-white/80">120+</code>
           {data?.asOf ? " · as of " + data.asOf : ""}.
         </p>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-m-border bg-m-card p-4 sm:p-5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Customers</p>
-          <p className="mt-1 text-2xl font-semibold text-white">{compactCount(totals.customerCount)}</p>
+          <p className="mt-1 text-2xl font-semibold text-white">{compactCount(totalCustomers)}</p>
         </div>
         <div className="rounded-xl border border-m-border bg-m-card p-4 sm:p-5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Open AR</p>
-          <p className="mt-1 text-2xl font-semibold text-white">{compactMoney(totals.openAmount)}</p>
-        </div>
-        <div className="rounded-xl border border-m-border bg-m-card p-4 sm:p-5">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Open invoices</p>
-          <p className="mt-1 text-2xl font-semibold text-white">{compactCount(totals.invoiceCount)}</p>
+          <p className="mt-1 text-2xl font-semibold text-white">{compactMoney(totalOpen)}</p>
         </div>
       </div>
 
@@ -96,20 +124,18 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
   );
 }
 
-function AgingCard({ card }: { card: AgingBucketCard }) {
-  const href = card.href || "/collections/letters?bucket=" + encodeURIComponent(card.id);
+function AgingCard({ card }: { card: HomepageAgingBucket & { href?: string; lettersPath?: string; balance?: number } }) {
+  const href = cardHref(card);
+  const openAmount = cardAmount(card);
   return (
     <Link
       href={href}
       className="group block rounded-xl border border-m-border bg-m-card p-4 transition-colors hover:border-m-accent/50 sm:p-5"
     >
       <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Days past due</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight text-white">{card.label}</p>
-      <p className="mt-3 text-xl font-semibold text-white">{compactMoney(card.openAmount)}</p>
-      <p className="mt-1 text-xs text-m-text-muted">
-        {compactCount(card.customerCount)} customers
-        {card.invoiceCount ? " · " + compactCount(card.invoiceCount) + " invoices" : ""}
-      </p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight text-white">{card.label || card.id}</p>
+      <p className="mt-3 text-xl font-semibold text-white">{compactMoney(openAmount)}</p>
+      <p className="mt-1 text-xs text-m-text-muted">{compactCount(card.customerCount)} customers</p>
       <p className="mt-3 text-[11px] text-m-text-muted/80 group-hover:text-m-accent">
         Open Letters · bucket={card.id}
       </p>

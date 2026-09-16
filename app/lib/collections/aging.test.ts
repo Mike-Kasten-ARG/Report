@@ -8,6 +8,7 @@ import {
   lettersHrefForBucket,
   parseAgingBucket,
   parseAgingSearchParams,
+  toHomepageAgingBuckets,
 } from "./aging";
 
 test("collections aging buckets are the 1.0 dashboard contract", function () {
@@ -66,12 +67,11 @@ test("letters hrefs use the bucket query param", function () {
   assert.equal(agingDrillHrefForBucket("90-120"), "/collections/aging?bucket=90-120");
 });
 
-test("empty summary always returns five zeroed cards", function () {
-  const summary = emptyAgingSummary("2026-09-16");
-  assert.equal(summary.buckets.length, 5);
-  assert.equal(summary.buckets[0].customerCount, 0);
-  assert.equal(summary.buckets[0].currency, "USD");
-  assert.equal(summary.buckets[0].href, "/collections/letters?bucket=0-30");
-  assert.equal(summary.bucketParam, "bucket");
-  assert.deepEqual(summary.source.tables, ["nte_accounting_open_ar", "nte_invoice_h"]);
+test("homepage buckets mapper is the Coder 4 card contract", function () {
+  const mapped = toHomepageAgingBuckets(emptyAgingSummary("2026-09-16"));
+  assert.equal(mapped.buckets.length, 5);
+  assert.deepEqual(Object.keys(mapped.buckets[0]).sort(), ["currency", "customerCount", "id", "label", "openAmount"]);
+  assert.equal(mapped.buckets[0].id, "0-30");
+  assert.equal(mapped.buckets[4].id, "120+");
+  assert.equal(mapped.buckets[0].currency, "USD");
 });

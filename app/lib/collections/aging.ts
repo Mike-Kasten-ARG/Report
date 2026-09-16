@@ -80,6 +80,35 @@ export function lettersHrefForBucket(bucket: CollectionsAgingBucketId) {
   return agingBucketHref(COLLECTIONS_LETTERS_HREF, bucket);
 }
 
+/** Coder 4 homepage card contract — one object per bucket, no extra SQL. */
+export type HomepageAgingBucket = {
+  id: CollectionsAgingBucketId;
+  label: string;
+  customerCount: number;
+  openAmount: number;
+  currency: "USD";
+};
+
+export type HomepageAgingBucketsResponse = {
+  buckets: HomepageAgingBucket[];
+};
+
+export function toHomepageAgingBuckets(summary: AgingSummaryResponse): HomepageAgingBucketsResponse {
+  const buckets: HomepageAgingBucket[] = [];
+  const list = Array.isArray(summary.buckets) ? summary.buckets : [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    buckets.push({
+      id: row.id,
+      label: row.label || row.id,
+      customerCount: intCount(row.customerCount),
+      openAmount: money(row.openAmount),
+      currency: "USD",
+    });
+  }
+  return { buckets: buckets };
+}
+
 export function agingDrillHrefForBucket(bucket: CollectionsAgingBucketId) {
   return agingBucketHref(COLLECTIONS_AGING_HREF, bucket);
 }
