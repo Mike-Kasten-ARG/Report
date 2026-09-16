@@ -1,6 +1,6 @@
 /**
- * Mike's 360 family. Only Customer 360 ships today.
- * Vendor / Salesman / Product Line plug in as later subtabs under the same parent.
+ * Mike's 360 family. Customer and Salesman 360 ship today.
+ * Vendor / Product Line plug in as later subtabs under the same parent.
  */
 
 export type Mikes360Kind = "customer" | "vendor" | "salesman" | "product-line";
@@ -15,7 +15,7 @@ export type Mikes360Type = {
 export const MIKES_360_TYPES: Mikes360Type[] = [
   { id: "customer", name: "Customer 360", href: "/mikes-360/customer", shipped: true },
   { id: "vendor", name: "Vendor 360", href: "/mikes-360/vendor", shipped: false },
-  { id: "salesman", name: "Salesman 360", href: "/mikes-360/salesman", shipped: false },
+  { id: "salesman", name: "Salesman 360", href: "/mikes-360/salesman", shipped: true },
   { id: "product-line", name: "Product Line 360", href: "/mikes-360/product-line", shipped: false },
 ];
 

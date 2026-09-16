@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
+import { loadSalesman360 } from "../../../lib/mikes360/salesman360";
+import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+export const runtime = "nodejs";
+
+function filterText(value: string | null) {
+  return String(value || "all");
+}
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireApiTenantTab(request, MIKES_360_TAB_ID);
+    if (!scoped.ok) return scoped.response;
+    const { searchParams } = new URL(request.url);
+    const data = await loadSalesman360({
+      request: request,
+      companyTag: scoped.companyTag,
+      year: filterText(searchParams.get("year")),
+      month: filterText(searchParams.get("month")),
+      salesman: filterText(searchParams.get("salesman")),
+      branch: filterText(searchParams.get("branch")),
+      skipNarrative: searchParams.get("skipNarrative") === "1",
+    });
+    return NextResponse.json(data);
+  } catch (e: any) {
+    return NextResponse.json({ error: e && e.message ? String(e.message) : "Salesman 360 failed" }, { status: 500 });
+  }
+}

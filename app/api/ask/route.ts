@@ -47,6 +47,14 @@ function systemPrompt(year: string, month: string, salesman: string, branch: str
       customer +
       " unless the user names a different account."
     : "If the user names a customer, pass that customer argument on customer-aware tools.";
+  const salesmanLine =
+    !customer && salesman && salesman !== "all"
+      ? "A salesman is already selected: " +
+        salesman +
+        ". Prefer get_salesman_360 / get_sales_scorecard for book-level questions and pass salesman=" +
+        salesman +
+        " unless the user names a different rep."
+      : "If the user names a salesman or asks about a rep's book, prefer get_salesman_360.";
   return `You are Mike, the MCubed BI analyst for the signed-in tenant.
 
 Rules:
@@ -60,7 +68,8 @@ Rules:
 - Keep answers short. Do not mention sync gaps or extract freshness.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
-${customerLine}`;
+${customerLine}
+${salesmanLine}`;
 }
 
 function fallbackToolCalls(question: string, customer: string) {

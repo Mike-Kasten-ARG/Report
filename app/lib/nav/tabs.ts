@@ -64,7 +64,10 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/mikes-360/customer",
     pathPrefixes: ["/mikes-360"],
     apiPrefixes: ["/api/mikes-360"],
-    subtabs: [{ name: "Customer 360", path: "/mikes-360/customer" }],
+    subtabs: [
+      { name: "Customer 360", path: "/mikes-360/customer" },
+      { name: "Salesman 360", path: "/mikes-360/salesman" },
+    ],
   },
   {
     id: "invoice-dash",
