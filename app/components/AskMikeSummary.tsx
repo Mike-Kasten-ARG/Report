@@ -66,7 +66,7 @@ export default function AskMikeSummary({
   const followUps = brief && Array.isArray(brief.followUps) ? brief.followUps : [];
 
   return (
-    <div className="bg-m-card rounded-lg p-6 border border-[#c2185b]/40 mb-6">
+    <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Ask Mike Summary</p>
@@ -102,7 +102,7 @@ export default function AskMikeSummary({
             {drivers.map(function (driver, idx) {
               return (
                 <li key={idx} className="text-sm text-white/85 pl-4 relative">
-                  <span className="absolute left-0 text-[#c2185b]">•</span>
+                  <span className="absolute left-0 text-m-accent">•</span>
                   {driver}
                 </li>
               );
@@ -118,7 +118,7 @@ export default function AskMikeSummary({
             {risks.map(function (risk) {
               return (
                 <li key={risk.id}>
-                  <Link href={risk.href} className="block rounded border border-m-border bg-m-dark/60 px-3 py-2 hover:border-[#c2185b]/50">
+                  <Link href={risk.href} className="block rounded-xl border border-m-border bg-m-dark/60 px-3 py-2 hover:border-m-accent/50">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={
@@ -149,7 +149,7 @@ export default function AskMikeSummary({
                 <li key={idx} className="text-sm text-white/90 flex gap-2">
                   <span className="text-m-text-muted w-4 shrink-0">{idx + 1}.</span>
                   {action.href ? (
-                    <Link href={action.href} className="hover:text-[#c2185b]">
+                    <Link href={action.href} className="hover:text-m-accent">
                       {action.label}
                     </Link>
                   ) : (
@@ -189,7 +189,7 @@ export default function AskMikeSummary({
                   key={item.label}
                   type="button"
                   onClick={() => openAskMike(item.question)}
-                  className="min-h-9 text-[11px] px-3 py-2 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-[#c2185b]/50"
+                  className="min-h-11 text-[11px] px-3 py-2 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
                 >
                   {item.label}
                 </button>

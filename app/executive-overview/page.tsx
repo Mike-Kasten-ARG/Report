@@ -16,6 +16,7 @@ import {
 import ChartContainer from "../components/ChartContainer";
 import KPICard from "../components/KPICard";
 import { compactMoney } from "../components/OpenOrderControls";
+import { UiError, UiLoading } from "../components/UiStates";
 import { fmtPct } from "../lib/glFormat";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
@@ -84,23 +85,11 @@ export default function ExecutiveOverviewPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <UiLoading label="Loading Morning Brief" />;
   }
 
   if (error) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-6">☕ Morning Brief</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
-      </div>
-    );
+    return <UiError title="☕ Morning Brief" error={error} />;
   }
 
   const w = data?.windows || {};
@@ -159,19 +148,19 @@ export default function ExecutiveOverviewPage() {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-1">
-        <h1 className="text-2xl font-bold text-white">☕ Morning Brief</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-white">☕ Morning Brief</h1>
         <a
           href={"/api/executive-overview/pdf" + query.suffix}
-          className="inline-flex items-center min-h-11 px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
+          className="ui-btn-primary"
         >
           Download Brief PDF
         </a>
       </div>
-      <p className="text-sm text-m-text-muted mb-6">
+      <p className="text-sm text-m-text-muted mb-6 leading-relaxed">
         As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
       </p>
 
-      <div className="bg-m-card rounded-lg p-6 border border-m-accent/40 mb-6">
+      <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">Mike Says</p>

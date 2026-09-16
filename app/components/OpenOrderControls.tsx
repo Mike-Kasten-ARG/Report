@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const SELECT_CLASS =
-  "bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent";
+  "min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text normal-case tracking-normal focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25";
 
 export function FilterSelect({
   title,
@@ -137,7 +137,7 @@ export function FilterSearchSelect({
         <span className="text-m-text-muted">{open ? "▴" : "▾"}</span>
       </button>
       {open ? (
-        <div className="absolute right-0 top-full z-40 mt-1 w-72 rounded border border-m-border bg-m-card shadow-xl">
+        <div className="absolute right-0 top-full z-40 mt-1 w-72 rounded-xl border border-m-border bg-m-card shadow-xl">
           <div className="p-2 border-b border-m-border">
             <input
               ref={inputRef}
@@ -170,7 +170,7 @@ export function FilterSearchSelect({
                     role="option"
                     aria-selected={selected}
                     className={
-                      "w-full text-left px-2 py-1.5 text-sm normal-case tracking-normal truncate " +
+                      "w-full min-h-11 text-left px-3 py-2 text-sm normal-case tracking-normal truncate " +
                       (highlighted ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
                     }
                     onMouseEnter={() => setHi(idx)}
@@ -271,7 +271,7 @@ export function FilterMultiSelect({
         <span className="text-m-text-muted">{open ? "▴" : "▾"}</span>
       </button>
       {open ? (
-        <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded border border-m-border bg-m-card shadow-xl">
+        <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded-xl border border-m-border bg-m-card shadow-xl">
           <div className="p-2 border-b border-m-border">
             <input
               value={q}
@@ -293,7 +293,7 @@ export function FilterMultiSelect({
               const checked = !isAll && values.indexOf(name) >= 0;
               return (
                 <li key={name}>
-                  <label className="flex items-center gap-2 px-2 py-1.5 text-sm normal-case tracking-normal text-m-text hover:bg-m-dark cursor-pointer">
+                  <label className="flex items-center gap-2 min-h-11 px-3 py-2 text-sm normal-case tracking-normal text-m-text hover:bg-m-dark cursor-pointer">
                     <input
                       type="checkbox"
                       checked={checked}

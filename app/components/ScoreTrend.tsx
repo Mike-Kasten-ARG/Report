@@ -72,11 +72,11 @@ export function ScoreLookbackToggle({
   value: 1 | 6;
   onChange: (value: 1 | 6) => void;
 }) {
-  const btn = "px-3 py-1.5 text-xs font-medium transition-colors";
+  const btn = "min-h-11 px-3 py-2 text-xs font-medium transition-colors";
   const on = "bg-m-accent text-m-on-accent";
   const off = "bg-transparent text-m-text-muted hover:text-white";
   return (
-    <div className="inline-flex rounded-md border border-m-border overflow-hidden">
+    <div className="inline-flex rounded-lg border border-m-border overflow-hidden">
       <button type="button" className={btn + " " + (value === 1 ? on : off)} onClick={() => onChange(1)}>
         Last month
       </button>
