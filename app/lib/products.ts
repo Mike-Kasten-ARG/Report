@@ -12,9 +12,10 @@ export type ProductChrome = "app" | "bare";
 
 export type Product = {
   id: string;
-  /** Wordmark / menu label. */
+  /** Wordmark / current-product title in the logo switcher header. */
   label: string;
   href: string;
+  /** Dropdown detail under the menu item (short name). */
   description: string;
   /**
    * When true, the switcher hides this entry unless sessionIsMaster() is true.
@@ -46,7 +47,7 @@ export const PRODUCTS: Product[] = [
     id: "crm",
     label: "MCubed CRM",
     href: "/crm",
-    description: "MCubed CRM",
+    description: "CRM",
     masterOnly: true,
     pathPrefixes: ["/crm"],
     apiPrefixes: ["/api/crm"],

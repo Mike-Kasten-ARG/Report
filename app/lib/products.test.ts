@@ -15,12 +15,36 @@ import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs"
 test("product catalog is BI plus master-only CRM and MCubed Collections", function () {
   assert.deepEqual(
     PRODUCTS.map(function (p) {
-      return { id: p.id, label: p.label, href: p.href, masterOnly: !!p.masterOnly };
+      return {
+        id: p.id,
+        label: p.label,
+        description: p.description,
+        href: p.href,
+        masterOnly: !!p.masterOnly,
+      };
     }),
     [
-      { id: "bi", label: "MCubed BI", href: "/", masterOnly: false },
-      { id: "crm", label: "MCubed CRM", href: "/crm", masterOnly: true },
-      { id: "collections", label: "MCubed Collections", href: "/collections", masterOnly: true },
+      {
+        id: "bi",
+        label: "MCubed BI",
+        description: "Business intelligence",
+        href: "/",
+        masterOnly: false,
+      },
+      {
+        id: "crm",
+        label: "MCubed CRM",
+        description: "CRM",
+        href: "/crm",
+        masterOnly: true,
+      },
+      {
+        id: "collections",
+        label: "MCubed Collections",
+        description: "Collections",
+        href: "/collections",
+        masterOnly: true,
+      },
     ]
   );
 });
