@@ -2,7 +2,6 @@
 // @ts-nocheck
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -16,8 +15,9 @@ import {
 import ChartContainer from "../components/ChartContainer";
 import KPICard from "../components/KPICard";
 import { compactMoney } from "../components/OpenOrderControls";
-import { UiError, UiLoading } from "../components/UiStates";
+import { UiError } from "../components/UiStates";
 import { fmtPct } from "../lib/glFormat";
+import { useBriefLoad } from "../lib/useBriefLoad";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -62,35 +62,13 @@ function KpiLink({ href, children }: { href: string; children: any }) {
   );
 }
 
+function PulseCard() {
+  return <div className="h-[5.5rem] rounded-xl border border-m-border bg-m-card animate-pulse" />;
+}
+
 export default function ExecutiveOverviewPage() {
   const query = useInvoiceQuery();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    fetch("/api/executive-overview" + query.suffix)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.error) setError(d.error);
-        else setData(d);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message || "Failed to fetch data");
-        setLoading(false);
-      });
-  }, [query.suffix]);
-
-  if (loading && !data) {
-    return <UiLoading label="Loading Morning Brief" />;
-  }
-
-  if (error) {
-    return <UiError title="☕ Morning Brief" error={error} />;
-  }
+  const { data, loading, filling, error } = useBriefLoad(query.suffix);
 
   const w = data?.windows || {};
   const hrefs = data?.hrefs || {};
@@ -156,9 +134,18 @@ export default function ExecutiveOverviewPage() {
           Download Brief PDF
         </a>
       </div>
-      <p className="text-sm text-m-text-muted mb-6 leading-relaxed">
+      <p className="text-sm text-m-text-muted mb-2 leading-relaxed">
         As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
       </p>
+      {filling ? (
+        <p className="text-[11px] text-m-accent mb-4" role="status">
+          Filling ops, shorts, and forecasts…
+        </p>
+      ) : (
+        <div className="mb-4" />
+      )}
+
+      {error && !data ? <UiError title="" error={error} /> : null}
 
       <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -231,7 +218,9 @@ export default function ExecutiveOverviewPage() {
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
         <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-3">Needs attention</p>
-        {!exceptions.length ? (
+        {!data ? (
+          <p className="text-sm text-m-text-muted">{loading ? "Reading the books…" : "Nothing flashing on the exception list."}</p>
+        ) : !exceptions.length ? (
           <p className="text-sm text-m-text-muted">Nothing flashing on the exception list.</p>
         ) : (
           <ul className="divide-y divide-m-border">{exceptionItems}</ul>
@@ -282,10 +271,24 @@ export default function ExecutiveOverviewPage() {
             })}
           </ul>
         </div>
+      ) : filling || (loading && !data) ? (
+        <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
+          <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-1">Forecasts — not facts</p>
+          <p className="text-sm text-m-text-muted">Loading forecasts…</p>
+        </div>
       ) : null}
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        {!data ? (
+          <>
+            <PulseCard />
+            <PulseCard />
+            <PulseCard />
+            <PulseCard />
+          </>
+        ) : (
+          <>
         <KpiLink href={hrefs.arOpen || "/ar-ap-dash/open"}>
           <KPICard
             title="Current AR"
@@ -318,10 +321,22 @@ export default function ExecutiveOverviewPage() {
             subtitle="Rough working capital from the three ledgers"
           />
         </KpiLink>
+          </>
+        )}
       </div>
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales</h2>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+        {!data ? (
+          <>
+            <PulseCard />
+            <PulseCard />
+            <PulseCard />
+            <PulseCard />
+            <PulseCard />
+          </>
+        ) : (
+          <>
         <KpiLink href={invoiceOverview}>
           <KPICard title="Yesterday" value={compactMoney(data?.yesterday || 0)} subtitle={yesterdaySub} />
         </KpiLink>
@@ -349,8 +364,11 @@ export default function ExecutiveOverviewPage() {
         <KpiLink href={invoiceOverview}>
           <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
         </KpiLink>
+          </>
+        )}
       </div>
 
+      {data ? (
       <ChartContainer title="This span vs prior span">
         <p className="text-[10px] text-m-text-muted mb-2">MTD vs last-month-to-date · YTD vs last-year-to-date</p>
         <div className="h-64">
@@ -367,6 +385,9 @@ export default function ExecutiveOverviewPage() {
           </ResponsiveContainer>
         </div>
       </ChartContainer>
+      ) : (
+        <div className="h-64 rounded-xl border border-m-border bg-m-card animate-pulse mb-8" />
+      )}
 
       <p className="text-[11px] text-m-text-muted mt-8">
         As of {w.asOf || "—"}
