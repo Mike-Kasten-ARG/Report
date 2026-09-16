@@ -94,48 +94,6 @@ test("fetchLetterCustomers returns Unauthorized without continuing on 401", asyn
   assert.equal(calls.length, 1);
 });
 
-test("parseLetterInvoicesPayload keeps lite core invoiceCount when stubs are present", function () {
-  const core = parseLetterInvoicesPayload(
-    {
-      partial: "core",
-      bucket: "0-30",
-      customers: [
-        {
-          id: "C1",
-          name: "Acme",
-          invoiceCount: 4,
-          balance: 80,
-          invoices: [{ id: "C1:lite", invoiceNum: "", bucket: "0-30", daysPastDue: 12, balance: 80 }],
-        },
-      ],
-    },
-    "0-30"
-  );
-  assert.equal(core.partial, "core");
-  assert.equal(core.customers[0].invoiceCount, 4);
-  assert.equal(core.invoiceCount, 4);
-  assert.equal(core.customers[0].invoices[0].bucket, "0-30");
-});
-
-test("fetchLetterCustomers core hits letters invoices only", async function () {
-  const calls: string[] = [];
-  async function fetcher(input: RequestInfo | URL) {
-    calls.push(String(input));
-    return new Response(
-      JSON.stringify({
-        partial: "core",
-        customers: [{ id: "C1", name: "Acme", invoiceCount: 2, balance: 9, invoices: [] }],
-      }),
-      { status: 200, headers: { "content-type": "application/json" } }
-    );
-  }
-  const data = await fetchLetterCustomers("0-30", fetcher, { mode: "core" });
-  assert.equal(data.error, null);
-  assert.equal(data.customers[0].id, "C1");
-  assert.equal(data.invoiceCount, 2);
-  assert.deepEqual(calls, ["/api/collections/letters/invoices?bucket=0-30&core=1"]);
-});
-
 test("fetchLetterCustomers prefers Coder 1 aging invoices then falls back", async function () {
   const calls: string[] = [];
   async function fetcher(input: RequestInfo | URL) {

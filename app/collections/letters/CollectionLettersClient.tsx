@@ -14,11 +14,6 @@ import {
 } from "../../lib/collections/buckets";
 import { fetchLetterCustomers, type LetterCustomer } from "../../lib/collections/invoiceShape";
 import {
-  customerInvoiceDetailsPending,
-  isLiteInvoiceStub,
-  mergeLetterCustomerSlices,
-} from "../../lib/collections/letterLoad";
-import {
   assignCollectionLetters,
   buildLetterActionBody,
   fetchLetterTypes,
@@ -70,7 +65,6 @@ export default function CollectionLettersClient() {
   const [source, setSource] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [hydrating, setHydrating] = useState(false);
 
   const [types, setTypes] = useState<LetterType[]>([]);
   const [typesStub, setTypesStub] = useState(false);
@@ -89,15 +83,17 @@ export default function CollectionLettersClient() {
     function () {
       let cancelled = false;
       setLoading(true);
-      setHydrating(false);
       setLoadError(null);
       setSelected({});
-
-      fetchLetterTypes().then(function (letterTypes) {
+      Promise.all([fetchLetterCustomers(bucket), fetchLetterTypes()]).then(function (results) {
         if (cancelled) return;
-        setLoadError(function (current) {
-          return letterTypes.status === 401 ? "Unauthorized" : current;
-        });
+        const invoices = results[0];
+        const letterTypes = results[1];
+        setCustomers(invoices.customers);
+        setInvoiceCount(invoices.invoiceCount);
+        setBalance(invoices.balance);
+        setSource(invoices.source);
+        setLoadError(invoices.status === 401 || letterTypes.status === 401 ? "Unauthorized" : invoices.error);
         setTypes(letterTypes.status === 401 ? [] : letterTypes.types);
         setTypesStub(letterTypes.stub);
         setTypesNote(
@@ -115,43 +111,8 @@ export default function CollectionLettersClient() {
           }
           return letterTypes.types[0] ? letterTypes.types[0].id : "";
         });
-      });
-
-      // Core-then-slices: do not Promise.all PTP/history/full AR. #126 can rank `customers`
-      // (lite stubs carry worst bucket) and hydrate brokenPtp after this paint.
-      fetchLetterCustomers(bucket, fetch, { mode: "core" }).then(function (core) {
-        if (cancelled) return;
-        setCustomers(core.customers);
-        setInvoiceCount(core.invoiceCount);
-        setBalance(core.balance);
-        setSource(core.source);
-        setLoadError(core.status === 401 ? "Unauthorized" : core.error);
         setLoading(false);
-        if (core.error && !core.customers.length) {
-          setHydrating(false);
-          return null;
-        }
-        setHydrating(true);
-        return fetchLetterCustomers(bucket, fetch, { mode: "slices" });
-      })
-        .then(function (slices) {
-          if (cancelled || !slices) return;
-          if (!slices.error) {
-            setCustomers(function (prev) {
-              return mergeLetterCustomerSlices(prev, slices.customers);
-            });
-            setInvoiceCount(slices.invoiceCount);
-            setBalance(slices.balance);
-            setSource(slices.source);
-          }
-          setHydrating(false);
-        })
-        .catch(function () {
-          if (cancelled) return;
-          setLoading(false);
-          setHydrating(false);
-        });
-
+      });
       return function () {
         cancelled = true;
       };
@@ -179,7 +140,6 @@ export default function CollectionLettersClient() {
       for (let i = 0; i < customers.length; i++) {
         const invoices = customers[i].invoices;
         for (let j = 0; j < invoices.length; j++) {
-          if (isLiteInvoiceStub(invoices[j])) continue;
           if (selected[invoices[j].id]) ids.push(invoices[j].id);
         }
       }
@@ -223,7 +183,6 @@ export default function CollectionLettersClient() {
   }
 
   function toggleCustomer(customer: LetterCustomer) {
-    if (customerInvoiceDetailsPending(customer)) return;
     const ids = customer.invoices.map(function (invoice) {
       return invoice.id;
     });
@@ -455,12 +414,7 @@ export default function CollectionLettersClient() {
         </div>
       ) : null}
 
-      {hydrating ? (
-        <p className="mb-4 text-xs text-m-text-muted" role="status">
-          Loading invoice lines…
-        </p>
-      ) : null}
-      {loading && !customers.length ? <UiLoading label="Loading collection letters" /> : null}
+      {loading ? <UiLoading label="Loading collection letters" /> : null}
       {!loading && loadError && !customers.length ? <UiError title="Collection letters" error={loadError} /> : null}
       {!loading && !loadError && !filtered.length ? (
         <UiEmpty>
@@ -468,13 +422,12 @@ export default function CollectionLettersClient() {
         </UiEmpty>
       ) : null}
 
-      {filtered.length ? (
+      {!loading && filtered.length ? (
         <ul className="space-y-3">
           {filtered.map(function (customer) {
             const expanded = !!open[customer.id];
             const picked = selectedOnCustomer(customer);
             const allOn = picked === customer.invoices.length && customer.invoices.length > 0;
-            const detailsPending = customerInvoiceDetailsPending(customer);
             return (
               <li key={customer.id} className="ui-card overflow-hidden">
                 <div className="flex items-stretch gap-2 px-3 py-3 sm:px-4">
@@ -484,7 +437,6 @@ export default function CollectionLettersClient() {
                       type="checkbox"
                       className="h-4 w-4 accent-m-accent"
                       checked={allOn}
-                      disabled={detailsPending}
                       ref={function (el) {
                         if (el) el.indeterminate = picked > 0 && !allOn;
                       }}
@@ -535,9 +487,6 @@ export default function CollectionLettersClient() {
                 </div>
                 {expanded ? (
                   <div className="border-t border-m-border/70">
-                    {detailsPending ? (
-                      <p className="px-4 py-3 text-sm text-m-text-muted">Loading invoices…</p>
-                    ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[36rem] text-sm">
                         <thead>
@@ -578,7 +527,6 @@ export default function CollectionLettersClient() {
                         </tbody>
                       </table>
                     </div>
-                    )}
                   </div>
                 ) : null}
               </li>
@@ -590,7 +538,6 @@ export default function CollectionLettersClient() {
       <p className="mt-6 text-xs text-m-text-muted">
         Drill URL: <code className="text-white/80">{collectionsBucketHref(bucket)}</code>
         {source ? " · invoices from " + source : ""}
-        {hydrating ? " · hydrating invoice lines" : ""}
       </p>
       <CollectionCustomerDrawer
         customer={drawerCustomer}
