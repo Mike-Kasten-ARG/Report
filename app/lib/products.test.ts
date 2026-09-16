@@ -54,10 +54,13 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm").id, "crm");
   assert.equal(productFromPath("/crm/").id, "crm");
   assert.equal(productFromPath("/crm/contacts").id, "crm");
+  assert.equal(productFromPath("/crm/accounts").id, "crm");
+  assert.equal(productFromPath("/crm/accounts/abc").id, "crm");
   assert.equal(productFromPath("/collections").id, "collections");
   assert.equal(productFromPath("/collections/homepage").id, "collections");
   assert.equal(productFromPath("/collections/task-list").id, "collections");
   assert.equal(productFromPath("/collections/letters").id, "collections");
+  assert.equal(productFromPath("/collections/over-promise").id, "collections");
   assert.equal(productFromPath("/collections/letter-types").id, "collections");
   assert.equal(productFromPath("/collections/queue").id, "collections");
   assert.equal(productFromPath("/").id, "bi");
@@ -107,7 +110,10 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/crm"), true);
   assert.equal(isMasterOnlyAppPath("/crm/future"), true);
   assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/accounts"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/accounts/abc"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts/1"), true);
   assert.equal(isMasterOnlyAppPath("/collections"), true);
@@ -115,6 +121,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/collections/task-list"), true);
   assert.equal(isMasterOnlyAppPath("/collections/letters"), true);
   assert.equal(isMasterOnlyAppPath("/collections/letter-types"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/over-promise"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/aging"), true);
@@ -131,6 +138,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/api/collections/promises/summary"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/notes"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/manager-strip"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/over-promise"), true);
   assert.equal(isMasterOnlyAppPath("/"), false);
   assert.equal(isMasterOnlyAppPath("/invoice-dash"), false);
   assert.equal(isMasterOnlyAppPath("/api/orders"), false);
@@ -141,6 +149,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm"), true);
   assert.equal(isCrmPath("/crm/future"), true);
   assert.equal(isCrmPath("/crm/contacts"), true);
+  assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/"), false);
   assert.equal(isCrmPath("/invoice-dash"), false);
   assert.equal(isCollectionsPath("/collections"), true);
@@ -148,18 +157,21 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCollectionsPath("/collections/task-list"), true);
   assert.equal(isCollectionsPath("/collections/letters"), true);
   assert.equal(isCollectionsPath("/collections/letter-types"), true);
+  assert.equal(isCollectionsPath("/collections/over-promise"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(tabIdForPagePath("/collections/task-list"), null);
   assert.equal(tabIdForPagePath("/collections/letters"), null);
   assert.equal(tabIdForPagePath("/collections/letter-types"), null);
+  assert.equal(tabIdForPagePath("/collections/over-promise"), null);
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
   assert.equal(expandedSectionName("/collections/task-list"), "");
   assert.equal(expandedSectionName("/collections/letters"), "");
   assert.equal(expandedSectionName("/collections/letter-types"), "");
+  assert.equal(expandedSectionName("/collections/over-promise"), "");
   const ids = NAV_SECTIONS.map(function (section) {
     return section.id;
   });

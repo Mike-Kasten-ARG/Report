@@ -6,8 +6,11 @@ import {
   COLLECTIONS_LETTER_TYPES_HREF,
   COLLECTIONS_MANAGER_STRIP_HREF,
   COLLECTIONS_NAV,
+  COLLECTIONS_OVER_PROMISE_API,
+  COLLECTIONS_OVER_PROMISE_HREF,
   COLLECTIONS_TASK_LIST_HREF,
   collectionsLettersHref,
+  collectionsLettersWorkHref,
   collectionsNavActive,
   customer360Href,
   isLetterBucketId,
@@ -21,7 +24,7 @@ test("manager strip mounts on Homepage and Task List routes", function () {
   assert.equal(COLLECTIONS_MANAGER_STRIP_HREF, "/api/collections/manager-strip");
 });
 
-test("Collections nav is Homepage (Aging), Task List, Letters, and Letter types", function () {
+test("Collections nav is Homepage (Aging), Task List, Over-promise, Letters, and Letter types", function () {
   assert.deepEqual(
     COLLECTIONS_NAV.map(function (item) {
       return { id: item.id, name: item.name, path: item.path };
@@ -29,10 +32,13 @@ test("Collections nav is Homepage (Aging), Task List, Letters, and Letter types"
     [
       { id: "homepage", name: "Homepage (Aging)", path: "/collections/homepage" },
       { id: "task-list", name: "Task List", path: "/collections/task-list" },
+      { id: "over-promise", name: "Over-promise", path: "/collections/over-promise" },
       { id: "letters", name: "Letters", path: "/collections/letters" },
       { id: "letter-types", name: "Letter types", path: "/collections/letter-types" },
     ]
   );
+  assert.equal(COLLECTIONS_OVER_PROMISE_HREF, "/collections/over-promise");
+  assert.equal(COLLECTIONS_OVER_PROMISE_API, "/api/collections/over-promise");
   assert.equal(COLLECTIONS_HOME_HREF, "/collections/homepage");
   assert.equal(COLLECTIONS_TASK_LIST_HREF, "/collections/task-list");
   assert.equal(COLLECTIONS_LETTERS_HREF, "/collections/letters");
@@ -44,6 +50,11 @@ test("letter drills encode bucket on /collections/letters", function () {
   assert.equal(collectionsLettersHref(), "/collections/letters");
   assert.equal(collectionsLettersHref("0-30"), "/collections/letters?bucket=0-30");
   assert.equal(collectionsLettersHref("120+"), "/collections/letters?bucket=120%2B");
+  assert.equal(
+    collectionsLettersWorkHref({ bucket: "90-120", customerId: "C9" }),
+    "/collections/letters?bucket=90-120&customer=C9"
+  );
+  assert.equal(collectionsLettersWorkHref({ customerId: "1001" }), "/collections/letters?customer=1001");
   assert.equal(isLetterBucketId("90-120"), true);
   assert.equal(isLetterBucketId("current"), false);
   assert.equal(letterBucketFromSearch({ bucket: "30-60" }), "30-60");
@@ -67,4 +78,7 @@ test("Collections nav active matching does not bleed across sibling routes", fun
   assert.equal(collectionsNavActive("/collections/letter-types", COLLECTIONS_LETTERS_HREF), false);
   assert.equal(collectionsNavActive("/collections/letter-types", COLLECTIONS_LETTER_TYPES_HREF), true);
   assert.equal(collectionsNavActive("/collections/letters", COLLECTIONS_LETTER_TYPES_HREF), false);
+  assert.equal(collectionsNavActive("/collections/over-promise", COLLECTIONS_OVER_PROMISE_HREF), true);
+  assert.equal(collectionsNavActive("/collections/over-promise", COLLECTIONS_TASK_LIST_HREF), false);
+  assert.equal(collectionsNavActive("/collections/task-list", COLLECTIONS_OVER_PROMISE_HREF), false);
 });

@@ -227,7 +227,7 @@ export async function listPromises(tenantId: string, filters: PromiseListFilters
   const to = parseFollowUpAt(filters.to);
   const brokenOnly = filters.broken === true;
   const today = utcToday();
-  const limit = Math.min(500, Math.max(1, Number(filters.limit) || 200));
+  const limit = Math.min(5000, Math.max(1, Number(filters.limit) || 200));
 
   return wrapDb(async function () {
     const rows = await sql`

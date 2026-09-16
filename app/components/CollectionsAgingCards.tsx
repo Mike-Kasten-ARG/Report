@@ -59,8 +59,10 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
       })
       .then(function (res) {
         if (cancelled) return;
-        if (!res.ok || res.body?.error) {
+        if (!res.ok) {
           setError(String(res.body?.error || "Failed to load aging"));
+        } else if (res.body?.error && !Array.isArray(res.body.buckets)) {
+          setError(String(res.body.error));
         } else {
           setData(res.body);
         }

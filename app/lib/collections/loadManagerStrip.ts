@@ -92,7 +92,7 @@ export async function loadAgingFromOpenAr(companyTag: string): Promise<StripAgin
     }
     return agingFromSqlRows(mapped, asOf);
   } catch (e) {
-    return emptyStripAging(dbUnavailable(e) ? "Open AR aging is not available yet." : "Open AR aging is not available yet.");
+    return emptyStripAging("Failed to load open AR aging.");
   }
 }
 
