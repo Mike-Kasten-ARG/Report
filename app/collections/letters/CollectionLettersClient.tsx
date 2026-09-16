@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import CollectionCustomerDrawer from "../../components/collections/CollectionCustomerDrawer";
+import Customer360Link from "../../components/Customer360Link";
 import {
   COLLECTIONS_BUCKETS,
   collectionsBucketHref,
@@ -467,6 +468,13 @@ export default function CollectionLettersClient() {
                       <span className="mt-0.5 block text-sm text-white">{compactMoney(customer.balance)}</span>
                     </span>
                   </button>
+                  <Customer360Link
+                    customerId={customer.id}
+                    badge={false}
+                    className="ui-btn shrink-0 px-3 text-xs"
+                  >
+                    360
+                  </Customer360Link>
                   <button
                     type="button"
                     className="ui-btn shrink-0 px-3 text-xs"

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { customer360Href } from "../mikes360/customerHref";
 import { fetchLetterCustomers, groupInvoicesByCustomer, parseLetterInvoicesPayload } from "./invoiceShape";
 
 test("groupInvoicesByCustomer sorts by open balance", function () {
@@ -45,6 +46,7 @@ test("groupInvoicesByCustomer sorts by open balance", function () {
     },
   ]);
   assert.equal(grouped[0].id, "b");
+  assert.equal(customer360Href({ customerId: grouped[0].id }), "/mikes-360/customer?customer=b");
   assert.equal(grouped[1].id, "a");
   assert.equal(grouped[1].invoices.length, 2);
   assert.equal(grouped[1].balance, 15);

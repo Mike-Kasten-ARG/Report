@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import type { LetterCustomer } from "../../lib/collections/invoiceShape";
+import Customer360Link from "../Customer360Link";
 
 /**
  * Customer detail drawer used by Collection Letters.
@@ -56,7 +57,7 @@ export default function CollectionCustomerDrawer({
           <div className="min-w-0">
             <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customer</p>
             <h2 id="collection-customer-drawer-title" className="mt-1 truncate text-lg font-semibold text-white">
-              {customer.name}
+              <Customer360Link customerId={customer.id}>{customer.name}</Customer360Link>
             </h2>
             <p className="truncate text-xs text-m-text-muted">{customer.id}</p>
           </div>

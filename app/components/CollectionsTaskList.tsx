@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import CollectionsFollowUpDateField from "./CollectionsFollowUpDateField";
 import CollectionsTaskCalendar from "./CollectionsTaskCalendar";
+import Customer360Link from "./Customer360Link";
 import KPICard from "./KPICard";
 import { FilterSelect, compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
@@ -351,7 +352,9 @@ export default function CollectionsTaskList() {
                   return (
                     <tr key={task.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
                       <td className="px-4 py-3 text-white">
-                        <span className="block font-medium">{task.customerName}</span>
+                        <Customer360Link customerKey={task.customerKey} id={task.id}>
+                          {task.customerName}
+                        </Customer360Link>
                         <span className="block text-xs text-m-text-muted">
                           {task.customerKey}
                           {task.branch ? " · " + task.branch : ""}
