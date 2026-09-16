@@ -36,6 +36,15 @@ test("Contacts empty copy is honest about CRM_DATABASE_URL vs filters vs account
   assert.equal(missingTable.kind, "missing_table");
   assert.match(missingTable.body, /was not found on CRM_DATABASE_URL/);
 
+  const denied = contactsEmptyView({
+    error:
+      "TODO(backend): GRANT SELECT, INSERT, UPDATE ON public.nte_contacts to the CRM_DATABASE_URL role (see app/lib/crm/schema.sql). Do not CREATE this Inform table from the app. permission denied for table nte_contacts",
+  });
+  assert.equal(denied.kind, "permission");
+  assert.equal(denied.tone, "error");
+  assert.match(denied.body, /TODO\(backend\)/);
+  assert.doesNotMatch(denied.title + denied.body, /Hermes/i);
+
   const boom = contactsEmptyView({ error: "relation does not exist" });
   assert.equal(boom.kind, "error");
   assert.equal(boom.tone, "error");

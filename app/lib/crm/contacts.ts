@@ -30,6 +30,7 @@ import {
   type PgColumn,
 } from "./contactsSource";
 import { crmAccountHref, crmContactDetailHref } from "./routes";
+import { probeCrmTable, wrapCrmDb, crmTableSetupError } from "./schemaErrors";
 
 /** Coder 2 dotted create events: contact.created (not contact_created / contact.create). */
 export const CRM_CONTACT_CREATED_EVENT_TYPE = "contact.created";
@@ -335,6 +336,19 @@ async function resolveContactsTable(sql: NeonSql): Promise<{
     return cachedContactsTable;
   }
 
+  try {
+    await probeCrmTable(sql, "nte_contacts");
+  } catch (e: unknown) {
+    throw new Error(
+      crmTableSetupError({
+        table: "public.nte_contacts",
+        privileges: "SELECT, INSERT, UPDATE",
+        error: e,
+        inform: true,
+      })
+    );
+  }
+
   const contactTables = await listPublicContactTables(sql);
   const picked = pickContactsMasterTable(contactTables);
   if (!picked) {
@@ -470,6 +484,7 @@ export async function loadCrmContacts(filters: {
   lite?: boolean;
   meta?: boolean;
 }): Promise<CrmContactsPage> {
+  return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
   const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
@@ -592,11 +607,13 @@ export async function loadCrmContacts(filters: {
     meta: false,
     truncated: sliced.truncated,
   };
+  }, { inform: true });
 }
 
 export async function loadCrmContact(id: string): Promise<{ contact: CrmContact; source: CrmContactsSource } | null> {
   const wanted = String(id || "").trim();
   if (!wanted) return null;
+  return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
   const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
@@ -654,6 +671,7 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
   }
 
   return null;
+  }, { inform: true });
 }
 
 function contactWhereSql(
@@ -696,6 +714,7 @@ export async function updateCrmContactHygiene(
   if (!wanted) {
     throw new ContactHygieneWriteError("Contact id is required", 400);
   }
+  return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
 
   const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
@@ -773,6 +792,7 @@ export async function updateCrmContactHygiene(
     throw new ContactHygieneWriteError("Contact not found", 404);
   }
   return { contact: shapeContact(rows[0], map), source: source };
+  }, { inform: true });
 }
 
 function idDefaultSql(dataType: string, hasDefault: boolean): string | null {
@@ -806,6 +826,7 @@ export async function createCrmContact(opts: {
   actorId?: string | null;
   actorLabel?: string | null;
 }): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
+  return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
   const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
@@ -903,5 +924,6 @@ export async function createCrmContact(opts: {
     },
   });
   return { contact: contact, source: source };
+  }, { inform: true });
 }
 

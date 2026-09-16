@@ -3,6 +3,7 @@ import { listCrmAccountsPage } from "../../../lib/crm/accounts";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { searchQueryFromParams } from "../../../lib/crm/accountsRoutes";
 import { parseLiteFlag } from "../../../lib/crm/chromeLoad";
+import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +24,7 @@ export async function GET(request: Request) {
       limit: page.limit,
     });
   } catch (e: any) {
-    return NextResponse.json(
-      { error: e && e.message ? String(e.message) : "Failed to load CRM accounts" },
-      { status: 500 }
-    );
+    const msg = crmErrorText(e, "Failed to load CRM accounts");
+    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
   }
 }

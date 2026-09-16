@@ -7,7 +7,6 @@
 import { crmTenantMatchers } from "./accountsModel";
 import {
   CRM_ACTIVITY_TABLE,
-  crmActivitySetupError,
   crmActivitySubjectFromBody,
   isoStamp,
   mapCrmActivityRow,
@@ -20,6 +19,7 @@ import {
   type CrmActivityNoteType,
 } from "./activityModel";
 import { getCrmSql } from "./db";
+import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
 export {
   CRM_ACTIVITY_API,
@@ -82,23 +82,8 @@ function requireColumn(available: Set<string>, candidates: string[], label: stri
   return col;
 }
 
-function isPermissionError(e: unknown) {
-  const msg = String((e && (e as Error).message) || e || "").toLowerCase();
-  return msg.indexOf("permission denied") >= 0;
-}
-
-function isMissingRelation(e: unknown) {
-  const msg = String((e && (e as Error).message) || e || "").toLowerCase();
-  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
-}
-
 function wrapDb<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch(function (e: unknown) {
-    if (isMissingRelation(e) || isPermissionError(e)) {
-      throw new Error(crmActivitySetupError(e));
-    }
-    throw e;
-  });
+  return wrapCrmDb(CRM_ACTIVITY_TABLE, "SELECT, INSERT, UPDATE", fn);
 }
 
 async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
@@ -131,6 +116,7 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
     if (name) available.add(name);
   }
   if (!available.size) {
+    await requireCrmTable(sql, "crm_activities", "SELECT, INSERT, UPDATE");
     throw new Error("public.crm_activities was not found on CRM_DATABASE_URL");
   }
   cachedColumns = {

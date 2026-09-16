@@ -135,7 +135,8 @@ test("B5 does not CREATE crm_activities", function () {
   assert.doesNotMatch(src, /CREATE TABLE/);
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");
   const msg = crmActivitySetupError(new Error("permission denied for table"));
-  assert.match(msg, /crm_activities/);
+  assert.match(msg, /TODO\(backend\)/);
+  assert.match(msg, /GRANT SELECT, INSERT, UPDATE ON public\.crm_activities/);
   assert.doesNotMatch(msg, /Hermes/i);
 });
 

@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS, auditActorFromMaster, writeAuditEvent } from "../../../l
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { createCrmActivity, crmActivityLastTouch, listCrmActivity } from "../../../lib/crm/activity";
 import { lastTouchesFromNotes } from "../../../lib/crm/activityModel";
+import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,7 +13,7 @@ function clientError(msg: string) {
 }
 
 function setupStatus(msg: string) {
-  if (/CRM_DATABASE_URL is not set|not DATABASE_URL|was not found on CRM_DATABASE_URL/i.test(msg)) return 503;
+  if (crmRouteStatus(msg) === 503) return 503;
   return clientError(msg) ? 400 : 500;
 }
 
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load CRM activity";
+    const msg = crmErrorText(e, "Failed to load CRM activity");
     return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: setupStatus(msg) });
   }
 }
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ note: saved, lastTouchAt: saved.createdAt });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to add CRM note";
+    const msg = crmErrorText(e, "Failed to add CRM note");
     return NextResponse.json({ error: msg }, { status: setupStatus(msg) });
   }
 }

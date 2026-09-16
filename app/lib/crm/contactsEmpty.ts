@@ -9,6 +9,7 @@ export type ContactsEmptyKind =
   | "missing_url"
   | "missing_table"
   | "wrong_database"
+  | "permission"
   | "error"
   | "account_empty"
   | "filtered_empty"
@@ -55,6 +56,7 @@ export function classifyContactsSourceError(error?: string | null): ContactsEmpt
   if (!msg) return null;
   if (/CRM_DATABASE_URL is not set/i.test(msg)) return "missing_url";
   if (/must use CRM_DATABASE_URL/i.test(msg) || /not DATABASE_URL/i.test(msg)) return "wrong_database";
+  if (/TODO\(backend\)/i.test(msg) || /permission denied/i.test(msg)) return "permission";
   if (/public\.nte_contacts was not found/i.test(msg)) return "missing_table";
   return null;
 }
@@ -78,6 +80,14 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       title: "CRM_DATABASE_URL must not be the BI database",
       body:
         "Contacts must use CRM_DATABASE_URL, not DATABASE_URL. The list cannot load until those URLs are different.",
+    };
+  }
+  if (sourceKind === "permission") {
+    return {
+      kind: "permission",
+      tone: "error",
+      title: "CRM contacts permission denied",
+      body: error,
     };
   }
   if (sourceKind === "missing_table") {

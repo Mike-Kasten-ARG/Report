@@ -1,4 +1,5 @@
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF, CRM_OPPORTUNITIES_HREF } from "./nav";
+import { crmTableSetupError } from "./schemaErrors";
 
 /** Existing Hermes table on CRM_DATABASE_URL. Do not CREATE. */
 export const CRM_ACTIVITY_TABLE = "public.crm_activities";
@@ -256,7 +257,9 @@ export function lastTouchesFromNotes(notes: CrmActivityNote[]): CrmLastTouch[] {
 }
 
 export function crmActivitySetupError(e: unknown): string {
-  const msg = e && (e as Error).message ? String((e as Error).message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return "public.crm_activities on CRM_DATABASE_URL: " + msg;
+  return crmTableSetupError({
+    table: CRM_ACTIVITY_TABLE,
+    privileges: "SELECT, INSERT, UPDATE",
+    error: e,
+  });
 }

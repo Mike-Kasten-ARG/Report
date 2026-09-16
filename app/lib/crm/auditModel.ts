@@ -7,6 +7,7 @@ import { CRM_QUOTES_HREF, crmOpportunityHref } from "./opportunityRoutes";
 import { crmContactDetailHref } from "./routes";
 import { CRM_ACCOUNTS_HREF, CRM_AUDIT_HREF } from "./nav";
 import { crmActivityHref } from "./activityModel";
+import { crmTableSetupError } from "./schemaErrors";
 
 export const CRM_AUDIT_TABLE = "public.crm_audit_events";
 export const CRM_AUDIT_HREF_PATH = CRM_AUDIT_HREF;
@@ -198,9 +199,11 @@ export function crmAuditEntityHref(opts: {
 }
 
 export function crmAuditSetupError(e: unknown): string {
-  const msg = e && (e as Error).message ? String((e as Error).message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return "public.crm_audit_events on CRM_DATABASE_URL: " + msg;
+  return crmTableSetupError({
+    table: CRM_AUDIT_TABLE,
+    privileges: "SELECT, INSERT",
+    error: e,
+  });
 }
 
 export function mapCrmAuditEventRow(row: Record<string, unknown> | null | undefined): CrmAuditEvent | null {

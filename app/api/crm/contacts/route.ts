@@ -9,18 +9,15 @@ import {
   loadCrmContacts,
 } from "../../../lib/crm/contacts";
 import { parseContactFilters } from "../../../lib/crm/contactsSource";
+import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function sourceErrorResponse(e: unknown, fallback: string) {
-  const msg = e && (e as Error).message ? String((e as Error).message) : fallback;
-  const missing =
-    /CRM_DATABASE_URL is not set|public\.nte_contacts was not found on CRM_DATABASE_URL|is missing a name column/i.test(
-      msg
-    );
+  const msg = crmErrorText(e, fallback);
   const contactTables = e instanceof ContactsSourceError ? e.contactTables : [];
-  const status = e instanceof ContactHygieneWriteError ? e.status : missing ? 503 : 500;
+  const status = e instanceof ContactHygieneWriteError ? e.status : crmRouteStatus(msg);
   return NextResponse.json(
     { error: msg, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
     { status: status }
