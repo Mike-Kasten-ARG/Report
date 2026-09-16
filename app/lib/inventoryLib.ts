@@ -5,6 +5,7 @@ import {
   DEMAND_WEEKS,
   DONUT_SLICE_MAX,
   LACKING_RULE,
+  GMROI_RULE,
   DEMAND_RULE,
   DEMAND_TYPE_NOTE,
   demandTypeOf,
@@ -12,8 +13,9 @@ import {
   matchesList,
   type InventoryQuery,
 } from "./inventoryQuery";
+import { skuInventoryRatios } from "./inventoryRatios";
 
-export { COVER_WEEKS, DEMAND_WEEKS, DONUT_SLICE_MAX, LACKING_RULE, DEMAND_RULE, DEMAND_TYPE_NOTE };
+export { COVER_WEEKS, DEMAND_WEEKS, DONUT_SLICE_MAX, LACKING_RULE, GMROI_RULE, DEMAND_RULE, DEMAND_TYPE_NOTE };
 
 export type WarehouseCell = {
   prod: string;
@@ -39,6 +41,7 @@ export type ProductMeta = {
   peakWeekly: number;
   weeksSold: number;
   revenue12w: number;
+  gp12w: number;
   units12w: number;
   demandType: string;
 };
@@ -48,6 +51,7 @@ export type WeeklyPoint = {
   week: string;
   units: number;
   sales: number;
+  gp: number;
 };
 
 export type InventoryBundle = {
@@ -159,7 +163,8 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
         date_trunc('week', h.inv_date::date)::date as week,
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as units,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as sales
+        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as sales,
+        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as gp
       FROM public.nte_invoice_d d
       JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
@@ -243,16 +248,18 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
   }
 
   const weekly: WeeklyPoint[] = [];
-  const demandAcc: Record<string, { units: number; sales: number; peak: number; weeks: number }> = {};
+  const demandAcc: Record<string, { units: number; sales: number; gp: number; peak: number; weeks: number }> = {};
   for (let i = 0; i < weeklyRows.length; i++) {
     const row = weeklyRows[i];
     const prod = text(row.prod, "Unknown");
     const units = num(row.units);
     const sales = num(row.sales);
-    weekly.push({ prod: prod, week: isoDay(row.week), units: units, sales: sales });
-    if (!demandAcc[prod]) demandAcc[prod] = { units: 0, sales: 0, peak: 0, weeks: 0 };
+    const gp = num(row.gp);
+    weekly.push({ prod: prod, week: isoDay(row.week), units: units, sales: sales, gp: gp });
+    if (!demandAcc[prod]) demandAcc[prod] = { units: 0, sales: 0, gp: 0, peak: 0, weeks: 0 };
     demandAcc[prod].units += units;
     demandAcc[prod].sales += sales;
+    demandAcc[prod].gp += gp;
     demandAcc[prod].weeks += 1;
     if (units > demandAcc[prod].peak) demandAcc[prod].peak = units;
   }
@@ -286,6 +293,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
       peakWeekly: peakWeekly,
       weeksSold: weeksSold,
       revenue12w: acc ? acc.sales : 0,
+      gp12w: acc ? acc.gp : 0,
       units12w: acc ? acc.units : 0,
       demandType: demandTypeOf(avgWeekly, peakWeekly, weeksSold),
     });
@@ -339,6 +347,7 @@ export function filterCells(bundle: InventoryBundle, q: InventoryQuery, options?
           peakWeekly: 0,
           weeksSold: 0,
           revenue12w: 0,
+          gp12w: 0,
           units12w: 0,
           demandType: "No Demand",
         }
@@ -446,6 +455,7 @@ export function productRollup(cells: WarehouseCell[], products: ProductMeta[]) {
       peakWeekly: p.peakWeekly,
       weeksSold: p.weeksSold,
       revenue12w: p.revenue12w,
+      gp12w: p.gp12w,
       oh: acc.oh,
       value: acc.value,
       onPo: acc.onPo,
@@ -501,7 +511,7 @@ function coverBuckets(rows: { weeksCover: number | null; avgWeekly: number; oh: 
   return buckets;
 }
 
-function rankMatrix(rows: ReturnType<typeof productRollup>, metric: "revenue" | "value" | "turns") {
+function rankMatrix(rows: ReturnType<typeof productRollup>, metric: "revenue" | "value" | "turns" | "gmroi") {
   const ranks: string[] = [];
   const map: Record<string, { uniform: number; variable: number; uniformVal: number; variableVal: number }> = {};
   for (let i = 0; i < rows.length; i++) {
@@ -510,6 +520,7 @@ function rankMatrix(rows: ReturnType<typeof productRollup>, metric: "revenue" | 
     if (ranks.indexOf(rank) < 0) ranks.push(rank);
     if (!map[rank]) map[rank] = { uniform: 0, variable: 0, uniformVal: 0, variableVal: 0 };
     const isVar = row.demandType === "Variable Demand";
+    const amount = metric === "gmroi" ? row.gp12w : row.revenue12w;
     if (metric === "revenue") {
       if (isVar) map[rank].variable += row.revenue12w;
       else if (row.demandType === "Uniform Demand") map[rank].uniform += row.revenue12w;
@@ -518,10 +529,10 @@ function rankMatrix(rows: ReturnType<typeof productRollup>, metric: "revenue" | 
       else if (row.demandType === "Uniform Demand") map[rank].uniform += row.value;
     } else {
       if (isVar) {
-        map[rank].variable += row.revenue12w;
+        map[rank].variable += amount;
         map[rank].variableVal += row.value;
       } else if (row.demandType === "Uniform Demand") {
-        map[rank].uniform += row.revenue12w;
+        map[rank].uniform += amount;
         map[rank].uniformVal += row.value;
       }
     }
@@ -529,13 +540,13 @@ function rankMatrix(rows: ReturnType<typeof productRollup>, metric: "revenue" | 
   ranks.sort();
   return ranks.map((rank) => {
     const m = map[rank];
-    if (metric === "turns") {
+    if (metric === "turns" || metric === "gmroi") {
       return {
         rank: rank,
-        uniform: m.uniformVal > 0 ? (m.uniform * (52 / 12)) / m.uniformVal : m.uniform > 0 ? null : 0,
-        variable: m.variableVal > 0 ? (m.variable * (52 / 12)) / m.variableVal : m.variable > 0 ? null : 0,
-        uniformInfinite: m.uniformVal <= 0 && m.uniform > 0,
-        variableInfinite: m.variableVal <= 0 && m.variable > 0,
+        uniform: m.uniformVal > 0 ? (m.uniform * (52 / 12)) / m.uniformVal : m.uniform !== 0 ? null : 0,
+        variable: m.variableVal > 0 ? (m.variable * (52 / 12)) / m.variableVal : m.variable !== 0 ? null : 0,
+        uniformInfinite: m.uniformVal <= 0 && m.uniform !== 0,
+        variableInfinite: m.variableVal <= 0 && m.variable !== 0,
       };
     }
     return {
@@ -626,6 +637,13 @@ export function buildOverview(bundle: InventoryBundle, q: InventoryQuery) {
   for (let i = 0; i < rolled.length; i++) prodSet[rolled[i].prod] = true;
   const totalValue = sumCells(filtered.cells, "value");
   const productCount = rolled.length;
+  let sales12w = 0;
+  let gp12w = 0;
+  for (let i = 0; i < rolled.length; i++) {
+    sales12w += rolled[i].revenue12w;
+    gp12w += rolled[i].gp12w;
+  }
+  const overviewRatios = skuInventoryRatios({ sales12w: sales12w, gp12w: gp12w, inventoryValue: totalValue });
   return {
     asOf: fmtAsOf(bundle.asOf),
     ruleNote:
@@ -634,12 +652,17 @@ export function buildOverview(bundle: InventoryBundle, q: InventoryQuery) {
       totalValue: totalValue,
       productCount: productCount,
       totalOnHand: sumCells(filtered.cells, "oh"),
+      gmroi: overviewRatios.gmroi,
+      gmroiInfinite: overviewRatios.gmroiInfinite,
+      turns: overviewRatios.turns,
+      turnsInfinite: overviewRatios.turnsInfinite,
     },
     demandSeries: weeklySeries(bundle, prodSet, true),
     cover: coverBuckets(rolled),
     revenueByRank: rankMatrix(rolled, "revenue"),
     valueByRank: rankMatrix(rolled, "value"),
     turnoverByRank: rankMatrix(rolled, "turns"),
+    gmroiByRank: rankMatrix(rolled, "gmroi"),
     onHandByWarehouse: donutFrom(filtered.cells, "oh"),
     valueByWarehouse: donutFrom(filtered.cells, "value"),
     topOh: topProducts(rolled, "oh", 10),
@@ -672,6 +695,149 @@ export function buildValue(bundle: InventoryBundle, q: InventoryQuery) {
     valueByWarehouse: donutFrom(filtered.cells, "value"),
     catalogs: catalogsFrom(bundle),
   };
+}
+
+function gmroiView(row: ReturnType<typeof productRollup>[number]) {
+  const ratios = skuInventoryRatios({ sales12w: row.revenue12w, gp12w: row.gp12w, inventoryValue: row.value });
+  return {
+    prod: row.prod,
+    warehouses: row.warehouses.join(", ") || "none",
+    rank: row.overallRank,
+    vendor: row.vendor,
+    productLine: row.productLine,
+    demandType: row.demandType,
+    oh: row.oh,
+    value: row.value,
+    revenue12w: row.revenue12w,
+    gp12w: row.gp12w,
+    cogs12w: ratios.cogs12w,
+    gmPct: ratios.gmPct,
+    turns: ratios.turns,
+    turnsInfinite: ratios.turnsInfinite,
+    gmroi: ratios.gmroi,
+    gmroiInfinite: ratios.gmroiInfinite,
+    periodGmroi: ratios.periodGmroi,
+    periodGmroiInfinite: ratios.periodGmroiInfinite,
+    cogsTurns: ratios.cogsTurns,
+    cogsTurnsInfinite: ratios.cogsTurnsInfinite,
+    dio: ratios.dio,
+    weeksCover: row.weeksCover,
+  };
+}
+
+function groupGmroi(
+  rows: ReturnType<typeof productRollup>,
+  key: "productLine" | "vendor" | "overallRank"
+) {
+  const map: Record<string, { label: string; sales12w: number; gp12w: number; value: number; skus: number }> = {};
+  const labels: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const label = rows[i][key] || "Unknown";
+    if (!map[label]) {
+      map[label] = { label: label, sales12w: 0, gp12w: 0, value: 0, skus: 0 };
+      labels.push(label);
+    }
+    map[label].sales12w += rows[i].revenue12w;
+    map[label].gp12w += rows[i].gp12w;
+    map[label].value += rows[i].value;
+    map[label].skus += 1;
+  }
+  const out = labels.map((label) => {
+    const acc = map[label];
+    const ratios = skuInventoryRatios({
+      sales12w: acc.sales12w,
+      gp12w: acc.gp12w,
+      inventoryValue: acc.value,
+    });
+    return {
+      label: label,
+      skus: acc.skus,
+      value: acc.value,
+      sales12w: acc.sales12w,
+      gp12w: acc.gp12w,
+      gmPct: ratios.gmPct,
+      turns: ratios.turns,
+      turnsInfinite: ratios.turnsInfinite,
+      gmroi: ratios.gmroi,
+      gmroiInfinite: ratios.gmroiInfinite,
+      chartGmroi: ratios.gmroiInfinite ? 0 : ratios.gmroi || 0,
+    };
+  });
+  out.sort((a, b) => {
+    if (a.gmroiInfinite !== b.gmroiInfinite) return a.gmroiInfinite ? 1 : -1;
+    return (b.gmroi || 0) - (a.gmroi || 0);
+  });
+  return out;
+}
+
+function sortGmroiRows(rows: ReturnType<typeof gmroiView>[], dir: "desc" | "asc") {
+  return rows.slice().sort((a, b) => {
+    const aInf = a.gmroiInfinite ? 1 : 0;
+    const bInf = b.gmroiInfinite ? 1 : 0;
+    if (dir === "desc") {
+      if (aInf !== bInf) return aInf - bInf;
+      return (b.gmroi || 0) - (a.gmroi || 0) || b.value - a.value || String(a.prod).localeCompare(String(b.prod));
+    }
+    if (aInf !== bInf) return aInf - bInf;
+    return (a.gmroi || 0) - (b.gmroi || 0) || b.value - a.value || String(a.prod).localeCompare(String(b.prod));
+  });
+}
+
+export function buildGmroi(bundle: InventoryBundle, q: InventoryQuery, options?: { limit?: number }) {
+  const filtered = filterCells(bundle, q);
+  const rolled = productRollup(filtered.cells, filtered.products);
+  const views = rolled.map(gmroiView);
+  let sales12w = 0;
+  let gp12w = 0;
+  for (let i = 0; i < views.length; i++) {
+    sales12w += views[i].revenue12w;
+    gp12w += views[i].gp12w;
+  }
+  const inventoryValue = sumCells(filtered.cells, "value");
+  const ratios = skuInventoryRatios({ sales12w: sales12w, gp12w: gp12w, inventoryValue: inventoryValue });
+  const withStock = views.filter((row) => row.value > 0);
+  const limit = options && options.limit ? options.limit : 50;
+  return {
+    asOf: fmtAsOf(bundle.asOf),
+    rule: GMROI_RULE,
+    demandWeeks: DEMAND_WEEKS,
+    kpis: {
+      gmroi: ratios.gmroi,
+      gmroiInfinite: ratios.gmroiInfinite,
+      turns: ratios.turns,
+      turnsInfinite: ratios.turnsInfinite,
+      gmPct: ratios.gmPct,
+      dio: ratios.dio,
+      periodGmroi: ratios.periodGmroi,
+      periodGmroiInfinite: ratios.periodGmroiInfinite,
+      cogsTurns: ratios.cogsTurns,
+      cogsTurnsInfinite: ratios.cogsTurnsInfinite,
+      inventoryValue: inventoryValue,
+      sales12w: sales12w,
+      gp12w: gp12w,
+      cogs12w: ratios.cogs12w,
+      skuCount: views.length,
+    },
+    gmroiByRank: rankMatrix(rolled, "gmroi"),
+    turnsByRank: rankMatrix(rolled, "turns"),
+    byLine: groupGmroi(rolled, "productLine").slice(0, 12),
+    byVendor: groupGmroi(rolled, "vendor").slice(0, 12),
+    topGmroi: sortGmroiRows(withStock, "desc").slice(0, limit),
+    lowGmroi: sortGmroiRows(withStock, "asc").slice(0, limit),
+    catalogs: catalogsFrom(bundle),
+  };
+}
+
+export function gmroiExportRows(bundle: InventoryBundle, q: InventoryQuery) {
+  const filtered = filterCells(bundle, q);
+  const rolled = productRollup(filtered.cells, filtered.products);
+  return sortGmroiRows(rolled.map(gmroiView), "desc").map((row) => ({
+    ...row,
+    turns: row.turnsInfinite ? "Infinity" : row.turns,
+    gmroi: row.gmroiInfinite ? "Infinity" : row.gmroi,
+    periodGmroi: row.periodGmroiInfinite ? "Infinity" : row.periodGmroi,
+    cogsTurns: row.cogsTurnsInfinite ? "Infinity" : row.cogsTurns,
+  }));
 }
 
 export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options?: { limit?: number }) {

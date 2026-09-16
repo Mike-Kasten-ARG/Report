@@ -50,9 +50,9 @@ function RankTable({
   metric: string;
 }) {
   return (
-    <div className="bg-m-card rounded-lg p-4 border border-m-border overflow-auto">
+    <div className="bg-m-card rounded-lg p-4 border border-m-border overflow-x-auto table-scroll">
       <h3 className="text-sm font-medium text-white mb-3">{title}</h3>
-      <table className="w-full text-xs">
+      <table className="w-full text-xs min-w-[20rem]">
         <thead>
           <tr className="border-b border-m-border text-m-text-muted">
             <th className="text-left py-1.5 pr-2 font-medium">OVERALL.RANK</th>
@@ -246,6 +246,18 @@ export default function InventoryOverviewPage() {
           subtitle="Invoice qty shipped, not a forecast"
           drilldown={{ dash: "inventory", metric: "demandWindow" }}
         />
+        <KPICard
+          title="GMROI (annualized)"
+          value={fmtTurns(kpis.gmroi, Boolean(kpis.gmroiInfinite))}
+          subtitle="12-week GP $ × 52/12 ÷ stock value"
+          drilldown={{ dash: "inventory", metric: "gmroi" }}
+        />
+        <KPICard
+          title="Inventory turns"
+          value={fmtTurns(kpis.turns, Boolean(kpis.turnsInfinite))}
+          subtitle="12-week sales $ × 52/12 ÷ stock value"
+          drilldown={{ dash: "inventory", metric: "invTurns" }}
+        />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
@@ -309,10 +321,11 @@ export default function InventoryOverviewPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <RankTable title="Inventory Analysis — Revenue (12-week sales $)" rows={data?.revenueByRank || []} money metric="invRevenue" />
         <RankTable title="Inventory Analysis — On Hand Value" rows={data?.valueByRank || []} money metric="invValue" />
         <RankTable title="Inventory Analysis — Turnover (annualized)" rows={data?.turnoverByRank || []} metric="invTurns" />
+        <RankTable title="Inventory Analysis — GMROI (annualized)" rows={data?.gmroiByRank || []} metric="gmroi" />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">

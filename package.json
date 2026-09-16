@@ -7,12 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "npx --yes tsx --test app/lib/predictive/rules.test.ts app/lib/askSaved/normalize.test.ts app/lib/mom/mom.test.ts app/lib/dashboards/normalize.test.ts",
+    "test": "npx --yes tsx --test app/lib/predictive/rules.test.ts app/lib/askSaved/normalize.test.ts app/lib/mom/mom.test.ts app/lib/dashboards/normalize.test.ts app/lib/inventoryRatios.test.ts",
     "ask-eval": "node --experimental-strip-types scripts/ask-mike-eval.mjs",
     "report-check": "node --experimental-strip-types scripts/report-builder-check.mjs",
     "ask-saved-check": "node --experimental-strip-types scripts/ask-saved-check.mjs",
     "mom-check": "node --experimental-strip-types scripts/mom-snapshots-check.mjs",
-    "dashboard-check": "node --experimental-strip-types scripts/dashboard-builder-check.mjs"
+    "dashboard-check": "node --experimental-strip-types scripts/dashboard-builder-check.mjs",
+    "inventory-gmroi-check": "node --experimental-strip-types scripts/inventory-gmroi-check.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.9.0",

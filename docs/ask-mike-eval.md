@@ -9,6 +9,7 @@ Grounded questions across the dashes Ask Mike can read. Every numeric claim must
 | 3 | Returns | Which customers have the most return dollars? | `get_returns_overview` |
 | 4 | Purchasing | How much is open on POs and which inbound is late? | `get_purchasing_overview`, `get_purchasing_late_inbound` |
 | 5 | Inventory | What is inventory value and which SKUs are short? | `get_inventory_overview`, `get_inventory_shorts` |
+| 5b | Inventory | What is inventory GMROI and how fast is stock turning? | `get_inventory_gmroi` |
 | 6 | Operations | What is fill rate and the backorder picture? | `get_operations_overview`, `get_ops_backorders` |
 | 7 | AR/AP | How much AR is overdue versus AP overdue? | `get_ar_ap_summary` |
 | 8 | GL | What is GL net sales and the quick ratio? | `get_gl_overview`, `get_gl_ratios` |

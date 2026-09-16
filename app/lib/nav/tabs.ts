@@ -192,6 +192,7 @@ export const NAV_SECTIONS: NavSection[] = [
     subtabs: [
       { name: "Overview", path: "/inventory-dash/overview" },
       { name: "Value", path: "/inventory-dash/value" },
+      { name: "GMROI / Turns", path: "/inventory-dash/gmroi" },
       { name: "Inventory Shorts", path: "/inventory-dash/shorts" },
       { name: "MoM", path: "/inventory-dash/mom" },
     ],
