@@ -2,6 +2,8 @@
 /**
  * Deterministic Vendor 360 brief check (no tenant DB).
  * Confirms the rules composer stays grounded and does not lecture about sync gaps.
+ *
+ * Run: npx tsx scripts/vendor-360-brief.mjs
  */
 import { dirname, join } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
