@@ -32,10 +32,11 @@ function isPermissionError(error: unknown) {
 }
 
 async function createNteReadIndexes(): Promise<void> {
-  const sql = getSql() as { query: (text: string) => Promise<unknown> };
+  const sql = getSql() as any;
   for (let i = 0; i < NTE_READ_INDEX_SQL.length; i++) {
     try {
-      await sql.query(NTE_READ_INDEX_SQL[i]);
+      if (typeof sql.query === "function") await sql.query(NTE_READ_INDEX_SQL[i]);
+      else await sql(NTE_READ_INDEX_SQL[i]);
     } catch (error) {
       if (isPermissionError(error)) continue;
       const message = error && typeof error === "object" && "message" in error ? String((error as { message?: string }).message || "") : "";
