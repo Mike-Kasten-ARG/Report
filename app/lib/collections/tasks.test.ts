@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { customer360Href } from "../mikes360/customerHref";
 import {
   agingBucketFromDue,
   filterCollectionTasks,
@@ -53,6 +54,7 @@ test("worst due bucket wins aging and drives priority", function () {
   const tasks = tasksFromArAging([aged]);
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0].id, "cust:C1");
+  assert.equal(customer360Href({ customerKey: tasks[0].customerKey, id: tasks[0].id }), "/mikes-360/customer?customer=C1");
   assert.equal(tasks[0].status, "open");
   assert.equal(tasks[0].priority, "high");
   assert.equal(tasks[0].followUpAt, null);

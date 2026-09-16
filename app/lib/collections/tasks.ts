@@ -5,7 +5,9 @@ export type CollectionTaskPriority = "high" | "medium" | "normal";
 export type AgingBucket = "Current" | "1-30" | "31-60" | "61-90" | "91-150" | "150+";
 
 export type CollectionTask = {
+  /** Internal queue id (`cust:<customerKey>`). Not the 360 query value. */
   id: string;
+  /** Open-AR cust_num. Deep-link with customer360Href({ customerKey }). */
   customerKey: string;
   customerName: string;
   balance: number;

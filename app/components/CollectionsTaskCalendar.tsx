@@ -2,6 +2,7 @@
 
 import { compactMoney } from "./OpenOrderControls";
 import CollectionsFollowUpDateField from "./CollectionsFollowUpDateField";
+import Customer360Link from "./Customer360Link";
 import { UiEmpty } from "./UiStates";
 import {
   WEEKDAY_LABELS,
@@ -178,7 +179,9 @@ export default function CollectionsTaskCalendar({
             {dayTasks.map(function (task) {
               return (
                 <li key={task.id} className="rounded-lg border border-m-border bg-m-dark/40 p-3">
-                  <p className="font-medium text-white">{task.customerName}</p>
+                  <Customer360Link customerKey={task.customerKey} id={task.id}>
+                    {task.customerName}
+                  </Customer360Link>
                   <p className="text-xs text-m-text-muted">
                     {task.customerKey}
                     {task.branch ? " · " + task.branch : ""}
