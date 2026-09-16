@@ -20,7 +20,7 @@ test("product catalog is BI plus master-only CRM and MCubed Collections", functi
     }),
     [
       { id: "bi", label: "MCubed BI", href: "/", masterOnly: false },
-      { id: "crm", label: "CRM", href: "/crm", masterOnly: true },
+      { id: "crm", label: "MCubed CRM", href: "/crm", masterOnly: true },
       { id: "collections", label: "MCubed Collections", href: COLLECTIONS_HOME_HREF, masterOnly: true },
     ]
   );

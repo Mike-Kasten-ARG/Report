@@ -5,7 +5,7 @@ import { requireMasterPage } from "../lib/auth/requireMasterPage";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Coming soon · CRM",
+  title: "Coming soon · MCubed CRM",
   description: "MCubed CRM is coming soon.",
 };
 
