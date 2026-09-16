@@ -17,6 +17,8 @@ export function useReturnsQuery() {
   if (base.month) params.set("month", base.month);
   if (base.salesman) params.set("salesman", base.salesman);
   if (base.branch) params.set("branch", base.branch);
+  if (base.productLine) params.set("productLine", base.productLine);
+  if (base.priceGroup) params.set("priceGroup", base.priceGroup);
   if (customer) params.set("customer", customer);
   if (product) params.set("product", product);
   if (q) params.set("q", q);

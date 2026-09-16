@@ -179,7 +179,14 @@ export default function SalespersonScorecardPage() {
   const peerCount = Number(data?.peers) || 0;
   const digIn = buildSalespersonDigIn(
     data,
-    { year: query.year, month: query.month, salesman: selected?.salesman || query.salesman, branch: query.branch },
+    {
+      year: query.year,
+      month: query.month,
+      salesman: selected?.salesman || query.salesman,
+      branch: query.branch,
+      productLine: query.productLine,
+      priceGroup: query.priceGroup,
+    },
     lookbackCopy(data, lookback)
   );
 
@@ -196,7 +203,9 @@ export default function SalespersonScorecardPage() {
           <p className="text-xs text-m-text-muted mt-1">
             {(query.year ? query.year : "Last 3 years") +
               (query.month ? " · month " + query.month : "") +
-              (query.branch ? " · branch " + query.branch : " · All branches")}
+              (query.branch ? " · branch " + query.branch : " · All branches") +
+              (query.productLine ? " · line " + query.productLine : "") +
+              (query.priceGroup ? " · price group " + query.priceGroup : "")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -208,6 +217,8 @@ export default function SalespersonScorecardPage() {
                 month: query.month,
                 salesman: selected?.salesman || query.salesman,
                 branch: query.branch,
+                productLine: query.productLine,
+                priceGroup: query.priceGroup,
               })
             }
           />
@@ -260,6 +271,8 @@ export default function SalespersonScorecardPage() {
                     month: query.month,
                     salesman: selected.salesman,
                     branch: query.branch,
+                    productLine: query.productLine,
+                    priceGroup: query.priceGroup,
                   })
                 }
               />

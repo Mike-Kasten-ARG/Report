@@ -2,8 +2,17 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReportListItem, ReportTemplateMeta } from "../../lib/reports/types";
+import {
+  BuilderEmpty,
+  BuilderError,
+  BuilderLoading,
+  BuilderSteps,
+  BuilderTemplateSkeleton,
+  builderPrimaryBtn,
+  toolListLabel,
+} from "../builder/chrome";
 
 function timeLabel(iso: string) {
   const d = new Date(iso);
@@ -37,8 +46,9 @@ export default function ReportList() {
     [reports]
   );
 
-  useEffect(function () {
+  const loadList = useCallback(function () {
     setLoading(true);
+    setError(null);
     fetch("/api/reports")
       .then(function (r) {
         return r.json();
@@ -56,6 +66,13 @@ export default function ReportList() {
         setLoading(false);
       });
   }, []);
+
+  useEffect(
+    function () {
+      loadList();
+    },
+    [loadList]
+  );
 
   function rowHref(id: string) {
     return "/mikes-report-builder/" + id + (search.toString() ? "?" + search.toString() : "");
@@ -111,9 +128,9 @@ export default function ReportList() {
             <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
               <th className="px-4 py-2 font-medium">Name</th>
               <th className="px-4 py-2 font-medium">Pages</th>
-              <th className="px-4 py-2 font-medium">{kind === "mine" ? "Visibility" : "Owner"}</th>
+              <th className="px-4 py-2 font-medium">{kind === "mine" ? "Who can see it" : "Owner"}</th>
               <th className="px-4 py-2 font-medium">Updated</th>
-              <th className="px-4 py-2 font-medium"></th>
+              <th className="px-4 py-2 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -149,7 +166,7 @@ export default function ReportList() {
                       }
                       className="text-xs text-m-accent hover:text-white mr-3"
                     >
-                      On screen
+                      On screen preview
                     </Link>
                     {kind === "shared" ? (
                       <button
@@ -187,17 +204,25 @@ export default function ReportList() {
     );
   }
 
+  const firstRun = !loading && mine.length === 0;
+  const qs = search.toString() ? "?" + search.toString() : "";
+
   return (
     <div className="max-w-6xl">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-m-text-muted font-semibold">Mike&apos;s Builder</p>
           <h1 className="text-2xl font-bold text-white mt-1">Report Builder</h1>
-          <p className="text-sm text-m-text-muted mt-2 max-w-2xl">
-            Design print-quality Letter/A4 pages from tenant dashboards. Saved reports reopen later and{" "}
-            <strong className="text-white font-medium">rerun live tenant data</strong> — layout is saved, metrics
-            refresh. Open on screen, export PDF or CSV, and optionally email a schedule. Reports stay private to you
-            unless you opt in to share. Templates are read-only starters — using one creates your own copy.
+          <p className="text-sm text-m-text-muted mt-2 max-w-2xl leading-relaxed">
+            Build a printable page from your live numbers. Start from a template (easiest), then save, preview, export
+            PDF/CSV, or email it. Layout is saved; <strong className="text-white font-medium">metrics refresh</strong>{" "}
+            each time you open or run the report. Reports stay private unless you share them.
+          </p>
+          <p className="text-xs text-m-text-muted mt-2">
+            Need a live screen of cards instead?{" "}
+            <Link href={"/mikes-builder/dashboards" + qs} className="text-m-accent hover:text-white">
+              Open Dashboard Builder
+            </Link>
           </p>
         </div>
         <button
@@ -206,50 +231,90 @@ export default function ReportList() {
             createFrom({ name: "Untitled report", key: "blank" });
           }}
           disabled={!!creating}
-          className="px-4 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50"
+          className={builderPrimaryBtn}
         >
-          {creating === "blank" ? "Creating…" : "Blank report"}
+          {creating === "blank" ? "Creating…" : "Start blank report"}
         </button>
       </div>
 
-      {error ? (
-        <div className="mb-6 bg-red-900/20 border border-red-500/40 rounded-lg p-3 text-sm text-red-200">{error}</div>
+      {error ? <BuilderError message={error} onRetry={loadList} /> : null}
+
+      {firstRun ? (
+        <BuilderSteps
+          steps={[
+            {
+              title: "Pick a starter",
+              body: "Templates copy into a report only you can see. Blank is fine if you want to ask Mike what to add.",
+            },
+            {
+              title: "Arrange the page",
+              body: "Add, move, or remove blocks. Sidebar year/month/branch apply to every number on the page.",
+            },
+            {
+              title: "Save, preview, send",
+              body: "Save keeps the layout. On screen preview, export PDF/CSV, or email a schedule of fresh numbers.",
+            },
+          ]}
+        />
       ) : null}
 
-      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">Starter templates</h2>
+      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-1">Starter templates</h2>
       <p className="text-xs text-m-text-muted mb-3">
-        Tenant-wide read-only starters. Use one to copy it into your private reports.
+        {firstRun
+          ? "Best first step. Using a template creates your own private copy — you can edit it after."
+          : "Tenant-wide read-only starters. Use one to copy it into your private reports."}
       </p>
-      <div className="grid md:grid-cols-2 gap-3 mb-10">
-        {templates.map(function (tpl) {
-          return (
+      {loading ? (
+        <BuilderTemplateSkeleton />
+      ) : (
+        <div className="grid md:grid-cols-2 gap-3 mb-10">
+          {templates.map(function (tpl) {
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={function () {
+                  createFrom({ templateId: tpl.id, name: tpl.name, key: tpl.id });
+                }}
+                disabled={!!creating}
+                className="text-left bg-m-card border border-m-border rounded-lg p-4 hover:border-m-accent/60 disabled:opacity-50"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-white font-semibold">{tpl.name}</h3>
+                  <span className="text-[11px] text-m-accent shrink-0">
+                    {creating === tpl.id ? "Creating…" : "Use template"}
+                  </span>
+                </div>
+                <p className="text-sm text-m-text-muted mt-2 leading-relaxed">{tpl.description}</p>
+                <p className="text-[11px] text-m-text-muted mt-3">Uses {toolListLabel(tpl.tools)}</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">
+        Your reports{!loading && mine.length ? " (" + mine.length + ")" : ""}
+      </h2>
+      {loading ? (
+        <BuilderLoading label="Loading reports…" />
+      ) : mine.length === 0 ? (
+        <BuilderEmpty
+          title="No reports of your own yet"
+          body="No saved reports of your own yet. Start from a template or a blank page — that copy is only visible to you."
+          action={
             <button
-              key={tpl.id}
               type="button"
               onClick={function () {
-                createFrom({ templateId: tpl.id, name: tpl.name, key: tpl.id });
+                createFrom({ name: "Untitled report", key: "blank" });
               }}
               disabled={!!creating}
-              className="text-left bg-m-card border border-m-border rounded-lg p-4 hover:border-m-accent/60 disabled:opacity-50"
+              className={builderPrimaryBtn}
             >
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-white font-semibold">{tpl.name}</h3>
-                <span className="text-[11px] text-m-accent">{creating === tpl.id ? "Creating…" : "Copy →"}</span>
-              </div>
-              <p className="text-sm text-m-text-muted mt-2">{tpl.description}</p>
-              <p className="text-[11px] text-m-text-muted mt-3">APIs: {tpl.tools.join(" · ")}</p>
+              {creating === "blank" ? "Creating…" : "Start blank report"}
             </button>
-          );
-        })}
-      </div>
-
-      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">Your reports</h2>
-      {loading ? (
-        <p className="text-sm text-m-text-muted">Loading reports…</p>
-      ) : mine.length === 0 ? (
-        <div className="bg-m-card border border-m-border rounded-lg p-6 text-sm text-m-text-muted">
-          No saved reports of your own yet. Start from a template or a blank page — that copy is only visible to you.
-        </div>
+          }
+        />
       ) : (
         renderTable(mine, "mine")
       )}
@@ -259,9 +324,7 @@ export default function ReportList() {
           <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">
             Shared with this tenant
           </h2>
-          <p className="text-xs text-m-text-muted mb-3">
-            Read-only. Copy one to edit it as your own report.
-          </p>
+          <p className="text-xs text-m-text-muted mb-3">Read-only. Copy one to edit it as your own report.</p>
           {renderTable(shared, "shared")}
         </div>
       ) : null}

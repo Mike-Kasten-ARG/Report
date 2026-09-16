@@ -39,7 +39,7 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
 }
 
 export function useDrillMenu() {
-  const { year, month, salesman, branch } = useInvoiceQuery();
+  const { year, month, salesman, branch, productLine, priceGroup } = useInvoiceQuery();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -79,10 +79,12 @@ export function useDrillMenu() {
         month: inventory ? undefined : query.month ?? month,
         salesman: inventory || purchasing ? undefined : query.salesman ?? salesman,
         branch: inventory ? undefined : query.branch ?? branch,
+        productLine: query.productLine ?? (productLine || undefined),
+        priceGroup: query.priceGroup ?? (priceGroup || undefined),
         from: query.from ?? currentUrl,
       });
     },
-    [branch, dash, month, pathname, salesman, searchParams, year]
+    [branch, dash, month, pathname, productLine, priceGroup, salesman, searchParams, year]
   );
 
   const go = useCallback(

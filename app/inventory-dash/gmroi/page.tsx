@@ -15,6 +15,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DataTable from "../../components/DataTable";
 import Drillable from "../../components/Drillable";
+import { GmroiRankGroupChart, GmroiSkuBars, toSkuBarRows } from "../../components/GmroiCharts";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
@@ -305,8 +306,40 @@ export default function InventoryGmroiPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-        <RankTable title="GMROI by rank (annualized)" rows={data?.gmroiByRank || []} metric="gmroi" />
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
+        <ChartContainer title="Highest GMROI · top 10 SKUs with stock">
+          <p className="text-[10px] text-m-text-muted mb-2">
+            Ranked #1–#10. Green = stronger return on inventory $. Own scale — not the same axis as Lowest. Click a
+            bar for raw data.
+          </p>
+          <GmroiSkuBars
+            rows={toSkuBarRows(data?.topGmroi || [], 10)}
+            tone="high"
+            onBar={(prod) => go({ dash: "inventory", metric: "gmroi", product: prod })}
+          />
+        </ChartContainer>
+        <ChartContainer title="Lowest GMROI · 10 SKUs tying up stock">
+          <p className="text-[10px] text-m-text-muted mb-2">
+            Ranked worst-first. Orange = weak GMROI; red = below zero. Own scale. Click a bar for raw data.
+          </p>
+          <GmroiSkuBars
+            rows={toSkuBarRows(data?.lowGmroi || [], 10)}
+            tone="low"
+            onBar={(prod) => go({ dash: "inventory", metric: "gmroi", product: prod })}
+          />
+        </ChartContainer>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
+        <ChartContainer title="GMROI by rank (annualized)">
+          <p className="text-[10px] text-m-text-muted mb-2">
+            Uniform vs Variable demand by OVERALL.RANK. Click a bar for SKU raw data.
+          </p>
+          <GmroiRankGroupChart
+            rows={data?.gmroiByRank || []}
+            onRank={(rank, demand) => go({ dash: "inventory", metric: "gmroi", rank: rank, demand: demand })}
+          />
+        </ChartContainer>
         <RankTable title="Turns by rank (annualized)" rows={data?.turnsByRank || []} metric="invTurns" />
       </div>
 
@@ -392,8 +425,8 @@ export default function InventoryGmroiPage() {
         <ChartContainer title={"Lowest GMROI SKUs with stock (" + (data?.lowGmroi || []).length + ")"}>
           <DataTable
             pageSize={12}
-          columns={skuCols}
-          data={tableRows(data?.lowGmroi || [])}
+            columns={skuCols}
+            data={tableRows(data?.lowGmroi || [])}
             drilldown={(row) => ({ dash: "inventory", metric: "gmroi", product: row.prod })}
           />
         </ChartContainer>

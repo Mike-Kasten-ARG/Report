@@ -164,7 +164,7 @@ export default function SalesScorecardPage() {
   const grade = data?.grade || "—";
   const digIn = buildSalesDigIn(
     data,
-    { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch },
+    { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch, productLine: query.productLine, priceGroup: query.priceGroup },
     lookbackCopy(data, lookback)
   );
 

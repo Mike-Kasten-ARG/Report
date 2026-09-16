@@ -20,6 +20,7 @@ export default function InventoryValuePage() {
   const setList = useCallback(
     (key: string, values: string[]) => {
       const params = new URLSearchParams(searchParams.toString());
+      if (key === "productLine") params.delete("line");
       if (!values.length) params.delete(key);
       else params.set(key, values.join(","));
       const qs = params.toString();
@@ -91,13 +92,22 @@ export default function InventoryValuePage() {
             onChange={(v) => setList("product", v)}
           />
           <FilterMultiSelect
-            title="PROD.LINE"
+            title="Product Line"
             values={query.lines}
             options={catalogs.lines || []}
             allLabel="All product lines"
             countNoun="lines"
-            searchPlaceholder="Search lines"
-            onChange={(v) => setList("line", v)}
+            searchPlaceholder="Search product lines"
+            onChange={(v) => setList("productLine", v)}
+          />
+          <FilterMultiSelect
+            title="Price Group"
+            values={query.priceGroups}
+            options={catalogs.priceGroups || []}
+            allLabel="All price groups"
+            countNoun="groups"
+            searchPlaceholder="Search price groups"
+            onChange={(v) => setList("priceGroup", v)}
           />
           <FilterMultiSelect
             title="WHSE"

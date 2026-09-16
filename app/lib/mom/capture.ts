@@ -14,6 +14,7 @@ function emptyInventoryQuery() {
     ranks: [] as string[],
     warehouses: [] as string[],
     lines: [] as string[],
+    priceGroups: [] as string[],
     vendors: [] as string[],
     demand: null as string | null,
     valueAnalysis: null as string | null,

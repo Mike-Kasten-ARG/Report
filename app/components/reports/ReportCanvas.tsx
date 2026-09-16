@@ -89,13 +89,30 @@ export default function ReportCanvas({
   pages,
   scale = 1,
   selected = false,
+  loading = false,
 }: {
   pages: LaidOutPage[];
   scale?: number;
   selected?: boolean;
+  loading?: boolean;
 }) {
+  if (loading && !pages.length) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 gap-3">
+        <div className="ui-spinner" aria-hidden="true" />
+        <p className="text-sm text-m-text-muted">Laying out the page…</p>
+      </div>
+    );
+  }
   if (!pages.length) {
-    return <p className="text-sm text-m-text-muted">No pages yet.</p>;
+    return (
+      <div className="text-center py-16 px-4">
+        <p className="text-white font-medium">No page preview yet</p>
+        <p className="text-sm text-m-text-muted mt-2 max-w-sm mx-auto leading-relaxed">
+          Add a block or ask Mike what to put on the page. The preview appears once numbers load.
+        </p>
+      </div>
+    );
   }
   return (
     <div className="flex flex-col items-center gap-8 py-2">

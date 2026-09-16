@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { parseDimensionFilters } from "./dimensionFilters";
 import { yoyYearWindow } from "./years";
 
 export function getSql() {
@@ -38,6 +39,18 @@ export function parseYearMonth(request: Request) {
   const branchRaw = (searchParams.get("branch") || "").trim();
   const salesman = salesmanRaw && salesmanRaw !== "all" ? salesmanRaw : null;
   const branch = branchRaw && branchRaw !== "all" ? branchRaw : null;
+  const dims = parseDimensionFilters(searchParams);
 
-  return { startDate, endDate, salesman, branch, year: validYear, month: validMonth };
+  return {
+    startDate,
+    endDate,
+    salesman,
+    branch,
+    year: validYear,
+    month: validMonth,
+    productLines: dims.productLines,
+    priceGroups: dims.priceGroups,
+    productLine: dims.productLine,
+    priceGroup: dims.priceGroup,
+  };
 }

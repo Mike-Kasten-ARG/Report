@@ -27,6 +27,8 @@ export async function GET(request: Request) {
       month: searchParams.get("month") || (parsed.month != null ? String(parsed.month) : "all"),
       salesman: parsed.salesman || "all",
       branch: parsed.branch || "all",
+      productLine: parsed.productLine || "all",
+      priceGroup: parsed.priceGroup || "all",
       allowedTabs: tenant ? tenant.allowedTabs : null,
       isMaster: tenant ? tenant.isMaster : true,
     });

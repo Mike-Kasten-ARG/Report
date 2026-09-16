@@ -60,13 +60,13 @@ export default function DashboardWidgetCard({
 
   function body() {
     if (widget.type === "text") {
-      return <p className="text-sm text-m-text whitespace-pre-wrap">{widget.text || "Empty note"}</p>;
+      return <p className="text-sm text-m-text whitespace-pre-wrap">{widget.text || "Empty note — click this card, then type on the right."}</p>;
     }
     if (widget.type === "ask") {
       return (
         <div>
           <p className="text-sm text-m-text-muted whitespace-pre-wrap">
-            {widget.askPrompt || "Summarize this dashboard."}
+            {widget.askPrompt || "Ask Mike to summarize this dashboard."}
           </p>
           {canAskMike ? (
             <button
@@ -80,20 +80,20 @@ export default function DashboardWidgetCard({
               {widget.askMode === "Predict" ? "Ask Mike · Predict" : "Ask Mike"}
             </button>
           ) : (
-            <p className="mt-3 text-[11px] text-m-text-muted">Ask Mike is not granted for this user.</p>
+            <p className="mt-3 text-[11px] text-m-text-muted">Ask Mike is not available for this user.</p>
           )}
         </div>
       );
     }
     if (resolved && !resolved.ok) {
-      return <p className="text-sm text-red-300">{resolved.error || "Could not load widget data"}</p>;
+      return <p className="text-sm text-red-300">{resolved.error || "Could not load these numbers. Try refreshing the page."}</p>;
     }
     if (!resolved) {
-      return <p className="text-sm text-m-text-muted">Loading live numbers…</p>;
+      return <p className="text-sm text-m-text-muted">Loading numbers…</p>;
     }
     if (widget.type === "kpi") {
       const kpis = (widget.bind && widget.bind.kpis) || [];
-      if (!kpis.length) return <p className="text-sm text-m-text-muted">No KPI bindings.</p>;
+      if (!kpis.length) return <p className="text-sm text-m-text-muted">This KPI card has no numbers yet. Start from a template, or add a different card.</p>;
       return (
         <div className={"grid gap-3 " + (kpis.length > 1 ? "grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}>
           {kpis.map(function (kpi) {
@@ -112,7 +112,7 @@ export default function DashboardWidgetCard({
     }
     if (widget.type === "chart") {
       const chart = widget.bind && widget.bind.chart;
-      if (!chart) return <p className="text-sm text-m-text-muted">No chart binding.</p>;
+      if (!chart) return <p className="text-sm text-m-text-muted">This chart has no data yet. Start from a template, or add a different card.</p>;
       const rows = asRows(getPath(data, chart.rowsPath)).slice(0, chart.limit || 8);
       return (
         <MikeChart
@@ -128,9 +128,9 @@ export default function DashboardWidgetCard({
     }
     if (widget.type === "table") {
       const table = widget.bind && widget.bind.table;
-      if (!table) return <p className="text-sm text-m-text-muted">No table binding.</p>;
+      if (!table) return <p className="text-sm text-m-text-muted">This table has no data yet. Start from a template, or add a different card.</p>;
       const rows = asRows(getPath(data, table.rowsPath)).slice(0, table.limit || 12);
-      if (!rows.length) return <p className="text-sm text-m-text-muted">No rows for this window.</p>;
+      if (!rows.length) return <p className="text-sm text-m-text-muted">No rows for this year / month / branch window.</p>;
       return (
         <div className="overflow-x-auto table-scroll">
           <table className="w-full text-sm">
@@ -172,14 +172,15 @@ export default function DashboardWidgetCard({
       className={
         col +
         " bg-m-card border rounded-lg p-4 " +
-        (selected ? "border-m-accent" : "border-m-border")
+        (selected ? "border-m-accent" : "border-m-border") +
+        (onSelect ? " cursor-pointer" : "")
       }
       onClick={onSelect}
     >
       <div className="flex items-start justify-between gap-2 mb-3">
         <div>
           <h3 className="text-sm font-semibold text-white">{widget.title || widget.type}</h3>
-          {widget.tool ? <p className="text-[10px] text-m-text-muted mt-0.5">Live · {widget.tool}</p> : null}
+          {widget.tool ? <p className="text-[10px] text-m-text-muted mt-0.5">Live numbers</p> : null}
         </div>
         {canAskMike && widget.type !== "ask" ? (
           <button
