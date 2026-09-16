@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import type { CollectionNoteType } from "../../lib/collections/noteModel";
 import PromiseNotesPanel, { type PromiseNotesInvoice } from "./PromiseNotesPanel";
 
 /**
@@ -12,12 +13,14 @@ export default function CustomerContextDrawer({
   customerId,
   customerName,
   invoices,
+  defaultNoteType,
 }: {
   open: boolean;
   onClose: () => void;
   customerId: string;
   customerName: string;
   invoices?: PromiseNotesInvoice[];
+  defaultNoteType?: CollectionNoteType;
 }) {
   const titleId = useId();
   const panelId = useId();
@@ -64,7 +67,7 @@ export default function CustomerContextDrawer({
       >
         <header className="flex items-start justify-between gap-3 border-b border-m-border p-4">
           <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customer context</p>
+            <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customer context · notes</p>
             <h2 id={titleId} className="mt-1 truncate text-lg font-semibold tracking-tight text-white">
               {customerName || customerId}
             </h2>
@@ -81,7 +84,12 @@ export default function CustomerContextDrawer({
           </button>
         </header>
         <div className="flex-1 overflow-y-auto p-4">
-          <PromiseNotesPanel customerId={customerId} customerName={customerName} invoices={invoices} />
+          <PromiseNotesPanel
+            customerId={customerId}
+            customerName={customerName}
+            invoices={invoices}
+            defaultNoteType={defaultNoteType}
+          />
         </div>
       </section>
     </div>
