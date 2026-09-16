@@ -108,3 +108,15 @@ input[type="range"].score-slider::-moz-range-thumb {
 [fill="#1a1024"] {
   fill: var(--m-dark-hex) !important;
 }
+
+@media print {
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #f6efe2 !important;
+  }
+}
