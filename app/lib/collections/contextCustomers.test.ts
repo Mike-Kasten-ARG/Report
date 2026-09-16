@@ -8,5 +8,5 @@ test("context customer list honors Letters bucket aliases without owning buckets
   assert.equal(parseContextBucket("120+"), "120+");
   assert.equal(parseContextBucket("all"), null);
   assert.equal(parseContextBucket(""), null);
-  assert.equal(parseContextBucket("current"), null);
+  assert.equal(parseContextBucket("current"), "0-30");
 });

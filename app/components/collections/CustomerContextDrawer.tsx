@@ -4,8 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import PromiseNotesPanel, { type PromiseNotesInvoice } from "./PromiseNotesPanel";
 
 /**
- * Standalone drawer chrome. Prefer Coder 2 CollectionCustomerDrawer + PromiseNotesPanel children
- * once Letters #120 is on main. Kept so this slice does not copy their Letters files.
+ * Standalone drawer chrome. Letters mounts PromiseNotesPanel into CollectionCustomerDrawer children.
  */
 export default function CustomerContextDrawer({
   open,

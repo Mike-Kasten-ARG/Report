@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { requireCollectionsTenant } from "../../../../lib/collections/auth";
+import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { updatePromise } from "../../../../lib/collections/store";
 
@@ -24,6 +24,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       status: body && body.status,
       amount: body && body.amount,
       followUpAt: body && (body.followUpAt || body.follow_up_at),
+      invoiceIds: body && (body.invoiceIds || body.invoice_ids),
+      invoiceNum: body && (body.invoiceNum || body.invoice_num || body.invoice),
     });
     if (!saved) {
       return NextResponse.json({ error: "Promise not found" }, { status: 404 });

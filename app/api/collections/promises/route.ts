@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireCollectionsTenant } from "../../../lib/collections/auth";
+import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { createPromise, listPromises } from "../../../lib/collections/store";
 
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
       customerId: body && (body.customerId || body.customer_id || body.custNum),
       customerName: body && (body.customerName || body.customer_name || body.customer),
       invoiceNum: body && (body.invoiceNum || body.invoice_num || body.invoice),
+      invoiceIds: body && (body.invoiceIds || body.invoice_ids),
       amount: body && body.amount,
       followUpAt: body && (body.followUpAt || body.follow_up_at),
       status: body && body.status,

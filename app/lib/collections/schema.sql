@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS public.collection_promises (
   customer_id text NOT NULL,
   customer_name text NOT NULL DEFAULT '',
   invoice_num text,
+  invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
   amount numeric NOT NULL DEFAULT 0,
   follow_up_at date NOT NULL,
   status text NOT NULL DEFAULT 'open',
@@ -37,6 +38,9 @@ CREATE TABLE IF NOT EXISTS public.collection_promises (
 
 CREATE INDEX IF NOT EXISTS collection_promises_tenant_follow_up_idx
   ON public.collection_promises (tenant_id, follow_up_at, status);
+
+ALTER TABLE public.collection_promises
+  ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS collection_promises_tenant_customer_idx
   ON public.collection_promises (tenant_id, customer_id, created_at DESC);

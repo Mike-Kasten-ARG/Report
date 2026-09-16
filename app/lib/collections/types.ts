@@ -6,10 +6,12 @@ export type CollectionPromise = {
   customerId: string;
   customerName: string;
   invoiceNum: string | null;
+  invoiceIds: string[];
   amount: number;
   followUpAt: string;
   status: PromiseStatus;
   broken: boolean;
+  pauseChase: boolean;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

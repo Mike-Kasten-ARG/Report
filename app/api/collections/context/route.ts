@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCollectionsTenant } from "../../../lib/collections/auth";
+import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { loadCustomerContext } from "../../../lib/collections/store";
 
@@ -22,6 +22,7 @@ export async function GET(request: Request) {
       promises: data.promises,
       notes: data.notes,
       brokenPromises: data.brokenPromises,
+      pauseChase: data.pauseChase,
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load customer context";

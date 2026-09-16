@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireCollectionsTenant } from "../../../lib/collections/auth";
+import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { createNote, listNotes } from "../../../lib/collections/store";
 
 export const dynamic = "force-dynamic";

@@ -13,7 +13,13 @@ type CustomerContext = {
   promises: CollectionPromise[];
   notes: CollectionNote[];
   brokenPromises: CollectionPromise[];
+  pauseChase: boolean;
 };
+
+function invoiceLabel(row: { invoiceNum?: string | null; invoiceIds?: string[] }) {
+  const ids = Array.isArray(row.invoiceIds) && row.invoiceIds.length ? row.invoiceIds : row.invoiceNum ? [row.invoiceNum] : [];
+  return ids.join(", ");
+}
 
 function compactMoney(n: number) {
   const abs = Math.abs(n || 0);
@@ -64,7 +70,7 @@ export default function PromiseNotesPanel({
   const [noteInvoice, setNoteInvoice] = useState("");
   const [amount, setAmount] = useState("");
   const [followUpAt, setFollowUpAt] = useState("");
-  const [promiseInvoice, setPromiseInvoice] = useState("");
+  const [promiseInvoices, setPromiseInvoices] = useState<string[]>([]);
   const [busy, setBusy] = useState<"note" | "promise" | string | null>(null);
 
   const load = useCallback(
@@ -88,6 +94,7 @@ export default function PromiseNotesPanel({
             promises: Array.isArray(payload.promises) ? payload.promises : [],
             notes: Array.isArray(payload.notes) ? payload.notes : [],
             brokenPromises: Array.isArray(payload.brokenPromises) ? payload.brokenPromises : [],
+            pauseChase: payload.pauseChase === true,
           });
           setLoading(false);
         })
@@ -109,7 +116,7 @@ export default function PromiseNotesPanel({
       setNoteInvoice("");
       setAmount("");
       setFollowUpAt("");
-      setPromiseInvoice("");
+      setPromiseInvoices([]);
       setFlash(null);
       return load();
     },
@@ -150,17 +157,21 @@ export default function PromiseNotesPanel({
     setBusy("promise");
     setError(null);
     setFlash(null);
-    const selected = invoiceOptions.find(function (row) {
-      return row.invoiceNum === promiseInvoice;
-    });
+    let inferred = 0;
+    for (let i = 0; i < invoiceOptions.length; i++) {
+      if (promiseInvoices.indexOf(invoiceOptions[i].invoiceNum) >= 0 && invoiceOptions[i].balance != null) {
+        inferred += Number(invoiceOptions[i].balance) || 0;
+      }
+    }
     const res = await fetch("/api/collections/promises", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         customerId: customerId,
         customerName: customerName,
-        invoiceNum: promiseInvoice || null,
-        amount: amount === "" && selected ? selected.balance : amount,
+        invoiceIds: promiseInvoices,
+        invoiceNum: promiseInvoices[0] || null,
+        amount: amount === "" ? inferred : amount,
         followUpAt: followUpAt,
       }),
     });
@@ -172,6 +183,7 @@ export default function PromiseNotesPanel({
     }
     setAmount("");
     setFollowUpAt("");
+    setPromiseInvoices([]);
     setFlash("Promise logged.");
     load();
   }
@@ -194,13 +206,18 @@ export default function PromiseNotesPanel({
   }
 
   return (
-    <div data-collections-slot="promise-to-pay" className="space-y-5">
+    <div className="space-y-5">
       {error ? (
         <div className="ui-error" role="alert">
           <p className="text-sm text-red-200">{error}</p>
         </div>
       ) : null}
       {flash ? <p className="text-sm text-green-300">{flash}</p> : null}
+      {data && data.pauseChase ? (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
+          Chase paused — this account has an open promise-to-pay.
+        </p>
+      ) : null}
       {loading && !data ? <p className="text-sm text-m-text-muted">Loading notes and promises…</p> : null}
 
       {broken.length ? (
@@ -212,7 +229,7 @@ export default function PromiseNotesPanel({
                 <li key={row.id} className="text-sm text-white">
                   <span className="font-medium">{compactMoney(row.amount)}</span>
                   <span className="text-m-text-muted"> due {row.followUpAt}</span>
-                  {row.invoiceNum ? <span className="text-m-text-muted"> · {row.invoiceNum}</span> : null}
+                  {invoiceLabel(row) ? <span className="text-m-text-muted"> · {invoiceLabel(row)}</span> : null}
                 </li>
               );
             })}
@@ -258,33 +275,39 @@ export default function PromiseNotesPanel({
       <section className="ui-card space-y-3 p-4">
         <h3 className="text-sm font-semibold text-white">Log promise-to-pay</h3>
         {invoiceOptions.length ? (
-          <label className="block">
-            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Invoice (optional)</span>
-            <select
-              className="ui-input"
-              value={promiseInvoice}
-              onChange={function (event) {
-                const next = event.target.value;
-                setPromiseInvoice(next);
-                const match = invoiceOptions.find(function (row) {
-                  return row.invoiceNum === next;
-                });
-                if (match && match.balance != null && amount === "") {
-                  setAmount(String(match.balance));
-                }
-              }}
-            >
-              <option value="">Account</option>
-              {invoiceOptions.map(function (invoice) {
-                return (
-                  <option key={invoice.invoiceNum} value={invoice.invoiceNum}>
+          <fieldset className="space-y-2">
+            <legend className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Invoices (optional)</legend>
+            {invoiceOptions.map(function (invoice) {
+              const checked = promiseInvoices.indexOf(invoice.invoiceNum) >= 0;
+              return (
+                <label key={invoice.invoiceNum} className="flex items-center gap-2 text-sm text-white">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={function () {
+                      setPromiseInvoices(function (prev) {
+                        if (prev.indexOf(invoice.invoiceNum) >= 0) {
+                          const next: string[] = [];
+                          for (let i = 0; i < prev.length; i++) {
+                            if (prev[i] !== invoice.invoiceNum) next.push(prev[i]);
+                          }
+                          return next;
+                        }
+                        return prev.concat(invoice.invoiceNum);
+                      });
+                      if (!checked && invoice.balance != null && amount === "") {
+                        setAmount(String(invoice.balance));
+                      }
+                    }}
+                  />
+                  <span>
                     {invoice.invoiceNum}
                     {invoice.balance != null ? " · " + compactMoney(invoice.balance) : ""}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
         ) : null}
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
@@ -332,7 +355,8 @@ export default function PromiseNotesPanel({
                       <p className="text-sm font-medium text-white">{compactMoney(row.amount)}</p>
                       <p className="mt-0.5 text-xs text-m-text-muted">
                         followUpAt {row.followUpAt}
-                        {row.invoiceNum ? " · " + row.invoiceNum : ""}
+                        {invoiceLabel(row) ? " · " + invoiceLabel(row) : ""}
+                        {row.pauseChase ? " · chase paused" : ""}
                       </p>
                     </div>
                     <span className={"text-xs font-semibold " + (row.broken ? "text-red-300" : "text-m-text-muted")}>

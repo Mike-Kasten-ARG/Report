@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCollectionsTenant } from "../../../../lib/collections/auth";
+import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { loadContextCustomers, parseContextBucket } from "../../../../lib/collections/contextCustomers";
 
 export const dynamic = "force-dynamic";

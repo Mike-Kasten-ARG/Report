@@ -77,6 +77,38 @@ export function parseInvoiceIds(value: unknown, extra?: unknown): string[] {
   return out;
 }
 
+/** Neon jsonb may arrive as an array, a JSON string, or null. */
+export function invoiceIdsFromDb(value: unknown, extra?: unknown): string[] {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.charAt(0) === "[") {
+      try {
+        return parseInvoiceIds(JSON.parse(trimmed), extra);
+      } catch {
+        /* fall through */
+      }
+    }
+  }
+  return parseInvoiceIds(value, extra);
+}
+
+/** Pause chase while any promise is still open (not kept/cancelled/broken). */
+export function pauseChaseFromPromises(
+  promises: Array<{ status: string; followUpAt: string; broken?: boolean }>,
+  today?: string
+): boolean {
+  const list = Array.isArray(promises) ? promises : [];
+  for (let i = 0; i < list.length; i++) {
+    if (isOpenPromise(list[i].status, list[i].followUpAt, today)) return true;
+  }
+  return false;
+}
+
+/** First transition to broken writes Coder 4 follow-up; later updates must not reset the date. */
+export function shouldWriteBrokenFollowUp(storedBefore: string, storedAfter: string): boolean {
+  return parsePromiseStatus(storedAfter) === "broken" && parsePromiseStatus(storedBefore) !== "broken";
+}
+
 export type PromiseCalendarItem = {
   id: string;
   customerId: string;
