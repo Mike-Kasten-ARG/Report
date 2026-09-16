@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CRM_PROSPECT_CREATED_EVENT_TYPE } from "./prospectAudit";
 import {
   CRM_PROSPECT_STORAGE,
   CRM_PROSPECT_STATUS_OPEN,
@@ -110,6 +111,8 @@ test("Path B persistence does not CREATE and does not write crm_opportunities", 
   assert.doesNotMatch(src, /from "\.\/opportunities"/);
   assert.match(src, /public\.crm_prospects/);
   assert.match(src, /INSERT INTO \$\{CRM_PROSPECTS_TABLE\}/);
+  assert.match(src, /writeProspectCreatedAuditEvent/);
+  assert.equal(CRM_PROSPECT_CREATED_EVENT_TYPE, "prospect_created");
   const model = readFileSync(join(here, "prospectModel.ts"), "utf8");
   assert.doesNotMatch(model, /from "\.\/opportunit/);
   assert.doesNotMatch(model, /CRM_PROSPECT_STAGE/);

@@ -45,6 +45,8 @@ export async function POST(request: Request) {
     const data = await createCrmProspect({
       tenantId: gated.tenantId,
       createdBy: gated.username || gated.userId,
+      actorId: gated.userId,
+      actorLabel: gated.username,
       write: parsed,
     });
     return NextResponse.json(

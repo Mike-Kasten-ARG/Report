@@ -6,6 +6,10 @@
 import { crmTenantMatchers } from "./accountsModel";
 import { getCrmSql } from "./db";
 import {
+  CRM_PROSPECT_CREATED_EVENT_TYPE,
+  writeProspectCreatedAuditEvent,
+} from "./prospectAudit";
+import {
   CRM_PROSPECT_STATUS_OPEN,
   CRM_PROSPECT_STORAGE,
   CRM_PROSPECTS_TABLE,
@@ -16,6 +20,8 @@ import {
   type CrmProspect,
   type CrmProspectWrite,
 } from "./prospectModel";
+
+export { CRM_PROSPECT_CREATED_EVENT_TYPE };
 
 export type { CrmProspect, CrmProspectWrite } from "./prospectModel";
 export { CRM_PROSPECT_STORAGE, CRM_PROSPECTS_TABLE } from "./prospectModel";
@@ -256,6 +262,8 @@ export async function getCrmProspect(opts: { tenantId: string; prospectId: strin
 export async function createCrmProspect(opts: {
   tenantId: string;
   createdBy?: string | null;
+  actorId?: string | null;
+  actorLabel?: string | null;
   write: CrmProspectWrite;
 }): Promise<{
   prospect: CrmProspect;
@@ -264,7 +272,7 @@ export async function createCrmProspect(opts: {
 }> {
   const companyName = textField(opts.write.companyName);
   if (!companyName) throw new Error("company/account name is required");
-  return wrapDb(async function () {
+  const created = await wrapDb(async function () {
     const sql = getCrmSql() as any;
     const cols = await loadProspectColumns(sql);
     const names: string[] = [ident(cols.id), ident(cols.tenantId), ident(cols.companyName)];
@@ -318,4 +326,20 @@ export async function createCrmProspect(opts: {
       source: sourceMeta(),
     };
   });
+  await writeProspectCreatedAuditEvent({
+    tenantId: opts.tenantId,
+    actorId: opts.actorId,
+    actorLabel: opts.actorLabel || opts.createdBy,
+    entityId: created.prospect.id,
+    companyName: created.prospect.companyName,
+    entityHref: created.prospect.href,
+    summary: "Created prospect " + created.prospect.companyName,
+    metadata: {
+      eventType: CRM_PROSPECT_CREATED_EVENT_TYPE,
+      prospectId: created.prospect.id,
+      companyName: created.prospect.companyName,
+      contactName: created.prospect.contactName,
+    },
+  });
+  return created;
 }
