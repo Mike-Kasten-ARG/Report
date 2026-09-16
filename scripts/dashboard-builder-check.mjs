@@ -31,15 +31,16 @@ const editPage = read("app/mikes-builder/dashboards/[id]/page.tsx");
 const askOpen = read("app/lib/askMikeOpen.ts");
 const reportCheck = read("scripts/report-builder-check.mjs");
 
-check("nav parent Mike's Builder", /name: "Mike's Builder"/.test(tabs) && !/name: "Mike's Report Builder"/.test(tabs));
-check("nav child Report Builder", /\{ name: "Report Builder", path: "\/mikes-report-builder" \}/.test(tabs));
+check("nav parent Mike's Builder", /name: "Mike's Builder"/.test(tabs) && /MIKES_BUILDER_TAB_ID/.test(tabs) && !/name: "Mike's Report Builder"/.test(tabs));
+check("nav child Report Builder", /MIKES_BUILDER_REPORT_SUBTAB/.test(tabs) && /path: "\/mikes-report-builder"/.test(tabs));
 check(
   "nav child Dashboard Builder",
-  /\{ name: "Dashboard Builder", path: "\/mikes-builder\/dashboards" \}/.test(tabs)
+  /MIKES_BUILDER_DASHBOARD_SUBTAB/.test(tabs) && /path: "\/mikes-builder\/dashboards"/.test(tabs)
 );
-check("nav path prefix", /"\/mikes-builder"/.test(tabs) && /"\/mikes-report-builder"/.test(tabs));
+check("nav siblings list", /MIKES_BUILDER_SUBTABS/.test(tabs) && /MIKES_BUILDER_REPORT_SUBTAB/.test(tabs) && /MIKES_BUILDER_DASHBOARD_SUBTAB/.test(tabs));
+check("nav path prefixes from subtabs", /mikesBuilderPathPrefixes/.test(tabs) && /subtabs: MIKES_BUILDER_SUBTABS/.test(tabs));
 check("nav api prefix", /"\/api\/dashboards"/.test(tabs) && /"\/api\/reports"/.test(tabs));
-check("permission key unchanged", /MIKES_REPORT_BUILDER_TAB_ID = "mikes-report-builder"/.test(tabs));
+check("permission key unchanged", /MIKES_BUILDER_TAB_ID = MIKES_REPORT_BUILDER_TAB_ID/.test(tabs) && /MIKES_REPORT_BUILDER_TAB_ID = "mikes-report-builder"/.test(tabs));
 check("grantable default-on", /GRANTABLE_NAV = NAV_SECTIONS.filter/.test(tabs));
 check("schema table", /CREATE TABLE IF NOT EXISTS public\.mike_dashboards/.test(schemaSql));
 check("schema tenant + owner", /tenant_id uuid NOT NULL/.test(schemaSql) && /created_by text NOT NULL/.test(schemaSql));
@@ -56,7 +57,7 @@ check("widget types", /"kpi"/.test(types) && /"chart"/.test(types) && /"table"/.
 check("normalize scope", /normalizeScope/.test(normalize) && /tenant/.test(normalize));
 check("ask prompt helper", /buildDashboardAskPrompt/.test(normalize));
 check("templates executive", /id: "executive-snapshot"/.test(templates));
-check("api list gate", /requireApiSessionTab\(MIKES_REPORT_BUILDER_TAB_ID\)/.test(listApi));
+check("api list gate", /requireApiSessionTab\(MIKES_BUILDER_TAB_ID\)/.test(listApi));
 check("api stamps session user", /userId: scoped\.tenant\.userId/.test(listApi) && /tenantId: scoped\.tenant\.tenantId/.test(listApi));
 check("api item crud", /export async function GET/.test(itemApi) && /export async function PUT/.test(itemApi) && /export async function DELETE/.test(itemApi));
 check("preview reuses ask tools", /resolveDashboardLayout/.test(previewApi));

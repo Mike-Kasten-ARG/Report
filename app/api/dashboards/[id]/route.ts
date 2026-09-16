@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
-import { MIKES_REPORT_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
+import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
 import {
   deleteDashboard,
   getDashboard,
@@ -22,7 +22,7 @@ async function notWritableResponse(tenantId: string, id: string, userId: string)
 
 export async function GET(_request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
+    const scoped = await requireApiSessionTab(MIKES_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
     const dashboard = await getDashboard(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     if (!dashboard) return NextResponse.json({ error: "Dashboard not found" }, { status: 404 });
@@ -34,7 +34,7 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
 
 export async function PUT(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
+    const scoped = await requireApiSessionTab(MIKES_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};
@@ -75,7 +75,7 @@ export async function PUT(request: Request, ctx: { params: { id: string } }) {
 
 export async function DELETE(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
+    const scoped = await requireApiSessionTab(MIKES_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
     const existing = await getDashboard(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId, {
       forWrite: true,

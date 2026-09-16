@@ -37,6 +37,33 @@ export const MIKES_360_TAB_ID = "mikes-360";
 
 export const MIKES_REPORT_BUILDER_TAB_ID = "mikes-report-builder";
 
+/** Parent grantable id for the Mike's Builder family. Same value as the shipped report-builder permission — do not rename. */
+export const MIKES_BUILDER_TAB_ID = MIKES_REPORT_BUILDER_TAB_ID;
+
+export const MIKES_BUILDER_REPORT_SUBTAB: NavSubtab = {
+  name: "Report Builder",
+  path: "/mikes-report-builder",
+};
+
+export const MIKES_BUILDER_DASHBOARD_SUBTAB: NavSubtab = {
+  name: "Dashboard Builder",
+  path: "/mikes-builder/dashboards",
+};
+
+/** Append later siblings here. Do not add a new top-level NAV_SECTIONS row. */
+export const MIKES_BUILDER_SUBTABS: NavSubtab[] = [
+  MIKES_BUILDER_REPORT_SUBTAB,
+  MIKES_BUILDER_DASHBOARD_SUBTAB,
+];
+
+function mikesBuilderPathPrefixes() {
+  const out: string[] = [];
+  for (let i = 0; i < MIKES_BUILDER_SUBTABS.length; i++) {
+    out.push(MIKES_BUILDER_SUBTABS[i].path);
+  }
+  return out;
+}
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
@@ -71,16 +98,13 @@ export const NAV_SECTIONS: NavSection[] = [
     subtabs: mikes360NavSubtabs(),
   },
   {
-    id: MIKES_REPORT_BUILDER_TAB_ID,
+    id: MIKES_BUILDER_TAB_ID,
     name: "Mike's Builder",
     icon: "📰",
-    href: "/mikes-report-builder",
-    pathPrefixes: ["/mikes-report-builder", "/mikes-builder"],
+    href: MIKES_BUILDER_REPORT_SUBTAB.path,
+    pathPrefixes: mikesBuilderPathPrefixes(),
     apiPrefixes: ["/api/reports", "/api/dashboards"],
-    subtabs: [
-      { name: "Report Builder", path: "/mikes-report-builder" },
-      { name: "Dashboard Builder", path: "/mikes-builder/dashboards" },
-    ],
+    subtabs: MIKES_BUILDER_SUBTABS,
   },
   {
     id: "invoice-dash",

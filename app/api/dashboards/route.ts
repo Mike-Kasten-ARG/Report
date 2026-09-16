@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../lib/audit";
 import { requireApiSessionTab } from "../../lib/auth/sessionTenant";
-import { MIKES_REPORT_BUILDER_TAB_ID } from "../../lib/nav/tabs";
+import { MIKES_BUILDER_TAB_ID } from "../../lib/nav/tabs";
 import {
   buildTemplateLayout,
   createDashboard,
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
+    const scoped = await requireApiSessionTab(MIKES_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
     const items = await listDashboards(scoped.tenant.tenantId, scoped.tenant.userId);
     return NextResponse.json({
@@ -33,7 +33,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
+    const scoped = await requireApiSessionTab(MIKES_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};

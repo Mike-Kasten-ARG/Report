@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
-import { MIKES_REPORT_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
+import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
 import {
   askContextFromRequest,
   filtersFromBody,
@@ -13,7 +13,7 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
+    const scoped = await requireApiSessionTab(MIKES_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};
