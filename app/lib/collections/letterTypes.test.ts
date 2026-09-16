@@ -126,6 +126,22 @@ test("printPackTemplate uses master paragraphs and never overlays seed copy", fu
   assert.equal(live.paragraphs.join(" ").indexOf("friendly reminder") >= 0, false);
 });
 
+test("printPackTemplate reads GET master body and bodyText alias", function () {
+  const type = resolveLetterType("reminder")!;
+  const fromBody = printPackTemplate(type, {
+    id: type.id,
+    name: type.name,
+    key: type.key,
+    body: "LIVE-GET-BODY for {invoiceId}.",
+    active: true,
+  });
+  assert.equal(fromBody.source, "master");
+  assert.equal(fromBody.paragraphs[0], "LIVE-GET-BODY for {invoiceId}.");
+  const fromAlias = printPackTemplate(type, { bodyText: "BODYTEXT-ALIAS {balance}." });
+  assert.equal(fromAlias.paragraphs[0], "BODYTEXT-ALIAS {balance}.");
+  assert.equal(fromAlias.paragraphs.join(" ").indexOf("friendly reminder") >= 0, false);
+});
+
 test("printPackTemplate falls back honestly when master is missing", function () {
   const type = resolveLetterType("past-due")!;
   const missing = printPackTemplate(type, null);

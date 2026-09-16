@@ -277,22 +277,26 @@ export function findLetterMaster(
   return null;
 }
 
+function masterBodyRaw(master: object): string {
+  const rec = master as Record<string, unknown>;
+  if (rec.body != null && String(rec.body).trim()) return String(rec.body);
+  if (rec.bodyText != null && String(rec.bodyText).trim()) return String(rec.bodyText);
+  return "";
+}
+
 function masterParagraphs(
-  master: Partial<CollectionLetterTemplate> | CollectionLetterMaster
+  master: (Partial<CollectionLetterTemplate> & { body?: string; bodyText?: string }) | CollectionLetterMaster
 ): string[] {
   if (Array.isArray(master.paragraphs) && master.paragraphs.length) {
     return master.paragraphs.slice();
   }
-  if ("body" in master) {
-    return paragraphsFromBody((master as CollectionLetterMaster).body);
-  }
-  return [];
+  return paragraphsFromBody(masterBodyRaw(master));
 }
 
 /** Print-pack body from Letter Type Master only. No seed-template overlay. */
 export function printPackTemplate(
   type: CollectionLetterType,
-  master?: Partial<CollectionLetterTemplate> | CollectionLetterMaster | null
+  master?: (Partial<CollectionLetterTemplate> & { body?: string; bodyText?: string }) | CollectionLetterMaster | null
 ): CollectionLetterTemplate {
   if (!master) {
     return {
@@ -471,6 +475,8 @@ export function parseLetterTypeWrite(
     paragraphs = paragraphsFromBody(rec.paragraphs.join("\n\n"));
   } else if (rec.body != null) {
     paragraphs = paragraphsFromBody(rec.body);
+  } else if (rec.bodyText != null) {
+    paragraphs = paragraphsFromBody(rec.bodyText);
   } else if (rec.template != null) {
     paragraphs = paragraphsFromBody(rec.template);
   } else if (existing) {
