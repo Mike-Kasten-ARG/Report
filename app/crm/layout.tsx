@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description: "MCubed CRM accounts and contacts.",
 };
 
-/** Shared chrome only: master gate + Accounts | Contacts nav links. */
+/** Shared chrome only: master gate + Accounts | Contacts | Opportunities nav. Activity reserved. */
 export default async function CrmLayout({ children }: { children: ReactNode }) {
   await requireMasterPage();
   return (
