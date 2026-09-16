@@ -1,0 +1,286 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import KPICard from "./KPICard";
+import { FilterSelect, compactCount, compactMoney } from "./OpenOrderControls";
+import { UiEmpty, UiError, UiLoading } from "./UiStates";
+import {
+  AGING_BUCKETS,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  priorityLabel,
+  statusLabel,
+  type CollectionTask,
+  type CollectionTaskSummary,
+} from "../lib/collections/tasks";
+
+type TaskListResponse = {
+  tasks?: CollectionTask[];
+  summary?: CollectionTaskSummary;
+  source?: "ar-aging" | "empty";
+  note?: string;
+  error?: string;
+};
+
+function fmtDate(value: string | null) {
+  if (!value) return "—";
+  return String(value).slice(0, 10);
+}
+
+function PriorityBadge({ priority }: { priority: CollectionTask["priority"] }) {
+  const tone =
+    priority === "high"
+      ? "border-red-400/40 bg-red-950/40 text-red-200"
+      : priority === "medium"
+        ? "border-amber-400/40 bg-amber-950/30 text-amber-100"
+        : "border-m-border bg-m-dark text-m-text-muted";
+  return (
+    <span className={`inline-flex min-h-7 items-center rounded-full border px-2 text-xs font-medium ${tone}`}>
+      {priorityLabel(priority)}
+    </span>
+  );
+}
+
+export default function CollectionsTaskList() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const q = searchParams.get("q") || "";
+  const aging = searchParams.get("aging") || "all";
+  const priority = searchParams.get("priority") || "all";
+  const status = searchParams.get("status") || "all";
+  const [draftQ, setDraftQ] = useState(q);
+  const [data, setData] = useState<TaskListResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraftQ(q);
+  }, [q]);
+
+  const setParam = useCallback(
+    (key: string, value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!value || value === "all") params.delete(key);
+      else params.set(key, value);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  const suffix = useMemo(() => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (aging && aging !== "all") params.set("aging", aging);
+    if (priority && priority !== "all") params.set("priority", priority);
+    if (status && status !== "all") params.set("status", status);
+    const qs = params.toString();
+    return qs ? "?" + qs : "";
+  }, [q, aging, priority, status]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetch("/api/collections/tasks" + suffix)
+      .then(function (r) {
+        return r.json().then(function (body) {
+          return { ok: r.ok, body: body as TaskListResponse };
+        });
+      })
+      .then(function (res) {
+        if (cancelled) return;
+        if (!res.ok || res.body?.error) {
+          setError(String(res.body?.error || "Failed to load collections tasks"));
+          setData(res.body || null);
+        } else {
+          setData(res.body);
+        }
+        setLoading(false);
+      })
+      .catch(function (err) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Failed to load collections tasks");
+        setLoading(false);
+      });
+    return function () {
+      cancelled = true;
+    };
+  }, [suffix]);
+
+  if (loading && !data) {
+    return <UiLoading label="Loading collections tasks" />;
+  }
+
+  if (error && !data?.tasks) {
+    return <UiError title="Collections Task List" error={error} />;
+  }
+
+  const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+  const summary = data?.summary || { openCount: 0, highPriority: 0, overdueBalance: 0, overdueInvoices: 0 };
+  const note = data?.note || "";
+
+  return (
+    <div>
+      <div className="mb-6">
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collections Task List</h1>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
+          Follow-up queue for aged accounts receivable. Each row is one customer with open AR that is past due or
+          aging — ready to bind to collector workflows later. Payment posting is not in this release.
+        </p>
+      </div>
+
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KPICard title="Open tasks" value={compactCount(summary.openCount)} subtitle="Customers in the queue" />
+        <KPICard title="High priority" value={compactCount(summary.highPriority)} subtitle="91+ days or 91–150 / 150+" />
+        <KPICard title="Overdue balance" value={compactMoney(summary.overdueBalance)} subtitle="Past-due open AR" />
+        <KPICard title="Past-due invoices" value={compactCount(summary.overdueInvoices)} subtitle="Invoices past due date" />
+      </div>
+
+      <form
+        className="mb-6 flex flex-wrap items-end gap-3"
+        onSubmit={function (event) {
+          event.preventDefault();
+          setParam("q", draftQ.trim());
+        }}
+      >
+        <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+          Customer
+          <input
+            value={draftQ}
+            onChange={function (event) {
+              setDraftQ(event.target.value);
+            }}
+            className="ui-input"
+            placeholder="Search customer, salesman, or branch"
+          />
+        </label>
+        <FilterSelect
+          title="Aging"
+          value={aging}
+          options={AGING_BUCKETS.slice()}
+          allLabel="All buckets"
+          onChange={function (value) {
+            setParam("aging", value);
+          }}
+        />
+        <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+          Priority
+          <select
+            value={priority}
+            onChange={function (event) {
+              setParam("priority", event.target.value);
+            }}
+            className="min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25"
+          >
+            <option value="all">All priorities</option>
+            {TASK_PRIORITIES.map(function (id) {
+              return (
+                <option key={id} value={id}>
+                  {priorityLabel(id)}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+          Status
+          <select
+            value={status}
+            onChange={function (event) {
+              setParam("status", event.target.value);
+            }}
+            className="min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25"
+          >
+            <option value="all">All statuses</option>
+            {TASK_STATUSES.map(function (id) {
+              return (
+                <option key={id} value={id}>
+                  {statusLabel(id)}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <button type="submit" className="ui-btn-primary">
+          Search
+        </button>
+      </form>
+
+      {note ? <p className="mb-4 text-xs leading-relaxed text-m-text-muted">{note}</p> : null}
+      {error ? (
+        <div className="ui-error mb-4" role="alert">
+          <p className="text-sm text-red-200/90">{error}</p>
+        </div>
+      ) : null}
+
+      {loading ? <p className="mb-3 text-xs text-m-text-muted">Refreshing…</p> : null}
+
+      {!tasks.length ? (
+        <UiEmpty>
+          No collections tasks yet. Aged and past-due open AR will appear here as customer follow-up
+          work. Current, on-time balances stay off this list.
+        </UiEmpty>
+      ) : (
+        <div className="ui-card overflow-hidden">
+          <div className="overflow-x-auto table-scroll">
+            <table className="w-full min-w-[56rem] text-sm">
+              <thead>
+                <tr className="border-b border-m-border bg-m-card">
+                  <th className="px-4 py-3 text-left text-m-text-muted">Customer</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Balance</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Overdue</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Aging</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Days past due</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Invoices</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Oldest due</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Priority</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Status</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Owner / promise</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasks.map(function (task) {
+                  return (
+                    <tr key={task.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 text-white">
+                        <span className="block font-medium">{task.customerName}</span>
+                        <span className="block text-xs text-m-text-muted">
+                          {task.customerKey}
+                          {task.branch ? " · " + task.branch : ""}
+                          {task.salesman ? " · " + task.salesman : ""}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{compactMoney(task.balance)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{compactMoney(task.overdueBalance)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{task.agingBucket}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{task.daysPastDue || "—"}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-white/90">
+                        {compactCount(task.invoiceCount)}
+                        {task.overdueInvoiceCount ? (
+                          <span className="text-xs text-m-text-muted"> · {task.overdueInvoiceCount} past due</span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{fmtDate(task.oldestDueDate)}</td>
+                      <td className="px-4 py-3">
+                        <PriorityBadge priority={task.priority} />
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{statusLabel(task.status)}</td>
+                      <td className="px-4 py-3 text-xs text-m-text-muted">
+                        {task.owner || "Unassigned"}
+                        <span className="block">Promise {fmtDate(task.promiseDate)}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

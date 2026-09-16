@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { modeFromAskUi, sortSavedPrompts } from "../lib/askSaved/normalize";
 import type { SavedPrompt, SavedPromptMode } from "../lib/askSaved/types";
+import AskMikeSchedules from "./AskMikeSchedules";
 
 type Draft = {
   name: string;
@@ -37,6 +38,7 @@ export default function AskMikeSaved({
   const [edit, setEdit] = useState<Draft | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [schedulePromptId, setSchedulePromptId] = useState<string | null>(null);
   const seenDraftTick = useRef(0);
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export default function AskMikeSaved({
       setEdit(null);
       setConfirmId(null);
       setError(null);
+      setSchedulePromptId(null);
       return;
     }
     let cancelled = false;
@@ -270,6 +273,17 @@ export default function AskMikeSaved({
                   <button
                     type="button"
                     onClick={() => {
+                      setSchedulePromptId(item.id);
+                      setEditingId(null);
+                      setConfirmId(null);
+                    }}
+                    className="text-[11px] px-2 py-0.5 rounded border border-m-border text-m-text-muted hover:text-white"
+                  >
+                    Schedule
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       if (editing) {
                         setEditingId(null);
                         setEdit(null);
@@ -343,6 +357,12 @@ export default function AskMikeSaved({
           );
         })}
       </ul>
+      <AskMikeSchedules
+        open={open}
+        prompts={items}
+        focusPromptId={schedulePromptId}
+        onFocusConsumed={() => setSchedulePromptId(null)}
+      />
     </div>
   );
 }

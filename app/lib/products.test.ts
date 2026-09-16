@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  COLLECTIONS_HOME_HREF,
   isBareProductPath,
   isCollectionsPath,
   isCrmPath,
@@ -15,12 +16,36 @@ import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs"
 test("product catalog is BI plus master-only CRM and MCubed Collections", function () {
   assert.deepEqual(
     PRODUCTS.map(function (p) {
-      return { id: p.id, label: p.label, href: p.href, masterOnly: !!p.masterOnly };
+      return {
+        id: p.id,
+        label: p.label,
+        description: p.description,
+        href: p.href,
+        masterOnly: !!p.masterOnly,
+      };
     }),
     [
-      { id: "bi", label: "MCubed BI", href: "/", masterOnly: false },
-      { id: "crm", label: "MCubed CRM", href: "/crm", masterOnly: true },
-      { id: "collections", label: "MCubed Collections", href: "/collections", masterOnly: true },
+      {
+        id: "bi",
+        label: "MCubed BI",
+        description: "Business intelligence",
+        href: "/",
+        masterOnly: false,
+      },
+      {
+        id: "crm",
+        label: "MCubed CRM",
+        description: "CRM",
+        href: "/crm",
+        masterOnly: true,
+      },
+      {
+        id: "collections",
+        label: "MCubed Collections",
+        description: "Collections",
+        href: COLLECTIONS_HOME_HREF,
+        masterOnly: true,
+      },
     ]
   );
 });
@@ -29,12 +54,14 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm").id, "crm");
   assert.equal(productFromPath("/crm/").id, "crm");
   assert.equal(productFromPath("/collections").id, "collections");
+  assert.equal(productFromPath("/collections/homepage").id, "collections");
   assert.equal(productFromPath("/collections/queue").id, "collections");
   assert.equal(productFromPath("/").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
   assert.equal(productFromPath("/login").id, "bi");
   assert.equal(isBareProductPath("/crm"), true);
-  assert.equal(isBareProductPath("/collections"), true);
+  assert.equal(isBareProductPath("/collections"), false);
+  assert.equal(isBareProductPath("/collections/homepage"), false);
   assert.equal(isBareProductPath("/invoice-dash"), false);
 });
 
@@ -75,9 +102,13 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/api/crm"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/collections"), true);
-  assert.equal(isMasterOnlyAppPath("/collections/queue"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letter-types"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letters/assign"), true);
+  assert.equal(isMasterOnlyAppPath("/api/collections/letters/pdf"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/letters"), true);
   assert.equal(isMasterOnlyAppPath("/"), false);
   assert.equal(isMasterOnlyAppPath("/invoice-dash"), false);
   assert.equal(isMasterOnlyAppPath("/api/orders"), false);
@@ -92,13 +123,12 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCollectionsPath("/collections"), true);
   assert.equal(isCollectionsPath("/collections/homepage"), true);
   assert.equal(isCollectionsPath("/collections/letters"), true);
-  assert.equal(isMasterOnlyAppPath("/collections/letters"), true);
-  assert.equal(isMasterOnlyAppPath("/api/collections/letter-types"), true);
-  assert.equal(isMasterOnlyAppPath("/api/collections/letters/pdf"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
+  assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/collections"), "");
+  assert.equal(expandedSectionName("/collections/homepage"), "");
   const ids = NAV_SECTIONS.map(function (section) {
     return section.id;
   });

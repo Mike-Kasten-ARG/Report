@@ -12,14 +12,18 @@ export type CollectionsBucket = (typeof COLLECTIONS_BUCKETS)[number];
 
 const ALIASES: Record<string, CollectionsBucket> = {
   "0-30": "0-30",
+  "1-30": "0-30",
+  current: "0-30",
   "30-60": "30-60",
   "31-60": "30-60",
   "60-90": "60-90",
   "61-90": "60-90",
   "90-120": "90-120",
   "91-120": "90-120",
+  "91-150": "90-120",
   "120+": "120+",
   "120-plus": "120+",
+  "150+": "120+",
 };
 
 export function parseCollectionsBucket(value: unknown): CollectionsBucket | null {

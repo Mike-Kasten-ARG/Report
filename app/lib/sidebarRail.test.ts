@@ -1,0 +1,111 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  SIDEBAR_FILTERS_OPEN_KEY,
+  countActiveSidebarFilters,
+  homeNavMatches,
+  matchingNavSubtabs,
+  navSectionMatches,
+  sidebarFilterSummary,
+  stripSidebarFilterParams,
+} from "./sidebarRail";
+
+const empty = {
+  year: "all",
+  month: "all",
+  salesman: "all",
+  branch: "all",
+  productLines: [] as string[],
+  priceGroups: [] as string[],
+};
+
+test("countActiveSidebarFilters is zero when every control is All", function () {
+  assert.equal(countActiveSidebarFilters(empty), 0);
+});
+
+test("countActiveSidebarFilters counts scalars plus each line/group", function () {
+  assert.equal(
+    countActiveSidebarFilters({
+      year: "2024",
+      month: "3",
+      salesman: "all",
+      branch: "Midwest",
+      productLines: ["PIPE", "VALVE"],
+      priceGroups: ["A"],
+    }),
+    6
+  );
+});
+
+test("sidebarFilterSummary lists compact chips and month names", function () {
+  assert.equal(sidebarFilterSummary(empty), "");
+  assert.equal(
+    sidebarFilterSummary({
+      year: "2024",
+      month: "3",
+      salesman: "all",
+      branch: "Midwest",
+      productLines: ["PIPE", "VALVE"],
+      priceGroups: ["A"],
+    }),
+    "2024 · Mar · Midwest · 2 lines · A"
+  );
+});
+
+test("stripSidebarFilterParams keeps unrelated URL keys", function () {
+  const params = new URLSearchParams(
+    "year=2024&month=3&salesman=Ada&branch=Midwest&productLine=PIPE&priceGroup=A&line=Legacy&customer=Acme&vendor=V1"
+  );
+  stripSidebarFilterParams(params);
+  assert.equal(params.get("year"), null);
+  assert.equal(params.get("productLine"), null);
+  assert.equal(params.get("line"), null);
+  assert.equal(params.get("customer"), "Acme");
+  assert.equal(params.get("vendor"), "V1");
+});
+
+test("nav jump-to matches section names and nested subtabs", function () {
+  const invoice = {
+    name: "Invoice Dash",
+    subtabs: [{ name: "Overview" }, { name: "Top Products" }],
+  };
+  assert.equal(navSectionMatches(invoice, ""), true);
+  assert.equal(navSectionMatches(invoice, "invoice"), true);
+  assert.equal(navSectionMatches(invoice, "top prod"), true);
+  assert.equal(navSectionMatches(invoice, "warehouse"), false);
+  assert.deepEqual(
+    matchingNavSubtabs(invoice, "top").map(function (tab) {
+      return tab.name;
+    }),
+    ["Top Products"]
+  );
+  assert.equal(matchingNavSubtabs(invoice, "invoice").length, 2);
+  assert.equal(homeNavMatches(""), true);
+  assert.equal(homeNavMatches("ho"), true);
+  assert.equal(homeNavMatches("gl"), false);
+});
+
+test("filters-open localStorage key is stable", function () {
+  assert.equal(SIDEBAR_FILTERS_OPEN_KEY, "mcubed.sidebar.filtersOpen");
+});
+
+test("read/write sidebar filtersOpen defaults collapsed", async function () {
+  const { readSidebarFiltersOpen, writeSidebarFiltersOpen } = await import("./sidebarRail");
+  const store: Record<string, string> = {};
+  const memory = {
+    getItem(key: string) {
+      return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+    },
+    setItem(key: string, value: string) {
+      store[key] = String(value);
+    },
+  };
+  (globalThis as { localStorage?: typeof memory }).localStorage = memory;
+  assert.equal(readSidebarFiltersOpen(), false);
+  writeSidebarFiltersOpen(true);
+  assert.equal(store[SIDEBAR_FILTERS_OPEN_KEY], "1");
+  assert.equal(readSidebarFiltersOpen(), true);
+  writeSidebarFiltersOpen(false);
+  assert.equal(store[SIDEBAR_FILTERS_OPEN_KEY], "0");
+  assert.equal(readSidebarFiltersOpen(), false);
+});

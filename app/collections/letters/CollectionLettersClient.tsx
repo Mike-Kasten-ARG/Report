@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import CollectionsShell from "../../components/collections/CollectionsShell";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import {
   COLLECTIONS_BUCKETS,
@@ -55,7 +54,7 @@ export default function CollectionLettersClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname() || "/collections/letters";
-  const bucket = parseCollectionsBucket(searchParams.get("bucket"));
+  const bucket = parseCollectionsBucket(searchParams.get("bucket") || searchParams.get("aging"));
 
   const [customers, setCustomers] = useState<LetterCustomer[]>([]);
   const [invoiceCount, setInvoiceCount] = useState(0);
@@ -154,6 +153,7 @@ export default function CollectionLettersClient() {
       const params = new URLSearchParams(searchParams.toString());
       if (!next) params.delete("bucket");
       else params.set("bucket", next);
+      params.delete("aging");
       const qs = params.toString();
       router.replace(qs ? pathname + "?" + qs : pathname);
     },
@@ -271,10 +271,16 @@ export default function CollectionLettersClient() {
   }
 
   return (
-    <CollectionsShell
-      title="Collection letters"
-      subtitle="Select open invoices by aging bucket, assign a letter type, and print via Coder 3’s PDF endpoint."
-    >
+    <div>
+      <div className="mb-6">
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collection letters</h1>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
+          Select open invoices by aging bucket, assign a letter type, and print the PDF pack. Homepage drills use
+          <code className="mx-1 text-white/80">?bucket=0-30|30-60|60-90|90-120|120+</code>
+          (omit or <code className="text-white/80">all</code> for unfiltered).
+        </p>
+      </div>
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Aging bucket</p>
@@ -499,6 +505,6 @@ export default function CollectionLettersClient() {
         Drill URL: <code className="text-white/80">{collectionsBucketHref(bucket)}</code>
         {source ? " · invoices from " + source : ""}
       </p>
-    </CollectionsShell>
+    </div>
   );
 }

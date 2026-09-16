@@ -111,11 +111,19 @@ test("home path does not expand a random sidebar section", function () {
 test("CRM and Collections product shells are not grantable BI tabs", function () {
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/collections"), "");
+  assert.equal(expandedSectionName("/collections/homepage"), "");
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
+  assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(
     homeTiles({ isMaster: true, allowedTabs: [] }).some(function (tile) {
-      return tile.id === "crm" || tile.id === "collections" || tile.href === "/crm" || tile.href === "/collections";
+      return (
+        tile.id === "crm" ||
+        tile.id === "collections" ||
+        tile.href === "/crm" ||
+        tile.href === "/collections" ||
+        tile.href === "/collections/homepage"
+      );
     }),
     false
   );

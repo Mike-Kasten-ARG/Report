@@ -21,10 +21,13 @@ test("parseCollectionsBucket treats omit/all as unfiltered", function () {
 
 test("parseCollectionsBucket accepts locked values and close aliases", function () {
   assert.equal(parseCollectionsBucket("0-30"), "0-30");
+  assert.equal(parseCollectionsBucket("1-30"), "0-30");
   assert.equal(parseCollectionsBucket("30-60"), "30-60");
   assert.equal(parseCollectionsBucket("31-60"), "30-60");
   assert.equal(parseCollectionsBucket("90-120"), "90-120");
+  assert.equal(parseCollectionsBucket("91-150"), "90-120");
   assert.equal(parseCollectionsBucket("120+"), "120+");
+  assert.equal(parseCollectionsBucket("150+"), "120+");
   assert.equal(parseCollectionsBucket(" 60-90 "), "60-90");
 });
 

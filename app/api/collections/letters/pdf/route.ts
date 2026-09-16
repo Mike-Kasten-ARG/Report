@@ -1,0 +1,79 @@
+import { NextResponse } from "next/server";
+import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
+import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
+import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
+import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
+import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
+import { isLetterSelectionError, parseLetterSelection } from "../../../../lib/collections/letterTypes";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Coder 2: POST { letterTypeId|key, invoiceIds } → application/pdf print pack. */
+export async function POST(request: Request) {
+  try {
+    const scoped = await requireCollectionsTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const body = await request.json().catch(function () {
+      return {};
+    });
+    const parsed = parseLetterSelection(body);
+    if (isLetterSelectionError(parsed)) {
+      return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
+    }
+    const invoices = await loadLetterInvoices({
+      companyTag: scoped.companyTag,
+      invoiceIds: parsed.invoiceIds,
+      customerId: parsed.customerId,
+    });
+    const asOf = new Date().toISOString().slice(0, 10);
+    const buffer = buildCollectionLetterPdf({
+      type: parsed.letterType,
+      invoices: invoices,
+      asOf: asOf,
+      tenantName: scoped.tenant.tenantName,
+    });
+    const filename = letterPdfFilename(parsed.letterType, asOf);
+    try {
+      const saved = await saveLetterAssignment({
+        tenantId: scoped.tenant.tenantId,
+        companyTag: scoped.companyTag,
+        letterType: parsed.letterType,
+        invoiceIds: parsed.invoiceIds,
+        customerId: parsed.customerId,
+        assignedBy: scoped.username || scoped.userId,
+      });
+      const actor = auditActorFromTenant(scoped.tenant);
+      await writeAuditEvent({
+        request: request,
+        tenantId: actor.tenantId,
+        actorUserId: actor.actorUserId,
+        actorUsername: actor.actorUsername,
+        action: AUDIT_ACTIONS.COLLECTIONS_LETTER_PDF,
+        entityType: "collections-letter",
+        entityId: saved.assignmentId,
+        summary: "Printed " + parsed.letterType.name + " PDF (" + filename + ")",
+        after: {
+          assignmentId: saved.assignmentId,
+          letterTypeId: parsed.letterType.id,
+          key: parsed.letterType.key,
+          invoiceCount: parsed.invoiceIds.length,
+          filename: filename,
+        },
+      });
+    } catch {
+      // Print pack still returns if durable assign/audit is unavailable.
+    }
+    return new NextResponse(new Uint8Array(buffer), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="' + filename + '"',
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e && e.message ? e.message : "PDF failed" }, { status: 500 });
+  }
+}

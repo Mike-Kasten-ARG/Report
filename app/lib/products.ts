@@ -12,9 +12,10 @@ export type ProductChrome = "app" | "bare";
 
 export type Product = {
   id: string;
-  /** Wordmark / menu label. */
+  /** Wordmark / current-product title in the logo switcher header. */
   label: string;
   href: string;
+  /** Dropdown detail under the menu item (short name). */
   description: string;
   /**
    * When true, the switcher hides this entry unless sessionIsMaster() is true.
@@ -32,6 +33,8 @@ export type Product = {
   chrome: ProductChrome;
 };
 
+export const COLLECTIONS_HOME_HREF = "/collections/homepage";
+
 export const PRODUCTS: Product[] = [
   {
     id: "bi",
@@ -46,7 +49,7 @@ export const PRODUCTS: Product[] = [
     id: "crm",
     label: "MCubed CRM",
     href: "/crm",
-    description: "MCubed CRM",
+    description: "CRM",
     masterOnly: true,
     pathPrefixes: ["/crm"],
     apiPrefixes: ["/api/crm"],
@@ -55,12 +58,12 @@ export const PRODUCTS: Product[] = [
   {
     id: "collections",
     label: "MCubed Collections",
-    href: "/collections",
+    href: COLLECTIONS_HOME_HREF,
     description: "Collections",
     masterOnly: true,
     pathPrefixes: ["/collections"],
     apiPrefixes: ["/api/collections"],
-    chrome: "bare",
+    chrome: "app",
   },
 ];
 

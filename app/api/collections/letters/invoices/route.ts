@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { parseCollectionsBucket } from "../../../../lib/collections/buckets";
-import { loadLetterInvoices } from "../../../../lib/collections/invoices";
+import { loadLetterCustomersByBucket } from "../../../../lib/collections/invoices";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -13,11 +13,11 @@ export const maxDuration = 60;
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireCollectionsTenant(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
-    const bucket = parseCollectionsBucket(searchParams.get("bucket"));
-    const data = await loadLetterInvoices({
+    const bucket = parseCollectionsBucket(searchParams.get("bucket") || searchParams.get("aging"));
+    const data = await loadLetterCustomersByBucket({
       companyTag: scoped.companyTag,
       bucket: bucket,
     });

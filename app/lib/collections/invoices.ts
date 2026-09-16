@@ -9,7 +9,7 @@ import {
   type LetterInvoicesPayload,
 } from "./invoiceShape";
 
-export async function loadLetterInvoices(opts: {
+export async function loadLetterCustomersByBucket(opts: {
   companyTag: string | null;
   bucket: CollectionsBucket | null;
 }): Promise<LetterInvoicesPayload> {
