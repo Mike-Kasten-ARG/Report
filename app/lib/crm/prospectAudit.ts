@@ -1,14 +1,20 @@
 /**
- * Write public.crm_audit_events on Create Prospect INSERT.
- * Coder 2 owns /crm/audit UI — this file only appends the row.
- * Do not CREATE / ALTER / GRANT. Writes never block prospect create.
+ * Prospect create → crm_audit_events.
+ * Reuses shared writeCrmAuditEvent. Coder 2 owns /crm/audit UI.
+ * Writes never block Create Prospect.
  */
 
-import { getCrmSql } from "./db";
+import {
+  CRM_AUDIT_EVENTS_TABLE,
+  CRM_AUDIT_EVENT_TYPES,
+  buildCrmAuditEventPayload,
+  writeCrmAuditEvent,
+  type WriteCrmAuditEventInput,
+} from "./auditWrite";
 import { crmProspectHref } from "./prospectRoutes";
 
-export const CRM_AUDIT_EVENTS_TABLE = "public.crm_audit_events";
-export const CRM_PROSPECT_CREATED_EVENT_TYPE = "prospect_created";
+export { CRM_AUDIT_EVENTS_TABLE, writeCrmAuditEvent };
+export const CRM_PROSPECT_CREATED_EVENT_TYPE = CRM_AUDIT_EVENT_TYPES.prospectCreated;
 export const CRM_PROSPECT_AUDIT_ENTITY_TYPE = "prospect";
 
 export type WriteProspectCreatedAuditInput = {
@@ -22,38 +28,8 @@ export type WriteProspectCreatedAuditInput = {
   metadata?: unknown;
 };
 
-export type ProspectCreatedAuditPayload = {
-  tenantId: string;
-  actorId: string;
-  actorLabel: string;
-  eventType: typeof CRM_PROSPECT_CREATED_EVENT_TYPE;
-  entityType: typeof CRM_PROSPECT_AUDIT_ENTITY_TYPE;
-  entityId: string;
-  entityHref: string;
-  summary: string;
-  metadata: unknown;
-};
-
 function text(value: unknown): string {
   return String(value == null ? "" : value).trim();
-}
-
-function metadataJson(value: unknown): string | null {
-  if (value == null) return null;
-  try {
-    const encoded = JSON.stringify(value);
-    if (!encoded || encoded === "undefined") return null;
-    return encoded;
-  } catch {
-    return null;
-  }
-}
-
-async function queryRows(sql: any, query: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
-  const result = typeof sql.query === "function" ? await sql.query(query, params) : await sql(query, params);
-  if (Array.isArray(result)) return result as Record<string, unknown>[];
-  if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
-  return [];
 }
 
 export function prospectCreatedSummary(companyName?: string | null, entityId?: string | null): string {
@@ -63,15 +39,13 @@ export function prospectCreatedSummary(companyName?: string | null, entityId?: s
   return id ? "Created prospect " + id : "Created prospect";
 }
 
-export function buildProspectCreatedAuditPayload(input: WriteProspectCreatedAuditInput): ProspectCreatedAuditPayload {
+export function buildProspectCreatedAuditPayload(input: WriteProspectCreatedAuditInput) {
   const entityId = text(input.entityId);
   const companyName = text(input.companyName);
-  const actorId = text(input.actorId);
-  const actorLabel = text(input.actorLabel) || actorId;
-  return {
+  const write: WriteCrmAuditEventInput = {
     tenantId: text(input.tenantId),
-    actorId: actorId,
-    actorLabel: actorLabel,
+    actorId: text(input.actorId) || null,
+    actorLabel: text(input.actorLabel) || null,
     eventType: CRM_PROSPECT_CREATED_EVENT_TYPE,
     entityType: CRM_PROSPECT_AUDIT_ENTITY_TYPE,
     entityId: entityId,
@@ -79,40 +53,25 @@ export function buildProspectCreatedAuditPayload(input: WriteProspectCreatedAudi
     summary: text(input.summary) || prospectCreatedSummary(companyName, entityId),
     metadata: input.metadata == null ? null : input.metadata,
   };
+  return buildCrmAuditEventPayload(write);
 }
 
 /**
- * Non-blocking INSERT into existing public.crm_audit_events on CRM_DATABASE_URL.
- * Swallows missing-table / permission / connection errors so Create Prospect stays live.
+ * Non-blocking INSERT into existing public.crm_audit_events.
+ * Shared writeCrmAuditEvent swallows missing-table / permission errors.
  */
 export async function writeProspectCreatedAuditEvent(input: WriteProspectCreatedAuditInput): Promise<void> {
-  try {
-    const row = buildProspectCreatedAuditPayload(input);
-    if (!row.tenantId || !row.eventType || !row.entityId) return;
-    const sql = getCrmSql() as any;
-    await queryRows(
-      sql,
-      `INSERT INTO ${CRM_AUDIT_EVENTS_TABLE} (
-        tenant_id, actor_id, actor_label, event_type, entity_type, entity_id, entity_href, summary, metadata
-      ) VALUES (
-        $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::jsonb
-      )`,
-      [
-        row.tenantId,
-        row.actorId || null,
-        row.actorLabel || null,
-        row.eventType,
-        row.entityType,
-        row.entityId,
-        row.entityHref || null,
-        row.summary || null,
-        metadataJson(row.metadata),
-      ]
-    );
-  } catch (e: unknown) {
-    console.error(
-      "[crm-audit] prospect_created write failed",
-      e && (e as Error).message ? (e as Error).message : e
-    );
-  }
+  const row = buildProspectCreatedAuditPayload(input);
+  if (!row.tenantId || !row.entityId) return;
+  await writeCrmAuditEvent({
+    tenantId: row.tenantId,
+    actorId: row.actorId,
+    actorLabel: row.actorLabel,
+    eventType: CRM_PROSPECT_CREATED_EVENT_TYPE,
+    entityType: CRM_PROSPECT_AUDIT_ENTITY_TYPE,
+    entityId: row.entityId,
+    entityHref: row.entityHref,
+    summary: row.summary,
+    metadata: row.metadata,
+  });
 }

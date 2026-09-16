@@ -112,7 +112,7 @@ test("Path B persistence does not CREATE and does not write crm_opportunities", 
   assert.match(src, /public\.crm_prospects/);
   assert.match(src, /INSERT INTO \$\{CRM_PROSPECTS_TABLE\}/);
   assert.match(src, /writeProspectCreatedAuditEvent/);
-  assert.equal(CRM_PROSPECT_CREATED_EVENT_TYPE, "prospect_created");
+  assert.equal(CRM_PROSPECT_CREATED_EVENT_TYPE, "prospect.created");
   const model = readFileSync(join(here, "prospectModel.ts"), "utf8");
   assert.doesNotMatch(model, /from "\.\/opportunit/);
   assert.doesNotMatch(model, /CRM_PROSPECT_STAGE/);
