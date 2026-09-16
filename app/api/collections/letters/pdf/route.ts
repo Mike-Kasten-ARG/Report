@@ -10,6 +10,7 @@ import {
   parseLetterSelection,
   printPackTemplate,
 } from "../../../../lib/collections/letterTypes";
+import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
 
 export const runtime = "nodejs";
@@ -44,7 +45,10 @@ export async function POST(request: Request) {
       template: template,
       invoices: invoices,
       asOf: asOf,
-      tenantName: scoped.tenant.tenantName,
+      tenantName: tenantUiLabel({
+        name: scoped.tenant.tenantName,
+        companyTag: scoped.tenant.tenantCompanyTag,
+      }),
     });
     const filename = letterPdfFilename(parsed.letterType, asOf);
     try {

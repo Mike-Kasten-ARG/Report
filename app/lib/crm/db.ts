@@ -36,7 +36,7 @@ export function crmDatabaseUrlFromEnv(env: NodeJS.Dict<string> = process.env): s
   }
   const main = String(env.DATABASE_URL || "").trim();
   if (main && url === main) {
-    throw new Error("CRM tables must use CRM_DATABASE_URL (Hermes), not DATABASE_URL");
+    throw new Error("CRM tables must use CRM_DATABASE_URL, not DATABASE_URL");
   }
   return url;
 }

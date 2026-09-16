@@ -95,6 +95,31 @@ export function tenantDisplayLabel(input: TenantDisplayInput | null | undefined)
   return "Tenant";
 }
 
+/** User-visible tenant chip/header. Never render raw DB `name` (YB is stored as Hermes). */
+export function tenantUiLabel(
+  row:
+    | {
+        id?: string | null;
+        name?: string | null;
+        tenantName?: string | null;
+        companyTag?: string | null;
+        tenantCompanyTag?: string | null;
+        slug?: string | null;
+        displayLabel?: string | null;
+      }
+    | null
+    | undefined
+): string {
+  const stamped = str(row && row.displayLabel);
+  if (stamped) return stamped;
+  return tenantDisplayLabel({
+    id: row && row.id,
+    name: row && (row.name || row.tenantName),
+    companyTag: row && (row.companyTag || row.tenantCompanyTag),
+    slug: row && row.slug,
+  });
+}
+
 /** Session field the filter binds to. Coder 3: keep writing this on JWT update. */
 export function selectedTenantId(user: TenantSessionSlice | null | undefined): string {
   return str(user && user.tenantId);

@@ -108,5 +108,5 @@ test("CRM_DATABASE_URL must not fall back to DATABASE_URL", function () {
       CRM_DATABASE_URL: "postgres://shared/db",
       DATABASE_URL: "postgres://shared/db",
     });
-  }, /Hermes/);
+  }, /not DATABASE_URL/);
 });

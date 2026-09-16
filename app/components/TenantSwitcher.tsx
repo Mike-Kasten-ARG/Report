@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { tenantUiLabel } from "../lib/auth/tenantFilter";
 
 type TenantOpt = { id: string; name: string; companyTag: string; displayLabel?: string };
 
@@ -62,7 +63,7 @@ export default function TenantSwitcher({
       {tenants.map(function (t) {
         return (
           <option key={t.id} value={t.id}>
-            {t.displayLabel || t.name}
+            {tenantUiLabel(t)}
           </option>
         );
       })}

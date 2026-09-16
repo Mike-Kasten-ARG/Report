@@ -12,7 +12,7 @@ function clientError(msg: string) {
 }
 
 function setupStatus(msg: string) {
-  if (/CRM_DATABASE_URL is not set|Hermes, not DATABASE_URL|was not found on CRM_DATABASE_URL/i.test(msg)) return 503;
+  if (/CRM_DATABASE_URL is not set|not DATABASE_URL|was not found on CRM_DATABASE_URL/i.test(msg)) return 503;
   return clientError(msg) ? 400 : 500;
 }
 

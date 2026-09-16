@@ -8,6 +8,7 @@ import {
   MEMBERSHIP_ROLES,
   type MembershipRole,
 } from "../../lib/auth/roles";
+import { tenantUiLabel } from "../../lib/auth/tenantFilter";
 import { GRANTABLE_TAB_IDS, GRANTABLE_TABS } from "../../lib/nav/tabs";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
@@ -355,7 +356,7 @@ export default function UserMasterPage() {
                       on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
                     }`}
                   >
-                    {t.name} · {t.companyTag}
+                    {tenantUiLabel(t)}
                   </button>
                 );
               })}
@@ -446,7 +447,7 @@ export default function UserMasterPage() {
                 {u.memberships.length
                   ? u.memberships
                       .map(function (m) {
-                        return m.tenantName + " · " + m.tenantCompanyTag + " · " + roleLabel(m.role);
+                        return tenantUiLabel(m) + " · " + roleLabel(m.role);
                       })
                       .join(" · ")
                   : "No tenant membership"}
@@ -471,7 +472,7 @@ export default function UserMasterPage() {
                         on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
                       }`}
                     >
-                      {t.name} · {t.companyTag}
+                      {tenantUiLabel(t)}
                     </button>
                   );
                 })}
@@ -501,7 +502,7 @@ export default function UserMasterPage() {
                   <div key={m.tenantId} className="mb-4 border border-m-border rounded-md p-3">
                     {u.memberships.length > 1 ? (
                       <p className="text-xs text-m-text-muted mb-2">
-                        {m.tenantName} · {m.tenantCompanyTag}
+                        {tenantUiLabel(m)}
                       </p>
                     ) : null}
                     <TabAccessGrid

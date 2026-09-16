@@ -8,6 +8,7 @@ import {
   saveBriefingSettings,
 } from "../../../lib/briefing/settings";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 import type { BriefingSettings } from "../../../lib/briefing/types";
 
 function briefingAuditPayload(settings: BriefingSettings) {
@@ -82,7 +83,12 @@ export async function PUT(request: Request) {
       action: AUDIT_ACTIONS.BRIEFING_SETTINGS_SAVE,
       entityType: "briefing_settings",
       entityId: tenantId,
-      summary: "Saved Morning Brief settings for " + (scoped.tenant.tenantName || scoped.tenant.tenantCompanyTag),
+      summary:
+        "Saved Morning Brief settings for " +
+        tenantUiLabel({
+          name: scoped.tenant.tenantName,
+          companyTag: scoped.tenant.tenantCompanyTag,
+        }),
       before: briefingAuditPayload(existing),
       after: briefingAuditPayload(settings),
     });

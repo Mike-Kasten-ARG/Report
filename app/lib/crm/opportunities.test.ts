@@ -209,5 +209,5 @@ test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function
       CRM_DATABASE_URL: "postgres://shared/db",
       DATABASE_URL: "postgres://shared/db",
     });
-  }, /Hermes/);
+  }, /not DATABASE_URL/);
 });
