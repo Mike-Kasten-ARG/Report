@@ -1,6 +1,7 @@
 import type { NextResponse } from "next/server";
 import { getSql } from "../db";
 import { requireCollectionsTenant } from "./letterAuth";
+import { loadCollectionsAgingSummary } from "./loadAging";
 import {
   agingBucketsFromApiPayload,
   agingFromSqlRows,
@@ -21,46 +22,16 @@ function asRecord(row: unknown): Record<string, unknown> {
   return {};
 }
 
-function originFromRequest(request: Request): string {
+/** Same loader as GET /api/collections/aging (Coder 1 / Big Dog). */
+export async function loadAgingFromCollectionsApi(companyTag: string): Promise<StripAging | null> {
   try {
-    return new URL(request.url).origin;
+    const summary = await loadCollectionsAgingSummary({ companyTag: companyTag });
+    const parsed = agingBucketsFromApiPayload(summary);
+    if (parsed) return markAgingSource(parsed, "aging-api");
+    return null;
   } catch {
-    return "";
+    return null;
   }
-}
-
-/**
- * Prefer Coder 1 / Big Dog aging API. Cookie-forwards the caller so master+tenant
- * auth is unchanged. 404 / missing route → null (caller may fall back to open AR).
- */
-export async function loadAgingFromCollectionsApi(request: Request): Promise<StripAging | null> {
-  const origin = originFromRequest(request);
-  if (!origin) return null;
-  const cookie = request.headers.get("cookie") || "";
-  const authorization = request.headers.get("authorization") || "";
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (cookie) headers.cookie = cookie;
-  if (authorization) headers.authorization = authorization;
-
-  const attempts: Array<{ path: string; source: "aging-api" | "aging-buckets-api" }> = [
-    { path: "/api/collections/aging", source: "aging-api" },
-    { path: "/api/collections/aging/buckets", source: "aging-buckets-api" },
-  ];
-
-  for (let i = 0; i < attempts.length; i++) {
-    const attempt = attempts[i];
-    try {
-      const res = await fetch(origin + attempt.path, { headers: headers, cache: "no-store" });
-      if (res.status === 404 || res.status === 405) continue;
-      if (!res.ok) continue;
-      const json = await res.json();
-      const parsed = agingBucketsFromApiPayload(json);
-      if (parsed) return markAgingSource(parsed, attempt.source);
-    } catch {
-      continue;
-    }
-  }
-  return null;
 }
 
 /** Same five Coder 1 buckets, invoice grain, when the aging routes are not live yet. */
@@ -207,23 +178,21 @@ export async function loadOverdueFollowUpsFromStore(tenantId: string): Promise<S
 }
 
 export async function loadCollectionsManagerStrip(opts: {
-  request: Request;
   companyTag: string;
   tenantId: string;
 }): Promise<CollectionsManagerStripPayload> {
   const companyTag = String(opts.companyTag || "");
   const tenantId = String(opts.tenantId || "");
 
-  const [agingApi, agingSql, openPtp, lettersSent, overdueFollowUps] = await Promise.all([
-    loadAgingFromCollectionsApi(opts.request),
-    loadAgingFromOpenAr(companyTag),
+  const [agingApi, openPtp, lettersSent, overdueFollowUps] = await Promise.all([
+    loadAgingFromCollectionsApi(companyTag),
     loadOpenPtp(tenantId),
     loadLettersSent(tenantId),
     loadOverdueFollowUpsFromStore(tenantId),
   ]);
 
   return {
-    aging: agingApi || agingSql,
+    aging: agingApi || (await loadAgingFromOpenAr(companyTag)),
     openPtp: openPtp,
     lettersSent: lettersSent,
     overdueFollowUps: overdueFollowUps,
@@ -236,7 +205,6 @@ export async function managerStripResponse(
   const scoped = await requireCollectionsTenant(request);
   if (!scoped.ok) return scoped;
   const data = await loadCollectionsManagerStrip({
-    request: request,
     companyTag: scoped.companyTag,
     tenantId: scoped.tenant.tenantId,
   });

@@ -25,6 +25,8 @@ export async function POST(request: Request) {
       invoiceIds: parsed.invoiceIds,
       customerId: parsed.customerId,
       assignedBy: scoped.username || scoped.userId,
+      assignedByUserId: scoped.userId,
+      action: "assign",
     });
     const actor = auditActorFromTenant(scoped.tenant);
     await writeAuditEvent({
@@ -44,10 +46,13 @@ export async function POST(request: Request) {
         (parsed.invoiceIds.length === 1 ? "" : "s"),
       after: {
         assignmentId: saved.assignmentId,
+        action: saved.action,
         letterTypeId: parsed.letterType.id,
         key: parsed.letterType.key,
+        invoiceIds: parsed.invoiceIds,
         invoiceCount: parsed.invoiceIds.length,
         customerId: parsed.customerId,
+        assignedBy: scoped.username || scoped.userId,
       },
     });
     return NextResponse.json({ ok: true, assignmentId: saved.assignmentId });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import CollectionCustomerDrawer from "../../components/collections/CollectionCustomerDrawer";
+import PromiseNotesPanel from "../../components/collections/PromiseNotesPanel";
 import Customer360Link from "../../components/Customer360Link";
 import {
   COLLECTIONS_BUCKETS,
@@ -544,7 +545,15 @@ export default function CollectionLettersClient() {
         onClose={function () {
           setDrawerCustomer(null);
         }}
-      />
+      >
+        {drawerCustomer ? (
+          <PromiseNotesPanel
+            customerId={drawerCustomer.id}
+            customerName={drawerCustomer.name}
+            invoices={drawerCustomer.invoices}
+          />
+        ) : null}
+      </CollectionCustomerDrawer>
     </div>
   );
 }

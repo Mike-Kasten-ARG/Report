@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
+import CollectionsAgingCards from "../../components/CollectionsAgingCards";
 import CollectionsPageFrame from "../../components/CollectionsPageFrame";
-import CollectionsTaskList from "../../components/CollectionsTaskList";
 
 export const metadata: Metadata = {
-  title: "Task List · MCubed Collections",
-  description: "Collections follow-up queue derived from open AR aging.",
+  title: "Aging Dashboard · MCubed Collections",
+  description: "Open AR aging by days past due. Drill a bucket into Letters.",
 };
 
 export const dynamic = "force-dynamic";
 
-/** Slim manager strip above homepage content. Coder 1 Aging cards stay below this frame. */
+/** Slim manager strip above Coder 1 Aging cards. Do not fold the strip into those cards. */
 export default function CollectionsHomepage() {
   return (
     <CollectionsPageFrame>
-      <CollectionsTaskList />
+      <CollectionsAgingCards asPage />
     </CollectionsPageFrame>
   );
 }
