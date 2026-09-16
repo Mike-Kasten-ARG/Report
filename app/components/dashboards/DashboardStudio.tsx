@@ -21,6 +21,7 @@ import type {
   DashboardWidget,
   SavedDashboard,
 } from "../../lib/dashboards/types";
+import { BuilderEmpty, BuilderError, BuilderLoading, builderPrimaryBtn, builderSecondaryBtn, toolLabel } from "../builder/chrome";
 import DashboardWidgetCard from "./DashboardWidgetCard";
 
 const WIDGET_LABEL: Record<string, string> = {
@@ -115,7 +116,7 @@ export default function DashboardStudio({ id }: { id: string }) {
         const data = await res.json();
         if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Preview failed");
         setResolved(data.resolved && typeof data.resolved === "object" ? data.resolved : {});
-        setStatus("Reran against live tenant APIs · layout is saved, metrics are not frozen");
+        setStatus("Numbers refreshed · layout is saved, metrics are not frozen");
       } catch (e: any) {
         setError(e && e.message ? e.message : "Preview failed");
       } finally {
@@ -279,14 +280,14 @@ export default function DashboardStudio({ id }: { id: string }) {
   }
 
   if (loading) {
-    return <p className="text-sm text-m-text-muted">Loading dashboard…</p>;
+    return <BuilderLoading label="Opening dashboard…" />;
   }
   if (!layout || !dashboard) {
     return (
-      <div>
-        <p className="text-sm text-red-300">{error || "Dashboard not found"}</p>
-        <Link href={"/mikes-builder/dashboards" + (qs ? "?" + qs : "")} className="text-sm text-m-accent mt-3 inline-block">
-          Back to Dashboard Builder
+      <div className="max-w-xl">
+        <BuilderError message={error || "Dashboard not found"} />
+        <Link href={"/mikes-builder/dashboards" + (qs ? "?" + qs : "")} className="text-sm text-m-accent inline-block">
+          ← Back to Dashboard Builder
         </Link>
       </div>
     );
@@ -301,38 +302,36 @@ export default function DashboardStudio({ id }: { id: string }) {
             {canEdit ? (
               <input
                 value={name}
+                aria-label="Dashboard name"
                 onChange={function (e) {
                   setName(e.target.value);
                 }}
                 className="bg-transparent text-2xl font-bold text-white border-b border-transparent focus:border-m-accent outline-none min-w-[12rem]"
+                placeholder="Dashboard name"
               />
             ) : (
               <h1 className="text-2xl font-bold text-white">{name}</h1>
             )}
           </div>
           <p className="text-xs text-m-text-muted mt-2">
-            {dashboard.scope === "tenant" ? "Tenant-scoped" : "Private to you"}
+            {dashboard.scope === "tenant" ? "Shared with tenant" : "Private to you"}
             {dashboard.ownerUsername && !dashboard.mine ? " · " + dashboard.ownerUsername : ""}
             {" · "}
             <Link href={"/mikes-builder/dashboards" + (qs ? "?" + qs : "")} className="text-m-accent hover:text-white">
-              All dashboards
+              Back to Dashboard Builder
             </Link>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canAskMike ? (
-            <button
-              type="button"
-              onClick={summarize}
-              className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
-            >
+            <button type="button" onClick={summarize} className={builderSecondaryBtn}>
               Summarize with Ask Mike
             </button>
           ) : null}
           {canEdit ? (
             <>
               <label className="text-xs text-m-text-muted flex items-center gap-1">
-                Scope
+                Who can see this
                 <select
                   value={scope}
                   disabled={!dashboard.mine}
@@ -340,13 +339,13 @@ export default function DashboardStudio({ id }: { id: string }) {
                     setScope(e.target.value === "tenant" ? "tenant" : "user");
                   }}
                   className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white disabled:opacity-60"
-                  title={dashboard.mine ? "Owner can change scope" : "Only the owner can change scope"}
+                  title={dashboard.mine ? "Owner can change who sees this" : "Only the owner can change who sees this"}
                 >
-                  <option value="user">User (private)</option>
-                  <option value="tenant">Tenant (shared)</option>
+                  <option value="user">Private to me</option>
+                  <option value="tenant">Shared with tenant</option>
                 </select>
               </label>
-              <label className="text-xs text-m-text-muted flex items-center gap-1">
+              <label className="text-xs text-m-text-muted flex items-center gap-1" title="Keep this dashboard at the top of your list">
                 <input
                   type="checkbox"
                   checked={pinned}
@@ -354,14 +353,9 @@ export default function DashboardStudio({ id }: { id: string }) {
                     setPinned(e.target.checked);
                   }}
                 />
-                Pin
+                Pin to top of list
               </label>
-              <button
-                type="button"
-                onClick={save}
-                disabled={saving}
-                className="px-3 py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium disabled:opacity-50"
-              >
+              <button type="button" onClick={save} disabled={saving} className={builderPrimaryBtn + " text-xs min-h-9 py-1.5"}>
                 {saving ? "Saving…" : "Save"}
               </button>
             </>
@@ -369,19 +363,17 @@ export default function DashboardStudio({ id }: { id: string }) {
         </div>
       </div>
 
-      {error ? (
-        <div className="mb-3 bg-red-900/20 border border-red-500/40 rounded p-2 text-sm text-red-200">{error}</div>
-      ) : null}
+      {error ? <BuilderError message={error} /> : null}
       <p className="text-[11px] text-m-text-muted mb-4">
-        {resolving ? "Rerunning live tenant APIs…" : status || "Layout saved · metrics refresh on open"}
-        {" · "}sidebar year/month/salesman/branch apply to every widget
+        {resolving ? "Refreshing live numbers…" : status || "Layout is saved · numbers refresh when you open this dashboard"}
+        {" · "}Year / month / salesman / branch in the sidebar apply to every card
       </p>
 
       <div className={canEdit ? "grid xl:grid-cols-[220px_minmax(0,1fr)_280px] gap-4 items-start" : ""}>
         {canEdit ? (
           <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Widgets</p>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Cards</p>
               {layout.widgets.map(function (widget) {
                 return (
                   <div
@@ -414,11 +406,11 @@ export default function DashboardStudio({ id }: { id: string }) {
                 );
               })}
               {layout.widgets.length === 0 ? (
-                <p className="text-[11px] text-m-text-muted">No widgets yet. Add one below.</p>
+                <p className="text-[11px] text-m-text-muted leading-relaxed">No cards yet. Add one below — KPI, chart, and table come with live numbers.</p>
               ) : null}
             </div>
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Add widget</p>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Add a card</p>
               <div className="flex flex-wrap gap-1">
                 {(["kpi", "chart", "table", "text", "ask"] as const).map(function (type) {
                   return (
@@ -441,9 +433,34 @@ export default function DashboardStudio({ id }: { id: string }) {
 
         <div className="min-w-0">
           {layout.widgets.length === 0 ? (
-            <div className="bg-m-card border border-m-border rounded-lg p-8 text-sm text-m-text-muted">
-              Empty dashboard. Add a KPI strip, chart, table, note, or Ask Mike card.
-            </div>
+            <BuilderEmpty
+              title="This dashboard is empty"
+              body={
+                canEdit
+                  ? "Add a KPI strip, chart, table, note, or Ask Mike card. Then Save. Sidebar filters apply to every card."
+                  : "This dashboard has no cards yet."
+              }
+              action={
+                canEdit ? (
+                  <div className="flex flex-wrap gap-2">
+                    {(["kpi", "chart", "table", "text", "ask"] as const).map(function (type) {
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={function () {
+                            addWidget(type);
+                          }}
+                          className={builderSecondaryBtn}
+                        >
+                          {WIDGET_LABEL[type]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="grid grid-cols-12 gap-3">
               {layout.widgets.map(function (widget) {
@@ -474,9 +491,8 @@ export default function DashboardStudio({ id }: { id: string }) {
           <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
             <div>
               <p className="text-[11px] uppercase tracking-wide text-m-accent font-semibold">Ask Mike</p>
-              <p className="text-xs text-m-text-muted mt-1 mb-2">
-                Opens the existing Ask Mike drawer with this dashboard as context. Linked prompts reuse{" "}
-                <code className="text-[10px]">/api/ask/saved</code>.
+              <p className="text-xs text-m-text-muted mt-1 mb-2 leading-relaxed">
+                Summarize this dashboard, or save a prompt here to rerun later from Ask Mike.
               </p>
               {canAskMike ? (
                 <>
@@ -503,11 +519,11 @@ export default function DashboardStudio({ id }: { id: string }) {
                     disabled={askSaving || !askDraft.trim()}
                     className="w-full py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium disabled:opacity-50"
                   >
-                    {askSaving ? "Saving…" : "Save prompt + link"}
+                    {askSaving ? "Saving…" : "Save prompt and link it here"}
                   </button>
                 </>
               ) : (
-                <p className="text-xs text-m-text-muted">Grant Ask Mike on User Master to attach or launch prompts.</p>
+                <p className="text-xs text-m-text-muted">Ask Mike is not available for this user, so prompts cannot be attached or launched.</p>
               )}
               {layout.askLinks.length ? (
                 <ul className="mt-3 space-y-2">
@@ -547,16 +563,17 @@ export default function DashboardStudio({ id }: { id: string }) {
 
             {selected ? (
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Selected widget</p>
+                <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Selected card</p>
                 <label className="block text-[11px] text-m-text-muted mb-1">Title</label>
                 <input
                   value={selected.title || ""}
                   onChange={function (e) {
                     patchWidget(selected.id, { title: e.target.value });
                   }}
+                  placeholder="Card title"
                   className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mb-2"
                 />
-                <label className="block text-[11px] text-m-text-muted mb-1">Width</label>
+                <label className="block text-[11px] text-m-text-muted mb-1">Card width</label>
                 <select
                   value={selected.w}
                   onChange={function (e) {
@@ -576,6 +593,7 @@ export default function DashboardStudio({ id }: { id: string }) {
                       patchWidget(selected.id, { text: e.target.value });
                     }}
                     rows={4}
+                    placeholder="Write a note for this card"
                     className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mt-2"
                   />
                 ) : null}
@@ -587,6 +605,7 @@ export default function DashboardStudio({ id }: { id: string }) {
                         patchWidget(selected.id, { askPrompt: e.target.value });
                       }}
                       rows={4}
+                      placeholder="What should Ask Mike do from this card?"
                       className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mt-2"
                     />
                     <label className="block text-[11px] text-m-text-muted mt-2 mb-1">Ask mode</label>
@@ -605,11 +624,11 @@ export default function DashboardStudio({ id }: { id: string }) {
                   </>
                 ) : null}
                 {selected.tool ? (
-                  <p className="mt-2 text-[11px] text-m-accent">Grounded in {selected.tool}</p>
+                  <p className="mt-2 text-[11px] text-m-accent">Uses live {toolLabel(selected.tool)} numbers</p>
                 ) : null}
               </div>
             ) : (
-              <p className="text-xs text-m-text-muted">Select a widget to rename it or change width.</p>
+              <p className="text-xs text-m-text-muted">Click a card to rename it or change its width. Save when you are done.</p>
             )}
           </aside>
         ) : null}

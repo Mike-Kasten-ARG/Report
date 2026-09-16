@@ -26,7 +26,7 @@ export const REPORT_TEMPLATES: {
     meta: {
       id: "executive-one-pager",
       name: "Executive one-pager",
-      description: "Morning Brief position, sales grade, Mike Says, and exceptions — from the executive overview API.",
+      description: "Company health one-pager: sales, AR, working capital, and what needs attention.",
       tools: ["get_executive_overview", "get_sales_scorecard"],
     },
     build: function () {
@@ -87,7 +87,7 @@ export const REPORT_TEMPLATES: {
     meta: {
       id: "sales-flash",
       name: "Sales flash",
-      description: "Invoice KPIs and sales scorecard grade for the sidebar window — no invented metrics.",
+      description: "Invoice book and sales grade for the current year / month / branch window.",
       tools: ["get_invoice_kpis", "get_sales_scorecard"],
     },
     build: function () {
@@ -133,7 +133,7 @@ export const REPORT_TEMPLATES: {
     meta: {
       id: "ar-collection",
       name: "AR collection",
-      description: "Open AR/AP balances and the top overdue customers from the AR open API.",
+      description: "Open receivables, overdue %, and the customers driving the overdue book.",
       tools: ["get_ar_ap_summary"],
     },
     build: function () {
@@ -190,7 +190,7 @@ export const REPORT_TEMPLATES: {
     meta: {
       id: "purchasing-open-book",
       name: "Purchasing open book",
-      description: "Open PO count/$, YTD ordered/received, top vendors, and needs-attention from Purchasing Overview.",
+      description: "Open POs, inbound risk, top vendors, and what needs attention.",
       tools: ["get_purchasing_overview"],
     },
     build: function () {

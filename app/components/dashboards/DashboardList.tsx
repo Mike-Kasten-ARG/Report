@@ -2,8 +2,17 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DashboardListItem, DashboardScope, DashboardTemplateMeta } from "../../lib/dashboards/types";
+import {
+  BuilderEmpty,
+  BuilderError,
+  BuilderLoading,
+  BuilderSteps,
+  BuilderTemplateSkeleton,
+  builderPrimaryBtn,
+  toolListLabel,
+} from "../builder/chrome";
 
 function timeLabel(iso: string) {
   const d = new Date(iso);
@@ -12,7 +21,7 @@ function timeLabel(iso: string) {
 }
 
 function scopeLabel(scope: DashboardScope, mine: boolean) {
-  if (scope === "tenant") return "Tenant";
+  if (scope === "tenant") return "Shared with tenant";
   return mine ? "Only you" : "Private";
 }
 
@@ -43,8 +52,9 @@ export default function DashboardList() {
     [dashboards]
   );
 
-  useEffect(function () {
+  const loadList = useCallback(function () {
     setLoading(true);
+    setError(null);
     fetch("/api/dashboards")
       .then(function (r) {
         return r.json();
@@ -62,6 +72,13 @@ export default function DashboardList() {
         setLoading(false);
       });
   }, []);
+
+  useEffect(
+    function () {
+      loadList();
+    },
+    [loadList]
+  );
 
   function rowHref(id: string) {
     return "/mikes-builder/dashboards/" + id + (search.toString() ? "?" + search.toString() : "");
@@ -147,10 +164,10 @@ export default function DashboardList() {
           <thead>
             <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
               <th className="px-4 py-2 font-medium">Name</th>
-              <th className="px-4 py-2 font-medium">Widgets</th>
-              <th className="px-4 py-2 font-medium">Scope</th>
+              <th className="px-4 py-2 font-medium">Cards</th>
+              <th className="px-4 py-2 font-medium">Who can see it</th>
               <th className="px-4 py-2 font-medium">Updated</th>
-              <th className="px-4 py-2 font-medium"></th>
+              <th className="px-4 py-2 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -166,7 +183,7 @@ export default function DashboardList() {
                     ) : null}
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">
-                    {row.widgetCount} widget{row.widgetCount === 1 ? "" : "s"}
+                    {row.widgetCount} card{row.widgetCount === 1 ? "" : "s"}
                     {row.askLinkCount ? " · " + row.askLinkCount + " Ask Mike" : ""}
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">
@@ -175,6 +192,9 @@ export default function DashboardList() {
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">{timeLabel(row.updatedAt)}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <Link href={rowHref(row.id)} className="text-xs text-m-accent hover:text-white mr-3">
+                      Open
+                    </Link>
                     {row.canWrite ? (
                       <button
                         type="button"
@@ -234,22 +254,31 @@ export default function DashboardList() {
     );
   }
 
+  const firstRun = !loading && mine.length === 0 && tenant.length === 0;
+  const qs = search.toString() ? "?" + search.toString() : "";
+
   return (
     <div className="max-w-6xl">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-m-text-muted font-semibold">Mike&apos;s Builder</p>
           <h1 className="text-2xl font-bold text-white mt-1">Dashboard Builder</h1>
-          <p className="text-sm text-m-text-muted mt-2 max-w-2xl">
-            Compose a screen of KPI, chart, table, note, and Ask Mike cards from the same tenant tools Ask Mike
-            already uses. Layout is saved; numbers rerun live.{" "}
-            <strong className="text-white font-medium">User</strong> scope stays private to you in this tenant.{" "}
-            <strong className="text-white font-medium">Tenant</strong> scope is shared with everyone in the tenant.
+          <p className="text-sm text-m-text-muted mt-2 max-w-2xl leading-relaxed">
+            Build a live screen of KPI, chart, table, note, and Ask Mike cards. Layout is saved; numbers refresh when
+            you open it. <strong className="text-white font-medium">Private to me</strong> stays on your list.{" "}
+            <strong className="text-white font-medium">Shared with tenant</strong> is visible and editable by everyone
+            here.
+          </p>
+          <p className="text-xs text-m-text-muted mt-2">
+            Need a printable page instead?{" "}
+            <Link href={"/mikes-report-builder" + qs} className="text-m-accent hover:text-white">
+              Open Report Builder
+            </Link>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col items-stretch sm:items-end gap-2">
           <label className="text-xs text-m-text-muted">
-            New dashboards
+            Who can see new dashboards
             <select
               value={createScope}
               onChange={function (e) {
@@ -267,70 +296,111 @@ export default function DashboardList() {
               createFrom({ name: "Untitled dashboard", key: "blank", scope: createScope });
             }}
             disabled={!!creating}
-            className="px-4 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50"
+            className={builderPrimaryBtn}
           >
-            {creating === "blank" ? "Creating…" : "Blank dashboard"}
+            {creating === "blank" ? "Creating…" : "Start blank dashboard"}
           </button>
         </div>
       </div>
 
-      {error ? (
-        <div className="mb-6 bg-red-900/20 border border-red-500/40 rounded-lg p-3 text-sm text-red-200">{error}</div>
+      {error ? <BuilderError message={error} onRetry={loadList} /> : null}
+
+      {firstRun ? (
+        <BuilderSteps
+          steps={[
+            {
+              title: "Pick a starter",
+              body: "Templates copy into a dashboard you own. Leave “Who can see” on Private to me until you are ready to share.",
+            },
+            {
+              title: "Add cards",
+              body: "Drop in KPIs, charts, tables, notes, or Ask Mike. Sidebar year/month/branch apply to every card.",
+            },
+            {
+              title: "Save the layout",
+              body: "Save keeps the cards. Numbers rerun live — they are not frozen. Pin one to keep it at the top of your list.",
+            },
+          ]}
+        />
       ) : null}
 
-      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">Starter templates</h2>
+      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-1">Starter templates</h2>
       <p className="text-xs text-m-text-muted mb-3">
-        Read-only starters. Using one copies the layout into a dashboard you own.
+        {firstRun
+          ? "Best first step. Using a template copies the layout into a dashboard you can edit."
+          : "Read-only starters. Using one copies the layout into a dashboard you own."}
       </p>
-      <div className="grid md:grid-cols-2 gap-3 mb-10">
-        {templates.map(function (tpl) {
-          return (
+      {loading ? (
+        <BuilderTemplateSkeleton />
+      ) : (
+        <div className="grid md:grid-cols-2 gap-3 mb-10">
+          {templates.map(function (tpl) {
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={function () {
+                  createFrom({ templateId: tpl.id, name: tpl.name, key: tpl.id, scope: createScope });
+                }}
+                disabled={!!creating}
+                className="text-left bg-m-card border border-m-border rounded-lg p-4 hover:border-m-accent/60 disabled:opacity-50"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-white font-semibold">{tpl.name}</h3>
+                  <span className="text-[11px] text-m-accent shrink-0">
+                    {creating === tpl.id ? "Creating…" : "Use template"}
+                  </span>
+                </div>
+                <p className="text-sm text-m-text-muted mt-2 leading-relaxed">{tpl.description}</p>
+                <p className="text-[11px] text-m-text-muted mt-3">Uses {toolListLabel(tpl.tools)}</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">
+        Your dashboards{!loading && mine.length ? " (" + mine.length + ")" : ""}
+      </h2>
+      {loading ? (
+        <BuilderLoading label="Loading dashboards…" />
+      ) : mine.length === 0 ? (
+        <BuilderEmpty
+          title="No private dashboards yet"
+          body="No private dashboards yet. Start from a template or a blank canvas — that copy is only visible to you unless you switch it to tenant scope."
+          action={
             <button
-              key={tpl.id}
               type="button"
               onClick={function () {
-                createFrom({ templateId: tpl.id, name: tpl.name, key: tpl.id, scope: createScope });
+                createFrom({ name: "Untitled dashboard", key: "blank", scope: "user" });
               }}
               disabled={!!creating}
-              className="text-left bg-m-card border border-m-border rounded-lg p-4 hover:border-m-accent/60 disabled:opacity-50"
+              className={builderPrimaryBtn}
             >
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-white font-semibold">{tpl.name}</h3>
-                <span className="text-[11px] text-m-accent">{creating === tpl.id ? "Creating…" : "Copy →"}</span>
-              </div>
-              <p className="text-sm text-m-text-muted mt-2">{tpl.description}</p>
-              <p className="text-[11px] text-m-text-muted mt-3">APIs: {tpl.tools.join(" · ")}</p>
+              {creating === "blank" ? "Creating…" : "Start blank dashboard"}
             </button>
-          );
-        })}
-      </div>
-
-      <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">Your dashboards</h2>
-      {loading ? (
-        <p className="text-sm text-m-text-muted">Loading dashboards…</p>
-      ) : mine.length === 0 ? (
-        <div className="bg-m-card border border-m-border rounded-lg p-6 text-sm text-m-text-muted">
-          No private dashboards yet. Start from a template or a blank canvas — that copy is only visible to you unless
-          you switch it to tenant scope.
-        </div>
+          }
+        />
       ) : (
         renderTable(mine)
       )}
 
-      <div className="mt-10">
-        <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">Shared with this tenant</h2>
-        <p className="text-xs text-m-text-muted mb-3">
-          Tenant-scoped dashboards. Anyone with Mike&apos;s Builder can open and edit them. Copy one to keep a private
-          version.
-        </p>
-        {!loading && tenant.length === 0 ? (
-          <div className="bg-m-card border border-m-border rounded-lg p-6 text-sm text-m-text-muted">
-            No tenant-shared dashboards yet.
-          </div>
-        ) : !loading ? (
-          renderTable(tenant)
-        ) : null}
-      </div>
+      {!loading && (tenant.length > 0 || !firstRun) ? (
+        <div className="mt-10">
+          <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">Shared with this tenant</h2>
+          <p className="text-xs text-m-text-muted mb-3">
+            Tenant-scoped dashboards. Anyone with Mike&apos;s Builder can open and edit them. Copy one to keep a private
+            version.
+          </p>
+          {tenant.length === 0 ? (
+            <p className="text-sm text-m-text-muted">
+              No tenant-shared dashboards yet. Set Who can see to Shared with tenant when you create or save one.
+            </p>
+          ) : (
+            renderTable(tenant)
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

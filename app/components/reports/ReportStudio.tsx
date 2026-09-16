@@ -7,6 +7,7 @@ import { newId } from "../../lib/reports/ids";
 import { normalizeDoc } from "../../lib/reports/normalize";
 import type { LaidOutPage } from "../../lib/reports/layout";
 import type { ReportBlock, ReportDoc, SavedReport } from "../../lib/reports/types";
+import { BuilderError, BuilderLoading, builderPrimaryBtn, builderSecondaryBtn, toolLabel } from "../builder/chrome";
 import ReportCanvas from "./ReportCanvas";
 import ReportSchedulePanel from "./ReportSchedulePanel";
 
@@ -117,7 +118,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
         const data = await res.json();
         if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Preview failed");
         setPages(Array.isArray(data.pages) ? data.pages : []);
-        setStatus("Reran against live tenant APIs · layout is saved, metrics are not frozen");
+        setStatus("Numbers refreshed · layout is saved, metrics are not frozen");
       } catch (e: any) {
         setError(e && e.message ? e.message : "Preview failed");
       } finally {
@@ -201,7 +202,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
 
   async function runLive() {
     if (!doc) return;
-    setStatus("Rerunning live tenant APIs…");
+    setStatus("Refreshing live numbers…");
     await refreshPreview(doc);
   }
 
@@ -240,7 +241,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
     if (!page) return;
     updateCurrentBlocks(page.blocks.concat(proposal.blocks));
     setProposal(null);
-    setStatus("Added Mike’s blocks — save when ready");
+    setStatus("Added Mike’s blocks — Save when you are happy with the page");
   }
 
   function moveBlock(blockId: string, dir: -1 | 1) {
@@ -288,14 +289,14 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
   );
 
   if (loading) {
-    return <p className="text-sm text-m-text-muted">Opening studio…</p>;
+    return <BuilderLoading label="Opening report…" />;
   }
   if (!doc || !report) {
     return (
-      <div>
-        <p className="text-red-300 text-sm">{error || "Report not found"}</p>
-        <Link href="/mikes-report-builder" className="text-m-accent text-sm mt-3 inline-block">
-          ← All reports
+      <div className="max-w-xl">
+        <BuilderError message={error || "Report not found"} />
+        <Link href="/mikes-report-builder" className="text-m-accent text-sm inline-block">
+          ← Back to Report Builder
         </Link>
       </div>
     );
@@ -308,91 +309,90 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
   const mine = !!report.mine;
   const canEdit = mine && !isPreview;
 
+  const pageBlocks = currentPage()?.blocks || [];
+  const pageIsEmpty = pageBlocks.length === 0;
+
   return (
     <div className={isPreview ? "" : "xl:-mx-2"}>
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <Link href={listHref} className="text-sm text-m-text-muted hover:text-white">
-          ← Reports
-        </Link>
-        <input
-          value={name}
-          readOnly={!mine}
-          onChange={function (e) {
-            if (!mine) return;
-            setName(e.target.value);
-          }}
-          className="flex-1 min-w-[200px] bg-transparent border-b border-m-border text-white text-lg font-semibold focus:outline-none focus:border-m-accent read-only:text-m-text"
-        />
-        <select
-          value={doc.pageSize}
-          disabled={!mine}
-          onChange={function (e) {
-            if (!mine) return;
-            patchDoc(Object.assign({}, doc, { pageSize: e.target.value === "a4" ? "a4" : "letter" }));
-          }}
-          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white disabled:opacity-60"
-        >
-          <option value="letter">Letter</option>
-          <option value="a4">A4</option>
-        </select>
-        <select
-          value={doc.orientation}
-          disabled={!mine}
-          onChange={function (e) {
-            if (!mine) return;
-            patchDoc(Object.assign({}, doc, { orientation: e.target.value === "landscape" ? "landscape" : "portrait" }));
-          }}
-          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white disabled:opacity-60"
-        >
-          <option value="portrait">Portrait</option>
-          <option value="landscape">Landscape</option>
-        </select>
-        {mine ? (
-          <label className="flex items-center gap-1.5 text-[11px] text-m-text-muted">
-            <input
-              type="checkbox"
-              checked={shared}
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
+        <div className="min-w-0 flex-1">
+          <Link href={listHref} className="text-xs text-m-text-muted hover:text-white">
+            ← Back to Report Builder
+          </Link>
+          <input
+            value={name}
+            readOnly={!mine}
+            aria-label="Report name"
+            onChange={function (e) {
+              if (!mine) return;
+              setName(e.target.value);
+            }}
+            className="mt-1 w-full min-w-[200px] bg-transparent border-b border-m-border text-white text-lg font-semibold focus:outline-none focus:border-m-accent read-only:text-m-text"
+            placeholder="Report name"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-[11px] text-m-text-muted">
+            Paper
+            <select
+              value={doc.pageSize}
+              disabled={!mine}
               onChange={function (e) {
-                setShared(e.target.checked);
+                if (!mine) return;
+                patchDoc(Object.assign({}, doc, { pageSize: e.target.value === "a4" ? "a4" : "letter" }));
               }}
-            />
-            Share with tenant
+              className="ml-1 bg-m-card border border-m-border rounded px-2 py-1.5 text-xs text-white disabled:opacity-60"
+            >
+              <option value="letter">Letter</option>
+              <option value="a4">A4</option>
+            </select>
           </label>
-        ) : (
-          <span className="text-[11px] text-m-text-muted">
-            Shared by {report.ownerUsername || "another user"} · read only
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={runLive}
-          disabled={resolving}
-          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
-        >
-          {resolving ? "Running…" : "Run live"}
+          <label className="text-[11px] text-m-text-muted">
+            Layout
+            <select
+              value={doc.orientation}
+              disabled={!mine}
+              onChange={function (e) {
+                if (!mine) return;
+                patchDoc(Object.assign({}, doc, { orientation: e.target.value === "landscape" ? "landscape" : "portrait" }));
+              }}
+              className="ml-1 bg-m-card border border-m-border rounded px-2 py-1.5 text-xs text-white disabled:opacity-60"
+            >
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </label>
+          {mine ? (
+            <label className="flex items-center gap-1.5 text-[11px] text-m-text-muted">
+              <input
+                type="checkbox"
+                checked={shared}
+                onChange={function (e) {
+                  setShared(e.target.checked);
+                }}
+              />
+              Share with tenant
+            </label>
+          ) : (
+            <span className="text-[11px] text-m-text-muted">
+              Shared by {report.ownerUsername || "another user"} · read only
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <button type="button" onClick={runLive} disabled={resolving} className={builderSecondaryBtn}>
+          {resolving ? "Running…" : "Run live numbers"}
         </button>
-        <Link
-          href={isPreview ? editHref : previewHref}
-          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
-        >
-          {isPreview ? (mine ? "Edit" : "Open") : "On screen"}
+        <Link href={isPreview ? editHref : previewHref} className={builderSecondaryBtn}>
+          {isPreview ? (mine ? "Edit layout" : "Open") : "On screen preview"}
         </Link>
         {mine ? (
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
-          >
+          <button type="button" onClick={save} disabled={saving} className={builderPrimaryBtn + " text-xs min-h-9 py-1.5"}>
             {saving ? "Saving…" : "Save"}
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={copyMine}
-            disabled={copying}
-            className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
-          >
+          <button type="button" onClick={copyMine} disabled={copying} className={builderPrimaryBtn + " text-xs min-h-9 py-1.5"}>
             {copying ? "Copying…" : "Copy to mine"}
           </button>
         )}
@@ -401,7 +401,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
           onClick={function () {
             exportFile("pdf");
           }}
-          className="px-3 py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium"
+          className={builderSecondaryBtn}
         >
           Export PDF
         </button>
@@ -410,22 +410,27 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
           onClick={function () {
             exportFile("csv");
           }}
-          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
+          className={builderSecondaryBtn}
         >
           Export CSV
         </button>
       </div>
-      {error ? (
-        <div className="mb-3 bg-red-900/20 border border-red-500/40 rounded p-2 text-sm text-red-200">{error}</div>
-      ) : null}
+      {error ? <BuilderError message={error} /> : null}
       <p className="text-[11px] text-m-text-muted mb-4">
-        {resolving ? "Rerunning live tenant APIs…" : status || "Layout saved · metrics refresh on open/run"}
-        {" · "}sidebar year/month/salesman/branch apply to every block
+        {resolving ? "Refreshing live numbers…" : status || "Layout is saved · numbers refresh on open or Run live"}
+        {" · "}Year / month / salesman / branch in the sidebar apply to every block
         {mine ? (shared ? " · visible to this tenant (opt-in)" : " · private to you") : ""}
       </p>
       {!mine ? (
         <div className="mb-4 bg-m-card border border-m-border rounded-lg p-3 text-sm text-m-text-muted">
           This is someone else&apos;s shared report. Copy it to edit and save as your own.
+        </div>
+      ) : null}
+      {canEdit && pageIsEmpty ? (
+        <div className="mb-4 bg-m-card border border-m-accent/40 rounded-lg p-3 text-sm text-m-text-muted">
+          This page is empty.{" "}
+          <strong className="text-white font-medium">Ask Mike</strong> on the right what to add, or drop in a block on
+          the left. Then <strong className="text-white font-medium">Save</strong>.
         </div>
       ) : null}
 
@@ -457,7 +462,12 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
             </div>
             <div>
               <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Blocks on this page</p>
-              {(currentPage()?.blocks || []).map(function (block) {
+              {pageIsEmpty ? (
+                <p className="text-[11px] text-m-text-muted mb-2 leading-relaxed">
+                  Nothing on this page yet. Add a block below, or ask Mike on the right.
+                </p>
+              ) : null}
+              {pageBlocks.map(function (block) {
                 return (
                   <div
                     key={block.id}
@@ -490,7 +500,11 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
               })}
             </div>
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Add empty block</p>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Add a block</p>
+              <p className="text-[11px] text-m-text-muted mb-2">
+                Text, divider, spacer, and logo work immediately. KPI / table / chart / narrative work best from a
+                template or Ask Mike.
+              </p>
               <div className="flex flex-wrap gap-1">
                 {(["kpi", "table", "chart", "narrative", "scorecard", "text", "divider", "spacer", "image"] as const).map(
                   function (type) {
@@ -516,15 +530,16 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
         ) : null}
 
         <div className="overflow-auto rounded-lg bg-[#2a241c] border border-m-border px-4 py-6 min-h-[70vh]">
-          <ReportCanvas pages={pages} scale={isPreview ? 0.92 : 0.72} />
+          <ReportCanvas pages={pages} scale={isPreview ? 0.92 : 0.72} loading={resolving} />
         </div>
 
         {canEdit ? (
           <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
             <div>
               <p className="text-[11px] uppercase tracking-wide text-m-accent font-semibold">Ask Mike</p>
-              <p className="text-xs text-m-text-muted mt-1 mb-2">
-                Natural language → grounded layout blocks. Accept to place them on this page.
+              <p className="text-xs text-m-text-muted mt-1 mb-2 leading-relaxed">
+                Tell Mike what this page should show. He suggests blocks from your live dashboards — Accept to place
+                them here, then Save.
               </p>
               <div className="flex flex-wrap gap-1 mb-2">
                 {ASSIST_CHIPS.map(function (chip) {
@@ -548,7 +563,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
                   setAssistQ(e.target.value);
                 }}
                 rows={3}
-                placeholder="e.g. add YTD sales vs LY"
+                placeholder="e.g. add YTD sales vs last year by branch"
                 className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white mb-2"
               />
               <button
@@ -559,7 +574,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
                 disabled={assistBusy}
                 className="w-full py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium disabled:opacity-50"
               >
-                {assistBusy ? "Mike is proposing…" : "Propose blocks"}
+                {assistBusy ? "Mike is proposing…" : "Ask Mike to add this"}
               </button>
             </div>
             {proposal ? (
@@ -582,7 +597,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
                     onClick={acceptProposal}
                     className="flex-1 py-1 rounded bg-m-accent text-m-on-accent text-xs"
                   >
-                    Accept
+                    Accept onto page
                   </button>
                   <button
                     type="button"
@@ -614,9 +629,11 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
                     );
                   }}
                   className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mb-2"
+                  placeholder="Block title"
                 />
                 <p className="text-[11px] text-m-text-muted">
-                  Type {BLOCK_LABEL[selected.type]} · tool {selected.tool || "none"}
+                  {BLOCK_LABEL[selected.type]}
+                  {selected.tool ? " · live " + toolLabel(selected.tool) + " numbers" : " · no live numbers yet"}
                 </p>
                 {selected.type === "text" ? (
                   <textarea
@@ -636,11 +653,13 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
                   />
                 ) : null}
                 {selected.tool ? (
-                  <p className="mt-2 text-[11px] text-m-accent">Grounded in {selected.tool}</p>
+                  <p className="mt-2 text-[11px] text-m-accent">Uses live {toolLabel(selected.tool)} numbers</p>
                 ) : null}
               </div>
             ) : (
-              <p className="text-xs text-m-text-muted">Select a block to rename it, or ask Mike to propose a section.</p>
+              <p className="text-xs text-m-text-muted">
+                Click a block on the left to rename it, or ask Mike to propose a section.
+              </p>
             )}
             <div className="border-t border-m-border pt-3">
               <ReportSchedulePanel reportId={id} canEdit={mine} />

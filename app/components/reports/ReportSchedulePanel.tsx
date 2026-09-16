@@ -184,14 +184,14 @@ export default function ReportSchedulePanel({
       <div>
         <p className="text-[11px] uppercase tracking-wide text-m-text-muted font-semibold">Email this report</p>
         <p className="text-[11px] text-m-text-muted mt-1">
-          Cron ticks every 15 minutes. Each send reruns live tenant APIs and attaches a fresh PDF
-          {schedule.attachCsv ? " + CSV" : ""}.
+          Sends on the days and time below. Each email uses fresh numbers and attaches a new PDF
+          {schedule.attachCsv ? " + CSV" : ""}. Delivery is checked about every 15 minutes.
         </p>
       </div>
       {error ? <p className="text-[11px] text-red-300">{error}</p> : null}
       {notice ? <p className="text-[11px] text-green-300">{notice}</p> : null}
       <label className="flex items-center justify-between gap-2 text-xs text-m-text">
-        <span>Enabled</span>
+        <span>Send on this schedule</span>
         <input
           type="checkbox"
           checked={schedule.enabled}
@@ -219,7 +219,7 @@ export default function ReportSchedulePanel({
             })}
           </ul>
         ) : (
-          <p className="text-[11px] text-m-text-muted mb-2">No recipients yet.</p>
+          <p className="text-[11px] text-m-text-muted mb-2">No recipients yet. Add an email to start a schedule.</p>
         )}
         {canEdit ? (
           <form onSubmit={addRecipient} className="flex gap-1">
