@@ -183,6 +183,8 @@ async function loadMastersFromDb(): Promise<CollectionLetterMaster[]> {
 
 export async function listLetterTypeMasters(opts?: {
   activeOnly?: boolean;
+  /** Default true for master UI. Print-pack PDF sets false so missing DB is an honest error. */
+  seedFallback?: boolean;
 }): Promise<CollectionLetterMaster[]> {
   try {
     const rows = await loadMastersFromDb();
@@ -196,6 +198,9 @@ export async function listLetterTypeMasters(opts?: {
     return rows;
   } catch (e: any) {
     if (isPermissionError(e) || isMissingRelation(e)) {
+      if (opts && opts.seedFallback === false) {
+        throw new Error(letterTypeDbSetupError(e));
+      }
       const seeds = seedLetterMasters();
       if (opts && opts.activeOnly) return seeds;
       return seeds;

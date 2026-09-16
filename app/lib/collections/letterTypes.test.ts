@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import {
   bodyFromParagraphs,
   fillLetterText,
+  findLetterMaster,
   isLetterSelectionError,
   isLetterTypeWriteError,
   isSeededLetterKey,
   letterTemplate,
   listLetterTypes,
+  missingMasterNotice,
   paragraphsFromBody,
   parseLetterSelection,
   parseLetterTypeWrite,
+  printPackTemplate,
   publicLetterTypes,
   resolveLetterType,
   seedLetterMasters,
@@ -106,6 +109,61 @@ test("letterTemplate prefers live master body text over seed copy", function () 
   assert.equal(live.subject, "Custom subject {invoiceId}");
   assert.equal(live.paragraphs[0], "Pay {balance} for {invoiceId} now.");
   assert.equal(live.closing, "Thanks");
+});
+
+test("printPackTemplate uses master paragraphs and never overlays seed copy", function () {
+  const type = resolveLetterType("reminder")!;
+  const live = printPackTemplate(type, {
+    subject: "Edited master {invoiceId}",
+    greeting: "",
+    paragraphs: ["Pay {balance} now. This is not the seed reminder."],
+    closing: "Thanks",
+  });
+  assert.equal(live.source, "master");
+  assert.equal(live.subject, "Edited master {invoiceId}");
+  assert.equal(live.greeting, "");
+  assert.equal(live.paragraphs[0], "Pay {balance} now. This is not the seed reminder.");
+  assert.equal(live.paragraphs.join(" ").indexOf("friendly reminder") >= 0, false);
+});
+
+test("printPackTemplate reads GET master body and bodyText alias", function () {
+  const type = resolveLetterType("reminder")!;
+  const fromBody = printPackTemplate(type, {
+    id: type.id,
+    name: type.name,
+    key: type.key,
+    body: "LIVE-GET-BODY for {invoiceId}.",
+    active: true,
+  });
+  assert.equal(fromBody.source, "master");
+  assert.equal(fromBody.paragraphs[0], "LIVE-GET-BODY for {invoiceId}.");
+  const fromAlias = printPackTemplate(type, { bodyText: "BODYTEXT-ALIAS {balance}." });
+  assert.equal(fromAlias.paragraphs[0], "BODYTEXT-ALIAS {balance}.");
+  assert.equal(fromAlias.paragraphs.join(" ").indexOf("friendly reminder") >= 0, false);
+});
+
+test("printPackTemplate falls back honestly when master is missing", function () {
+  const type = resolveLetterType("past-due")!;
+  const missing = printPackTemplate(type, null);
+  assert.equal(missing.source, "missing-master");
+  assert.equal(missing.paragraphs[0], missingMasterNotice(type, "missing"));
+  assert.equal(missing.paragraphs.join(" ").indexOf("Our records show") >= 0, false);
+});
+
+test("printPackTemplate falls back honestly when master body is empty", function () {
+  const type = { id: "legal-hold", name: "Legal hold", key: "legal-hold" };
+  const empty = printPackTemplate(type, { subject: "Hold", greeting: "Hello,", paragraphs: [], closing: "" });
+  assert.equal(empty.source, "missing-master");
+  assert.equal(empty.paragraphs[0], missingMasterNotice(type, "empty-body"));
+  assert.equal(empty.paragraphs.join(" ").indexOf("friendly reminder") >= 0, false);
+});
+
+test("findLetterMaster matches catalog by id or key", function () {
+  const catalog = seedLetterMasters();
+  const type = resolveLetterType("final-notice")!;
+  const found = findLetterMaster(catalog, type);
+  assert.equal(found?.key, "final-notice");
+  assert.equal(findLetterMaster([], type), null);
 });
 
 test("body split/join and slug helpers", function () {

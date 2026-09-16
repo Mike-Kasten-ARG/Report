@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCollectionLetterPdf, letterPdfFilename } from "./letterPdf";
-import { resolveLetterType } from "./letterTypes";
+import { printPackTemplate, resolveLetterType, seedLetterMasters } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
 
 function invoice(partial: Partial<LetterInvoice>): LetterInvoice {
@@ -30,8 +30,10 @@ test("letter PDF filename uses template key", function () {
 
 test("print pack is a multi-page PDF with one page per invoice", function () {
   const type = resolveLetterType("reminder")!;
+  const master = seedLetterMasters()[0];
   const pdf = buildCollectionLetterPdf({
     type: type,
+    template: printPackTemplate(type, master),
     invoices: [invoice({ invoiceId: "A" }), invoice({ invoiceId: "B", customerName: "Beta" })],
     asOf: "2026-09-16",
     tenantName: "Demo Co",
@@ -44,37 +46,76 @@ test("print pack is a multi-page PDF with one page per invoice", function () {
   assert.equal(text.indexOf("Invoice A") >= 0, true);
   assert.equal(text.indexOf("Invoice B") >= 0, true);
   assert.equal(text.indexOf("not emailed") >= 0, true);
+  assert.equal(text.indexOf("Letter Type Master") >= 0, true);
 });
 
 test("print pack uses live master template text", function () {
   const type = resolveLetterType("reminder")!;
   const pdf = buildCollectionLetterPdf({
     type: type,
-    template: {
-      id: type.id,
-      name: type.name,
-      key: type.key,
+    template: printPackTemplate(type, {
       subject: "LIVE-MASTER-SUBJECT {invoiceId}",
       greeting: "Hello AP,",
       paragraphs: ["LIVE-MASTER-BODY pay {balance} for {invoiceId}."],
       closing: "Regards",
-    },
+    }),
     invoices: [invoice({ invoiceId: "LIVE-99", balance: 42 })],
     asOf: "2026-09-16",
   });
   const text = pdf.toString("latin1");
   assert.equal(text.indexOf("LIVE-MASTER-SUBJECT LIVE-99") >= 0, true);
   assert.equal(text.indexOf("LIVE-MASTER-BODY") >= 0, true);
+  assert.equal(text.indexOf("friendly reminder") >= 0, false);
+  assert.equal(text.indexOf("Letter Type Master") >= 0, true);
+});
+
+test("print pack does not use hardcoded seed body when master is missing", function () {
+  const type = resolveLetterType("reminder")!;
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    invoices: [invoice({ invoiceId: "NO-MASTER" })],
+    asOf: "2026-09-16",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("NO-MASTER") >= 0, true);
+  assert.equal(text.indexOf("Letter Type Master has no saved text") >= 0, true);
+  assert.equal(text.indexOf("master text missing") >= 0, true);
+  assert.equal(text.indexOf("friendly reminder") >= 0, false);
+  assert.equal(text.indexOf("This is a final notice") >= 0, false);
+});
+
+test("custom letter type PDF prints master body only", function () {
+  const type = { id: "legal-hold", name: "Legal hold", key: "legal-hold" };
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    template: printPackTemplate(type, {
+      subject: "Hold {invoiceId}",
+      greeting: "Counsel,",
+      paragraphs: ["LEGAL-HOLD-BODY keep {invoiceId}."],
+      closing: "Legal",
+    }),
+    invoices: [invoice({ invoiceId: "H-1" })],
+    asOf: "2026-09-16",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("LEGAL-HOLD-BODY keep H-1") >= 0, true);
+  assert.equal(text.indexOf("friendly reminder") >= 0, false);
+  assert.equal(text.indexOf("past due") >= 0, false);
 });
 
 test("final notice PDF still prints when the AR row is missing", function () {
   const type = resolveLetterType("final-notice")!;
+  const master = seedLetterMasters().filter(function (row) {
+    return row.key === "final-notice";
+  })[0];
   const pdf = buildCollectionLetterPdf({
     type: type,
+    template: printPackTemplate(type, master),
     invoices: [invoice({ invoiceId: "MISSING", found: false, balance: 0, customerName: "Unknown" })],
     asOf: "2026-09-16",
   });
   const text = pdf.toString("latin1");
   assert.equal(text.indexOf("Final notice") >= 0, true);
   assert.equal(text.indexOf("MISSING") >= 0, true);
+  assert.equal(text.indexOf("Letter Type Master") >= 0, true);
 });

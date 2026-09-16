@@ -1,6 +1,6 @@
 import {
   fillLetterText,
-  letterTemplate,
+  printPackTemplate,
   type CollectionLetterTemplate,
   type CollectionLetterType,
 } from "./letterTypes";
@@ -75,7 +75,7 @@ function invoiceLines(opts: {
   asOf: string;
   tenantName: string;
 }): PdfLine[] {
-  const template = opts.template || letterTemplate(opts.type);
+  const template = opts.template || printPackTemplate(opts.type, null);
   const invoice = opts.invoice;
   const values = {
     invoiceId: invoice.invoiceId || "—",
@@ -135,8 +135,9 @@ function invoiceLines(opts: {
     out.push(...para(closing[i], i === 0 ? 11 : 10, i === 1));
   }
   out.push({ text: "", size: 8, gap: 14 });
+  const sourceLabel = template.source === "missing-master" ? "master text missing" : "Letter Type Master";
   out.push({
-    text: "Print pack  ·  " + opts.type.name + "  ·  not emailed  ·  " + opts.asOf,
+    text: "Print pack  ·  " + opts.type.name + "  ·  " + sourceLabel + "  ·  not emailed  ·  " + opts.asOf,
     size: 8,
     gap: 10,
   });
