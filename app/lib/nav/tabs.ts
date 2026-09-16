@@ -31,6 +31,8 @@ export const MASTER_SETTINGS_TAB_ID = "master-settings";
 
 export const SETTINGS_TAB_ID = "settings";
 
+export const MIKES_360_TAB_ID = "mikes-360";
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
@@ -51,6 +53,15 @@ export const NAV_SECTIONS: NavSection[] = [
     pathPrefixes: ["/settings"],
     apiPrefixes: ["/api/settings"],
     subtabs: [{ name: "Audit Trail", path: "/settings/audit" }],
+  },
+  {
+    id: MIKES_360_TAB_ID,
+    name: "Mike's 360 Data",
+    icon: "🧭",
+    href: "/mikes-360/customer",
+    pathPrefixes: ["/mikes-360"],
+    apiPrefixes: ["/api/mikes-360"],
+    subtabs: [{ name: "Customer 360", path: "/mikes-360/customer" }],
   },
   {
     id: "invoice-dash",
