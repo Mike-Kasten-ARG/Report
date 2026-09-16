@@ -236,7 +236,7 @@ export default function AskMike({
                 type="button"
                 onClick={() => setMode("ask")}
                 className={
-                  "text-[11px] px-2 py-0.5 rounded-full border " +
+                  "min-h-9 text-[11px] px-3 py-1.5 rounded-full border " +
                   (!predictOn
                     ? "border-m-accent bg-m-accent text-m-on-accent"
                     : "border-m-border text-m-text-muted hover:text-white")
@@ -248,7 +248,7 @@ export default function AskMike({
                 type="button"
                 onClick={() => setMode("predict")}
                 className={
-                  "text-[11px] px-2 py-0.5 rounded-full border " +
+                  "min-h-9 text-[11px] px-3 py-1.5 rounded-full border " +
                   (predictOn
                     ? "border-m-accent bg-m-accent text-m-on-accent"
                     : "border-m-border text-m-text-muted hover:text-white")
