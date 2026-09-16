@@ -144,6 +144,29 @@ export function agingBucketDef(id: CollectionsAgingBucketId): CollectionsAgingBu
   return COLLECTIONS_AGING_BUCKETS[0];
 }
 
+/** SQL filter bounds for a bucket. Unknown due dates only belong in 0-30. */
+export function agingBucketSqlBounds(id: CollectionsAgingBucketId): {
+  minDays: number;
+  maxDaysExclusive: number | null;
+  includeUnknownDue: boolean;
+} {
+  const def = agingBucketDef(id);
+  return {
+    minDays: def.minDays,
+    maxDaysExclusive: def.maxDaysExclusive,
+    includeUnknownDue: id === "0-30",
+  };
+}
+
+export function agingLiteFromSearch(searchParams: URLSearchParams): boolean {
+  const raw = String(searchParams.get("lite") || searchParams.get("core") || "").trim().toLowerCase();
+  if (raw === "0" || raw === "false" || raw === "no") return false;
+  if (raw === "1" || raw === "true" || raw === "yes") return true;
+  const full = String(searchParams.get("full") || "").trim().toLowerCase();
+  if (full === "1" || full === "true" || full === "yes") return false;
+  return true;
+}
+
 export function parseAgingBucketParam(raw: string | null | undefined): CollectionsAgingBucketId | null {
   const value = String(raw || "")
     .trim()

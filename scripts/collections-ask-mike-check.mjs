@@ -38,7 +38,7 @@ check("shell Ask Mike buttons", /CollectionsAskMikeButton/.test(shell) && /Colle
 check("host reuses AskMike drawer", /<AskMike/.test(host) && /surface="collections"/.test(host) && /mcubed:ask-mike/.test(host));
 check("panel reuses AskMikeSaved + Run", /AskMikeSaved/.test(panel) && /onRerun/.test(panel) && /openAskMike/.test(panel));
 check("panel on Aging/Task List frame", /CollectionsAskMikePanel/.test(frame) && /CollectionsManagerStrip/.test(frame));
-check("panel on Letters page wrapper only", /CollectionsAskMikePanel/.test(lettersPage) && /CollectionLettersClient/.test(lettersPage));
+check("panel on Letters page wrapper only", /CollectionsAskMikePanel/.test(lettersPage) && /CollectionLettersClient/.test(lettersPage) && /CollectionLettersChrome/.test(lettersPage));
 check("did not rewrite Aging cards", !/AskMike/.test(agingCards) && !/ask-mike/.test(agingCards));
 check("did not rewrite Task List core", !/AskMike/.test(taskList) && !/ask-mike/.test(taskList));
 check("did not rewrite Letters client / PDF", !/AskMike/.test(lettersClient) && !/AskMike/.test(letterPdf));

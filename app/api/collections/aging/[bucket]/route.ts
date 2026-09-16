@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
-import { COLLECTIONS_AGING_BUCKETS, parseAgingBucketParam } from "../../../../lib/collections/aging";
+import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "../../../../lib/collections/aging";
 import { loadCollectionsAgingBucket } from "../../../../lib/collections/loadAging";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 30;
 
 export async function GET(request: Request, ctx: { params: { bucket: string } }) {
   try {
@@ -23,9 +23,11 @@ export async function GET(request: Request, ctx: { params: { bucket: string } })
       );
     }
     const { searchParams } = new URL(request.url);
+    const lite = (searchParams.has("lite") || searchParams.has("core")) && agingLiteFromSearch(searchParams);
     const data = await loadCollectionsAgingBucket({
       companyTag: String(scoped.companyTag || ""),
       bucket: bucket,
+      lite: lite,
       filters: {
         q: searchParams.get("q") || "",
         customer: searchParams.get("customer") || "",

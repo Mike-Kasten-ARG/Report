@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { parseCollectionsBucket } from "../../../../lib/collections/buckets";
+import { agingLiteFromSearch } from "../../../../lib/collections/aging";
 import { loadLetterCustomersByBucket } from "../../../../lib/collections/invoices";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 30;
 
 /**
  * Letters-page invoice list grouped by customer.
- * Prefer Coder 1 aging invoice APIs when they land; this is the tenant-scoped fallback
- * so /collections/letters can print without rebuilding the aging dashboard.
+ * Prefer GET /api/collections/aging/invoices; this is the tenant-scoped fallback.
+ * Lite/core by default so bucket drills paint without scanning the full AR book.
  */
 export async function GET(request: Request) {
   try {
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
     const data = await loadLetterCustomersByBucket({
       companyTag: scoped.companyTag,
       bucket: bucket,
+      lite: agingLiteFromSearch(searchParams),
     });
     return NextResponse.json(data);
   } catch (e: any) {

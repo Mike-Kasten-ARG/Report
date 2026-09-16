@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../auth/sessionTenant";
-import { COLLECTIONS_AGING_BUCKETS, parseAgingBucketParam } from "./aging";
+import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "./aging";
 import { toHomepageAgingBuckets } from "./agingHomepage";
 import { loadCollectionsAgingBucket, loadCollectionsAgingSummary } from "./loadAging";
 
@@ -51,6 +51,7 @@ export async function respondAgingCustomers(request: Request, bucketFromPath?: s
   const data = await loadCollectionsAgingBucket({
     companyTag: String(scoped.companyTag || ""),
     bucket: bucket,
+    lite: agingLiteFromSearch(searchParams) && (searchParams.has("lite") || searchParams.has("core")),
     filters: agingFilters(searchParams),
   });
   return NextResponse.json(data);
