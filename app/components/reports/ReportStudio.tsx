@@ -1,0 +1,558 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { newId } from "../../lib/reports/ids";
+import { normalizeDoc } from "../../lib/reports/normalize";
+import type { LaidOutPage } from "../../lib/reports/layout";
+import type { ReportBlock, ReportDoc, SavedReport } from "../../lib/reports/types";
+import ReportCanvas from "./ReportCanvas";
+
+const ASSIST_CHIPS = [
+  "add YTD sales vs LY by branch",
+  "AR aging table for top overdue",
+  "Morning Brief exceptions",
+  "Purchasing open book",
+  "Sales scorecard grade",
+];
+
+const BLOCK_LABEL: Record<string, string> = {
+  kpi: "KPI strip",
+  chart: "Chart",
+  table: "Data table",
+  narrative: "Ask Mike narrative",
+  scorecard: "Scorecard grade",
+  image: "Logo / image",
+  spacer: "Spacer",
+  divider: "Divider",
+  text: "Text",
+};
+
+function filterQuery(search: URLSearchParams) {
+  const params = new URLSearchParams();
+  ["year", "month", "salesman", "branch"].forEach(function (key) {
+    const value = search.get(key);
+    if (value && value !== "all") params.set(key, value);
+  });
+  return params.toString();
+}
+
+function blankBlock(type: ReportBlock["type"]): ReportBlock {
+  const block: ReportBlock = { id: newId(), type: type };
+  if (type === "text") block.bind = { text: "Notes" };
+  if (type === "spacer") block.bind = { height: 16 };
+  if (type === "image") block.bind = { src: "/mcubed-bi-logo.png", height: 48 };
+  if (type === "divider") block.bind = {};
+  return block;
+}
+
+export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | "preview" }) {
+  const search = useSearchParams();
+  const qs = useMemo(function () {
+    return filterQuery(search);
+  }, [search]);
+  const [report, setReport] = useState<SavedReport | null>(null);
+  const [doc, setDoc] = useState<ReportDoc | null>(null);
+  const [name, setName] = useState("");
+  const [pages, setPages] = useState<LaidOutPage[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [assistQ, setAssistQ] = useState("");
+  const [assistBusy, setAssistBusy] = useState(false);
+  const [proposal, setProposal] = useState<{ rationale: string; blocks: ReportBlock[] } | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+
+  const load = useCallback(
+    async function () {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/reports/" + id);
+        const data = await res.json();
+        if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Failed to load");
+        setReport(data.report);
+        setDoc(normalizeDoc(data.report.doc));
+        setName(data.report.name);
+      } catch (e: any) {
+        setError(e && e.message ? e.message : "Failed to load");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [id]
+  );
+
+  useEffect(
+    function () {
+      load();
+    },
+    [load]
+  );
+
+  const refreshPreview = useCallback(
+    async function (nextDoc: ReportDoc) {
+      setResolving(true);
+      try {
+        const res = await fetch("/api/reports/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            doc: nextDoc,
+            year: search.get("year") || "all",
+            month: search.get("month") || "all",
+            salesman: search.get("salesman") || "all",
+            branch: search.get("branch") || "all",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Preview failed");
+        setPages(Array.isArray(data.pages) ? data.pages : []);
+        setStatus("Live data from tenant APIs");
+      } catch (e: any) {
+        setError(e && e.message ? e.message : "Preview failed");
+      } finally {
+        setResolving(false);
+      }
+    },
+    [search]
+  );
+
+  useEffect(
+    function () {
+      if (!doc) return;
+      refreshPreview(doc);
+    },
+    [doc, refreshPreview]
+  );
+
+  function patchDoc(next: ReportDoc) {
+    setDoc(next);
+  }
+
+  function currentPage() {
+    if (!doc) return null;
+    return doc.pages[pageIndex] || doc.pages[0];
+  }
+
+  function updateCurrentBlocks(blocks: ReportBlock[]) {
+    if (!doc) return;
+    const pagesNext = doc.pages.slice();
+    const idx = pagesNext[pageIndex] ? pageIndex : 0;
+    pagesNext[idx] = { id: pagesNext[idx].id, blocks: blocks };
+    patchDoc(Object.assign({}, doc, { pages: pagesNext }));
+  }
+
+  async function save() {
+    if (!doc) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/reports/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, doc: doc }),
+      });
+      const data = await res.json();
+      if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Save failed");
+      setReport(data.report);
+      setStatus("Saved");
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function exportPdf() {
+    await save();
+    const href = "/api/reports/" + id + "/export" + (qs ? "?" + qs : "");
+    window.location.href = href;
+  }
+
+  async function ask(question?: string) {
+    const text = String(question || assistQ).trim();
+    if (!text || assistBusy) return;
+    setAssistQ("");
+    setAssistBusy(true);
+    setProposal(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/reports/assist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: text,
+          year: search.get("year") || "all",
+          month: search.get("month") || "all",
+          salesman: search.get("salesman") || "all",
+          branch: search.get("branch") || "all",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Ask Mike failed");
+      setProposal(data.proposal);
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Ask Mike failed");
+    } finally {
+      setAssistBusy(false);
+    }
+  }
+
+  function acceptProposal() {
+    if (!proposal || !doc) return;
+    const page = currentPage();
+    if (!page) return;
+    updateCurrentBlocks(page.blocks.concat(proposal.blocks));
+    setProposal(null);
+    setStatus("Added Mike’s blocks — save when ready");
+  }
+
+  function moveBlock(blockId: string, dir: -1 | 1) {
+    const page = currentPage();
+    if (!page) return;
+    const idx = page.blocks.findIndex(function (b) {
+      return b.id === blockId;
+    });
+    const next = idx + dir;
+    if (idx < 0 || next < 0 || next >= page.blocks.length) return;
+    const blocks = page.blocks.slice();
+    const tmp = blocks[idx];
+    blocks[idx] = blocks[next];
+    blocks[next] = tmp;
+    updateCurrentBlocks(blocks);
+  }
+
+  function removeBlock(blockId: string) {
+    const page = currentPage();
+    if (!page) return;
+    updateCurrentBlocks(
+      page.blocks.filter(function (b) {
+        return b.id !== blockId;
+      })
+    );
+    if (selectedId === blockId) setSelectedId(null);
+  }
+
+  function addPage() {
+    if (!doc) return;
+    patchDoc(Object.assign({}, doc, { pages: doc.pages.concat([{ id: newId(), blocks: [] }]) }));
+    setPageIndex(doc.pages.length);
+  }
+
+  const selected = useMemo(
+    function () {
+      const page = currentPage();
+      if (!page || !selectedId) return null;
+      for (let i = 0; i < page.blocks.length; i++) {
+        if (page.blocks[i].id === selectedId) return page.blocks[i];
+      }
+      return null;
+    },
+    [doc, pageIndex, selectedId]
+  );
+
+  if (loading) {
+    return <p className="text-sm text-m-text-muted">Opening studio…</p>;
+  }
+  if (!doc || !report) {
+    return (
+      <div>
+        <p className="text-red-300 text-sm">{error || "Report not found"}</p>
+        <Link href="/mikes-report-builder" className="text-m-accent text-sm mt-3 inline-block">
+          ← All reports
+        </Link>
+      </div>
+    );
+  }
+
+  const listHref = "/mikes-report-builder" + (qs ? "?" + qs : "");
+  const editHref = "/mikes-report-builder/" + id + (qs ? "?" + qs : "");
+  const previewHref = "/mikes-report-builder/" + id + "/preview" + (qs ? "?" + qs : "");
+  const isPreview = mode === "preview";
+
+  return (
+    <div className={isPreview ? "" : "xl:-mx-2"}>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <Link href={listHref} className="text-sm text-m-text-muted hover:text-white">
+          ← Reports
+        </Link>
+        <input
+          value={name}
+          onChange={function (e) {
+            setName(e.target.value);
+          }}
+          className="flex-1 min-w-[200px] bg-transparent border-b border-m-border text-white text-lg font-semibold focus:outline-none focus:border-m-accent"
+        />
+        <select
+          value={doc.pageSize}
+          onChange={function (e) {
+            patchDoc(Object.assign({}, doc, { pageSize: e.target.value === "a4" ? "a4" : "letter" }));
+          }}
+          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white"
+        >
+          <option value="letter">Letter</option>
+          <option value="a4">A4</option>
+        </select>
+        <select
+          value={doc.orientation}
+          onChange={function (e) {
+            patchDoc(Object.assign({}, doc, { orientation: e.target.value === "landscape" ? "landscape" : "portrait" }));
+          }}
+          className="bg-m-card border border-m-border rounded px-2 py-1 text-xs text-white"
+        >
+          <option value="portrait">Portrait</option>
+          <option value="landscape">Landscape</option>
+        </select>
+        <Link
+          href={isPreview ? editHref : previewHref}
+          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
+        >
+          {isPreview ? "Edit" : "Preview"}
+        </Link>
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving}
+          className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
+        <button
+          type="button"
+          onClick={exportPdf}
+          className="px-3 py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium"
+        >
+          Export PDF
+        </button>
+      </div>
+      {error ? (
+        <div className="mb-3 bg-red-900/20 border border-red-500/40 rounded p-2 text-sm text-red-200">{error}</div>
+      ) : null}
+      <p className="text-[11px] text-m-text-muted mb-4">
+        {resolving ? "Refreshing live APIs…" : status} · sidebar year/month/salesman/branch apply to every block
+      </p>
+
+      <div className={isPreview ? "" : "grid xl:grid-cols-[240px_minmax(0,1fr)_300px] gap-4 items-start"}>
+        {!isPreview ? (
+          <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Pages</p>
+              {doc.pages.map(function (page, idx) {
+                return (
+                  <button
+                    key={page.id}
+                    type="button"
+                    onClick={function () {
+                      setPageIndex(idx);
+                    }}
+                    className={
+                      "w-full text-left px-2 py-1.5 rounded text-xs mb-1 " +
+                      (idx === pageIndex ? "bg-m-accent text-m-on-accent" : "text-m-text hover:bg-m-dark")
+                    }
+                  >
+                    Page {idx + 1} · {page.blocks.length} blocks
+                  </button>
+                );
+              })}
+              <button type="button" onClick={addPage} className="text-[11px] text-m-accent mt-1">
+                + Add page
+              </button>
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Blocks on this page</p>
+              {(currentPage()?.blocks || []).map(function (block) {
+                return (
+                  <div
+                    key={block.id}
+                    className={
+                      "flex items-center gap-1 px-2 py-1 rounded text-xs mb-1 " +
+                      (selectedId === block.id ? "bg-m-dark text-white" : "text-m-text")
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="flex-1 text-left truncate"
+                      onClick={function () {
+                        setSelectedId(block.id);
+                      }}
+                    >
+                      {BLOCK_LABEL[block.type] || block.type}
+                      {block.title ? " · " + block.title : ""}
+                    </button>
+                    <button type="button" onClick={function () { moveBlock(block.id, -1); }} title="Up">
+                      ↑
+                    </button>
+                    <button type="button" onClick={function () { moveBlock(block.id, 1); }} title="Down">
+                      ↓
+                    </button>
+                    <button type="button" onClick={function () { removeBlock(block.id); }} title="Remove">
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Add empty block</p>
+              <div className="flex flex-wrap gap-1">
+                {(["kpi", "table", "chart", "narrative", "scorecard", "text", "divider", "spacer", "image"] as const).map(
+                  function (type) {
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={function () {
+                          const page = currentPage();
+                          if (!page) return;
+                          updateCurrentBlocks(page.blocks.concat([blankBlock(type)]));
+                        }}
+                        className="px-2 py-1 rounded border border-m-border text-[11px] text-m-text hover:border-m-accent"
+                      >
+                        {BLOCK_LABEL[type]}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+          </aside>
+        ) : null}
+
+        <div className="overflow-auto rounded-lg bg-[#2a241c] border border-m-border px-4 py-6 min-h-[70vh]">
+          <ReportCanvas pages={pages} scale={isPreview ? 0.92 : 0.72} />
+        </div>
+
+        {!isPreview ? (
+          <aside className="bg-m-card border border-m-border rounded-lg p-3 space-y-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-m-accent font-semibold">Ask Mike</p>
+              <p className="text-xs text-m-text-muted mt-1 mb-2">
+                Natural language → grounded layout blocks. Accept to place them on this page.
+              </p>
+              <div className="flex flex-wrap gap-1 mb-2">
+                {ASSIST_CHIPS.map(function (chip) {
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={function () {
+                        ask(chip);
+                      }}
+                      className="px-2 py-0.5 rounded border border-m-border text-[10px] text-m-text-muted hover:text-white"
+                    >
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+              <textarea
+                value={assistQ}
+                onChange={function (e) {
+                  setAssistQ(e.target.value);
+                }}
+                rows={3}
+                placeholder="e.g. add YTD sales vs LY"
+                className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white mb-2"
+              />
+              <button
+                type="button"
+                onClick={function () {
+                  ask();
+                }}
+                disabled={assistBusy}
+                className="w-full py-1.5 rounded bg-m-accent text-m-on-accent text-xs font-medium disabled:opacity-50"
+              >
+                {assistBusy ? "Mike is proposing…" : "Propose blocks"}
+              </button>
+            </div>
+            {proposal ? (
+              <div className="border border-m-accent/40 rounded p-2">
+                <p className="text-xs text-white whitespace-pre-wrap">{proposal.rationale}</p>
+                <ul className="mt-2 text-[11px] text-m-text-muted list-disc pl-4">
+                  {proposal.blocks.map(function (block) {
+                    return (
+                      <li key={block.id}>
+                        {BLOCK_LABEL[block.type] || block.type}
+                        {block.title ? " — " + block.title : ""}
+                        {block.tool ? " · " + block.tool : ""}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="flex gap-2 mt-3">
+                  <button
+                    type="button"
+                    onClick={acceptProposal}
+                    className="flex-1 py-1 rounded bg-m-accent text-m-on-accent text-xs"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    onClick={function () {
+                      setProposal(null);
+                    }}
+                    className="flex-1 py-1 rounded border border-m-border text-xs text-white"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {selected ? (
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-m-text-muted mb-2">Selected block</p>
+                <label className="block text-[11px] text-m-text-muted mb-1">Title</label>
+                <input
+                  value={selected.title || ""}
+                  onChange={function (e) {
+                    const page = currentPage();
+                    if (!page) return;
+                    updateCurrentBlocks(
+                      page.blocks.map(function (b) {
+                        if (b.id !== selected.id) return b;
+                        return Object.assign({}, b, { title: e.target.value });
+                      })
+                    );
+                  }}
+                  className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mb-2"
+                />
+                <p className="text-[11px] text-m-text-muted">
+                  Type {BLOCK_LABEL[selected.type]} · tool {selected.tool || "none"}
+                </p>
+                {selected.type === "text" ? (
+                  <textarea
+                    value={(selected.bind && selected.bind.text) || ""}
+                    onChange={function (e) {
+                      const page = currentPage();
+                      if (!page) return;
+                      updateCurrentBlocks(
+                        page.blocks.map(function (b) {
+                          if (b.id !== selected.id) return b;
+                          return Object.assign({}, b, { bind: Object.assign({}, b.bind || {}, { text: e.target.value }) });
+                        })
+                      );
+                    }}
+                    rows={4}
+                    className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-white mt-2"
+                  />
+                ) : null}
+                {selected.tool ? (
+                  <p className="mt-2 text-[11px] text-m-accent">Grounded in {selected.tool}</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="text-xs text-m-text-muted">Select a block to rename it, or ask Mike to propose a section.</p>
+            )}
+          </aside>
+        ) : null}
+      </div>
+    </div>
+  );
+}

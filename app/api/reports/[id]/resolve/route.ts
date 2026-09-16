@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
+import {
+  askContextFromRequest,
+  filtersFromSearch,
+  getReport,
+  layoutReport,
+  MIKES_REPORT_BUILDER_TAB_ID,
+  resolveReportDoc,
+} from "../../../../lib/reports";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(request: Request, ctx: { params: { id: string } }) {
+  try {
+    const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
+    if (!scoped.ok) return scoped.response;
+    const report = await getReport(scoped.tenant.tenantId, ctx.params.id);
+    if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+    const filters = filtersFromSearch(new URL(request.url).searchParams);
+    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters);
+    const resolved = await resolveReportDoc(report.doc, askCtx);
+    const pages = layoutReport(report.doc, resolved, filters);
+    return NextResponse.json({
+      report: report,
+      resolved: resolved,
+      pages: pages,
+      filters: filters,
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e && e.message ? e.message : "Failed to resolve report" }, { status: 500 });
+  }
+}

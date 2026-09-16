@@ -35,6 +35,8 @@ export const SETTINGS_TAB_ID = "settings";
 
 export const MIKES_360_TAB_ID = "mikes-360";
 
+export const MIKES_REPORT_BUILDER_TAB_ID = "mikes-report-builder";
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
@@ -67,6 +69,16 @@ export const NAV_SECTIONS: NavSection[] = [
     pathPrefixes: ["/mikes-360"],
     apiPrefixes: ["/api/mikes-360"],
     subtabs: mikes360NavSubtabs(),
+  },
+  {
+    id: MIKES_REPORT_BUILDER_TAB_ID,
+    name: "Mike's Report Builder",
+    icon: "📰",
+    path: "/mikes-report-builder",
+    href: "/mikes-report-builder",
+    pathPrefixes: ["/mikes-report-builder"],
+    apiPrefixes: ["/api/reports"],
+    subtabs: [],
   },
   {
     id: "invoice-dash",

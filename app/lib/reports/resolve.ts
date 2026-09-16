@@ -1,0 +1,135 @@
+import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
+import type { AskContext } from "../askTools";
+import { runAskTool } from "../askTools";
+import { fallbackMorningBrief } from "../executiveExceptions";
+import type { ReportDoc, ReportFilters, ResolvedBlock, ResolvedMap } from "./types";
+
+function filterValue(value: unknown) {
+  const text = String(value == null ? "" : value).trim();
+  return text && text !== "all" ? text : "all";
+}
+
+export function askContextFromRequest(request: Request, companyTag: string | null, filters: ReportFilters): AskContext {
+  return {
+    request: request,
+    companyTag: companyTag,
+    year: filterValue(filters.year),
+    month: filterValue(filters.month),
+    salesman: filterValue(filters.salesman),
+    branch: filterValue(filters.branch),
+  };
+}
+
+function collectTools(doc: ReportDoc) {
+  const seen: Record<string, Record<string, unknown>> = {};
+  const order: string[] = [];
+  for (let p = 0; p < doc.pages.length; p++) {
+    const blocks = doc.pages[p].blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const tool = String(blocks[i].tool || "").trim();
+      if (!tool || seen[tool]) continue;
+      seen[tool] = blocks[i].args || {};
+      order.push(tool);
+    }
+  }
+  return { order: order, args: seen };
+}
+
+function needsMikeSays(doc: ReportDoc) {
+  for (let p = 0; p < doc.pages.length; p++) {
+    const blocks = doc.pages[p].blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const path = blocks[i].bind && blocks[i].bind.narrativePath;
+      if (path === "mikeSays" || path === "mikeBrief.headline") return true;
+    }
+  }
+  return false;
+}
+
+async function loadMikeSays(ctx: AskContext): Promise<string> {
+  try {
+    const params = new URLSearchParams();
+    if (ctx.year && ctx.year !== "all") params.set("year", ctx.year);
+    if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
+    if (ctx.salesman && ctx.salesman !== "all") params.set("salesman", ctx.salesman);
+    if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
+    const qs = params.toString();
+    const req = new Request("http://ask.local/api/executive-overview" + (qs ? "?" + qs : ""), {
+      headers: ctx.request.headers,
+      method: "GET",
+    });
+    const res = await getExecutiveOverview(req);
+    const data = await res.json();
+    if (!res.ok || (data && data.error)) return "";
+    if (data && data.mikeSays) return String(data.mikeSays);
+    if (data && data.mikeBrief && data.mikeBrief.headline) return String(data.mikeBrief.headline);
+    return fallbackMorningBrief(data, (data && data.exceptions) || []) || "";
+  } catch {
+    return "";
+  }
+}
+
+export async function resolveReportDoc(
+  doc: ReportDoc,
+  ctx: AskContext
+): Promise<ResolvedMap> {
+  const tools = collectTools(doc);
+  const byTool: Record<string, ResolvedBlock> = {};
+  await Promise.all(
+    tools.order.map(async function (name) {
+      const result = await runAskTool(name, ctx, tools.args[name] || {});
+      byTool[name] = {
+        ok: !!result.ok,
+        error: result.error,
+        data: result.data,
+        sources: result.sources,
+      };
+    })
+  );
+
+  if (needsMikeSays(doc) && byTool.get_executive_overview && byTool.get_executive_overview.ok) {
+    const data = (byTool.get_executive_overview.data || {}) as Record<string, unknown>;
+    if (!data.mikeSays) {
+      const text = await loadMikeSays(ctx);
+      if (text) {
+        data.mikeSays = text;
+        byTool.get_executive_overview.data = data;
+      } else {
+        data.mikeSays = fallbackMorningBrief(data, (data.exceptions as any[]) || []);
+        byTool.get_executive_overview.data = data;
+      }
+    }
+  }
+
+  const resolved: ResolvedMap = {};
+  for (let p = 0; p < doc.pages.length; p++) {
+    const blocks = doc.pages[p].blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i];
+      if (!block.tool) {
+        resolved[block.id] = { ok: true, data: null };
+        continue;
+      }
+      resolved[block.id] = byTool[block.tool] || { ok: false, error: "Unknown tool" };
+    }
+  }
+  return resolved;
+}
+
+export function filtersFromSearch(searchParams: URLSearchParams | { get(name: string): string | null }): ReportFilters {
+  return {
+    year: String(searchParams.get("year") || "all"),
+    month: String(searchParams.get("month") || "all"),
+    salesman: String(searchParams.get("salesman") || "all"),
+    branch: String(searchParams.get("branch") || "all"),
+  };
+}
+
+export function filtersFromBody(body: any): ReportFilters {
+  return {
+    year: String((body && body.year) || "all"),
+    month: String((body && body.month) || "all"),
+    salesman: String((body && body.salesman) || "all"),
+    branch: String((body && body.branch) || "all"),
+  };
+}
