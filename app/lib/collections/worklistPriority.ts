@@ -2,29 +2,21 @@
  * Rules-based Collections worklist priority.
  *
  * Formula (Letters worklist, customer rows):
- *   score = dollars × agingBand × brokenPtpCount
+ *   score = dollars × agingBand × (1 + brokenPromiseCount)
  *
- *   dollars        = customer open AR balance (tenant-scoped invoices)
- *   agingBand      = multiplier of the customer's worst (oldest) invoice bucket
- *   brokenPtpCount = Coder 5 (#123) stable numeric read when published
+ *   dollars              = customer open AR balance (tenant-scoped)
+ *   agingBand            = worst (oldest) invoice bucket multiplier
+ *   brokenPromiseCount   = Coder 5 GET /api/collections/promises/summary
+ *                          byCustomerId[customer.id]?.brokenPromiseCount || 0
  *
- * Until Coder 5 publishes path/shape, skip multiply: brokenPtpCount = 1.
+ * (1 + count) keeps $ × aging ranking when count is 0; each broken PTP boosts.
  * Do not invent a counter from promise row lists.
  *
- * Aging band multipliers (Letters buckets; Task List aliases map through
- * parseCollectionsBucket so 1-30→1, 91-150→4, 150+→5):
- *   0-30   → 1
- *   30-60  → 2
- *   60-90  → 3
- *   90-120 → 4
- *   120+   → 5
- *   unknown / missing → 1
+ * Aging band multipliers:
+ *   0-30 → 1 · 30-60 → 2 · 60-90 → 3 · 90-120 → 4 · 120+ → 5 · unknown → 1
  *
- * Ownership:
- *   Applied on /collections/letters only. Shared helper so Task List can
- *   import later without forking the formula. This PR does not change
- *   Coder 4's high/medium/normal Task List labels or sort.
- *   Aging homepage (Coder 1) and letter PDF/assign APIs (Coder 3) are untouched.
+ * Applied on /collections/letters only. Task List keeps Coder 4 high/medium/normal.
+ * Aging homepage (Coder 1) and letter PDF/assign APIs (Coder 3) are untouched.
  */
 
 import { parseCollectionsBucket, type CollectionsBucket } from "./buckets";
@@ -35,7 +27,7 @@ import {
   type BrokenPtpLookup,
 } from "./brokenPtp";
 
-export const WORKLIST_PRIORITY_FORMULA = "dollars × agingBand × brokenPtpCount";
+export const WORKLIST_PRIORITY_FORMULA = "dollars × agingBand × (1 + brokenPromiseCount)";
 
 /** Letters aging-bucket multipliers. Higher = older / hotter. */
 export const AGING_BAND_MULTIPLIER: Record<CollectionsBucket, number> = {
@@ -120,15 +112,14 @@ export function worstAgingBucket(
 }
 
 /**
- * score = dollars × agingBand × brokenPtpCount
- * Negative dollars clamp to 0. Aging band clamps to ≥ 1. Broken PTP clamps to ≥ 0.
- * Callers pass brokenPtp=1 (INTERIM_BROKEN_PTP) to skip multiply until Coder 5 lands.
+ * score = dollars × agingBand × (1 + brokenPromiseCount)
+ * Negative dollars clamp to 0. Aging band clamps to ≥ 1. Count clamps to ≥ 0.
  */
 export function worklistScore(opts: WorklistPriorityInput): number {
   const dollars = Math.max(0, money(opts.dollars));
   const agingBand = Math.max(1, money(opts.agingBand) || 1);
   const brokenPtp = Math.max(0, money(opts.brokenPtp));
-  return dollars * agingBand * brokenPtp;
+  return dollars * agingBand * (1 + brokenPtp);
 }
 
 export function compareWorklistPriority(
@@ -192,15 +183,15 @@ export function priorityFormulaLabel(row: {
   const dollars = Math.max(0, money(row.dollars));
   const agingBand = Math.max(1, money(row.agingBand) || 1);
   const brokenPtp = Math.max(0, money(row.brokenPtp));
-  const interim = row.brokenPtpSource !== "coder5" ? " (×1 until Coder 5 brokenPtpCount)" : "";
+  const interim = row.brokenPtpSource !== "coder5" ? " (summary not live; count 0)" : "";
   return (
     "$" +
     dollars.toLocaleString("en-US", { maximumFractionDigits: 0 }) +
     " × band " +
     agingBand +
-    " × " +
+    " × (1 + " +
     brokenPtp +
-    " broken PTP" +
+    " broken PTP)" +
     interim
   );
 }

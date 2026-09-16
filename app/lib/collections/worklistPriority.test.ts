@@ -29,11 +29,11 @@ function customer(partial: Partial<LetterCustomer> & { id: string; name: string;
   };
 }
 
-test("formula is dollars × agingBand × brokenPtpCount", function () {
-  assert.equal(WORKLIST_PRIORITY_FORMULA, "dollars × agingBand × brokenPtpCount");
-  assert.equal(worklistScore({ dollars: 1000, agingBand: 3, brokenPtp: 2 }), 6000);
-  assert.equal(worklistScore({ dollars: 250, agingBand: 5, brokenPtp: 1 }), 1250);
-  assert.equal(worklistScore({ dollars: 999, agingBand: 4, brokenPtp: 0 }), 0);
+test("formula is dollars × agingBand × (1 + brokenPromiseCount)", function () {
+  assert.equal(WORKLIST_PRIORITY_FORMULA, "dollars × agingBand × (1 + brokenPromiseCount)");
+  assert.equal(worklistScore({ dollars: 1000, agingBand: 3, brokenPtp: 2 }), 1000 * 3 * 3);
+  assert.equal(worklistScore({ dollars: 250, agingBand: 5, brokenPtp: 0 }), 1250);
+  assert.equal(worklistScore({ dollars: 999, agingBand: 4, brokenPtp: 0 }), 3996);
   assert.equal(worklistScore({ dollars: -10, agingBand: 5, brokenPtp: 3 }), 0);
 });
 
@@ -68,53 +68,19 @@ test("worstAgingBand uses the oldest invoice bucket", function () {
   assert.equal(worstAgingBand([{ bucket: "", daysPastDue: 130 }]), 5);
 });
 
-test("rankLetterCustomers sorts by $ × aging band when PTP is interim ×1", function () {
-  const lookup = emptyBrokenPtpLookup();
-  const ranked = rankLetterCustomers(
-    [
-      customer({
-        id: "small-old",
-        name: "Small Old",
-        balance: 1000,
-        invoices: [{ bucket: "120+", daysPastDue: 200 } as any],
-      }),
-      customer({
-        id: "big-new",
-        name: "Big New",
-        balance: 4000,
-        invoices: [{ bucket: "0-30", daysPastDue: 5 } as any],
-      }),
-      customer({
-        id: "mid",
-        name: "Mid",
-        balance: 2000,
-        invoices: [{ bucket: "60-90", daysPastDue: 70 } as any],
-      }),
-    ],
-    lookup
-  );
-  assert.equal(ranked[0].id, "mid");
-  assert.equal(ranked[0].priorityScore, 2000 * 3 * 1);
-  assert.equal(ranked[1].id, "small-old");
-  assert.equal(ranked[1].priorityScore, 1000 * 5 * 1);
-  assert.equal(ranked[2].id, "big-new");
-  assert.equal(ranked[2].priorityScore, 4000 * 1 * 1);
-  assert.equal(customer360Href({ customerId: ranked[0].id }), "/mikes-360/customer?customer=mid");
-});
-
-test("published brokenPtpCount multiplies when Coder 5 map is present", function () {
+test("rankLetterCustomers sorts by $ × aging × (1 + count)", function () {
   const lookup = emptyBrokenPtpLookup({
     source: "coder5",
-    defaultCount: INTERIM_BROKEN_PTP,
-    byCustomer: { hot: 2, mid: 1 },
+    defaultCount: 0,
+    byCustomer: { hot: 4, cold: 0 },
   });
   const ranked = rankLetterCustomers(
     [
       customer({
         id: "cold",
         name: "Cold Co",
-        balance: 50000,
-        invoices: [{ bucket: "120+", daysPastDue: 200 } as any],
+        balance: 1000,
+        invoices: [{ bucket: "0-30", daysPastDue: 5 } as any],
       }),
       customer({
         id: "hot",
@@ -125,18 +91,36 @@ test("published brokenPtpCount multiplies when Coder 5 map is present", function
     ],
     lookup
   );
-  assert.equal(ranked[0].id, "cold");
-  assert.equal(ranked[0].priorityScore, 50000 * 5 * 1);
-  assert.equal(ranked[1].id, "hot");
-  assert.equal(ranked[1].priorityScore, 1000 * 3 * 2);
+  assert.equal(ranked[0].id, "hot");
+  assert.equal(ranked[0].priorityScore, 1000 * 3 * (1 + 4));
+  assert.equal(ranked[1].id, "cold");
+  assert.equal(ranked[1].priorityScore, 1000 * 1 * (1 + 0));
+  assert.equal(customer360Href({ customerId: ranked[0].id }), "/mikes-360/customer?customer=hot");
 });
 
-test("interim brokenPtp=1 skips multiply and does not invent history", function () {
-  assert.equal(INTERIM_BROKEN_PTP, 1);
-  assert.equal(BROKEN_PTP_COUNT_PATH, null);
+test("missing summary counts as 0 so ranking stays $ × aging", function () {
+  assert.equal(INTERIM_BROKEN_PTP, 0);
   const lookup = emptyBrokenPtpLookup();
-  assert.equal(lookup.source, "interim");
-  assert.equal(brokenPtpForCustomer(lookup, "anyone"), 1);
+  assert.equal(brokenPtpForCustomer(lookup, "anyone"), 0);
+  const ranked = rankLetterCustomers(
+    [
+      customer({
+        id: "a",
+        name: "Acme",
+        balance: 10,
+        invoices: [{ bucket: "0-30", daysPastDue: 1 } as any],
+      }),
+      customer({
+        id: "b",
+        name: "Beta",
+        balance: 10,
+        invoices: [{ bucket: "120+", daysPastDue: 200 } as any],
+      }),
+    ],
+    lookup
+  );
+  assert.equal(ranked[0].id, "b");
+  assert.equal(ranked[0].priorityScore, 50);
 });
 
 test("compareWorklistPriority is stable by name on a tie", function () {
@@ -148,38 +132,39 @@ test("compareWorklistPriority is stable by name on a tie", function () {
   assert.equal(formatPriorityScore(12500), "12.5K");
 });
 
-test("parseBrokenPtpCountPayload reads explicit counts only — never promise row length", function () {
-  assert.deepEqual(parseBrokenPtpCountPayload({ brokenPtpCount: { C1: 2, C2: 0 } }), { C1: 2, C2: 0 });
-  assert.deepEqual(parseBrokenPtpCountPayload({ counts: { A: 4 } }), { A: 4 });
-  assert.deepEqual(
-    parseBrokenPtpCountPayload({
-      customers: [
-        { id: "X", brokenPtpCount: 3 },
-        { customerId: "Y", brokenPromiseCount: 1 },
-        { id: "Z" },
-      ],
-    }),
-    { X: 3, Y: 1 }
-  );
-  assert.equal(
-    parseBrokenPtpCountPayload({
-      promises: [
-        { customerId: "C1", broken: true },
-        { customerId: "C1", status: "broken" },
-      ],
-    }),
-    null
-  );
-  assert.equal(parseBrokenPtpCountPayload({ brokenPromises: [{}, {}] }), null);
+test("parseBrokenPtpCountPayload reads Coder 5 byCustomerId.brokenPromiseCount", function () {
+  const counts = parseBrokenPtpCountPayload({
+    field: "followUpAt",
+    byCustomerId: {
+      C1: { customerId: "C1", brokenPromiseCount: 2, openPromiseCount: 1, pauseChase: false },
+      C2: { customerId: "C2", brokenPromiseCount: 0, openPromiseCount: 0, pauseChase: false },
+    },
+    customers: [{ customerId: "C1", brokenPromiseCount: 2 }],
+  });
+  assert.equal(counts && counts.C1, 2);
+  assert.equal(counts && counts.C2, 0);
+  assert.equal(parseBrokenPtpCountPayload({ promises: [{ customerId: "C1", broken: true }] }), null);
 });
 
-test("fetchBrokenPtpLookup does not hit the network until Coder 5 publishes a path", async function () {
-  const calls: string[] = [];
-  const lookup = await fetchBrokenPtpLookup(async function (input) {
-    calls.push(String(input));
+test("fetchBrokenPtpLookup uses GET /api/collections/promises/summary", async function () {
+  assert.equal(BROKEN_PTP_COUNT_PATH, "/api/collections/promises/summary");
+  const live = await fetchBrokenPtpLookup(async function (input) {
+    assert.equal(String(input), BROKEN_PTP_COUNT_PATH);
+    return new Response(
+      JSON.stringify({
+        byCustomerId: {
+          "1001": { customerId: "1001", brokenPromiseCount: 3, openPromiseCount: 0, pauseChase: false },
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  });
+  assert.equal(live.source, "coder5");
+  assert.equal(live.byCustomer["1001"], 3);
+
+  const missing = await fetchBrokenPtpLookup(async function () {
     return new Response("no", { status: 404 });
   });
-  assert.equal(lookup.source, "interim");
-  assert.equal(lookup.defaultCount, 1);
-  assert.equal(calls.length, 0);
+  assert.equal(missing.source, "interim");
+  assert.equal(missing.defaultCount, 0);
 });
