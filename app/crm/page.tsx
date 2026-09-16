@@ -25,8 +25,7 @@ export default function CrmComingSoonPage() {
         <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">Coming soon</h1>
         <div className="mx-auto mt-6 h-px w-16 bg-m-accent" aria-hidden="true" />
         <p className="mt-6 max-w-md text-sm leading-relaxed text-m-text-muted">
-          A dedicated CRM product is on the way. It will have its own sign-in — this page is a
-          placeholder.
+          A dedicated CRM product is on the way. This shell is visible to master login only.
         </p>
       </main>
     </div>
