@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import ContactCreateSheet from "../../components/crm/ContactCreateSheet";
 import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
 import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
+import ContactNameWithAccount from "../../components/crm/ContactNameWithAccount";
 import ContactsEmptyState from "../../components/crm/ContactsEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { CRM_CONTACT_TYPES, parseContactType } from "../../lib/crm/contactHygiene";
@@ -176,6 +178,24 @@ export default function CrmContactsClient({
 
   return (
     <div>
+      <div className="mb-5 flex items-center justify-end">
+        <ContactCreateSheet
+          initialNteCustomerId={nteCustomerId}
+          onCreated={function (contact) {
+            setContacts(function (rows) {
+              const next = [contact];
+              for (let i = 0; i < rows.length; i++) {
+                if (rows[i].id !== contact.id) next.push(rows[i]);
+              }
+              return next;
+            });
+            setTotal(function (n) {
+              return n + 1;
+            });
+            openContact(contact);
+          }}
+        />
+      </div>
       <form
         className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-5"
         onSubmit={function (event) {
@@ -314,7 +334,7 @@ export default function CrmContactsClient({
             <table className="w-full min-w-[64rem] text-sm">
               <thead>
                 <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
-                  <th className="px-4 py-3">Name</th>
+                  <th className="min-w-[16rem] px-4 py-3">Name</th>
                   <th className="px-4 py-3">Party type</th>
                   <th className="px-4 py-3">Contact type</th>
                   <th className="px-4 py-3">Primary</th>
@@ -343,7 +363,9 @@ export default function CrmContactsClient({
                         }
                       }}
                     >
-                      <td className="px-4 py-3 font-medium text-white">{contact.name}</td>
+                      <td className="px-4 py-3">
+                        <ContactNameWithAccount contact={contact} />
+                      </td>
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
                       <ContactHygieneCells contact={contact} />
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>
@@ -357,7 +379,7 @@ export default function CrmContactsClient({
                               event.stopPropagation();
                             }}
                           >
-                            {contact.nteCustomerId}
+                            {contact.accountName || contact.nteCustomerId}
                           </Link>
                         ) : (
                           <span className="text-m-text-muted">—</span>

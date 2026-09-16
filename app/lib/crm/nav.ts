@@ -12,6 +12,8 @@ export const CRM_ACCOUNTS_HREF = "/crm/accounts";
 export const CRM_CONTACTS_HREF = "/crm/contacts";
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_ACTIVITY_HREF = "/crm/activity";
+/** Coder 2 owns /crm/audit UI. Exported so writeCrmAuditEvent can share the href constant. */
+export const CRM_AUDIT_HREF = "/crm/audit";
 
 export type CrmNavItem = {
   id: "accounts" | "contacts" | "opportunities" | "activity";

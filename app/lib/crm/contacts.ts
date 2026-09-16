@@ -4,6 +4,8 @@ import {
   type CrmContactHygienePatch,
   type CrmContactType,
 } from "./contactHygiene";
+import { type CrmContactCreate } from "./contactCreate";
+import { writeCrmAuditEvent } from "./audit";
 import { getContactsSql } from "./contactsDb";
 import {
   CONTACTS_ALIAS_NORM,
@@ -15,14 +17,22 @@ import {
   formatContactTableName,
   likePattern,
   mapContactColumns,
+  normalizeIdent,
   pickContactsMasterTable,
+  pickCustomerAccountColumns,
+  pickCustomerAccountTable,
   quoteIdent,
   quoteRelation,
+  wrapWithAccountName,
   type ContactColumnMap,
   type ContactTableHit,
+  type CustomerAccountJoin,
   type PgColumn,
 } from "./contactsSource";
-import { crmAccountHref } from "./routes";
+import { crmAccountHref, crmContactDetailHref } from "./routes";
+
+/** Coder 2 dotted create events: contact.created (not contact_created / contact.create). */
+export const CRM_CONTACT_CREATED_EVENT_TYPE = "contact.created";
 
 export type CrmContact = {
   id: string;
@@ -37,6 +47,7 @@ export type CrmContact = {
   phone: string;
   title: string;
   nteCustomerId: string;
+  accountName: string;
   informCustomerId: string;
   accountHref: string | null;
   fields: Record<string, string>;
@@ -156,10 +167,69 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
     phone: pick(row, map.phone),
     title: pick(row, map.title),
     nteCustomerId: nteCustomerId,
+    accountName: pick(row, "account_name") || pick(row, "accountName"),
     informCustomerId: pick(row, map.informCustomerId),
     accountHref: crmAccountHref(nteCustomerId),
     fields: rawFields(row),
   };
+}
+
+let cachedCustomerJoin: CustomerAccountJoin | null | undefined;
+
+async function resolveCustomerAccountJoin(sql: NeonSql): Promise<CustomerAccountJoin | null> {
+  if (cachedCustomerJoin !== undefined) return cachedCustomerJoin;
+  const tableRows = await execSql(
+    sql,
+    `SELECT table_schema, table_name
+     FROM information_schema.tables
+     WHERE table_schema = $1
+       AND (
+         table_name ILIKE 'nte_customer'
+         OR table_name ILIKE 'nte_customers'
+       )
+     ORDER BY table_name`,
+    [CONTACTS_TABLE_SCHEMA]
+  );
+  const tables: ContactTableHit[] = [];
+  for (let i = 0; i < tableRows.length; i++) {
+    const name = cellText(tableRows[i].table_name);
+    if (!name) continue;
+    tables.push({
+      schema: cellText(tableRows[i].table_schema) || CONTACTS_TABLE_SCHEMA,
+      name: name,
+      type: "BASE TABLE",
+    });
+  }
+  const picked = pickCustomerAccountTable(tables);
+  if (!picked) {
+    cachedCustomerJoin = null;
+    return null;
+  }
+  const cols = await execSql(
+    sql,
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = $1 AND table_name = $2
+     ORDER BY ordinal_position`,
+    [picked.schema, picked.name]
+  );
+  const columns: Array<{ name: string }> = [];
+  for (let i = 0; i < cols.length; i++) {
+    const name = cellText(cols[i].column_name);
+    if (name) columns.push({ name: name });
+  }
+  const mapped = pickCustomerAccountColumns(columns);
+  if (!mapped) {
+    cachedCustomerJoin = null;
+    return null;
+  }
+  cachedCustomerJoin = {
+    schema: picked.schema,
+    table: picked.name,
+    id: mapped.id,
+    name: mapped.name,
+  };
+  return cachedCustomerJoin;
 }
 
 export async function listPublicContactTables(sql: NeonSql): Promise<ContactTableHit[]> {
@@ -226,6 +296,7 @@ function columnsFromRows(rows: Record<string, unknown>[], schema: string, table:
       table: cellText(rows[i].table_name) || table,
       name: name,
       dataType: cellText(rows[i].data_type),
+      hasDefault: cellText(rows[i].column_default) !== "",
     });
   }
   return columns;
@@ -234,7 +305,7 @@ function columnsFromRows(rows: Record<string, unknown>[], schema: string, table:
 async function loadTableColumns(sql: NeonSql, schema: string, table: string): Promise<PgColumn[]> {
   const cols = await execSql(
     sql,
-    `SELECT table_schema, table_name, column_name, data_type
+    `SELECT table_schema, table_name, column_name, data_type, column_default
      FROM information_schema.columns
      WHERE table_schema = $1 AND table_name = $2
      ORDER BY ordinal_position`,
@@ -456,8 +527,8 @@ export async function loadCrmContacts(filters: {
 
   const fetchLimit = lite ? pageSize + 1 : pageSize;
   const listParams = where.params.concat([fetchLimit, offset]);
-  const rows = await execSql(
-    sql,
+  const join = await resolveCustomerAccountJoin(sql);
+  const listSql = wrapWithAccountName(
     "SELECT * FROM " +
       rel +
       " WHERE " +
@@ -468,8 +539,10 @@ export async function loadCrmContacts(filters: {
       (where.params.length + 1) +
       " OFFSET $" +
       (where.params.length + 2),
-    listParams
+    map,
+    join
   );
+  const rows = await execSql(sql, listSql, listParams);
 
   const shaped: CrmContact[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -537,10 +610,16 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
     resolved.usedMasterName
   );
 
+  const join = await resolveCustomerAccountJoin(sql);
+
   if (map.id) {
     const rows = await execSql(
       sql,
-      "SELECT * FROM " + rel + " WHERE TRIM(" + quoteIdent(map.id) + "::text) = $1 LIMIT 2",
+      wrapWithAccountName(
+        "SELECT * FROM " + rel + " WHERE TRIM(" + quoteIdent(map.id) + "::text) = $1 LIMIT 2",
+        map,
+        join
+      ),
       [wanted]
     );
     if (rows[0]) {
@@ -563,7 +642,11 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
     if (clauses.length) {
       const rows = await execSql(
         sql,
-        "SELECT * FROM " + rel + " WHERE " + clauses.join(" AND ") + " LIMIT 2",
+        wrapWithAccountName(
+          "SELECT * FROM " + rel + " WHERE " + clauses.join(" AND ") + " LIMIT 2",
+          map,
+          join
+        ),
         params
       );
       if (rows[0]) return { contact: shapeContact(rows[0], map), source: source };
@@ -675,9 +758,15 @@ export async function updateCrmContactHygiene(
     throw new ContactHygieneWriteError("Contact id matched multiple rows", 409);
   }
 
+  const join = await resolveCustomerAccountJoin(sql);
   const rows = await execSql(
     sql,
-    "UPDATE " + rel + " SET " + sets.join(", ") + " WHERE " + where.sql + " RETURNING *",
+    wrapWithAccountName(
+      "UPDATE " + rel + " SET " + sets.join(", ") + " WHERE " + where.sql + " RETURNING *",
+      map,
+      join,
+      "cte"
+    ),
     params.concat(where.params)
   );
   if (!rows[0]) {
@@ -685,3 +774,134 @@ export async function updateCrmContactHygiene(
   }
   return { contact: shapeContact(rows[0], map), source: source };
 }
+
+function idDefaultSql(dataType: string, hasDefault: boolean): string | null {
+  if (hasDefault) return null;
+  const type = String(dataType || "").toLowerCase();
+  if (type.indexOf("uuid") >= 0) return "gen_random_uuid()";
+  if (type.indexOf("int") >= 0) return null;
+  return "gen_random_uuid()::text";
+}
+
+function findColumn(columns: PgColumn[], aliases: string[]): PgColumn | null {
+  const byNorm: Record<string, PgColumn> = {};
+  for (let i = 0; i < columns.length; i++) {
+    const key = normalizeIdent(columns[i].name);
+    if (key && !byNorm[key]) byNorm[key] = columns[i];
+  }
+  for (let i = 0; i < aliases.length; i++) {
+    const hit = byNorm[normalizeIdent(aliases[i])];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * INSERT a contact into public.nte_contacts. Existing columns only.
+ * Audit write is best-effort and must not fail the create.
+ */
+export async function createCrmContact(opts: {
+  write: CrmContactCreate;
+  tenantId?: string | null;
+  actorId?: string | null;
+  actorLabel?: string | null;
+}): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
+  const sql = asSql(getContactsSql());
+  const resolved = await resolveContactsTable(sql);
+  const map = mapContactColumns(resolved.columns);
+  const rel = quoteRelation(resolved.schema, resolved.table);
+  const source = sourceOf(
+    resolved.schema,
+    resolved.table,
+    resolved.columns,
+    map,
+    resolved.contactTables,
+    resolved.usedMasterName
+  );
+
+  if (!map.name && !map.firstName && !map.lastName) {
+    throw new ContactHygieneWriteError("public.nte_contacts is missing a name column", 503);
+  }
+
+  const insertCols: string[] = [];
+  const values: string[] = [];
+  const params: unknown[] = [];
+
+  function addValue(col: string | undefined, value: unknown, skipEmpty = false) {
+    if (!col) return;
+    if (skipEmpty && (value == null || value === "")) return;
+    insertCols.push(quoteIdent(col));
+    params.push(value);
+    values.push("$" + params.length);
+  }
+
+  if (map.id) {
+    const idCol = findColumn(resolved.columns, [map.id]);
+    const expr = idDefaultSql(idCol ? idCol.dataType : "", !!(idCol && idCol.hasDefault));
+    if (expr) {
+      insertCols.push(quoteIdent(map.id));
+      values.push(expr);
+    }
+  }
+
+  addValue(map.name, opts.write.name, true);
+  addValue(map.firstName, opts.write.firstName, true);
+  addValue(map.lastName, opts.write.lastName, true);
+  addValue(map.email, opts.write.email, true);
+  addValue(map.phone, opts.write.phone, true);
+  addValue(map.title, opts.write.title, true);
+  addValue(map.contactType, opts.write.contactType, true);
+  addValue(map.nteCustomerId, opts.write.nteCustomerId, true);
+  addValue(map.partyType, opts.write.partyType, true);
+  addValue(map.tenantId, opts.tenantId, true);
+  if (map.isPrimaryEmail && opts.write.isPrimaryEmail != null) {
+    addValue(map.isPrimaryEmail, opts.write.isPrimaryEmail);
+  }
+  if (map.dontSendMassMail) {
+    addValue(map.dontSendMassMail, opts.write.dontSendMassMail);
+  }
+
+  const created = findColumn(resolved.columns, ["created_at", "createdon", "insert_date"]);
+  if (created && !created.hasDefault) {
+    insertCols.push(quoteIdent(created.name));
+    values.push("NOW()");
+  }
+
+  if (!insertCols.length) {
+    throw new ContactHygieneWriteError("No nte_contacts columns available to insert", 503);
+  }
+
+  const join = await resolveCustomerAccountJoin(sql);
+  const rows = await execSql(
+    sql,
+    wrapWithAccountName(
+      "INSERT INTO " + rel + " (" + insertCols.join(", ") + ") VALUES (" + values.join(", ") + ") RETURNING *",
+      map,
+      join,
+      "cte"
+    ),
+    params
+  );
+  if (!rows[0]) {
+    throw new ContactHygieneWriteError("Failed to create contact", 500);
+  }
+  const contact = shapeContact(rows[0], map);
+  await writeCrmAuditEvent({
+    tenantId: String(opts.tenantId || ""),
+    actorId: opts.actorId,
+    actorLabel: opts.actorLabel,
+    eventType: CRM_CONTACT_CREATED_EVENT_TYPE,
+    entityType: "contact",
+    entityId: contact.id,
+    entityHref: crmContactDetailHref(contact.id),
+    summary: contact.name ? "Contact added: " + contact.name : "Contact added: " + contact.id,
+    metadata: {
+      contactId: contact.id,
+      nteCustomerId: contact.nteCustomerId,
+      name: contact.name,
+      accountName: contact.accountName,
+    },
+  });
+  return { contact: contact, source: source };
+}
+

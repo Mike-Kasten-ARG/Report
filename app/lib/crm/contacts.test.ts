@@ -1,16 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shapeContact } from "./contacts";
+import { isContactCreateParseError, parseContactCreate, splitContactName } from "./contactCreate";
+import { CRM_CONTACT_CREATED_EVENT_TYPE, shapeContact } from "./contacts";
+import { normalizeCrmContact } from "./contactsClient";
 import {
+  contactAccountLabel,
   contactDisplayName,
+  contactPrimaryLine,
   decodeCompositeContactId,
   encodeCompositeContactId,
   likePattern,
   mapContactColumns,
   parseContactFilters,
   pickContactsMasterTable,
+  pickCustomerAccountColumns,
+  pickCustomerAccountTable,
   quoteIdent,
   quoteRelation,
+  wrapWithAccountName,
 } from "./contactsSource";
 import { crmContactsDatabaseUrlFromEnv } from "./contactsDb";
 import { contactAccountHref, crmAccountHref, crmContactDetailHref, crmContactsApiHref, crmContactsByAccountHref } from "./routes";
@@ -130,9 +137,111 @@ test("shapeContact builds account deep link from nte_customer_id", function () {
   assert.equal(contact.email, "ada@nte.test");
   assert.equal(contact.nteCustomerId, "YB-1001");
   assert.equal(contact.accountHref, "/crm/accounts/YB-1001");
+  assert.equal(contact.accountName, "");
   assert.equal(contact.contactType, "AP");
   assert.equal(contact.isPrimaryEmail, true);
   assert.equal(contact.dontSendMassMail, true);
+});
+
+test("shapeContact reads joined account_name from nte_customer", function () {
+  const contact = shapeContact(
+    {
+      FIRST_NAME: "Jane",
+      LAST_NAME: "Doe",
+      NTE_CUSTOMER_ID: "YB-1001",
+      account_name: "Acme Corp",
+    },
+    mapContactColumns([{ name: "FIRST_NAME" }, { name: "LAST_NAME" }, { name: "NTE_CUSTOMER_ID" }])
+  );
+  assert.equal(contact.name, "Jane Doe");
+  assert.equal(contact.accountName, "Acme Corp");
+  assert.equal(contactPrimaryLine(contact), "Jane Doe · Acme Corp");
+});
+
+test("pickCustomerAccountTable prefers public.nte_customer", function () {
+  const picked = pickCustomerAccountTable([
+    { schema: "public", name: "nte_customers", type: "BASE TABLE" },
+    { schema: "public", name: "nte_customer", type: "BASE TABLE" },
+    { schema: "public", name: "NTE_CUSTOMER", type: "BASE TABLE" },
+  ]);
+  assert.equal(picked && picked.name, "nte_customer");
+  const upper = pickCustomerAccountTable([{ schema: "public", name: "NTE_CUSTOMER", type: "BASE TABLE" }]);
+  assert.equal(upper && upper.name, "NTE_CUSTOMER");
+  const plural = pickCustomerAccountTable([{ schema: "public", name: "nte_customers", type: "BASE TABLE" }]);
+  assert.equal(plural && plural.name, "nte_customers");
+});
+
+test("pickCustomerAccountColumns matches Accounts name/id candidates", function () {
+  const mapped = pickCustomerAccountColumns([
+    { name: "id" },
+    { name: "name" },
+    { name: "account_number" },
+  ]);
+  assert.equal(mapped && mapped.id, "id");
+  assert.equal(mapped && mapped.name, "name");
+  const inform = pickCustomerAccountColumns([{ name: "NTE_CUSTOMER_ID" }, { name: "CUST_NM" }]);
+  assert.equal(inform && inform.id, "NTE_CUSTOMER_ID");
+  assert.equal(inform && inform.name, "CUST_NM");
+});
+
+test("wrapWithAccountName left-joins customer name without rewriting filters", function () {
+  const inner = 'SELECT * FROM "public"."nte_contacts" WHERE TRUE LIMIT $1';
+  const join = { schema: "public", table: "nte_customer", id: "id", name: "name" };
+  const wrapped = wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, join);
+  assert.match(wrapped, /account_name/);
+  assert.match(wrapped, /LEFT JOIN "public"\."nte_customer"/);
+  assert.match(wrapped, /nte_customer_id/);
+  assert.equal(wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, null), inner);
+  const cte = wrapWithAccountName("UPDATE t SET x = 1 RETURNING *", { nteCustomerId: "nte_customer_id" }, join, "cte");
+  assert.match(cte, /^WITH t AS \(/);
+});
+
+test("contact primary line puts account name beside contact name", function () {
+  assert.equal(contactPrimaryLine({ name: "Jane Doe", accountName: "Acme Corp" }), "Jane Doe · Acme Corp");
+  assert.equal(contactAccountLabel({ accountName: "", nteCustomerId: "YB-1001" }), "YB-1001");
+  assert.equal(contactPrimaryLine({ name: "Jane Doe" }), "Jane Doe");
+});
+
+test("normalizeCrmContact keeps joined accountName for the list client", function () {
+  const contact = normalizeCrmContact({
+    id: "c1",
+    name: "Jane Doe",
+    nteCustomerId: "YB-1001",
+    accountName: "Acme Corp",
+    accountHref: "/crm/accounts/YB-1001",
+    dontSendMassMail: false,
+  });
+  assert.equal(contact && contact.accountName, "Acme Corp");
+  assert.equal(contact && contactPrimaryLine(contact), "Jane Doe · Acme Corp");
+});
+
+test("parseContactCreate requires name and accepts B3 hygiene + account link", function () {
+  assert.equal(isContactCreateParseError(parseContactCreate({})), true);
+  const parsed = parseContactCreate({
+    name: "Jane Doe",
+    email: "jane@acme.test",
+    phone: "555-0100",
+    type: "AP",
+    nteCustomerId: "YB-1001",
+    isPrimaryEmail: true,
+    dontSendMassMail: true,
+  });
+  assert.equal(isContactCreateParseError(parsed), false);
+  if (isContactCreateParseError(parsed)) return;
+  assert.equal(parsed.name, "Jane Doe");
+  assert.equal(parsed.firstName, "Jane");
+  assert.equal(parsed.lastName, "Doe");
+  assert.equal(parsed.contactType, "AP");
+  assert.equal(parsed.nteCustomerId, "YB-1001");
+  assert.equal(parsed.isPrimaryEmail, true);
+  assert.equal(parsed.dontSendMassMail, true);
+  assert.equal(splitContactName("Ada Lovelace Byron").lastName, "Lovelace Byron");
+  const badType = parseContactCreate({ name: "Jane", contactType: "vendor" });
+  assert.equal(isContactCreateParseError(badType), true);
+});
+
+test("contact.created is the CRM audit event_type for + Contact", function () {
+  assert.equal(CRM_CONTACT_CREATED_EVENT_TYPE, "contact.created");
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {
