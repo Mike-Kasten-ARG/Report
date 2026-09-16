@@ -1,0 +1,81 @@
+/**
+ * CRM Opportunities / Quotes routes (this coder).
+ *
+ * Ownership lock:
+ *   Coder 5 — `/crm` layout + CRM_NAV + shared getCrmSql() (app/lib/crm/db.ts)
+ *   Coder 3 — `/crm/accounts` + `/crm/accounts/[id]` (do not touch)
+ *   Coder 4 — `/crm/contacts` + `/api/crm/contacts` (do not touch)
+ *   This coder — `/crm/opportunities`, `/crm/opportunities/[id]`, `/crm/quotes`,
+ *                `/api/crm/opportunities`, `/api/crm/quotes`
+ *
+ * Coder 5 nav: Opportunities is already in CRM_NAV at /crm/opportunities (PR #142).
+ * Do not fork nav.ts / layout.tsx. Activity stays reserved.
+ *
+ * Account link (Coder 3 contract): `/crm/accounts/<nteCustomerId>`
+ */
+
+import { crmAccountHref } from "./accountsRoutes";
+
+export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
+export const CRM_OPPORTUNITIES_API_HREF = "/api/crm/opportunities";
+export const CRM_QUOTES_HREF = "/crm/quotes";
+export const CRM_QUOTES_API_HREF = "/api/crm/quotes";
+export const CRM_OPPORTUNITIES_SEARCH_PARAM = "q";
+export const CRM_OPPORTUNITIES_STAGE_PARAM = "stage";
+
+export const CRM_OPPORTUNITIES_TABLE = "public.crm_opportunities";
+export const CRM_QUOTES_TABLE = "public.crm_quotes";
+
+export function crmOpportunityHref(opportunityId?: string | null): string {
+  const id = String(opportunityId == null ? "" : opportunityId).trim();
+  if (!id) return CRM_OPPORTUNITIES_HREF;
+  return CRM_OPPORTUNITIES_HREF + "/" + encodeURIComponent(id);
+}
+
+export function crmOpportunitiesHref(opts?: { q?: string | null; stage?: string | null }): string {
+  const params = new URLSearchParams();
+  const q = String(opts && opts.q != null ? opts.q : "").trim();
+  const stage = String(opts && opts.stage != null ? opts.stage : "").trim();
+  if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
+  if (stage) params.set(CRM_OPPORTUNITIES_STAGE_PARAM, stage);
+  const qs = params.toString();
+  return qs ? CRM_OPPORTUNITIES_HREF + "?" + qs : CRM_OPPORTUNITIES_HREF;
+}
+
+export function crmOpportunityApiHref(opportunityId?: string | null): string {
+  const id = String(opportunityId == null ? "" : opportunityId).trim();
+  if (!id) return CRM_OPPORTUNITIES_API_HREF;
+  return CRM_OPPORTUNITIES_API_HREF + "/" + encodeURIComponent(id);
+}
+
+export function crmQuotesHref(q?: string | null): string {
+  const query = String(q == null ? "" : q).trim();
+  if (!query) return CRM_QUOTES_HREF;
+  return CRM_QUOTES_HREF + "?" + CRM_OPPORTUNITIES_SEARCH_PARAM + "=" + encodeURIComponent(query);
+}
+
+export function crmQuoteApiHref(quoteId?: string | null): string {
+  const id = String(quoteId == null ? "" : quoteId).trim();
+  if (!id) return CRM_QUOTES_API_HREF;
+  return CRM_QUOTES_API_HREF + "/" + encodeURIComponent(id);
+}
+
+export function crmOpportunityAccountHref(nteCustomerId?: string | null): string | null {
+  const id = String(nteCustomerId == null ? "" : nteCustomerId).trim();
+  if (!id) return null;
+  return crmAccountHref(id);
+}
+
+export function searchQueryFromParams(searchParams: { q?: string | string[] } | null | undefined): string {
+  if (!searchParams) return "";
+  const raw = searchParams.q;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return String(value || "").trim();
+}
+
+export function stageQueryFromParams(searchParams: { stage?: string | string[] } | null | undefined): string {
+  if (!searchParams) return "";
+  const raw = searchParams.stage;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return String(value || "").trim();
+}

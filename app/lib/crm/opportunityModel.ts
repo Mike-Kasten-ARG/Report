@@ -1,0 +1,304 @@
+export const CRM_OPPORTUNITY_STAGES = ["Lead", "Qualified", "Quote", "Won", "Lost"] as const;
+export type CrmOpportunityStage = (typeof CRM_OPPORTUNITY_STAGES)[number];
+
+const STAGE_SET: Record<string, CrmOpportunityStage> = {
+  lead: "Lead",
+  new: "Lead",
+  open: "Lead",
+  qualified: "Qualified",
+  qualify: "Qualified",
+  quote: "Quote",
+  quoted: "Quote",
+  quoting: "Quote",
+  proposal: "Quote",
+  quotation: "Quote",
+  won: "Won",
+  "closed won": "Won",
+  closed_won: "Won",
+  closedwon: "Won",
+  lost: "Lost",
+  "closed lost": "Lost",
+  closed_lost: "Lost",
+  closedlost: "Lost",
+};
+
+export type CrmOpportunity = {
+  id: string;
+  nteCustomerId: string;
+  accountName: string;
+  accountHref: string | null;
+  contactId: string;
+  name: string;
+  stage: CrmOpportunityStage;
+  stageRaw: string;
+  amount: number | null;
+  closeDate: string;
+  probability: number | null;
+  owner: string;
+  notes: string;
+  lostReason: string;
+  quoteCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CrmQuote = {
+  id: string;
+  opportunityId: string;
+  nteCustomerId: string;
+  accountName: string;
+  accountHref: string | null;
+  opportunityName: string;
+  opportunityHref: string;
+  quoteNumber: string;
+  name: string;
+  amount: number | null;
+  status: string;
+  validUntil: string;
+  notes: string;
+  createdAt: string;
+};
+
+export type OpportunityPipeline = {
+  stages: CrmOpportunityStage[];
+  opportunities: CrmOpportunity[];
+  byStage: Record<CrmOpportunityStage, CrmOpportunity[]>;
+  totals: { count: number; amount: number };
+};
+
+export function textField(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return String(value == null ? "" : value).trim();
+}
+
+export function parseAmount(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const raw = textField(value).replace(/[$,]/g, "");
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function parseProbability(value: unknown): number | null {
+  const n = parseAmount(value);
+  if (n == null) return null;
+  if (n > 1 && n <= 100) return n;
+  if (n >= 0 && n <= 1) return n * 100;
+  return n;
+}
+
+export function parseDateField(value: unknown): string {
+  const raw = textField(value);
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return raw;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+export function isCrmOpportunityStage(value: unknown): value is CrmOpportunityStage {
+  return CRM_OPPORTUNITY_STAGES.indexOf(value as CrmOpportunityStage) >= 0;
+}
+
+export function parseOpportunityStage(value: unknown): CrmOpportunityStage {
+  const raw = textField(value);
+  if (!raw) return "Lead";
+  if (isCrmOpportunityStage(raw)) return raw;
+  const hit = STAGE_SET[raw.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ")];
+  if (hit) return hit;
+  const compact = raw.toLowerCase().replace(/[^a-z]/g, "");
+  if (compact === "closedwon") return "Won";
+  if (compact === "closedlost") return "Lost";
+  return "Lead";
+}
+
+export function unknownStageLabel(value: unknown): string {
+  const raw = textField(value);
+  if (!raw) return "Lead";
+  const canonical = parseOpportunityStage(raw);
+  if (isCrmOpportunityStage(raw) || STAGE_SET[raw.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ")]) {
+    return canonical;
+  }
+  return raw;
+}
+
+export function emptyStageBuckets(): Record<CrmOpportunityStage, CrmOpportunity[]> {
+  return {
+    Lead: [],
+    Qualified: [],
+    Quote: [],
+    Won: [],
+    Lost: [],
+  };
+}
+
+export function groupOpportunitiesByStage(opportunities: CrmOpportunity[]): Record<CrmOpportunityStage, CrmOpportunity[]> {
+  const byStage = emptyStageBuckets();
+  for (let i = 0; i < opportunities.length; i++) {
+    const opp = opportunities[i];
+    byStage[opp.stage].push(opp);
+  }
+  return byStage;
+}
+
+export function pipelineTotals(opportunities: CrmOpportunity[]): { count: number; amount: number } {
+  let amount = 0;
+  for (let i = 0; i < opportunities.length; i++) {
+    const value = opportunities[i].amount;
+    if (value != null && Number.isFinite(value)) amount += value;
+  }
+  return { count: opportunities.length, amount: amount };
+}
+
+export function buildOpportunityPipeline(opportunities: CrmOpportunity[]): OpportunityPipeline {
+  return {
+    stages: CRM_OPPORTUNITY_STAGES.slice(),
+    opportunities: opportunities,
+    byStage: groupOpportunitiesByStage(opportunities),
+    totals: pipelineTotals(opportunities),
+  };
+}
+
+export function opportunityMatchesQuery(
+  row: Pick<CrmOpportunity, "name" | "accountName" | "nteCustomerId" | "owner" | "stageRaw">,
+  q?: string | null
+): boolean {
+  const needle = textField(q).toLowerCase();
+  if (!needle) return true;
+  return (
+    row.name.toLowerCase().indexOf(needle) >= 0 ||
+    row.accountName.toLowerCase().indexOf(needle) >= 0 ||
+    row.nteCustomerId.toLowerCase().indexOf(needle) >= 0 ||
+    row.owner.toLowerCase().indexOf(needle) >= 0 ||
+    row.stageRaw.toLowerCase().indexOf(needle) >= 0
+  );
+}
+
+export function quoteMatchesQuery(
+  row: Pick<CrmQuote, "quoteNumber" | "name" | "accountName" | "opportunityName" | "status">,
+  q?: string | null
+): boolean {
+  const needle = textField(q).toLowerCase();
+  if (!needle) return true;
+  return (
+    row.quoteNumber.toLowerCase().indexOf(needle) >= 0 ||
+    row.name.toLowerCase().indexOf(needle) >= 0 ||
+    row.accountName.toLowerCase().indexOf(needle) >= 0 ||
+    row.opportunityName.toLowerCase().indexOf(needle) >= 0 ||
+    row.status.toLowerCase().indexOf(needle) >= 0
+  );
+}
+
+export function formatCrmMoney(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: value % 1 === 0 ? 0 : 2,
+  }).format(value);
+}
+
+export function pickColumn(available: Set<string>, candidates: string[]): string | null {
+  const lower = new Set<string>();
+  const original: Record<string, string> = {};
+  available.forEach(function (name) {
+    const key = name.toLowerCase();
+    lower.add(key);
+    if (!original[key]) original[key] = name;
+  });
+  for (let i = 0; i < candidates.length; i++) {
+    const key = candidates[i].toLowerCase();
+    if (lower.has(key)) return original[key];
+  }
+  return null;
+}
+
+export function requireColumn(available: Set<string>, candidates: string[], label: string): string {
+  const col = pickColumn(available, candidates);
+  if (!col) {
+    throw new Error("Missing " + label + " (tried " + candidates.join(", ") + ")");
+  }
+  return col;
+}
+
+export type CrmOpportunityWrite = {
+  name: string;
+  stage: CrmOpportunityStage;
+  nteCustomerId: string;
+  contactId: string;
+  amount: number | null;
+  closeDate: string;
+  probability: number | null;
+  owner: string;
+  notes: string;
+  lostReason: string;
+};
+
+export type CrmQuoteWrite = {
+  opportunityId: string;
+  quoteNumber: string;
+  name: string;
+  nteCustomerId: string;
+  amount: number | null;
+  status: string;
+  validUntil: string;
+  notes: string;
+};
+
+export type WriteParseError = { error: string };
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+export function parseOpportunityWrite(
+  body: unknown,
+  opts?: { requireName?: boolean }
+): CrmOpportunityWrite | WriteParseError {
+  const row = asRecord(body);
+  if (!row) return { error: "Invalid body" };
+  const name = textField(row.name);
+  const requireName = !opts || opts.requireName !== false;
+  if (requireName && !name) return { error: "name is required" };
+  if (row.stage != null && String(row.stage).trim() && !isCrmOpportunityStage(parseOpportunityStage(row.stage))) {
+    return { error: "Invalid stage" };
+  }
+  return {
+    name: name,
+    stage: parseOpportunityStage(row.stage),
+    nteCustomerId: textField(row.nteCustomerId != null ? row.nteCustomerId : row.nte_customer_id),
+    contactId: textField(row.contactId != null ? row.contactId : row.contact_id),
+    amount: Object.prototype.hasOwnProperty.call(row, "amount") ? parseAmount(row.amount) : null,
+    closeDate: parseDateField(row.closeDate != null ? row.closeDate : row.close_date),
+    probability: Object.prototype.hasOwnProperty.call(row, "probability") ? parseProbability(row.probability) : null,
+    owner: textField(row.owner),
+    notes: textField(row.notes),
+    lostReason: textField(row.lostReason != null ? row.lostReason : row.lost_reason),
+  };
+}
+
+export function isWriteParseError(value: unknown): value is WriteParseError {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Object.keys(value as object);
+  return keys.length === 1 && keys[0] === "error" && typeof (value as { error: unknown }).error === "string";
+}
+
+export function parseQuoteWrite(body: unknown, opts?: { requireOpportunity?: boolean }): CrmQuoteWrite | WriteParseError {
+  const row = asRecord(body);
+  if (!row) return { error: "Invalid body" };
+  const opportunityId = textField(row.opportunityId != null ? row.opportunityId : row.opportunity_id);
+  const requireOpportunity = !opts || opts.requireOpportunity !== false;
+  if (requireOpportunity && !opportunityId) return { error: "opportunityId is required" };
+  return {
+    opportunityId: opportunityId,
+    quoteNumber: textField(row.quoteNumber != null ? row.quoteNumber : row.quote_number),
+    name: textField(row.name),
+    nteCustomerId: textField(row.nteCustomerId != null ? row.nteCustomerId : row.nte_customer_id),
+    amount: Object.prototype.hasOwnProperty.call(row, "amount") ? parseAmount(row.amount) : null,
+    status: textField(row.status) || "Open",
+    validUntil: parseDateField(row.validUntil != null ? row.validUntil : row.valid_until),
+    notes: textField(row.notes),
+  };
+}

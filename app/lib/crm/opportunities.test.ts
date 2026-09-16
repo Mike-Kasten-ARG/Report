@@ -1,0 +1,200 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildOpportunityPipeline,
+  formatCrmMoney,
+  groupOpportunitiesByStage,
+  isCrmOpportunityStage,
+  opportunityMatchesQuery,
+  parseAmount,
+  parseDateField,
+  isWriteParseError,
+  parseOpportunityStage,
+  parseOpportunityWrite,
+  parseProbability,
+  parseQuoteWrite,
+  pickColumn,
+  quoteMatchesQuery,
+  requireColumn,
+  CRM_OPPORTUNITY_STAGES,
+} from "./opportunityModel";
+import {
+  CRM_OPPORTUNITIES_API_HREF,
+  CRM_OPPORTUNITIES_HREF,
+  CRM_OPPORTUNITIES_TABLE,
+  CRM_QUOTES_API_HREF,
+  CRM_QUOTES_HREF,
+  CRM_QUOTES_TABLE,
+  crmOpportunitiesHref,
+  crmOpportunityAccountHref,
+  crmOpportunityApiHref,
+  crmOpportunityHref,
+  crmQuoteApiHref,
+  crmQuotesHref,
+  searchQueryFromParams,
+  stageQueryFromParams,
+} from "./opportunityRoutes";
+import { CRM_ACCOUNTS_HREF } from "./accountsRoutes";
+import { crmDatabaseUrlFromEnv } from "./accountsModel";
+
+test("opportunity routes prefer /crm/opportunities and Account nteCustomerId links", function () {
+  assert.equal(CRM_OPPORTUNITIES_HREF, "/crm/opportunities");
+  assert.equal(CRM_OPPORTUNITIES_API_HREF, "/api/crm/opportunities");
+  assert.equal(CRM_QUOTES_HREF, "/crm/quotes");
+  assert.equal(CRM_QUOTES_API_HREF, "/api/crm/quotes");
+  assert.equal(CRM_OPPORTUNITIES_TABLE, "public.crm_opportunities");
+  assert.equal(CRM_QUOTES_TABLE, "public.crm_quotes");
+  assert.equal(crmOpportunityHref("opp-1"), "/crm/opportunities/opp-1");
+  assert.equal(crmOpportunityHref("a/b"), "/crm/opportunities/a%2Fb");
+  assert.equal(crmOpportunityHref("  "), CRM_OPPORTUNITIES_HREF);
+  assert.equal(crmOpportunityApiHref("opp-1"), "/api/crm/opportunities/opp-1");
+  assert.equal(crmQuoteApiHref("q-1"), "/api/crm/quotes/q-1");
+  assert.equal(crmQuoteApiHref(""), CRM_QUOTES_API_HREF);
+  assert.equal(crmOpportunitiesHref({ q: "acme" }), "/crm/opportunities?q=acme");
+  assert.equal(crmOpportunitiesHref({ q: "acme", stage: "Quote" }), "/crm/opportunities?q=acme&stage=Quote");
+  assert.equal(crmQuotesHref("Q-1"), "/crm/quotes?q=Q-1");
+  assert.equal(crmOpportunityAccountHref("cust-9"), "/crm/accounts/cust-9");
+  assert.equal(crmOpportunityAccountHref("Acme / East"), "/crm/accounts/Acme%20%2F%20East");
+  assert.equal(crmOpportunityAccountHref(""), null);
+  assert.ok(String(crmOpportunityAccountHref("abc")).indexOf(CRM_ACCOUNTS_HREF) === 0);
+  assert.equal(searchQueryFromParams({ q: "  beta  " }), "beta");
+  assert.equal(stageQueryFromParams({ stage: ["Quote"] }), "Quote");
+});
+
+test("pipeline stages are Lead → Qualified → Quote → Won/Lost", function () {
+  assert.deepEqual(CRM_OPPORTUNITY_STAGES, ["Lead", "Qualified", "Quote", "Won", "Lost"]);
+  assert.equal(parseOpportunityStage("Lead"), "Lead");
+  assert.equal(parseOpportunityStage("qualified"), "Qualified");
+  assert.equal(parseOpportunityStage("QUOTE"), "Quote");
+  assert.equal(parseOpportunityStage("closed-won"), "Won");
+  assert.equal(parseOpportunityStage("Closed Lost"), "Lost");
+  assert.equal(parseOpportunityStage(""), "Lead");
+  assert.equal(parseOpportunityStage("unknown-stage"), "Lead");
+  assert.equal(isCrmOpportunityStage("Won"), true);
+  assert.equal(isCrmOpportunityStage("Open"), false);
+});
+
+test("pipeline grouping and totals", function () {
+  const rows = [
+    {
+      id: "1",
+      nteCustomerId: "c1",
+      accountName: "Acme",
+      accountHref: "/crm/accounts/c1",
+      contactId: "",
+      name: "Forklift",
+      stage: "Quote" as const,
+      stageRaw: "Quote",
+      amount: 12000,
+      closeDate: "2026-10-01",
+      probability: 40,
+      owner: "Pat",
+      notes: "",
+      lostReason: "",
+      quoteCount: 2,
+      createdAt: "",
+      updatedAt: "",
+    },
+    {
+      id: "2",
+      nteCustomerId: "c2",
+      accountName: "Beta",
+      accountHref: "/crm/accounts/c2",
+      contactId: "",
+      name: "Hose kit",
+      stage: "Lead" as const,
+      stageRaw: "Lead",
+      amount: 500,
+      closeDate: "",
+      probability: null,
+      owner: "",
+      notes: "",
+      lostReason: "",
+      quoteCount: 0,
+      createdAt: "",
+      updatedAt: "",
+    },
+  ];
+  const grouped = groupOpportunitiesByStage(rows);
+  assert.equal(grouped.Lead.length, 1);
+  assert.equal(grouped.Quote.length, 1);
+  assert.equal(grouped.Won.length, 0);
+  const pipeline = buildOpportunityPipeline(rows);
+  assert.equal(pipeline.totals.count, 2);
+  assert.equal(pipeline.totals.amount, 12500);
+  assert.equal(opportunityMatchesQuery(rows[0], "fork"), true);
+  assert.equal(opportunityMatchesQuery(rows[0], "acme"), true);
+  assert.equal(opportunityMatchesQuery(rows[0], "zzz"), false);
+  assert.equal(quoteMatchesQuery({ quoteNumber: "Q-9", name: "Forklift", accountName: "Acme", opportunityName: "Forklift", status: "Open" }, "q-9"), true);
+});
+
+test("column picker and parsers", function () {
+  const available = new Set(["id", "nte_customer_id", "stage", "amount", "expected_close_date"]);
+  assert.equal(pickColumn(available, ["customer_id", "nte_customer_id"]), "nte_customer_id");
+  assert.equal(requireColumn(available, ["id"], "id"), "id");
+  assert.throws(function () {
+    requireColumn(available, ["missing"], "x");
+  }, /Missing x/);
+  assert.equal(parseAmount("1,200.50"), 1200.5);
+  assert.equal(parseAmount(null), null);
+  assert.equal(parseProbability(0.4), 40);
+  assert.equal(parseProbability(40), 40);
+  assert.equal(parseDateField("2026-09-16T12:00:00.000Z"), "2026-09-16");
+  assert.equal(formatCrmMoney(1200), "$1,200");
+  assert.equal(formatCrmMoney(null), "—");
+});
+
+test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", function () {
+  const created = parseOpportunityWrite({
+    name: "Forklift",
+    stage: "qualified",
+    nte_customer_id: "cust-1",
+    amount: "1,200",
+    close_date: "2026-10-01",
+    probability: 0.4,
+  });
+  assert.equal(isWriteParseError(created), false);
+  if (!isWriteParseError(created)) {
+    assert.equal(created.name, "Forklift");
+    assert.equal(created.stage, "Qualified");
+    assert.equal(created.nteCustomerId, "cust-1");
+    assert.equal(created.amount, 1200);
+    assert.equal(created.closeDate, "2026-10-01");
+    assert.equal(created.probability, 40);
+  }
+  const missing = parseOpportunityWrite({ stage: "Lead" });
+  assert.equal(isWriteParseError(missing), true);
+  const stageOnly = parseOpportunityWrite({ stage: "Won" }, { requireName: false });
+  assert.equal(isWriteParseError(stageOnly), false);
+  if (!isWriteParseError(stageOnly)) assert.equal(stageOnly.stage, "Won");
+  const badBody = parseOpportunityWrite(null);
+  assert.equal(isWriteParseError(badBody), true);
+  const quote = parseQuoteWrite({
+    opportunityId: "opp-1",
+    quote_number: "Q-9",
+    amount: 500,
+    status: "Open",
+  });
+  assert.equal(isWriteParseError(quote), false);
+  if (!isWriteParseError(quote)) {
+    assert.equal(quote.opportunityId, "opp-1");
+    assert.equal(quote.quoteNumber, "Q-9");
+    assert.equal(quote.amount, 500);
+    assert.equal(quote.status, "Open");
+  }
+  const quoteMissing = parseQuoteWrite({ name: "No parent" });
+  assert.equal(isWriteParseError(quoteMissing), true);
+});
+
+test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {
+  assert.equal(crmDatabaseUrlFromEnv({ CRM_DATABASE_URL: "postgres://hermes/crm" }), "postgres://hermes/crm");
+  assert.throws(function () {
+    crmDatabaseUrlFromEnv({});
+  }, /CRM_DATABASE_URL is not set/);
+  assert.throws(function () {
+    crmDatabaseUrlFromEnv({
+      CRM_DATABASE_URL: "postgres://shared/db",
+      DATABASE_URL: "postgres://shared/db",
+    });
+  }, /Hermes/);
+});

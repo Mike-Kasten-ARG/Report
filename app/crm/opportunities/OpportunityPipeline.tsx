@@ -1,0 +1,151 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { UiEmpty } from "../../components/UiStates";
+import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
+import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../lib/crm/opportunityModel";
+import { crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+
+const STAGE_HINT: Record<string, string> = {
+  Lead: "New demand",
+  Qualified: "Fit confirmed",
+  Quote: "Quote issued",
+  Won: "Closed won",
+  Lost: "Closed lost",
+};
+
+export default function OpportunityPipeline({
+  opportunities,
+  byStage,
+}: {
+  opportunities: CrmOpportunity[];
+  byStage: Record<(typeof CRM_OPPORTUNITY_STAGES)[number], CrmOpportunity[]>;
+}) {
+  const router = useRouter();
+  const [pendingId, setPendingId] = useState("");
+  const [error, setError] = useState("");
+
+  async function onStageChange(opportunity: CrmOpportunity, stage: string) {
+    if (stage === opportunity.stage) return;
+    setPendingId(opportunity.id);
+    setError("");
+    try {
+      const res = await fetch(crmOpportunityApiHref(opportunity.id), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stage: stage }),
+      });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok) {
+        setError(String(data.error || "Could not update stage"));
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Could not update stage");
+    } finally {
+      setPendingId("");
+    }
+  }
+
+  if (!opportunities.length) {
+    return <UiEmpty>No opportunities in this pipeline yet.</UiEmpty>;
+  }
+
+  return (
+    <div>
+      {error ? (
+        <p className="mb-3 text-sm text-red-300" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex gap-3 overflow-x-auto pb-2 table-scroll">
+        {CRM_OPPORTUNITY_STAGES.map(function (stage) {
+          const cards = byStage[stage] || [];
+          let total = 0;
+          for (let i = 0; i < cards.length; i++) {
+            if (cards[i].amount != null) total += cards[i].amount as number;
+          }
+          return (
+            <section
+              key={stage}
+              className="flex w-[16.5rem] shrink-0 flex-col rounded-xl border border-m-border bg-m-card/40"
+              aria-label={stage}
+            >
+              <header className="border-b border-m-border px-3 py-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-white">{stage}</h2>
+                  <p className="text-xs text-m-text-muted">{cards.length}</p>
+                </div>
+                <p className="mt-1 text-[11px] text-m-text-muted">{STAGE_HINT[stage]}</p>
+                <p className="mt-1 text-xs text-white/80">{formatCrmMoney(total)}</p>
+              </header>
+              <div className="flex flex-1 flex-col gap-2 p-2">
+                {cards.length ? (
+                  cards.map(function (opp) {
+                    const busy = pendingId === opp.id;
+                    return (
+                      <article key={opp.id} className="rounded-lg border border-m-border bg-m-dark/70 p-3">
+                        <Link
+                          href={crmOpportunityHref(opp.id)}
+                          className="block text-sm font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
+                        >
+                          {opp.name}
+                        </Link>
+                        {opp.accountHref ? (
+                          <Link
+                            href={opp.accountHref}
+                            className="mt-1 block truncate text-xs text-m-accent hover:underline"
+                          >
+                            {opp.accountName || opp.nteCustomerId}
+                          </Link>
+                        ) : (
+                          <p className="mt-1 truncate text-xs text-m-text-muted">{opp.accountName || "No account"}</p>
+                        )}
+                        <p className="mt-2 text-sm text-white">{formatCrmMoney(opp.amount)}</p>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <p className="text-[11px] text-m-text-muted">{opp.closeDate || "No close date"}</p>
+                          {opp.quoteCount ? (
+                            <p className="text-[11px] text-m-text-muted">
+                              {opp.quoteCount} {opp.quoteCount === 1 ? "quote" : "quotes"}
+                            </p>
+                          ) : null}
+                        </div>
+                        <label className="sr-only" htmlFor={"stage-" + opp.id}>
+                          Stage for {opp.name}
+                        </label>
+                        <select
+                          id={"stage-" + opp.id}
+                          className="ui-input mt-2 h-9 min-h-9 py-1 text-xs"
+                          value={opp.stage}
+                          disabled={busy}
+                          onChange={function (event) {
+                            onStageChange(opp, event.target.value);
+                          }}
+                        >
+                          {CRM_OPPORTUNITY_STAGES.map(function (option) {
+                            return (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </article>
+                    );
+                  })
+                ) : (
+                  <p className="px-1 py-6 text-center text-xs text-m-text-muted">Empty</p>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
