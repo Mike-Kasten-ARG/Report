@@ -28,6 +28,10 @@ export default function CrmContactsPage({
     nte_customer_id?: string | string[];
   };
 }) {
+  const nteCustomerId =
+    firstParam(searchParams.nteCustomerId) || firstParam(searchParams.nte_customer_id);
+  const contactId = firstParam(searchParams.id);
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed CRM</p>
@@ -38,14 +42,13 @@ export default function CrmContactsPage({
       </p>
       <div className="mt-6">
         <CrmContactsClient
-          initialId={firstParam(searchParams.id)}
+          key={(nteCustomerId || "all") + "|" + contactId}
+          initialId={contactId}
           initialPartyType={firstParam(searchParams.party_type) || firstParam(searchParams.partyType)}
           initialContactType={firstParam(searchParams.contactType) || firstParam(searchParams.contact_type)}
           initialName={firstParam(searchParams.name)}
           initialEmail={firstParam(searchParams.email)}
-          initialNteCustomerId={
-            firstParam(searchParams.nteCustomerId) || firstParam(searchParams.nte_customer_id)
-          }
+          initialNteCustomerId={nteCustomerId}
         />
       </div>
     </div>

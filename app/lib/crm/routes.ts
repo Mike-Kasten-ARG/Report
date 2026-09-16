@@ -27,3 +27,13 @@ export function crmContactsApiHref(contactId?: string | null): string {
   if (!id) return CRM_CONTACTS_API;
   return CRM_CONTACTS_API + "/" + encodeURIComponent(id);
 }
+
+/** Contacts row / drawer → Account detail. Prefer server-provided href, then nteCustomerId. */
+export function contactAccountHref(contact: {
+  accountHref?: string | null;
+  nteCustomerId?: string | null;
+}): string | null {
+  const href = String(contact.accountHref == null ? "" : contact.accountHref).trim();
+  if (href) return href;
+  return crmAccountHref(contact.nteCustomerId);
+}
