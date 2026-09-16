@@ -1,21 +1,12 @@
 import Link from "next/link";
-import { UiEmpty } from "../../components/UiStates";
-import type { CrmAccount } from "../../lib/crm/accounts";
+import type { CrmAccount } from "../../lib/crm/accountsModel";
 import { crmAccountHref } from "../../lib/crm/accountsRoutes";
 
 function holdLabel(hold: boolean) {
   return hold ? "Hold" : "OK";
 }
 
-export default function AccountsTable({ accounts, q }: { accounts: CrmAccount[]; q: string }) {
-  if (!accounts.length) {
-    return (
-      <UiEmpty>
-        {q ? "No accounts match that name or account number." : "No accounts found for this tenant."}
-      </UiEmpty>
-    );
-  }
-
+export default function AccountsTable({ accounts }: { accounts: CrmAccount[] }) {
   return (
     <div className="overflow-x-auto table-scroll">
       <table className="w-full min-w-[44rem] text-sm">

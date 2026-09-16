@@ -54,6 +54,8 @@ export async function fetchCrmContacts(
     nteCustomerId?: string;
     page?: number;
     pageSize?: number;
+    lite?: boolean;
+    meta?: boolean;
   },
   fetcher: typeof fetch = fetch
 ): Promise<CrmContactsPage & { error?: string; status: number }> {
@@ -66,6 +68,8 @@ export async function fetchCrmContacts(
   if (filters.nteCustomerId) params.set("nteCustomerId", filters.nteCustomerId);
   if (filters.page) params.set("page", String(filters.page));
   if (filters.pageSize) params.set("pageSize", String(filters.pageSize));
+  if (filters.lite) params.set("lite", "1");
+  if (filters.meta) params.set("meta", "1");
   const qs = params.toString();
   const res = await fetcher(CRM_CONTACTS_API + (qs ? "?" + qs : ""));
   const body = await res.json().catch(function () {
@@ -103,6 +107,9 @@ export async function fetchCrmContacts(
         : [],
       usedMasterName: !!(source && source.usedMasterName),
     },
+    lite: !!record.lite || !!filters.lite,
+    meta: !!record.meta || !!filters.meta,
+    truncated: !!record.truncated,
     error: text(record.error) || (res.ok ? "" : "Failed to load contacts"),
     status: res.status,
   };

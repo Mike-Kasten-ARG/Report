@@ -1,3 +1,4 @@
+import { CRM_CONTACTS_LITE_PAGE_SIZE, liteTotalGuess, sliceLiteList } from "./chromeLoad";
 import {
   hygieneFromRow,
   type CrmContactHygienePatch,
@@ -66,6 +67,9 @@ export type CrmContactsPage = {
   pageSize: number;
   partyTypes: string[];
   source: CrmContactsSource;
+  lite: boolean;
+  meta: boolean;
+  truncated: boolean;
 };
 
 type NeonSql = ((query: string, params?: unknown[]) => Promise<Record<string, unknown>[]>) & {
@@ -204,20 +208,30 @@ function missingMasterError(contactTables: ContactTableHit[]): ContactsSourceErr
   );
 }
 
-async function resolveContactsTable(sql: NeonSql): Promise<{
+let cachedContactsTable: {
   schema: string;
   table: string;
   columns: PgColumn[];
   contactTables: ContactTableHit[];
   usedMasterName: boolean;
-}> {
-  const contactTables = await listPublicContactTables(sql);
-  const picked = pickContactsMasterTable(contactTables);
-  if (!picked) {
-    throw missingMasterError(contactTables);
+} | null = null;
+
+function columnsFromRows(rows: Record<string, unknown>[], schema: string, table: string): PgColumn[] {
+  const columns: PgColumn[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const name = cellText(rows[i].column_name);
+    if (!name) continue;
+    columns.push({
+      schema: cellText(rows[i].table_schema) || schema,
+      table: cellText(rows[i].table_name) || table,
+      name: name,
+      dataType: cellText(rows[i].data_type),
+    });
   }
-  const schema = picked.schema;
-  const table = picked.name;
+  return columns;
+}
+
+async function loadTableColumns(sql: NeonSql, schema: string, table: string): Promise<PgColumn[]> {
   const cols = await execSql(
     sql,
     `SELECT table_schema, table_name, column_name, data_type
@@ -226,29 +240,51 @@ async function resolveContactsTable(sql: NeonSql): Promise<{
      ORDER BY ordinal_position`,
     [schema, table]
   );
-  const columns: PgColumn[] = [];
-  for (let i = 0; i < cols.length; i++) {
-    const name = cellText(cols[i].column_name);
-    if (!name) continue;
-    columns.push({
-      schema: cellText(cols[i].table_schema) || schema,
-      table: cellText(cols[i].table_name) || table,
-      name: name,
-      dataType: cellText(cols[i].data_type),
-    });
+  return columnsFromRows(cols, schema, table);
+}
+
+async function resolveContactsTable(sql: NeonSql): Promise<{
+  schema: string;
+  table: string;
+  columns: PgColumn[];
+  contactTables: ContactTableHit[];
+  usedMasterName: boolean;
+}> {
+  if (cachedContactsTable) return cachedContactsTable;
+
+  const fastColumns = await loadTableColumns(sql, CONTACTS_TABLE_SCHEMA, "nte_contacts");
+  if (fastColumns.length) {
+    cachedContactsTable = {
+      schema: CONTACTS_TABLE_SCHEMA,
+      table: "nte_contacts",
+      columns: fastColumns,
+      contactTables: [{ schema: CONTACTS_TABLE_SCHEMA, name: "nte_contacts", type: "BASE TABLE" }],
+      usedMasterName: true,
+    };
+    return cachedContactsTable;
   }
+
+  const contactTables = await listPublicContactTables(sql);
+  const picked = pickContactsMasterTable(contactTables);
+  if (!picked) {
+    throw missingMasterError(contactTables);
+  }
+  const schema = picked.schema;
+  const table = picked.name;
+  const columns = await loadTableColumns(sql, schema, table);
   if (!columns.length) {
     throw new Error(
       formatContactTableName(picked) + " exists on CRM_DATABASE_URL but has no columns."
     );
   }
-  return {
+  cachedContactsTable = {
     schema: schema,
     table: table,
     columns: columns,
     contactTables: contactTables,
     usedMasterName: picked.name.replace(/[^A-Za-z0-9]/g, "").toLowerCase() === CONTACTS_ALIAS_NORM,
   };
+  return cachedContactsTable;
 }
 
 function orIlike(columns: string[], paramIndex: number): string {
@@ -360,21 +396,66 @@ export async function loadCrmContacts(filters: {
   nteCustomerId: string;
   page: number;
   pageSize: number;
+  lite?: boolean;
+  meta?: boolean;
 }): Promise<CrmContactsPage> {
   const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
   const rel = quoteRelation(resolved.schema, resolved.table);
   const where = buildFilterSql(map, filters);
-  const offset = (filters.page - 1) * filters.pageSize;
-
-  const countRows = await execSql(sql,
-    "SELECT COUNT(*)::int AS n FROM " + rel + " WHERE " + where.sql,
-    where.params
+  const lite = !!filters.lite;
+  const meta = !!filters.meta && !lite;
+  const pageSize = filters.pageSize || CRM_CONTACTS_LITE_PAGE_SIZE;
+  const offset = (filters.page - 1) * pageSize;
+  const source = sourceOf(
+    resolved.schema,
+    resolved.table,
+    lite ? [] : resolved.columns,
+    map,
+    lite ? [] : resolved.contactTables,
+    resolved.usedMasterName
   );
-  const total = Number(countRows[0] && countRows[0].n ? countRows[0].n : 0);
 
-  const listParams = where.params.concat([filters.pageSize, offset]);
+  if (meta) {
+    const countRows = await execSql(
+      sql,
+      "SELECT COUNT(*)::int AS n FROM " + rel + " WHERE " + where.sql,
+      where.params
+    );
+    const total = Number(countRows[0] && countRows[0].n ? countRows[0].n : 0);
+    let partyTypes: string[] = [];
+    if (map.partyType) {
+      const typeRows = await execSql(
+        sql,
+        "SELECT DISTINCT TRIM(" +
+          quoteIdent(map.partyType) +
+          "::text) AS party_type FROM " +
+          rel +
+          " WHERE NULLIF(TRIM(" +
+          quoteIdent(map.partyType) +
+          "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
+      );
+      for (let i = 0; i < typeRows.length; i++) {
+        const label = cellText(typeRows[i].party_type);
+        if (label) partyTypes.push(label);
+      }
+    }
+    return {
+      contacts: [],
+      total: total,
+      page: filters.page,
+      pageSize: pageSize,
+      partyTypes: partyTypes,
+      source: source,
+      lite: false,
+      meta: true,
+      truncated: false,
+    };
+  }
+
+  const fetchLimit = lite ? pageSize + 1 : pageSize;
+  const listParams = where.params.concat([fetchLimit, offset]);
   const rows = await execSql(
     sql,
     "SELECT * FROM " +
@@ -390,26 +471,40 @@ export async function loadCrmContacts(filters: {
     listParams
   );
 
-  const contacts: CrmContact[] = [];
+  const shaped: CrmContact[] = [];
   for (let i = 0; i < rows.length; i++) {
-    contacts.push(shapeContact(rows[i], map));
+    shaped.push(shapeContact(rows[i], map));
   }
+  const sliced = lite ? sliceLiteList(shaped, pageSize) : { rows: shaped, truncated: false };
+  const contacts = sliced.rows;
 
+  let total = lite
+    ? liteTotalGuess(filters.page, pageSize, contacts.length, sliced.truncated)
+    : contacts.length;
   let partyTypes: string[] = [];
-  if (map.partyType) {
-    const typeRows = await execSql(
+
+  if (!lite) {
+    const countRows = await execSql(
       sql,
-      "SELECT DISTINCT TRIM(" +
-        quoteIdent(map.partyType) +
-        "::text) AS party_type FROM " +
-        rel +
-        " WHERE NULLIF(TRIM(" +
-        quoteIdent(map.partyType) +
-        "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
+      "SELECT COUNT(*)::int AS n FROM " + rel + " WHERE " + where.sql,
+      where.params
     );
-    for (let i = 0; i < typeRows.length; i++) {
-      const label = cellText(typeRows[i].party_type);
-      if (label) partyTypes.push(label);
+    total = Number(countRows[0] && countRows[0].n ? countRows[0].n : 0);
+    if (map.partyType) {
+      const typeRows = await execSql(
+        sql,
+        "SELECT DISTINCT TRIM(" +
+          quoteIdent(map.partyType) +
+          "::text) AS party_type FROM " +
+          rel +
+          " WHERE NULLIF(TRIM(" +
+          quoteIdent(map.partyType) +
+          "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
+      );
+      for (let i = 0; i < typeRows.length; i++) {
+        const label = cellText(typeRows[i].party_type);
+        if (label) partyTypes.push(label);
+      }
     }
   }
 
@@ -417,16 +512,12 @@ export async function loadCrmContacts(filters: {
     contacts: contacts,
     total: total,
     page: filters.page,
-    pageSize: filters.pageSize,
+    pageSize: pageSize,
     partyTypes: partyTypes,
-    source: sourceOf(
-      resolved.schema,
-      resolved.table,
-      resolved.columns,
-      map,
-      resolved.contactTables,
-      resolved.usedMasterName
-    ),
+    source: source,
+    lite: lite,
+    meta: false,
+    truncated: sliced.truncated,
   };
 }
 

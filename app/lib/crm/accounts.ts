@@ -8,6 +8,7 @@ import {
   textField,
   type CrmAccount,
 } from "./accountsModel";
+import { CRM_ACCOUNTS_FULL_LIMIT, CRM_ACCOUNTS_LITE_LIMIT, sliceLiteList } from "./chromeLoad";
 
 export type { CrmAccount } from "./accountsModel";
 export {
@@ -153,13 +154,25 @@ function searchWhere(cols: AccountColumns, q: string, params: unknown[]): string
   );
 }
 
-export async function listCrmAccounts(opts: { tenantId: string; q?: string | null; limit?: number }): Promise<CrmAccount[]> {
+export async function listCrmAccountsPage(opts: {
+  tenantId: string;
+  q?: string | null;
+  limit?: number;
+  lite?: boolean;
+}): Promise<{ accounts: CrmAccount[]; truncated: boolean; limit: number; lite: boolean }> {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [];
   const where = [tenantWhere(cols, crmTenantMatchers(opts.tenantId), params), searchWhere(cols, textField(opts.q), params)];
-  const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 200;
-  params.push(limit);
+  const lite = !!opts.lite;
+  const requested =
+    Number.isFinite(opts.limit) && (opts.limit as number) > 0
+      ? Math.floor(opts.limit as number)
+      : lite
+        ? CRM_ACCOUNTS_LITE_LIMIT
+        : CRM_ACCOUNTS_FULL_LIMIT;
+  const limit = Math.min(requested, 500);
+  params.push(limit + 1);
   const rows = await queryRows(
     sql,
     `SELECT ${selectList(cols)}
@@ -169,12 +182,19 @@ export async function listCrmAccounts(opts: { tenantId: string; q?: string | nul
      LIMIT $${params.length}`,
     params
   );
-  const accounts = mapCrmAccountRows(rows);
+  let accounts = mapCrmAccountRows(rows);
   const q = textField(opts.q);
-  if (!q) return accounts;
-  return accounts.filter(function (account) {
-    return accountMatchesQuery(account, q);
-  });
+  if (q) {
+    accounts = accounts.filter(function (account) {
+      return accountMatchesQuery(account, q);
+    });
+  }
+  const sliced = sliceLiteList(accounts, limit);
+  return { accounts: sliced.rows, truncated: sliced.truncated, limit: limit, lite: lite };
+}
+
+export async function listCrmAccounts(opts: { tenantId: string; q?: string | null; limit?: number; lite?: boolean }): Promise<CrmAccount[]> {
+  return (await listCrmAccountsPage(opts)).accounts;
 }
 
 export async function getCrmAccount(opts: { tenantId: string; nteCustomerId: string }): Promise<CrmAccount | null> {

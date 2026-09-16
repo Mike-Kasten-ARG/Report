@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { listCrmAccounts } from "../../../lib/crm/accounts";
+import { listCrmAccountsPage } from "../../../lib/crm/accounts";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { searchQueryFromParams } from "../../../lib/crm/accountsRoutes";
+import { parseLiteFlag } from "../../../lib/crm/chromeLoad";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +12,15 @@ export async function GET(request: Request) {
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
-    const accounts = await listCrmAccounts({ tenantId: gated.tenantId, q: q });
+    const lite = parseLiteFlag(searchParams.get("lite"));
+    const page = await listCrmAccountsPage({ tenantId: gated.tenantId, q: q, lite: lite });
     return NextResponse.json({
-      accounts: accounts,
+      accounts: page.accounts,
       q: q,
       tenantId: gated.tenantId,
+      lite: page.lite,
+      truncated: page.truncated,
+      limit: page.limit,
     });
   } catch (e: any) {
     return NextResponse.json(

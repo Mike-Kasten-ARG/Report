@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
 import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
 import ContactsEmptyState from "../../components/crm/ContactsEmptyState";
-import { UiLoading } from "../../components/UiStates";
+import CrmListPending from "../../components/crm/CrmListPending";
 import { CRM_CONTACT_TYPES, parseContactType } from "../../lib/crm/contactHygiene";
 import { contactsEmptyView, hasContactListFilters } from "../../lib/crm/contactsEmpty";
 import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient";
@@ -46,6 +46,7 @@ export default function CrmContactsClient({
   const [partyTypes, setPartyTypes] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(50);
+  const [truncated, setTruncated] = useState(false);
   const [sourceTable, setSourceTable] = useState("public.nte_contacts");
   const [columns, setColumns] = useState<string[]>([]);
   const [contactTables, setContactTables] = useState<string[]>([]);
@@ -61,7 +62,7 @@ export default function CrmContactsClient({
       let cancelled = false;
       setLoading(true);
       setError(null);
-      fetchCrmContacts({
+      const filters = {
         partyType: applied.partyType,
         contactType: applied.contactType,
         name: applied.name,
@@ -69,16 +70,15 @@ export default function CrmContactsClient({
         nteCustomerId: nteCustomerId,
         page: page,
         pageSize: 50,
-      })
+      };
+      fetchCrmContacts({ ...filters, lite: true })
         .then(function (data) {
           if (cancelled) return;
           setContacts(data.contacts);
-          setPartyTypes(data.partyTypes);
           setTotal(data.total);
           setPageSize(data.pageSize);
+          setTruncated(!!data.truncated);
           setSourceTable(data.source.table);
-          setColumns(data.source.columns);
-          setContactTables(data.source.contactTables || []);
           setError(data.error || null);
           setLoading(false);
         })
@@ -89,6 +89,15 @@ export default function CrmContactsClient({
           setError(err && err.message ? String(err.message) : "Failed to load contacts");
           setLoading(false);
         });
+      fetchCrmContacts({ ...filters, meta: true }).then(function (data) {
+        if (cancelled || data.error) return;
+        setPartyTypes(data.partyTypes);
+        setTotal(data.total);
+        setTruncated(false);
+        setSourceTable(data.source.table);
+        setColumns(data.source.columns);
+        setContactTables(data.source.contactTables || []);
+      });
       return function () {
         cancelled = true;
       };
@@ -121,6 +130,7 @@ export default function CrmContactsClient({
 
   function applyFilters() {
     setPage(1);
+    setContacts([]);
     setApplied({ partyType: partyType, contactType: contactType, name: name, email: email });
   }
 
@@ -130,6 +140,7 @@ export default function CrmContactsClient({
     setName("");
     setEmail("");
     setPage(1);
+    setContacts([]);
     setApplied({ partyType: "", contactType: "", name: "", email: "" });
   }
 
@@ -150,6 +161,7 @@ export default function CrmContactsClient({
   const from = total ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(total, page * pageSize);
   const filtersOn = hasContactListFilters(applied);
+  const countLabel = truncated ? total.toLocaleString("en-US") + "+" : total.toLocaleString("en-US");
   const emptyView =
     !loading && (error || !contacts.length)
       ? contactsEmptyView({
@@ -250,7 +262,7 @@ export default function CrmContactsClient({
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Contacts</p>
-          <p className="mt-1 text-lg font-semibold text-white">{total.toLocaleString("en-US")}</p>
+          <p className="mt-1 text-lg font-semibold text-white">{loading && !total ? "—" : countLabel}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Source</p>
@@ -284,7 +296,7 @@ export default function CrmContactsClient({
         </p>
       ) : null}
 
-      {loading ? <UiLoading label="Loading contacts" /> : null}
+      {loading && !contacts.length ? <CrmListPending label="Loading contacts" /> : null}
       {!loading && emptyView ? (
         <ContactsEmptyState
           view={emptyView}
@@ -296,9 +308,9 @@ export default function CrmContactsClient({
         />
       ) : null}
 
-      {!loading && !error && contacts.length ? (
-        <div className="ui-card overflow-hidden">
-          <div className="overflow-x-auto">
+      {contacts.length ? (
+        <div className="ui-card overflow-hidden" aria-busy={loading}>
+          <div className="overflow-x-auto table-scroll">
             <table className="w-full min-w-[64rem] text-sm">
               <thead>
                 <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
@@ -359,7 +371,7 @@ export default function CrmContactsClient({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-m-border px-4 py-3 text-sm text-m-text-muted">
             <p>
-              {from.toLocaleString("en-US")}–{to.toLocaleString("en-US")} of {total.toLocaleString("en-US")}
+              {from.toLocaleString("en-US")}–{to.toLocaleString("en-US")} of {countLabel}
             </p>
             <div className="flex gap-2">
               <button

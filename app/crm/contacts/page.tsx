@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import CrmContactsClient from "./CrmContactsClient";
 
 export const dynamic = "force-dynamic";
@@ -34,12 +35,10 @@ export default function CrmContactsPage({
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
-      <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed CRM</p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Contacts</h1>
-      <p className="mt-2 max-w-2xl text-sm text-m-text-muted">
+      <CrmPageHeader title="Contacts">
         <code className="text-white/80">public.nte_contacts</code> via{" "}
         <code className="text-white/80">CRM_DATABASE_URL</code>
-      </p>
+      </CrmPageHeader>
       <div className="mt-6">
         <CrmContactsClient
           key={(nteCustomerId || "all") + "|" + contactId}

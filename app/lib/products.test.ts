@@ -57,6 +57,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm/accounts").id, "crm");
   assert.equal(productFromPath("/crm/accounts/abc").id, "crm");
   assert.equal(productFromPath("/crm/contacts").id, "crm");
+  assert.equal(productFromPath("/crm/activity").id, "crm");
   assert.equal(productFromPath("/collections").id, "collections");
   assert.equal(productFromPath("/collections/homepage").id, "collections");
   assert.equal(productFromPath("/collections/task-list").id, "collections");
@@ -71,6 +72,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/crm"), true);
   assert.equal(isBareProductPath("/crm/accounts"), true);
   assert.equal(isBareProductPath("/crm/contacts"), true);
+  assert.equal(isBareProductPath("/crm/activity"), true);
   assert.equal(isBareProductPath("/collections"), false);
   assert.equal(isBareProductPath("/collections/homepage"), false);
   assert.equal(isBareProductPath("/collections/task-list"), false);
@@ -118,6 +120,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts/abc"), true);
   assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/activity"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
@@ -156,7 +159,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm/future"), true);
   assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/crm/contacts"), true);
-  assert.equal(isCrmPath("/crm/accounts"), true);
+  assert.equal(isCrmPath("/crm/activity"), true);
   assert.equal(isCrmPath("/"), false);
   assert.equal(isCrmPath("/invoice-dash"), false);
   assert.equal(isCollectionsPath("/collections"), true);
