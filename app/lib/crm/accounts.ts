@@ -24,10 +24,8 @@ export {
  * so we do not take ownership of app/lib/crm/db.ts.
  */
 export function getCrmAccountsSql() {
-  return neon(crmDatabaseUrlFromEnv());
+  return neon(crmDatabaseUrlFromEnv()) as any;
 }
-
-type SqlClient = ReturnType<typeof neon>;
 
 type AccountColumns = {
   id: string;
@@ -75,13 +73,14 @@ function requireColumn(available: Set<string>, candidates: string[], label: stri
   return col;
 }
 
-async function queryRows(sql: SqlClient, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
-  const result =
-    typeof sql.query === "function" ? await sql.query(text, params) : await (sql as unknown as (q: string, p: unknown[]) => Promise<unknown[]>)(text, params);
-  return Array.isArray(result) ? (result as Record<string, unknown>[]) : [];
+async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
+  return [];
 }
 
-async function loadAccountColumns(sql: SqlClient): Promise<AccountColumns> {
+async function loadAccountColumns(sql: any): Promise<AccountColumns> {
   if (cachedColumns) return cachedColumns;
   const rows = await queryRows(
     sql,
