@@ -33,14 +33,32 @@ function gradeChipClass(letter: string) {
   return "bg-red-500/20 text-red-300 border-red-500/40";
 }
 
-function momLabel(mom: any, syncGapMonth: boolean) {
-  if (mom == null || !Number.isFinite(Number(mom))) {
-    return syncGapMonth ? "MoM n/a — books not synced" : "MoM n/a";
-  }
+function healthChipClass(health: string) {
+  if (health === "Healthy") return "bg-green-500/20 text-green-300 border-green-500/40";
+  if (health === "Mixed") return "bg-yellow-500/20 text-yellow-200 border-yellow-500/40";
+  return "bg-red-500/20 text-red-300 border-red-500/40";
+}
+
+function severityChipClass(label: string) {
+  if (label === "critical") return "bg-red-500/20 text-red-300 border-red-500/40";
+  if (label === "high") return "bg-orange-500/20 text-orange-200 border-orange-500/40";
+  return "bg-yellow-500/15 text-yellow-200 border-yellow-500/30";
+}
+
+function momLabel(mom: any) {
+  if (mom == null || !Number.isFinite(Number(mom))) return "MoM n/a";
   const n = Number(mom);
   const sign = n > 0 ? "+" : "";
   const arrow = n >= 0 ? "↑" : "↓";
   return arrow + " " + sign + n.toFixed(1) + " pts vs last month";
+}
+
+function KpiLink({ href, children }: { href: string; children: any }) {
+  return (
+    <Link href={href} className="block h-full cursor-pointer" title="Open matching dashboard">
+      {children}
+    </Link>
+  );
 }
 
 export default function ExecutiveOverviewPage() {
@@ -76,7 +94,7 @@ export default function ExecutiveOverviewPage() {
   if (error) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">☕ Morning Briefing</h1>
+        <h1 className="text-2xl font-bold text-white mb-6">☕ Morning Brief</h1>
         <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
           <p className="text-red-400 font-medium">API Error</p>
           <p className="text-red-300 text-sm mt-1">{error}</p>
@@ -95,32 +113,42 @@ export default function ExecutiveOverviewPage() {
     mom == null || !Number.isFinite(Number(mom))
       ? "text-xs text-m-text-muted"
       : "text-sm font-medium " + (momUp ? "text-green-400" : "text-red-400");
-  const yesterdaySub = data?.syncGapYesterday
-    ? "Invoice extract looks behind — not a sales crash"
-    : w.yesterday
-      ? "Invoices on " + w.yesterday
-      : "Prior calendar day";
-  const mtdSub = data?.syncGapMonth
-    ? "Month extract lag — ignored for exceptions"
-    : w.mtdStart
-      ? w.mtdStart + " → " + w.mtdEnd
-      : "Month to date";
+  const yesterdaySub = w.yesterday ? "Invoices on " + w.yesterday : "Prior calendar day";
+  const mtdSub = w.mtdStart ? w.mtdStart + " → " + w.mtdEnd : "Month to date";
   const compare = [
     { name: "MTD", thisSpan: data?.mtd || 0, priorSpan: data?.lmtd || 0 },
     { name: "YTD", thisSpan: data?.ytd || 0, priorSpan: data?.lytd || 0 },
   ];
+  const brief = data?.mikeBrief || {};
+  const health = brief.health || data?.health || "";
+  const drivers = Array.isArray(brief.drivers) ? brief.drivers : [];
+  const actions = Array.isArray(brief.actions) ? brief.actions : [];
+  const invoiceOverview = hrefs.invoiceOverview || "/invoice-dash/overview";
+
   const exceptionItems = [];
   for (let i = 0; i < exceptions.length; i++) {
     const row = exceptions[i];
+    const severity = String(row.severityLabel || "watch");
     exceptionItems.push(
       <li key={row.id}>
         <Link
           href={row.href || "/executive-overview"}
           className="flex items-start justify-between gap-4 py-3 hover:bg-white/5 -mx-2 px-2 rounded"
         >
-          <div>
-            <p className="text-white text-sm font-medium">{row.title}</p>
-            <p className="text-xs text-m-text-muted mt-1">{row.detail}</p>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-wide font-semibold " +
+                  severityChipClass(severity)
+                }
+              >
+                {severity}
+              </span>
+              <p className="text-white text-sm font-medium">{row.title}</p>
+            </div>
+            {row.metric ? <p className="text-sm text-white/80 mt-1">{row.metric}</p> : null}
+            <p className="text-xs text-m-text-muted mt-1">{row.why || row.detail}</p>
           </div>
           <span className="text-[11px] text-[#c2185b] whitespace-nowrap mt-0.5">Open →</span>
         </Link>
@@ -130,7 +158,7 @@ export default function ExecutiveOverviewPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-1">☕ Morning Briefing</h1>
+      <h1 className="text-2xl font-bold text-white mb-1">☕ Morning Brief</h1>
       <p className="text-sm text-m-text-muted mb-6">
         As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
       </p>
@@ -138,23 +166,67 @@ export default function ExecutiveOverviewPage() {
       <div className="bg-m-card rounded-lg p-6 border border-[#c2185b]/40 mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">☕ Morning Briefing</p>
+            <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Mike Says</p>
             <p className="text-sm text-m-text-muted mt-2 italic">“{data?.question || "How healthy is my company?"}”</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold " + gradeChipClass(gradeLetter)}
+            {health ? (
+              <span className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold " + healthChipClass(health)}>
+                {health}
+              </span>
+            ) : null}
+            <Link
+              href={hrefs.salesScorecard || "/executive-scorecards/sales"}
+              className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold hover:bg-white/5 " + gradeChipClass(gradeLetter)}
               title={data?.gradeLabel || ""}
             >
               Sales {gradeLetter}
               {data?.gradeScore != null ? " · " + Number(data.gradeScore).toFixed(1) : ""}
-            </span>
-            <span className={momClass}>{momLabel(mom, !!data?.syncGapMonth)}</span>
+            </Link>
+            <span className={momClass}>{momLabel(mom)}</span>
           </div>
         </div>
-        <p className="text-white text-base leading-relaxed mt-4 whitespace-pre-wrap">
-          {data?.mikeSays || "Mike is still looking at the books."}
+        <p className="text-white text-base leading-relaxed mt-4">
+          {brief.headline || data?.mikeSays || "Mike is still looking at the books."}
         </p>
+        {drivers.length ? (
+          <div className="mt-5">
+            <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-2">What's driving it</p>
+            <ul className="space-y-1.5">
+              {drivers.map(function (driver: string, idx: number) {
+                return (
+                  <li key={idx} className="text-sm text-white/85 pl-4 relative">
+                    <span className="absolute left-0 text-[#c2185b]">•</span>
+                    {driver}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+        {actions.length ? (
+          <div className="mt-5">
+            <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-2">Do this morning</p>
+            <ol className="space-y-2">
+              {actions.map(function (action: any, idx: number) {
+                const label = typeof action === "string" ? action : action.label;
+                const href = typeof action === "string" ? "" : action.href;
+                return (
+                  <li key={idx} className="text-sm text-white/90 flex gap-2">
+                    <span className="text-m-text-muted w-4 shrink-0">{idx + 1}.</span>
+                    {href ? (
+                      <Link href={href} className="hover:text-[#c2185b]">
+                        {label}
+                      </Link>
+                    ) : (
+                      <span>{label}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ) : null}
         {data?.mikeSource === "rules" ? (
           <p className="text-[10px] text-m-text-muted mt-3">Rule-based read while Ask Mike credentials are unavailable.</p>
         ) : null}
@@ -171,7 +243,7 @@ export default function ExecutiveOverviewPage() {
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Link href={hrefs.arOpen || "/ar-ap-dash/open"} className="block">
+        <KpiLink href={hrefs.arOpen || "/ar-ap-dash/open"}>
           <KPICard
             title="Current AR"
             value={compactMoney(data?.ar || 0)}
@@ -181,44 +253,48 @@ export default function ExecutiveOverviewPage() {
                 : "Open receivables"
             }
           />
-        </Link>
-        <Link href={hrefs.apOpen || "/ar-ap-dash/ap-open"} className="block">
+        </KpiLink>
+        <KpiLink href={hrefs.apOpen || "/ar-ap-dash/ap-open"}>
           <KPICard
             title="Current AP"
             value={compactMoney(data?.ap || 0)}
             subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
           />
-        </Link>
-        <Link href={hrefs.inventoryValue || "/inventory-dash/value"} className="block">
+        </KpiLink>
+        <KpiLink href={hrefs.inventoryValue || "/inventory-dash/value"}>
           <KPICard
             title="Inventory value"
             value={compactMoney(data?.inventoryValue || 0)}
             subtitle="On-hand stock value across warehouses"
           />
-        </Link>
-        <KPICard
-          title="AR + Inv − AP"
-          value={compactMoney(data?.workingCapital || 0)}
-          subtitle="Rough working capital from the three ledgers"
-        />
+        </KpiLink>
+        <KpiLink href={hrefs.arOpen || "/ar-ap-dash/open"}>
+          <KPICard
+            title="AR + Inv − AP"
+            value={compactMoney(data?.workingCapital || 0)}
+            subtitle="Rough working capital from the three ledgers"
+          />
+        </KpiLink>
       </div>
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales</h2>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <KPICard
-          title="Yesterday"
-          value={compactMoney(data?.yesterday || 0)}
-          subtitle={yesterdaySub}
-        />
-        <KPICard
-          title="MTD"
-          value={compactMoney(data?.mtd || 0)}
-          trend={trendText(data?.mtdVsLmtdPct, "LMTD")}
-          trendUp={(data?.mtdVsLmtdPct || 0) >= 0}
-          subtitle={mtdSub}
-        />
-        <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
-        <Link href={hrefs.invoiceOverview || "/invoice-dash/overview"} className="block">
+        <KpiLink href={invoiceOverview}>
+          <KPICard title="Yesterday" value={compactMoney(data?.yesterday || 0)} subtitle={yesterdaySub} />
+        </KpiLink>
+        <KpiLink href={invoiceOverview}>
+          <KPICard
+            title="MTD"
+            value={compactMoney(data?.mtd || 0)}
+            trend={trendText(data?.mtdVsLmtdPct, "LMTD")}
+            trendUp={(data?.mtdVsLmtdPct || 0) >= 0}
+            subtitle={mtdSub}
+          />
+        </KpiLink>
+        <KpiLink href={invoiceOverview}>
+          <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
+        </KpiLink>
+        <KpiLink href={invoiceOverview}>
           <KPICard
             title="YTD"
             value={compactMoney(data?.ytd || 0)}
@@ -226,8 +302,10 @@ export default function ExecutiveOverviewPage() {
             trendUp={(data?.ytdVsLytdPct || 0) >= 0}
             subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
           />
-        </Link>
-        <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
+        </KpiLink>
+        <KpiLink href={invoiceOverview}>
+          <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
+        </KpiLink>
       </div>
 
       <ChartContainer title="This span vs prior span">
@@ -249,8 +327,8 @@ export default function ExecutiveOverviewPage() {
 
       <p className="text-[11px] text-m-text-muted mt-8">
         As of {w.asOf || "—"}
-        {data?.syncGapYesterday || data?.syncGapMonth ? " · invoice extract lag on yesterday/MTD" : ""}
         {data?.gradeLetter ? " · sales grade " + data.gradeLetter : ""}
+        {health ? " · " + health.toLowerCase() : ""}
       </p>
     </div>
   );

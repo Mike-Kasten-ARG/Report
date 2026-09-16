@@ -119,6 +119,7 @@ function renderHtml(opts: {
   const briefHref = absoluteAppHref("/executive-overview");
   const kpis = opts.exec ? renderKpis(opts.exec) : [];
   const exceptions = (opts.exec && opts.exec.exceptions) || [];
+  const mikeBrief = (opts.exec && opts.exec.mikeBrief) || {};
   let kpiRows = "";
   for (let i = 0; i < kpis.length; i++) {
     kpiRows +=
@@ -129,18 +130,29 @@ function renderHtml(opts: {
       "</td></tr>";
   }
   let exceptionRows = "";
-  const topN = Math.min(5, exceptions.length);
+  const topN = Math.min(7, exceptions.length);
   for (let i = 0; i < topN; i++) {
     const row = exceptions[i];
+    const severity = String(row.severityLabel || "").toUpperCase();
+    const metric = row.metric ? String(row.metric) : "";
+    const why = row.why ? String(row.why) : String(row.detail || "");
     exceptionRows +=
       "<tr><td style=\"padding:10px 0;border-top:1px solid #2d2240;\">" +
+      (severity
+        ? "<div style=\"color:#c2185b;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px;\">" +
+          esc(severity) +
+          "</div>"
+        : "") +
       "<a href=\"" +
       esc(absoluteAppHref(row.href || "/executive-overview")) +
       "\" style=\"color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;\">" +
       esc(row.title) +
       "</a>" +
+      (metric
+        ? "<div style=\"color:#ffffff;font-size:13px;margin-top:4px;\">" + esc(metric) + "</div>"
+        : "") +
       "<div style=\"color:#9e8fb8;font-size:12px;margin-top:4px;\">" +
-      esc(row.detail) +
+      esc(why) +
       "</div></td></tr>";
   }
   if (!opts.exec) {
@@ -184,7 +196,43 @@ function renderHtml(opts: {
       "</td></tr></table></td></tr>";
   }
 
-  const mike = opts.exec && opts.exec.mikeSays ? String(opts.exec.mikeSays) : "";
+  const mikeHeadline =
+    (mikeBrief && mikeBrief.headline) ||
+    (opts.exec && opts.exec.mikeSays) ||
+    "Mike is still looking at the books.";
+  const drivers = (mikeBrief && Array.isArray(mikeBrief.drivers) && mikeBrief.drivers) || [];
+  const actions = (mikeBrief && Array.isArray(mikeBrief.actions) && mikeBrief.actions) || [];
+  let driverHtml = "";
+  if (drivers.length) {
+    driverHtml +=
+      "<div style=\"color:#9e8fb8;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin:14px 0 6px 0;\">What's driving it</div><ul style=\"margin:0;padding:0 0 0 18px;\">";
+    for (let i = 0; i < drivers.length; i++) {
+      driverHtml +=
+        "<li style=\"margin:0 0 6px 0;color:#e0e0e0;font-size:13px;line-height:1.4;\">" + esc(drivers[i]) + "</li>";
+    }
+    driverHtml += "</ul>";
+  }
+  let actionHtml = "";
+  if (actions.length) {
+    actionHtml +=
+      "<div style=\"color:#9e8fb8;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin:14px 0 6px 0;\">Do this morning</div><ol style=\"margin:0;padding:0 0 0 18px;\">";
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i];
+      const label = typeof action === "string" ? action : action.label;
+      const href = typeof action === "string" ? "" : action.href;
+      actionHtml +=
+        "<li style=\"margin:0 0 6px 0;color:#e0e0e0;font-size:13px;line-height:1.4;\">" +
+        (href
+          ? "<a href=\"" +
+            esc(absoluteAppHref(href)) +
+            "\" style=\"color:#ffffff;text-decoration:none;\">" +
+            esc(label) +
+            "</a>"
+          : esc(label)) +
+        "</li>";
+    }
+    actionHtml += "</ol>";
+  }
 
   return (
     "<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#1a1024;color:#e0e0e0;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;\">" +
@@ -202,9 +250,16 @@ function renderHtml(opts: {
     "</td></tr>" +
     "<tr><td style=\"padding:16px;background:#231a30;border:1px solid #c2185b66;border-radius:8px;\">" +
     "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#c2185b;font-weight:700;\">Mike Says</div>" +
-    "<div style=\"color:#ffffff;font-size:15px;line-height:1.5;margin-top:10px;white-space:pre-wrap;\">" +
-    esc(mike || "Mike is still looking at the books.") +
+    (mikeBrief && mikeBrief.health
+      ? "<div style=\"margin-top:10px;color:#ffffff;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;\">" +
+        esc(mikeBrief.health) +
+        "</div>"
+      : "") +
+    "<div style=\"color:#ffffff;font-size:15px;line-height:1.5;margin-top:10px;\">" +
+    esc(mikeHeadline) +
     "</div>" +
+    driverHtml +
+    actionHtml +
     "</td></tr>" +
     "<tr><td style=\"padding-top:16px;\">" +
     "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#231a30;border:1px solid #2d2240;border-radius:8px;\">" +
@@ -237,8 +292,25 @@ function renderText(opts: {
   lines.push("Open Morning Brief: " + absoluteAppHref("/executive-overview"));
   lines.push("");
   if (opts.exec) {
+    const mikeBrief = opts.exec.mikeBrief || {};
     lines.push("Mike Says");
-    lines.push(String(opts.exec.mikeSays || "Mike is still looking at the books."));
+    if (mikeBrief.health) lines.push(String(mikeBrief.health));
+    lines.push(String(mikeBrief.headline || opts.exec.mikeSays || "Mike is still looking at the books."));
+    const drivers = Array.isArray(mikeBrief.drivers) ? mikeBrief.drivers : [];
+    if (drivers.length) {
+      lines.push("Drivers");
+      for (let i = 0; i < drivers.length; i++) lines.push("- " + drivers[i]);
+    }
+    const actions = Array.isArray(mikeBrief.actions) ? mikeBrief.actions : [];
+    if (actions.length) {
+      lines.push("Actions");
+      for (let i = 0; i < actions.length; i++) {
+        const action = actions[i];
+        const label = typeof action === "string" ? action : action.label;
+        lines.push(String(i + 1) + ") " + label);
+        if (action && action.href) lines.push("   " + absoluteAppHref(action.href));
+      }
+    }
     lines.push("");
     lines.push("Position");
     const kpis = renderKpis(opts.exec);
@@ -251,10 +323,13 @@ function renderText(opts: {
     if (!exceptions.length) {
       lines.push("- Nothing flashing on the exception list.");
     } else {
-      const topN = Math.min(5, exceptions.length);
+      const topN = Math.min(7, exceptions.length);
       for (let i = 0; i < topN; i++) {
-        lines.push("- " + exceptions[i].title + ": " + exceptions[i].detail);
-        if (exceptions[i].href) lines.push("  " + absoluteAppHref(exceptions[i].href));
+        const row = exceptions[i];
+        const severity = row.severityLabel ? String(row.severityLabel).toUpperCase() + " · " : "";
+        lines.push("- " + severity + row.title + ": " + (row.metric || row.detail));
+        if (row.why) lines.push("  " + row.why);
+        if (row.href) lines.push("  " + absoluteAppHref(row.href));
       }
     }
   } else {

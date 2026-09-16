@@ -30,7 +30,7 @@ export const MASTER_SETTINGS_TAB_ID = "master-settings";
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
-    name: "Morning Briefing",
+    name: "Morning Brief",
     icon: "☕",
     path: "/executive-overview",
     href: "/executive-overview",
