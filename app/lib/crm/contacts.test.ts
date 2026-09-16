@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shapeContact } from "./contacts";
 import {
+  CRM_CONTACTS_B3_FIELDS,
   contactDisplayName,
   decodeCompositeContactId,
   encodeCompositeContactId,
@@ -43,6 +44,27 @@ test("quoteIdent rejects unsafe SQL identifiers", function () {
   assert.throws(function () {
     quoteIdent('nte"; DROP TABLE');
   });
+});
+
+test("B3 hooks map contact_type, primary_email, dont_send_mass_mail without blocking B2", function () {
+  assert.deepEqual(CRM_CONTACTS_B3_FIELDS, ["contactType", "primaryEmail", "dontSendMassMail"]);
+  const mapped = mapContactColumns([
+    { name: "party_type" },
+    { name: "contact_type" },
+    { name: "email" },
+    { name: "primary_email" },
+    { name: "dont_send_mass_mail" },
+    { name: "nte_customer_id" },
+  ]);
+  assert.equal(mapped.partyType, "party_type");
+  assert.equal(mapped.contactType, "contact_type");
+  assert.equal(mapped.email, "email");
+  assert.equal(mapped.primaryEmail, "primary_email");
+  assert.equal(mapped.dontSendMassMail, "dont_send_mass_mail");
+  const missing = mapContactColumns([{ name: "party_type" }, { name: "email" }, { name: "nte_customer_id" }]);
+  assert.equal(missing.contactType, undefined);
+  assert.equal(missing.primaryEmail, undefined);
+  assert.equal(missing.dontSendMassMail, undefined);
 });
 
 test("mapContactColumns accepts Inform / Hermes naming", function () {
@@ -106,7 +128,10 @@ test("shapeContact builds account deep link from nte_customer_id", function () {
   );
   assert.equal(contact.name, "Ada Lovelace");
   assert.equal(contact.partyType, "Person");
+  assert.equal(contact.contactType, "");
   assert.equal(contact.email, "ada@nte.test");
+  assert.equal(contact.primaryEmail, "ada@nte.test");
+  assert.equal(contact.dontSendMassMail, "");
   assert.equal(contact.nteCustomerId, "YB-1001");
   assert.equal(contact.accountHref, "/crm/accounts/YB-1001");
 });

@@ -51,12 +51,18 @@ export default function ContactDetailDrawer({
       const used = [
         "party_type",
         "partyType",
+        "contact_type",
+        "contactType",
         "name",
         "first_name",
         "last_name",
         "email",
+        "primary_email",
+        "primaryEmail",
         "phone",
         "title",
+        "dont_send_mass_mail",
+        "dontSendMassMail",
         "nte_customer_id",
         "inform_customer_id",
       ];
@@ -79,7 +85,9 @@ export default function ContactDetailDrawer({
             <h2 id="crm-contact-drawer-title" className="mt-1 truncate text-lg font-semibold text-white">
               {contact.name}
             </h2>
-            <p className="truncate text-xs text-m-text-muted">{contact.partyType || contact.id}</p>
+            <p className="truncate text-xs text-m-text-muted">
+              {contact.contactType || contact.partyType || contact.id}
+            </p>
           </div>
           <button ref={closeRef} type="button" className="ui-btn px-3 text-sm" onClick={onClose}>
             Close
@@ -88,10 +96,13 @@ export default function ContactDetailDrawer({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <dl className="grid grid-cols-1 gap-3 text-sm">
             <Field label="Party type" value={contact.partyType} />
+            <Field label="Contact type" value={contact.contactType} />
             <Field label="Name" value={contact.name} />
             <Field label="First name" value={contact.firstName} />
             <Field label="Last name" value={contact.lastName} />
+            <Field label="Primary email" value={contact.primaryEmail || contact.email} />
             <Field label="Email" value={contact.email} />
+            <Field label="Don't send mass mail" value={contact.dontSendMassMail} />
             <Field label="Phone" value={contact.phone} />
             <Field label="Title" value={contact.title} />
             <div className="ui-card px-3 py-2">

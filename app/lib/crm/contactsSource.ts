@@ -23,25 +23,40 @@ export type PgColumn = {
 export type ContactColumnRole =
   | "id"
   | "partyType"
+  | "contactType"
   | "name"
   | "firstName"
   | "lastName"
   | "email"
+  | "primaryEmail"
   | "phone"
   | "title"
+  | "dontSendMassMail"
   | "nteCustomerId"
   | "informCustomerId"
   | "tenantId";
+
+/** Coder 3 B3 after LIVE — mapped when columns exist; empty does not block B2. */
+export const CRM_CONTACTS_B3_FIELDS = ["contactType", "primaryEmail", "dontSendMassMail"] as const;
 
 export type ContactColumnMap = Partial<Record<ContactColumnRole, string>>;
 
 const ROLE_ALIASES: Record<ContactColumnRole, string[]> = {
   id: ["id", "contactid", "ntecontactid", "partyid", "uuid", "pk", "contactkey"],
-  partyType: ["partytype", "party_type", "contacttype", "type", "party"],
+  partyType: ["partytype", "party_type", "party"],
+  contactType: ["contacttype", "contact_type"],
   name: ["name", "contactname", "fullname", "displayname", "partyname", "contact"],
   firstName: ["firstname", "fname", "givenname", "first"],
   lastName: ["lastname", "lname", "surname", "familyname", "last"],
   email: ["email", "emailaddress", "emailaddr", "mail", "e_mail"],
+  primaryEmail: ["primaryemail", "primary_email", "emailprimary", "primaryemailaddress"],
+  dontSendMassMail: [
+    "dontsendmassmail",
+    "dont_send_mass_mail",
+    "do_not_send_mass_mail",
+    "nomassmail",
+    "massmailoptout",
+  ],
   phone: ["phone", "phonenumber", "phonenum", "telephone", "tel", "mobile", "cell"],
   title: ["title", "jobtitle", "contacttitle"],
   nteCustomerId: [

@@ -216,9 +216,9 @@ export default function CrmContactsClient({
               <thead>
                 <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
                   <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Party type</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Phone</th>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Primary email</th>
+                  <th className="px-4 py-3">Mass mail</th>
                   <th className="px-4 py-3">Account</th>
                 </tr>
               </thead>
@@ -241,9 +241,11 @@ export default function CrmContactsClient({
                       }}
                     >
                       <td className="px-4 py-3 font-medium text-white">{contact.name}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.phone)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.contactType || contact.partyType)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.primaryEmail || contact.email)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">
+                        {contact.dontSendMassMail ? dash(contact.dontSendMassMail) : "—"}
+                      </td>
                       <td className="px-4 py-3">
                         {contact.accountHref && contact.nteCustomerId ? (
                           <Link

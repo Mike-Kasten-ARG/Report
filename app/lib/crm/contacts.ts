@@ -18,15 +18,19 @@ import {
 } from "./contactsSource";
 import { crmAccountHref } from "./routes";
 
+/** B2 contact row. B3 fields (contactType, primaryEmail, dontSendMassMail) are Coder 3 after LIVE. */
 export type CrmContact = {
   id: string;
   partyType: string;
+  contactType: string;
   name: string;
   firstName: string;
   lastName: string;
   email: string;
+  primaryEmail: string;
   phone: string;
   title: string;
+  dontSendMassMail: string;
   nteCustomerId: string;
   informCustomerId: string;
   accountHref: string | null;
@@ -102,6 +106,7 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
   const lastName = pick(row, map.lastName);
   const named = pick(row, map.name);
   const email = pick(row, map.email);
+  const primaryEmail = pick(row, map.primaryEmail) || email;
   const nteCustomerId = pick(row, map.nteCustomerId);
   const nativeId = pick(row, map.id);
   const id =
@@ -117,12 +122,15 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
   return {
     id: id,
     partyType: pick(row, map.partyType),
+    contactType: pick(row, map.contactType),
     name: name,
     firstName: firstName,
     lastName: lastName,
     email: email,
+    primaryEmail: primaryEmail,
     phone: pick(row, map.phone),
     title: pick(row, map.title),
+    dontSendMassMail: pick(row, map.dontSendMassMail),
     nteCustomerId: nteCustomerId,
     informCustomerId: pick(row, map.informCustomerId),
     accountHref: crmAccountHref(nteCustomerId),
