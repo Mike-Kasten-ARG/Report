@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../.
 import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { isLetterSelectionError, parseLetterSelection } from "../../../../lib/collections/letterTypes";
+import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(function () {
       return {};
     });
-    const parsed = parseLetterSelection(body);
+    const parsed = parseLetterSelection(body, await listLetterTypeMasters({ activeOnly: true }));
     if (isLetterSelectionError(parsed)) {
       return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
     }

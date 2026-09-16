@@ -2,6 +2,7 @@
  * Collections chrome routes.
  * Homepage is the Aging Dashboard mount (Coder 1 owns UI + GET /api/collections/aging).
  * Task List keeps the existing queue. Letters is Coder 2 — pass ?bucket= for drills.
+ * Letter types is the master catalog (templates PDF generation reads).
  *
  * Customer 360 deep links (Task List + Letters): import customer360Href from
  * `../mikes360/customerHref`. Query param is `customer` on `/mikes-360/customer`.
@@ -22,6 +23,7 @@ export {
 export const COLLECTIONS_HOME_HREF = "/collections/homepage";
 export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";
 export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
+export const COLLECTIONS_LETTER_TYPES_HREF = "/collections/letter-types";
 
 /** Manager strip API consumed by Homepage + Task List (not Letters). */
 export const COLLECTIONS_MANAGER_STRIP_HREF = "/api/collections/manager-strip";
@@ -31,7 +33,7 @@ export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
 
 export type CollectionsNavItem = {
-  id: "homepage" | "task-list" | "letters";
+  id: "homepage" | "task-list" | "letters" | "letter-types";
   name: string;
   path: string;
   icon: string;
@@ -55,6 +57,12 @@ export const COLLECTIONS_NAV: CollectionsNavItem[] = [
     name: "Letters",
     path: COLLECTIONS_LETTERS_HREF,
     icon: "✉️",
+  },
+  {
+    id: "letter-types",
+    name: "Letter types",
+    path: COLLECTIONS_LETTER_TYPES_HREF,
+    icon: "📝",
   },
 ];
 

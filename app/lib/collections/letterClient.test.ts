@@ -25,6 +25,22 @@ test("parseLetterTypesPayload accepts locked array [{ id, name, key }]", functio
   );
 });
 
+test("parseLetterTypesPayload ignores extra master body fields (Coder 4 GET)", function () {
+  assert.deepEqual(
+    parseLetterTypesPayload([
+      {
+        id: "reminder",
+        name: "Reminder",
+        key: "reminder",
+        body: "Live master body {invoiceId}",
+        subject: "Friendly reminder — Invoice {invoiceId}",
+        active: true,
+      },
+    ]),
+    [{ id: "reminder", name: "Reminder", key: "reminder" }]
+  );
+});
+
 test("parseLetterTypesPayload unwraps types/letterTypes and maps label/slug", function () {
   assert.equal(parseLetterTypesPayload({ types: [{ id: "a", label: "Past due", slug: "past-due" }] })[0].key, "past-due");
   assert.equal(parseLetterTypesPayload({ letterTypes: [{ id: "a", name: "Past due", key: "past-due" }] }).length, 1);

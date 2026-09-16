@@ -57,6 +57,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/collections/homepage").id, "collections");
   assert.equal(productFromPath("/collections/task-list").id, "collections");
   assert.equal(productFromPath("/collections/letters").id, "collections");
+  assert.equal(productFromPath("/collections/letter-types").id, "collections");
   assert.equal(productFromPath("/collections/queue").id, "collections");
   assert.equal(productFromPath("/").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
@@ -66,6 +67,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/collections/homepage"), false);
   assert.equal(isBareProductPath("/collections/task-list"), false);
   assert.equal(isBareProductPath("/collections/letters"), false);
+  assert.equal(isBareProductPath("/collections/letter-types"), false);
   assert.equal(isBareProductPath("/invoice-dash"), false);
 });
 
@@ -109,6 +111,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
   assert.equal(isMasterOnlyAppPath("/collections/task-list"), true);
   assert.equal(isMasterOnlyAppPath("/collections/letters"), true);
+  assert.equal(isMasterOnlyAppPath("/collections/letter-types"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/tasks"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/aging"), true);
@@ -140,16 +143,19 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCollectionsPath("/collections/homepage"), true);
   assert.equal(isCollectionsPath("/collections/task-list"), true);
   assert.equal(isCollectionsPath("/collections/letters"), true);
+  assert.equal(isCollectionsPath("/collections/letter-types"), true);
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(tabIdForPagePath("/collections/task-list"), null);
   assert.equal(tabIdForPagePath("/collections/letters"), null);
+  assert.equal(tabIdForPagePath("/collections/letter-types"), null);
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
   assert.equal(expandedSectionName("/collections/task-list"), "");
   assert.equal(expandedSectionName("/collections/letters"), "");
+  assert.equal(expandedSectionName("/collections/letter-types"), "");
   const ids = NAV_SECTIONS.map(function (section) {
     return section.id;
   });

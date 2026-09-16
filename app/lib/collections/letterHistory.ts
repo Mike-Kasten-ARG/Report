@@ -104,8 +104,8 @@ export function parseLetterHistoryQuery(
   };
 }
 
-export function letterTypeForHistory(id: unknown): CollectionLetterType {
-  const resolved = resolveLetterType(id);
+export function letterTypeForHistory(id: unknown, catalog?: CollectionLetterType[] | null): CollectionLetterType {
+  const resolved = resolveLetterType(id, catalog);
   if (resolved) return resolved;
   const fallback = text(id) || "unknown";
   return { id: fallback, key: fallback, name: fallback };
@@ -133,9 +133,9 @@ function isoTimestamp(value: unknown): string {
   return new Date().toISOString();
 }
 
-export function mapLetterHistoryRow(row: unknown): LetterHistoryEvent {
+export function mapLetterHistoryRow(row: unknown, catalog?: CollectionLetterType[] | null): LetterHistoryEvent {
   const rec = asRecord(row);
-  const template = letterTypeForHistory(rec.letter_type_id ?? rec.letterTypeId);
+  const template = letterTypeForHistory(rec.letter_type_id ?? rec.letterTypeId, catalog);
   const action = parseLetterHistoryAction(rec.action) || "assign";
   const username = text(rec.assigned_by ?? rec.assignedBy) || null;
   const userId = text(rec.assigned_by_user_id ?? rec.assignedByUserId) || null;
