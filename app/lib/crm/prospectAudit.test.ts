@@ -71,8 +71,7 @@ test("Create Prospect INSERT reuses writeCrmAuditEvent; no DDL and no audit UI",
   const audit = readFileSync(join(here, "prospectAudit.ts"), "utf8");
   assert.match(audit, /writeCrmAuditEvent/);
   assert.match(audit, /from "\.\/auditWrite"/);
-  assert.match(audit, /prospect\.created/);
-  assert.doesNotMatch(audit, /prospect_created/);
+  assert.match(audit, /CRM_AUDIT_EVENT_TYPES\.prospectCreated/);
   assert.doesNotMatch(audit, /CREATE TABLE/i);
   assert.doesNotMatch(audit, /app\/crm\/audit/);
   const helper = readFileSync(join(here, "auditWrite.ts"), "utf8");
