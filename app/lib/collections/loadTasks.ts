@@ -66,9 +66,13 @@ export async function loadCollectionTasks(opts: {
     source: "empty",
     note: COLLECTIONS_TASK_NOTE,
   };
+  const AGING_UNAVAILABLE_NOTE =
+    " Open AR aging is not available yet. Create a follow-up task with a customer # and date.";
+  const AGING_BUDGET_MS = 8000;
+
   async function withFollowUps(
     agingTasks: CollectionTask[],
-    extras?: { agingUnavailable?: boolean; error?: string }
+    extras?: { agingUnavailable?: boolean }
   ): Promise<CollectionTaskListResult> {
     const merged = await stampAndMergeFollowUps(agingTasks, opts.tenantId);
     const tasks = filterCollectionTasks(merged, opts.filters || {});
@@ -76,18 +80,19 @@ export async function loadCollectionTasks(opts: {
     let source: CollectionTaskListResult["source"] = "empty";
     if (agingCount) source = "ar-aging";
     else if (merged.length) source = "follow-up";
+    const unavailable = extras && extras.agingUnavailable ? true : undefined;
     return {
       tasks: tasks,
       summary: summarizeCollectionTasks(tasks),
       source: source,
-      note: COLLECTIONS_TASK_NOTE,
-      agingUnavailable: extras && extras.agingUnavailable ? true : undefined,
-      error: extras && extras.error ? extras.error : undefined,
+      note: COLLECTIONS_TASK_NOTE + (unavailable ? AGING_UNAVAILABLE_NOTE : ""),
+      agingUnavailable: unavailable,
     };
   }
-  try {
+
+  function loadAgingTasks(): Promise<CollectionTask[]> {
     const sql = getSql();
-    const rows = await sql`
+    return sql`
       SELECT
         x.customer_key,
         x.customer_name,
@@ -187,24 +192,47 @@ export async function loadCollectionTasks(opts: {
       WHERE x.balance > 0
       ORDER BY x.days_past_due DESC, x.overdue_balance DESC
       LIMIT 500
-    `;
-    const mapped: ArAgingCustomerRow[] = [];
-    for (let i = 0; i < rows.length; i++) {
-      mapped.push(asRow(rows[i] as Record<string, unknown>));
-    }
-    const all = tasksFromArAging(mapped);
-    return withFollowUps(all);
+    `.then(function (rows: unknown[]) {
+      const mapped: ArAgingCustomerRow[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        mapped.push(asRow(rows[i] as Record<string, unknown>));
+      }
+      return tasksFromArAging(mapped);
+    });
+  }
+
+  // Start follow-ups immediately so a hung aging query does not block the calendar.
+  const followUpsStarted = stampAndMergeFollowUps([], opts.tenantId);
+  let agingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const agingTasks = await Promise.race([
+      loadAgingTasks(),
+      new Promise<CollectionTask[]>(function (_, reject) {
+        agingTimer = setTimeout(function () {
+          reject(new Error("aging-timeout"));
+        }, AGING_BUDGET_MS);
+      }),
+    ]);
+    if (agingTimer) clearTimeout(agingTimer);
+    return await withFollowUps(agingTasks);
   } catch {
+    if (agingTimer) clearTimeout(agingTimer);
     try {
-      return await withFollowUps([], {
+      const merged = await followUpsStarted;
+      const tasks = filterCollectionTasks(merged, opts.filters || {});
+      return {
+        tasks: tasks,
+        summary: summarizeCollectionTasks(tasks),
+        source: merged.length ? "follow-up" : "empty",
+        note: COLLECTIONS_TASK_NOTE + AGING_UNAVAILABLE_NOTE,
         agingUnavailable: true,
-        error: "Open AR aging is not available yet. Create a follow-up task to place a customer on the calendar.",
-      });
+      };
     } catch {
       return {
         ...empty,
         agingUnavailable: true,
-        error: "Open AR aging is not available yet. Create a follow-up task to place a customer on the calendar.",
+        note: COLLECTIONS_TASK_NOTE + AGING_UNAVAILABLE_NOTE,
       };
     }
   }

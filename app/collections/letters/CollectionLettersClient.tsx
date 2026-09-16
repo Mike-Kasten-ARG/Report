@@ -77,7 +77,7 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
   const [query, setQuery] = useState("");
   const [drawerCustomer, setDrawerCustomer] = useState<LetterCustomer | null>(null);
   const [createCustomer, setCreateCustomer] = useState<LetterCustomer | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(true);
   const [busy, setBusy] = useState<"assign" | "print" | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -358,7 +358,6 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
                   (createCustomer ? " for " + createCustomer.name : "") +
                   ". Open Task List calendar to see it."
               );
-              setShowCreate(false);
               setCreateCustomer(null);
             }}
           />
@@ -447,8 +446,8 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
       ) : null}
       {!loading && !loadError && !filtered.length ? (
         <UiEmpty>
-          No open invoices in {collectionsBucketLabel(bucket).toLowerCase()}. Create a follow-up task below, drill from
-          Aging, or pick another bucket.
+          No open invoices in {collectionsBucketLabel(bucket).toLowerCase()}. Create a follow-up task with a customer #
+          and date — aging buckets are not required.
         </UiEmpty>
       ) : null}
 

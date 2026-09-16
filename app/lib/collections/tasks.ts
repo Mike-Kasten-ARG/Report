@@ -192,7 +192,7 @@ export function filterCollectionTasks(tasks: CollectionTask[], filters: Collecti
   const out: CollectionTask[] = [];
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i];
-    if (aging && aging !== "all" && task.agingBucket !== aging) continue;
+    if (aging && aging !== "all" && task.source !== "follow-up" && task.agingBucket !== aging) continue;
     if (priority && priority !== "all" && task.priority !== priority) continue;
     if (status && status !== "all" && task.status !== status) continue;
     if (q) {

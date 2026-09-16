@@ -8,7 +8,7 @@ import CollectionsTaskCalendar from "./CollectionsTaskCalendar";
 import Customer360Link from "./Customer360Link";
 import KPICard from "./KPICard";
 import { FilterSelect, compactCount, compactMoney } from "./OpenOrderControls";
-import { UiEmpty, UiLoading } from "./UiStates";
+import { UiEmpty } from "./UiStates";
 import {
   localIsoDate,
   normalizeFollowUpAt,
@@ -68,7 +68,7 @@ export default function CollectionsTaskList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(true);
 
   useEffect(() => {
     setDraftQ(q);
@@ -173,14 +173,11 @@ export default function CollectionsTaskList() {
       });
   }, []);
 
-  if (loading && !data) {
-    return <UiLoading label="Loading collections tasks" />;
-  }
-
   const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
   const summary = data?.summary || { openCount: 0, highPriority: 0, overdueBalance: 0, overdueInvoices: 0 };
   const note = data?.note || "";
   const followUps = scheduledFollowUpCount(tasks);
+  const agingUnavailable = !!data?.agingUnavailable || (!loading && data?.source === "empty");
 
   return (
     <div>
@@ -231,7 +228,6 @@ export default function CollectionsTaskList() {
                 };
               });
               setError(null);
-              setShowCreate(false);
             }}
           />
         </div>
@@ -344,6 +340,12 @@ export default function CollectionsTaskList() {
         </button>
       </div>
 
+      {agingUnavailable ? (
+        <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-200" role="status">
+          Open AR aging is empty or unavailable. Create a follow-up task with a customer # and date — it still lands on
+          the calendar.
+        </p>
+      ) : null}
       {note ? <p className="mb-4 text-xs leading-relaxed text-m-text-muted">{note}</p> : null}
       {error ? (
         <div className="ui-error mb-4" role="alert">

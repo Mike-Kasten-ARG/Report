@@ -8,7 +8,7 @@ import {
 } from "./createTask";
 import { applyFollowUps } from "./followUp";
 import { promiseTaskId } from "./promiseModel";
-import { taskFromArAgingRow, type ArAgingCustomerRow } from "./tasks";
+import { filterCollectionTasks, taskFromArAgingRow, type ArAgingCustomerRow } from "./tasks";
 
 test("parseCreateTaskBody requires customerId and followUpAt ISO date", function () {
   assert.throws(function () {
@@ -87,4 +87,38 @@ test("empty aging still yields follow-up-only calendar tasks", function () {
   assert.equal(merged[0].id, "cust:C7");
   assert.equal(merged[0].source, "follow-up");
   assert.equal(merged[0].followUpAt, "2026-09-21");
+});
+
+test("aging-bucket filters do not hide follow-up-only tasks", function () {
+  const followUp = taskFromFollowUp({
+    customerId: "M1",
+    customerName: "Manual Co",
+    followUpAt: "2026-09-22",
+  });
+  const aged = taskFromArAgingRow({
+    customerKey: "A1",
+    customerName: "Aged Co",
+    balance: 80,
+    overdueBalance: 80,
+    invoiceCount: 1,
+    overdueInvoiceCount: 1,
+    daysPastDue: 70,
+    oldestDueDate: "2026-07-01",
+    newestInvoiceDate: "2026-07-01",
+    salesman: "Pat",
+    branch: "DAL",
+    current: 0,
+    due_1_30: 0,
+    due_31_60: 0,
+    due_61_90: 80,
+    due_91_150: 0,
+    due_150_plus: 0,
+  } as ArAgingCustomerRow);
+  const mixed = filterCollectionTasks([aged, followUp], { agingBucket: "61-90" });
+  assert.equal(mixed.length, 2);
+  assert.equal(mixed[0].source, "ar-aging");
+  assert.equal(mixed[1].source, "follow-up");
+  const emptyAging = filterCollectionTasks([followUp], { agingBucket: "150+" });
+  assert.equal(emptyAging.length, 1);
+  assert.equal(emptyAging[0].id, "cust:M1");
 });
