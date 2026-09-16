@@ -178,6 +178,6 @@ export async function loadCollectionTasks(opts: {
       note: COLLECTIONS_TASK_NOTE,
     };
   } catch {
-    return { ...empty, error: "Open AR aging is not available yet." };
+    return { ...empty, error: "Failed to load collections tasks from open AR." };
   }
 }

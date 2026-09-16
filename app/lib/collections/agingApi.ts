@@ -20,6 +20,9 @@ export async function respondAgingBuckets(request: Request) {
     companyTag: String(scoped.companyTag || ""),
     filters: agingFilters(searchParams),
   });
+  if (summary.error) {
+    return NextResponse.json({ error: summary.error }, { status: 500 });
+  }
   const cards = toHomepageAgingBuckets(summary);
   return NextResponse.json({
     buckets: cards.buckets,
