@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CRM_AUDIT_EVENT_TYPES } from "./audit";
 import { isContactCreateParseError, parseContactCreate, splitContactName } from "./contactCreate";
 import { shapeContact } from "./contacts";
-import { CRM_CONTACT_CREATED_EVENT } from "./contactsAudit";
 import { normalizeCrmContact } from "./contactsClient";
 import {
   contactAccountLabel,
@@ -241,8 +241,8 @@ test("parseContactCreate requires name and accepts B3 hygiene + account link", f
   assert.equal(isContactCreateParseError(badType), true);
 });
 
-test("contact.created is the CRM audit event_type for + Contact", function () {
-  assert.equal(CRM_CONTACT_CREATED_EVENT, "contact.created");
+test("contact.create is the CRM audit event_type for + Contact", function () {
+  assert.equal(CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE, "contact.create");
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {

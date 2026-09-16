@@ -1,0 +1,415 @@
+/**
+ * Tenant-facing CRM audit events on existing public.crm_audit_events (Hermes).
+ * Do not CREATE / ALTER / GRANT. tenant_id is uuid. Writes never block creates.
+ */
+
+import { crmTenantMatchers, resolveCrmTenantId } from "./accountsModel";
+import {
+  CRM_AUDIT_EVENT_TYPES,
+  CRM_AUDIT_TABLE,
+  clampCrmAuditLimit,
+  clampCrmAuditOffset,
+  crmAuditEntityHref,
+  derivedCrmAuditEvent,
+  filterCrmAuditEvents,
+  isCrmAuditTenantUuid,
+  isoAuditStamp,
+  mapCrmAuditEventRow,
+  paginateCrmAuditEvents,
+  parseCrmAuditEventType,
+  resolveCrmAuditFeed,
+  sortCrmAuditEvents,
+  type CrmAuditEvent,
+  type WriteCrmAuditEventInput,
+} from "./auditModel";
+import { getCrmSql } from "./db";
+import { crmContactDetailHref } from "./routes";
+import { crmOpportunityHref } from "./opportunityRoutes";
+
+export {
+  CRM_AUDIT_API,
+  CRM_AUDIT_EVENT_LABELS,
+  CRM_AUDIT_EVENT_OPTIONS,
+  CRM_AUDIT_EVENT_TYPES,
+  CRM_AUDIT_HREF_PATH as CRM_AUDIT_HREF,
+  CRM_AUDIT_TABLE,
+  crmAuditEntityHref,
+  crmAuditEventLabel,
+  isCrmAuditTenantUuid,
+  parseCrmAuditEventType,
+} from "./auditModel";
+export type { CrmAuditEvent, WriteCrmAuditEventInput } from "./auditModel";
+
+type NeonSql = ((query: string, params?: unknown[]) => Promise<Record<string, unknown>[]>) & {
+  query?: (query: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+};
+
+function asSql(sql: unknown): NeonSql {
+  return sql as NeonSql;
+}
+
+async function queryRows(sql: NeonSql, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  if (result && Array.isArray((result as { rows?: unknown }).rows)) {
+    return (result as { rows: Record<string, unknown>[] }).rows;
+  }
+  return [];
+}
+
+function isPermissionError(e: unknown) {
+  const msg = String((e && (e as Error).message) || e || "").toLowerCase();
+  return msg.indexOf("permission denied") >= 0;
+}
+
+function isMissingRelation(e: unknown) {
+  const msg = String((e && (e as Error).message) || e || "").toLowerCase();
+  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
+}
+
+function textField(value: unknown): string {
+  return String(value == null ? "" : value).trim();
+}
+
+function ident(name: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    throw new Error("Invalid crm_audit_events column");
+  }
+  return '"' + name.replace(/"/g, '""') + '"';
+}
+
+function tenantInSql(column: string, matchers: string[], params: unknown[]): string {
+  if (!matchers.length) return "TRUE";
+  const placeholders: string[] = [];
+  for (let i = 0; i < matchers.length; i++) {
+    params.push(matchers[i]);
+    placeholders.push("$" + params.length);
+  }
+  return "TRIM(" + ident(column) + "::text) IN (" + placeholders.join(", ") + ")";
+}
+
+function tenantUuid(tenantId: string): string | null {
+  const resolved = resolveCrmTenantId({ tenantId: tenantId });
+  return isCrmAuditTenantUuid(resolved) ? resolved : null;
+}
+
+function metadataJson(value: unknown): string | null {
+  if (value == null) return null;
+  try {
+    const text = JSON.stringify(value);
+    if (!text || text === "undefined") return null;
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+async function insertCrmAuditEvent(input: WriteCrmAuditEventInput): Promise<void> {
+  const sql = asSql(getCrmSql());
+  const tenantId = tenantUuid(input.tenantId);
+  const eventType = parseCrmAuditEventType(input.eventType) || textField(input.eventType);
+  if (!tenantId) throw new Error("tenant_id must be a uuid");
+  if (!eventType) throw new Error("eventType is required");
+  const entityType = textField(input.entityType) || null;
+  const entityId = textField(input.entityId) || null;
+  const summary = textField(input.summary).slice(0, 2000) || null;
+  await queryRows(
+    sql,
+    `INSERT INTO ${CRM_AUDIT_TABLE} (
+      tenant_id, actor_id, actor_label, event_type, entity_type, entity_id, entity_href, summary, metadata
+    ) VALUES (
+      $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::jsonb
+    )`,
+    [
+      tenantId,
+      textField(input.actorId) || null,
+      textField(input.actorLabel) || null,
+      eventType,
+      entityType,
+      entityId,
+      textField(input.entityHref) || null,
+      summary,
+      metadataJson(input.metadata),
+    ]
+  );
+}
+
+/**
+ * Append a CRM audit row on the existing Hermes table. Never CREATE.
+ * Never throws to the caller — log and continue.
+ */
+export async function writeCrmAuditEvent(input: WriteCrmAuditEventInput): Promise<void> {
+  try {
+    await insertCrmAuditEvent(input);
+  } catch (e: unknown) {
+    console.error("[crm-audit] write failed", e && (e as Error).message ? (e as Error).message : e);
+  }
+}
+
+async function loadTableColumns(sql: NeonSql, tableName: string): Promise<Set<string>> {
+  const rows = await queryRows(
+    sql,
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1`,
+    [tableName]
+  );
+  const available = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const name = textField(rows[i].column_name).toLowerCase();
+    if (name) available.add(name);
+  }
+  return available;
+}
+
+function pickCol(available: Set<string>, candidates: string[]): string | null {
+  for (let i = 0; i < candidates.length; i++) {
+    if (available.has(candidates[i])) return candidates[i];
+  }
+  return null;
+}
+
+async function derivedFromGenericTable(opts: {
+  sql: NeonSql;
+  table: string;
+  eventType: string;
+  entityType: string;
+  tenantId: string;
+  limit: number;
+  hrefFor: (row: Record<string, unknown>) => string;
+  summaryFor: (row: Record<string, unknown>, id: string) => string;
+}): Promise<CrmAuditEvent[]> {
+  const available = await loadTableColumns(opts.sql, opts.table);
+  if (!available.size) return [];
+  const idCol = pickCol(available, ["id", opts.entityType + "_id"]);
+  const createdCol = pickCol(available, ["created_at", "createdat", "inserted_at", "createdon"]);
+  if (!idCol || !createdCol) return [];
+  const tenantCol = pickCol(available, ["tenant_id", "tenant"]);
+  const nameCol = pickCol(available, ["name", "title", "quote_number", "quote_num", "subject"]);
+  const opportunityCol = pickCol(available, ["opportunity_id", "opp_id"]);
+  const params: unknown[] = [];
+  if (!tenantCol) return [];
+  const where = tenantInSql(tenantCol, crmTenantMatchers(opts.tenantId), params);
+  params.push(opts.limit);
+  const nameSql = nameCol ? ident(nameCol) + "::text AS name" : "NULL::text AS name";
+  const oppSql = opportunityCol ? ident(opportunityCol) + "::text AS opportunity_id" : "NULL::text AS opportunity_id";
+  const rows = await queryRows(
+    opts.sql,
+    `SELECT ${ident(idCol)}::text AS id, ${nameSql}, ${oppSql}, ${ident(createdCol)} AS created_at
+     FROM public.${ident(opts.table)}
+     WHERE ${where}
+     ORDER BY ${ident(createdCol)} DESC NULLS LAST
+     LIMIT $${params.length}`,
+    params
+  );
+  const out: CrmAuditEvent[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const id = textField(rows[i].id);
+    if (!id) continue;
+    out.push(
+      derivedCrmAuditEvent({
+        eventType: opts.eventType,
+        entityType: opts.entityType,
+        entityId: id,
+        entityHref: opts.hrefFor(rows[i]),
+        summary: opts.summaryFor(rows[i], id),
+        createdAt: isoAuditStamp(rows[i].created_at),
+        tenantId: opts.tenantId,
+      })
+    );
+  }
+  return out;
+}
+
+async function loadDerivedCreates(tenantId: string, limit: number): Promise<CrmAuditEvent[]> {
+  const sql = asSql(getCrmSql());
+  const cap = Math.min(Math.max(limit, 50), 200);
+  const groups = await Promise.all([
+    derivedFromGenericTable({
+      sql: sql,
+      table: "crm_opportunities",
+      eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE,
+      entityType: "opportunity",
+      tenantId: tenantId,
+      limit: cap,
+      hrefFor: function (row) {
+        return crmOpportunityHref(textField(row.id));
+      },
+      summaryFor: function (row, id) {
+        const name = textField(row.name);
+        return name ? "Opportunity added: " + name : "Opportunity added: " + id;
+      },
+    }).catch(function () {
+      return [] as CrmAuditEvent[];
+    }),
+    derivedFromGenericTable({
+      sql: sql,
+      table: "crm_quotes",
+      eventType: CRM_AUDIT_EVENT_TYPES.QUOTE_CREATE,
+      entityType: "quote",
+      tenantId: tenantId,
+      limit: cap,
+      hrefFor: function (row) {
+        return crmAuditEntityHref({
+          entityType: "quote",
+          entityId: textField(row.id),
+          opportunityId: textField(row.opportunity_id),
+        });
+      },
+      summaryFor: function (row, id) {
+        const name = textField(row.name);
+        return name ? "Quote added: " + name : "Quote added: " + id;
+      },
+    }).catch(function () {
+      return [] as CrmAuditEvent[];
+    }),
+    derivedFromGenericTable({
+      sql: sql,
+      table: "nte_contacts",
+      eventType: CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE,
+      entityType: "contact",
+      tenantId: tenantId,
+      limit: cap,
+      hrefFor: function (row) {
+        return crmContactDetailHref(textField(row.id));
+      },
+      summaryFor: function (row, id) {
+        const name = textField(row.name);
+        return name ? "Contact added: " + name : "Contact added: " + id;
+      },
+    }).catch(function () {
+      return [] as CrmAuditEvent[];
+    }),
+    derivedFromGenericTable({
+      sql: sql,
+      table: "crm_prospects",
+      eventType: CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE,
+      entityType: "prospect",
+      tenantId: tenantId,
+      limit: cap,
+      hrefFor: function () {
+        return "";
+      },
+      summaryFor: function (row, id) {
+        const name = textField(row.name);
+        return name ? "Prospect added: " + name : "Prospect added: " + id;
+      },
+    }).catch(function () {
+      return [] as CrmAuditEvent[];
+    }),
+  ]);
+  const merged: CrmAuditEvent[] = [];
+  for (let g = 0; g < groups.length; g++) {
+    for (let i = 0; i < groups[g].length; i++) merged.push(groups[g][i]);
+  }
+  return sortCrmAuditEvents(merged);
+}
+
+async function listStoredCrmAuditEvents(opts: {
+  tenantId: string;
+  eventType?: string | null;
+  limit: number;
+  offset: number;
+}): Promise<{ events: CrmAuditEvent[]; total: number }> {
+  const sql = asSql(getCrmSql());
+  const tenantId = tenantUuid(opts.tenantId);
+  if (!tenantId) return { events: [], total: 0 };
+  const params: unknown[] = [tenantId];
+  const where = ["tenant_id = $1::uuid"];
+  const eventType = parseCrmAuditEventType(opts.eventType);
+  if (eventType) {
+    params.push(eventType);
+    where.push("event_type = $" + params.length);
+  }
+  const countRows = await queryRows(
+    sql,
+    `SELECT COUNT(*)::int AS n FROM ${CRM_AUDIT_TABLE} WHERE ${where.join(" AND ")}`,
+    params.slice()
+  );
+  const total = Number(countRows[0] && countRows[0].n ? countRows[0].n : 0) || 0;
+  const listParams = params.slice();
+  listParams.push(opts.limit);
+  const limitP = "$" + listParams.length;
+  listParams.push(opts.offset);
+  const offsetP = "$" + listParams.length;
+  const rows = await queryRows(
+    sql,
+    `SELECT
+        id::text AS id,
+        tenant_id::text AS tenant_id,
+        created_at,
+        actor_id::text AS actor_id,
+        actor_label::text AS actor_label,
+        actor_user_id::text AS actor_user_id,
+        actor_text::text AS actor_text,
+        event_type,
+        entity_type,
+        entity_id::text AS entity_id,
+        entity_href,
+        summary,
+        metadata
+     FROM ${CRM_AUDIT_TABLE}
+     WHERE ${where.join(" AND ")}
+     ORDER BY created_at DESC
+     LIMIT ${limitP} OFFSET ${offsetP}`,
+    listParams
+  );
+  const events: CrmAuditEvent[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const mapped = mapCrmAuditEventRow(rows[i]);
+    if (mapped) events.push(mapped);
+  }
+  return { events: events, total: total };
+}
+
+export async function listCrmAuditEvents(opts: {
+  tenantId: string;
+  eventType?: string | null;
+  limit?: unknown;
+  offset?: unknown;
+}): Promise<{
+  events: CrmAuditEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+  derived: boolean;
+  source: { env: string; table: string };
+}> {
+  const limit = clampCrmAuditLimit(opts.limit);
+  const offset = clampCrmAuditOffset(opts.offset);
+  const source = { env: "CRM_DATABASE_URL", table: CRM_AUDIT_TABLE };
+  try {
+    const stored = await listStoredCrmAuditEvents({
+      tenantId: opts.tenantId,
+      eventType: opts.eventType,
+      limit: limit,
+      offset: offset,
+    });
+    if (stored.total > 0) {
+      return {
+        events: stored.events,
+        total: stored.total,
+        limit: limit,
+        offset: offset,
+        derived: false,
+        source: source,
+      };
+    }
+  } catch (e: unknown) {
+    if (!isMissingRelation(e) && !isPermissionError(e)) {
+      throw e;
+    }
+  }
+
+  const derived = filterCrmAuditEvents(await loadDerivedCreates(opts.tenantId, 200), opts.eventType);
+  const feed = resolveCrmAuditFeed([], derived);
+  const page = paginateCrmAuditEvents(feed.events, limit, offset);
+  return {
+    events: page.events,
+    total: page.total,
+    limit: page.limit,
+    offset: page.offset,
+    derived: feed.derived,
+    source: source,
+  };
+}

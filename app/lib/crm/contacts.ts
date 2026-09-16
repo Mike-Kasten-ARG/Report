@@ -5,7 +5,7 @@ import {
   type CrmContactType,
 } from "./contactHygiene";
 import { type CrmContactCreate } from "./contactCreate";
-import { writeContactCreatedAudit } from "./contactsAudit";
+import { CRM_AUDIT_EVENT_TYPES, writeCrmAuditEvent } from "./audit";
 import { getContactsSql } from "./contactsDb";
 import {
   CONTACTS_ALIAS_NORM,
@@ -29,7 +29,7 @@ import {
   type CustomerAccountJoin,
   type PgColumn,
 } from "./contactsSource";
-import { crmAccountHref } from "./routes";
+import { crmAccountHref, crmContactDetailHref } from "./routes";
 
 export type CrmContact = {
   id: string;
@@ -883,17 +883,22 @@ export async function createCrmContact(opts: {
     throw new ContactHygieneWriteError("Failed to create contact", 500);
   }
   const contact = shapeContact(rows[0], map);
-  try {
-    await writeContactCreatedAudit({
-      sql: sql,
-      tenantId: opts.tenantId,
-      actorId: opts.actorId,
-      actorLabel: opts.actorLabel,
-      contact: contact,
-    });
-  } catch (e) {
-    console.error("crm_audit_events contact.created write skipped", e);
-  }
+  await writeCrmAuditEvent({
+    tenantId: String(opts.tenantId || ""),
+    actorId: opts.actorId,
+    actorLabel: opts.actorLabel,
+    eventType: CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE,
+    entityType: "contact",
+    entityId: contact.id,
+    entityHref: crmContactDetailHref(contact.id),
+    summary: contact.name ? "Contact added: " + contact.name : "Contact added: " + contact.id,
+    metadata: {
+      contactId: contact.id,
+      nteCustomerId: contact.nteCustomerId,
+      name: contact.name,
+      accountName: contact.accountName,
+    },
+  });
   return { contact: contact, source: source };
 }
 
