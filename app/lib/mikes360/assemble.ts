@@ -8,6 +8,8 @@ export type Mikes360Filters = {
   month: string;
   salesman: string;
   branch: string;
+  productLine?: string;
+  priceGroup?: string;
 };
 
 export type Mikes360LoadMode = "core" | "slices" | "full";
@@ -40,6 +42,8 @@ export function filterParams(filters: Mikes360Filters, extra?: Record<string, st
   if (filters.month && filters.month !== "all") params.set("month", filters.month);
   if (filters.salesman && filters.salesman !== "all") params.set("salesman", filters.salesman);
   if (filters.branch && filters.branch !== "all") params.set("branch", filters.branch);
+  if (filters.productLine && filters.productLine !== "all") params.set("productLine", filters.productLine);
+  if (filters.priceGroup && filters.priceGroup !== "all") params.set("priceGroup", filters.priceGroup);
   if (extra) {
     const keys = Object.keys(extra);
     for (let i = 0; i < keys.length; i++) {

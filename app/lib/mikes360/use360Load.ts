@@ -6,6 +6,20 @@ export function entitySelectedOn360Url(url: string) {
   if (url.indexOf("/mikes-360/customer") >= 0) return /[?&]customer=/.test(url);
   if (url.indexOf("/mikes-360/vendor") >= 0) return /[?&]vendor=/.test(url);
   if (url.indexOf("/mikes-360/salesman") >= 0) return /[?&]salesman=/.test(url);
+  if (url.indexOf("/mikes-360/product-line") >= 0) {
+    const match = url.match(/[?&]productLine=([^&]*)/);
+    if (!match) return false;
+    let value = match[1] || "";
+    try {
+      value = decodeURIComponent(value);
+    } catch {
+      /* keep raw */
+    }
+    value = value.trim();
+    return value.length > 0 && value !== "all" && value.indexOf(",") < 0;
+  }
+  // Do not treat leftover productLine= as a SKU pick. Match /product not /product-line.
+  if (/\/mikes-360\/product(\?|$)/.test(url)) return /[?&](?:product|prod)=/.test(url);
   return false;
 }
 
@@ -26,6 +40,12 @@ function keepLists(prev: any, next: any) {
   }
   if (Array.isArray(prev.salesmen) && (!next.salesmen || next.salesmen.length < prev.salesmen.length)) {
     out.salesmen = prev.salesmen;
+  }
+  if (Array.isArray(prev.products) && (!next.products || next.products.length < prev.products.length)) {
+    out.products = prev.products;
+  }
+  if (Array.isArray(prev.productLines) && (!next.productLines || next.productLines.length < prev.productLines.length)) {
+    out.productLines = prev.productLines;
   }
   return out;
 }
@@ -53,6 +73,8 @@ export function use360Load(url: string) {
           customers: prev.customers || [],
           vendors: prev.vendors || [],
           salesmen: prev.salesmen || [],
+          products: prev.products || [],
+          productLines: prev.productLines || [],
         };
       });
       setLoading(true);

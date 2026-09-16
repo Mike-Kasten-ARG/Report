@@ -2,6 +2,8 @@ import { getSql, parseYearMonth } from "../db";
 
 export type CustomerListRow = { cust: string; name: string };
 export type VendorListRow = { vendor: string; name: string };
+export type ProductListRow = { product: string; name: string; productLine: string; vendor: string };
+export type ProductLineListRow = { id: string; name: string };
 
 function rowText(value: unknown) {
   return String(value == null ? "" : value).trim();
@@ -61,6 +63,75 @@ export async function listVendorsLite(request: Request, companyTag: string | nul
     const vendor = rowText(rows[i].vendor);
     if (!vendor) continue;
     out.push({ vendor: vendor, name: rowText(rows[i].name) || vendor });
+  }
+  return out;
+}
+
+/** Cheap billed-SKU pick list. Avoids inventory bundle + top-products ranking. */
+export async function listProductsLite(request: Request, companyTag: string | null): Promise<ProductListRow[]> {
+  const sql = getSql();
+  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request);
+  const rows = await sql`
+    SELECT
+      COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
+      MAX(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), NULLIF(TRIM(d."PROD"), ''), 'Unknown')) as name,
+      MAX(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) as product_line,
+      MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown')) as vendor
+    FROM public.nte_invoice_d d
+    INNER JOIN public.nte_invoice_h h
+      ON h.invoice_num = d."INVOICE#"
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND h.inv_date IS NOT NULL
+      AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+      AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+    GROUP BY 1
+    ORDER BY name
+    LIMIT 2000
+  `;
+  const out: ProductListRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const product = rowText(rows[i].product);
+    if (!product) continue;
+    out.push({
+      product: product,
+      name: rowText(rows[i].name) || product,
+      productLine: rowText(rows[i].product_line) || "Unknown",
+      vendor: rowText(rows[i].vendor) || "Unknown",
+    });
+  }
+  return out;
+}
+
+/** Cheap billed product-line pick list. Honors salesman / branch / priceGroup, not the line itself. */
+export async function listProductLinesLite(request: Request, companyTag: string | null): Promise<ProductLineListRow[]> {
+  const sql = getSql();
+  const { startDate, endDate, salesman, branch, priceGroup } = parseYearMonth(request);
+  const rows = await sql`
+    SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
+    FROM public.nte_invoice_d d
+    INNER JOIN public.nte_invoice_h h
+      ON h.invoice_num = d."INVOICE#"
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND h.inv_date IS NOT NULL
+      AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+    ORDER BY label
+    LIMIT 400
+  `;
+  const out: ProductLineListRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const label = rowText(rows[i].label);
+    if (!label) continue;
+    out.push({ id: label, name: label });
   }
   return out;
 }
