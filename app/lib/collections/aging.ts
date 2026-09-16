@@ -132,10 +132,28 @@ function money(n: unknown) {
   return Number.isFinite(value) ? value : 0;
 }
 
+function intCount(n: unknown) {
+  const value = Number(n);
+  return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+}
+
 function text(value: unknown, fallback: string) {
   const out = String(value || "").trim();
   return out || fallback;
 }
+
+/** One GROUP BY bucket row from nte_accounting_open_ar (homepage / GET /api/collections/aging). */
+export type CollectionsAgingBucketSqlRow = {
+  bucketId?: unknown;
+  balance?: unknown;
+  invoiceCount?: unknown;
+  customerCount?: unknown;
+  overdueBalance?: unknown;
+  overdueInvoiceCount?: unknown;
+  unknownDueDateBalance?: unknown;
+  unknownDueDateInvoices?: unknown;
+  totalCustomerCount?: unknown;
+};
 
 export function agingBucketDef(id: CollectionsAgingBucketId): CollectionsAgingBucketDef {
   for (let i = 0; i < COLLECTIONS_AGING_BUCKETS.length; i++) {
@@ -427,6 +445,52 @@ export function buildAgingSummary(invoices: CollectionsAgingInvoice[], filters?:
     basis: "days_past_due" as const,
     buckets: rolled.buckets,
     totals: rolled.totals,
+    definitions: COLLECTIONS_AGING_BUCKETS,
+    note: COLLECTIONS_AGING_NOTE,
+  };
+}
+
+/**
+ * Homepage / GET /api/collections/aging card grain.
+ * Prefer this over hydrating the full AR book — that path 20k-joins invoice_h
+ * and used to fail the homepage with a coming-soon stub.
+ */
+export function agingSummaryFromBucketRows(
+  rows: CollectionsAgingBucketSqlRow[],
+  extras?: { totalCustomerCount?: number }
+) {
+  const buckets = emptyBucketSummaries();
+  const index: Record<string, CollectionsAgingBucketSummary> = {};
+  for (let i = 0; i < buckets.length; i++) index[buckets[i].id] = buckets[i];
+  const totals = emptyAgingTotals();
+  let totalCustomers =
+    extras && extras.totalCustomerCount != null ? intCount(extras.totalCustomerCount) : null;
+
+  const list = Array.isArray(rows) ? rows : [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    const id = parseAgingBucketParam(String(row.bucketId || ""));
+    if (!id || !index[id]) continue;
+    const bucket = index[id];
+    bucket.balance = money(row.balance);
+    bucket.invoiceCount = intCount(row.invoiceCount);
+    bucket.customerCount = intCount(row.customerCount);
+    bucket.overdueBalance = money(row.overdueBalance);
+    totals.balance += bucket.balance;
+    totals.invoiceCount += bucket.invoiceCount;
+    totals.overdueBalance += bucket.overdueBalance;
+    totals.overdueInvoiceCount += intCount(row.overdueInvoiceCount);
+    totals.unknownDueDateBalance += money(row.unknownDueDateBalance);
+    totals.unknownDueDateInvoices += intCount(row.unknownDueDateInvoices);
+    if (totalCustomers == null && row.totalCustomerCount != null) {
+      totalCustomers = intCount(row.totalCustomerCount);
+    }
+  }
+  totals.customerCount = totalCustomers != null ? totalCustomers : 0;
+  return {
+    basis: "days_past_due" as const,
+    buckets: buckets,
+    totals: totals,
     definitions: COLLECTIONS_AGING_BUCKETS,
     note: COLLECTIONS_AGING_NOTE,
   };

@@ -18,6 +18,9 @@ export async function GET(request: Request) {
         customer: searchParams.get("customer") || "",
       },
     });
+    if (data.error) {
+      return NextResponse.json({ error: data.error }, { status: 500 });
+    }
     return NextResponse.json({
       ...data,
       definitions: COLLECTIONS_AGING_BUCKETS,
