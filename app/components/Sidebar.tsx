@@ -40,6 +40,7 @@ export default function Sidebar() {
   const selectedSalesman = searchParams.get("salesman") || "all";
   const selectedBranch = searchParams.get("branch") || "all";
   const selectedCustomer = searchParams.get("customer") || "";
+  const selectedVendor = searchParams.get("vendor") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
 
   const updateFilter = useCallback(
@@ -282,6 +283,7 @@ export default function Sidebar() {
       salesman={selectedSalesman}
       branch={selectedBranch}
       customer={selectedCustomer}
+      vendor={selectedVendor}
       pendingQuestion={askPending}
       onPendingConsumed={() => setAskPending("")}
     />

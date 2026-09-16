@@ -37,6 +37,7 @@ export default function AskMikeSummary({
   sources,
   mikeSource,
   canAskMike,
+  entityWord,
 }: {
   name: string;
   letter: string;
@@ -56,6 +57,7 @@ export default function AskMikeSummary({
   sources: Source[];
   mikeSource?: string;
   canAskMike: boolean;
+  entityWord?: string;
 }) {
   const health = (brief && brief.health) || "";
   const drivers = brief && Array.isArray(brief.drivers) ? brief.drivers : [];
@@ -69,7 +71,7 @@ export default function AskMikeSummary({
         <div>
           <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Ask Mike Summary</p>
           <p className="text-sm text-m-text-muted mt-2 italic">
-            “{prompt || "How healthy is " + (name || "this customer") + ", and what should I do next?"}”
+            “{prompt || "How healthy is " + (name || "this " + (entityWord || "customer")) + ", and what should I do next?"}”
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

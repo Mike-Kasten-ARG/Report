@@ -22,6 +22,7 @@ import { loadBackorders, loadOverview as loadOpsOverview } from "./opsLib";
 import { parseOpsQuery } from "./opsQuery";
 import { loadCustomer360 } from "./mikes360/customer360";
 import { loadSalesman360 } from "./mikes360/salesman360";
+import { loadVendor360 } from "./mikes360/vendor360";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -42,6 +43,7 @@ export type AskContext = {
   salesman: string;
   branch: string;
   customer?: string;
+  vendor?: string;
 };
 
 type AskToolDef = {
@@ -86,11 +88,16 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     salesman: overrideFilter(ctx.salesman, args.salesman),
     branch: overrideFilter(ctx.branch, args.branch),
     customer: overrideFilter(ctx.customer || "", args.customer),
+    vendor: overrideFilter(ctx.vendor || "", args.vendor),
   };
 }
 
 function scopedCustomer(ctx: AskContext, args: Record<string, unknown>) {
   return argText(args, "customer") || (ctx.customer && ctx.customer !== "all" ? String(ctx.customer).trim() : "");
+}
+
+function scopedVendor(ctx: AskContext, args: Record<string, unknown>) {
+  return argText(args, "vendor") || (ctx.vendor && ctx.vendor !== "all" ? String(ctx.vendor).trim() : "");
 }
 
 function argText(args: Record<string, unknown>, key: string) {
@@ -471,7 +478,7 @@ const ASK_TOOLS: AskToolDef[] = [
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const vendor = argText(args, "vendor");
+      const vendor = scopedVendor(scoped, args);
       const extra = vendor ? { vendor: vendor } : undefined;
       const result = await callGet(getVendorScorecard, scoped, "/api/vendor-scorecard", extra);
       if (!result.ok) return result;
@@ -490,9 +497,71 @@ const ASK_TOOLS: AskToolDef[] = [
         sources: [source("Vendor Scorecard", selectedHref, "selected supplier vs peers")],
         nextSteps: [
           step("Open this vendor scorecard", selectedHref),
-          step("Vendor scorecards", href(scoped, "/executive-scorecards/vendor")),
+          step("Vendor 360", href(scoped, "/mikes-360/vendor", d.selected && d.selected.vendor ? { vendor: d.selected.vendor } : extra)),
         ],
       };
+    },
+  },
+  {
+    name: "get_vendor_360",
+    description:
+      "Vendor 360 for one supplier: identity, open POs, receipts YTD, late inbound, open AP + aging, vendor scorecard grade, risks, and recommended actions. Prefer this when the user asks about one vendor.",
+    parameters: schema({
+      vendor: { type: "string", description: "Vendor number or name; uses the page-selected vendor when omitted" },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const vendor = scopedVendor(scoped, args);
+      try {
+        const data = await loadVendor360({
+          request: scoped.request,
+          companyTag: scoped.companyTag,
+          year: scoped.year,
+          month: scoped.month,
+          salesman: scoped.salesman,
+          branch: scoped.branch,
+          vendor: vendor,
+          skipNarrative: true,
+        });
+        const selectedHref = data.identity
+          ? href(scoped, "/mikes-360/vendor", { vendor: data.identity.vendor })
+          : href(scoped, "/mikes-360/vendor");
+        return {
+          ok: true,
+          data: {
+            identity: data.identity,
+            sellThrough: data.sellThrough,
+            purchasing: data.purchasing && data.purchasing.data ? { kpis: data.purchasing.data.kpis } : { error: data.purchasing && data.purchasing.error },
+            ap: data.ap && data.ap.data ? { kpis: data.ap.data.kpis, aging: data.ap.data.aging } : { error: data.ap && data.ap.error },
+            scorecard: data.scorecard && data.scorecard.selected
+              ? pick(data.scorecard.selected, ["vendor", "name", "score", "rank", "ytd", "lytd", "growthPct", "gp", "lines"])
+              : null,
+            brief: data.mikeBrief
+              ? {
+                  health: data.mikeBrief.health,
+                  headline: data.mikeBrief.headline,
+                  drivers: data.mikeBrief.drivers,
+                  risks: data.mikeBrief.risks,
+                  actions: data.mikeBrief.actions,
+                }
+              : null,
+          },
+          sources: data.sources && data.sources.length ? data.sources : [source("Vendor 360", selectedHref, "assembled tenant dashes")],
+          nextSteps: withDefaultSteps(
+            (data.mikeBrief && data.mikeBrief.actions
+              ? data.mikeBrief.actions.map(function (row: { label: string; href: string }) {
+                  return step(row.label, row.href);
+                })
+              : []) as AskNextStep[],
+            [
+              step("Open Vendor 360", selectedHref),
+              step("Vendor Scorecard", href(scoped, "/executive-scorecards/vendor", data.identity ? { vendor: data.identity.vendor } : undefined)),
+            ]
+          ),
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Vendor 360 failed");
+      }
     },
   },
   {

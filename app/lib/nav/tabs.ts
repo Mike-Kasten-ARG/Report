@@ -4,6 +4,8 @@
  * Ask Mike is sidebar chrome (not a nav row) but is still a grantable permission.
  */
 
+import { mikes360HomeHref, mikes360NavSubtabs } from "../mikes360/catalog";
+
 export type NavSubtab = { name: string; path: string };
 
 export type NavSection = {
@@ -61,13 +63,10 @@ export const NAV_SECTIONS: NavSection[] = [
     id: MIKES_360_TAB_ID,
     name: "Mike's 360 Data",
     icon: "🧭",
-    href: "/mikes-360/customer",
+    href: mikes360HomeHref(),
     pathPrefixes: ["/mikes-360"],
     apiPrefixes: ["/api/mikes-360"],
-    subtabs: [
-      { name: "Customer 360", path: "/mikes-360/customer" },
-      { name: "Salesman 360", path: "/mikes-360/salesman" },
-    ],
+    subtabs: mikes360NavSubtabs(),
   },
   {
     id: "invoice-dash",
