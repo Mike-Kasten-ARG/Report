@@ -31,6 +31,8 @@ export default function AskMikeSummary({
   letter,
   score,
   scoreHref,
+  scoreTitle,
+  prompt,
   brief,
   sources,
   mikeSource,
@@ -40,6 +42,8 @@ export default function AskMikeSummary({
   letter: string;
   score: number | null;
   scoreHref: string;
+  scoreTitle?: string;
+  prompt?: string;
   brief: {
     health?: string;
     headline?: string;
@@ -65,7 +69,7 @@ export default function AskMikeSummary({
         <div>
           <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Ask Mike Summary</p>
           <p className="text-sm text-m-text-muted mt-2 italic">
-            “How healthy is {name || "this customer"}, and what should I do next?”
+            “{prompt || "How healthy is " + (name || "this customer") + ", and what should I do next?"}”
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -77,7 +81,7 @@ export default function AskMikeSummary({
           <Link
             href={scoreHref}
             className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold hover:bg-white/5 " + gradeChipClass(letter || "—")}
-            title="Open Customer Scorecard"
+            title={scoreTitle || "Open scorecard"}
           >
             {letter || "—"}
             {score != null ? " · " + Number(score).toFixed(1) : ""}

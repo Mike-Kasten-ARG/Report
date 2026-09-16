@@ -21,79 +21,22 @@ import CustomerChooser from "../../components/CustomerChooser";
 import KPICard from "../../components/KPICard";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
+import {
+  KpiLink,
+  MiniTable,
+  Mikes360Error,
+  Mikes360Header,
+  Mikes360Identity,
+  Mikes360Loading,
+  SliceError,
+  money,
+  trendText,
+} from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
-
-function money(n: any) {
-  return compactMoney(Number(n) || 0);
-}
-
-function trendText(pct: any, vs: any) {
-  if (pct == null || !Number.isFinite(Number(pct))) return undefined;
-  const rounded = Number(pct);
-  return (rounded >= 0 ? "+" : "") + rounded.toFixed(1) + "% vs " + vs;
-}
-
-function fmtDate(value: any) {
-  const text = String(value || "").slice(0, 10);
-  return text || "—";
-}
-
-function KpiLink({ href, children }: { href: string; children: any }) {
-  return (
-    <Link href={href} className="block h-full cursor-pointer" title="Open matching dashboard">
-      {children}
-    </Link>
-  );
-}
-
-function SliceError({ label, error }: { label: string; error?: string }) {
-  if (!error) return null;
-  return <p className="text-xs text-red-300 mt-2">{label} unavailable: {error}</p>;
-}
-
-function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[]; empty: string }) {
-  if (!rows || !rows.length) {
-    return <p className="text-sm text-m-text-muted">{empty}</p>;
-  }
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-m-border">
-            {columns.map(function (col: any) {
-              return (
-                <th key={col.key} className="px-3 py-2 text-left text-[11px] uppercase tracking-wide text-m-text-muted font-medium">
-                  {col.label}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(function (row: any, idx: number) {
-            return (
-              <tr key={idx} className="border-b border-m-border/60">
-                {columns.map(function (col: any) {
-                  const raw = row[col.key];
-                  const value = col.format === "money" ? money(raw) : col.format === "date" ? fmtDate(raw) : raw == null || raw === "" ? "—" : raw;
-                  return (
-                    <td key={col.key} className="px-3 py-2 text-white/90 whitespace-nowrap">
-                      {value}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 export default function Customer360Page() {
   const query = useInvoiceQuery();
@@ -162,25 +105,8 @@ export default function Customer360Page() {
     [suffix]
   );
 
-  if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Customer 360</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading && !data) return <Mikes360Loading />;
+  if (error) return <Mikes360Error title="Customer 360" error={error} />;
 
   const identity = data && data.identity;
   const sales = data && data.sales;
@@ -201,25 +127,17 @@ export default function Customer360Page() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
-        <div>
-          <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Mike&apos;s 360 Data</p>
-          <h1 className="text-2xl font-bold text-white mt-1">Customer 360</h1>
-          <p className="text-sm text-m-text-muted mt-1 max-w-3xl">
-            One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the
-            customer scorecard. Numbers are not invented.
-          </p>
-          <p className="text-xs text-m-text-muted mt-1">
-            {(query.year ? query.year : "Last 3 years") +
-              (query.month ? " · month " + query.month : "") +
-              (query.salesman ? " · " + query.salesman : " · All salesmen") +
-              (query.branch ? " · branch " + query.branch : " · All branches")}
-          </p>
-        </div>
-        {identity ? (
-          <ScorecardDigIn model={digIn} />
-        ) : null}
-      </div>
+      <Mikes360Header
+        title="Customer 360"
+        blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard. Numbers are not invented."
+        filterLine={
+          (query.year ? query.year : "Last 3 years") +
+          (query.month ? " · month " + query.month : "") +
+          (query.salesman ? " · " + query.salesman : " · All salesmen") +
+          (query.branch ? " · branch " + query.branch : " · All branches")
+        }
+        action={identity ? <ScorecardDigIn model={digIn} /> : null}
+      />
 
       <div className="mb-6">
         <CustomerChooser customers={(data && data.customers) || []} value={(identity && identity.cust) || customer} onChange={setCustomer} />
@@ -240,37 +158,23 @@ export default function Customer360Page() {
             canAskMike={canAskMike}
           />
 
-          <div className="bg-m-card rounded-lg border border-m-border p-5 mb-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Identity</p>
-                <h2 className="text-xl font-bold text-white mt-1">{identity.name}</h2>
-                <p className="text-sm text-m-text-muted mt-1">
-                  Customer # {identity.cust}
-                  {identity.branch ? " · Branch " + identity.branch : ""}
-                  {identity.salesman ? " · " + identity.salesman : ""}
-                </p>
-                {identity.letterLabel ? <p className="text-xs text-m-text-muted mt-1">{identity.letterLabel}</p> : null}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Link href={hrefs.invoices || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
-                  Invoices
-                </Link>
-                <Link href={hrefs.ar || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
-                  Open AR
-                </Link>
-                <Link href={hrefs.orders || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
-                  Open orders
-                </Link>
-                <Link href={hrefs.quotes || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
-                  Quotes
-                </Link>
-                <Link href={hrefs.scorecard || "#"} className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white">
-                  Scorecard
-                </Link>
-              </div>
-            </div>
-          </div>
+          <Mikes360Identity
+            title={identity.name}
+            subtitle={
+              "Customer # " +
+              identity.cust +
+              (identity.branch ? " · Branch " + identity.branch : "") +
+              (identity.salesman ? " · " + identity.salesman : "")
+            }
+            note={identity.letterLabel || undefined}
+            links={[
+              { href: hrefs.invoices, label: "Invoices" },
+              { href: hrefs.ar, label: "Open AR" },
+              { href: hrefs.orders, label: "Open orders" },
+              { href: hrefs.quotes, label: "Quotes" },
+              { href: hrefs.scorecard, label: "Scorecard" },
+            ]}
+          />
 
           <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales &amp; GP</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
