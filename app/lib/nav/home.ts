@@ -15,7 +15,7 @@ export type HomeTile = {
 
 const HOME_BLURBS: Record<string, string> = {
   "executive-overview": "Start the day with the CEO decision cockpit.",
-  settings: "Themes, tenant look, and the workspace audit trail.",
+  settings: "Themes, Inform NTE data freshness, and the workspace audit trail.",
   "mikes-360": "Customer, vendor, and salesman 360 views.",
   "mikes-report-builder": "Report Builder and Dashboard Builder in one studio.",
   "invoice-dash": "Revenue, margin, trends, and customer mix.",
