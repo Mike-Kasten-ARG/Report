@@ -1,29 +1,30 @@
 import { getSql } from "../db";
 import { customerKeyFromTaskId } from "./createTask";
+import {
+  collectionsSetupErrorMessage,
+  collectionsTablesReadable,
+  isCollectionsPermissionError,
+  wrapCollectionsDb,
+} from "./dbAccess";
 import { normalizeFollowUpAt, type FollowUpSource } from "./followUp";
 import { promiseTaskId } from "./promiseModel";
 
-function isPermissionError(e: unknown) {
-  const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
-  return msg.indexOf("permission denied") >= 0;
-}
-
-function isMissingRelation(e: unknown) {
-  const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
-  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
-}
-
 export function followUpDbSetupError(e: unknown) {
-  const msg = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.collection_task_follow_ups as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
+  return collectionsSetupErrorMessage(
+    e,
+    "TODO(backend): create public.collection_task_follow_ups as the database owner (see app/lib/collections/task-follow-ups.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role."
   );
 }
 
 export async function ensureFollowUpSchema() {
   const sql = getSql();
+  if (
+    await collectionsTablesReadable(async function () {
+      await sql`SELECT 1 FROM public.collection_task_follow_ups LIMIT 0`;
+    }, followUpDbSetupError)
+  ) {
+    return;
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.collection_task_follow_ups (
@@ -49,10 +50,7 @@ export async function ensureFollowUpSchema() {
       // Name is display-only. Writes still succeed without the column.
     }
   } catch (e) {
-    if (isPermissionError(e) || isMissingRelation(e)) {
-      throw new Error(followUpDbSetupError(e));
-    }
-    throw e;
+    throw new Error(followUpDbSetupError(e));
   }
 }
 
@@ -147,36 +145,39 @@ export async function upsertFollowUp(opts: {
   const customerName = String(opts.customerName || "").trim().slice(0, 200) || null;
   await ensureFollowUpSchema();
   const sql = getSql();
-  if (!followUpAt) {
-    await sql`
-      DELETE FROM public.collection_task_follow_ups
-      WHERE tenant_id = ${tenantId}::uuid AND task_id = ${taskId}
-    `;
-    return { taskId: taskId, followUpAt: null, customerName: customerName };
-  }
-  try {
-    await sql`
-      INSERT INTO public.collection_task_follow_ups (tenant_id, task_id, follow_up_at, source, updated_at, updated_by, customer_name)
-      VALUES (${tenantId}::uuid, ${taskId}, ${followUpAt}::date, ${source}, now(), ${userId}, ${customerName})
-      ON CONFLICT (tenant_id, task_id)
-      DO UPDATE SET
-        follow_up_at = EXCLUDED.follow_up_at,
-        source = EXCLUDED.source,
-        updated_at = now(),
-        updated_by = EXCLUDED.updated_by,
-        customer_name = COALESCE(EXCLUDED.customer_name, public.collection_task_follow_ups.customer_name)
-    `;
-  } catch {
-    await sql`
-      INSERT INTO public.collection_task_follow_ups (tenant_id, task_id, follow_up_at, source, updated_at, updated_by)
-      VALUES (${tenantId}::uuid, ${taskId}, ${followUpAt}::date, ${source}, now(), ${userId})
-      ON CONFLICT (tenant_id, task_id)
-      DO UPDATE SET
-        follow_up_at = EXCLUDED.follow_up_at,
-        source = EXCLUDED.source,
-        updated_at = now(),
-        updated_by = EXCLUDED.updated_by
-    `;
-  }
-  return { taskId: taskId, followUpAt: followUpAt, customerName: customerName };
+  return wrapCollectionsDb(async function () {
+    if (!followUpAt) {
+      await sql`
+        DELETE FROM public.collection_task_follow_ups
+        WHERE tenant_id = ${tenantId}::uuid AND task_id = ${taskId}
+      `;
+      return { taskId: taskId, followUpAt: null, customerName: customerName };
+    }
+    try {
+      await sql`
+        INSERT INTO public.collection_task_follow_ups (tenant_id, task_id, follow_up_at, source, updated_at, updated_by, customer_name)
+        VALUES (${tenantId}::uuid, ${taskId}, ${followUpAt}::date, ${source}, now(), ${userId}, ${customerName})
+        ON CONFLICT (tenant_id, task_id)
+        DO UPDATE SET
+          follow_up_at = EXCLUDED.follow_up_at,
+          source = EXCLUDED.source,
+          updated_at = now(),
+          updated_by = EXCLUDED.updated_by,
+          customer_name = COALESCE(EXCLUDED.customer_name, public.collection_task_follow_ups.customer_name)
+      `;
+    } catch (e) {
+      if (isCollectionsPermissionError(e)) throw e;
+      await sql`
+        INSERT INTO public.collection_task_follow_ups (tenant_id, task_id, follow_up_at, source, updated_at, updated_by)
+        VALUES (${tenantId}::uuid, ${taskId}, ${followUpAt}::date, ${source}, now(), ${userId})
+        ON CONFLICT (tenant_id, task_id)
+        DO UPDATE SET
+          follow_up_at = EXCLUDED.follow_up_at,
+          source = EXCLUDED.source,
+          updated_at = now(),
+          updated_by = EXCLUDED.updated_by
+      `;
+    }
+    return { taskId: taskId, followUpAt: followUpAt, customerName: customerName };
+  }, followUpDbSetupError);
 }

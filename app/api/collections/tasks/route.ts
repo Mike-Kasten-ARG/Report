@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "../../../lib/collections/followUp";
 import { followUpDbSetupError, upsertFollowUp } from "../../../lib/collections/followUpStore";
@@ -71,7 +72,8 @@ export async function PATCH(request: Request) {
       field: FOLLOW_UP_AT_FIELD,
     });
   } catch (e) {
-    return NextResponse.json({ error: followUpDbSetupError(e) }, { status: 500 });
+    const message = followUpDbSetupError(e);
+    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
   }
 }
 
@@ -136,6 +138,7 @@ export async function POST(request: Request) {
       field: FOLLOW_UP_AT_FIELD,
     });
   } catch (e) {
-    return NextResponse.json({ error: followUpDbSetupError(e) }, { status: 500 });
+    const message = followUpDbSetupError(e);
+    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
   }
 }

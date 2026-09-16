@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
+import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { createPromise, listPromises } from "../../../lib/collections/store";
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
   }
 }
 
@@ -79,6 +80,6 @@ export async function POST(request: Request) {
     if (clientError(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
   }
 }

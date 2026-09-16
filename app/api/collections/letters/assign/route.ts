@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
+import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { isLetterSelectionError, parseLetterSelection } from "../../../../lib/collections/letterTypes";
@@ -58,9 +59,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, assignmentId: saved.assignmentId });
   } catch (e: any) {
+    const message = e && e.message ? String(e.message) : "Assign failed";
     return NextResponse.json(
-      { ok: false, error: e && e.message ? e.message : "Assign failed" },
-      { status: 500 }
+      { ok: false, error: message },
+      { status: collectionsSetupHttpStatus(message) }
     );
   }
 }

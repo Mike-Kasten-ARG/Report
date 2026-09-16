@@ -1,5 +1,11 @@
 import { getSql } from "../db";
 import {
+  collectionsSetupErrorMessage,
+  collectionsTablesReadable,
+  isCollectionsMissingRelation,
+  isCollectionsPermissionError,
+} from "./dbAccess";
+import {
   bodyFromParagraphs,
   isSeededLetterKey,
   paragraphsFromBody,
@@ -8,22 +14,10 @@ import {
   type LetterTypeWrite,
 } from "./letterTypes";
 
-function isPermissionError(e: any) {
-  const msg = String((e && e.message) || e || "").toLowerCase();
-  return msg.indexOf("permission denied") >= 0;
-}
-
-function isMissingRelation(e: any) {
-  const msg = String((e && e.message) || e || "").toLowerCase();
-  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
-}
-
 export function letterTypeDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.collection_letter_types as the database owner (see app/lib/collections/letter-types.sql), then GRANT SELECT/INSERT/UPDATE to the app role. " +
-    msg
+  return collectionsSetupErrorMessage(
+    e,
+    "TODO(backend): create public.collection_letter_types as the database owner (see app/lib/collections/letter-types.sql), then GRANT SELECT/INSERT/UPDATE to the app role."
   );
 }
 
@@ -104,6 +98,13 @@ export function letterTypeMasterJson(row: CollectionLetterMaster) {
 
 export async function ensureLetterTypeSchema() {
   const sql = getSql();
+  if (
+    await collectionsTablesReadable(async function () {
+      await sql`SELECT 1 FROM public.collection_letter_types LIMIT 0`;
+    }, letterTypeDbSetupError)
+  ) {
+    return;
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.collection_letter_types (
@@ -126,10 +127,7 @@ export async function ensureLetterTypeSchema() {
       ON public.collection_letter_types (active, sort_order, name)
     `;
   } catch (e: any) {
-    if (isPermissionError(e)) {
-      throw new Error(letterTypeDbSetupError(e));
-    }
-    throw e;
+    throw new Error(letterTypeDbSetupError(e));
   }
 }
 
@@ -166,7 +164,12 @@ async function seedLetterTypesIfMissing() {
 
 async function loadMastersFromDb(): Promise<CollectionLetterMaster[]> {
   await ensureLetterTypeSchema();
-  await seedLetterTypesIfMissing();
+  try {
+    await seedLetterTypesIfMissing();
+  } catch (e: any) {
+    if (!isCollectionsPermissionError(e) && !isCollectionsMissingRelation(e)) throw e;
+    // SELECT grant without INSERT: list existing rows; do not invent a create.
+  }
   const sql = getSql();
   const rows = await sql`
     SELECT id, name, key, subject, greeting, paragraphs, closing, active, seeded, sort_order, updated_at
@@ -197,7 +200,7 @@ export async function listLetterTypeMasters(opts?: {
     }
     return rows;
   } catch (e: any) {
-    if (isPermissionError(e) || isMissingRelation(e)) {
+    if (isCollectionsPermissionError(e) || isCollectionsMissingRelation(e)) {
       if (opts && opts.seedFallback === false) {
         throw new Error(letterTypeDbSetupError(e));
       }
@@ -268,7 +271,7 @@ export async function createLetterTypeMaster(write: LetterTypeWrite): Promise<Co
   } catch (e: any) {
     const known = String((e && e.message) || "");
     if (known === "A letter type with that key already exists." || known === "Letter type was not saved.") throw e;
-    if (isPermissionError(e) || isMissingRelation(e)) {
+    if (isCollectionsPermissionError(e) || isCollectionsMissingRelation(e)) {
       throw new Error(letterTypeDbSetupError(e));
     }
     if (/duplicate|unique/i.test(known)) {
@@ -308,7 +311,7 @@ export async function updateLetterTypeMaster(
     if (!mapped) throw new Error("Letter type was not updated.");
     return mapped;
   } catch (e: any) {
-    if (isPermissionError(e) || isMissingRelation(e)) {
+    if (isCollectionsPermissionError(e) || isCollectionsMissingRelation(e)) {
       throw new Error(letterTypeDbSetupError(e));
     }
     throw e;

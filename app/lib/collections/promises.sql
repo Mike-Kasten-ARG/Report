@@ -56,6 +56,6 @@ CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
 CREATE INDEX IF NOT EXISTS collection_notes_tenant_type_idx
   ON public.collection_notes (tenant_id, note_type, created_at DESC);
 
--- Replace authenticator with the role in DATABASE_URL if different.
+-- Run this file as neondb_owner. Replace authenticator if DATABASE_URL uses a different role.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_notes TO authenticator;

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { loadPromiseSummaries } from "../../../../lib/collections/store";
@@ -45,6 +46,6 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
   }
 }

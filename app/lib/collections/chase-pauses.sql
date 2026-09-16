@@ -24,5 +24,5 @@ CREATE INDEX IF NOT EXISTS collection_chase_pauses_tenant_customer_idx
 CREATE INDEX IF NOT EXISTS collection_chase_pauses_tenant_invoice_idx
   ON public.collection_chase_pauses (tenant_id, invoice_id, updated_at DESC);
 
--- Replace authenticator with the role in DATABASE_URL if different.
+-- Run this file as neondb_owner. Replace authenticator if DATABASE_URL uses a different role.
 GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator;
