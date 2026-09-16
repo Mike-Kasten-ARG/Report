@@ -1,5 +1,5 @@
 import { canAccessTab } from "../nav/tabs";
-import { loadInventoryBundle } from "../inventoryLib";
+import { loadInventoryBundle, type InventoryBundle } from "../inventoryLib";
 import { predictCollections } from "./cash";
 import {
   predictLocationImbalance,
@@ -45,7 +45,10 @@ async function safe<T>(label: string, run: () => Promise<T>, fallback: T): Promi
   }
 }
 
-export async function runPredictions(ctx: PredictContext): Promise<PredictResult> {
+export async function runPredictions(
+  ctx: PredictContext,
+  preloaded?: { inventoryBundle?: InventoryBundle | null }
+): Promise<PredictResult> {
   const groups: PredictorGroup[] = [];
   const byId: Record<string, PredictorGroup> = {};
 
@@ -53,12 +56,15 @@ export async function runPredictions(ctx: PredictContext): Promise<PredictResult
   const needPurchasing = tabAllowed(ctx, "purchasing-dash");
   const needSales = tabAllowed(ctx, "invoice-dash") || tabAllowed(ctx, "executive-scorecards");
   const needCash = tabAllowed(ctx, "ar-ap-dash");
+  const hasPreloadedBundle = !!(preloaded && Object.prototype.hasOwnProperty.call(preloaded, "inventoryBundle"));
 
-  const inventoryP = needInventory
-    ? loadInventoryBundle(ctx.companyTag).catch(function () {
-        return null;
-      })
-    : Promise.resolve(null);
+  const inventoryP = !needInventory
+    ? Promise.resolve(null)
+    : hasPreloadedBundle
+      ? Promise.resolve(preloaded && preloaded.inventoryBundle ? preloaded.inventoryBundle : null)
+      : loadInventoryBundle(ctx.companyTag).catch(function () {
+          return null;
+        });
   const purchasingP = needPurchasing || needInventory
     ? loadPurchasingPredictBundle(ctx).catch(function () {
         return null;

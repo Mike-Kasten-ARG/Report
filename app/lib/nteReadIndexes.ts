@@ -1,0 +1,64 @@
+import { getSql } from "./db";
+
+/**
+ * Functional indexes matching TRIM(tenant_id::text) filters used on NTE extracts.
+ * CREATE INDEX may fail after shared-DB grant changes (app role is not table owner);
+ * callers must ignore that and still run sargable aggregates.
+ */
+export const NTE_READ_INDEX_SQL = [
+  `CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_inv_date_idx
+     ON public.nte_invoice_h ((TRIM(tenant_id::text)), inv_date)`,
+  `CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_invoice_num_idx
+     ON public.nte_invoice_h ((TRIM(tenant_id::text)), invoice_num)`,
+  `CREATE INDEX IF NOT EXISTS nte_invoice_d_tenant_invoice_idx
+     ON public.nte_invoice_d ((TRIM(tenant_id::text)), "INVOICE#")`,
+  `CREATE INDEX IF NOT EXISTS nte_accounting_open_ar_tenant_idx
+     ON public.nte_accounting_open_ar ((TRIM(tenant_id::text)))`,
+  `CREATE INDEX IF NOT EXISTS nte_accounting_open_ap_tenant_idx
+     ON public.nte_accounting_open_ap ((TRIM(tenant_id::text)))`,
+  `CREATE INDEX IF NOT EXISTS nte_inventory_value_tenant_idx
+     ON public.nte_inventory_value ((TRIM(tenant_id::text)))`,
+  `CREATE INDEX IF NOT EXISTS nte_so_h_tenant_idx
+     ON public.nte_so_h ((TRIM(tenant_id::text)))`,
+  `CREATE INDEX IF NOT EXISTS nte_quotes_h_tenant_idx
+     ON public.nte_quotes_h ((TRIM(tenant_id::text)))`,
+];
+
+let indexPromise: Promise<void> | null = null;
+
+function isPermissionError(error: unknown) {
+  const message = error && typeof error === "object" && "message" in error ? String((error as { message?: string }).message || "") : String(error || "");
+  return /permission denied|must be owner|must be member of role|42501/i.test(message);
+}
+
+async function createNteReadIndexes(): Promise<void> {
+  const sql = getSql() as any;
+  for (let i = 0; i < NTE_READ_INDEX_SQL.length; i++) {
+    try {
+      if (typeof sql.query === "function") await sql.query(NTE_READ_INDEX_SQL[i]);
+      else await sql(NTE_READ_INDEX_SQL[i]);
+    } catch (error) {
+      if (isPermissionError(error)) continue;
+      const message = error && typeof error === "object" && "message" in error ? String((error as { message?: string }).message || "") : "";
+      if (/already exists|duplicate|does not exist|undefined column|42703|42P01/i.test(message)) continue;
+    }
+  }
+}
+
+/** Kick off once per isolate. Do not await on the Morning Brief core path. */
+export function ensureNteReadIndexes(): Promise<void> {
+  if (!indexPromise) {
+    indexPromise = createNteReadIndexes().catch(function () {
+      /* shared-DB grants may block DDL; queries still run */
+    });
+  }
+  return indexPromise;
+}
+
+export function nteInvoiceHHasTenantDateIndexSql() {
+  const joined = NTE_READ_INDEX_SQL.join("\n");
+  return (
+    joined.indexOf("nte_invoice_h_tenant_inv_date_idx") >= 0 &&
+    joined.indexOf("(TRIM(tenant_id::text)), inv_date") >= 0
+  );
+}
