@@ -1,5 +1,6 @@
 import type { CrmProspect } from "./prospectModel";
-import { CRM_PROSPECTS_API_HREF, crmProspectApiHref } from "./prospectRoutes";
+import { CRM_PROSPECT_STORAGE } from "./prospectModel";
+import { CRM_PROSPECTS_API_HREF, crmProspectApiHref, crmProspectHref } from "./prospectRoutes";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -14,27 +15,28 @@ export function normalizeCrmProspect(value: unknown): CrmProspect | null {
   const row = asRecord(value);
   if (!row) return null;
   const id = text(row.id);
-  if (!id) return null;
-  const nteCustomerId = text(row.nteCustomerId != null ? row.nteCustomerId : row.nte_customer_id);
-  const accountMatchRaw = text(row.accountMatch).toLowerCase();
+  const companyName = text(row.companyName != null ? row.companyName : row.company_name);
+  if (!id || !companyName) return null;
+  const convertedNteCustomerId = text(
+    row.convertedNteCustomerId != null ? row.convertedNteCustomerId : row.converted_nte_customer_id
+  );
   return {
     id: id,
+    tenantId: text(row.tenantId != null ? row.tenantId : row.tenant_id),
+    companyName: companyName,
     contactName: text(row.contactName != null ? row.contactName : row.contact_name),
-    companyName: text(row.companyName != null ? row.companyName : row.company_name),
     email: text(row.email),
     phone: text(row.phone),
     notes: text(row.notes),
-    stage: text(row.stage) || "Lead",
-    nteCustomerId: nteCustomerId,
-    accountName: text(row.accountName != null ? row.accountName : row.account_name),
-    accountHref: text(row.accountHref != null ? row.accountHref : row.account_href) || null,
-    accountMatch: accountMatchRaw === "linked" ? "linked" : "unmatched",
-    opportunityName: text(row.opportunityName != null ? row.opportunityName : row.opportunity_name),
-    opportunityHref: text(row.opportunityHref != null ? row.opportunityHref : row.opportunity_href),
-    href: text(row.href),
-    storage: text(row.storage) === "crm_prospects" ? "crm_prospects" : "crm_opportunities",
+    status: text(row.status) || "open",
+    opportunityId: text(row.opportunityId != null ? row.opportunityId : row.opportunity_id),
+    convertedNteCustomerId: convertedNteCustomerId,
+    convertedAccountHref: text(row.convertedAccountHref != null ? row.convertedAccountHref : row.converted_account_href) || null,
+    createdBy: text(row.createdBy != null ? row.createdBy : row.created_by),
     createdAt: text(row.createdAt != null ? row.createdAt : row.created_at),
     updatedAt: text(row.updatedAt != null ? row.updatedAt : row.updated_at),
+    href: text(row.href) || crmProspectHref(id),
+    storage: CRM_PROSPECT_STORAGE,
   };
 }
 
@@ -42,7 +44,6 @@ export async function fetchCrmProspects(opts?: { q?: string }): Promise<{
   prospects: CrmProspect[];
   q: string;
   storage: string;
-  stage: string;
   error?: string;
 }> {
   const params = new URLSearchParams();
@@ -57,8 +58,7 @@ export async function fetchCrmProspects(opts?: { q?: string }): Promise<{
     return {
       prospects: [],
       q: q,
-      storage: "crm_opportunities",
-      stage: "Lead",
+      storage: CRM_PROSPECT_STORAGE,
       error: text(data.error) || "Failed to load prospects",
     };
   }
@@ -71,20 +71,8 @@ export async function fetchCrmProspects(opts?: { q?: string }): Promise<{
   return {
     prospects: prospects,
     q: text(data.q) || q,
-    storage: text(data.storage) || "crm_opportunities",
-    stage: text(data.stage) || "Lead",
+    storage: text(data.storage) || CRM_PROSPECT_STORAGE,
   };
-}
-
-export async function fetchCrmProspect(id: string): Promise<{ prospect: CrmProspect | null; error?: string }> {
-  const res = await fetch(crmProspectApiHref(id));
-  const data = await res.json().catch(function () {
-    return {};
-  });
-  if (!res.ok) {
-    return { prospect: null, error: text(data.error) || "Failed to load prospect" };
-  }
-  return { prospect: normalizeCrmProspect(data.prospect) };
 }
 
 export async function createCrmProspectRequest(body: {
@@ -107,3 +95,5 @@ export async function createCrmProspectRequest(body: {
   }
   return { prospect: normalizeCrmProspect(data.prospect) };
 }
+
+export { crmProspectApiHref };

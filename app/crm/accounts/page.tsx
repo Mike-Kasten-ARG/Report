@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import { searchQueryFromParams } from "../../lib/crm/accountsRoutes";
+import { prospectIdFromParams } from "../../lib/crm/prospectRoutes";
 import AccountsListClient from "./AccountsListClient";
+import AccountsProspectsPanel from "./AccountsProspectsPanel";
 import AccountsSearchForm from "./AccountsSearchForm";
 import CrmAccountsFrame from "./CrmAccountsFrame";
 
@@ -9,21 +11,24 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Accounts · MCubed CRM",
-  description: "CRM accounts from public.nte_customer.",
+  description: "CRM accounts from public.nte_customer and Create Prospect on crm_prospects.",
 };
 
 export default function CrmAccountsPage({
   searchParams,
 }: {
-  searchParams: { q?: string | string[] };
+  searchParams: { q?: string | string[]; prospect?: string | string[] };
 }) {
   const q = searchQueryFromParams(searchParams);
+  const prospectId = prospectIdFromParams(searchParams);
   return (
     <CrmAccountsFrame>
       <CrmPageHeader title="Accounts">
         Search <code className="text-white/80">public.nte_customer</code> by name or account number. Detail
-        deep-links use <code className="text-white/80">nteCustomerId</code>.
+        deep-links use <code className="text-white/80">nteCustomerId</code>. Use <strong>+ Create</strong> for a
+        prospect that is not an account yet.
       </CrmPageHeader>
+      <AccountsProspectsPanel initialProspectId={prospectId} />
       <AccountsSearchForm q={q} />
       <AccountsListClient q={q} />
     </CrmAccountsFrame>

@@ -25,9 +25,9 @@ export async function GET(_request: Request, context: { params: { id: string } }
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load CRM prospect";
-    const missing = /CRM_DATABASE_URL is not set|crm_opportunities was not found|crm_quotes was not found/i.test(msg);
+    const missing = /CRM_DATABASE_URL is not set|crm_prospects was not found/i.test(msg);
     return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_opportunities" } },
+      { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_prospects" } },
       { status: missing ? 503 : 500 }
     );
   }

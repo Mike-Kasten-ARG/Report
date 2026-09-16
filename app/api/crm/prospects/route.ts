@@ -17,16 +17,15 @@ export async function GET(request: Request) {
     return NextResponse.json({
       prospects: data.prospects,
       q: q,
-      stage: data.stage,
       storage: data.storage,
       tenantId: gated.tenantId,
       source: data.source,
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load CRM prospects";
-    const missing = /CRM_DATABASE_URL is not set|crm_opportunities was not found|crm_quotes was not found/i.test(msg);
+    const missing = /CRM_DATABASE_URL is not set|crm_prospects was not found/i.test(msg);
     return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_opportunities" } },
+      { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_prospects" } },
       { status: missing ? 503 : 500 }
     );
   }
@@ -43,12 +42,15 @@ export async function POST(request: Request) {
     if (isProspectWriteParseError(parsed)) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const data = await createCrmProspect({ tenantId: gated.tenantId, write: parsed });
+    const data = await createCrmProspect({
+      tenantId: gated.tenantId,
+      createdBy: gated.username || gated.userId,
+      write: parsed,
+    });
     return NextResponse.json(
       {
         prospect: data.prospect,
         storage: data.storage,
-        accountMatch: data.accountMatch,
         tenantId: gated.tenantId,
         source: data.source,
       },
@@ -56,9 +58,9 @@ export async function POST(request: Request) {
     );
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to create CRM prospect";
-    const missing = /CRM_DATABASE_URL is not set|crm_opportunities was not found/i.test(msg);
+    const missing = /CRM_DATABASE_URL is not set|crm_prospects was not found/i.test(msg);
     return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_opportunities" } },
+      { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_prospects" } },
       { status: missing ? 503 : 500 }
     );
   }

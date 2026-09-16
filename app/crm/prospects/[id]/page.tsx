@@ -1,16 +1,10 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import ProspectDetailClient from "./ProspectDetailClient";
+import { redirect } from "next/navigation";
+import { crmProspectHref } from "../../../lib/crm/prospectRoutes";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Prospect · MCubed CRM",
-  description: "CRM prospect detail from Lead-stage opportunities.",
-};
-
-export default function CrmProspectDetailPage({ params }: { params: { id: string } }) {
+/** Prospect detail opens on Accounts as a drawer. */
+export default function CrmProspectDetailRedirectPage({ params }: { params: { id: string } }) {
   const prospectId = decodeURIComponent(String(params.id || "")).trim();
-  if (!prospectId) notFound();
-  return <ProspectDetailClient prospectId={prospectId} />;
+  redirect(crmProspectHref(prospectId));
 }

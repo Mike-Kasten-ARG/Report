@@ -13,10 +13,10 @@ export async function crmAccountsTenantId(): Promise<string> {
 }
 
 export async function requireCrmAccountsApi(): Promise<
-  { ok: true; tenantId: string; userId: string } | { ok: false; response: NextResponse }
+  { ok: true; tenantId: string; userId: string; username: string } | { ok: false; response: NextResponse }
 > {
   const gated = await requireMasterSession();
   if (!gated.ok) return gated;
   const tenantId = await crmAccountsTenantId();
-  return { ok: true, tenantId: tenantId, userId: gated.userId };
+  return { ok: true, tenantId: tenantId, userId: gated.userId, username: gated.username };
 }

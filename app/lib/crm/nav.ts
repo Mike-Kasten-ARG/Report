@@ -3,7 +3,7 @@
  * Coder 3 owns /crm/accounts + /crm/accounts/[id] and nests Quotes/Opps under /crm/opportunities.
  * Coder 4 owns /crm/contacts + /api/crm/contacts.
  * Coder 2 owns Account↔Collections bridge on /crm/accounts/[id].
- * Prospects is Path A Create Prospect (Lead-stage crm_opportunities). Do not edit Opps/Quotes pages.
+ * Create Prospect is on Accounts (+ Create) → public.crm_prospects. No Prospects nav item.
  * Activity nav is chrome after Opportunities (B6). B5 owns notes/last-touch on public.crm_activities.
  * Do not insert above Contacts. Do not edit /crm/opportunities pages.
  */
@@ -11,12 +11,11 @@
 export const CRM_HOME_HREF = "/crm/accounts";
 export const CRM_ACCOUNTS_HREF = "/crm/accounts";
 export const CRM_CONTACTS_HREF = "/crm/contacts";
-export const CRM_PROSPECTS_HREF = "/crm/prospects";
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_ACTIVITY_HREF = "/crm/activity";
 
 export type CrmNavItem = {
-  id: "accounts" | "contacts" | "prospects" | "opportunities" | "activity";
+  id: "accounts" | "contacts" | "opportunities" | "activity";
   name: string;
   path: string;
 };
@@ -24,7 +23,6 @@ export type CrmNavItem = {
 export const CRM_NAV: CrmNavItem[] = [
   { id: "accounts", name: "Accounts", path: CRM_ACCOUNTS_HREF },
   { id: "contacts", name: "Contacts", path: CRM_CONTACTS_HREF },
-  { id: "prospects", name: "Prospects", path: CRM_PROSPECTS_HREF },
   { id: "opportunities", name: "Opportunities", path: CRM_OPPORTUNITIES_HREF },
   { id: "activity", name: "Activity", path: CRM_ACTIVITY_HREF },
 ];
