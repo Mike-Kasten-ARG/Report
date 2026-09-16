@@ -8,6 +8,7 @@ import {
   openaiAskTools,
   runAskTool,
 } from "../askTools";
+import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
 
@@ -134,6 +135,7 @@ Rules:
 - Forecasts come only from get_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact. If a type was skipped (including multi-location with no warehouse data), say so.
 - Cross-domain questions should call more than one tool.
 - Keep answers short. Do not mention sync gaps or extract freshness.
+- Customer 360 health: ${CUSTOMER_360_HEALTH_PROMPT_RULES} Quote brief.headline / risks.why. Do not infer Healthy from an empty risk list.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}, productLine=${productLine || "all"}, priceGroup=${priceGroup || "all"}.
 ${customerLine}
