@@ -1,8 +1,12 @@
 import { CUSTOMER_SCORE_METRICS, type CustomerScoreMetricId } from "./customerScorecard";
 import { SALES_SCORE_METRICS, type SalesScoreMetricId } from "./salesScorecard";
+import {
+  SALESPERSON_SCORE_METRICS,
+  type SalespersonScoreMetricId,
+} from "./salespersonScorecard";
 import { VENDOR_SCORE_METRICS, type VendorScoreMetricId } from "./vendorScorecard";
 
-export type ScorecardKind = "Sales" | "Customer" | "Vendor";
+export type ScorecardKind = "Sales" | "Customer" | "Vendor" | "Salesperson";
 
 export type ScorecardHrefFilters = {
   year?: string;
@@ -97,6 +101,17 @@ function linksFor(kind: ScorecardKind, filters: ScorecardHrefFilters, extraId: s
         href: scorecardHref("/invoice-dash/drilldown", filters, { metric: "lines", vendor: extraId }),
       },
       { label: "Returns overview", href: scorecardHref("/returns-dash/overview", filters) },
+    ];
+  }
+  if (kind === "Salesperson") {
+    const salesman = extraId || filters.salesman || "";
+    const scoped = salesman ? { ...filters, salesman: salesman } : filters;
+    return [
+      { label: "Invoice overview", href: scorecardHref("/invoice-dash/overview", scoped) },
+      { label: "Margin report", href: scorecardHref("/invoice-dash/margin", scoped) },
+      { label: "Invoice detail", href: scorecardHref("/invoice-dash/detail", scoped) },
+      { label: "Salesman 360", href: scorecardHref("/mikes-360/salesman", scoped) },
+      { label: "Top products / customers", href: scorecardHref("/invoice-dash/top-products", scoped) },
     ];
   }
   return [
@@ -519,5 +534,75 @@ export function buildVendorDigIn(
     driversHelp: picked.help,
     movers: movers,
     links: linksFor("Vendor", filters, vendor),
+  };
+}
+
+export function buildSalespersonDigIn(
+  data: any,
+  filters: ScorecardHrefFilters,
+  lookback?: DigInLookback | null
+): DigInModel | null {
+  const selected = data && data.selected;
+  if (!selected) return null;
+  const metrics = selected.metrics || {};
+  const vsLabel = data.vsLabel ? String(data.vsLabel) : "last year";
+  const growthPct = finiteNumber(selected.growthPct);
+  const rows: WeightedRow[] = [];
+  for (let i = 0; i < SALESPERSON_SCORE_METRICS.length; i++) {
+    const meta = SALESPERSON_SCORE_METRICS[i];
+    const id = meta.id as SalespersonScoreMetricId;
+    const row = metrics[id];
+    const percentile = row ? finiteNumber(row.percentile) : null;
+    const raw = row ? finiteNumber(row.raw) : null;
+    let rawLabel = "";
+    if ((id === "sales" || id === "gp") && raw != null) rawLabel = compactMoney(raw);
+    else if (id === "growth" && growthPct != null) rawLabel = signedPct(growthPct, "%") + " vs " + vsLabel;
+    else if (id === "growth" && raw != null) rawLabel = compactMoney(raw);
+    else if (id === "invoices" && raw != null) rawLabel = Math.round(raw).toLocaleString("en-US") + " invoices";
+    else if (id === "gpPct" && raw != null) rawLabel = raw.toFixed(1) + "%";
+    rows.push({
+      id: id,
+      name: meta.name,
+      short: meta.short,
+      contribution: row && !row.missing ? Number(row.contribution) || 0 : 0,
+      effectiveWeight: row ? Number(row.effectiveWeight) || 0 : 0,
+      missing: !row || row.missing,
+      scoreLabel: percentile == null ? "—" : percentile.toFixed(1) + " / 100",
+      detail: peerDetail(percentile, row ? Number(row.peers) || 0 : 0, rawLabel),
+      yoyPct: id === "growth" ? growthPct : null,
+    });
+  }
+  const picked = pickDrivers(rows);
+  const score = finiteNumber(selected.score);
+  const rank = selected.rank ? String(selected.rank) : "—";
+  const name = selected.name ? String(selected.name) : "This salesperson";
+  const scoreLine =
+    name +
+    " is " +
+    (score == null ? "unscored" : score.toFixed(1) + " / 100") +
+    ", rank " +
+    rank;
+  const movers: DigInMover[] = [];
+  pushMover(movers, scoreMover("mom", "Overall score", data.mom ? finiteNumber(data.mom.delta) : null, "vs last month"));
+  pushMover(
+    movers,
+    scoreMover("six", "Overall score", data.six ? finiteNumber(data.six.delta) : null, "vs 6 months ago")
+  );
+  pushMover(movers, yoyMover("growth", "Year-over-year growth", growthPct, "%", vsLabel));
+  const salesman = selected.salesman ? String(selected.salesman) : "";
+  return {
+    title: "Salesperson — Dig in",
+    kind: "Salesperson",
+    subtitle: name,
+    letter: "",
+    score: score,
+    vsLabel: vsLabel,
+    windowLabel: vsLabel ? "Growth vs " + vsLabel : "",
+    lookback: lookbackFromData(data, lookback || null),
+    summary: buildSummary(scoreLine, picked.hurt, picked.help),
+    driversHurt: picked.hurt,
+    driversHelp: picked.help,
+    movers: movers,
+    links: linksFor("Salesperson", filters, salesman),
   };
 }
