@@ -418,7 +418,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_customer_360",
     description:
-      "Customer 360 for one account: identity, YTD/LYTD sales and GP, open AR + aging, open orders, outstanding quotes, scorecard grade, risks, and recommended actions. Prefer this when the user asks about one customer.",
+      "Customer 360 for one account: identity, YTD/LYTD sales and GP, open AR + aging, open orders, outstanding quotes, scorecard grade, health (Healthy / Mixed / Strained / Unscored / At risk), risks, and recommended actions. Prefer this when the user asks about one customer. brief.health is authoritative — never treat an unscored scorecard or ~$0 YTD as Healthy just because risks are empty.",
     parameters: schema({
       customer: { type: "string", description: "Customer number or name; uses the page-selected customer when omitted" },
     }),

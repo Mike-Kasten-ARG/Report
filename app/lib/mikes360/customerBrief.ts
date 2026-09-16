@@ -75,6 +75,11 @@ function countLabel(n: number) {
   return Math.round(Number(n) || 0).toLocaleString("en-US");
 }
 
+export const CUSTOMER_360_HEALTH_PROMPT_RULES =
+  "Never call a customer Healthy when the scorecard is unscored or YTD sales are ~$0. " +
+  "An empty exception or risk list is not evidence of health. " +
+  "Keep the tool brief.health label (Unscored, At risk, Mixed, Strained, or Healthy) and state the why.";
+
 export function customerLetterGrade(score: number | null) {
   if (score == null || !Number.isFinite(score)) return { letter: "—", label: "Unscored vs peers" };
   if (score >= 90) return { letter: "A", label: "Top of the peer book" };
@@ -86,14 +91,32 @@ export function customerLetterGrade(score: number | null) {
   return { letter: "F", label: "Well behind peers" };
 }
 
+function ytdIsEmpty(snap: Customer360Snap) {
+  return Math.abs(Number(snap.ytd) || 0) < 1;
+}
+
+function scorecardUnscored(snap: Customer360Snap) {
+  return snap.score == null || !Number.isFinite(Number(snap.score));
+}
+
 function healthLabel(snap: Customer360Snap, risks: Customer360Risk[]) {
   const top = risks[0];
+  const unscored = scorecardUnscored(snap);
+  const noYtd = ytdIsEmpty(snap);
+  // $0 YTD on a selected account is never a healthy read, even with no exceptions.
+  if (noYtd) {
+    if (top && top.severity === "critical") return "Strained";
+    return "At risk";
+  }
+  // Unscored ≠ healthy. Empty exception list is not a peer grade.
+  if (unscored) {
+    if (top && top.severity === "critical") return "Strained";
+    return "Unscored";
+  }
   if (top && top.severity === "critical") return "Strained";
-  const score = snap.score;
-  if (score != null && score >= 60 && (!top || top.severity === "watch")) return "Healthy";
-  if (score != null && score >= 45) return "Mixed";
-  if (score == null && !risks.length && snap.ytd > 0) return "Mixed";
-  if (!risks.length && (score == null || score >= 50)) return "Healthy";
+  const score = snap.score as number;
+  if (score >= 60 && (!top || top.severity === "watch")) return "Healthy";
+  if (score >= 45) return "Mixed";
   return "Strained";
 }
 
@@ -117,6 +140,35 @@ function pushRisk(rows: Customer360Risk[], row: Omit<Customer360Risk, "severity"
 export function buildCustomer360Risks(snap: Customer360Snap): Customer360Risk[] {
   const rows: Customer360Risk[] = [];
   const hrefs = snap.hrefs;
+
+  if (ytdIsEmpty(snap)) {
+    pushRisk(rows, {
+      id: "ytd-zero",
+      weight: snap.lytd > 0 ? 78 : 64,
+      title: "No YTD sales",
+      metric:
+        compact(snap.ytd) +
+        " YTD" +
+        (snap.lytd > 0 ? " · LYTD " + compact(snap.lytd) : "") +
+        (snap.invoices ? " · " + countLabel(snap.invoices) + " invoices" : ""),
+      why:
+        snap.lytd > 0
+          ? "This account billed last year but has ~$0 year to date in this filter. An empty exception list is not a healthy grade."
+          : "YTD sales are ~$0 on a selected account. Missing exceptions is not the same as a healthy book.",
+      href: hrefs.invoices,
+    });
+  }
+
+  if (scorecardUnscored(snap)) {
+    pushRisk(rows, {
+      id: "unscored",
+      weight: 48,
+      title: "Scorecard unscored",
+      metric: "Unscored vs peers in this filter",
+      why: "There is no peer score for this account in the current filter. Unscored is not Healthy.",
+      href: hrefs.scorecard,
+    });
+  }
 
   if (snap.score != null && snap.score < 50) {
     pushRisk(rows, {
@@ -240,6 +292,17 @@ export function buildCustomer360Risks(snap: Customer360Snap): Customer360Risk[] 
 }
 
 function pickPositive(snap: Customer360Snap) {
+  if (ytdIsEmpty(snap) && scorecardUnscored(snap)) {
+    return "Scorecard unscored and YTD sales are $0 — that is not a healthy read.";
+  }
+  if (ytdIsEmpty(snap)) {
+    return (
+      "YTD sales are $0" + (snap.lytd > 0 ? " versus LYTD " + compact(snap.lytd) : " in this filter") + "."
+    );
+  }
+  if (scorecardUnscored(snap)) {
+    return "Scorecard unscored vs peers in this filter — no grade to treat as healthy.";
+  }
   if (snap.growthPct != null && snap.growthPct >= 3 && snap.ytd > 0) {
     return "YTD sales " + compact(snap.ytd) + " are " + snap.growthPct.toFixed(1) + "% ahead of last year.";
   }
@@ -292,6 +355,8 @@ function buildActions(snap: Customer360Snap, risks: Customer360Risk[]): Customer
     const row = risks[i];
     let label = row.title;
     if (row.id === "ar-overdue" || row.id === "ar-aged") label = "Work open AR on " + snap.name + ".";
+    else if (row.id === "ytd-zero") label = "Find why YTD sales are $0 on " + snap.name + ".";
+    else if (row.id === "unscored") label = "Open the customer scorecard and confirm this filter has invoices.";
     else if (row.id === "yoy") label = "Open invoices and check the YoY mix.";
     else if (row.id === "score") label = "Dig into the customer scorecard mix.";
     else if (row.id === "aged-orders") label = "Clear aged open orders.";
@@ -379,6 +444,10 @@ export function customer360Prompt(snap: Customer360Snap, brief: Customer360Brief
     "- Start with the health label: " +
     brief.health +
     ".\n" +
+    "- " +
+    CUSTOMER_360_HEALTH_PROMPT_RULES +
+    "\n" +
+    "- Do not rewrite Unscored or At risk into Healthy.\n" +
     "- One or two sentences, max 45 words.\n" +
     "- Plain text only. No markdown. No bullet list.\n" +
     "- Never mention sync gaps, extract freshness, or missing warehouses.\n\n" +

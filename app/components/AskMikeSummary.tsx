@@ -10,7 +10,8 @@ type Risk = { id: string; severity: string; title: string; metric: string; why: 
 
 function healthChipClass(health: string) {
   if (health === "Healthy") return "bg-green-500/20 text-green-300 border-green-500/40";
-  if (health === "Mixed") return "bg-yellow-500/20 text-yellow-200 border-yellow-500/40";
+  if (health === "Mixed" || health === "Unscored") return "bg-yellow-500/20 text-yellow-200 border-yellow-500/40";
+  if (health === "At risk" || health === "Needs attention") return "bg-orange-500/20 text-orange-200 border-orange-500/40";
   return "bg-red-500/20 text-red-300 border-red-500/40";
 }
 
