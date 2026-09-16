@@ -35,6 +35,7 @@ check("schema tenant + user + prompt", /tenant_id uuid NOT NULL/.test(schemaSql)
 check("schema cadence + ny tz", /cadence text NOT NULL DEFAULT 'weekdays'/.test(schemaSql) && /America\/New_York/.test(schemaSql));
 check("schema owner email + extras", /owner_email text NOT NULL/.test(schemaSql) && /extra_recipients jsonb/.test(schemaSql));
 check("schema send log", /ask_mike_schedule_send_log/.test(schemaSql));
+check("probe before ddl", /SELECT 1 FROM public.ask_mike_schedules LIMIT 0/.test(store));
 check("store list scoped", /tenant_id = \$\{tenantId\}::uuid/.test(store) && /user_id = \$\{owner\}/.test(store));
 check("store join saved prompt", /INNER JOIN public.ask_mike_saved_prompts/.test(store));
 check("cadence daily|weekdays", /"daily"/.test(types) && /"weekdays"/.test(types));

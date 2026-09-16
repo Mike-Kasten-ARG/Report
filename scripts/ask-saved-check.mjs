@@ -28,6 +28,7 @@ const tabs = read("app/lib/nav/tabs.ts");
 check("schema tenant + user", /tenant_id uuid NOT NULL/.test(schemaSql) && /user_id text NOT NULL/.test(schemaSql));
 check("schema mode + pin", /mode text NOT NULL DEFAULT 'normal'/.test(schemaSql) && /pinned boolean NOT NULL DEFAULT false/.test(schemaSql));
 check("schema recent index", /pinned DESC, last_used_at DESC/.test(schemaSql));
+check("probe before ddl", /SELECT 1 FROM public.ask_mike_saved_prompts LIMIT 0/.test(store));
 check("store list scoped", /tenant_id = \$\{tenantId\}::uuid/.test(store) && /user_id = \$\{owner\}/.test(store));
 check("store list order", /ORDER BY pinned DESC, last_used_at DESC, updated_at DESC/.test(store));
 check("store writes scoped", /AND user_id = \$\{owner\}/.test(store) && /AND tenant_id = \$\{opts\.tenantId\}::uuid/.test(store));

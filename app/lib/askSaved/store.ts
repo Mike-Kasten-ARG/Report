@@ -57,6 +57,17 @@ function rowToSaved(row: any): SavedPrompt {
 export async function ensureAskSavedSchema() {
   const sql = getSql();
   try {
+    await sql`SELECT 1 FROM public.ask_mike_saved_prompts LIMIT 0`;
+    return;
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      throw new Error(askSavedDbSetupError(probeErr));
+    }
+    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
+      throw probeErr;
+    }
+  }
+  try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.ask_mike_saved_prompts (
         id uuid PRIMARY KEY,
