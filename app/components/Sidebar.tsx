@@ -16,6 +16,11 @@ import {
   navSectionMatches,
   stripSidebarFilterParams,
 } from "../lib/sidebarRail";
+import {
+  selectedTenantId as sessionTenantId,
+  tenantsForFilterSelect,
+  type FilterTenant,
+} from "../lib/auth/tenantFilter";
 import { sidebarYears } from "../lib/years";
 import { useSession } from "next-auth/react";
 import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS } from "../lib/nav/tabs";
@@ -30,7 +35,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, update: updateSession } = useSession();
   const isMaster = !!(session && session.user && session.user.isMaster);
   const allowedTabs = session && session.user ? session.user.allowedTabs : null;
   const tabAccess = { isMaster: isMaster, allowedTabs: allowedTabs };
@@ -49,6 +54,8 @@ export default function Sidebar() {
   const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
   const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
   const [navQuery, setNavQuery] = useState("");
+  const [tenants, setTenants] = useState<FilterTenant[]>([]);
+  const [tenantPending, setTenantPending] = useState(false);
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
@@ -61,6 +68,13 @@ export default function Sidebar() {
   const selectedVendor = searchParams.get("vendor") || "";
   const selectedProduct = searchParams.get("product") || searchParams.get("prod") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
+  const currentTenantId = sessionTenantId(session && session.user);
+  const tenantOptions = useMemo(
+    function () {
+      return tenantsForFilterSelect(tenants, session && session.user);
+    },
+    [tenants, session]
+  );
 
   const updateFilter = useCallback(
     (key: string, value: string) => {
@@ -92,6 +106,29 @@ export default function Sidebar() {
     const qs = params.toString();
     router.replace(`${pathname}${qs ? "?" + qs : ""}`);
   }, [searchParams, pathname, router]);
+
+  const onTenantChange = useCallback(
+    async function (tenantId: string) {
+      const nextId = String(tenantId || "").trim();
+      if (!nextId || nextId === currentTenantId || tenantPending) return;
+      setTenantPending(true);
+      try {
+        await updateSession({ tenantId: nextId });
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete("salesman");
+        params.delete("branch");
+        params.delete("productLine");
+        params.delete("priceGroup");
+        params.delete("line");
+        const qs = params.toString();
+        router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+        router.refresh();
+      } finally {
+        setTenantPending(false);
+      }
+    },
+    [currentTenantId, tenantPending, updateSession, searchParams, pathname, router]
+  );
 
   const buildHref = useCallback(
     (path: string) => {
@@ -149,6 +186,22 @@ export default function Sidebar() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/tenants")
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (cancelled) return;
+        if (d && Array.isArray(d.tenants)) setTenants(d.tenants);
+      })
+      .catch(function () {});
+    return function () {
+      cancelled = true;
+    };
+  }, [currentTenantId]);
+
+  useEffect(() => {
     const params = new URLSearchParams();
     if (selectedYear !== "all") params.set("year", selectedYear);
     if (selectedMonth !== "all") params.set("month", selectedMonth);
@@ -163,7 +216,7 @@ export default function Sidebar() {
         setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
       })
       .catch(() => {});
-  }, [selectedYear, selectedMonth]);
+  }, [selectedYear, selectedMonth, currentTenantId]);
 
   return (
     <>
@@ -254,6 +307,10 @@ export default function Sidebar() {
       </div>
       {showLabels ? (
         <SidebarFilters
+          tenants={tenantOptions}
+          selectedTenantId={currentTenantId}
+          tenantPending={tenantPending}
+          onTenantChange={onTenantChange}
           selectedYear={selectedYear}
           selectedMonth={selectedMonth}
           selectedSalesman={selectedSalesman}

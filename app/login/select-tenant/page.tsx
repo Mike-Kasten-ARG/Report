@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { AuthScreen, authButtonClass } from "../../components/AuthScreen";
+import { tenantDisplayLabel, type FilterTenant } from "../../lib/auth/tenantFilter";
 
-type TenantOpt = { id: string; name: string; companyTag: string };
+type TenantOpt = FilterTenant;
 
 export default function SelectTenantPage() {
   const router = useRouter();
@@ -40,7 +41,14 @@ export default function SelectTenantPage() {
           setLoading(false);
           return;
         }
-        const list = Array.isArray(d.tenants) ? d.tenants : [];
+        const list = (Array.isArray(d.tenants) ? d.tenants : []).map(function (t: FilterTenant) {
+          return {
+            id: t.id,
+            name: t.name,
+            companyTag: t.companyTag,
+            displayLabel: t.displayLabel || tenantDisplayLabel(t),
+          };
+        });
         setTenants(list);
         if (list.length === 1) setSelected(list[0].id);
         setLoading(false);
@@ -121,10 +129,7 @@ export default function SelectTenantPage() {
                   setSelected(t.id);
                 }}
               />
-              <span className="text-sm text-white">
-                {t.name}
-                <span className="text-m-text-muted"> · {t.companyTag}</span>
-              </span>
+              <span className="text-sm text-white">{t.displayLabel}</span>
             </label>
           );
         })}

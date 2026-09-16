@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
 import { canAccessTab } from "../nav/tabs";
 
+/**
+ * How dashboards read the selected tenant (BI 1.1 filter contract).
+ * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
+ * `useSession().update({ tenantId })` from the left-rail Tenant filter.
+ * List/display live in `tenantFilter.ts`. Do not read tenant from URL params.
+ */
 export type SessionTenant = {
   userId: string;
   username: string;
