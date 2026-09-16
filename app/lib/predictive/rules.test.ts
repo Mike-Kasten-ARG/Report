@@ -1,0 +1,216 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buyGapThreshold,
+  churnScore,
+  collectionsAcceleration,
+  confidenceBand,
+  coverWeeksFromLead,
+  hasLocationSplit,
+  isBuyGap,
+  isLocationImbalance,
+  predictionSentence,
+  shortVsCover,
+  supplierRiskScore,
+  typicalGapDays,
+} from "./rules";
+import { makePrediction } from "./format";
+import { applyPredictionsToBrief } from "./brief";
+import { PREDICTORS } from "./types";
+
+test("ten locked predictors are registered", function () {
+  assert.equal(PREDICTORS.length, 10);
+  const ids = PREDICTORS.map(function (row) {
+    return row.id;
+  });
+  assert.deepEqual(ids, [
+    "stockout",
+    "slow_mover",
+    "overstock",
+    "location_imbalance",
+    "churn",
+    "buy_gap",
+    "margin_erosion",
+    "late_po",
+    "supplier_reliability",
+    "collections",
+  ]);
+});
+
+test("confidence bands", function () {
+  assert.equal(confidenceBand(90), "High");
+  assert.equal(confidenceBand(75), "High");
+  assert.equal(confidenceBand(74), "Med");
+  assert.equal(confidenceBand(50), "Med");
+  assert.equal(confidenceBand(49), "Low");
+});
+
+test("lead time cover uses vendor days and falls back to 4 weeks", function () {
+  assert.equal(coverWeeksFromLead(null, 4), 4);
+  assert.equal(coverWeeksFromLead(0, 4), 4);
+  assert.equal(coverWeeksFromLead(7, 4), 4);
+  assert.equal(coverWeeksFromLead(42, 4), 6);
+});
+
+test("stockout short vs cover is grounded in OH + inbound + velocity", function () {
+  assert.equal(shortVsCover(10, 2, 4, 4), 4);
+  assert.equal(shortVsCover(20, 0, 4, 4), 0);
+});
+
+test("location split and imbalance skip single-warehouse stock", function () {
+  assert.equal(hasLocationSplit(["01"]), false);
+  assert.equal(hasLocationSplit(["01", "Unknown", "01"]), false);
+  assert.equal(hasLocationSplit(["01", "02"]), true);
+  assert.equal(
+    isLocationImbalance({
+      surplusWh: "01",
+      surplusOh: 80,
+      deficitWh: "02",
+      deficitOh: 0,
+      totalOh: 80,
+    }),
+    true
+  );
+  assert.equal(
+    isLocationImbalance({
+      surplusWh: "01",
+      surplusOh: 40,
+      deficitWh: "02",
+      deficitOh: 35,
+      totalOh: 75,
+    }),
+    false
+  );
+});
+
+test("churn score needs a 45-day gap and prior activity", function () {
+  assert.equal(
+    churnScore({ daysSinceLast: 20, prior90Sales: 8000, last90Sales: 0, ytd: 0, lytd: 9000 }),
+    0
+  );
+  const quiet = churnScore({
+    daysSinceLast: 100,
+    prior90Sales: 8000,
+    last90Sales: 0,
+    ytd: 0,
+    lytd: 9000,
+  });
+  assert.ok(quiet >= 75);
+});
+
+test("buy-gap uses cadence and still-buying-elsewhere", function () {
+  const typical = typicalGapDays("2026-01-01", "2026-03-01", 5);
+  assert.ok(typical > 10 && typical < 20);
+  const threshold = buyGapThreshold(typical);
+  assert.ok(threshold >= 45 && threshold <= 120);
+  assert.equal(
+    isBuyGap({
+      invoices: 5,
+      daysSinceLine: threshold + 1,
+      typicalGapDays: typical,
+      daysSinceAny: 7,
+      lineSales: 4000,
+    }),
+    true
+  );
+  assert.equal(
+    isBuyGap({
+      invoices: 2,
+      daysSinceLine: 90,
+      typicalGapDays: 20,
+      daysSinceAny: 7,
+      lineSales: 4000,
+    }),
+    false
+  );
+});
+
+test("collections acceleration is new invoices plus aged balances", function () {
+  assert.equal(
+    collectionsAcceleration({ openAr: 10000, overdue: 1000, currentAge: 2000, aged61: 1000, aged91: 0 }),
+    0
+  );
+  const slipping = collectionsAcceleration({
+    openAr: 20000,
+    overdue: 8000,
+    currentAge: 4000,
+    aged61: 10000,
+    aged91: 6000,
+  });
+  assert.ok(slipping >= 50);
+});
+
+test("supplier reliability combines on-time and fill", function () {
+  const ok = supplierRiskScore({
+    openCount: 10,
+    overdueOpens: 0,
+    pctComplete: 0.98,
+    fillPct: 0.97,
+    onTimePct: 0.95,
+  });
+  assert.equal(ok.score, 0);
+  const bad = supplierRiskScore({
+    openCount: 10,
+    overdueOpens: 5,
+    pctComplete: 0.7,
+    fillPct: 0.72,
+    onTimePct: 0.6,
+  });
+  assert.ok(bad.score >= 75);
+});
+
+test("prediction contract is labeled and includes confidence, drivers, action", function () {
+  const row = makePrediction({
+    type: "stockout",
+    typeLabel: "Stockout / reorder risk",
+    subjectKey: "ABC",
+    title: "Forecast stockout risk · ABC",
+    forecast: "ABC is likely to stock out if velocity holds.",
+    confidencePct: 82,
+    drivers: ["12-week avg 4/wk", "OH 6"],
+    action: "Cover Inventory Shorts.",
+    href: "/inventory-dash/shorts",
+  });
+  assert.equal(row.kind, "prediction");
+  assert.match(row.forecast, /^Prediction:/);
+  assert.equal(row.confidence, "High");
+  assert.equal(row.drivers.length, 2);
+  assert.ok(row.action);
+  assert.ok(row.href);
+});
+
+test("forecast sentences stay labeled", function () {
+  assert.equal(predictionSentence("risk ahead"), "Prediction: risk ahead");
+  assert.equal(predictionSentence("Forecast: already labeled"), "Forecast: already labeled");
+});
+
+test("morning brief merge labels the forecast driver", function () {
+  const brief = applyPredictionsToBrief(
+    {
+      health: "Mixed",
+      headline: "Mixed. Sales grade B.",
+      drivers: ["YTD behind last year"],
+      actions: [{ label: "Open Invoice Overview", href: "/invoice-dash/overview" }],
+      text: "Mixed.",
+    },
+    [
+      makePrediction({
+        type: "churn",
+        typeLabel: "Churn / at-risk customers",
+        subjectKey: "100",
+        title: "Forecast churn risk · Acme",
+        forecast: "Acme looks at risk of going quiet.",
+        confidencePct: 80,
+        drivers: ["Last invoice 70 days ago"],
+        action: "Call the account.",
+        href: "/mikes-360/customer?customer=100",
+      }),
+    ]
+  );
+  assert.ok(brief.drivers.some(function (row) {
+    return /forecast/i.test(row);
+  }));
+  assert.ok(brief.actions.some(function (row) {
+    return /forecast/i.test(row.label);
+  }));
+});

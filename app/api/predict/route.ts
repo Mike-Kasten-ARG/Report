@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { canAccessTab } from "../../lib/nav/tabs";
+import { parseYearMonth } from "../../lib/db";
+import { runPredictions } from "../../lib/predictive/run";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const tenant = scoped.tenant;
+    if (tenant) {
+      const access = { isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs };
+      if (!canAccessTab(access, "ask-mike") && !canAccessTab(access, "executive-overview")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+    const parsed = parseYearMonth(request);
+    const { searchParams } = new URL(request.url);
+    const result = await runPredictions({
+      request: request,
+      companyTag: scoped.companyTag,
+      year: searchParams.get("year") || (parsed.year != null ? String(parsed.year) : "all"),
+      month: searchParams.get("month") || (parsed.month != null ? String(parsed.month) : "all"),
+      salesman: parsed.salesman || "all",
+      branch: parsed.branch || "all",
+      allowedTabs: tenant ? tenant.allowedTabs : null,
+      isMaster: tenant ? tenant.isMaster : true,
+    });
+    return NextResponse.json(result);
+  } catch (e: any) {
+    return NextResponse.json({ error: e && e.message ? e.message : "Predict failed" }, { status: 500 });
+  }
+}

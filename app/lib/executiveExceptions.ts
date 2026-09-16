@@ -381,7 +381,7 @@ export function fallbackMorningBrief(input: any, exceptions: ExecutiveException[
   return buildMorningBrief(input, exceptions).text;
 }
 
-export function morningBriefPrompt(input: any, exceptions: ExecutiveException[], brief: MorningBrief) {
+export function morningBriefPrompt(input: any, exceptions: ExecutiveException[], brief: MorningBrief, predictions?: any[]) {
   return (
     "You are Mike, the MCubed BI analyst for an electrical wholesale distributor. " +
     "Rewrite ONLY the CEO headline below. Keep the same facts and numbers. " +
@@ -392,7 +392,8 @@ export function morningBriefPrompt(input: any, exceptions: ExecutiveException[],
     ".\n" +
     "- One or two sentences, max 45 words.\n" +
     "- Plain text only. No markdown. No bullet list.\n" +
-    "- If yesterday or MTD is $0 while YTD is positive, that is extract lag — never call it a sales crash.\n\n" +
+    "- If yesterday or MTD is $0 while YTD is positive, that is extract lag — never call it a sales crash.\n" +
+    "- If forecasts are present, you may mention at most one as a prediction/forecast — never as a booked fact.\n\n" +
     "Headline to rewrite:\n" +
     brief.headline +
     "\n\nFacts (JSON):\n" +
@@ -433,6 +434,15 @@ export function morningBriefPrompt(input: any, exceptions: ExecutiveException[],
         drivers: brief.drivers,
         actions: brief.actions.map(function (row) {
           return row.label;
+        }),
+        forecasts: (predictions || []).slice(0, 3).map(function (row) {
+          return {
+            type: row.type,
+            title: row.title,
+            forecast: row.forecast,
+            confidence: row.confidence,
+            action: row.action,
+          };
         }),
       },
       null,

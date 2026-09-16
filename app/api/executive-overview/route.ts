@@ -22,6 +22,8 @@ import {
 } from "../../lib/salesScorecard";
 import { executiveWindows, trailingScoreWindows } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { applyPredictionsToBrief, briefPredictions } from "../../lib/predictive/brief";
+import { runPredictions } from "../../lib/predictive/run";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -51,8 +53,8 @@ function openaiConfig(request: Request) {
   return { key: key, url: base + "/chat/completions", model: model };
 }
 
-async function mikeSays(request: Request, snap: any, exceptions: any[]) {
-  const brief = buildMorningBrief(snap, exceptions);
+async function mikeSays(request: Request, snap: any, exceptions: any[], predictions: any[]) {
+  const brief = applyPredictionsToBrief(buildMorningBrief(snap, exceptions), predictions);
   const cfg = openaiConfig(request);
   if (!cfg.key) return { brief: brief, text: brief.text, source: "rules" };
   try {
@@ -70,7 +72,7 @@ async function mikeSays(request: Request, snap: any, exceptions: any[]) {
             role: "system",
             content: "You are Mike. Rewrite the supplied CEO headline only. Do not invent metrics.",
           },
-          { role: "user", content: morningBriefPrompt(snap, exceptions, brief) },
+          { role: "user", content: morningBriefPrompt(snap, exceptions, brief, predictions) },
         ],
       }),
     });
@@ -509,10 +511,25 @@ export async function GET(request: Request) {
     };
     const skipNarrative = new URL(request.url).searchParams.get("skipNarrative") === "1";
     const exceptions = buildExecutiveExceptions(snap);
-    const deterministic = buildMorningBrief(snap, exceptions);
+    const predictResult = skipNarrative
+      ? null
+      : await runPredictions({
+          request: request,
+          companyTag: companyTag,
+          year: year != null ? String(year) : "all",
+          month: month != null ? String(month) : "all",
+          salesman: salesman || "all",
+          branch: branch || "all",
+          allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
+          isMaster: scoped.tenant ? scoped.tenant.isMaster : true,
+        }).catch(function () {
+          return null;
+        });
+    const forecasts = briefPredictions(predictResult, 8);
+    const deterministic = applyPredictionsToBrief(buildMorningBrief(snap, exceptions), forecasts);
     const mike = skipNarrative
       ? { text: "", source: "skipped", brief: deterministic }
-      : await mikeSays(request, snap, exceptions);
+      : await mikeSays(request, snap, exceptions, forecasts);
 
     return NextResponse.json({
       windows: w,
@@ -552,6 +569,9 @@ export async function GET(request: Request) {
       syncGapMonth: syncGapMonth,
       hrefs: hrefs,
       exceptions: exceptions,
+      predictions: predictResult ? predictResult.predictions : [],
+      predictionGroups: predictResult ? predictResult.groups : [],
+      predictDisclaimer: predictResult ? predictResult.disclaimer : "",
       question: "How healthy is my company?",
       health: mike.brief ? mike.brief.health : deterministic.health,
       mikeBrief: mike.brief,

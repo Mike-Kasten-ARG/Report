@@ -109,6 +109,90 @@ function sectionHeadline(section: BriefSection) {
   return bits.join(" · ");
 }
 
+function renderForecastHtml(exec: any | null) {
+  const groups = (exec && Array.isArray(exec.predictionGroups) && exec.predictionGroups) || [];
+  const disclaimer = (exec && exec.predictDisclaimer) || "These are forecasts, not hard facts.";
+  if (!groups.length) return "";
+  let rows = "";
+  const max = Math.min(10, groups.length);
+  for (let i = 0; i < max; i++) {
+    const group = groups[i];
+    const item = group.items && group.items[0];
+    let body = "";
+    if (group.skipped) {
+      body = "Skipped: " + String(group.skipReason || "unavailable");
+    } else if (!item) {
+      body = "No forecast signal from the current books.";
+    } else {
+      body =
+        item.forecast +
+        " Confidence " +
+        String(item.confidence || "") +
+        " (" +
+        String(item.confidencePct) +
+        "%). " +
+        (Array.isArray(item.drivers) ? item.drivers.slice(0, 2).join(" · ") : "");
+    }
+    const href = item && item.href ? item.href : "/executive-overview";
+    rows +=
+      "<tr><td style=\"padding:10px 0;border-top:1px solid #2d2240;\">" +
+      "<div style=\"color:#c2185b;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px;\">Prediction</div>" +
+      "<a href=\"" +
+      esc(absoluteAppHref(href)) +
+      "\" style=\"color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;\">" +
+      esc(group.typeLabel) +
+      "</a>" +
+      "<div style=\"color:#9e8fb8;font-size:12px;margin-top:4px;\">" +
+      esc(body) +
+      "</div>" +
+      (item && item.action
+        ? "<div style=\"color:#e0e0e0;font-size:12px;margin-top:4px;\">" + esc(item.action) + "</div>"
+        : "") +
+      "</td></tr>";
+  }
+  return (
+    "<tr><td style=\"padding-top:16px;\">" +
+    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#231a30;border:1px solid #2d2240;border-radius:8px;\">" +
+    "<tr><td style=\"padding:16px;\">" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#9e8fb8;font-weight:700;margin-bottom:4px;\">Forecasts — not facts</div>" +
+    "<div style=\"color:#9e8fb8;font-size:12px;margin-bottom:8px;\">" +
+    esc(disclaimer) +
+    "</div>" +
+    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">" +
+    rows +
+    "</table></td></tr></table></td></tr>"
+  );
+}
+
+function renderForecastText(exec: any | null) {
+  const groups = (exec && Array.isArray(exec.predictionGroups) && exec.predictionGroups) || [];
+  if (!groups.length) return [];
+  const lines: string[] = ["Forecasts — not facts"];
+  if (exec && exec.predictDisclaimer) lines.push(String(exec.predictDisclaimer));
+  const max = Math.min(10, groups.length);
+  for (let i = 0; i < max; i++) {
+    const group = groups[i];
+    const item = group.items && group.items[0];
+    if (group.skipped) {
+      lines.push("- " + group.typeLabel + ": skipped — " + String(group.skipReason || "unavailable"));
+    } else if (!item) {
+      lines.push("- " + group.typeLabel + ": no forecast signal");
+    } else {
+      lines.push(
+        "- PREDICTION · " +
+          group.typeLabel +
+          " · " +
+          String(item.confidence || "") +
+          ": " +
+          item.forecast
+      );
+      if (item.action) lines.push("  " + item.action);
+      if (item.href) lines.push("  " + absoluteAppHref(item.href));
+    }
+  }
+  return lines;
+}
+
 function renderHtml(opts: {
   asOf: string;
   exec: any | null;
@@ -274,6 +358,7 @@ function renderHtml(opts: {
     "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">" +
     exceptionRows +
     "</table></td></tr></table></td></tr>" +
+    renderForecastHtml(opts.exec) +
     sectionHtml +
     "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">MCubed BI · scheduled from Briefing settings</td></tr>" +
     "</table></td></tr></table></body></html>"
@@ -330,6 +415,11 @@ function renderText(opts: {
         if (row.why) lines.push("  " + row.why);
         if (row.href) lines.push("  " + absoluteAppHref(row.href));
       }
+    }
+    const forecastLines = renderForecastText(opts.exec);
+    if (forecastLines.length) {
+      lines.push("");
+      for (let i = 0; i < forecastLines.length; i++) lines.push(forecastLines[i]);
     }
   } else {
     lines.push("Executive snapshot unavailable: " + (opts.execError || "unknown error"));

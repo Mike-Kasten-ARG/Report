@@ -249,6 +249,52 @@ export default function ExecutiveOverviewPage() {
         )}
       </div>
 
+      {Array.isArray(data?.predictionGroups) && data.predictionGroups.length ? (
+        <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
+          <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-1">Forecasts — not facts</p>
+          <p className="text-xs text-m-text-muted mb-3">
+            {data.predictDisclaimer || "Rule-based predictions from the same nightly books. Not mid-day KPI alerts."}
+          </p>
+          <ul className="divide-y divide-m-border">
+            {data.predictionGroups.map(function (group: any) {
+              const item = group.items && group.items[0];
+              return (
+                <li key={group.type} className="py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center rounded-full border border-m-accent/50 px-2 py-0.5 text-[10px] uppercase tracking-wide font-semibold text-m-accent">
+                      Prediction
+                    </span>
+                    <p className="text-white text-sm font-medium">{group.typeLabel}</p>
+                    {item ? (
+                      <span className="text-[11px] text-m-text-muted">
+                        {item.confidence} · {item.confidencePct}%
+                      </span>
+                    ) : null}
+                  </div>
+                  {group.skipped ? (
+                    <p className="text-xs text-m-text-muted mt-1">Skipped: {group.skipReason}</p>
+                  ) : !item ? (
+                    <p className="text-xs text-m-text-muted mt-1">No forecast signal from the current books.</p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-white/85 mt-1">{item.forecast}</p>
+                      <p className="text-xs text-m-text-muted mt-1">{(item.drivers || []).slice(0, 2).join(" · ")}</p>
+                      {item.href ? (
+                        <Link href={item.href} className="text-[11px] text-m-accent mt-1 inline-block">
+                          {item.action}
+                        </Link>
+                      ) : (
+                        <p className="text-[11px] text-m-text-muted mt-1">{item.action}</p>
+                      )}
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KpiLink href={hrefs.arOpen || "/ar-ap-dash/open"}>

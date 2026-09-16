@@ -6,6 +6,25 @@ import MikeChart, { type MikeChartSpec } from "./MikeChart";
 
 type Source = { label: string; href: string; metric?: string };
 type NextStep = { label: string; href: string };
+type PredictItem = {
+  id: string;
+  type: string;
+  typeLabel: string;
+  title: string;
+  forecast: string;
+  confidence: string;
+  confidencePct: number;
+  drivers: string[];
+  action: string;
+  href: string;
+};
+type PredictGroup = {
+  type: string;
+  typeLabel: string;
+  skipped: boolean;
+  skipReason: string | null;
+  items: PredictItem[];
+};
 type Msg = {
   role: "user" | "assistant";
   content: string;
@@ -58,6 +77,11 @@ export default function AskMike({
 }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<"ask" | "predict">("ask");
+  const [predictLoading, setPredictLoading] = useState(false);
+  const [predictError, setPredictError] = useState<string | null>(null);
+  const [predictGroups, setPredictGroups] = useState<PredictGroup[] | null>(null);
+  const [predictDisclaimer, setPredictDisclaimer] = useState("");
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: "assistant",
@@ -67,6 +91,45 @@ export default function AskMike({
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
+  const predictOn = mode === "predict";
+
+  useEffect(() => {
+    setPredictGroups(null);
+    setPredictError(null);
+  }, [year, month, salesman, branch]);
+
+  useEffect(() => {
+    if (!open || !predictOn || predictGroups || predictLoading) return;
+    setPredictLoading(true);
+    setPredictError(null);
+    const params = new URLSearchParams();
+    if (year && year !== "all") params.set("year", year);
+    if (month && month !== "all") params.set("month", month);
+    if (salesman && salesman !== "all") params.set("salesman", salesman);
+    if (branch && branch !== "all") params.set("branch", branch);
+    fetch("/api/predict" + (params.toString() ? "?" + params.toString() : ""))
+      .then(function (res) {
+        return res.json().then(function (data) {
+          return { ok: res.ok, data: data };
+        });
+      })
+      .then(function (out) {
+        if (!out.ok || out.data.error) {
+          setPredictError(String(out.data.error || "Could not load forecasts"));
+          setPredictGroups([]);
+          return;
+        }
+        setPredictDisclaimer(String(out.data.disclaimer || ""));
+        setPredictGroups(Array.isArray(out.data.groups) ? out.data.groups : []);
+      })
+      .catch(function (e) {
+        setPredictError(e && e.message ? String(e.message) : "Could not load forecasts");
+        setPredictGroups([]);
+      })
+      .finally(function () {
+        setPredictLoading(false);
+      });
+  }, [open, predictOn, predictGroups, predictLoading, year, month, salesman, branch]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -104,6 +167,7 @@ export default function AskMike({
           branch,
           customer: customer || "",
           vendor: vendor || "",
+          predict: predictOn,
           history,
         }),
       });
@@ -161,7 +225,33 @@ export default function AskMike({
         <header className="p-4 border-b border-m-border flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-white">Ask Mike</h2>
-            <p className="text-xs text-m-text-muted">
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setMode("ask")}
+                className={
+                  "text-[11px] px-2 py-0.5 rounded-full border " +
+                  (!predictOn
+                    ? "border-m-accent bg-m-accent text-m-on-accent"
+                    : "border-m-border text-m-text-muted hover:text-white")
+                }
+              >
+                Ask
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("predict")}
+                className={
+                  "text-[11px] px-2 py-0.5 rounded-full border " +
+                  (predictOn
+                    ? "border-m-accent bg-m-accent text-m-on-accent"
+                    : "border-m-border text-m-text-muted hover:text-white")
+                }
+              >
+                Predict
+              </button>
+            </div>
+            <p className="text-xs text-m-text-muted mt-1">
               Tenant data · year {year} · month {month} · salesman {salesman} · branch {branch}
               {customer ? " · customer " + customer : ""}
               {vendor ? " · vendor " + vendor : ""}
@@ -227,7 +317,66 @@ export default function AskMike({
               ) : null}
             </div>
           ))}
-          {onlyWelcome && !loading ? (
+          {predictOn ? (
+            <div className="rounded-lg border border-m-accent/40 bg-m-card px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">Forecasts — not facts</p>
+              <p className="text-xs text-m-text-muted mt-1">
+                {predictDisclaimer || "Rule-based predictions from the tenant dashboards."}
+              </p>
+              {predictLoading ? <p className="text-xs text-m-text-muted mt-2">Loading labeled forecasts…</p> : null}
+              {predictError ? <p className="text-xs text-red-300 mt-2">{predictError}</p> : null}
+              {predictGroups
+                ? predictGroups.map(function (group) {
+                    return (
+                      <div key={group.type} className="mt-3 border-t border-m-border pt-2">
+                        <p className="text-[11px] font-semibold text-white">{group.typeLabel}</p>
+                        {group.skipped ? (
+                          <p className="text-[11px] text-m-text-muted mt-1">Skipped: {group.skipReason}</p>
+                        ) : !group.items.length ? (
+                          <p className="text-[11px] text-m-text-muted mt-1">No forecast signal from the current books.</p>
+                        ) : (
+                          group.items.slice(0, 3).map(function (item) {
+                            return (
+                              <div key={item.id} className="mt-2 rounded border border-m-border bg-m-dark px-2 py-2">
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <span className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">
+                                    Prediction
+                                  </span>
+                                  <span className="text-[10px] text-m-text-muted">
+                                    {item.confidence} · {item.confidencePct}%
+                                  </span>
+                                </div>
+                                <p className="text-xs text-white mt-1">{item.forecast}</p>
+                                <ul className="mt-1 space-y-0.5">
+                                  {(item.drivers || []).slice(0, 3).map(function (driver, idx) {
+                                    return (
+                                      <li key={idx} className="text-[11px] text-m-text-muted">
+                                        · {driver}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                                {item.href ? (
+                                  <a
+                                    href={item.href}
+                                    className="inline-block mt-1 text-[11px] text-m-accent hover:text-white"
+                                  >
+                                    {item.action}
+                                  </a>
+                                ) : (
+                                  <p className="text-[11px] text-m-text-muted mt-1">{item.action}</p>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    );
+                  })
+                : null}
+            </div>
+          ) : null}
+          {onlyWelcome && !loading && !predictOn ? (
             <div>
               <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a grounded question</p>
               <div className="flex flex-wrap gap-1.5">
@@ -268,7 +417,11 @@ export default function AskMike({
               }
             }}
             rows={3}
-            placeholder="e.g. YTD GP%, top return customers, open PO $, AR overdue"
+            placeholder={
+              predictOn
+                ? "e.g. which SKUs are forecast to stock out? which accounts look like churn?"
+                : "e.g. YTD GP%, top return customers, open PO $, AR overdue"
+            }
             className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-m-accent"
           />
           <button

@@ -39,7 +39,15 @@ function openaiConfig(request: Request) {
   return { key: key, url: base + "/chat/completions", model: model };
 }
 
-function systemPrompt(year: string, month: string, salesman: string, branch: string, customer: string, vendor: string) {
+function systemPrompt(
+  year: string,
+  month: string,
+  salesman: string,
+  branch: string,
+  customer: string,
+  vendor: string,
+  predictMode?: boolean
+) {
   const customerLine = customer
     ? "A customer is already selected: " +
       customer +
@@ -70,14 +78,19 @@ Rules:
 - Name the source dash in plain language (example: "from Purchasing overview"). The UI also shows source chips.
 - When useful, include 1-3 next steps that match tool "nextSteps" / "sources" links (same dashboards the Overview pages drill into).
 - If a tool returns error or empty data, say you do not have that data and name the right dash. Do not fill gaps with guesses.
-- If no tool covers the question (payroll, HR, forecasts, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
+- If no tool covers the question (payroll, HR, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
+- Forecasts come only from get_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact. If a type was skipped (including multi-location with no warehouse data), say so.
 - Cross-domain questions should call more than one tool.
 - Keep answers short. Do not mention sync gaps or extract freshness.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}.
 ${customerLine}
 ${vendorLine}
-${salesmanLine}`;
+${salesmanLine}${
+    predictMode
+      ? "\nYou are in Predict mode. Call get_predictions. Lead with labeled forecasts (confidence, drivers, one action). Do not present forecasts as booked facts."
+      : ""
+  }`;
 }
 
 function fallbackArgs(name: string, customer: string, vendor: string) {
@@ -87,8 +100,9 @@ function fallbackArgs(name: string, customer: string, vendor: string) {
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
 
-function fallbackToolCalls(question: string, customer: string, vendor: string) {
+function fallbackToolCalls(question: string, customer: string, vendor: string, predictMode?: boolean) {
   const names = suggestAskTools(question);
+  if (predictMode && names.indexOf("get_predictions") < 0) names.unshift("get_predictions");
   const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
   for (let i = 0; i < names.length; i++) {
     calls.push({
@@ -139,6 +153,7 @@ export async function POST(request: Request) {
     const branch = String(body.branch || "all");
     const customer = String(body.customer || "").trim();
     const vendor = String(body.vendor || "").trim();
+    const predictMode = !!body.predict;
     const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const ctx: AskContext = {
       request: request,
@@ -149,10 +164,15 @@ export async function POST(request: Request) {
       branch: branch,
       customer: customer,
       vendor: vendor,
+      allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
+      isMaster: scoped.tenant ? scoped.tenant.isMaster : false,
     };
 
     const messages: any[] = [
-      { role: "system", content: systemPrompt(year, month, salesman, branch, customer, vendor) },
+      {
+        role: "system",
+        content: systemPrompt(year, month, salesman, branch, customer, vendor, predictMode),
+      },
       ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: question },
     ];
@@ -194,7 +214,7 @@ export async function POST(request: Request) {
       let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
       if (!toolCalls && !usedFallback && needsGrounding(question)) {
         usedFallback = true;
-        toolCalls = fallbackToolCalls(question, customer, vendor);
+        toolCalls = fallbackToolCalls(question, customer, vendor, predictMode);
         messages.push({
           role: "assistant",
           content: "",

@@ -1,0 +1,81 @@
+import { formatMorningBriefText, type MorningBrief, type MorningBriefAction } from "../executiveExceptions";
+import { topPredictions } from "./rules";
+import type { Prediction, PredictorGroup, PredictResult } from "./types";
+
+export function briefPredictions(result: PredictResult | null | undefined, limit = 8): Prediction[] {
+  if (!result || !Array.isArray(result.predictions)) return [];
+  return topPredictions(result.predictions, limit);
+}
+
+export function applyPredictionsToBrief(brief: MorningBrief, predictions: Prediction[]): MorningBrief {
+  const top = topPredictions(predictions, 1)[0];
+  if (!top) return brief;
+  const forecastDriver = "Forecast (not a fact): " + top.forecast;
+  const drivers = brief.drivers ? brief.drivers.slice() : [];
+  let hasForecast = false;
+  for (let i = 0; i < drivers.length; i++) {
+    if (/forecast/i.test(drivers[i])) {
+      hasForecast = true;
+      break;
+    }
+  }
+  if (!hasForecast) {
+    if (drivers.length >= 3) drivers[drivers.length - 1] = forecastDriver;
+    else drivers.push(forecastDriver);
+  }
+  const actions: MorningBriefAction[] = brief.actions ? brief.actions.slice() : [];
+  let hasAction = false;
+  for (let i = 0; i < actions.length; i++) {
+    if (actions[i].href === top.href) {
+      hasAction = true;
+      break;
+    }
+  }
+  if (!hasAction && actions.length < 3) {
+    actions.push({ label: "Forecast action: " + top.action, href: top.href });
+  }
+  const next = {
+    health: brief.health,
+    headline: brief.headline,
+    drivers: drivers.slice(0, 3),
+    actions: actions.slice(0, 3),
+  };
+  return {
+    health: next.health,
+    headline: next.headline,
+    drivers: next.drivers,
+    actions: next.actions,
+    text: formatMorningBriefText(next),
+  };
+}
+
+export function predictionBriefLines(groups: PredictorGroup[], limit = 8) {
+  const lines: string[] = [];
+  let n = 0;
+  for (let i = 0; i < groups.length && n < limit; i++) {
+    const group = groups[i];
+    if (group.skipped) {
+      lines.push(group.typeLabel + " — skipped: " + (group.skipReason || "unavailable"));
+      n += 1;
+      continue;
+    }
+    if (!group.items.length) {
+      lines.push(group.typeLabel + " — no forecast signal from the current books");
+      n += 1;
+      continue;
+    }
+    const item = group.items[0];
+    lines.push(
+      "PREDICTION · " +
+        group.typeLabel +
+        " · " +
+        item.confidence +
+        " (" +
+        String(item.confidencePct) +
+        "%): " +
+        item.forecast
+    );
+    n += 1;
+  }
+  return lines;
+}

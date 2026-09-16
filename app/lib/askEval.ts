@@ -98,6 +98,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     expectedTools: ["get_salesman_360"],
     chip: "Salesman 360 health",
   },
+  {
+    id: "predict-stockout",
+    question: "Which SKUs are forecast to stock out, and what else is a prediction this morning?",
+    domain: "Predict",
+    expectedTools: ["get_predictions"],
+    chip: "Stockout forecasts",
+  },
 ];
 
 function addTool(hits: string[], name: string) {
@@ -156,6 +163,14 @@ export function suggestAskTools(question: string): string[] {
     addTool(hits, "get_sales_scorecard");
     if (/customer/.test(q)) addTool(hits, "get_customer_scorecard");
     if (/vendor/.test(q)) addTool(hits, "get_vendor_scorecard");
+  }
+
+  if (
+    /forecast|prediction|predict mode|stockout|slow-?mover|overstock|buy-?gap|churn|collections risk|supplier reliability/.test(
+      q
+    )
+  ) {
+    addTool(hits, "get_predictions");
   }
 
   if (/morning|brief|company health|exception/.test(q) || (/healthy/.test(q) && hits.length === 0)) {
