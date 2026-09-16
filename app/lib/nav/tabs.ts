@@ -246,11 +246,17 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "🏆",
     href: "/executive-scorecards/customer",
     pathPrefixes: ["/executive-scorecards"],
-    apiPrefixes: ["/api/customer-scorecard", "/api/vendor-scorecard", "/api/sales-scorecard"],
+    apiPrefixes: [
+      "/api/customer-scorecard",
+      "/api/vendor-scorecard",
+      "/api/sales-scorecard",
+      "/api/salesperson-scorecard",
+    ],
     subtabs: [
       { name: "Customer Scorecard", path: "/executive-scorecards/customer" },
       { name: "Vendor Scorecard", path: "/executive-scorecards/vendor" },
       { name: "Sales Scorecard", path: "/executive-scorecards/sales" },
+      { name: "Salesperson Scorecard", path: "/executive-scorecards/salesperson" },
     ],
   },
   {
@@ -259,11 +265,17 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "📈",
     href: "/executive-scorecard-sliders/customer",
     pathPrefixes: ["/executive-scorecard-sliders"],
-    apiPrefixes: ["/api/customer-scorecard", "/api/vendor-scorecard", "/api/sales-scorecard"],
+    apiPrefixes: [
+      "/api/customer-scorecard",
+      "/api/vendor-scorecard",
+      "/api/sales-scorecard",
+      "/api/salesperson-scorecard",
+    ],
     subtabs: [
       { name: "Customer Scorecard Slider", path: "/executive-scorecard-sliders/customer" },
       { name: "Vendor Scorecard Slider", path: "/executive-scorecard-sliders/vendor" },
       { name: "Sales Scorecard Slider", path: "/executive-scorecard-sliders/sales" },
+      { name: "Salesperson Scorecard Slider", path: "/executive-scorecard-sliders/salesperson" },
     ],
   },
   {

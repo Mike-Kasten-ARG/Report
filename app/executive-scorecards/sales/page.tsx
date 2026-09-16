@@ -111,6 +111,16 @@ export default function SalesScorecardPage() {
     return "/executive-scorecard-sliders/sales" + (qs ? "?" + qs : "");
   }, [query.year, query.month, query.salesman, query.branch]);
 
+  const salespersonHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (query.year) params.set("year", query.year);
+    if (query.month) params.set("month", query.month);
+    if (query.salesman) params.set("salesperson", query.salesman);
+    if (query.branch) params.set("branch", query.branch);
+    const qs = params.toString();
+    return "/executive-scorecards/salesperson" + (qs ? "?" + qs : "");
+  }, [query.year, query.month, query.salesman, query.branch]);
+
   useEffect(() => {
     if (!weights) return;
     setLoading(true);
@@ -166,7 +176,12 @@ export default function SalesScorecardPage() {
           <p className="text-sm text-m-text-muted mt-1 max-w-3xl">
             CEO-level grade of how sales is doing versus last year. Sidebar filters set the book
             (year, month, salesman, branch). Each metric is scored against the same span last year,
-            then weighted by the Sales Scorecard Slider.
+            then weighted by the Sales Scorecard Slider. To rank one rep against other salespeople,
+            use the{" "}
+            <Link href={salespersonHref} className="text-m-accent hover:text-white underline-offset-2 hover:underline">
+              Salesperson Scorecard
+            </Link>
+            .
           </p>
           <p className="text-xs text-m-text-muted mt-1">
             {(query.year ? query.year : "This year") +

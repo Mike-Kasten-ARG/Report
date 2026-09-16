@@ -1,9 +1,11 @@
 import { GET as getCustomerScorecard } from "../../api/customer-scorecard/route";
 import { GET as getSalesScorecard } from "../../api/sales-scorecard/route";
+import { GET as getSalespersonScorecard } from "../../api/salesperson-scorecard/route";
 import { GET as getVendorScorecard } from "../../api/vendor-scorecard/route";
 import { internalBriefRequest } from "../auth/sessionTenant";
 import { CUSTOMER_SCORE_METRICS } from "../customerScorecard";
 import { SALES_SCORE_METRICS } from "../salesScorecard";
+import { SALESPERSON_SCORE_METRICS } from "../salespersonScorecard";
 import { VENDOR_SCORE_METRICS } from "../vendorScorecard";
 import type {
   BriefContext,
@@ -13,6 +15,7 @@ import type {
 } from "./types";
 
 const SALES_HREF = "/executive-scorecards/sales";
+const SALESPERSON_HREF = "/executive-scorecards/salesperson";
 const CUSTOMER_HREF = "/executive-scorecards/customer";
 const VENDOR_HREF = "/executive-scorecards/vendor";
 
@@ -221,6 +224,65 @@ async function vendorBriefSection(ctx: BriefContext): Promise<BriefSection> {
   };
 }
 
+async function salespersonBriefSection(ctx: BriefContext): Promise<BriefSection> {
+  const data = await readHandlerJson(
+    getSalespersonScorecard,
+    handlerRequest(ctx, "/api/salesperson-scorecard")
+  );
+  const selected = data && data.selected;
+  if (!selected) {
+    return {
+      title: "Salesperson Scorecard",
+      summary: "No salesperson book to score for this window — open the scorecard to pick a rep.",
+      href: SALESPERSON_HREF,
+      bullets: ["Portfolio default: top salesperson by sales this window."],
+    };
+  }
+  const score = numOrNull(selected.score);
+  const delta = numOrNull(data && data.mom && data.mom.delta);
+  const name = String(selected.name || selected.salesman || "Top salesperson");
+  const salesman = String(selected.salesman || "");
+  const rank = numOrNull(selected.rank);
+  const peers = numOrNull(data && data.peers);
+  const bullets: string[] = [];
+  bullets.push(
+    "Default view is the top salesperson by sales this window (" +
+      name +
+      (salesman && salesman !== name ? " · " + salesman : "") +
+      ")."
+  );
+  if (rank != null && peers != null) {
+    bullets.push("Rank " + String(Math.round(rank)) + " of " + String(Math.round(peers)) + " scored peers.");
+  }
+  const growthPct = numOrNull(selected.growthPct);
+  if (growthPct != null) bullets.push("YTD vs LYTD " + fmtPct(growthPct) + ".");
+  const metrics = selected.metrics || {};
+  for (let i = 0; i < SALESPERSON_SCORE_METRICS.length; i++) {
+    const meta = SALESPERSON_SCORE_METRICS[i];
+    const row = metrics[meta.id];
+    if (!row || row.contribution == null) continue;
+    bullets.push(meta.short + " contribution " + fmtScore(numOrNull(row.contribution)) + " pts.");
+  }
+  const href = salesman ? SALESPERSON_HREF + "?salesperson=" + encodeURIComponent(salesman) : SALESPERSON_HREF;
+  const summary =
+    name +
+    " scores " +
+    fmtScore(score) +
+    "/100" +
+    (rank != null ? " (rank " + String(Math.round(rank)) + ")" : "") +
+    ". MoM " +
+    fmtDelta(delta) +
+    ".";
+  return {
+    title: "Salesperson Scorecard",
+    score: score,
+    delta: delta,
+    summary: summary,
+    href: href,
+    bullets: bullets.slice(0, 6),
+  };
+}
+
 const SCORECARD_BRIEF_REGISTRY: ScorecardBriefEntry[] = [
   {
     id: "sales",
@@ -229,6 +291,14 @@ const SCORECARD_BRIEF_REGISTRY: ScorecardBriefEntry[] = [
     href: SALES_HREF,
     enabledByDefault: true,
     getBriefSection: salesBriefSection,
+  },
+  {
+    id: "salesperson",
+    label: "Salesperson Scorecard",
+    description: "Top salesperson by sales this window, with peer score, rank, and mix metrics.",
+    href: SALESPERSON_HREF,
+    enabledByDefault: false,
+    getBriefSection: salespersonBriefSection,
   },
   {
     id: "customer",
