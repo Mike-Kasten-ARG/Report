@@ -2,6 +2,28 @@
 
 import { useEffect, useState } from "react";
 
+export const BRIEF_SLICES_START_DELAY_MS = 250;
+
+export const BRIEF_CORE_KPI_KEYS = [
+  "ytd",
+  "mtd",
+  "yesterday",
+  "ytdGp",
+  "ar",
+  "ap",
+  "inventoryValue",
+  "workingCapital",
+  "windows",
+  "hrefs",
+  "mikeBrief",
+  "mikeSays",
+  "mikeSource",
+  "health",
+  "question",
+  "syncGapYesterday",
+  "syncGapMonth",
+];
+
 export function withSkipNarrative(suffix: string) {
   if (!suffix) return "?skipNarrative=1";
   return suffix + (suffix.indexOf("skipNarrative=") >= 0 ? "" : "&skipNarrative=1");
@@ -10,17 +32,54 @@ export function withSkipNarrative(suffix: string) {
 export function progressiveBriefUrls(suffix: string) {
   const withSkip = withSkipNarrative(suffix);
   const join = withSkip.indexOf("?") >= 0 ? "&" : "?";
-  const base = "/api/executive-overview" + withSkip;
   return {
-    core: base + join + "core=1",
-    slices: base + join + "slices=1",
+    core: "/api/executive-overview/core" + withSkip,
+    slices: "/api/executive-overview" + withSkip + join + "slices=1",
   };
+}
+
+function unionExceptions(left: any, right: any) {
+  const map: Record<string, boolean> = {};
+  const out: any[] = [];
+  const lists = [left, right];
+  for (let L = 0; L < lists.length; L++) {
+    const rows = Array.isArray(lists[L]) ? lists[L] : [];
+    for (let i = 0; i < rows.length; i++) {
+      const id = rows[i] && rows[i].id;
+      if (!id || map[id]) continue;
+      map[id] = true;
+      out.push(rows[i]);
+    }
+  }
+  return out;
+}
+
+function coreLayer(a: any, b: any) {
+  if (a && a.partial === "core") return a;
+  if (b && b.partial === "core") return b;
+  return null;
+}
+
+function slicesLayer(a: any, b: any) {
+  if (a && a.partial === "slices") return a;
+  if (b && b.partial === "slices") return b;
+  return null;
 }
 
 export function mergeBrief(prev: any, next: any) {
   if (!next) return prev;
-  if (next.partial === "slices" && prev) {
-    return Object.assign({}, prev, next, { partial: "full" });
+  if (!prev) return next;
+  if (prev.partial === "full" && next.partial === "slices") return prev;
+  const core = coreLayer(next, prev);
+  const slices = slicesLayer(next, prev);
+  if (core && slices) {
+    const merged = Object.assign({}, core, slices, { partial: "full" });
+    for (let i = 0; i < BRIEF_CORE_KPI_KEYS.length; i++) {
+      const key = BRIEF_CORE_KPI_KEYS[i];
+      if (core[key] !== undefined) merged[key] = core[key];
+    }
+    merged.exceptions = unionExceptions(core.exceptions, slices.exceptions);
+    return merged;
   }
   return next;
 }
@@ -36,7 +95,12 @@ export function useBriefLoad(suffix: string) {
       const ac = new AbortController();
       setError(null);
       setLoading(true);
-      setFilling(false);
+      setFilling(true);
+
+      let coreApplied = false;
+      let coreFailed = false;
+      let pendingSlices: any = null;
+      let slicesDone = false;
 
       function apply(d: any) {
         if (d && d.error) setError(d.error);
@@ -55,6 +119,22 @@ export function useBriefLoad(suffix: string) {
         setFilling(false);
       }
 
+      function applySlices(d: any) {
+        if (!d || ac.signal.aborted || coreFailed) return;
+        if (d.error) {
+          slicesDone = true;
+          setFilling(false);
+          return;
+        }
+        if (!coreApplied) {
+          pendingSlices = d;
+          return;
+        }
+        apply(d);
+        slicesDone = true;
+        setFilling(false);
+      }
+
       const urls = progressiveBriefUrls(suffix);
       fetch(urls.core, { signal: ac.signal })
         .then(function (r) {
@@ -62,21 +142,40 @@ export function useBriefLoad(suffix: string) {
         })
         .then(function (d) {
           if (ac.signal.aborted) return;
+          if (d && d.error) {
+            coreFailed = true;
+            setError(d.error);
+            setLoading(false);
+            setFilling(false);
+            return;
+          }
           apply(d);
+          coreApplied = true;
           setLoading(false);
-          setFilling(true);
-          return fetch(urls.slices, { signal: ac.signal }).then(function (r) {
+          if (pendingSlices) applySlices(pendingSlices);
+          else if (slicesDone) setFilling(false);
+        })
+        .catch(function (err) {
+          coreFailed = true;
+          fail(err);
+        });
+
+      const slicesTimer = setTimeout(function () {
+        if (ac.signal.aborted) return;
+        fetch(urls.slices, { signal: ac.signal })
+          .then(function (r) {
             return r.json();
+          })
+          .then(applySlices)
+          .catch(function (err) {
+            if (err && err.name === "AbortError") return;
+            slicesDone = true;
+            setFilling(false);
           });
-        })
-        .then(function (d) {
-          if (!d || ac.signal.aborted) return;
-          apply(d);
-          setFilling(false);
-        })
-        .catch(fail);
+      }, BRIEF_SLICES_START_DELAY_MS);
 
       return function () {
+        clearTimeout(slicesTimer);
         ac.abort();
       };
     },

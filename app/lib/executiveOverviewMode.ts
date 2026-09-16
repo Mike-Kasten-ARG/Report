@@ -11,3 +11,42 @@ export function executiveOverviewLoadMode(searchParams: URLSearchParams): Execut
 export function shouldJoinInvoiceHForAr(salesman: string | null) {
   return !!(salesman && String(salesman).trim());
 }
+
+export function slicesShouldLoadCore(mode: ExecutiveOverviewLoadMode) {
+  return mode !== "slices";
+}
+
+/** Give Morning Brief core SQL a head start before sidebar DISTINCT scans on invoice_h. */
+export const BRIEF_FILTERS_DEFER_MS = 800;
+
+export function briefFiltersDeferMs(pathname: string) {
+  return pathname === "/executive-overview" ? BRIEF_FILTERS_DEFER_MS : 0;
+}
+
+/** Slices must not echo core money/headline fields — Object.assign would zero KPIs. */
+export function pickBriefSlicePayload(payload: Record<string, unknown>) {
+  const out: Record<string, unknown> = {
+    partial: "slices",
+    fillRate: payload.fillRate,
+    backorderRate: payload.backorderRate,
+    shortValue: payload.shortValue,
+    atRiskSkus: payload.atRiskSkus,
+    openOrders: payload.openOrders,
+    openOrderSales: payload.openOrderSales,
+    agedOpenOrders: payload.agedOpenOrders,
+    agedOpenSales: payload.agedOpenSales,
+    expiringQuotes: payload.expiringQuotes,
+    expiringQuoteDollars: payload.expiringQuoteDollars,
+    overdueOpenPos: payload.overdueOpenPos,
+    openPoCount: payload.openPoCount,
+    openPoValue: payload.openPoValue,
+    predictions: payload.predictions,
+    predictionGroups: payload.predictionGroups,
+    predictDisclaimer: payload.predictDisclaimer,
+    exceptions: payload.exceptions,
+    hrefs: payload.hrefs,
+  };
+  if ("lmtd" in payload) out.lmtd = payload.lmtd;
+  if ("lytd" in payload) out.lytd = payload.lytd;
+  return out;
+}

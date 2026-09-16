@@ -2,12 +2,16 @@ import { getSql } from "./db";
 
 /**
  * Functional indexes matching TRIM(tenant_id::text) filters used on NTE extracts.
- * CREATE INDEX may fail after shared-DB grant changes (app role is not table owner);
- * callers must ignore that and still run sargable aggregates.
+ *
+ * Do NOT run these from a user-facing GET. CREATE INDEX IF NOT EXISTS takes an
+ * ACCESS EXCLUSIVE lock, and after shared-DB grant changes the app role is not
+ * the table owner — failures were ignored so the seq-scans never went away.
+ * Apply app/lib/nteReadIndexes.sql in Neon as the table owner instead.
  */
 export const NTE_READ_INDEX_SQL = [
+  `DROP INDEX IF EXISTS public.nte_invoice_h_tenant_inv_date_idx`,
   `CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_inv_date_idx
-     ON public.nte_invoice_h ((TRIM(tenant_id::text)), inv_date)`,
+     ON public.nte_invoice_h ((TRIM(tenant_id::text)), ((inv_date)::date))`,
   `CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_invoice_num_idx
      ON public.nte_invoice_h ((TRIM(tenant_id::text)), invoice_num)`,
   `CREATE INDEX IF NOT EXISTS nte_invoice_d_tenant_invoice_idx
@@ -45,7 +49,7 @@ async function createNteReadIndexes(): Promise<void> {
   }
 }
 
-/** Kick off once per isolate. Do not await on the Morning Brief core path. */
+/** Admin/ops helper only. Morning Brief request paths must not call this. */
 export function ensureNteReadIndexes(): Promise<void> {
   if (!indexPromise) {
     indexPromise = createNteReadIndexes().catch(function () {
@@ -59,6 +63,6 @@ export function nteInvoiceHHasTenantDateIndexSql() {
   const joined = NTE_READ_INDEX_SQL.join("\n");
   return (
     joined.indexOf("nte_invoice_h_tenant_inv_date_idx") >= 0 &&
-    joined.indexOf("(TRIM(tenant_id::text)), inv_date") >= 0
+    joined.indexOf("(TRIM(tenant_id::text)), ((inv_date)::date)") >= 0
   );
 }
