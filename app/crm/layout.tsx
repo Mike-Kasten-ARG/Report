@@ -1,15 +1,29 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import CrmChrome from "../components/CrmChrome";
 import { requireMasterPage } from "../lib/auth/requireMasterPage";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Coming soon · MCubed CRM",
-  description: "MCubed CRM is coming soon.",
+  title: "MCubed CRM",
+  description: "MCubed CRM accounts and contacts.",
 };
 
+/** Shared chrome only: master gate + Accounts | Contacts nav links. */
 export default async function CrmLayout({ children }: { children: ReactNode }) {
   await requireMasterPage();
-  return <>{children}</>;
+  return (
+    <div
+      className="flex min-h-dvh flex-col bg-m-dark text-m-text"
+      style={{
+        paddingLeft: "env(safe-area-inset-left, 0px)",
+        paddingRight: "env(safe-area-inset-right, 0px)",
+        paddingBottom: "env(safe-area-inset-bottom, 0px)",
+      }}
+    >
+      <CrmChrome />
+      <main className="relative z-0 flex-1">{children}</main>
+    </div>
+  );
 }

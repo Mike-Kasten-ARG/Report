@@ -3,9 +3,10 @@
  * Append a row to PRODUCTS to register a product (id, label, href, pathPrefixes).
  * ProductSwitcher maps this array — do not fork the component for a new product.
  *
- * `masterOnly` is the one flag for Coder 3 (CRM) and Coder 4 (Collections):
+ * `masterOnly` is the one flag for CRM and Collections:
  * hide in the logo dropdown unless sessionIsMaster(), and reject matching
  * page/API prefixes in middleware via isMasterOnlyAppPath().
+ * CRM B0 chrome: app/crm/layout.tsx. Accounts (Coder 3) / Contacts (Coder 4) nest under /crm.
  */
 
 import { COLLECTIONS_HOME_HREF } from "./collections/routes";
