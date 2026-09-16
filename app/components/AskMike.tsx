@@ -1,10 +1,37 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ASK_EVAL_CASES } from "../lib/askEval";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 
-type Source = { label: string; href: string };
-type Msg = { role: "user" | "assistant"; content: string; chart?: MikeChartSpec | null; sources?: Source[] };
+type Source = { label: string; href: string; metric?: string };
+type NextStep = { label: string; href: string };
+type Msg = {
+  role: "user" | "assistant";
+  content: string;
+  chart?: MikeChartSpec | null;
+  sources?: Source[];
+  nextSteps?: NextStep[];
+  error?: boolean;
+  retryQuestion?: string;
+};
+
+const STARTERS = ASK_EVAL_CASES.map(function (row) {
+  return { label: row.chip, question: row.question };
+});
+
+function errorCopy(status: number, message: string) {
+  if (status === 401 || status === 403) {
+    return "Ask Mike is not available for this user or tenant. Check that you are signed in and have Ask Mike access.";
+  }
+  if (status === 503) {
+    return message || "Ask Mike has no model credentials right now. Ask an admin to set OPENAI_API_KEY or AI Gateway, then retry.";
+  }
+  if (status === 400) {
+    return message || "Ask a question first.";
+  }
+  return message || "Ask Mike could not reach the dashboards. Retry, or open the matching dash from the sidebar.";
+}
 
 export default function AskMike({
   open,
@@ -31,6 +58,7 @@ export default function AskMike({
     },
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -54,18 +82,46 @@ export default function AskMike({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: text, year, month, salesman, branch, history }),
       });
-      const data = await res.json();
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+      if (!res.ok) {
+        setMessages([
+          ...next,
+          {
+            role: "assistant",
+            content: errorCopy(res.status, String(data.error || "")),
+            error: true,
+            retryQuestion: text,
+          },
+        ]);
+        return;
+      }
+      const answer = String(data.answer || "").trim();
       setMessages([
         ...next,
         {
           role: "assistant",
-          content: data.error || data.answer || "No answer",
+          content: answer || "I do not have that number from the dashboards. Try one of the dashes below.",
           chart: data.chart || null,
           sources: Array.isArray(data.sources) ? data.sources : [],
+          nextSteps: Array.isArray(data.nextSteps) ? data.nextSteps : [],
+          error: !answer,
         },
       ]);
     } catch (e: any) {
-      setMessages([...next, { role: "assistant", content: e.message || "Ask Mike failed" }]);
+      setMessages([
+        ...next,
+        {
+          role: "assistant",
+          content: e.message || "Ask Mike could not reach the server. Check your connection and retry.",
+          error: true,
+          retryQuestion: text,
+        },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -93,28 +149,79 @@ export default function AskMike({
             <div key={i} className={m.role === "user" ? "text-right" : "text-left"}>
               <div
                 className={`inline-block max-w-[95%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
-                  m.role === "user" ? "bg-[#c2185b] text-white" : "bg-m-card text-m-text border border-m-border"
+                  m.role === "user"
+                    ? "bg-[#c2185b] text-white"
+                    : m.error
+                    ? "bg-[#3a1520] text-[#ffb4c6] border border-[#c2185b]/70"
+                    : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
                 {m.content}
               </div>
+              {m.role === "assistant" && m.error && m.retryQuestion ? (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={() => send(m.retryQuestion)}
+                    className="text-[11px] px-2 py-1 rounded border border-[#c2185b]/60 text-[#ffb4c6] hover:text-white"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : null}
               {m.chart && m.role === "assistant" && <MikeChart chart={m.chart} />}
               {m.role === "assistant" && m.sources && m.sources.length ? (
                 <div className="mt-2 flex flex-wrap gap-1 justify-start">
-                  {m.sources.slice(0, 3).map((src, j) => (
+                  {m.sources.slice(0, 6).map((src, j) => (
                     <a
                       key={j}
                       href={src.href}
-                      className="text-[10px] px-2 py-0.5 rounded border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
+                      title={src.metric || src.label}
+                      className="text-[10px] px-2 py-0.5 rounded-full border border-m-border bg-m-card text-m-text-muted hover:text-white hover:border-m-accent/50"
                     >
-                      {src.label}
+                      from {src.label}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
+              {m.role === "assistant" && m.nextSteps && m.nextSteps.length ? (
+                <div className="mt-2 space-y-1">
+                  <p className="text-[10px] uppercase tracking-wide text-m-text-muted">Next steps</p>
+                  {m.nextSteps.slice(0, 3).map((item, j) => (
+                    <a
+                      key={j}
+                      href={item.href}
+                      className="block text-xs px-2 py-1.5 rounded border border-m-border bg-m-dark text-m-text hover:text-white hover:border-[#c2185b]/60"
+                    >
+                      {item.label}
                     </a>
                   ))}
                 </div>
               ) : null}
             </div>
           ))}
-          {loading && <p className="text-sm text-m-text-muted">Mike is querying the dashboards…</p>}
+          {onlyWelcome && !loading ? (
+            <div>
+              <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a grounded question</p>
+              <div className="flex flex-wrap gap-1.5">
+                {STARTERS.map((starter) => (
+                  <button
+                    key={starter.label}
+                    type="button"
+                    onClick={() => send(starter.question)}
+                    className="text-[11px] px-2 py-1 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-[#c2185b]/50"
+                  >
+                    {starter.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {loading && (
+            <div className="rounded-lg border border-m-border bg-m-card px-3 py-2 text-sm text-m-text-muted">
+              Mike is querying the tenant dashboards…
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
         <form

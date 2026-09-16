@@ -1,0 +1,30 @@
+# Ask Mike eval pack
+
+Ten grounded questions across the dashes Ask Mike can read. Every numeric claim must come from a tenant-scoped dashboard API. If the number is unknown, Mike should say so and point at the matching dash.
+
+| # | Domain | Question | Expected tools |
+|---|--------|----------|----------------|
+| 1 | Morning Brief | How healthy is the company this morning? | `get_executive_overview` |
+| 2 | Invoice | What is YTD GP% on invoices? | `get_invoice_kpis` |
+| 3 | Returns | Which customers have the most return dollars? | `get_returns_overview` |
+| 4 | Purchasing | How much is open on POs and which inbound is late? | `get_purchasing_overview`, `get_purchasing_late_inbound` |
+| 5 | Inventory | What is inventory value and which SKUs are short? | `get_inventory_overview`, `get_inventory_shorts` |
+| 6 | Operations | What is fill rate and the backorder picture? | `get_operations_overview`, `get_ops_backorders` |
+| 7 | AR/AP | How much AR is overdue versus AP overdue? | `get_ar_ap_summary` |
+| 8 | GL | What is GL net sales and the quick ratio? | `get_gl_overview`, `get_gl_ratios` |
+| 9 | Open Orders | How much is in open orders and expiring quotes? | `get_open_orders_summary` |
+| 10 | Scorecards | What is the sales scorecard grade? | `get_sales_scorecard` |
+
+Cases live in `app/lib/askEval.ts` (`ASK_EVAL_CASES`). The same chips appear as starters in the Ask Mike panel.
+
+## Run
+
+```bash
+# Router + tool-registry check (no tenant DB required)
+npm run ask-eval
+
+# Live answers against a signed-in tenant session
+ASK_EVAL_URL=https://web-app-data.vercel.app ASK_EVAL_COOKIE='...' npm run ask-eval -- --live
+```
+
+A live pass means: the expected tool ran, source chips came back, and the answer does not look estimated. Failures should be fixed in the tool registry or prompt, not by inventing numbers.
