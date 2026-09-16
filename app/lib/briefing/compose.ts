@@ -1,6 +1,7 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
 import { internalBriefRequest } from "../auth/sessionTenant";
 import { absoluteAppHref } from "./appUrl";
+import { loadCustomBriefEmailSections } from "./customBrief";
 import { resolveSelectedScorecardIds } from "./scorecards";
 import type { BriefContext, BriefSection, ComposedBrief } from "./types";
 
@@ -442,6 +443,10 @@ export async function composeMorningBrief(opts: {
   selectedScorecardIds: string[];
   companyTag: string;
   search?: string;
+  tenantId?: string;
+  customBriefEnabled?: boolean;
+  customBriefPromptIds?: string[];
+  customBriefUserId?: string | null;
 }): Promise<ComposedBrief> {
   const companyTag = String(opts.companyTag || "").trim();
   if (!companyTag) {
@@ -450,6 +455,20 @@ export async function composeMorningBrief(opts: {
   const ctx: BriefContext = { request: opts.request, companyTag: companyTag, search: opts.search };
   const exec = await loadExecSnapshot(ctx);
   const sections = await loadSelectedSections(ctx, opts.selectedScorecardIds);
+  let customSections: BriefSection[] = [];
+  try {
+    customSections = await loadCustomBriefEmailSections({
+      request: opts.request,
+      companyTag: companyTag,
+      tenantId: String(opts.tenantId || "").trim(),
+      enabled: opts.customBriefEnabled === true && !!opts.tenantId,
+      ownerUserId: opts.customBriefUserId || null,
+      promptIds: opts.customBriefPromptIds || [],
+    });
+  } catch {
+    customSections = [];
+  }
+  for (let i = 0; i < customSections.length; i++) sections.push(customSections[i]);
   const asOf =
     exec.ok && exec.data && exec.data.windows && exec.data.windows.asOf
       ? String(exec.data.windows.asOf)

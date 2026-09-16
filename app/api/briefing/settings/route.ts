@@ -8,6 +8,13 @@ import {
   loadBriefingSettings,
   saveBriefingSettings,
 } from "../../../lib/briefing/settings";
+import {
+  customBriefColumnsReady,
+  customBriefDbSetupError,
+  isMissingColumn,
+  listCustomBriefPickerPrompts,
+  resolveCustomBriefPrompts,
+} from "../../../lib/briefing/customBrief";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 import type { BriefingSettings } from "../../../lib/briefing/types";
@@ -20,6 +27,9 @@ function briefingAuditPayload(settings: BriefingSettings) {
     timezone: settings.timezone,
     enabled: settings.enabled,
     selectedScorecardIds: settings.selectedScorecardIds,
+    customBriefEnabled: settings.customBriefEnabled,
+    customBriefPromptIds: settings.customBriefPromptIds,
+    customBriefUserId: settings.customBriefUserId,
   };
 }
 
@@ -31,10 +41,28 @@ export async function GET() {
     const scoped = await requireApiSessionTab("briefing");
     if (!scoped.ok) return scoped.response;
     const tenantId = scoped.tenant.tenantId;
-    const settings = await loadBriefingSettings(tenantId);
+    const loaded = await loadBriefingSettings(tenantId);
+    const settings = loaded || defaultBriefingSettings();
+    let customBriefReady = false;
+    let customBriefDbError: string | null = null;
+    try {
+      customBriefReady = await customBriefColumnsReady();
+    } catch (e: unknown) {
+      customBriefReady = false;
+      customBriefDbError = isMissingColumn(e) || isBriefingSetupError(e) ? customBriefDbSetupError(e) : null;
+    }
+    if (!customBriefReady && !customBriefDbError) customBriefDbError = customBriefDbSetupError();
+    const picker = await listCustomBriefPickerPrompts(tenantId, scoped.tenant.userId);
+    const selectedPrompts = customBriefReady
+      ? await resolveCustomBriefPrompts(tenantId, settings.customBriefUserId, settings.customBriefPromptIds)
+      : [];
     return NextResponse.json({
-      settings: settings || defaultBriefingSettings(),
-      persisted: !!settings,
+      settings: settings,
+      persisted: !!loaded,
+      customBriefReady: customBriefReady,
+      customBriefDbError: customBriefReady ? null : customBriefDbError,
+      savedPrompts: picker,
+      customBriefPrompts: selectedPrompts,
     });
   } catch (e: any) {
     if (isBriefingSetupError(e)) {
@@ -42,6 +70,9 @@ export async function GET() {
         settings: defaultBriefingSettings(),
         persisted: false,
         dbError: briefingDbSetupError(e),
+        customBriefReady: false,
+        savedPrompts: [],
+        customBriefPrompts: [],
       });
     }
     const msg = e && e.message ? String(e.message) : "Failed to load settings";
@@ -61,6 +92,8 @@ export async function PUT(request: Request) {
       return {};
     });
     const existing = (await loadBriefingSettings(tenantId)) || defaultBriefingSettings();
+    const customTouched =
+      typeof body.customBriefEnabled === "boolean" || Array.isArray(body.customBriefPromptIds);
     const settings = await saveBriefingSettings(tenantId, {
       recipients: Array.isArray(body.recipients) ? body.recipients : existing.recipients,
       daysOfWeek: Array.isArray(body.daysOfWeek) ? body.daysOfWeek : existing.daysOfWeek,
@@ -70,6 +103,12 @@ export async function PUT(request: Request) {
       selectedScorecardIds: Array.isArray(body.selectedScorecardIds)
         ? body.selectedScorecardIds
         : existing.selectedScorecardIds,
+      customBriefEnabled:
+        typeof body.customBriefEnabled === "boolean" ? body.customBriefEnabled : existing.customBriefEnabled,
+      customBriefPromptIds: Array.isArray(body.customBriefPromptIds)
+        ? body.customBriefPromptIds
+        : existing.customBriefPromptIds,
+      customBriefUserId: customTouched ? scoped.tenant.userId : existing.customBriefUserId,
     });
     await writeAuditEvent({
       request: request,

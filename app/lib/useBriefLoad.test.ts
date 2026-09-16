@@ -78,6 +78,7 @@ test("mergeBrief lets slices fill LMTD/LYTD onto core without wiping week sales"
 
 test("sidebar filters defer on Morning Brief so they do not contend with core SQL", function () {
   assert.equal(briefFiltersDeferMs("/executive-overview"), BRIEF_FILTERS_DEFER_MS);
+  assert.equal(briefFiltersDeferMs("/executive-overview/custom"), 0);
   assert.equal(briefFiltersDeferMs("/invoice-dash/overview"), 0);
   assert.equal(BRIEF_SLICES_START_DELAY_MS > 0, true);
 });

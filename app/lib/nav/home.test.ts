@@ -110,6 +110,20 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(tabIdForPagePath("/settings/freshness"), SETTINGS_TAB_ID);
 });
 
+test("Morning Brief includes a Custom Brief subtab without a new grantable tab", function () {
+  const morning = NAV_SECTIONS[0];
+  assert.equal(morning.id, "executive-overview");
+  assert.deepEqual(
+    morning.subtabs.map(function (tab) {
+      return tab.name;
+    }),
+    ["Morning Brief", "Custom Brief"]
+  );
+  assert.equal(morning.subtabs[1].path, "/executive-overview/custom");
+  assert.equal(tabIdForPagePath("/executive-overview/custom"), "executive-overview");
+  assert.equal(expandedSectionName("/executive-overview/custom"), "Morning Brief");
+});
+
 test("CRM and Collections product shells are not grantable BI tabs", function () {
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/crm/accounts"), "");

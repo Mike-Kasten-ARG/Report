@@ -111,6 +111,18 @@ export function navSectionMatches(section: NavMatchSection, query: string): bool
   return false;
 }
 
+export function navSubtabActive(pathname: string, tabPath: string, siblingPaths: string[]): boolean {
+  const path = pathname || "/";
+  if (path === tabPath) return true;
+  if (!path.startsWith(tabPath + "/")) return false;
+  for (let i = 0; i < siblingPaths.length; i++) {
+    const other = siblingPaths[i];
+    if (!other || other === tabPath) continue;
+    if (other.length > tabPath.length && (path === other || path.startsWith(other + "/"))) return false;
+  }
+  return true;
+}
+
 export function matchingNavSubtabs<T extends { name: string }>(section: { name: string; subtabs: T[] }, query: string): T[] {
   const needle = navQueryNeedle(query);
   if (!needle) return section.subtabs;

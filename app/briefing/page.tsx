@@ -1,12 +1,22 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { openAskMike } from "../lib/askMikeOpen";
 
 type ScorecardMeta = {
   id: string;
   label: string;
   description: string;
   enabledByDefault: boolean;
+};
+
+type SavedPromptOption = {
+  id: string;
+  name: string;
+  prompt: string;
+  mode?: string;
+  missing?: boolean;
 };
 
 type BriefingSettings = {
@@ -16,6 +26,9 @@ type BriefingSettings = {
   timezone: string;
   enabled: boolean;
   selectedScorecardIds: string[];
+  customBriefEnabled: boolean;
+  customBriefPromptIds: string[];
+  customBriefUserId: string | null;
   lastSentAt: string | null;
   lastError: string | null;
   lastSentLocalDate: string | null;
@@ -88,6 +101,9 @@ function toggleDay(days: number[], n: number) {
 export default function BriefingSettingsPage() {
   const [settings, setSettings] = useState<BriefingSettings | null>(null);
   const [scorecards, setScorecards] = useState<ScorecardMeta[]>([]);
+  const [savedPrompts, setSavedPrompts] = useState<SavedPromptOption[]>([]);
+  const [customBriefReady, setCustomBriefReady] = useState(true);
+  const [customBriefDbError, setCustomBriefDbError] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -112,7 +128,24 @@ export default function BriefingSettingsPage() {
         if (settingsJson && settingsJson.error && !settingsJson.settings) {
           setError(String(settingsJson.error));
         } else {
-          setSettings(settingsJson.settings);
+          const next = settingsJson.settings || {};
+          setSettings({
+            recipients: Array.isArray(next.recipients) ? next.recipients : [],
+            daysOfWeek: Array.isArray(next.daysOfWeek) ? next.daysOfWeek : [],
+            sendTime: next.sendTime || "07:00",
+            timezone: next.timezone || "America/New_York",
+            enabled: !!next.enabled,
+            selectedScorecardIds: Array.isArray(next.selectedScorecardIds) ? next.selectedScorecardIds : [],
+            customBriefEnabled: !!next.customBriefEnabled,
+            customBriefPromptIds: Array.isArray(next.customBriefPromptIds) ? next.customBriefPromptIds : [],
+            customBriefUserId: next.customBriefUserId || null,
+            lastSentAt: next.lastSentAt || null,
+            lastError: next.lastError || null,
+            lastSentLocalDate: next.lastSentLocalDate || null,
+          });
+          setSavedPrompts(Array.isArray(settingsJson.savedPrompts) ? settingsJson.savedPrompts : []);
+          setCustomBriefReady(settingsJson.customBriefReady !== false);
+          setCustomBriefDbError(settingsJson.customBriefDbError ? String(settingsJson.customBriefDbError) : null);
           if (settingsJson.dbError) setError(String(settingsJson.dbError));
         }
         setScorecards(Array.isArray(scorecardsJson.scorecards) ? scorecardsJson.scorecards : []);
@@ -139,6 +172,11 @@ export default function BriefingSettingsPage() {
         enabled: partial.enabled != null ? partial.enabled : prev.enabled,
         selectedScorecardIds:
           partial.selectedScorecardIds != null ? partial.selectedScorecardIds : prev.selectedScorecardIds,
+        customBriefEnabled:
+          partial.customBriefEnabled != null ? partial.customBriefEnabled : prev.customBriefEnabled,
+        customBriefPromptIds:
+          partial.customBriefPromptIds != null ? partial.customBriefPromptIds : prev.customBriefPromptIds,
+        customBriefUserId: prev.customBriefUserId,
         lastSentAt: prev.lastSentAt,
         lastError: prev.lastError,
         lastSentLocalDate: prev.lastSentLocalDate,
@@ -186,6 +224,8 @@ export default function BriefingSettingsPage() {
           timezone: settings.timezone,
           enabled: settings.enabled,
           selectedScorecardIds: settings.selectedScorecardIds,
+          customBriefEnabled: settings.customBriefEnabled,
+          customBriefPromptIds: settings.customBriefPromptIds,
         }),
       });
       const data = await res.json();
@@ -446,6 +486,113 @@ export default function BriefingSettingsPage() {
             })}
           </ul>
         )}
+      </section>
+
+      <section className="bg-m-card rounded-lg p-5 border border-m-border mb-5">
+        <div className="flex items-center justify-between gap-4 mb-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Custom Brief</p>
+            <p className="text-sm text-m-text-muted mt-1">
+              Include Ask Mike saved prompts on the Custom Brief tab and in the emailed Morning Brief. Customize the
+              questions in Ask Mike, then pick up to 5 here. Schedules in Ask Mike still send on their own cadence.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={function () {
+              patch({ customBriefEnabled: !settings.customBriefEnabled });
+            }}
+            className={
+              "relative inline-flex h-7 w-12 items-center rounded-full transition-colors shrink-0 " +
+              (settings.customBriefEnabled ? "bg-m-accent" : "bg-m-border")
+            }
+            aria-pressed={!!settings.customBriefEnabled}
+            aria-label="Enable Custom Brief"
+          >
+            <span
+              className={
+                "inline-block h-5 w-5 transform rounded-full bg-white transition " +
+                (settings.customBriefEnabled ? "translate-x-6" : "translate-x-1")
+              }
+            />
+          </button>
+        </div>
+        {customBriefDbError ? (
+          <p className="text-sm text-amber-200 mb-3">{customBriefDbError}</p>
+        ) : null}
+        <div className="flex flex-wrap gap-2 mb-4">
+          <button
+            type="button"
+            onClick={function () {
+              openAskMike("", { saved: true });
+            }}
+            className="min-h-11 px-3 py-2 rounded border border-m-border text-white text-sm hover:bg-m-dark"
+          >
+            Open Ask Mike saved prompts
+          </button>
+          <Link
+            href="/executive-overview/custom"
+            className="min-h-11 inline-flex items-center px-3 py-2 rounded border border-m-border text-white text-sm hover:bg-m-dark"
+          >
+            View Custom Brief
+          </Link>
+        </div>
+        {!savedPrompts.length ? (
+          <p className="text-sm text-m-text-muted">
+            No saved Ask Mike prompts yet. Save a question in Ask Mike, then return here to include it.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {savedPrompts.map(function (prompt) {
+              const selected = hasId(settings.customBriefPromptIds || [], prompt.id);
+              const atCap = (settings.customBriefPromptIds || []).length >= 5;
+              return (
+                <li key={prompt.id}>
+                  <button
+                    type="button"
+                    onClick={function () {
+                      if (!selected && atCap) return;
+                      patch({ customBriefPromptIds: toggleId(settings.customBriefPromptIds || [], prompt.id) });
+                    }}
+                    className={
+                      "w-full text-left rounded border px-3 py-3 transition-colors " +
+                      (selected
+                        ? "bg-m-accent/15 border-m-accent "
+                        : "bg-m-dark/60 border-m-border hover:border-m-accent/50")
+                    }
+                    aria-pressed={selected}
+                    disabled={!selected && atCap}
+                  >
+                    <span className="flex items-start gap-3">
+                      <span
+                        className={
+                          "mt-0.5 inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] " +
+                          (selected ? "bg-m-accent border-m-accent text-m-on-accent" : "border-m-border text-transparent")
+                        }
+                      >
+                        ✓
+                      </span>
+                      <span>
+                        <span className="block text-sm text-white font-medium">
+                          {prompt.name}
+                          {prompt.mode === "Predict" ? " · Predict" : ""}
+                        </span>
+                        <span className="block text-xs text-m-text-muted mt-0.5 whitespace-pre-wrap">
+                          {prompt.prompt}
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {!customBriefReady ? (
+          <p className="text-xs text-m-text-muted mt-3">
+            Custom Brief settings will persist after the owner SQL pack is applied.
+          </p>
+        ) : null}
       </section>
 
       <section className="bg-m-card rounded-lg p-5 border border-m-border mb-6">

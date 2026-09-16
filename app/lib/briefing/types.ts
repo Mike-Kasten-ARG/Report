@@ -47,6 +47,9 @@ export type BriefingSettings = {
   timezone: string;
   enabled: boolean;
   selectedScorecardIds: string[];
+  customBriefEnabled: boolean;
+  customBriefPromptIds: string[];
+  customBriefUserId: string | null;
   lastSentAt: string | null;
   lastError: string | null;
   lastSentLocalDate: string | null;

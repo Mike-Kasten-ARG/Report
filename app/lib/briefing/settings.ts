@@ -1,4 +1,14 @@
 import { getSql } from "../db";
+import { customBriefColumnsReady } from "./customBriefProbe";
+import {
+  customBriefDbSetupError,
+  customBriefNeedsColumns,
+  defaultCustomBriefConfig,
+  isMissingColumn,
+  normalizeCustomBriefPromptIds,
+  normalizeCustomBriefUserId,
+  pickCustomBriefFromRow,
+} from "./customBriefShared";
 import { defaultSelectedScorecardIds, getScorecardBrief } from "./scorecards";
 import type { BriefingSettings } from "./types";
 
@@ -115,6 +125,7 @@ function isoOrNull(value: unknown): string | null {
 }
 
 function rowToSettings(row: any): BriefingSettings {
+  const custom = pickCustomBriefFromRow(row);
   return {
     recipients: normalizeRecipients(row && row.recipients),
     daysOfWeek: normalizeDaysOfWeek(row && row.days_of_week),
@@ -122,6 +133,9 @@ function rowToSettings(row: any): BriefingSettings {
     timezone: normalizeTimezone(row && row.tz_name),
     enabled: boolish(row && row.enabled, false),
     selectedScorecardIds: normalizeSelectedScorecardIds(row && row.selected_scorecard_ids),
+    customBriefEnabled: custom.customBriefEnabled,
+    customBriefPromptIds: custom.customBriefPromptIds,
+    customBriefUserId: custom.customBriefUserId,
     lastSentAt: isoOrNull(row && row.last_sent_at),
     lastError: row && row.last_error ? String(row.last_error) : null,
     lastSentLocalDate: row && row.last_sent_local_date ? String(row.last_sent_local_date) : null,
@@ -129,6 +143,7 @@ function rowToSettings(row: any): BriefingSettings {
 }
 
 export function defaultBriefingSettings(): BriefingSettings {
+  const custom = defaultCustomBriefConfig();
   return {
     recipients: [],
     daysOfWeek: DEFAULT_DAYS_OF_WEEK.slice(),
@@ -136,6 +151,9 @@ export function defaultBriefingSettings(): BriefingSettings {
     timezone: DEFAULT_BRIEFING_TIMEZONE,
     enabled: false,
     selectedScorecardIds: defaultSelectedScorecardIds(),
+    customBriefEnabled: custom.customBriefEnabled,
+    customBriefPromptIds: custom.customBriefPromptIds,
+    customBriefUserId: custom.customBriefUserId,
     lastSentAt: null,
     lastError: null,
     lastSentLocalDate: null,
@@ -191,6 +209,7 @@ export function briefingDbSetupError(e: any) {
 
 export async function ensureBriefingSchema() {
   // tenant_id already exists in production Neon — do not ALTER ADD it here.
+  // Custom Brief columns are owner DDL only (app/lib/briefing/custom-brief.sql). Probe, never ALTER.
   const sql = getSql();
   try {
     await sql`SELECT 1 FROM public.morning_brief_settings LIMIT 0`;
@@ -303,6 +322,9 @@ export async function listBriefingTenantSettings(): Promise<TenantBriefingSettin
       timezone: settings.timezone,
       enabled: settings.enabled,
       selectedScorecardIds: settings.selectedScorecardIds,
+      customBriefEnabled: settings.customBriefEnabled,
+      customBriefPromptIds: settings.customBriefPromptIds,
+      customBriefUserId: settings.customBriefUserId,
       lastSentAt: settings.lastSentAt,
       lastError: settings.lastError,
       lastSentLocalDate: settings.lastSentLocalDate,
@@ -320,6 +342,9 @@ export async function saveBriefingSettings(
     timezone: string;
     enabled: boolean;
     selectedScorecardIds: string[];
+    customBriefEnabled?: boolean;
+    customBriefPromptIds?: string[];
+    customBriefUserId?: string | null;
   }
 ): Promise<BriefingSettings> {
   const id = requireTenantUuid(tenantId);
@@ -330,10 +355,82 @@ export async function saveBriefingSettings(
   const sendTime = normalizeSendTime(patch.sendTime);
   const timezone = normalizeTimezone(patch.timezone);
   const selectedScorecardIds = normalizeSelectedScorecardIds(patch.selectedScorecardIds);
+  const customBriefEnabled = patch.customBriefEnabled === true;
+  const customBriefPromptIds = normalizeCustomBriefPromptIds(patch.customBriefPromptIds);
+  const customBriefUserId = normalizeCustomBriefUserId(patch.customBriefUserId);
   const recipientsJson = JSON.stringify(recipients);
   const daysJson = JSON.stringify(daysOfWeek);
   const idsJson = JSON.stringify(selectedScorecardIds);
+  const customIdsJson = JSON.stringify(customBriefPromptIds);
+  let writeCustom = false;
   try {
+    writeCustom = await customBriefColumnsReady();
+  } catch (e: any) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      throw new Error(briefingDbSetupError(e));
+    }
+    throw e;
+  }
+  if (
+    !writeCustom &&
+    customBriefNeedsColumns({
+      customBriefEnabled: customBriefEnabled,
+      customBriefPromptIds: customBriefPromptIds,
+      customBriefUserId: customBriefUserId,
+    })
+  ) {
+    throw new Error(customBriefDbSetupError());
+  }
+  try {
+    if (writeCustom) {
+      const updatedCustom = await sql`
+        UPDATE public.morning_brief_settings
+        SET recipients = ${recipientsJson}::jsonb,
+            days_of_week = ${daysJson}::jsonb,
+            send_time = ${sendTime},
+            tz_name = ${timezone},
+            enabled = ${patch.enabled},
+            selected_scorecard_ids = ${idsJson}::jsonb,
+            custom_brief_enabled = ${customBriefEnabled},
+            custom_brief_prompt_ids = ${customIdsJson}::jsonb,
+            custom_brief_user_id = ${customBriefUserId},
+            updated_at = now()
+        WHERE tenant_id = ${id}::uuid
+        RETURNING *
+      `;
+      if (updatedCustom && updatedCustom[0]) return rowToSettings(updatedCustom[0]);
+      const insertedCustom = await sql`
+        INSERT INTO public.morning_brief_settings (
+          tenant_id, recipients, days_of_week, send_time, tz_name, enabled, selected_scorecard_ids,
+          custom_brief_enabled, custom_brief_prompt_ids, custom_brief_user_id, updated_at
+        ) VALUES (
+          ${id}::uuid,
+          ${recipientsJson}::jsonb,
+          ${daysJson}::jsonb,
+          ${sendTime},
+          ${timezone},
+          ${patch.enabled},
+          ${idsJson}::jsonb,
+          ${customBriefEnabled},
+          ${customIdsJson}::jsonb,
+          ${customBriefUserId},
+          now()
+        )
+        ON CONFLICT (tenant_id) DO UPDATE SET
+          recipients = EXCLUDED.recipients,
+          days_of_week = EXCLUDED.days_of_week,
+          send_time = EXCLUDED.send_time,
+          tz_name = EXCLUDED.tz_name,
+          enabled = EXCLUDED.enabled,
+          selected_scorecard_ids = EXCLUDED.selected_scorecard_ids,
+          custom_brief_enabled = EXCLUDED.custom_brief_enabled,
+          custom_brief_prompt_ids = EXCLUDED.custom_brief_prompt_ids,
+          custom_brief_user_id = EXCLUDED.custom_brief_user_id,
+          updated_at = now()
+        RETURNING *
+      `;
+      return insertedCustom && insertedCustom[0] ? rowToSettings(insertedCustom[0]) : defaultBriefingSettings();
+    }
     const updated = await sql`
     UPDATE public.morning_brief_settings
     SET recipients = ${recipientsJson}::jsonb,
@@ -372,6 +469,13 @@ export async function saveBriefingSettings(
   `;
     return inserted && inserted[0] ? rowToSettings(inserted[0]) : defaultBriefingSettings();
   } catch (e: any) {
+    if (isMissingColumn(e) && customBriefNeedsColumns({
+      customBriefEnabled: customBriefEnabled,
+      customBriefPromptIds: customBriefPromptIds,
+      customBriefUserId: customBriefUserId,
+    })) {
+      throw new Error(customBriefDbSetupError(e));
+    }
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(briefingDbSetupError(e));
     }
