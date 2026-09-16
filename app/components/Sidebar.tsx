@@ -33,6 +33,7 @@ export default function Sidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [askPending, setAskPending] = useState("");
+  const [askPendingPredict, setAskPendingPredict] = useState(false);
   const [salesmen, setSalesmen] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
 
@@ -96,6 +97,7 @@ export default function Sidebar() {
     function onAsk(event: Event) {
       const detail = (event as CustomEvent).detail || {};
       setAskPending(String(detail.question || "").trim());
+      setAskPendingPredict(detail.predict === true);
       setAskOpen(true);
     }
     window.addEventListener("mcubed:ask-mike", onAsk);
@@ -370,7 +372,11 @@ export default function Sidebar() {
       customer={selectedCustomer}
       vendor={selectedVendor}
       pendingQuestion={askPending}
-      onPendingConsumed={() => setAskPending("")}
+      pendingPredict={askPendingPredict}
+      onPendingConsumed={() => {
+        setAskPending("");
+        setAskPendingPredict(false);
+      }}
     />
     ) : null}
     </>

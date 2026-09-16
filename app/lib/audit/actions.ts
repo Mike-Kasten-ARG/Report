@@ -41,6 +41,9 @@ export const AUDIT_ACTIONS = {
   ASK_SAVED_CREATE: "ask.saved.create",
   ASK_SAVED_UPDATE: "ask.saved.update",
   ASK_SAVED_DELETE: "ask.saved.delete",
+  DASHBOARD_CREATE: "dashboard.create",
+  DASHBOARD_UPDATE: "dashboard.update",
+  DASHBOARD_DELETE: "dashboard.delete",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -81,6 +84,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "ask.saved.create": "Ask Mike saved prompt",
   "ask.saved.update": "Ask Mike saved prompt update",
   "ask.saved.delete": "Ask Mike saved prompt delete",
+  "dashboard.create": "Dashboard created",
+  "dashboard.update": "Dashboard updated",
+  "dashboard.delete": "Dashboard deleted",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -119,6 +125,9 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.ASK_SAVED_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.ASK_SAVED_CREATE] },
   { value: AUDIT_ACTIONS.ASK_SAVED_UPDATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.ASK_SAVED_UPDATE] },
   { value: AUDIT_ACTIONS.ASK_SAVED_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.ASK_SAVED_DELETE] },
+  { value: AUDIT_ACTIONS.DASHBOARD_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.DASHBOARD_CREATE] },
+  { value: AUDIT_ACTIONS.DASHBOARD_UPDATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.DASHBOARD_UPDATE] },
+  { value: AUDIT_ACTIONS.DASHBOARD_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.DASHBOARD_DELETE] },
 ];
 
 export function auditActionLabel(action: string) {

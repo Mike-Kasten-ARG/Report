@@ -65,6 +65,7 @@ export default function AskMike({
   customer,
   vendor,
   pendingQuestion,
+  pendingPredict,
   onPendingConsumed,
 }: {
   open: boolean;
@@ -76,6 +77,7 @@ export default function AskMike({
   customer?: string;
   vendor?: string;
   pendingQuestion?: string;
+  pendingPredict?: boolean;
   onPendingConsumed?: () => void;
 }) {
   const [input, setInput] = useState("");
@@ -144,9 +146,10 @@ export default function AskMike({
     if (!open) return;
     const next = String(pendingQuestion || "").trim();
     if (!next || loading) return;
-    send(next);
+    if (pendingPredict) setMode("predict");
+    send(next, pendingPredict ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
-  }, [open, pendingQuestion]);
+  }, [open, pendingQuestion, pendingPredict]);
 
   async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();

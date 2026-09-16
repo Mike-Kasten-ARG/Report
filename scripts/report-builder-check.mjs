@@ -34,6 +34,11 @@ const cron = read("app/api/cron/report-mail/route.ts");
 const exportApi = read("app/api/reports/[id]/export/route.ts");
 
 check("nav section", /MIKES_REPORT_BUILDER_TAB_ID/.test(tabs) && /\/mikes-report-builder/.test(tabs));
+check("nav parent Mike's Builder", /name: "Mike's Builder"/.test(tabs) && /MIKES_BUILDER_TAB_ID/.test(tabs) && !/name: "Mike's Report Builder"/.test(tabs));
+check("nav child Report Builder", /MIKES_BUILDER_REPORT_SUBTAB/.test(tabs) && /path: "\/mikes-report-builder"/.test(tabs));
+check("nav is parent not leaf", /subtabs: MIKES_BUILDER_SUBTABS/.test(tabs) && /mikesBuilderPathPrefixes/.test(tabs));
+check("list heading", /Mike&apos;s Builder/.test(listUi) && /<h1[^>]*>Report Builder<\/h1>/.test(listUi) && !/Mike&apos;s Report Builder/.test(listUi));
+check("csv product name", /Mike's Builder/.test(csv) && !/Mike's Report Builder/.test(csv));
 check("grantable default-on", /GRANTABLE_NAV = NAV_SECTIONS.filter/.test(tabs));
 check("audit create", /REPORT_CREATE/.test(actions) && /report\.create/.test(actions));
 check("audit update", /REPORT_UPDATE/.test(actions) && /report\.update/.test(actions));
