@@ -1,4 +1,4 @@
-import type { PromiseStatus } from "./followUp";
+import type { PromiseStatus } from "./promiseModel";
 
 export type CollectionPromise = {
   id: string;

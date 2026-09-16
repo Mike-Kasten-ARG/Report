@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
 import { requireCollectionsTenant } from "../../../../lib/collections/auth";
-import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/followUp";
+import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { updatePromise } from "../../../../lib/collections/store";
 
 export const dynamic = "force-dynamic";

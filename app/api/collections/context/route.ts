@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireCollectionsTenant } from "../../../lib/collections/auth";
-import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/followUp";
+import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { loadCustomerContext } from "../../../lib/collections/store";
 
 export const dynamic = "force-dynamic";

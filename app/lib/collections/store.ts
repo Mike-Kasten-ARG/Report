@@ -6,7 +6,7 @@ import {
   parsePromiseStatus,
   requireFollowUpAt,
   utcToday,
-} from "./followUp";
+} from "./promiseModel";
 import { isUuid, newId } from "./ids";
 import type { CollectionNote, CollectionPromise } from "./types";
 
