@@ -13,6 +13,8 @@ export type NavSection = {
   path?: string;
   href: string;
   masterOnly?: boolean;
+  /** Visible to every tenant session; not a User Master grantable checkbox. */
+  tenantAlways?: boolean;
   disabled?: boolean;
   pathPrefixes: string[];
   apiPrefixes: string[];
@@ -26,6 +28,8 @@ export const ASK_MIKE_TAB_ID = "ask-mike";
 export const ASK_MIKE_TAB: GrantableTab = { id: ASK_MIKE_TAB_ID, name: "Ask Mike" };
 
 export const MASTER_SETTINGS_TAB_ID = "master-settings";
+
+export const SETTINGS_TAB_ID = "settings";
 
 export const NAV_SECTIONS: NavSection[] = [
   {
@@ -49,10 +53,11 @@ export const NAV_SECTIONS: NavSection[] = [
     subtabs: [],
   },
   {
-    id: "settings",
+    id: SETTINGS_TAB_ID,
     name: "Settings",
     icon: "🗂️",
     href: "/settings/audit",
+    tenantAlways: true,
     pathPrefixes: ["/settings"],
     apiPrefixes: ["/api/settings"],
     subtabs: [{ name: "Audit Trail", path: "/settings/audit" }],
@@ -229,7 +234,7 @@ export const NAV_SECTIONS: NavSection[] = [
 ];
 
 const GRANTABLE_NAV = NAV_SECTIONS.filter(function (section) {
-  return !section.masterOnly;
+  return !section.masterOnly && !section.tenantAlways;
 });
 
 export const GRANTABLE_TABS: GrantableTab[] = GRANTABLE_NAV.map(function (section) {
@@ -312,6 +317,7 @@ export type TabAccess = {
 export function canAccessTab(opts: TabAccess, tabId: string): boolean {
   if (opts.isMaster) return true;
   if (tabId === MASTER_SETTINGS_TAB_ID) return false;
+  if (tabId === SETTINGS_TAB_ID) return true;
   if (!Array.isArray(opts.allowedTabs)) return isGrantableTabId(tabId);
   for (let i = 0; i < opts.allowedTabs.length; i++) {
     if (opts.allowedTabs[i] === tabId) return true;
@@ -399,6 +405,7 @@ export function firstAllowedHref(opts: TabAccess): string {
   for (let i = 0; i < GRANTABLE_NAV.length; i++) {
     if (canAccessTab(opts, GRANTABLE_NAV[i].id)) return GRANTABLE_NAV[i].href;
   }
+  if (canAccessTab(opts, SETTINGS_TAB_ID)) return hrefForTab(SETTINGS_TAB_ID);
   return "/no-access";
 }
 
