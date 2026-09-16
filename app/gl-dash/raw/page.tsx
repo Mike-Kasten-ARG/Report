@@ -112,7 +112,7 @@ export default function GlRawPage() {
       <div className="bg-m-card rounded-lg p-5 border border-m-border mb-6">
         <h2 className="text-sm font-semibold text-white mb-1">Export to Excel</h2>
         <p className="text-xs text-m-text-muted mb-3">Download the 24-month matrix with Total, Previous, MoM, and MoM % for every group.</p>
-        <a href={exportHref} className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90">
+        <a href={exportHref} className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90">
           Download Excel
         </a>
       </div>
@@ -120,8 +120,8 @@ export default function GlRawPage() {
       <div className="bg-m-card rounded-lg border border-m-border overflow-auto max-h-[78vh]">
         <table className="text-xs whitespace-nowrap">
           <thead className="sticky top-0 z-20">
-            <tr className="bg-[#1a1024]">
-              <th rowSpan={2} className="sticky left-0 z-30 bg-[#1a1024] px-3 py-2 text-left text-m-text-muted border-b border-r border-m-border min-w-[140px]">
+            <tr className="bg-m-dark">
+              <th rowSpan={2} className="sticky left-0 z-30 bg-m-dark px-3 py-2 text-left text-m-text-muted border-b border-r border-m-border min-w-[140px]">
                 GROUP
               </th>
               {months.map((m: any) => (
@@ -130,7 +130,7 @@ export default function GlRawPage() {
                 </th>
               ))}
             </tr>
-            <tr className="bg-[#1a1024]">
+            <tr className="bg-m-dark">
               {months.map((m: any) => (
                 <Fragment key={m.key}>
                   <th className="px-2 py-1 text-right text-m-text-muted border-b border-l border-m-border font-medium">Total</th>

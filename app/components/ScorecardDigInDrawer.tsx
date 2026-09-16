@@ -196,7 +196,7 @@ export function ScorecardDigInDrawer({
                   <li key={link.href}>
                     <Link
                       href={link.href}
-                      className="text-sm text-[#c2185b] hover:text-white underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-m-accent rounded"
+                      className="text-sm text-m-accent hover:text-white underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-m-accent rounded"
                     >
                       {link.label}
                     </Link>
@@ -248,7 +248,7 @@ export function ScorecardDigIn({
       <button
         type="button"
         className={
-          "inline-flex items-center px-4 py-2 rounded-md bg-[#c2185b] text-white text-sm font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-m-card " +
+          "inline-flex items-center px-4 py-2 rounded-md bg-m-accent text-m-on-accent text-sm font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-m-card " +
           (className || "")
         }
         aria-expanded={open}

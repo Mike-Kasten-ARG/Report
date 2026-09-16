@@ -50,9 +50,9 @@ function TrendTooltip({ active, payload, label }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{label}</p>
-      <p className="text-[#c2185b]">Margin: {compactMoney(Number(row.margin) || 0)}</p>
+      <p className="text-m-accent">Margin: {compactMoney(Number(row.margin) || 0)}</p>
       <p className="text-m-text-muted">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-green-400">GP%: {pct(Number(row.marginPct) || 0)}</p>
     </div>
@@ -63,9 +63,9 @@ function YoYTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.label}</p>
-      <p className="text-[#c2185b]">YTD: {compactMoney(Number(row.current) || 0)}</p>
+      <p className="text-m-accent">YTD: {compactMoney(Number(row.current) || 0)}</p>
       <p className="text-[#6d2b78]">LYTD: {compactMoney(Number(row.previous) || 0)}</p>
     </div>
   );
@@ -75,9 +75,9 @@ function CustomerTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.name}</p>
-      <p className="text-[#c2185b]">Sales: {compactMoney(Number(row.sales) || 0)}</p>
+      <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-green-400">GP$: {compactMoney(Number(row.margin) || 0)}</p>
       <p className="text-m-text-muted">GP%: {pct(Number(row.marginPct) || 0)}</p>
     </div>
@@ -88,10 +88,10 @@ function ProductTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.product}</p>
       {row.description ? <p className="text-m-text-muted mb-1">{row.description}</p> : null}
-      <p className="text-[#c2185b]">Sales: {compactMoney(Number(row.sales) || 0)}</p>
+      <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-green-400">GP$: {compactMoney(Number(row.margin) || 0)}</p>
       <p className="text-m-text-muted">GP%: {pct(Number(row.marginPct) || 0)}</p>
     </div>
@@ -102,7 +102,7 @@ function DropTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.name}</p>
       <p className="text-m-text-muted mb-1">{row.kind === "product" ? "Product" : "Customer"}</p>
       <p className="text-red-400">Drop: {compactMoney(Number(row.drop) || 0)}</p>

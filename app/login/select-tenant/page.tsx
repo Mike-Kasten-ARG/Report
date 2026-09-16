@@ -122,7 +122,7 @@ export default function SelectTenantPage() {
           type="button"
           onClick={onContinue}
           disabled={pending || !selected}
-          className="w-full px-3 py-2 rounded bg-m-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="w-full px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {pending ? "Continuing…" : "Continue"}
         </button>

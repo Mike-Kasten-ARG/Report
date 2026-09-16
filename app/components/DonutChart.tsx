@@ -6,8 +6,7 @@ import Drillable from "./Drillable";
 import { useDrillMenu } from "./ContextMenu";
 import type { DrilldownQuery } from "../lib/drilldown";
 import { compactMoney, compactQty } from "./OpenOrderControls";
-
-const COLORS = ["#c2185b", "#6d2b78", "#9e8fb8", "#22c55e", "#3b82f6"];
+import { useTheme } from "./ThemeProvider";
 
 function formatDonutValue(value: number, format?: "money" | "qty") {
   if (format === "money") return compactMoney(value);
@@ -29,6 +28,8 @@ export default function DonutChart({
   drilldownFor?: (row: any) => DrilldownQuery | null | undefined;
 }) {
   const { go } = useDrillMenu();
+  const { scheme } = useTheme();
+  const COLORS = [scheme.tokens.accent, scheme.tokens.accent2, scheme.tokens.muted, "#22c55e", "#3b82f6"];
   const data = (rows || []).map((row) => ({
     ...row,
     label: String(row[nameKey] || row.label || "Unknown"),

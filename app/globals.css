@@ -2,10 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: dark;
+  --m-dark: 26 16 36;
+  --m-sidebar: 19 13 26;
+  --m-card: 35 26 48;
+  --m-border: 45 34 64;
+  --m-text: 255 255 255;
+  --m-text-muted: 158 143 184;
+  --m-accent: 194 24 91;
+  --m-on-accent: 255 255 255;
+  --m-accent-2: 109 43 120;
+  --m-dark-hex: #1a1024;
+  --m-sidebar-hex: #130d1a;
+  --m-card-hex: #231a30;
+  --m-border-hex: #2d2240;
+  --m-text-hex: #ffffff;
+  --m-text-muted-hex: #9e8fb8;
+  --m-accent-hex: #c2185b;
+  --m-on-accent-hex: #ffffff;
+  --m-accent-2-hex: #6d2b78;
+}
+
 body {
-  background-color: #1a1024;
-  color: #e0e0e0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: rgb(var(--m-dark));
+  color: rgb(var(--m-text));
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 ::-webkit-scrollbar {
@@ -13,14 +35,14 @@ body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #1a1024;
+  background: rgb(var(--m-dark));
 }
 ::-webkit-scrollbar-thumb {
-  background: #3d2b5e;
+  background: rgb(var(--m-border));
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #c2185b;
+  background: rgb(var(--m-accent));
 }
 
 input[type="range"].score-slider {
@@ -29,7 +51,7 @@ input[type="range"].score-slider {
   width: 100%;
   height: 6px;
   border-radius: 999px;
-  background: #2d2240;
+  background: rgb(var(--m-border));
   outline: none;
 }
 
@@ -44,8 +66,8 @@ input[type="range"].score-slider::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: currentColor;
-  border: 2px solid #e0e0e0;
+  background: rgb(var(--m-accent));
+  border: 2px solid rgb(var(--m-text));
   cursor: pointer;
 }
 
@@ -53,8 +75,36 @@ input[type="range"].score-slider::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: currentColor;
-  border: 2px solid #e0e0e0;
+  background: rgb(var(--m-accent));
+  border: 2px solid rgb(var(--m-text));
   cursor: pointer;
 }
 
+/* Legacy hardcoded chart/SVG accents follow the active theme tokens. */
+[fill="#c2185b"] {
+  fill: var(--m-accent-hex) !important;
+}
+[stroke="#c2185b"] {
+  stroke: var(--m-accent-hex) !important;
+}
+[fill="#6d2b78"] {
+  fill: var(--m-accent-2-hex) !important;
+}
+[stroke="#2d2240"] {
+  stroke: var(--m-border-hex) !important;
+}
+[fill="#2d2240"] {
+  fill: var(--m-border-hex) !important;
+}
+[fill="#9e8fb8"] {
+  fill: var(--m-text-muted-hex) !important;
+}
+[stroke="#9e8fb8"] {
+  stroke: var(--m-text-muted-hex) !important;
+}
+[stroke="#1a1024"] {
+  stroke: var(--m-dark-hex) !important;
+}
+[fill="#1a1024"] {
+  fill: var(--m-dark-hex) !important;
+}

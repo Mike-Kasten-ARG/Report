@@ -199,7 +199,7 @@ export default function OpsBackordersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Order, customer, product, writer…"
-              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text normal-case tracking-normal w-64 focus:outline-none focus:border-[#c2185b]"
+              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text normal-case tracking-normal w-64 focus:outline-none focus:border-m-accent"
             />
           </label>
         </div>

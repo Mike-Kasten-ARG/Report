@@ -149,7 +149,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         </p>
         <a
           href={exportHref}
-          className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
+          className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
         >
           Download Excel
         </a>

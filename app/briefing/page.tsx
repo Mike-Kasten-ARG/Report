@@ -278,7 +278,7 @@ export default function BriefingSettingsPage() {
             }}
             className={
               "relative inline-flex h-7 w-12 items-center rounded-full transition-colors " +
-              (settings.enabled ? "bg-[#c2185b]" : "bg-[#2d2240]")
+              (settings.enabled ? "bg-m-accent" : "bg-m-border")
             }
             aria-pressed={settings.enabled}
           >
@@ -327,11 +327,11 @@ export default function BriefingSettingsPage() {
               setEmailDraft(e.target.value);
             }}
             placeholder="name@company.com"
-            className="flex-1 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-[#c2185b]"
+            className="flex-1 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
           />
           <button
             type="submit"
-            className="px-3 py-2 rounded bg-[#2d2240] text-white text-sm hover:bg-[#3d2b5e]"
+            className="px-3 py-2 rounded bg-m-border text-white text-sm hover:bg-[#3d2b5e]"
           >
             Add
           </button>
@@ -355,7 +355,7 @@ export default function BriefingSettingsPage() {
                 className={
                   "px-3 py-1.5 rounded text-sm border " +
                   (on
-                    ? "bg-[#c2185b] border-[#c2185b] text-white"
+                    ? "bg-m-accent border-m-accent text-m-on-accent"
                     : "bg-m-dark border-m-border text-m-text-muted hover:text-white")
                 }
               >
@@ -373,7 +373,7 @@ export default function BriefingSettingsPage() {
               onChange={function (e) {
                 patch({ sendTime: e.target.value });
               }}
-              className="mt-1 w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-[#c2185b]"
+              className="mt-1 w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
             />
           </label>
           <label className="block">
@@ -383,7 +383,7 @@ export default function BriefingSettingsPage() {
               onChange={function (e) {
                 patch({ timezone: e.target.value });
               }}
-              className="mt-1 w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-[#c2185b]"
+              className="mt-1 w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
             >
               {timezoneOptions.map(function (tz) {
                 return (
@@ -421,8 +421,8 @@ export default function BriefingSettingsPage() {
                     className={
                       "w-full text-left rounded border px-3 py-3 transition-colors " +
                       (on
-                        ? "bg-[#c2185b]/15 border-[#c2185b] "
-                        : "bg-m-dark/60 border-m-border hover:border-[#c2185b]/50")
+                        ? "bg-m-accent/15 border-m-accent "
+                        : "bg-m-dark/60 border-m-border hover:border-m-accent/50")
                     }
                     aria-pressed={on}
                   >
@@ -430,7 +430,7 @@ export default function BriefingSettingsPage() {
                       <span
                         className={
                           "mt-0.5 inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] " +
-                          (on ? "bg-[#c2185b] border-[#c2185b] text-white" : "border-m-border text-transparent")
+                          (on ? "bg-m-accent border-m-accent text-m-on-accent" : "border-m-border text-transparent")
                         }
                       >
                         ✓
@@ -466,7 +466,7 @@ export default function BriefingSettingsPage() {
           type="button"
           onClick={save}
           disabled={saving}
-          className="px-4 py-2 rounded bg-[#c2185b] text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="px-4 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save"}
         </button>

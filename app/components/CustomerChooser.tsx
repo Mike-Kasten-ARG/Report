@@ -83,7 +83,7 @@ export default function CustomerChooser({
           }
         }}
         placeholder="Search customer name or number"
-        className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-[#c2185b]"
+        className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
         aria-label="Search customers"
       />
       {selected ? (
@@ -109,7 +109,7 @@ export default function CustomerChooser({
                   (highlighted || isSel ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
                 }
               >
-                <span className={"truncate " + (isSel ? "text-[#c2185b] font-medium" : "")}>{row.name}</span>
+                <span className={"truncate " + (isSel ? "text-m-accent font-medium" : "")}>{row.name}</span>
                 <span className="text-xs text-m-text-muted shrink-0">{row.cust}</span>
               </button>
             </li>

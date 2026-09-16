@@ -130,7 +130,7 @@ export default function PurchasingOpenPosPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b] normal-case tracking-normal"
+            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent normal-case tracking-normal"
             placeholder="PO number or vendor"
           />
         </label>
@@ -144,10 +144,10 @@ export default function PurchasingOpenPosPage() {
       </p>
 
       {detail && detail.header ? (
-        <div className="bg-m-card rounded-lg p-5 border border-[#c2185b]/40 mb-6">
+        <div className="bg-m-card rounded-lg p-5 border border-m-accent/40 mb-6">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
             <div>
-              <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">PO {detail.header.poNum}</p>
+              <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">PO {detail.header.poNum}</p>
               <p className="text-white text-sm mt-1">
                 {detail.header.vendor} · {detail.header.buyer || "No buyer"} · {detail.header.branch} / {detail.header.whse}
               </p>

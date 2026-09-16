@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const SELECT_CLASS =
-  "bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]";
+  "bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent";
 
 export function FilterSelect({
   title,
@@ -298,7 +298,7 @@ export function FilterMultiSelect({
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggle(name)}
-                      className="accent-[#c2185b]"
+                      className="accent-m-accent"
                     />
                     <span className="truncate">{name}</span>
                   </label>

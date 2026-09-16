@@ -41,7 +41,7 @@ function uniqueYears(rows: { year: string }[]) {
 function MetricsTooltip({ active, payload, label }: any) {
   if (!active || !payload || !payload.length) return null;
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{label}</p>
       {payload.map((entry: any) => (
         <p key={entry.dataKey} style={{ color: entry.color }}>

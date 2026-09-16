@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useTheme } from "./ThemeProvider";
 
 export type MikeChartSpec = {
   type: "bar" | "line" | "pie";
@@ -22,9 +23,6 @@ export type MikeChartSpec = {
   yKey: string;
   data: any[];
 };
-
-const FILL = "#c2185b";
-const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function chartData(spec: MikeChartSpec) {
   return (spec.data || []).map((row) => {
@@ -39,6 +37,11 @@ function chartData(spec: MikeChartSpec) {
 }
 
 export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
+  const { scheme } = useTheme();
+  const fill = scheme.tokens.accent;
+  const fill2 = scheme.tokens.accent2;
+  const tick = { fill: scheme.tokens.muted, fontSize: 11 };
+  const grid = scheme.tokens.border;
   const data = chartData(chart);
   if (!chart.xKey || !chart.yKey || data.length === 0) {
     return <p className="text-sm text-m-text-muted">No chart data returned.</p>;
@@ -51,28 +54,28 @@ export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
         <ResponsiveContainer width="100%" height="100%">
           {chart.type === "line" ? (
             <LineChart data={data}>
-              <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-              <XAxis dataKey={chart.xKey} tick={TICK} />
-              <YAxis tick={TICK} />
+              <CartesianGrid stroke={grid} strokeDasharray="3 3" />
+              <XAxis dataKey={chart.xKey} tick={tick} />
+              <YAxis tick={tick} />
               <Tooltip />
-              <Line type="monotone" dataKey={chart.yKey} stroke={FILL} strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey={chart.yKey} stroke={fill} strokeWidth={2} dot={false} />
             </LineChart>
           ) : chart.type === "pie" ? (
             <PieChart>
               <Tooltip />
               <Pie data={data} dataKey={chart.yKey} nameKey={chart.xKey} innerRadius={40} outerRadius={80}>
                 {data.map((_, i) => (
-                  <Cell key={i} fill={i % 2 === 0 ? FILL : "#6d2b78"} />
+                  <Cell key={i} fill={i % 2 === 0 ? fill : fill2} />
                 ))}
               </Pie>
             </PieChart>
           ) : (
             <BarChart data={data}>
-              <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-              <XAxis dataKey={chart.xKey} tick={TICK} />
-              <YAxis tick={TICK} />
+              <CartesianGrid stroke={grid} strokeDasharray="3 3" />
+              <XAxis dataKey={chart.xKey} tick={tick} />
+              <YAxis tick={tick} />
               <Tooltip />
-              <Bar dataKey={chart.yKey} fill={FILL} radius={[4, 4, 0, 0]} />
+              <Bar dataKey={chart.yKey} fill={fill} radius={[4, 4, 0, 0]} />
             </BarChart>
           )}
         </ResponsiveContainer>

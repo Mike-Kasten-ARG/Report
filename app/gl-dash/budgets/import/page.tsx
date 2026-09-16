@@ -332,7 +332,7 @@ export default function GlBudgetImportPage() {
           type="file"
           accept=".csv,text/csv"
           onChange={onFile}
-          className="text-sm text-m-text file:mr-3 file:px-3 file:py-2 file:rounded file:border-0 file:bg-m-accent file:text-white"
+          className="text-sm text-m-text file:mr-3 file:px-3 file:py-2 file:rounded file:border-0 file:bg-m-accent file:text-m-on-accent"
         />
         {fileName ? <p className="text-xs text-m-text-muted mt-2">{fileName}</p> : null}
       </div>
@@ -401,7 +401,7 @@ export default function GlBudgetImportPage() {
               type="button"
               onClick={runCommit}
               disabled={working || !previewMeta.validCount}
-              className="px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90 disabled:opacity-50"
+              className="px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90 disabled:opacity-50"
             >
               Upsert {previewMeta.validCount || 0} valid row{previewMeta.validCount === 1 ? "" : "s"}
             </button>

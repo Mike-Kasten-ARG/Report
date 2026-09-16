@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useDrillMenu } from "./ContextMenu";
+import { useTheme } from "./ThemeProvider";
+import { hexToRgbChannels } from "../lib/theme/schemes";
 
 const FIPS: Record<string, string> = {
   "01": "AL",
@@ -67,12 +69,19 @@ function compactMoney(n: number) {
   return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
-function heatFill(value: number, max: number) {
-  if (!value || value <= 0 || max <= 0) return "#2a1c3a";
+function rgbParts(hex: string): [number, number, number] {
+  const parts = hexToRgbChannels(hex).split(" ");
+  return [Number(parts[0]) || 0, Number(parts[1]) || 0, Number(parts[2]) || 0];
+}
+
+function heatFill(value: number, max: number, fromHex: string, toHex: string) {
+  if (!value || value <= 0 || max <= 0) return fromHex;
   const t = Math.log(value + 1) / Math.log(max + 1);
-  const r = Math.round(45 + t * (194 - 45));
-  const g = Math.round(28 + t * (24 - 28));
-  const b = Math.round(62 + t * (91 - 62));
+  const from = rgbParts(fromHex);
+  const to = rgbParts(toHex);
+  const r = Math.round(from[0] + t * (to[0] - from[0]));
+  const g = Math.round(from[1] + t * (to[1] - from[1]));
+  const b = Math.round(from[2] + t * (to[2] - from[2]));
   return "rgb(" + r + "," + g + "," + b + ")";
 }
 
@@ -148,6 +157,10 @@ export default function UsHeatMap({
   unitLabel?: string;
 }) {
   const { go } = useDrillMenu();
+  const { scheme } = useTheme();
+  const emptyFill = scheme.tokens.card;
+  const accentFill = scheme.tokens.accent;
+  const darkStroke = scheme.tokens.dark;
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [viewBox, setViewBox] = useState("0 0 960 610");
   const [hover, setHover] = useState<{ abbr: string; x: number; y: number } | null>(null);
@@ -192,7 +205,7 @@ export default function UsHeatMap({
       <p className="text-[10px] text-m-text-muted mb-2">
         {onSelect ? "Click a state to filter. Color is log-scaled so smaller states stay visible next to NY." : "Click a state for raw invoices. Color is log-scaled so smaller states stay visible next to NY."}
       </p>
-      <svg viewBox={viewBox} className="w-full h-auto bg-[#1a1024] rounded" role="img" aria-label="US sales heat map">
+      <svg viewBox={viewBox} className="w-full h-auto bg-m-dark rounded" role="img" aria-label="US sales heat map">
         {shapes.map((shape) => {
           const row = stats.byAbbr[shape.abbr];
           const active = hover && hover.abbr === shape.abbr;
@@ -200,8 +213,8 @@ export default function UsHeatMap({
             <path
               key={shape.abbr}
               d={shape.d}
-              fill={heatFill(row ? row.total : 0, stats.max)}
-              stroke={active ? "#ffffff" : "#1a1024"}
+              fill={heatFill(row ? row.total : 0, stats.max, emptyFill, accentFill)}
+              stroke={active ? scheme.tokens.text : darkStroke}
               strokeWidth={active ? 1.6 : 0.6}
               className="cursor-pointer"
               onMouseEnter={(e) => setHover({ abbr: shape.abbr, x: e.clientX, y: e.clientY })}
@@ -218,13 +231,13 @@ export default function UsHeatMap({
       </svg>
       <div className="flex items-center gap-3 mt-3 text-[10px] text-m-text-muted">
         <span>Low</span>
-        <div className="h-2 flex-1 max-w-[220px] rounded" style={{ background: "linear-gradient(90deg,#2a1c3a,#c2185b)" }} />
+        <div className="h-2 flex-1 max-w-[220px] rounded" style={{ background: "linear-gradient(90deg," + emptyFill + "," + accentFill + ")" }} />
         <span>High {stats.max > 0 ? compactMoney(stats.max) : ""}</span>
         {stats.unknown ? <span className="ml-auto">Unknown ship-to: {compactMoney(stats.unknown.total)}</span> : null}
       </div>
       {hover && (
         <div
-          className="pointer-events-none fixed z-[70] bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs shadow-lg"
+          className="pointer-events-none fixed z-[70] bg-m-dark border border-m-border rounded px-3 py-2 text-xs shadow-lg"
           style={{ left: hover.x + 12, top: hover.y + 12 }}
         >
           <p className="text-white font-medium">
@@ -233,7 +246,7 @@ export default function UsHeatMap({
           </p>
           {tip ? (
             <>
-              <p className="text-[#c2185b]">{compactMoney(tip.total)}</p>
+              <p className="text-m-accent">{compactMoney(tip.total)}</p>
               <p className="text-m-text-muted">{tip.count.toLocaleString("en-US")} {unitLabel} · avg {compactMoney(tip.avg)}</p>
             </>
           ) : (

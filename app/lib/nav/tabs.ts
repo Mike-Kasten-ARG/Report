@@ -46,11 +46,14 @@ export const NAV_SECTIONS: NavSection[] = [
     id: SETTINGS_TAB_ID,
     name: "Workspace",
     icon: "🗂️",
-    href: "/settings/audit",
+    href: "/settings/themes",
     tenantAlways: true,
     pathPrefixes: ["/settings"],
     apiPrefixes: ["/api/settings"],
-    subtabs: [{ name: "Audit Trail", path: "/settings/audit" }],
+    subtabs: [
+      { name: "Themes", path: "/settings/themes" },
+      { name: "Audit Trail", path: "/settings/audit" },
+    ],
   },
   {
     id: "invoice-dash",

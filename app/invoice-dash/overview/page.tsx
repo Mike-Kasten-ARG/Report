@@ -28,9 +28,9 @@ function SalesmanTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.salesman}</p>
-      <p className="text-[#c2185b]">Sales: {compactMoney(Number(row.total) || 0)}</p>
+      <p className="text-m-accent">Sales: {compactMoney(Number(row.total) || 0)}</p>
       <p className="text-m-text-muted">Invoices: {Number(row.count || 0).toLocaleString("en-US")}</p>
       <p className="text-m-text-muted">Avg: {compactMoney(Number(row.avg) || 0)}</p>
     </div>

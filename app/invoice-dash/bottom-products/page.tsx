@@ -32,7 +32,7 @@ const CUSTOMER_RANK = [
 ];
 
 const SELECT_CLASS =
-  "bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]";
+  "bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent";
 
 function compactMoney(n: number) {
   const abs = Math.abs(n);
@@ -117,7 +117,7 @@ function RankToggles({
           className={
             "px-3 py-1.5 rounded text-sm border transition-colors " +
             (value === opt.id
-              ? "bg-[#c2185b] text-white border-[#c2185b]"
+              ? "bg-m-accent text-m-on-accent border-m-accent"
               : "bg-m-card text-m-text border-m-border hover:text-white hover:border-m-accent/50")
           }
         >
@@ -173,10 +173,10 @@ function ProductTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.product}</p>
       {row.description ? <p className="text-m-text-muted mb-1">{row.description}</p> : null}
-      <p className="text-[#c2185b]">Sales: {compactMoney(Number(row.sales) || 0)}</p>
+      <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-m-text-muted">Units: {Number(row.units || 0).toLocaleString("en-US")}</p>
       <p className="text-m-text-muted">Hits: {Number(row.hits || 0).toLocaleString("en-US")} invoices</p>
       <p className="text-green-400">GP$: {compactMoney(Number(row.gp) || 0)}</p>
@@ -190,12 +190,12 @@ function CustomerTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   const growthClass = Number(row.growth) >= 0 ? "text-green-400" : "text-red-400";
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.name}</p>
       <p className="text-m-text-muted mb-1">
         {row.category} · {row.state} · {Number(row.invoices || 0).toLocaleString("en-US")} invoices
       </p>
-      <p className="text-[#c2185b]">Sales: {compactMoney(Number(row.sales) || 0)}</p>
+      <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className={growthClass}>
         YoY: {compactMoney(Number(row.growth) || 0)}
         {row.previous > 0 ? " · " + formatPct(row.growthPct) : " · new"}

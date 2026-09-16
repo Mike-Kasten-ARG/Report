@@ -186,7 +186,7 @@ export default function AdminUsersPage() {
         <button
           type="submit"
           disabled={pending}
-          className="px-3 py-2 rounded bg-m-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           Create
         </button>

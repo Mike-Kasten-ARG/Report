@@ -8,13 +8,15 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        "m-dark": "#1a1024",
-        "m-sidebar": "#130d1a",
-        "m-card": "#231a30",
-        "m-border": "#2d2240",
-        "m-text": "#ffffff",
-        "m-text-muted": "#9e8fb8",
-        "m-accent": "#c2185b",
+        "m-dark": "rgb(var(--m-dark) / <alpha-value>)",
+        "m-sidebar": "rgb(var(--m-sidebar) / <alpha-value>)",
+        "m-card": "rgb(var(--m-card) / <alpha-value>)",
+        "m-border": "rgb(var(--m-border) / <alpha-value>)",
+        "m-text": "rgb(var(--m-text) / <alpha-value>)",
+        "m-text-muted": "rgb(var(--m-text-muted) / <alpha-value>)",
+        "m-accent": "rgb(var(--m-accent) / <alpha-value>)",
+        "m-on-accent": "rgb(var(--m-on-accent) / <alpha-value>)",
+        "m-accent-2": "rgb(var(--m-accent-2) / <alpha-value>)",
       },
     },
   },

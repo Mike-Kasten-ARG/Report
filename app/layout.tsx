@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
+import Script from "next/script";
 import "./globals.css";
 import AppShell from "./components/AppShell";
+import { THEME_BOOTSTRAP_SCRIPT, THEME_COOKIE } from "./lib/theme/apply";
+import { normalizeThemeId } from "./lib/theme/schemes";
 
 export const metadata: Metadata = {
   title: "MCubed BI",
@@ -21,9 +25,15 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const cookieTheme = cookies().get(THEME_COOKIE)?.value;
+  const themeId = normalizeThemeId(cookieTheme);
+
   return (
-    <html lang="en">
+    <html lang="en" data-theme={themeId} suppressHydrationWarning>
       <body>
+        <Script id="mcubed-theme-bootstrap" strategy="beforeInteractive">
+          {THEME_BOOTSTRAP_SCRIPT}
+        </Script>
         <Suspense fallback={null}>
           <AppShell>{children}</AppShell>
         </Suspense>

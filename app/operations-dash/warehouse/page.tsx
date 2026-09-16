@@ -83,7 +83,7 @@ export default function OpsWarehousePage() {
       <p className="text-[11px] text-m-text-muted mb-4">{data?.ruleNote}</p>
 
       <div className="bg-m-card rounded-lg p-4 border border-m-border mb-6">
-        <a href={exportHref} className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90">
+        <a href={exportHref} className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90">
           Download exception SKUs
         </a>
       </div>

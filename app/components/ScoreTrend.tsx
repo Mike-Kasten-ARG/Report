@@ -73,7 +73,7 @@ export function ScoreLookbackToggle({
   onChange: (value: 1 | 6) => void;
 }) {
   const btn = "px-3 py-1.5 text-xs font-medium transition-colors";
-  const on = "bg-[#c2185b] text-white";
+  const on = "bg-m-accent text-m-on-accent";
   const off = "bg-transparent text-m-text-muted hover:text-white";
   return (
     <div className="inline-flex rounded-md border border-m-border overflow-hidden">
