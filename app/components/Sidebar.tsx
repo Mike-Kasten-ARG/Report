@@ -30,6 +30,7 @@ export default function Sidebar() {
   });
   const [expanded, setExpanded] = useState<string | null>(expandedFromPath(pathname));
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [askPending, setAskPending] = useState("");
   const [salesmen, setSalesmen] = useState<string[]>([]);
@@ -72,7 +73,24 @@ export default function Sidebar() {
 
   useEffect(() => {
     setExpanded(expandedFromPath(pathname));
+    setMobileOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return function () {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
+
+  const showLabels = !collapsed || mobileOpen;
 
   useEffect(() => {
     function onAsk(event: Event) {
@@ -101,9 +119,65 @@ export default function Sidebar() {
 
   return (
     <>
-    <aside className={`fixed top-0 left-0 h-full bg-m-dark border-r border-m-border flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-64"} z-50`}>
-      <div className={`${collapsed ? "px-2 py-3" : "p-4"} border-b border-m-border`}>
-        <div className={`flex mb-3 ${collapsed ? "flex-col items-center gap-2" : "items-center gap-2.5"}`}>
+    <header
+      className="lg:hidden fixed top-0 inset-x-0 z-40 border-b border-m-border bg-m-dark/95 backdrop-blur-md"
+      style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+    >
+      <div className="h-14 px-2 flex items-center gap-2">
+        <button
+          type="button"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-md text-white"
+          aria-expanded={mobileOpen}
+          aria-controls="app-sidebar"
+          onClick={() => setMobileOpen(true)}
+        >
+          <span className="sr-only">Open navigation</span>
+          <span aria-hidden="true" className="text-xl leading-none">☰</span>
+        </button>
+        <Link href="/" className="flex items-center gap-2 min-w-0" aria-label="MCubed BI">
+          <img
+            src="/mcubed-bi-logo.png"
+            alt=""
+            width={32}
+            height={32}
+            className="h-8 w-8 object-contain"
+          />
+          <span className="font-semibold text-white truncate">MCubed BI</span>
+        </Link>
+        {canAskMike ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              setAskOpen(true);
+            }}
+            className="ml-auto h-11 px-3 rounded bg-m-accent text-m-on-accent text-sm font-medium"
+          >
+            Ask Mike
+          </button>
+        ) : null}
+      </div>
+    </header>
+    {mobileOpen ? (
+      <button
+        type="button"
+        className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+        aria-label="Close navigation"
+        onClick={() => setMobileOpen(false)}
+      />
+    ) : null}
+    <aside
+      id="app-sidebar"
+      className={`fixed top-0 left-0 h-dvh max-h-dvh bg-m-dark border-r border-m-border flex flex-col transition-transform duration-300 lg:transition-all z-50 w-72 max-w-[85vw] ${
+        collapsed ? "lg:w-16 lg:max-w-none" : "lg:w-64 lg:max-w-none"
+      } ${mobileOpen ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0`}
+      style={{
+        paddingTop: "env(safe-area-inset-top, 0px)",
+        paddingBottom: "env(safe-area-inset-bottom, 0px)",
+      }}
+    >
+      <div className={`${showLabels ? "p-4" : "px-2 py-3"} border-b border-m-border`}>
+        <div className={`flex mb-3 ${showLabels ? "items-center gap-2.5" : "flex-col items-center gap-2"}`}>
           <Link href="/" className="flex items-center gap-2.5 min-w-0" aria-label="MCubed BI">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center">
               <img
@@ -114,27 +188,38 @@ export default function Sidebar() {
                 className="h-9 w-9 object-contain"
               />
             </span>
-            {!collapsed ? (
+            {showLabels ? (
               <h1 className="text-[16px] font-semibold tracking-tight text-white leading-none truncate">
                 MCubed BI
               </h1>
             ) : null}
           </Link>
           <button
+            type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className={`text-m-text hover:text-white p-1 ${collapsed ? "" : "ml-auto"}`}
+            className={`hidden lg:inline-flex text-m-text hover:text-white p-1 ${collapsed ? "" : "ml-auto"}`}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? "→" : "←"}
           </button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="lg:hidden ml-auto h-11 px-3 rounded border border-m-border text-sm text-white"
+          >
+            Close
+          </button>
         </div>
         {canAskMike ? (
         <button
-          onClick={() => setAskOpen(true)}
-          className="w-full px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
+          onClick={() => {
+            setMobileOpen(false);
+            setAskOpen(true);
+          }}
+          className="w-full min-h-11 px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
           title="Ask Mike"
         >
-          {collapsed ? "AI" : "Ask Mike"}
+          {showLabels ? "Ask Mike" : "AI"}
         </button>
         ) : null}
       </div>
@@ -144,7 +229,7 @@ export default function Sidebar() {
             {dash.path && !dash.subtabs.length ? (
               <Link
                 href={dash.disabled ? pathname : buildHref(dash.path)}
-                className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors min-h-11 ${
                   dash.disabled
                     ? "text-m-text cursor-not-allowed opacity-50"
                     : pathname.startsWith(dash.path)
@@ -153,7 +238,7 @@ export default function Sidebar() {
                 }`}
               >
                 <span className="text-lg">{dash.icon}</span>
-                {!collapsed && (
+                {showLabels && (
                   <>
                     <span className="flex-1 text-left">{dash.name}</span>
                     {dash.disabled ? <span className="text-xs text-m-text">Soon</span> : null}
@@ -163,7 +248,7 @@ export default function Sidebar() {
             ) : (
             <button
               onClick={() => !dash.disabled && setExpanded(expanded === dash.name ? null : dash.name)}
-              className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
+              className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors min-h-11 ${
                 dash.disabled
                   ? "text-m-text cursor-not-allowed opacity-50"
                   : expanded === dash.name
@@ -172,7 +257,7 @@ export default function Sidebar() {
               }`}
             >
               <span className="text-lg">{dash.icon}</span>
-              {!collapsed && (
+              {showLabels && (
                 <>
                   <span className="flex-1 text-left">{dash.name}</span>
                   {dash.disabled && <span className="text-xs text-m-text">Soon</span>}
@@ -181,13 +266,13 @@ export default function Sidebar() {
               )}
             </button>
             )}
-            {!collapsed && expanded === dash.name && dash.subtabs.length > 0 && (
+            {showLabels && expanded === dash.name && dash.subtabs.length > 0 && (
               <div className="bg-m-dark/50">
                 {dash.subtabs.map((tab) => (
                   <Link
                     key={tab.path}
                     href={buildHref(tab.path)}
-                    className={`block px-12 py-2 text-sm transition-colors ${
+                    className={`block px-12 py-3 text-sm transition-colors min-h-11 ${
                       pathname === tab.path || pathname.startsWith(tab.path + "/")
                         ? "text-m-accent font-medium"
                         : "text-m-text hover:text-white"
@@ -201,13 +286,13 @@ export default function Sidebar() {
           </div>
         ))}
       </nav>
-      {!collapsed && (
+      {showLabels && (
         <div className="p-4 border-t border-m-border shrink-0 max-h-[42vh] overflow-y-auto">
           <p className="text-xs text-m-text-muted mb-2 font-medium uppercase tracking-wide">Filters</p>
           <select
             value={selectedYear}
             onChange={(e) => updateFilter("year", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
+            className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
           >
             <option value="all">Last 3 years</option>
             {selectedYear !== "all" && !yearOptions.includes(Number(selectedYear)) && (
@@ -222,7 +307,7 @@ export default function Sidebar() {
           <select
             value={selectedMonth}
             onChange={(e) => updateFilter("month", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
+            className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
           >
             <option value="all">All Months</option>
             <option value="1">January</option>
@@ -241,7 +326,7 @@ export default function Sidebar() {
           <select
             value={selectedSalesman}
             onChange={(e) => updateFilter("salesman", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
+            className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
             title="Salesman"
           >
             <option value="all">All Salesmen</option>
@@ -257,7 +342,7 @@ export default function Sidebar() {
           <select
             value={selectedBranch}
             onChange={(e) => updateFilter("branch", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent"
+            className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text focus:outline-none focus:border-m-accent"
             title="Branch"
           >
             <option value="all">All Branches</option>
@@ -272,7 +357,7 @@ export default function Sidebar() {
           </select>
         </div>
       )}
-      <SidebarAuth collapsed={collapsed} />
+      <SidebarAuth collapsed={!showLabels} />
     </aside>
     {canAskMike ? (
     <AskMike

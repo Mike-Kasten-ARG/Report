@@ -189,7 +189,7 @@ export default function AskMikeSummary({
                   key={item.label}
                   type="button"
                   onClick={() => openAskMike(item.question)}
-                  className="text-[11px] px-2 py-1 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-[#c2185b]/50"
+                  className="min-h-9 text-[11px] px-3 py-2 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-[#c2185b]/50"
                 >
                   {item.label}
                 </button>

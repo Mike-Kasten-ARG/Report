@@ -162,7 +162,7 @@ export default function ExecutiveOverviewPage() {
         <h1 className="text-2xl font-bold text-white">☕ Morning Brief</h1>
         <a
           href={"/api/executive-overview/pdf" + query.suffix}
-          className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
+          className="inline-flex items-center min-h-11 px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
         >
           Download Brief PDF
         </a>

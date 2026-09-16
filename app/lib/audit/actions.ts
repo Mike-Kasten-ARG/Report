@@ -38,6 +38,9 @@ export const AUDIT_ACTIONS = {
   /** Coder 3 — per-tab permissions save. See hooks.ts. */
   TAB_PERMISSIONS_SAVE: "tab.permissions.save",
   WORKSPACE_THEME_CHANGE: "workspace.theme.change",
+  ASK_SAVED_CREATE: "ask.saved.create",
+  ASK_SAVED_UPDATE: "ask.saved.update",
+  ASK_SAVED_DELETE: "ask.saved.delete",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -75,6 +78,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "gl.budget_settings.save": "GL budget settings",
   "tab.permissions.save": "Tab permissions",
   "workspace.theme.change": "Workspace theme",
+  "ask.saved.create": "Ask Mike saved prompt",
+  "ask.saved.update": "Ask Mike saved prompt update",
+  "ask.saved.delete": "Ask Mike saved prompt delete",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -110,6 +116,9 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.GL_BUDGET_SETTINGS_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.GL_BUDGET_SETTINGS_SAVE] },
   { value: AUDIT_ACTIONS.TAB_PERMISSIONS_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.TAB_PERMISSIONS_SAVE] },
   { value: AUDIT_ACTIONS.WORKSPACE_THEME_CHANGE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.WORKSPACE_THEME_CHANGE] },
+  { value: AUDIT_ACTIONS.ASK_SAVED_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.ASK_SAVED_CREATE] },
+  { value: AUDIT_ACTIONS.ASK_SAVED_UPDATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.ASK_SAVED_UPDATE] },
+  { value: AUDIT_ACTIONS.ASK_SAVED_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.ASK_SAVED_DELETE] },
 ];
 
 export function auditActionLabel(action: string) {

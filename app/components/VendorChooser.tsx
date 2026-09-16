@@ -83,7 +83,7 @@ export default function VendorChooser({
           }
         }}
         placeholder="Search vendor name or number"
-        className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
+        className="w-full min-h-11 bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
         aria-label="Search vendors"
       />
       {selected ? (
@@ -105,7 +105,7 @@ export default function VendorChooser({
                 onMouseEnter={() => setHi(idx)}
                 onClick={() => pick(row.vendor)}
                 className={
-                  "w-full text-left px-3 py-1.5 text-sm flex items-center justify-between gap-2 " +
+                  "w-full min-h-11 text-left px-3 py-2.5 text-sm flex items-center justify-between gap-2 " +
                   (highlighted || isSel ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
                 }
               >

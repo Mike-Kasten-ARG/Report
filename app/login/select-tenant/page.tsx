@@ -75,7 +75,13 @@ export default function SelectTenantPage() {
   const isMaster = !!(data && data.user && data.user.isMaster);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-m-dark px-4">
+    <div
+      className="min-h-dvh flex items-center justify-center bg-m-dark px-4 py-8"
+      style={{
+        paddingTop: "max(2rem, env(safe-area-inset-top, 0px))",
+        paddingBottom: "max(2rem, env(safe-area-inset-bottom, 0px))",
+      }}
+    >
       <div className="w-full max-w-md bg-m-card border border-m-border rounded-lg p-6 shadow-lg">
         <h1 className="text-xl font-bold text-white mb-1">Select tenant</h1>
         <p className="text-sm text-m-text-muted mb-5">
@@ -94,7 +100,7 @@ export default function SelectTenantPage() {
             return (
               <label
                 key={t.id}
-                className={`flex items-center gap-3 px-3 py-2 rounded border cursor-pointer ${
+                className={`flex items-center gap-3 px-3 py-3 min-h-11 rounded border cursor-pointer ${
                   selected === t.id ? "border-m-accent bg-m-dark" : "border-m-border hover:border-m-accent/60"
                 }`}
               >
@@ -122,7 +128,7 @@ export default function SelectTenantPage() {
           type="button"
           onClick={onContinue}
           disabled={pending || !selected}
-          className="w-full px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="w-full min-h-11 px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {pending ? "Continuing…" : "Continue"}
         </button>
