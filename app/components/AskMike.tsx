@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ASK_EVAL_CASES } from "../lib/askEval";
+import { askUiFromMode } from "../lib/askSaved/normalize";
+import type { SavedPrompt } from "../lib/askSaved/types";
+import AskMikeSaved from "./AskMikeSaved";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 
 type Source = { label: string; href: string; metric?: string };
@@ -82,6 +85,8 @@ export default function AskMike({
   const [predictError, setPredictError] = useState<string | null>(null);
   const [predictGroups, setPredictGroups] = useState<PredictGroup[] | null>(null);
   const [predictDisclaimer, setPredictDisclaimer] = useState("");
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [savedDraftTick, setSavedDraftTick] = useState(0);
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: "assistant",
@@ -143,9 +148,10 @@ export default function AskMike({
     if (onPendingConsumed) onPendingConsumed();
   }, [open, pendingQuestion]);
 
-  async function send(question?: string) {
+  async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();
     if (!text || loading) return;
+    const usePredict = opts && typeof opts.predict === "boolean" ? opts.predict : predictOn;
     setInput("");
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next);
@@ -167,7 +173,7 @@ export default function AskMike({
           branch,
           customer: customer || "",
           vendor: vendor || "",
-          predict: predictOn,
+          predict: usePredict,
           history,
         }),
       });
@@ -214,6 +220,20 @@ export default function AskMike({
     } finally {
       setLoading(false);
     }
+  }
+
+  function rerunSaved(item: SavedPrompt) {
+    const nextMode = askUiFromMode(item.mode);
+    setMode(nextMode);
+    setSavedOpen(false);
+    void fetch("/api/ask/saved/" + item.id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lastUsed: true }),
+    }).catch(function () {
+      return null;
+    });
+    void send(item.prompt, { predict: nextMode === "predict" });
   }
 
   if (!open) return null;
@@ -263,13 +283,37 @@ export default function AskMike({
               {vendor ? " · vendor " + vendor : ""}
             </p>
           </div>
-          <button
-            onClick={onClose}
-            className="shrink-0 h-11 px-3 rounded border border-m-border text-m-text hover:text-white"
-          >
-            Close
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSavedOpen(!savedOpen)}
+              aria-expanded={savedOpen}
+              aria-controls="ask-mike-saved"
+              className={
+                "min-h-11 px-3 rounded border " +
+                (savedOpen
+                  ? "border-m-accent bg-m-accent text-m-on-accent"
+                  : "border-m-border text-m-text hover:text-white")
+              }
+            >
+              Saved
+            </button>
+            <button
+              onClick={onClose}
+              className="shrink-0 h-11 px-3 rounded border border-m-border text-m-text hover:text-white"
+            >
+              Close
+            </button>
+          </div>
         </header>
+        <AskMikeSaved
+          open={savedOpen}
+          currentPrompt={input}
+          currentUiMode={mode}
+          composing={loading}
+          draftTick={savedDraftTick}
+          onRerun={rerunSaved}
+        />
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {messages.map((m, i) => (
             <div key={i} className={m.role === "user" ? "text-right" : "text-left"}>
@@ -433,13 +477,26 @@ export default function AskMike({
             }
             className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-m-accent"
           />
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full min-h-11 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50"
-          >
-            {loading ? "Asking…" : "Ask Mike"}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSavedOpen(true);
+                setSavedDraftTick((n) => n + 1);
+              }}
+              aria-label="Save current prompt"
+              className="min-h-11 px-3 py-2 rounded border border-m-border text-sm text-m-text hover:text-white"
+            >
+              Save
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex-1 min-h-11 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50"
+            >
+              {loading ? "Asking…" : "Ask Mike"}
+            </button>
+          </div>
         </form>
       </section>
     </div>
