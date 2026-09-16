@@ -57,6 +57,9 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm/accounts").id, "crm");
   assert.equal(productFromPath("/crm/accounts/abc").id, "crm");
   assert.equal(productFromPath("/crm/contacts").id, "crm");
+  assert.equal(productFromPath("/crm/opportunities").id, "crm");
+  assert.equal(productFromPath("/crm/opportunities/opp-1").id, "crm");
+  assert.equal(productFromPath("/crm/quotes").id, "crm");
   assert.equal(productFromPath("/crm/activity").id, "crm");
   assert.equal(productFromPath("/collections").id, "collections");
   assert.equal(productFromPath("/collections/homepage").id, "collections");
@@ -72,6 +75,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/crm"), true);
   assert.equal(isBareProductPath("/crm/accounts"), true);
   assert.equal(isBareProductPath("/crm/contacts"), true);
+  assert.equal(isBareProductPath("/crm/opportunities"), true);
+  assert.equal(isBareProductPath("/crm/quotes"), true);
   assert.equal(isBareProductPath("/crm/activity"), true);
   assert.equal(isBareProductPath("/collections"), false);
   assert.equal(isBareProductPath("/collections/homepage"), false);
@@ -125,6 +130,10 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/api/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts/1"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/opportunities"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/quotes"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/opportunities"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/quotes"), true);
   assert.equal(isMasterOnlyAppPath("/collections"), true);
   assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
   assert.equal(isMasterOnlyAppPath("/collections/task-list"), true);
@@ -159,6 +168,8 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm/future"), true);
   assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/crm/contacts"), true);
+  assert.equal(isCrmPath("/crm/opportunities"), true);
+  assert.equal(isCrmPath("/crm/quotes"), true);
   assert.equal(isCrmPath("/crm/activity"), true);
   assert.equal(isCrmPath("/"), false);
   assert.equal(isCrmPath("/invoice-dash"), false);
