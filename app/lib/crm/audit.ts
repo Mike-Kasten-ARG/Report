@@ -21,6 +21,7 @@ import {
   crmAuditEventTypeAliases,
   clampCrmAuditOffset,
   crmAuditEntityHref,
+  crmAuditSetupError,
   derivedCrmAuditEvent,
   filterCrmAuditEvents,
   isCrmAuditTenantUuid,
@@ -401,6 +402,7 @@ export async function listCrmAuditEvents(opts: {
   const limit = clampCrmAuditLimit(opts.limit);
   const offset = clampCrmAuditOffset(opts.offset);
   const source = { env: "CRM_DATABASE_URL", table: CRM_AUDIT_TABLE };
+  let storedDenied: unknown = null;
   try {
     const stored = await listStoredCrmAuditEvents({
       tenantId: opts.tenantId,
@@ -422,10 +424,14 @@ export async function listCrmAuditEvents(opts: {
     if (!isMissingRelation(e) && !isPermissionError(e)) {
       throw e;
     }
+    storedDenied = e;
   }
 
   const derived = filterCrmAuditEvents(await loadDerivedCreates(opts.tenantId, 200), opts.eventType);
   const feed = resolveCrmAuditFeed([], derived);
+  if (storedDenied && !feed.events.length) {
+    throw new Error(crmAuditSetupError(storedDenied));
+  }
   const page = paginateCrmAuditEvents(feed.events, limit, offset);
   return {
     events: page.events,

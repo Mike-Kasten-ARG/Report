@@ -16,7 +16,7 @@ export default function CrmAuditPage() {
       <CrmPageHeader title="Audit">
         Tenant-facing log of CRM creates — opportunities, quotes, contacts, and activity notes. Reads{" "}
         <code className="text-white/80">public.crm_audit_events</code> on{" "}
-        <code className="text-white/80">CRM_DATABASE_URL</code> (Hermes). Distinct from Activity notes.
+        <code className="text-white/80">CRM_DATABASE_URL</code>. Distinct from Activity notes.
       </CrmPageHeader>
       <div className="mt-6">
         <CrmAuditClient />

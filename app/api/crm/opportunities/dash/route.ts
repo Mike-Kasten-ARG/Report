@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../../lib/crm/opportunitiesDash";
+import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,8 +22,7 @@ export async function GET() {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load open opportunities dash";
-    const missing = /CRM_DATABASE_URL is not set|crm_opportunities was not found|crm_quotes was not found/i.test(msg);
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: missing ? 503 : 500 });
+    const msg = crmErrorText(e, "Failed to load open opportunities dash");
+    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
   }
 }

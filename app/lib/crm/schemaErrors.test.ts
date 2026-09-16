@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  CRM_SCHEMA_SQL,
+  crmRouteStatus,
+  crmTableIdent,
+  crmTableSetupError,
+  isCrmMissingRelation,
+  isCrmPermissionError,
+  isCrmSchemaSetupError,
+  isCrmSetupMessage,
+} from "./schemaErrors";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+test("CRM setup errors map permission denied to TODO(backend) GRANT copy", function () {
+  const denied = crmTableSetupError({
+    table: "public.crm_opportunities",
+    privileges: "SELECT, INSERT, UPDATE",
+    error: new Error("permission denied for table crm_opportunities"),
+  });
+  assert.match(denied, /^TODO\(backend\):/);
+  assert.match(denied, /GRANT SELECT, INSERT, UPDATE ON public\.crm_opportunities/);
+  assert.match(denied, /CRM_DATABASE_URL role/);
+  assert.match(denied, /app\/lib\/crm\/schema\.sql/);
+  assert.doesNotMatch(denied, /Hermes/i);
+  assert.equal(crmTableSetupError({ table: "public.crm_quotes", privileges: "SELECT", error: denied }), denied);
+
+  const inform = crmTableSetupError({
+    table: "nte_contacts",
+    privileges: "SELECT, INSERT, UPDATE",
+    error: new Error("permission denied for schema public"),
+    inform: true,
+  });
+  assert.match(inform, /GRANT SELECT, INSERT, UPDATE ON public\.nte_contacts/);
+  assert.match(inform, /Do not CREATE this Inform table from the app/);
+  assert.doesNotMatch(inform, /If the table is missing, CREATE/);
+});
+
+test("CRM setup classifiers and HTTP status", function () {
+  assert.equal(isCrmPermissionError(new Error("permission denied for schema public")), true);
+  assert.equal(isCrmMissingRelation(new Error('relation "crm_quotes" does not exist')), true);
+  assert.equal(isCrmMissingRelation(new Error('column "stage" does not exist')), false);
+  assert.equal(isCrmSchemaSetupError(new Error("TODO(backend): GRANT SELECT ON public.x")), true);
+  assert.equal(isCrmSetupMessage("CRM_DATABASE_URL is not set"), true);
+  assert.equal(isCrmSetupMessage("TODO(backend): GRANT SELECT ON public.crm_activities"), true);
+  assert.equal(crmRouteStatus("permission denied for table crm_prospects"), 503);
+  assert.equal(crmRouteStatus("Failed to load CRM accounts"), 500);
+  assert.equal(crmTableIdent("public.crm_activities"), "crm_activities");
+  assert.equal(CRM_SCHEMA_SQL, "app/lib/crm/schema.sql");
+});
+
+test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EXISTS", function () {
+  const schemaSql = readFileSync(join(here, "schema.sql"), "utf8");
+  assert.match(schemaSql, /CRM_DATABASE_URL/);
+  assert.match(schemaSql, /GRANT USAGE ON SCHEMA public TO authenticator/);
+  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_customer/);
+  assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.nte_contacts/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_opportunities/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_quotes/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_activities/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_audit_events/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_prospects/);
+  assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_opportunities/);
+  assert.match(schemaSql, /GRANT SELECT, INSERT ON TABLE public\.crm_audit_events/);
+  assert.match(schemaSql, /Do NOT run against BI DATABASE_URL/);
+
+  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "audit.ts", "prospects.ts"];
+  for (let i = 0; i < runtime.length; i++) {
+    const src = readFileSync(join(here, runtime[i]), "utf8");
+    assert.doesNotMatch(src, /CREATE TABLE/i, runtime[i] + " must not CREATE");
+  }
+  const probeSrc = readFileSync(join(here, "schemaErrors.ts"), "utf8");
+  assert.match(probeSrc, /SELECT 1 FROM public\." \+ name \+ " LIMIT 0/);
+  assert.doesNotMatch(probeSrc, /CREATE TABLE IF NOT EXISTS/i);
+});

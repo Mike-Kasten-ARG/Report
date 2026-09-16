@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { getCrmQuote, updateCrmQuote } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../../lib/crm/opportunityModel";
+import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,9 +45,8 @@ export async function GET(_request: Request, context: { params: { id: string } }
     }
     return NextResponse.json({ quote: data.quote, tenantId: gated.tenantId, source: data.source });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load CRM quote";
-    const missing = /CRM_DATABASE_URL is not set|crm_quotes was not found|crm_opportunities was not found/i.test(msg);
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: missing ? 503 : 500 });
+    const msg = crmErrorText(e, "Failed to load CRM quote");
+    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
   }
 }
 
@@ -83,8 +83,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
     return NextResponse.json({ quote: quote, tenantId: gated.tenantId });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update CRM quote";
-    const missing = /CRM_DATABASE_URL is not set|crm_quotes was not found/i.test(msg);
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: missing ? 503 : 500 });
+    const msg = crmErrorText(e, "Failed to update CRM quote");
+    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
   }
 }

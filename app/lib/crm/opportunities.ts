@@ -19,6 +19,7 @@ import {
   type OpportunityPipeline,
 } from "./opportunityModel";
 import { crmOpportunityAccountHref, crmOpportunityHref } from "./opportunityRoutes";
+import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./schemaErrors";
 
 export type { CrmOpportunity, CrmQuote, OpportunityPipeline } from "./opportunityModel";
 export { CRM_OPPORTUNITY_STAGES, CRM_OPEN_OPPORTUNITY_STAGES } from "./opportunityModel";
@@ -109,10 +110,26 @@ function ident(name: string): string {
 }
 
 async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
-  const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
-  if (Array.isArray(result)) return result as Record<string, unknown>[];
-  if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
-  return [];
+  try {
+    const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
+    if (Array.isArray(result)) return result as Record<string, unknown>[];
+    if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
+    return [];
+  } catch (e: unknown) {
+    if (!isCrmSchemaSetupError(e)) throw e;
+    const lower = text.toLowerCase();
+    const quotes = lower.indexOf("crm_quotes") >= 0;
+    const customer = lower.indexOf("nte_customer") >= 0 && lower.indexOf("crm_opportunities") < 0 && !quotes;
+    const table = quotes ? "public.crm_quotes" : customer ? "public.nte_customer" : "public.crm_opportunities";
+    throw new Error(
+      crmTableSetupError({
+        table: table,
+        privileges: customer ? "SELECT" : "SELECT, INSERT, UPDATE",
+        error: e,
+        inform: customer,
+      })
+    );
+  }
 }
 
 async function loadTableColumns(sql: any, tableName: string): Promise<{
@@ -153,6 +170,7 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
   const loaded = await loadTableColumns(sql, "crm_opportunities");
   const available = loaded.available;
   if (!available.size) {
+    await requireCrmTable(sql, "crm_opportunities", "SELECT, INSERT, UPDATE");
     throw new Error("public.crm_opportunities was not found on CRM_DATABASE_URL");
   }
   const id = requireColumn(available, OPP_ID, "public.crm_opportunities.id");
@@ -184,6 +202,7 @@ async function loadQuoteColumns(sql: any): Promise<QuoteColumns> {
   const loaded = await loadTableColumns(sql, "crm_quotes");
   const available = loaded.available;
   if (!available.size) {
+    await requireCrmTable(sql, "crm_quotes", "SELECT, INSERT, UPDATE");
     throw new Error("public.crm_quotes was not found on CRM_DATABASE_URL");
   }
   const id = requireColumn(available, QUOTE_ID, "public.crm_quotes.id");
@@ -207,18 +226,35 @@ async function loadQuoteColumns(sql: any): Promise<QuoteColumns> {
   return cachedQuoteCols;
 }
 
+async function loadQuoteColumnsMaybe(sql: any): Promise<QuoteColumns | null> {
+  try {
+    return await loadQuoteColumns(sql);
+  } catch (e: unknown) {
+    if (isCrmSchemaSetupError(e)) return null;
+    throw e;
+  }
+}
+
 async function loadCustomerColumns(sql: any): Promise<CustomerColumns | null> {
   if (cachedCustomerCols !== undefined) return cachedCustomerCols;
-  const loaded = await loadTableColumns(sql, "nte_customer");
-  const available = loaded.available;
-  if (!available.size) {
-    cachedCustomerCols = null;
-    return null;
+  try {
+    const loaded = await loadTableColumns(sql, "nte_customer");
+    const available = loaded.available;
+    if (!available.size) {
+      cachedCustomerCols = null;
+      return null;
+    }
+    const id = pickColumn(available, CUST_ID);
+    const name = pickColumn(available, CUST_NAME);
+    cachedCustomerCols = id && name ? { id: id, name: name } : null;
+    return cachedCustomerCols;
+  } catch (e: unknown) {
+    if (isCrmSchemaSetupError(e)) {
+      cachedCustomerCols = null;
+      return null;
+    }
+    throw e;
   }
-  const id = pickColumn(available, CUST_ID);
-  const name = pickColumn(available, CUST_NAME);
-  cachedCustomerCols = id && name ? { id: id, name: name } : null;
-  return cachedCustomerCols;
 }
 
 function tenantWhere(col: string | null, matchers: string[], params: unknown[], alias?: string): string {
@@ -398,6 +434,16 @@ function quoteJoin(cols: QuoteColumns, opp: OpportunityColumns, cust: CustomerCo
   return sql;
 }
 
+function opportunitySource(cols: OpportunityColumns, quoteCols: QuoteColumns | null) {
+  return {
+    env: "CRM_DATABASE_URL" as const,
+    opportunitiesTable: "public.crm_opportunities",
+    quotesTable: "public.crm_quotes",
+    opportunityColumns: cols.available.slice(),
+    quoteColumns: quoteCols ? quoteCols.available.slice() : [],
+  };
+}
+
 export async function inspectCrmOpportunityTables(): Promise<{
   env: "CRM_DATABASE_URL";
   opportunitiesTable: string;
@@ -407,14 +453,8 @@ export async function inspectCrmOpportunityTables(): Promise<{
 }> {
   const sql = getCrmSql() as any;
   const opp = await loadOpportunityColumns(sql);
-  const quotes = await loadQuoteColumns(sql);
-  return {
-    env: "CRM_DATABASE_URL",
-    opportunitiesTable: "public.crm_opportunities",
-    quotesTable: "public.crm_quotes",
-    opportunityColumns: opp.available.slice(),
-    quoteColumns: quotes.available.slice(),
-  };
+  const quotes = await loadQuoteColumnsMaybe(sql);
+  return opportunitySource(opp, quotes);
 }
 
 export async function listCrmOpportunities(opts: {
@@ -425,7 +465,7 @@ export async function listCrmOpportunities(opts: {
 }): Promise<{ opportunities: CrmOpportunity[]; pipeline: OpportunityPipeline; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
-  const quoteCols = await loadQuoteColumns(sql);
+  const quoteCols = await loadQuoteColumnsMaybe(sql);
   const cust = await loadCustomerColumns(sql);
   await migrateQualifiedOpportunityStages(sql, cols, opts.tenantId);
   const params: unknown[] = [];
@@ -444,8 +484,9 @@ export async function listCrmOpportunities(opts: {
   );
 
   const quoteParams: unknown[] = [];
-  const quoteWhere = [tenantWhere(quoteCols.tenantId, crmTenantMatchers(opts.tenantId), quoteParams, "q")];
-  const quoteRows = quoteCols.opportunityId
+  const quoteWhere = quoteCols ? [tenantWhere(quoteCols.tenantId, crmTenantMatchers(opts.tenantId), quoteParams, "q")] : [];
+  const quoteRows =
+    quoteCols && quoteCols.opportunityId
     ? await queryRows(
         sql,
         `SELECT ${ident(quoteCols.opportunityId)}::text AS opportunity_id, COUNT(*)::int AS quote_count
@@ -483,13 +524,7 @@ export async function listCrmOpportunities(opts: {
   return {
     opportunities: opportunities,
     pipeline: buildOpportunityPipeline(opportunities),
-    source: {
-      env: "CRM_DATABASE_URL",
-      opportunitiesTable: "public.crm_opportunities",
-      quotesTable: "public.crm_quotes",
-      opportunityColumns: cols.available.slice(),
-      quoteColumns: quoteCols.available.slice(),
-    },
+    source: opportunitySource(cols, quoteCols),
   };
 }
 
@@ -501,7 +536,7 @@ export async function getCrmOpportunity(opts: {
   if (!opportunityId) return null;
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
-  const quoteCols = await loadQuoteColumns(sql);
+  const quoteCols = await loadQuoteColumnsMaybe(sql);
   const cust = await loadCustomerColumns(sql);
   const params: unknown[] = [opportunityId];
   const where = ["o." + ident(cols.id) + "::text = $1", tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o")];
@@ -515,26 +550,22 @@ export async function getCrmOpportunity(opts: {
     params
   );
   if (!rows.length) return null;
-  const quotes = await listQuotesForOpportunity({
-    tenantId: opts.tenantId,
-    opportunityId: opportunityId,
-    sql: sql,
-    quoteCols: quoteCols,
-    oppCols: cols,
-    cust: cust,
-  });
+  const quotes = quoteCols
+    ? await listQuotesForOpportunity({
+        tenantId: opts.tenantId,
+        opportunityId: opportunityId,
+        sql: sql,
+        quoteCols: quoteCols,
+        oppCols: cols,
+        cust: cust,
+      })
+    : [];
   const opportunity = mapOpportunity(rows[0], quotes.length);
   if (!opportunity) return null;
   return {
     opportunity: opportunity,
     quotes: quotes,
-    source: {
-      env: "CRM_DATABASE_URL",
-      opportunitiesTable: "public.crm_opportunities",
-      quotesTable: "public.crm_quotes",
-      opportunityColumns: cols.available.slice(),
-      quoteColumns: quoteCols.available.slice(),
-    },
+    source: opportunitySource(cols, quoteCols),
   };
 }
 

@@ -9,6 +9,7 @@
  * B5 Activity: existing public.crm_activities (notes + last-touch) via getCrmSql(). Do not CREATE that table.
  * CRM audit: existing public.crm_audit_events (Hermes schema lock — do not CREATE).
  * Prospects Path B: existing public.crm_prospects (Hermes applied — no CREATE, no DDL).
+ * Owner DDL/GRANT pack: app/lib/crm/schema.sql (CRM_DATABASE_URL only).
  * Do not query DATABASE_URL for CRM activity.
  * Inform name NTE_CONTACTS_MASTER is catalog-only — do not query DATABASE_URL for contacts.
  * Do not rebuild Hermes.

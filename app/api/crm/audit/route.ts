@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { CRM_AUDIT_EVENT_OPTIONS, listCrmAuditEvents, toCrmAuditApiEvent } from "../../../lib/crm/audit";
+import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function setupStatus(msg: string) {
-  if (/CRM_DATABASE_URL is not set|Hermes, not DATABASE_URL|crm_audit_events/i.test(msg)) return 503;
-  return 500;
+  return crmRouteStatus(msg);
 }
 
 /** Master-only tenant-scoped CRM create log. Newest first. */
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load CRM audit";
+    const msg = crmErrorText(e, "Failed to load CRM audit");
     return NextResponse.json(
       { error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_audit_events" } },
       { status: setupStatus(msg) }

@@ -9,6 +9,7 @@ import {
   type CrmAccount,
 } from "./accountsModel";
 import { CRM_ACCOUNTS_FULL_LIMIT, CRM_ACCOUNTS_LITE_LIMIT, sliceLiteList } from "./chromeLoad";
+import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
 export type { CrmAccount } from "./accountsModel";
 export {
@@ -96,6 +97,7 @@ async function loadAccountColumns(sql: any): Promise<AccountColumns> {
     if (name) available.add(name);
   }
   if (!available.size) {
+    await requireCrmTable(sql, "nte_customer", "SELECT", { inform: true });
     throw new Error("public.nte_customer was not found on CRM_DATABASE_URL");
   }
   cachedColumns = {
@@ -160,6 +162,7 @@ export async function listCrmAccountsPage(opts: {
   limit?: number;
   lite?: boolean;
 }): Promise<{ accounts: CrmAccount[]; truncated: boolean; limit: number; lite: boolean }> {
+  return wrapCrmDb("public.nte_customer", "SELECT", async function () {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [];
@@ -191,6 +194,7 @@ export async function listCrmAccountsPage(opts: {
   }
   const sliced = sliceLiteList(accounts, limit);
   return { accounts: sliced.rows, truncated: sliced.truncated, limit: limit, lite: lite };
+  }, { inform: true });
 }
 
 export async function listCrmAccounts(opts: { tenantId: string; q?: string | null; limit?: number; lite?: boolean }): Promise<CrmAccount[]> {
@@ -200,6 +204,7 @@ export async function listCrmAccounts(opts: { tenantId: string; q?: string | nul
 export async function getCrmAccount(opts: { tenantId: string; nteCustomerId: string }): Promise<CrmAccount | null> {
   const nteCustomerId = textField(opts.nteCustomerId);
   if (!nteCustomerId) return null;
+  return wrapCrmDb("public.nte_customer", "SELECT", async function () {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [nteCustomerId];
@@ -213,4 +218,5 @@ export async function getCrmAccount(opts: { tenantId: string; nteCustomerId: str
     params
   );
   return rows.length ? mapCrmAccountRow(rows[0]) : null;
+  }, { inform: true });
 }

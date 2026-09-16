@@ -1,0 +1,104 @@
+-- CRM owner pack for CRM_DATABASE_URL only (Hermes Neon).
+-- Do NOT run against BI DATABASE_URL.
+--
+-- App never CREATE/ALTER/GRANTs at request time. Probe SELECT 1 … LIMIT 0 first.
+-- CREATE TABLE IF NOT EXISTS is a no-op when Hermes already applied the table.
+-- GRANT is the usual remaining work for the CRM_DATABASE_URL role.
+--
+-- Role: replace authenticator with the user in CRM_DATABASE_URL if different.
+-- Hermes already granted USAGE, CREATE ON SCHEMA public to authenticator;
+-- USAGE is still required for DML. Repeat GRANT USAGE is idempotent.
+
+GRANT USAGE ON SCHEMA public TO authenticator;
+
+-- ---------------------------------------------------------------------------
+-- Inform / NTE masters — GRANT only. Do not CREATE from this app.
+-- ---------------------------------------------------------------------------
+GRANT SELECT ON TABLE public.nte_customer TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.nte_contacts TO authenticator;
+
+-- ---------------------------------------------------------------------------
+-- App CRM tables — CREATE only if missing, then GRANT DML.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.crm_opportunities (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid,
+  nte_customer_id text,
+  contact_id text,
+  name text,
+  stage text NOT NULL DEFAULT 'Lead',
+  amount numeric,
+  expected_close_date date,
+  probability numeric,
+  owner text,
+  notes text,
+  lost_reason text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.crm_quotes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid,
+  opportunity_id text,
+  nte_customer_id text,
+  quote_number text,
+  name text,
+  amount numeric,
+  status text,
+  valid_until date,
+  notes text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.crm_activities (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id text NOT NULL,
+  customer_id text,
+  contact_id text,
+  opportunity_id text,
+  type text NOT NULL,
+  subject text,
+  body text NOT NULL,
+  created_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS public.crm_audit_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  actor_id text,
+  actor_label text,
+  actor_user_id text,
+  actor_text text,
+  event_type text NOT NULL,
+  entity_type text,
+  entity_id text,
+  entity_href text,
+  summary text,
+  metadata jsonb
+);
+
+CREATE TABLE IF NOT EXISTS public.crm_prospects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  company_name text NOT NULL,
+  contact_name text,
+  email text,
+  phone text,
+  notes text,
+  status text,
+  opportunity_id text,
+  converted_nte_customer_id text,
+  created_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_quotes TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_activities TO authenticator;
+GRANT SELECT, INSERT ON TABLE public.crm_audit_events TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_prospects TO authenticator;

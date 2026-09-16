@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +19,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     }
     return NextResponse.json({ account: account, tenantId: gated.tenantId });
   } catch (e: any) {
-    return NextResponse.json(
-      { error: e && e.message ? String(e.message) : "Failed to load CRM account" },
-      { status: 500 }
-    );
+    const msg = crmErrorText(e, "Failed to load CRM account");
+    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
   }
 }

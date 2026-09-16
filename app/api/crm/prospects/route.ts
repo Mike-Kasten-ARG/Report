@@ -3,6 +3,7 @@ import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { isProspectWriteParseError, parseProspectWrite } from "../../../lib/crm/prospectModel";
 import { createCrmProspect, listCrmProspects } from "../../../lib/crm/prospects";
 import { searchQueryFromParams } from "../../../lib/crm/prospectRoutes";
+import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,11 +23,10 @@ export async function GET(request: Request) {
       source: data.source,
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load CRM prospects";
-    const missing = /CRM_DATABASE_URL is not set|crm_prospects was not found/i.test(msg);
+    const msg = crmErrorText(e, "Failed to load CRM prospects");
     return NextResponse.json(
       { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_prospects" } },
-      { status: missing ? 503 : 500 }
+      { status: crmRouteStatus(msg) }
     );
   }
 }
@@ -59,11 +59,10 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to create CRM prospect";
-    const missing = /CRM_DATABASE_URL is not set|crm_prospects was not found/i.test(msg);
+    const msg = crmErrorText(e, "Failed to create CRM prospect");
     return NextResponse.json(
       { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_prospects" } },
-      { status: missing ? 503 : 500 }
+      { status: crmRouteStatus(msg) }
     );
   }
 }

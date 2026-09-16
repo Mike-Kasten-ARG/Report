@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { getCrmProspect } from "../../../../lib/crm/prospects";
+import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,11 +25,10 @@ export async function GET(_request: Request, context: { params: { id: string } }
       source: data.source,
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load CRM prospect";
-    const missing = /CRM_DATABASE_URL is not set|crm_prospects was not found/i.test(msg);
+    const msg = crmErrorText(e, "Failed to load CRM prospect");
     return NextResponse.json(
       { error: msg, source: { env: "CRM_DATABASE_URL", storage: "crm_prospects" } },
-      { status: missing ? 503 : 500 }
+      { status: crmRouteStatus(msg) }
     );
   }
 }

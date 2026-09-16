@@ -5,6 +5,7 @@
 
 import { crmTenantMatchers } from "./accountsModel";
 import { getCrmSql } from "./db";
+import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 import {
   CRM_PROSPECT_CREATED_EVENT_TYPE,
   writeProspectCreatedAuditEvent,
@@ -82,11 +83,6 @@ function requireColumn(available: Set<string>, candidates: string[], label: stri
   return col;
 }
 
-function isMissingRelation(e: unknown) {
-  const msg = String((e && (e as Error).message) || e || "").toLowerCase();
-  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
-}
-
 async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
   const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
   if (Array.isArray(result)) return result as Record<string, unknown>[];
@@ -95,12 +91,7 @@ async function queryRows(sql: any, text: string, params: unknown[] = []): Promis
 }
 
 function wrapDb<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch(function (e: unknown) {
-    if (isMissingRelation(e)) {
-      throw new Error("public.crm_prospects was not found on CRM_DATABASE_URL");
-    }
-    throw e;
-  });
+  return wrapCrmDb("public.crm_prospects", "SELECT, INSERT, UPDATE", fn);
 }
 
 async function loadProspectColumns(sql: any): Promise<ProspectColumns> {
@@ -118,6 +109,7 @@ async function loadProspectColumns(sql: any): Promise<ProspectColumns> {
     if (name) available.add(name);
   }
   if (!available.size) {
+    await requireCrmTable(sql, "crm_prospects", "SELECT, INSERT, UPDATE");
     throw new Error("public.crm_prospects was not found on CRM_DATABASE_URL");
   }
   cachedCols = {

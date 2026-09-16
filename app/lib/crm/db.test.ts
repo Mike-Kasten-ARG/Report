@@ -58,4 +58,7 @@ test("shared CRM helper source stays server-only", function () {
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");
   assert.equal(CRM_AUDIT_TABLE, "public.crm_audit_events");
   assert.equal(CRM_PROSPECTS_TABLE, "public.crm_prospects");
+  const schemaSql = readFileSync(join(here, "schema.sql"), "utf8");
+  assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_opportunities/);
+  assert.match(schemaSql, /Do NOT run against BI DATABASE_URL/);
 });
