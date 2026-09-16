@@ -16,11 +16,11 @@ export default function CrmComingSoonPage() {
         <div className="absolute bottom-[-5rem] right-[-3rem] h-72 w-72 rounded-full bg-m-accent/15 blur-3xl" />
       </div>
 
-      <header className="relative z-10 shrink-0 px-4 py-4 sm:px-6">
+      <header className="relative z-20 shrink-0 px-4 py-4 sm:px-6">
         <ProductSwitcher variant="stacked" />
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
+      <main className="relative z-0 flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed CRM</p>
         <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">Coming soon</h1>
         <div className="mx-auto mt-6 h-px w-16 bg-m-accent" aria-hidden="true" />

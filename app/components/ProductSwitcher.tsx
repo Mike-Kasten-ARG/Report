@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { productFromPath, productsForSession, sessionIsMaster } from "../lib/products";
@@ -21,6 +21,7 @@ export default function ProductSwitcher({
   isMaster: isMasterProp,
 }: ProductSwitcherProps) {
   const pathname = usePathname() || "/";
+  const router = useRouter();
   const { data: session } = useSession();
   const isMaster =
     typeof isMasterProp === "boolean"
@@ -119,6 +120,9 @@ export default function ProductSwitcher({
           role="menu"
           aria-label="Products"
           className="absolute left-0 top-full z-[80] mt-1 w-56 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
+          onPointerDown={function (event) {
+            event.stopPropagation();
+          }}
         >
           {items.map(function (product) {
             const active = product.id === current.id;
@@ -131,8 +135,14 @@ export default function ProductSwitcher({
                 className={`flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm ${
                   active ? "bg-m-dark/70 text-white" : "text-m-text hover:bg-m-dark hover:text-white"
                 }`}
-                onClick={function () {
+                onClick={function (event) {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    setOpen(false);
+                    return;
+                  }
+                  event.preventDefault();
                   setOpen(false);
+                  router.push(product.href);
                 }}
               >
                 <span className="min-w-0">
