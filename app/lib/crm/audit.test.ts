@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CRM_NAV } from "./nav";
+import {
+  CRM_AUDIT_API,
+  CRM_AUDIT_EVENT_TYPES,
+  CRM_AUDIT_HREF_PATH,
+  CRM_AUDIT_TABLE,
+  clampCrmAuditLimit,
+  clampCrmAuditOffset,
+  crmAuditEntityHref,
+  crmAuditEventLabel,
+  derivedCrmAuditEvent,
+  filterCrmAuditEvents,
+  mapCrmAuditEventRow,
+  paginateCrmAuditEvents,
+  parseCrmAuditEventType,
+  resolveCrmAuditFeed,
+  sortCrmAuditEvents,
+  type CrmAuditEvent,
+} from "./auditModel";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+function stored(partial: Partial<CrmAuditEvent> & Pick<CrmAuditEvent, "id" | "createdAt">): CrmAuditEvent {
+  return {
+    id: partial.id,
+    tenantId: partial.tenantId || "t1",
+    createdAt: partial.createdAt,
+    actorId: partial.actorId || "u1",
+    actorLabel: partial.actorLabel || "mike",
+    eventType: partial.eventType || CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE,
+    entityType: partial.entityType || "opportunity",
+    entityId: partial.entityId || "opp-1",
+    entityHref: partial.entityHref || "/crm/opportunities/opp-1",
+    summary: partial.summary || "Opportunity added: Acme",
+    derived: partial.derived === true,
+  };
+}
+
+test("CRM Audit nav is last and does not replace Activity notes", function () {
+  assert.equal(CRM_NAV[3].id, "activity");
+  assert.equal(CRM_NAV[3].path, "/crm/activity");
+  assert.equal(CRM_NAV[4].id, "audit");
+  assert.equal(CRM_NAV[4].path, "/crm/audit");
+  assert.equal(CRM_AUDIT_HREF_PATH, "/crm/audit");
+  assert.equal(CRM_AUDIT_API, "/api/crm/audit");
+  assert.equal(CRM_AUDIT_TABLE, "public.crm_audit_events");
+});
+
+test("audit event types parse aliases and labels", function () {
+  assert.equal(parseCrmAuditEventType("opportunity"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE);
+  assert.equal(parseCrmAuditEventType("Quote added"), null);
+  assert.equal(parseCrmAuditEventType("quotes"), CRM_AUDIT_EVENT_TYPES.QUOTE_CREATE);
+  assert.equal(parseCrmAuditEventType("contact.create"), CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE);
+  assert.equal(parseCrmAuditEventType("prospects"), CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE);
+  assert.equal(parseCrmAuditEventType("activity.note"), CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE);
+  assert.equal(crmAuditEventLabel("opportunity.create"), "Opportunity added");
+  assert.equal(crmAuditEventLabel("quote.create"), "Quote added");
+  assert.equal(crmAuditEventLabel("mystery"), "mystery");
+});
+
+test("audit entity hrefs land on CRM pages", function () {
+  assert.equal(crmAuditEntityHref({ entityType: "opportunity", entityId: "opp 1" }), "/crm/opportunities/opp%201");
+  assert.equal(
+    crmAuditEntityHref({ entityType: "quote", entityId: "q1", opportunityId: "opp-1" }),
+    "/crm/opportunities/opp-1"
+  );
+  assert.equal(crmAuditEntityHref({ entityType: "quote", entityId: "Q-9" }), "/crm/quotes?q=Q-9");
+  assert.equal(crmAuditEntityHref({ entityType: "contact", entityId: "c1" }), "/crm/contacts?id=c1");
+  assert.equal(crmAuditEntityHref({ entityType: "account", entityId: "a1" }), "/crm/accounts/a1");
+});
+
+test("map and derived rows keep timestamp, actor, event, entity, summary", function () {
+  const mapped = mapCrmAuditEventRow({
+    id: "e1",
+    tenant_id: "t1",
+    created_at: "2026-09-16T12:00:00.000Z",
+    actor_label: "mike",
+    event_type: "opportunity.create",
+    entity_type: "opportunity",
+    entity_id: "opp-1",
+    summary: "Opportunity added: Acme",
+  });
+  assert.equal(mapped && mapped.actorLabel, "mike");
+  assert.equal(mapped && mapped.eventType, "opportunity.create");
+  assert.equal(mapped && mapped.entityHref, "/crm/opportunities/opp-1");
+  assert.equal(mapped && mapped.derived, false);
+
+  const derived = derivedCrmAuditEvent({
+    eventType: "contact.create",
+    entityType: "contact",
+    entityId: "c9",
+    summary: "Contact added: Pat",
+    createdAt: "2026-09-16T11:00:00.000Z",
+    tenantId: "t1",
+  });
+  assert.equal(derived.derived, true);
+  assert.equal(derived.id, "derived:contact:c9");
+  assert.equal(derived.entityHref, "/crm/contacts?id=c9");
+  assert.equal(derived.actorLabel, "");
+});
+
+test("empty stored audit feed falls back to derived creates, then prefers stored", function () {
+  const older = stored({ id: "s1", createdAt: "2026-09-01T00:00:00.000Z", summary: "stored" });
+  const derived = derivedCrmAuditEvent({
+    eventType: "opportunity.create",
+    entityType: "opportunity",
+    entityId: "opp-2",
+    summary: "Opportunity added: Beta",
+    createdAt: "2026-09-16T00:00:00.000Z",
+    tenantId: "t1",
+  });
+  const empty = resolveCrmAuditFeed([], [derived]);
+  assert.equal(empty.derived, true);
+  assert.equal(empty.events[0].id, derived.id);
+
+  const filled = resolveCrmAuditFeed([older], [derived]);
+  assert.equal(filled.derived, false);
+  assert.equal(filled.events[0].id, "s1");
+
+  const sorted = sortCrmAuditEvents([older, derived]);
+  assert.equal(sorted[0].id, derived.id);
+
+  const filtered = filterCrmAuditEvents([older, derived], "quote");
+  assert.equal(filtered.length, 0);
+  assert.equal(filterCrmAuditEvents([older], "opportunity").length, 1);
+
+  const page = paginateCrmAuditEvents([older, derived, stored({ id: "s2", createdAt: "2026-08-01T00:00:00.000Z" })], 2, 2);
+  assert.equal(page.events.length, 1);
+  assert.equal(page.total, 3);
+  assert.equal(page.limit, 2);
+  assert.equal(clampCrmAuditLimit("20"), 20);
+  assert.equal(clampCrmAuditLimit("999"), 200);
+  assert.equal(clampCrmAuditOffset("-3"), 0);
+});
+
+test("audit SQL and API stay on CRM_DATABASE_URL", function () {
+  const sql = readFileSync(join(here, "audit.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_audit_events/);
+  assert.match(sql, /tenant_id text NOT NULL/);
+  const route = readFileSync(join(here, "../../api/crm/audit/route.ts"), "utf8");
+  assert.match(route, /listCrmAuditEvents/);
+  assert.match(route, /requireCrmActivityApi/);
+  const page = readFileSync(join(here, "../../crm/audit/page.tsx"), "utf8");
+  assert.doesNotMatch(page, /from "\.\.\/\.\.\/lib\/crm\/audit"/);
+  const opp = readFileSync(join(here, "../../api/crm/opportunities/route.ts"), "utf8");
+  assert.match(opp, /writeCrmAuditEvent/);
+  const quotes = readFileSync(join(here, "../../api/crm/quotes/route.ts"), "utf8");
+  assert.match(quotes, /writeCrmAuditEvent/);
+  const activity = readFileSync(join(here, "../../api/crm/activity/route.ts"), "utf8");
+  assert.match(activity, /writeCrmAuditEvent/);
+});

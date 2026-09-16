@@ -53,9 +53,10 @@ test("CRM nav appends Activity after Opportunities and does not insert above Con
     CRM_NAV.map(function (item) {
       return item.id;
     }),
-    ["accounts", "contacts", "opportunities", "activity"]
+    ["accounts", "contacts", "opportunities", "activity", "audit"]
   );
   assert.equal(CRM_NAV[3].path, "/crm/activity");
+  assert.equal(CRM_NAV[4].path, "/crm/audit");
   assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
   assert.equal(CRM_ACTIVITY_API, "/api/crm/activity");
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");

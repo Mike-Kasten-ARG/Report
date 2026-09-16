@@ -4,6 +4,7 @@
  * Coder 4 owns /crm/contacts + /api/crm/contacts.
  * Coder 2 owns Account↔Collections bridge on /crm/accounts/[id].
  * Activity nav is chrome after Opportunities (B6). B5 owns notes/last-touch on public.crm_activities.
+ * Audit is tenant-facing create log at /crm/audit (crm_audit_events). Do not fold into Activity notes.
  * Do not insert above Contacts. Do not edit /crm/opportunities pages.
  */
 
@@ -16,7 +17,7 @@ export const CRM_ACTIVITY_HREF = "/crm/activity";
 export const CRM_AUDIT_HREF = "/crm/audit";
 
 export type CrmNavItem = {
-  id: "accounts" | "contacts" | "opportunities" | "activity";
+  id: "accounts" | "contacts" | "opportunities" | "activity" | "audit";
   name: string;
   path: string;
 };
@@ -26,6 +27,7 @@ export const CRM_NAV: CrmNavItem[] = [
   { id: "contacts", name: "Contacts", path: CRM_CONTACTS_HREF },
   { id: "opportunities", name: "Opportunities", path: CRM_OPPORTUNITIES_HREF },
   { id: "activity", name: "Activity", path: CRM_ACTIVITY_HREF },
+  { id: "audit", name: "Audit", path: CRM_AUDIT_HREF },
 ];
 
 export function crmNavActive(pathname: string, path: string): boolean {

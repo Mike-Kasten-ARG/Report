@@ -62,6 +62,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm/opportunities/opp-1").id, "crm");
   assert.equal(productFromPath("/crm/quotes").id, "crm");
   assert.equal(productFromPath("/crm/activity").id, "crm");
+  assert.equal(productFromPath("/crm/audit").id, "crm");
   assert.equal(productFromPath("/collections").id, "collections");
   assert.equal(productFromPath("/collections/homepage").id, "collections");
   assert.equal(productFromPath("/collections/task-list").id, "collections");
@@ -79,6 +80,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/crm/opportunities"), true);
   assert.equal(isBareProductPath("/crm/quotes"), true);
   assert.equal(isBareProductPath("/crm/activity"), true);
+  assert.equal(isBareProductPath("/crm/audit"), true);
   assert.equal(isBareProductPath("/collections"), false);
   assert.equal(isBareProductPath("/collections/homepage"), false);
   assert.equal(isBareProductPath("/collections/task-list"), false);
@@ -127,6 +129,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/opportunities"), true);
   assert.equal(isMasterOnlyAppPath("/crm/activity"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/audit"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/contacts"), true);
@@ -135,6 +138,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/api/crm/opportunities"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/quotes"), true);
   assert.equal(isMasterOnlyAppPath("/api/crm/activity"), true);
+  assert.equal(isMasterOnlyAppPath("/api/crm/audit"), true);
   assert.equal(isMasterOnlyAppPath("/collections"), true);
   assert.equal(isMasterOnlyAppPath("/collections/homepage"), true);
   assert.equal(isMasterOnlyAppPath("/collections/task-list"), true);
@@ -172,6 +176,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm/opportunities"), true);
   assert.equal(isCrmPath("/crm/quotes"), true);
   assert.equal(isCrmPath("/crm/activity"), true);
+  assert.equal(isCrmPath("/crm/audit"), true);
   assert.equal(isCrmPath("/"), false);
   assert.equal(isCrmPath("/invoice-dash"), false);
   assert.equal(isCollectionsPath("/collections"), true);
@@ -184,6 +189,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(tabIdForPagePath("/crm/accounts"), null);
   assert.equal(tabIdForPagePath("/crm/contacts"), null);
   assert.equal(tabIdForPagePath("/crm/activity"), null);
+  assert.equal(tabIdForPagePath("/crm/audit"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
   assert.equal(tabIdForPagePath("/collections/task-list"), null);
@@ -194,6 +200,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(expandedSectionName("/crm/accounts"), "");
   assert.equal(expandedSectionName("/crm/contacts"), "");
   assert.equal(expandedSectionName("/crm/activity"), "");
+  assert.equal(expandedSectionName("/crm/audit"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
   assert.equal(expandedSectionName("/collections/task-list"), "");
