@@ -65,7 +65,10 @@ check("csv export", /export function buildReportCsv/.test(csv) && /format === "c
 check("pdf export still", /EXPORT_REPORT_PDF/.test(exportApi));
 check("email schedule schema", /mike_report_schedules/.test(schemaSql) && /attach_csv/.test(schemaSql));
 check("schema grants", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_reports TO authenticator/.test(schemaSql));
-check("probe before ddl", /SELECT 1 FROM public.mike_reports LIMIT 0/.test(schemaTs));
+check("probe before ddl", /to_regclass/.test(schemaTs) && /information_schema\.tables/.test(schemaTs));
+check("skip create when present", /if \(hasReports && hasSchedules && hasSendLog\) return/.test(schemaTs));
+check("create only when missing", /if \(!hasReports\)/.test(schemaTs) && /if \(!hasSchedules\)/.test(schemaTs) && /if \(!hasSendLog\)/.test(schemaTs));
+check("schedule ensure no create", /ensureReportsSchema\(\)/.test(schedule) && !/CREATE TABLE IF NOT EXISTS public\.mike_report_schedules/.test(schedule));
 check("email send + cron", /sendSavedReportMail/.test(sendMail) && /runScheduledReportMail/.test(cron) && /report-mail/.test(vercel));
 check("audit email", /REPORT_EMAIL_SEND/.test(actions) && /REPORT_SCHEDULE_SAVE/.test(actions) && /EXPORT_REPORT_CSV/.test(actions));
 check("schedule owner only", /forWrite: true/.test(schedule));
