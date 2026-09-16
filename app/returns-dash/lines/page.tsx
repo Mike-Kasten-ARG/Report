@@ -104,19 +104,19 @@ export default function ReturnsLinesPage() {
       <tr key={row.invoice + "-" + row.product + "-" + i} className="border-b border-m-border/50 hover:bg-m-card/50">
         <td className="px-4 py-3">{row.date || "—"}</td>
         <td className="px-4 py-3">
-          <button className="text-white hover:text-[#c2185b]" onClick={() => router.push("/invoice-dash/drilldown" + keepFilters({ metric: "lines", invoice: row.invoice }))}>
+          <button className="text-white hover:text-m-accent" onClick={() => router.push("/invoice-dash/drilldown" + keepFilters({ metric: "lines", invoice: row.invoice }))}>
             {row.invoice || "—"}
           </button>
         </td>
         <td className="px-4 py-3">
-          <button className="hover:text-[#c2185b]" onClick={() => setParam("customer", row.customer)}>
+          <button className="hover:text-m-accent" onClick={() => setParam("customer", row.customer)}>
             {row.customer}
           </button>
         </td>
         <td className="px-4 py-3">{row.salesman}</td>
         <td className="px-4 py-3">{row.branch}</td>
         <td className="px-4 py-3">
-          <button className="text-white hover:text-[#c2185b]" onClick={() => setParam("product", row.product)}>
+          <button className="text-white hover:text-m-accent" onClick={() => setParam("product", row.product)}>
             {row.product}
           </button>
         </td>
@@ -155,7 +155,7 @@ export default function ReturnsLinesPage() {
             }}
             onBlur={() => setParam("q", search.trim())}
             placeholder="Invoice, customer, product"
-            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b] min-w-[220px]"
+            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent min-w-[220px]"
           />
         </label>
         <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
@@ -163,7 +163,7 @@ export default function ReturnsLinesPage() {
           <select
             value={query.sort || "date"}
             onChange={(e) => setParam("sort", e.target.value === "date" ? "" : e.target.value)}
-            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]"
+            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent"
           >
             <option value="date">Date</option>
             <option value="sales">Return $</option>

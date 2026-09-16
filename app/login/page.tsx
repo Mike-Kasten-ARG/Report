@@ -94,7 +94,7 @@ function LoginForm() {
         <button
           type="submit"
           disabled={pending}
-          className="w-full px-3 py-2 rounded bg-m-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="w-full px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           {pending ? "Signing in…" : "Sign in"}
         </button>

@@ -99,7 +99,7 @@ export default function ReturnsOverviewPage() {
             <p className="text-white text-sm font-medium">{row.title}</p>
             <p className="text-xs text-m-text-muted mt-1">{row.detail}</p>
           </div>
-          <span className="text-[11px] text-[#c2185b] whitespace-nowrap mt-0.5">Open →</span>
+          <span className="text-[11px] text-m-accent whitespace-nowrap mt-0.5">Open →</span>
         </Link>
       </li>
     );

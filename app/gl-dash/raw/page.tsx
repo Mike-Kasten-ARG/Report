@@ -117,8 +117,8 @@ export default function GlRawPage() {
       <div className="bg-m-card rounded-lg border border-m-border overflow-auto max-h-[78vh]">
         <table className="text-xs whitespace-nowrap">
           <thead className="sticky top-0 z-20">
-            <tr className="bg-[#1a1024]">
-              <th rowSpan={2} className="sticky left-0 z-30 bg-[#1a1024] px-3 py-2 text-left text-m-text-muted border-b border-r border-m-border min-w-[140px]">
+            <tr className="bg-m-dark">
+              <th rowSpan={2} className="sticky left-0 z-30 bg-m-dark px-3 py-2 text-left text-m-text-muted border-b border-r border-m-border min-w-[140px]">
                 GROUP
               </th>
               {months.map((m: any) => (
@@ -127,7 +127,7 @@ export default function GlRawPage() {
                 </th>
               ))}
             </tr>
-            <tr className="bg-[#1a1024]">
+            <tr className="bg-m-dark">
               {months.map((m: any) => (
                 <Fragment key={m.key}>
                   <th className="px-2 py-1 text-right text-m-text-muted border-b border-l border-m-border font-medium">Total</th>

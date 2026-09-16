@@ -25,7 +25,7 @@ export default function ExportButtons({
     <div className="flex flex-wrap items-center gap-2">
       <a
         href={hrefFor(path, suffix, "csv")}
-        className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
+        className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
       >
         {csvLabel}
       </a>

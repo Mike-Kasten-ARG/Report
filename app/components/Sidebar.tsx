@@ -130,7 +130,7 @@ export default function Sidebar() {
         {canAskMike ? (
         <button
           onClick={() => setAskOpen(true)}
-          className="w-full px-3 py-2 rounded bg-[#c2185b] text-white text-sm font-medium hover:opacity-90"
+          className="w-full px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
           title="Ask Mike"
         >
           {collapsed ? "AI" : "Ask Mike"}
@@ -188,7 +188,7 @@ export default function Sidebar() {
                     href={buildHref(tab.path)}
                     className={`block px-12 py-2 text-sm transition-colors ${
                       pathname === tab.path || pathname.startsWith(tab.path + "/")
-                        ? "text-[#c2185b] font-medium"
+                        ? "text-m-accent font-medium"
                         : "text-m-text hover:text-white"
                     }`}
                   >
@@ -206,7 +206,7 @@ export default function Sidebar() {
           <select
             value={selectedYear}
             onChange={(e) => updateFilter("year", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
           >
             <option value="all">Last 3 years</option>
             {selectedYear !== "all" && !yearOptions.includes(Number(selectedYear)) && (
@@ -221,7 +221,7 @@ export default function Sidebar() {
           <select
             value={selectedMonth}
             onChange={(e) => updateFilter("month", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
           >
             <option value="all">All Months</option>
             <option value="1">January</option>
@@ -240,7 +240,7 @@ export default function Sidebar() {
           <select
             value={selectedSalesman}
             onChange={(e) => updateFilter("salesman", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-[#c2185b]"
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text mb-2 focus:outline-none focus:border-m-accent"
             title="Salesman"
           >
             <option value="all">All Salesmen</option>
@@ -256,7 +256,7 @@ export default function Sidebar() {
           <select
             value={selectedBranch}
             onChange={(e) => updateFilter("branch", e.target.value)}
-            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b]"
+            className="w-full bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent"
             title="Branch"
           >
             <option value="all">All Branches</option>

@@ -149,7 +149,7 @@ export default function SalesScorecardSliderPage() {
                     if (e.target.value === "") return;
                     changeWeight(metric.id, Number(e.target.value));
                   }}
-                  className="w-16 bg-m-dark border border-m-border rounded px-2 py-1 text-sm text-white text-right focus:outline-none focus:border-[#c2185b]"
+                  className="w-16 bg-m-dark border border-m-border rounded px-2 py-1 text-sm text-white text-right focus:outline-none focus:border-m-accent"
                   aria-label={metric.name + " weight"}
                 />
                 <span className="text-sm text-white w-5">%</span>

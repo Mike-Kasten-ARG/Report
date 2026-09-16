@@ -403,7 +403,7 @@ export default function UserMasterPage() {
         <button
           type="submit"
           disabled={pending}
-          className="mt-4 px-3 py-2 rounded bg-m-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+          className="mt-4 px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
         >
           Create user
         </button>

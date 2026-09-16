@@ -165,9 +165,9 @@ export default function AskMike({
               <div
                 className={`inline-block max-w-[95%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
                   m.role === "user"
-                    ? "bg-[#c2185b] text-white"
+                    ? "bg-m-accent text-m-on-accent"
                     : m.error
-                    ? "bg-[#3a1520] text-[#ffb4c6] border border-[#c2185b]/70"
+                    ? "bg-[#3a1520] text-[#ffb4c6] border border-m-accent/70"
                     : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
@@ -178,7 +178,7 @@ export default function AskMike({
                   <button
                     type="button"
                     onClick={() => send(m.retryQuestion)}
-                    className="text-[11px] px-2 py-1 rounded border border-[#c2185b]/60 text-[#ffb4c6] hover:text-white"
+                    className="text-[11px] px-2 py-1 rounded border border-m-accent/60 text-[#ffb4c6] hover:text-white"
                   >
                     Retry
                   </button>
@@ -206,7 +206,7 @@ export default function AskMike({
                     <a
                       key={j}
                       href={item.href}
-                      className="block text-xs px-2 py-1.5 rounded border border-m-border bg-m-dark text-m-text hover:text-white hover:border-[#c2185b]/60"
+                      className="block text-xs px-2 py-1.5 rounded border border-m-border bg-m-dark text-m-text hover:text-white hover:border-m-accent/60"
                     >
                       {item.label}
                     </a>
@@ -224,7 +224,7 @@ export default function AskMike({
                     key={starter.label}
                     type="button"
                     onClick={() => send(starter.question)}
-                    className="text-[11px] px-2 py-1 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-[#c2185b]/50"
+                    className="text-[11px] px-2 py-1 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
                   >
                     {starter.label}
                   </button>
@@ -257,12 +257,12 @@ export default function AskMike({
             }}
             rows={3}
             placeholder="e.g. YTD GP%, top return customers, open PO $, AR overdue"
-            className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-[#c2185b]"
+            className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-m-accent"
           />
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2 rounded bg-[#c2185b] text-white text-sm font-medium disabled:opacity-50"
+            className="w-full py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50"
           >
             {loading ? "Asking…" : "Ask Mike"}
           </button>

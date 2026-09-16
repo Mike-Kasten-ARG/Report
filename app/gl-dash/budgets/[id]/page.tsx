@@ -189,7 +189,7 @@ export default function GlBudgetDetailPage() {
           </button>
           <Link
             href={"/gl-dash/budgets/import?budget=" + encodeURIComponent(id)}
-            className="px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
+            className="px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
           >
             Import lines
           </Link>

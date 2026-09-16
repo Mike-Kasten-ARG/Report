@@ -168,7 +168,7 @@ export default function PurchasingReceiptsPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-[#c2185b] normal-case tracking-normal"
+            className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent normal-case tracking-normal"
           />
         </label>
       </form>

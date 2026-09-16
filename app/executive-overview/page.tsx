@@ -150,7 +150,7 @@ export default function ExecutiveOverviewPage() {
             {row.metric ? <p className="text-sm text-white/80 mt-1">{row.metric}</p> : null}
             <p className="text-xs text-m-text-muted mt-1">{row.why || row.detail}</p>
           </div>
-          <span className="text-[11px] text-[#c2185b] whitespace-nowrap mt-0.5">Open →</span>
+          <span className="text-[11px] text-m-accent whitespace-nowrap mt-0.5">Open →</span>
         </Link>
       </li>
     );
@@ -171,10 +171,10 @@ export default function ExecutiveOverviewPage() {
         As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
       </p>
 
-      <div className="bg-m-card rounded-lg p-6 border border-[#c2185b]/40 mb-6">
+      <div className="bg-m-card rounded-lg p-6 border border-m-accent/40 mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Mike Says</p>
+            <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">Mike Says</p>
             <p className="text-sm text-m-text-muted mt-2 italic">“{data?.question || "How healthy is my company?"}”</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -204,7 +204,7 @@ export default function ExecutiveOverviewPage() {
               {drivers.map(function (driver: string, idx: number) {
                 return (
                   <li key={idx} className="text-sm text-white/85 pl-4 relative">
-                    <span className="absolute left-0 text-[#c2185b]">•</span>
+                    <span className="absolute left-0 text-m-accent">•</span>
                     {driver}
                   </li>
                 );
@@ -223,7 +223,7 @@ export default function ExecutiveOverviewPage() {
                   <li key={idx} className="text-sm text-white/90 flex gap-2">
                     <span className="text-m-text-muted w-4 shrink-0">{idx + 1}.</span>
                     {href ? (
-                      <Link href={href} className="hover:text-[#c2185b]">
+                      <Link href={href} className="hover:text-m-accent">
                         {label}
                       </Link>
                     ) : (

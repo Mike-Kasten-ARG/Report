@@ -84,7 +84,7 @@ export default function GlBudgetsPage() {
         <h1 className="text-2xl font-bold text-white">GL Budgets</h1>
         <Link
           href="/gl-dash/budgets/import"
-          className="inline-flex items-center px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90"
+          className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
         >
           Import CSV
         </Link>
@@ -147,7 +147,7 @@ export default function GlBudgetsPage() {
           <button
             type="submit"
             disabled={saving || !name.trim() || !fiscalYear.trim()}
-            className="px-3 py-2 bg-m-accent text-white rounded text-sm hover:opacity-90 disabled:opacity-50"
+            className="px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90 disabled:opacity-50"
           >
             {saving ? "Saving…" : "Create"}
           </button>

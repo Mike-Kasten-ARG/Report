@@ -54,7 +54,7 @@ function MixTooltip({ active, payload, label }: any) {
     from10kPct: "from10k",
   };
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{label} · {compactMoney(Number(row.total) || 0)}</p>
       {payload.map((entry: any) => (
         <p key={entry.dataKey} style={{ color: entry.color }}>
@@ -69,9 +69,9 @@ function YoYTooltip({ active, payload, label }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{label}</p>
-      <p className="text-[#c2185b]">
+      <p className="text-m-accent">
         {row.currentYear}: {compactMoney(Number(row.current) || 0)}
         {row.currentInvoices ? " · " + Number(row.currentInvoices).toLocaleString("en-US") + " inv" : ""}
       </p>
@@ -90,9 +90,9 @@ function MoverTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const row = payload[0].payload || {};
   return (
-    <div className="bg-[#1a1024] border border-m-border rounded px-3 py-2 text-xs">
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.fullName || row.name}</p>
-      <p className="text-[#c2185b]">Now: {compactMoney(Number(row.current) || 0)}</p>
+      <p className="text-m-accent">Now: {compactMoney(Number(row.current) || 0)}</p>
       <p className="text-m-text-muted">Last year: {compactMoney(Number(row.previous) || 0)}</p>
       <p className={Number(row.delta) >= 0 ? "text-green-400" : "text-red-400"}>
         {compactMoney(Number(row.delta) || 0)} · {formatPct(row.pct)}
