@@ -3,6 +3,8 @@
  * Prefer that table via CRM_DATABASE_URL. Do not hard-depend on crm_contacts.
  */
 
+import { parseContactType } from "./contactHygiene";
+
 export const CONTACTS_TABLE_SCHEMA = "public";
 export const CONTACTS_MASTER_NORM = "ntecontactsmaster";
 export const CONTACTS_ALIAS_NORM = "ntecontacts";
@@ -148,6 +150,7 @@ export function decodeCompositeContactId(id: string): string[] | null {
 
 export function parseContactFilters(searchParams: URLSearchParams): {
   partyType: string;
+  contactType: string;
   name: string;
   email: string;
   q: string;
@@ -156,6 +159,9 @@ export function parseContactFilters(searchParams: URLSearchParams): {
   pageSize: number;
 } {
   const partyType = String(searchParams.get("party_type") || searchParams.get("partyType") || "").trim();
+  const contactType = parseContactType(
+    searchParams.get("contactType") || searchParams.get("contact_type")
+  ) || "";
   const name = String(searchParams.get("name") || "").trim();
   const email = String(searchParams.get("email") || "").trim();
   const q = String(searchParams.get("q") || searchParams.get("query") || "").trim();
@@ -166,7 +172,7 @@ export function parseContactFilters(searchParams: URLSearchParams): {
   const sizeRaw = parseInt(String(searchParams.get("pageSize") || searchParams.get("limit") || "50"), 10);
   const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   const pageSize = Number.isInteger(sizeRaw) ? Math.min(200, Math.max(1, sizeRaw)) : 50;
-  return { partyType, name, email, q, nteCustomerId, page, pageSize };
+  return { partyType, contactType, name, email, q, nteCustomerId, page, pageSize };
 }
 
 export function likePattern(value: string): string {

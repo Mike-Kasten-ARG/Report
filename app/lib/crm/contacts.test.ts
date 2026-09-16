@@ -166,14 +166,24 @@ test("account and contact routes stay on Coder 3 / Coder 4 contracts", function 
 test("parseContactFilters reads party_type, name, email", function () {
   const filters = parseContactFilters(
     new URLSearchParams(
-      "party_type=Person&name=Ada&email=ada@nte.test&nteCustomerId=YB-1001&page=2&pageSize=25"
+      "party_type=vendor&contactType=AP&name=Ada&email=ada@nte.test&nteCustomerId=YB-1001&page=2&pageSize=25"
     )
   );
-  assert.equal(filters.partyType, "Person");
+  assert.equal(filters.partyType, "vendor");
+  assert.equal(filters.contactType, "AP");
   assert.equal(filters.name, "Ada");
   assert.equal(filters.email, "ada@nte.test");
   assert.equal(filters.nteCustomerId, "YB-1001");
   assert.equal(filters.page, 2);
   assert.equal(filters.pageSize, 25);
   assert.equal(likePattern("a%b"), "%a\\%b%");
+});
+
+test("parseContactFilters keeps contactType off party_type", function () {
+  const ignored = parseContactFilters(new URLSearchParams("party_type=vendor&contactType=customer"));
+  assert.equal(ignored.partyType, "vendor");
+  assert.equal(ignored.contactType, "");
+  const remit = parseContactFilters(new URLSearchParams("contact_type=Remit"));
+  assert.equal(remit.contactType, "Remit");
+  assert.equal(remit.partyType, "");
 });
