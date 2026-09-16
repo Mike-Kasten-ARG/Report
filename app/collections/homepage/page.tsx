@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollectionsPageFrame from "../../components/CollectionsPageFrame";
 import CollectionsTaskList from "../../components/CollectionsTaskList";
 
 export const metadata: Metadata = {
@@ -8,6 +9,11 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
+/** Slim manager strip above homepage content. Coder 1 Aging cards stay below this frame. */
 export default function CollectionsHomepage() {
-  return <CollectionsTaskList />;
+  return (
+    <CollectionsPageFrame>
+      <CollectionsTaskList />
+    </CollectionsPageFrame>
+  );
 }

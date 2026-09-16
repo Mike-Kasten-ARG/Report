@@ -18,6 +18,9 @@ export const COLLECTIONS_HOME_HREF = "/collections/homepage";
 export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";
 export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
 
+/** Manager strip API consumed by Homepage + Task List (not Letters). */
+export const COLLECTIONS_MANAGER_STRIP_HREF = "/api/collections/manager-strip";
+
 /** Aging buckets Coder 1 drills into Letters with. */
 export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as const;
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
