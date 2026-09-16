@@ -44,7 +44,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "crm",
-    label: "CRM",
+    label: "MCubed CRM",
     href: "/crm",
     description: "MCubed CRM",
     masterOnly: true,
