@@ -1,0 +1,117 @@
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type CrmAccount = {
+  nteCustomerId: string;
+  name: string;
+  accountNumber: string;
+  status: string;
+  phone: string;
+  email: string;
+  creditHold: boolean;
+  informCustomerId: string;
+};
+
+export function textField(value: unknown): string {
+  return String(value == null ? "" : value).trim();
+}
+
+export function parseCreditHold(value: unknown): boolean {
+  if (value === true || value === 1) return true;
+  const raw = textField(value).toLowerCase();
+  if (!raw) return false;
+  return raw === "true" || raw === "t" || raw === "yes" || raw === "y" || raw === "1" || raw === "hold";
+}
+
+export function isCrmTenantUuid(value: unknown): boolean {
+  return UUID_RE.test(textField(value));
+}
+
+/**
+ * Resolve the nte_customer tenant_id to query.
+ * Session UUID wins. YB company tag maps to the locked YB tenant.
+ * v1 falls back to YB when master has not selected a tenant.
+ */
+export function resolveCrmTenantId(opts?: {
+  tenantId?: string | null;
+  tenantCompanyTag?: string | null;
+}): string {
+  const tenantId = textField(opts && opts.tenantId);
+  if (isCrmTenantUuid(tenantId)) return tenantId;
+  const tag = textField(opts && opts.tenantCompanyTag).toLowerCase();
+  if (tag === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
+  if (tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
+  return CRM_YB_TENANT_ID;
+}
+
+/** Values that may appear in nte_customer.tenant_id for the resolved tenant. */
+export function crmTenantMatchers(tenantId: string): string[] {
+  const id = textField(tenantId);
+  if (!id) return [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG];
+  if (id === CRM_YB_TENANT_ID || id.toLowerCase() === CRM_YB_COMPANY_TAG) {
+    return [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG];
+  }
+  const out = [id];
+  if (isCrmTenantUuid(id)) return out;
+  return out;
+}
+
+export function accountMatchesQuery(account: Pick<CrmAccount, "name" | "accountNumber">, q?: string | null): boolean {
+  const needle = textField(q).toLowerCase();
+  if (!needle) return true;
+  return (
+    account.name.toLowerCase().indexOf(needle) >= 0 ||
+    account.accountNumber.toLowerCase().indexOf(needle) >= 0
+  );
+}
+
+export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined): CrmAccount | null {
+  if (!row) return null;
+  const nteCustomerId = textField(
+    row.nte_customer_id != null ? row.nte_customer_id : row.nteCustomerId != null ? row.nteCustomerId : row.id
+  );
+  if (!nteCustomerId) return null;
+  return {
+    nteCustomerId: nteCustomerId,
+    name: textField(row.name != null ? row.name : row.customer_name),
+    accountNumber: textField(
+      row.account_number != null ? row.account_number : row.accountNumber != null ? row.accountNumber : row.acct_num
+    ),
+    status: textField(row.status),
+    phone: textField(row.phone != null ? row.phone : row.phone_number),
+    email: textField(row.email != null ? row.email : row.email_address),
+    creditHold: parseCreditHold(row.credit_hold != null ? row.credit_hold : row.creditHold),
+    informCustomerId: textField(
+      row.inform_customer_id != null
+        ? row.inform_customer_id
+        : row.informCustomerId != null
+          ? row.informCustomerId
+          : row.cust_num
+    ),
+  };
+}
+
+export function mapCrmAccountRows(rows: unknown): CrmAccount[] {
+  if (!Array.isArray(rows)) return [];
+  const out: CrmAccount[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || typeof row !== "object") continue;
+    const account = mapCrmAccountRow(row as Record<string, unknown>);
+    if (account) out.push(account);
+  }
+  return out;
+}
+
+export function crmDatabaseUrlFromEnv(env: NodeJS.Dict<string> = process.env): string {
+  const url = textField(env.CRM_DATABASE_URL);
+  if (!url) {
+    throw new Error("CRM_DATABASE_URL is not set");
+  }
+  const main = textField(env.DATABASE_URL);
+  if (main && url === main) {
+    throw new Error("CRM tables must use CRM_DATABASE_URL (Hermes), not DATABASE_URL");
+  }
+  return url;
+}
