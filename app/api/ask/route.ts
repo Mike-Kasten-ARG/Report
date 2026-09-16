@@ -1,147 +1,9 @@
 import { NextResponse } from "next/server";
+import { runAskQuestion } from "../../lib/ask/run";
 import { requireApiTenantTab } from "../../lib/auth/sessionTenant";
-import { needsGrounding, suggestAskTools } from "../../lib/askEval";
-import {
-  type AskContext,
-  type AskNextStep,
-  type AskSource,
-  mergeAskNextSteps,
-  mergeAskSources,
-  openaiAskTools,
-  runAskTool,
-} from "../../lib/askTools";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-type ChatMsg = { role: "user" | "assistant"; content: string };
-
-function parseArgs(raw: string) {
-  try {
-    return JSON.parse(raw || "{}");
-  } catch {
-    return {};
-  }
-}
-
-function openaiConfig(request: Request) {
-  const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN || "";
-  const directKey = process.env.OPENAI_API_KEY || process.env.OPENAI_KEY || "";
-  const gatewayKey = process.env.AI_GATEWAY_API_KEY || "";
-  const key = directKey || gatewayKey || oidc;
-  const useGateway = !directKey;
-  const base = (
-    process.env.OPENAI_BASE_URL ||
-    (useGateway ? "https://ai-gateway.vercel.sh/v1" : "https://api.openai.com/v1")
-  ).replace(/\/$/, "");
-  const model =
-    process.env.OPENAI_MODEL || (useGateway ? "openai/gpt-4o-mini" : "gpt-4o-mini");
-  return { key: key, url: base + "/chat/completions", model: model };
-}
-
-function systemPrompt(
-  year: string,
-  month: string,
-  salesman: string,
-  branch: string,
-  customer: string,
-  vendor: string,
-  predictMode?: boolean,
-  productLine?: string,
-  priceGroup?: string,
-  product?: string
-) {
-  const customerLine = customer
-    ? "A customer is already selected: " +
-      customer +
-      ". Prefer get_customer_360 / get_customer_scorecard and pass customer=" +
-      customer +
-      " unless the user names a different account."
-    : "If the user names a customer, pass that customer argument on customer-aware tools.";
-  const vendorLine = vendor
-    ? "A vendor is already selected: " +
-      vendor +
-      ". Prefer get_vendor_360 / get_vendor_scorecard and pass vendor=" +
-      vendor +
-      " unless the user names a different supplier."
-    : "If the user names a vendor, pass that vendor argument on vendor-aware tools.";
-  const salesmanLine =
-    !customer && salesman && salesman !== "all"
-      ? "A salesman is already selected: " +
-        salesman +
-        ". Prefer get_salesman_360 / get_sales_scorecard for book-level questions and pass salesman=" +
-        salesman +
-        " unless the user names a different rep."
-      : "If the user names a salesman or asks about a rep's book, prefer get_salesman_360.";
-  const productAskLine = product
-    ? "A product/SKU is already selected: " +
-      product +
-      ". Prefer get_product_360 and pass product=" +
-      product +
-      " unless the user names a different SKU."
-    : "If the user names a product or SKU, prefer get_product_360.";
-  const productLineLine =
-    productLine && productLine !== "all"
-      ? "A product line is already selected: " +
-        productLine +
-        ". Prefer get_product_line_360 for line-level sales, inventory, and margin questions and pass productLine=" +
-        productLine +
-        " unless the user names a different line."
-      : "If the user names a product line or asks about a line's sales, inventory, GMROI, or margin, prefer get_product_line_360.";
-  return `You are Mike, the MCubed BI analyst for the signed-in tenant.
-
-Rules:
-- Every number must come from a tool result. Never invent, estimate, round-up from memory, or reuse figures from chat history unless a tool just returned them.
-- Cite the metric name and the window from the tool JSON (MTD, YTD, LYTD, LMTD, or as-of date).
-- Name the source dash in plain language (example: "from Purchasing overview"). The UI also shows source chips.
-- When useful, include 1-3 next steps that match tool "nextSteps" / "sources" links (same dashboards the Overview pages drill into).
-- If a tool returns error or empty data, say you do not have that data and name the right dash. Do not fill gaps with guesses.
-- If no tool covers the question (payroll, HR, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
-- Forecasts come only from get_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact. If a type was skipped (including multi-location with no warehouse data), say so.
-- Cross-domain questions should call more than one tool.
-- Keep answers short. Do not mention sync gaps or extract freshness.
-
-Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}, productLine=${productLine || "all"}, priceGroup=${priceGroup || "all"}.
-${customerLine}
-${vendorLine}
-${salesmanLine}
-${productAskLine}
-${productLineLine}${
-    predictMode
-      ? "\nYou are in Predict mode. Call get_predictions. Lead with labeled forecasts (confidence, drivers, one action). Do not present forecasts as booked facts."
-      : ""
-  }`;
-}
-
-function fallbackArgs(name: string, customer: string, vendor: string, product?: string, productLine?: string) {
-  const args: Record<string, string> = {};
-  if (customer && name.indexOf("customer") >= 0) args.customer = customer;
-  if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
-  if (product && name === "get_product_360") args.product = product;
-  if (productLine && productLine !== "all" && name.indexOf("product_line") >= 0) args.productLine = productLine;
-  return Object.keys(args).length ? JSON.stringify(args) : "{}";
-}
-
-function fallbackToolCalls(
-  question: string,
-  customer: string,
-  vendor: string,
-  predictMode?: boolean,
-  product?: string,
-  productLine?: string
-) {
-  const names = suggestAskTools(question);
-  if (predictMode && names.indexOf("get_predictions") < 0) names.unshift("get_predictions");
-  const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
-  for (let i = 0; i < names.length; i++) {
-    calls.push({
-      id: "ask-fallback-" + names[i],
-      type: "function",
-      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine) },
-    });
-  }
-  return calls;
-}
 
 export async function GET(request: Request) {
   const scoped = await requireApiTenantTab(request, "ask-mike");
@@ -159,139 +21,36 @@ export async function POST(request: Request) {
   try {
     const scoped = await requireApiTenantTab(request, "ask-mike");
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const { key: apiKey, url, model } = openaiConfig(request);
-    if (!apiKey) {
-      return NextResponse.json(
-        {
-          error:
-            "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
-        },
-        { status: 503 }
-      );
-    }
-
-    const body = await request.json();
-    const question = String(body.question || "").trim();
-    if (!question) {
-      return NextResponse.json({ error: "Ask a question first." }, { status: 400 });
-    }
-    const year = String(body.year || "all");
-    const month = String(body.month || "all");
-    const salesman = String(body.salesman || "all");
-    const branch = String(body.branch || "all");
-    const productLine = String(body.productLine || "all");
-    const priceGroup = String(body.priceGroup || "all");
-    const customer = String(body.customer || "").trim();
-    const vendor = String(body.vendor || "").trim();
-    const product = String(body.product || "").trim();
-    const predictMode = !!body.predict;
-    const history: ChatMsg[] = Array.isArray(body.history) ? body.history.slice(-8) : [];
-    const ctx: AskContext = {
+    const body = await request.json().catch(function () {
+      return {};
+    });
+    const result = await runAskQuestion({
       request: request,
-      companyTag: companyTag,
-      year: year,
-      month: month,
-      salesman: salesman,
-      branch: branch,
-      productLine: productLine,
-      priceGroup: priceGroup,
-      customer: customer,
-      vendor: vendor,
-      product: product,
+      companyTag: scoped.companyTag,
+      question: body && body.question,
+      year: body && body.year,
+      month: body && body.month,
+      salesman: body && body.salesman,
+      branch: body && body.branch,
+      productLine: body && body.productLine,
+      priceGroup: body && body.priceGroup,
+      customer: body && body.customer,
+      vendor: body && body.vendor,
+      product: body && body.product,
+      predict: body && body.predict,
+      history: body && body.history,
       allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
       isMaster: scoped.tenant ? scoped.tenant.isMaster : false,
-    };
-
-    const messages: any[] = [
-      {
-        role: "system",
-        content: systemPrompt(year, month, salesman, branch, customer, vendor, predictMode, productLine, priceGroup, product),
-      },
-      ...history.map((m) => ({ role: m.role, content: m.content })),
-      { role: "user", content: question },
-    ];
-
-    const tools = openaiAskTools();
-    let answer = "";
-    let sources: AskSource[] = [];
-    let nextSteps: AskNextStep[] = [];
-    const toolsCalled: string[] = [];
-    let usedFallback = false;
-
-    for (let i = 0; i < 8; i++) {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + apiKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: model,
-          temperature: 0.1,
-          messages: messages,
-          tools: tools,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return NextResponse.json(
-          { error: data.error?.message || "OpenAI request failed" },
-          { status: 500 }
-        );
-      }
-
-      const msg = data.choices && data.choices[0] && data.choices[0].message;
-      if (!msg) {
-        return NextResponse.json({ error: "No response from Mike" }, { status: 500 });
-      }
-
-      let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
-      if (!toolCalls && !usedFallback && needsGrounding(question)) {
-        usedFallback = true;
-        toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, product, productLine);
-        messages.push({
-          role: "assistant",
-          content: "",
-          tool_calls: toolCalls,
-        });
-      } else if (toolCalls) {
-        messages.push({ role: "assistant", content: msg.content || "", tool_calls: toolCalls });
-      }
-
-      if (toolCalls && toolCalls.length) {
-        for (let c = 0; c < toolCalls.length; c++) {
-          const call = toolCalls[c];
-          const name = String((call.function && call.function.name) || "");
-          if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
-          const args = parseArgs(call.function && call.function.arguments);
-          const result = await runAskTool(name, ctx, args);
-          sources = mergeAskSources(sources, result.sources);
-          nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
-          messages.push({
-            role: "tool",
-            tool_call_id: call.id,
-            content: JSON.stringify(result),
-          });
-        }
-        continue;
-      }
-
-      answer = String(msg.content || "").trim();
-      break;
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
     }
-
-    if (!answer) {
-      answer =
-        "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
-    }
-
     return NextResponse.json({
-      answer: answer,
-      sources: sources.slice(0, 6),
-      nextSteps: nextSteps.slice(0, 3),
-      tools: toolsCalled,
-      chart: null,
+      answer: result.answer,
+      sources: result.sources,
+      nextSteps: result.nextSteps,
+      tools: result.tools,
+      chart: result.chart,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
