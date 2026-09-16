@@ -26,7 +26,8 @@ async function readHandlerJson(handler: (req: Request) => Promise<Response>, req
 }
 
 function handlerRequest(ctx: BriefContext, path: string) {
-  return internalBriefRequest(ctx.request, path, ctx.companyTag);
+  const search = ctx.search && ctx.search !== "?" ? (ctx.search.charAt(0) === "?" ? ctx.search : "?" + ctx.search) : "";
+  return internalBriefRequest(ctx.request, path + search, ctx.companyTag);
 }
 
 function numOrNull(value: unknown): number | null {

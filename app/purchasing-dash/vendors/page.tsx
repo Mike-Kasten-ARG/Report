@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
+import ExportButtons from "../../components/ExportButtons";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
@@ -121,6 +122,10 @@ export default function PurchasingVendorsPage() {
       </div>
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <p className="text-sm text-white font-medium">Vendor purchasing rollup</p>
+        <ExportButtons path="/api/purchasing/vendors" suffix={query.suffix} />
+      </div>
       <ChartContainer title="Vendor purchasing rollup">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

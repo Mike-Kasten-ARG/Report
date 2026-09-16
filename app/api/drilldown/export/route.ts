@@ -1,35 +1,30 @@
 import { NextResponse } from "next/server";
 import { EXPORT_ROW_MAX } from "../../../lib/drilldown";
 import { loadDrilldown } from "../../../lib/loadDrilldown";
-import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../../lib/export";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function fileStamp() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function fileName(dash: string, grain: string) {
-  const stamp = fileStamp();
-  if (dash === "orders") return grain === "lines" ? `open-order-lines-${stamp}.xlsx` : `open-orders-${stamp}.xlsx`;
-  if (dash === "quotes") return grain === "lines" ? `quote-lines-${stamp}.xlsx` : `quotes-${stamp}.xlsx`;
-  if (dash === "ar-open") return `ar-open-invoices-${stamp}.xlsx`;
-  if (dash === "ar-paid") return `ar-paid-invoices-${stamp}.xlsx`;
-  if (dash === "ap-open") return `ap-open-invoices-${stamp}.xlsx`;
-  if (dash === "ap-paid") return `ap-payments-${stamp}.xlsx`;
+function fileBase(dash: string, grain: string) {
+  if (dash === "orders") return grain === "lines" ? "open-order-lines" : "open-orders";
+  if (dash === "quotes") return grain === "lines" ? "quote-lines" : "quotes";
+  if (dash === "ar-open") return "ar-open-invoices";
+  if (dash === "ar-paid") return "ar-paid-invoices";
+  if (dash === "ap-open") return "ap-open-invoices";
+  if (dash === "ap-paid") return "ap-payments";
   if (dash === "inventory") {
-    if (grain === "weekly") return `inventory-demand-${stamp}.xlsx`;
-    if (grain === "shorts") return `inventory-shorts-${stamp}.xlsx`;
-    if (grain === "products") return `inventory-products-${stamp}.xlsx`;
-    return `inventory-cells-${stamp}.xlsx`;
+    if (grain === "weekly") return "inventory-demand";
+    if (grain === "shorts") return "inventory-shorts";
+    if (grain === "products") return "inventory-products";
+    return "inventory-cells";
   }
-  if (grain === "customers") return `invoice-customers-${stamp}.xlsx`;
-  if (grain === "lines") return `invoice-lines-${stamp}.xlsx`;
-  return `invoices-${stamp}.xlsx`;
+  if (grain === "customers") return "invoice-customers";
+  if (grain === "lines") return "invoice-lines";
+  return "invoices";
 }
 
 export async function GET(request: Request) {
@@ -52,40 +47,23 @@ export async function GET(request: Request) {
           "."
       );
     }
-    const buffer = buildXlsxBuffer({
+    const dash = String(data.dash || "invoice");
+    const grain = String(data.grain || "headers");
+    const name = fileBase(dash, grain);
+    const format = parseExportFormat(request) || "xlsx";
+    return respondTableExport({
+      request: request,
+      tenant: scoped.tenant,
+      format: format,
+      action: AUDIT_ACTIONS.EXPORT_DRILLDOWN,
+      entityId: dash + ":" + grain,
+      filenameBase: name,
       sheetName: data.title || "Raw Data",
       columns: columns,
       rows: rows,
       note: notes.length ? notes.join(" ") : undefined,
-    });
-    const dash = String(data.dash || "invoice");
-    const grain = String(data.grain || "headers");
-    const name = fileName(dash, grain);
-    const actor = auditActorFromTenant(scoped.tenant);
-    await writeAuditEvent({
-      request: request,
-      tenantId: actor.tenantId,
-      actorUserId: actor.actorUserId,
-      actorUsername: actor.actorUsername,
-      action: AUDIT_ACTIONS.EXPORT_DRILLDOWN,
-      entityType: "export",
-      entityId: dash + ":" + grain,
-      summary: "Exported " + name + " (" + rows.length + " rows)",
-      after: {
-        filename: name,
-        dash: dash,
-        grain: grain,
-        rowCount: rows.length,
-        truncated: truncated,
-      },
-    });
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${name}"`,
-        "Cache-Control": "no-store",
-      },
+      truncated: truncated,
+      totalRows: Number(data.totalRows || rows.length),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Export failed" }, { status: 500 });

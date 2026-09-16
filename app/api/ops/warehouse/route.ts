@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { loadWarehouse, warehouseExportRows } from "../../../lib/opsLib";
 import { parseOpsQuery } from "../../../lib/opsQuery";
-import { buildXlsxBuffer } from "../../../lib/writeXlsx";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { parseExportFormat, respondTableExport } from "../../../lib/export";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,14 +15,20 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
-    const wantXlsx = new URL(request.url).searchParams.get("format") === "xlsx";
+    const format = parseExportFormat(request);
 
-    if (!wantXlsx) {
+    if (!format) {
       return NextResponse.json(await loadWarehouse(q));
     }
 
     const rows = await warehouseExportRows(q);
-    const buffer = buildXlsxBuffer({
+    return respondTableExport({
+      request: request,
+      tenant: scoped.tenant,
+      format: format,
+      action: AUDIT_ACTIONS.EXPORT_OPS_WAREHOUSE,
+      entityId: "ops-warehouse-exceptions",
+      filenameBase: "ops-warehouse-exceptions",
       sheetName: "Ops Warehouse Exceptions",
       columns: [
         { key: "prod", label: "PROD#" },
@@ -39,27 +45,7 @@ export async function GET(request: Request) {
         { key: "reason", label: "Reason" },
       ],
       rows: rows,
-      note: "Exception SKUs invoiced in the last 90 days (within the sidebar window) with OH=0, avail≤0, or backorder qty above available. Stock is nte_inventory_status as-of.",
-    });
-    const actor = auditActorFromTenant(scoped.tenant);
-    await writeAuditEvent({
-      request: request,
-      tenantId: actor.tenantId,
-      actorUserId: actor.actorUserId,
-      actorUsername: actor.actorUsername,
-      action: AUDIT_ACTIONS.EXPORT_OPS_WAREHOUSE,
-      entityType: "export",
-      entityId: "ops-warehouse-exceptions",
-      summary: "Exported ops-warehouse-exceptions.xlsx (" + rows.length + " rows)",
-      after: { filename: "ops-warehouse-exceptions.xlsx", format: "xlsx", rowCount: rows.length },
-    });
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": 'attachment; filename="ops-warehouse-exceptions.xlsx"',
-        "Cache-Control": "no-store",
-      },
+      note: "Exception SKUs invoiced in the last 90 days (within the sidebar window) with OH=0, avail<=0, or backorder qty above available. Stock is nte_inventory_status as-of.",
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

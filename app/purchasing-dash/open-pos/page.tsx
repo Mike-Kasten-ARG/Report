@@ -8,6 +8,7 @@ import DataTable from "../../components/DataTable";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+import ExportButtons from "../../components/ExportButtons";
 
 function moneyOrDash(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -198,6 +199,10 @@ export default function PurchasingOpenPosPage() {
         </div>
       ) : null}
 
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <p className="text-sm text-white font-medium">Open purchase orders</p>
+        <ExportButtons path="/api/purchasing/open-pos" suffix={query.suffix} />
+      </div>
       <ChartContainer title="Open purchase orders">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
