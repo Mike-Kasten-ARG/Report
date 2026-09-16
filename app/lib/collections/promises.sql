@@ -1,6 +1,8 @@
--- Collections beta: promise-to-pay + call notes.
+-- Collections beta: promise-to-pay + promise notes + collection call logs.
 -- Tenant-scoped. Promise due dates live in follow_up_at (API field followUpAt, ISO date)
 -- so Coder 4 Task List calendar can read them. Do not rename that column/field.
+-- Notes reuse this table (note_type = call_log | promise_note). Optional promise_id
+-- links a note to a PTP row. Do not fork a second notes store.
 -- Run as the Neon owner, then GRANT to the app role.
 
 CREATE TABLE IF NOT EXISTS public.collection_promises (
@@ -33,13 +35,26 @@ CREATE TABLE IF NOT EXISTS public.collection_notes (
   customer_id text NOT NULL,
   customer_name text NOT NULL DEFAULT '',
   invoice_num text,
+  invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  note_type text NOT NULL DEFAULT 'call_log',
+  promise_id uuid,
   body text NOT NULL,
   created_by text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.collection_notes
+  ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.collection_notes
+  ADD COLUMN IF NOT EXISTS note_type text NOT NULL DEFAULT 'call_log';
+ALTER TABLE public.collection_notes
+  ADD COLUMN IF NOT EXISTS promise_id uuid;
+
 CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
   ON public.collection_notes (tenant_id, customer_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS collection_notes_tenant_type_idx
+  ON public.collection_notes (tenant_id, note_type, created_at DESC);
 
 -- Replace authenticator with the role in DATABASE_URL if different.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator;

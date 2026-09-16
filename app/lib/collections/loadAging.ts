@@ -3,9 +3,11 @@ import {
   COLLECTIONS_AGING_NOTE,
   agingBucketSqlBounds,
   agingInvoiceFromSql,
+  agingSummaryFromBucketRows,
   buildAgingBucketDetail,
   buildAgingSummary,
   type CollectionsAgingBucketId,
+  type CollectionsAgingBucketSqlRow,
   type CollectionsAgingFilters,
   type CollectionsAgingInvoice,
 } from "./aging";
@@ -141,8 +143,118 @@ export async function loadOpenArAgingInvoices(opts: LoadOpenArAgingOpts): Promis
       truncated: rows.length >= limit,
       note: COLLECTIONS_AGING_NOTE,
     };
-  } catch {
-    return { ...empty, error: "Open AR aging is not available yet." };
+  } catch (e) {
+    const message = e instanceof Error && e.message ? e.message : "Failed to load open AR aging.";
+    console.error("loadOpenArAgingInvoices", message);
+    return { ...empty, error: message };
+  }
+}
+
+function agingFiltersActive(filters?: CollectionsAgingFilters) {
+  const q = String((filters && filters.q) || "").trim();
+  const customer = String((filters && filters.customer) || "").trim().toLowerCase();
+  return Boolean(q || (customer && customer !== "all"));
+}
+
+async function loadCollectionsAgingSummaryAggregated(companyTag: string) {
+  const tag = String(companyTag || "").trim() || null;
+  const empty = agingSummaryFromBucketRows([]);
+  try {
+    const sql = getSql();
+    const rows = await sql`
+      WITH parsed AS (
+        SELECT
+          COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_key,
+          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
+          CASE
+            WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN NULL
+            WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.due_date)::timestamp::date
+            WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+            WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+            WHEN TRIM(ar.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+            ELSE NULL
+          END as due_date
+        FROM public.nte_accounting_open_ar ar
+        WHERE 1=1
+          AND (${tag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${tag})
+      ),
+      open_rows AS (
+        SELECT
+          customer_key,
+          balance,
+          due_date,
+          CASE
+            WHEN due_date IS NULL THEN '0-30'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 30 THEN '0-30'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 60 THEN '30-60'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 90 THEN '60-90'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 120 THEN '90-120'
+            ELSE '120+'
+          END as bucket_id,
+          CASE WHEN due_date IS NOT NULL AND CURRENT_DATE - due_date > 0 THEN 1 ELSE 0 END as is_overdue,
+          CASE WHEN due_date IS NULL THEN 1 ELSE 0 END as unknown_due
+        FROM parsed
+        WHERE balance > 0
+      )
+      SELECT
+        CURRENT_DATE::text as as_of,
+        bucket_id,
+        COALESCE(SUM(balance), 0) as balance,
+        COUNT(*)::int as invoice_count,
+        COUNT(DISTINCT customer_key)::int as customer_count,
+        COALESCE(SUM(CASE WHEN is_overdue = 1 THEN balance ELSE 0 END), 0) as overdue_balance,
+        COALESCE(SUM(is_overdue), 0)::int as overdue_invoice_count,
+        COALESCE(SUM(CASE WHEN unknown_due = 1 THEN balance ELSE 0 END), 0) as unknown_due_balance,
+        COALESCE(SUM(unknown_due), 0)::int as unknown_due_invoices,
+        (SELECT COUNT(DISTINCT customer_key) FROM open_rows)::int as total_customer_count
+      FROM open_rows
+      GROUP BY bucket_id
+    `;
+    const mapped: CollectionsAgingBucketSqlRow[] = [];
+    let asOf: string | null = null;
+    let totalCustomerCount: number | null = null;
+    for (let i = 0; i < rows.length; i++) {
+      const raw = asRecord(rows[i]);
+      if (!asOf && raw.as_of) asOf = String(raw.as_of).slice(0, 10);
+      if (totalCustomerCount == null && raw.total_customer_count != null) {
+        totalCustomerCount = Number(raw.total_customer_count);
+      }
+      mapped.push({
+        bucketId: raw.bucket_id,
+        balance: raw.balance,
+        invoiceCount: raw.invoice_count,
+        customerCount: raw.customer_count,
+        overdueBalance: raw.overdue_balance,
+        overdueInvoiceCount: raw.overdue_invoice_count,
+        unknownDueDateBalance: raw.unknown_due_balance,
+        unknownDueDateInvoices: raw.unknown_due_invoices,
+        totalCustomerCount: raw.total_customer_count,
+      });
+    }
+    const summary = agingSummaryFromBucketRows(mapped, {
+      totalCustomerCount: totalCustomerCount == null ? undefined : totalCustomerCount,
+    });
+    return {
+      asOf: asOf,
+      source: summary.totals.invoiceCount ? ("ar-open" as const) : ("empty" as const),
+      truncated: false,
+      ...summary,
+    };
+  } catch (e) {
+    const message = e instanceof Error && e.message ? e.message : "Failed to load open AR aging.";
+    console.error("loadCollectionsAgingSummary", message);
+    return {
+      asOf: null,
+      source: "empty" as const,
+      truncated: false,
+      error: message,
+      buckets: empty.buckets,
+      totals: empty.totals,
+      basis: empty.basis,
+      definitions: empty.definitions,
+      note: empty.note,
+    };
   }
 }
 
@@ -150,15 +262,18 @@ export async function loadCollectionsAgingSummary(opts: {
   companyTag: string;
   filters?: CollectionsAgingFilters;
 }) {
-  const loaded = await loadOpenArAgingInvoices({ companyTag: opts.companyTag });
-  const summary = buildAgingSummary(loaded.invoices, opts.filters);
-  return {
-    asOf: loaded.asOf,
-    source: loaded.source,
-    truncated: loaded.truncated,
-    error: loaded.error,
-    ...summary,
-  };
+  if (agingFiltersActive(opts.filters)) {
+    const loaded = await loadOpenArAgingInvoices({ companyTag: opts.companyTag, lite: true });
+    const summary = buildAgingSummary(loaded.invoices, opts.filters);
+    return {
+      asOf: loaded.asOf,
+      source: loaded.source,
+      truncated: loaded.truncated,
+      error: loaded.error,
+      ...summary,
+    };
+  }
+  return loadCollectionsAgingSummaryAggregated(opts.companyTag);
 }
 
 export async function loadCollectionsAgingBucket(opts: {

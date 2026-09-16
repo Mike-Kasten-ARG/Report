@@ -56,7 +56,13 @@ function sharedCustomerId(customers: LetterCustomer[], selected: Record<string, 
   return found;
 }
 
-export default function CollectionLettersClient({ bucket }: { bucket: CollectionsBucket | null }) {
+export default function CollectionLettersClient({
+  bucket,
+  customer,
+}: {
+  bucket: CollectionsBucket | null;
+  customer?: string;
+}) {
   const [customers, setCustomers] = useState<LetterCustomer[]>([]);
   const [ptpLookup, setPtpLookup] = useState<BrokenPtpLookup>(function () {
     return emptyBrokenPtpLookup();
@@ -74,7 +80,7 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
 
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(customer || "");
   const [drawerCustomer, setDrawerCustomer] = useState<LetterCustomer | null>(null);
   const [createCustomer, setCreateCustomer] = useState<LetterCustomer | null>(null);
   const [showCreate, setShowCreate] = useState(true);
@@ -141,6 +147,35 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
       };
     },
     [bucket]
+  );
+
+  useEffect(
+    function () {
+      setQuery(customer || "");
+    },
+    [customer]
+  );
+
+  useEffect(
+    function () {
+      const key = String(customer || "").trim().toLowerCase();
+      if (!key || !customers.length) return;
+      setOpen(function (prev) {
+        const next = Object.assign({}, prev);
+        let changed = false;
+        for (let i = 0; i < customers.length; i++) {
+          const row = customers[i];
+          if (row.id.toLowerCase() === key || row.name.toLowerCase() === key) {
+            if (!next[row.id]) {
+              next[row.id] = true;
+              changed = true;
+            }
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
+    [customer, customers]
   );
 
   const ranked = useMemo(
@@ -523,11 +558,13 @@ export default function CollectionLettersClient({ bucket }: { bucket: Collection
                   <button
                     type="button"
                     className="ui-btn shrink-0 px-3 text-xs"
+                    title="Promise notes and call logs"
+                    aria-label={"Open promise notes and call logs for " + customer.name}
                     onClick={function () {
                       setDrawerCustomer(customer);
                     }}
                   >
-                    Customer
+                    Notes
                   </button>
                   <button
                     type="button"

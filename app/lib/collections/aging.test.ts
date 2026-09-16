@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   agingApiHref,
   agingLettersPath,
+  agingSummaryFromBucketRows,
   bucketIdFromDaysPastDue,
   buildAgingBucketDetail,
   buildAgingSummary,
@@ -192,4 +193,44 @@ test("homepage cards project shared summary onto openAmount + lettersPath withou
   assert.equal(mapped.buckets[4].lettersPath, agingLettersPath("120+"));
   assert.equal(mapped.totals.openAmount, 500);
   assert.equal(mapped.totals.customerCount, 2);
+});
+
+test("agingSummaryFromBucketRows rolls SQL GROUP BY grain onto homepage cards", function () {
+  const summary = agingSummaryFromBucketRows(
+    [
+      { bucketId: "0-30", balance: 100, invoiceCount: 2, customerCount: 1, overdueBalance: 40 },
+      { bucketId: "90-120", balance: 90, invoiceCount: 1, customerCount: 1, overdueBalance: 90, overdueInvoiceCount: 1 },
+      { bucketId: "120+", balance: 400, invoiceCount: 1, customerCount: 1, overdueBalance: 400, overdueInvoiceCount: 1 },
+    ],
+    { totalCustomerCount: 2 }
+  );
+  const byId: Record<string, (typeof summary.buckets)[number]> = {};
+  for (let i = 0; i < summary.buckets.length; i++) byId[summary.buckets[i].id] = summary.buckets[i];
+  assert.equal(summary.buckets.length, 5);
+  assert.equal(byId["0-30"].balance, 100);
+  assert.equal(byId["0-30"].invoiceCount, 2);
+  assert.equal(byId["30-60"].balance, 0);
+  assert.equal(byId["90-120"].balance, 90);
+  assert.equal(byId["120+"].balance, 400);
+  assert.equal(summary.totals.balance, 590);
+  assert.equal(summary.totals.invoiceCount, 4);
+  assert.equal(summary.totals.customerCount, 2);
+  assert.equal(summary.totals.overdueInvoiceCount, 2);
+  const cards = toHomepageAgingBuckets(summary);
+  assert.equal(cards.totals.openAmount, 590);
+  assert.equal(cards.buckets[0].lettersPath, agingLettersPath("0-30"));
+});
+
+test("coming-soon aging stub is gone; invoices route stays a static path", function () {
+  const stub = "Open AR aging is not available yet.";
+  const loader = readFileSync(join(process.cwd(), "app/lib/collections/loadAging.ts"), "utf8");
+  const cards = readFileSync(join(process.cwd(), "app/components/CollectionsAgingCards.tsx"), "utf8");
+  const invoicesRoute = readFileSync(join(process.cwd(), "app/api/collections/aging/invoices/route.ts"), "utf8");
+  const homepage = readFileSync(join(process.cwd(), "app/collections/homepage/page.tsx"), "utf8");
+  assert.equal(loader.indexOf(stub) < 0, true);
+  assert.equal(cards.indexOf(stub) < 0, true);
+  assert.equal(cards.indexOf('fetch("/api/collections/aging")') >= 0, true);
+  assert.equal(homepage.indexOf("CollectionsAgingCards") >= 0, true);
+  assert.equal(invoicesRoute.indexOf("Static path") >= 0, true);
+  assert.equal(invoicesRoute.indexOf("loadOpenArAgingInvoices") >= 0, true);
 });
