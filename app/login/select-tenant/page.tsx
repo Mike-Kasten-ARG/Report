@@ -5,8 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { AuthScreen, authButtonClass } from "../../components/AuthScreen";
+import {
+  TENANT_FILTER_LIST_PATH,
+  parseAuthTenantsPayload,
+  tenantsFromSession,
+  type FilterTenant,
+} from "../../lib/auth/tenantFilter";
 
-type TenantOpt = { id: string; name: string; companyTag: string };
+type TenantOpt = FilterTenant;
 
 export default function SelectTenantPage() {
   const router = useRouter();
@@ -28,8 +34,16 @@ export default function SelectTenantPage() {
   }, [status, data, router]);
 
   useEffect(() => {
+    const fromSession = tenantsFromSession(data && data.user);
+    if (fromSession.length) {
+      setTenants(function (prev) {
+        return prev.length ? prev : fromSession;
+      });
+      if (fromSession.length === 1) setSelected(fromSession[0].id);
+    }
+    if (status !== "authenticated") return;
     let cancelled = false;
-    fetch("/api/auth/tenants")
+    fetch(TENANT_FILTER_LIST_PATH)
       .then(function (r) {
         return r.json();
       })
@@ -40,7 +54,7 @@ export default function SelectTenantPage() {
           setLoading(false);
           return;
         }
-        const list = Array.isArray(d.tenants) ? d.tenants : [];
+        const list = parseAuthTenantsPayload(d);
         setTenants(list);
         if (list.length === 1) setSelected(list[0].id);
         setLoading(false);
@@ -54,7 +68,7 @@ export default function SelectTenantPage() {
     return function () {
       cancelled = true;
     };
-  }, []);
+  }, [status, data]);
 
   async function onContinue() {
     setError("");
@@ -121,10 +135,7 @@ export default function SelectTenantPage() {
                   setSelected(t.id);
                 }}
               />
-              <span className="text-sm text-white">
-                {t.name}
-                <span className="text-m-text-muted"> · {t.companyTag}</span>
-              </span>
+              <span className="text-sm text-white">{t.displayLabel}</span>
             </label>
           );
         })}

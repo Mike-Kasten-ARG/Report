@@ -229,6 +229,12 @@ export async function userCanActivateTenant(opts: {
   return null;
 }
 
+/**
+ * Membership-filtered tenants the signed-in user may activate.
+ * Join-table SQL stays here. The left-rail filter calls `listTenantsForUser`
+ * in `listTenantsForUser.ts` (does not query memberships itself). Coder 3: keep
+ * feeding this function from user↔tenant memberships.
+ */
 export async function pickableTenantsForUser(opts: { userId: string; isMaster: boolean }) {
   if (opts.isMaster) return listActiveTenants();
   const memberships = await listMembershipTenants(opts.userId);

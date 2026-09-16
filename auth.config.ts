@@ -1,4 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
+import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 
 function copyAuthFields(
   target: Record<string, unknown>,
@@ -13,6 +14,7 @@ function copyAuthFields(
   if ("tenantName" in source) target.tenantName = source.tenantName;
   if (source.allowedTenantIds != null) target.allowedTenantIds = source.allowedTenantIds;
   if (source.allowedTabs != null) target.allowedTabs = source.allowedTabs;
+  if (Array.isArray(source.tenants)) target.tenants = sessionTenantOpts(source.tenants);
   return target;
 }
 
@@ -49,6 +51,7 @@ export const authConfig = {
           }
           session.user.allowedTabs = tabIds;
         }
+        session.user.tenants = sessionTenantOpts(token.tenants);
       }
       return session;
     },

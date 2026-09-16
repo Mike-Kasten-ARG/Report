@@ -2,6 +2,7 @@
 // @ts-nocheck
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { useInvoiceQuery } from "./useInvoiceQuery";
 
 export function usePurchasingQuery() {
@@ -24,8 +25,6 @@ export function usePurchasingQuery() {
   if (q) params.set("q", q);
   if (sort) params.set("sort", sort);
   if (po) params.set("po", po);
-  const qs = params.toString();
-
   return {
     year: base.year,
     month: base.month,
@@ -36,6 +35,8 @@ export function usePurchasingQuery() {
     q,
     sort,
     po,
-    suffix: qs ? "?" + qs : "",
+    tenantId: base.tenantId,
+    suffix: querySuffix(params, base.tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

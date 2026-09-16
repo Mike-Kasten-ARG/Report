@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { querySuffix } from "./auth/tenantFilter";
 import { useInvoiceQuery } from "./useInvoiceQuery";
 
 export function useArQuery() {
@@ -20,14 +21,13 @@ export function useArQuery() {
   if (age) params.set("age", age);
   if (dueBucket) params.set("dueBucket", dueBucket);
   if (terms) params.set("terms", terms);
-  const qs = params.toString();
-
   return {
     ...base,
     customer,
     age,
     dueBucket,
     terms,
-    suffix: qs ? "?" + qs : "",
+    suffix: querySuffix(params, base.tenantId),
+    hrefSuffix: querySuffix(params, ""),
   };
 }

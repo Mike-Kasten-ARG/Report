@@ -50,6 +50,33 @@ test("sidebarFilterSummary lists compact chips and month names", function () {
     }),
     "2024 · Mar · Midwest · 2 lines · A"
   );
+  assert.equal(
+    sidebarFilterSummary({
+      tenantLabel: "Y&B",
+      year: "all",
+      month: "all",
+      salesman: "all",
+      branch: "all",
+      productLines: [],
+      priceGroups: [],
+    }),
+    "Y&B"
+  );
+});
+
+test("tenant label is not an active overlay filter", function () {
+  assert.equal(
+    countActiveSidebarFilters({
+      tenantLabel: "Y&B",
+      year: "all",
+      month: "all",
+      salesman: "all",
+      branch: "all",
+      productLines: [],
+      priceGroups: [],
+    }),
+    0
+  );
 });
 
 test("stripSidebarFilterParams keeps unrelated URL keys", function () {

@@ -91,7 +91,8 @@ export default function ReturnsOverviewPage() {
     const row = attention[i];
     const hrefBase = row.href || "/returns-dash/lines";
     const join = hrefBase.indexOf("?") >= 0 ? "&" : "?";
-    const href = query.suffix ? hrefBase + join + query.suffix.slice(1) : hrefBase;
+    const navSuffix = query.hrefSuffix || query.suffix;
+    const href = navSuffix ? hrefBase + join + navSuffix.slice(1) : hrefBase;
     attentionItems.push(
       <li key={row.id}>
         <Link href={href} className="flex items-start justify-between gap-3 py-3 hover:bg-white/5 -mx-2 px-2 rounded">

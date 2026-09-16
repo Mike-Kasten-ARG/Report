@@ -16,6 +16,7 @@ import { formatDelta, formatMomValue } from "../lib/mom/format";
 import { monthLabel } from "../lib/mom/clock";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
+import { useSelectedTenantId } from "../lib/useTenantScope";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const SELECT_CLASS =
@@ -48,6 +49,7 @@ function axisFmt(format: MomValueFormat) {
 }
 
 export default function MomDashboard({ section, title }: { section: MomSection; title: string }) {
+  const tenantId = useSelectedTenantId();
   const [month, setMonth] = useState("");
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +86,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
       load(month);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     },
-    [section, month]
+    [section, month, tenantId]
   );
 
   async function backfill() {

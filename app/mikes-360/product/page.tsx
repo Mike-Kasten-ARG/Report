@@ -33,6 +33,7 @@ import {
 } from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -80,10 +81,9 @@ export default function Product360Page() {
       if (query.productLine) params.set("productLine", query.productLine);
       if (query.priceGroup) params.set("priceGroup", query.priceGroup);
       if (product) params.set("product", product);
-      const qs = params.toString();
-      return withSkipNarrative(qs ? "?" + qs : "");
+      return withSkipNarrative(querySuffix(params, query.tenantId));
     },
-    [query.year, query.month, query.salesman, query.branch, query.productLine, query.priceGroup, product]
+    [query.year, query.month, query.salesman, query.branch, query.productLine, query.priceGroup, query.tenantId, product]
   );
   const { data, loading, error } = use360Load("/api/mikes-360/product" + suffix);
 

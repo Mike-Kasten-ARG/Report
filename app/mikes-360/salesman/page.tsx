@@ -34,6 +34,7 @@ import {
 } from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildSalesDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -72,10 +73,9 @@ export default function Salesman360Page() {
       if (query.month) params.set("month", query.month);
       if (salesman) params.set("salesman", salesman);
       if (query.branch) params.set("branch", query.branch);
-      const qs = params.toString();
-      return withSkipNarrative(qs ? "?" + qs : "");
+      return withSkipNarrative(querySuffix(params, query.tenantId));
     },
-    [query.year, query.month, salesman, query.branch]
+    [query.year, query.month, salesman, query.branch, query.tenantId]
   );
   const { data, loading, error } = use360Load("/api/mikes-360/salesman" + suffix);
 
