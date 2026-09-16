@@ -21,6 +21,7 @@ test("collectionsAskSurface maps Aging / Letters / Task List without sibling ble
   assert.equal(collectionsAskSurface("/collections/aging"), "aging");
   assert.equal(collectionsAskSurface("/collections/task-list"), "task-list");
   assert.equal(collectionsAskSurface("/collections/task-list/x"), "task-list");
+  assert.equal(collectionsAskSurface("/collections/over-promise"), "task-list");
   assert.equal(collectionsAskSurface("/collections/letters"), "letters");
   assert.equal(collectionsAskSurface("/collections/letters/preview"), "letters");
   assert.equal(collectionsAskSurfaceLabel("aging"), "Aging");

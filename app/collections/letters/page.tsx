@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import CollectionLettersChrome, { lettersBucketFromSearch } from "./CollectionLettersChrome";
+import CollectionLettersChrome, { lettersBucketFromSearch, lettersCustomerFromSearch } from "./CollectionLettersChrome";
 import CollectionLettersClient from "./CollectionLettersClient";
 import CollectionsAskMikePanel from "../../components/CollectionsAskMikePanel";
 
@@ -13,14 +13,15 @@ export const metadata: Metadata = {
 export default function CollectionLettersPage({
   searchParams,
 }: {
-  searchParams: { bucket?: string | string[]; aging?: string | string[] };
+  searchParams: { bucket?: string | string[]; aging?: string | string[]; customer?: string | string[] };
 }) {
   const bucket = lettersBucketFromSearch(searchParams);
+  const customer = lettersCustomerFromSearch(searchParams);
   return (
     <div>
       <CollectionsAskMikePanel />
-      <CollectionLettersChrome bucket={bucket} />
-      <CollectionLettersClient bucket={bucket} />
+      <CollectionLettersChrome bucket={bucket} customer={customer} />
+      <CollectionLettersClient bucket={bucket} customer={customer} />
     </div>
   );
 }

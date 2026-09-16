@@ -22,9 +22,13 @@ export {
 
 export const COLLECTIONS_HOME_HREF = "/collections/homepage";
 export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";
+export const COLLECTIONS_OVER_PROMISE_HREF = "/collections/over-promise";
 export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
 export const COLLECTIONS_LETTER_TYPES_HREF = "/collections/letter-types";
 export const COLLECTIONS_NOTES_HREF = "/collections/notes";
+
+/** Over-promise worklist API (join via promise.invoiceIds[], not summary counts). */
+export const COLLECTIONS_OVER_PROMISE_API = "/api/collections/over-promise";
 
 /** Manager strip API consumed by Homepage + Task List (not Letters). */
 export const COLLECTIONS_MANAGER_STRIP_HREF = "/api/collections/manager-strip";
@@ -34,7 +38,7 @@ export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
 
 export type CollectionsNavItem = {
-  id: "homepage" | "task-list" | "letters" | "letter-types" | "notes";
+  id: "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "notes";
   name: string;
   path: string;
   icon: string;
@@ -52,6 +56,12 @@ export const COLLECTIONS_NAV: CollectionsNavItem[] = [
     name: "Task List",
     path: COLLECTIONS_TASK_LIST_HREF,
     icon: "✅",
+  },
+  {
+    id: "over-promise",
+    name: "Over-promise",
+    path: COLLECTIONS_OVER_PROMISE_HREF,
+    icon: "⚠️",
   },
   {
     id: "letters",
@@ -99,6 +109,23 @@ export function collectionsNotesHref(opts?: {
   if (type && type !== "all") params.set("type", type);
   const qs = params.toString();
   return qs ? COLLECTIONS_NOTES_HREF + "?" + qs : COLLECTIONS_NOTES_HREF;
+}
+
+/**
+ * Letters deep-link with optional aging bucket and customer number.
+ * Letters filters on `customer` (same identity as Customer 360).
+ */
+export function collectionsLettersWorkHref(opts?: {
+  bucket?: string | null;
+  customerId?: string | null;
+}): string {
+  const params = new URLSearchParams();
+  const bucket = String((opts && opts.bucket) || "").trim();
+  const customerId = String((opts && opts.customerId) || "").trim();
+  if (bucket) params.set("bucket", bucket);
+  if (customerId && customerId.toLowerCase() !== "unknown") params.set("customer", customerId);
+  const qs = params.toString();
+  return qs ? COLLECTIONS_LETTERS_HREF + "?" + qs : COLLECTIONS_LETTERS_HREF;
 }
 
 export function letterBucketFromSearch(searchParams: { bucket?: string | string[] } | null | undefined): string {
