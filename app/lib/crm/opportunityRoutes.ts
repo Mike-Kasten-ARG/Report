@@ -5,8 +5,9 @@
  *   Coder 5 — `/crm` layout + CRM_NAV + shared getCrmSql() (app/lib/crm/db.ts)
  *   Coder 3 — `/crm/accounts` + `/crm/accounts/[id]` (do not touch)
  *   Coder 4 — `/crm/contacts` + `/api/crm/contacts` (do not touch)
- *   This coder — `/crm/opportunities`, `/crm/opportunities/[id]`, `/crm/quotes`,
- *                `/api/crm/opportunities`, `/api/crm/quotes`
+ *   This coder — `/crm/opportunities`, `/crm/opportunities/dash`, `/crm/opportunities/[id]`,
+ *                `/crm/quotes`, `/api/crm/opportunities`, `/api/crm/opportunities/dash`,
+ *                `/api/crm/quotes`
  *
  * Coder 5 nav: Opportunities is already in CRM_NAV at /crm/opportunities (PR #142).
  * Do not fork nav.ts / layout.tsx. Activity stays reserved.
@@ -17,7 +18,9 @@
 import { crmAccountHref } from "./accountsRoutes";
 
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
+export const CRM_OPPORTUNITIES_DASH_HREF = "/crm/opportunities/dash";
 export const CRM_OPPORTUNITIES_API_HREF = "/api/crm/opportunities";
+export const CRM_OPPORTUNITIES_DASH_API_HREF = "/api/crm/opportunities/dash";
 export const CRM_QUOTES_HREF = "/crm/quotes";
 export const CRM_QUOTES_API_HREF = "/api/crm/quotes";
 export const CRM_OPPORTUNITIES_SEARCH_PARAM = "q";

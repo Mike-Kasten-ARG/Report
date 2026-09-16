@@ -7,6 +7,7 @@ import type { CrmContact } from "../../lib/crm/contacts";
 import { contactAccountHref } from "../../lib/crm/routes";
 import ContactActivitySlot from "./ContactActivitySlot";
 import ContactHygieneEditor from "./ContactHygieneEditor";
+import ContactNameWithAccount from "./ContactNameWithAccount";
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -71,6 +72,8 @@ export default function ContactDetailDrawer({
         "title",
         "nte_customer_id",
         "inform_customer_id",
+        "account_name",
+        "accountName",
       ];
       return used.indexOf(key) === -1 && used.indexOf(key.toLowerCase()) === -1;
     })
@@ -88,9 +91,7 @@ export default function ContactDetailDrawer({
         <div className="flex items-start justify-between gap-3 border-b border-m-border px-4 py-4">
           <div className="min-w-0">
             <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Contact</p>
-            <h2 id="crm-contact-drawer-title" className="mt-1 truncate text-lg font-semibold text-white">
-              {contact.name}
-            </h2>
+            <ContactNameWithAccount contact={contact} heading />
             <p className="truncate text-xs text-m-text-muted">
               {[contact.contactType, contact.partyType].filter(Boolean).join(" · ") || contact.id}
             </p>
@@ -119,7 +120,7 @@ export default function ContactDetailDrawer({
               <dd className="mt-1 text-sm">
                 {accountHref ? (
                   <Link href={accountHref} className="font-medium text-white hover:text-m-accent hover:underline">
-                    {contact.nteCustomerId}
+                    {contact.accountName || contact.nteCustomerId}
                   </Link>
                 ) : (
                   <span className="text-m-text-muted">No linked account</span>

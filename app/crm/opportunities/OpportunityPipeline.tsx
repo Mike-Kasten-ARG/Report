@@ -10,7 +10,6 @@ import { crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportu
 
 const STAGE_HINT: Record<string, string> = {
   Lead: "New demand",
-  Qualified: "Fit confirmed",
   Quote: "Quote issued",
   Won: "Closed won",
   Lost: "Closed lost",

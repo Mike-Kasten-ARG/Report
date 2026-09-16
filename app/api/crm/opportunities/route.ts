@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseOpportunityWrite } from "../../../lib/crm/opportunityModel";
-import { searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { crmOpportunityHref, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -45,6 +46,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "name is required" }, { status: 400 });
     }
     const data = await createCrmOpportunity({ tenantId: gated.tenantId, write: parsed });
+    await writeCrmAuditEvent({
+      tenantId: gated.tenantId,
+      actorId: gated.userId,
+      actorLabel: gated.username,
+      eventType: CRM_AUDIT_EVENT_TYPES.opportunityCreated,
+      entityType: "opportunity",
+      entityId: data.opportunity.id,
+      entityHref: crmOpportunityHref(data.opportunity.id),
+      summary: "Created opportunity " + data.opportunity.name,
+      metadata: {
+        stage: data.opportunity.stage,
+        amount: data.opportunity.amount,
+        owner: data.opportunity.owner,
+        nteCustomerId: data.opportunity.nteCustomerId,
+      },
+    });
     return NextResponse.json(
       { opportunity: data.opportunity, quotes: data.quotes, tenantId: gated.tenantId, source: data.source },
       { status: 201 }

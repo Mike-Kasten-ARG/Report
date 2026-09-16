@@ -38,6 +38,7 @@ export function normalizeCrmContact(value: unknown): CrmContact | null {
     phone: text(row.phone),
     title: text(row.title),
     nteCustomerId: text(row.nteCustomerId),
+    accountName: text(row.accountName) || text(row.account_name),
     informCustomerId: text(row.informCustomerId),
     accountHref: text(row.accountHref) || null,
     fields: fieldText,
@@ -127,6 +128,35 @@ export async function fetchCrmContact(
   return {
     contact: normalizeCrmContact(record.contact),
     error: text(record.error) || (res.ok ? "" : "Failed to load contact"),
+    status: res.status,
+  };
+}
+
+export async function createCrmContact(
+  input: {
+    name: string;
+    email?: string;
+    phone?: string;
+    title?: string;
+    contactType?: string | null;
+    nteCustomerId?: string;
+    isPrimaryEmail?: boolean | null;
+    dontSendMassMail?: boolean;
+  },
+  fetcher: typeof fetch = fetch
+): Promise<{ contact: CrmContact | null; error?: string; status: number }> {
+  const res = await fetcher(CRM_CONTACTS_API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body = await res.json().catch(function () {
+    return {};
+  });
+  const record = asRecord(body) || {};
+  return {
+    contact: normalizeCrmContact(record.contact),
+    error: text(record.error) || (res.ok ? "" : "Failed to create contact"),
     status: res.status,
   };
 }

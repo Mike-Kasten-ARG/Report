@@ -1,20 +1,15 @@
 /**
  * Prospect create → crm_audit_events.
- * Reuses shared writeCrmAuditEvent. Coder 2 owns /crm/audit UI.
- * Writes never block Create Prospect.
+ * Prefers Coder 2's shared writeCrmAuditEvent from ./audit.
+ * Writes never block Create Prospect. Do not edit Contact create.
  */
 
-import {
-  CRM_AUDIT_EVENTS_TABLE,
-  CRM_AUDIT_EVENT_TYPES,
-  buildCrmAuditEventPayload,
-  writeCrmAuditEvent,
-  type WriteCrmAuditEventInput,
-} from "./auditWrite";
+import { CRM_AUDIT_TABLE, writeCrmAuditEvent } from "./audit";
 import { crmProspectHref } from "./prospectRoutes";
 
-export { CRM_AUDIT_EVENTS_TABLE, writeCrmAuditEvent };
-export const CRM_PROSPECT_CREATED_EVENT_TYPE = CRM_AUDIT_EVENT_TYPES.prospectCreated;
+export const CRM_AUDIT_EVENTS_TABLE = CRM_AUDIT_TABLE;
+/** Coder 2 dotted create event (not prospect_created / prospect.create). */
+export const CRM_PROSPECT_CREATED_EVENT_TYPE = "prospect.created";
 export const CRM_PROSPECT_AUDIT_ENTITY_TYPE = "prospect";
 
 export type WriteProspectCreatedAuditInput = {
@@ -28,6 +23,18 @@ export type WriteProspectCreatedAuditInput = {
   metadata?: unknown;
 };
 
+export type ProspectCreatedAuditPayload = {
+  tenantId: string;
+  actorId: string;
+  actorLabel: string;
+  eventType: typeof CRM_PROSPECT_CREATED_EVENT_TYPE;
+  entityType: typeof CRM_PROSPECT_AUDIT_ENTITY_TYPE;
+  entityId: string;
+  entityHref: string;
+  summary: string;
+  metadata: unknown;
+};
+
 function text(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }
@@ -39,13 +46,15 @@ export function prospectCreatedSummary(companyName?: string | null, entityId?: s
   return id ? "Created prospect " + id : "Created prospect";
 }
 
-export function buildProspectCreatedAuditPayload(input: WriteProspectCreatedAuditInput) {
+export function buildProspectCreatedAuditPayload(input: WriteProspectCreatedAuditInput): ProspectCreatedAuditPayload {
   const entityId = text(input.entityId);
   const companyName = text(input.companyName);
-  const write: WriteCrmAuditEventInput = {
+  const actorId = text(input.actorId);
+  const actorLabel = text(input.actorLabel) || actorId;
+  return {
     tenantId: text(input.tenantId),
-    actorId: text(input.actorId) || null,
-    actorLabel: text(input.actorLabel) || null,
+    actorId: actorId,
+    actorLabel: actorLabel,
     eventType: CRM_PROSPECT_CREATED_EVENT_TYPE,
     entityType: CRM_PROSPECT_AUDIT_ENTITY_TYPE,
     entityId: entityId,
@@ -53,12 +62,11 @@ export function buildProspectCreatedAuditPayload(input: WriteProspectCreatedAudi
     summary: text(input.summary) || prospectCreatedSummary(companyName, entityId),
     metadata: input.metadata == null ? null : input.metadata,
   };
-  return buildCrmAuditEventPayload(write);
 }
 
 /**
  * Non-blocking INSERT into existing public.crm_audit_events.
- * Shared writeCrmAuditEvent swallows missing-table / permission errors.
+ * writeCrmAuditEvent swallows missing-table / permission errors.
  */
 export async function writeProspectCreatedAuditEvent(input: WriteProspectCreatedAuditInput): Promise<void> {
   const row = buildProspectCreatedAuditPayload(input);

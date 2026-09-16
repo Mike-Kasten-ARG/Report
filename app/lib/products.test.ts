@@ -60,6 +60,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm/prospects").id, "crm");
   assert.equal(productFromPath("/crm/prospects/p-1").id, "crm");
   assert.equal(productFromPath("/crm/opportunities").id, "crm");
+  assert.equal(productFromPath("/crm/opportunities/dash").id, "crm");
   assert.equal(productFromPath("/crm/opportunities/opp-1").id, "crm");
   assert.equal(productFromPath("/crm/quotes").id, "crm");
   assert.equal(productFromPath("/crm/activity").id, "crm");
