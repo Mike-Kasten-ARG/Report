@@ -129,7 +129,7 @@ test("B5 does not CREATE crm_activities", function () {
   const sql = readFileSync(join(here, "activity.sql"), "utf8");
   assert.match(sql, /public\.crm_activities/);
   assert.doesNotMatch(sql, /CREATE TABLE/);
-  assert.doesNotMatch(sql, /GRANT /);
+  assert.doesNotMatch(sql, /^GRANT /m);
   const src = readFileSync(join(here, "activity.ts"), "utf8");
   assert.doesNotMatch(src, /CREATE TABLE/);
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");

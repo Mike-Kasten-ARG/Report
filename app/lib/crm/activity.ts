@@ -310,6 +310,10 @@ export async function createCrmActivity(input: {
       names.push(ident(cols.createdBy));
       values.push(createdBy);
     }
+    if (cols.updatedAt) {
+      names.push(ident(cols.updatedAt));
+      values.push(new Date().toISOString());
+    }
     const placeholders: string[] = [];
     for (let i = 0; i < values.length; i++) placeholders.push("$" + (i + 1));
     const rows = await queryRows(
