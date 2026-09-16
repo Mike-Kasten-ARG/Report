@@ -1,10 +1,18 @@
 /**
- * Inform NTE_CONTACTS_MASTER lands on Neon as public.nte_contacts
- * (Hermes crm_contacts is being renamed — do not hard-depend on that name).
+ * Inform NTE_CONTACTS_MASTER on BI Neon (DATABASE_URL).
+ * Prefer public.nte_contacts_master (any casing), then public.nte_contacts.
+ * Do not hard-depend on Hermes crm_contacts.
  */
 
-export const CONTACTS_TABLE_NAME = "nte_contacts";
 export const CONTACTS_TABLE_SCHEMA = "public";
+export const CONTACTS_MASTER_NORM = "ntecontactsmaster";
+export const CONTACTS_ALIAS_NORM = "ntecontacts";
+
+export type ContactTableHit = {
+  schema: string;
+  name: string;
+  type: string;
+};
 
 export type PgColumn = {
   schema: string;
@@ -160,7 +168,25 @@ export function likePattern(value: string): string {
 }
 
 export const CONTACTS_SEARCHED_RELATIONS = [
+  'public.nte_contacts_master',
+  'public."NTE_CONTACTS_MASTER"',
+  'public."nte_contacts_master"',
   'public.nte_contacts',
-  'public."nte_contacts"',
   'public."NTE_CONTACTS"',
 ];
+
+export function formatContactTableName(hit: ContactTableHit): string {
+  return hit.schema + "." + hit.name;
+}
+
+export function pickContactsMasterTable(tables: ContactTableHit[]): ContactTableHit | null {
+  let alias: ContactTableHit | null = null;
+  for (let i = 0; i < tables.length; i++) {
+    const row = tables[i];
+    if (String(row.schema || "").toLowerCase() !== CONTACTS_TABLE_SCHEMA) continue;
+    const norm = normalizeIdent(row.name);
+    if (norm === CONTACTS_MASTER_NORM) return row;
+    if (norm === CONTACTS_ALIAS_NORM && !alias) alias = row;
+  }
+  return alias;
+}

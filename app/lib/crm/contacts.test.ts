@@ -8,10 +8,29 @@ import {
   likePattern,
   mapContactColumns,
   parseContactFilters,
+  pickContactsMasterTable,
   quoteIdent,
   quoteRelation,
 } from "./contactsSource";
 import { crmAccountHref, crmContactDetailHref, crmContactsApiHref, crmContactsByAccountHref } from "./routes";
+
+test("pickContactsMasterTable prefers NTE_CONTACTS_MASTER on public", function () {
+  const picked = pickContactsMasterTable([
+    { schema: "public", name: "crm_contacts", type: "BASE TABLE" },
+    { schema: "public", name: "nte_contacts", type: "BASE TABLE" },
+    { schema: "public", name: "NTE_CONTACTS_MASTER", type: "BASE TABLE" },
+  ]);
+  assert.equal(picked && picked.name, "NTE_CONTACTS_MASTER");
+});
+
+test("pickContactsMasterTable falls back to nte_contacts and ignores crm_contacts", function () {
+  const picked = pickContactsMasterTable([
+    { schema: "public", name: "crm_contacts", type: "BASE TABLE" },
+    { schema: "public", name: "nte_contacts", type: "BASE TABLE" },
+  ]);
+  assert.equal(picked && picked.name, "nte_contacts");
+  assert.equal(pickContactsMasterTable([{ schema: "public", name: "crm_contacts", type: "BASE TABLE" }]), null);
+});
 
 test("quoteIdent rejects unsafe SQL identifiers", function () {
   assert.equal(quoteIdent("nte_contacts"), '"nte_contacts"');

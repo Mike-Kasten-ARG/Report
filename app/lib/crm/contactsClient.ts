@@ -83,12 +83,18 @@ export async function fetchCrmContacts(
         }).filter(Boolean)
       : [],
     source: {
-      env: "CRM_DATABASE_URL",
-      table: text(source && source.table) || "public.nte_contacts",
+      env: "DATABASE_URL",
+      table: text(source && source.table) || "public.nte_contacts_master",
       columns: source && Array.isArray(source.columns) ? source.columns.map(function (value) {
         return text(value);
       }).filter(Boolean) : [],
       mapped: ((source && asRecord(source.mapped)) || {}) as CrmContactsPage["source"]["mapped"],
+      contactTables: source && Array.isArray(source.contactTables)
+        ? source.contactTables.map(function (value) {
+            return text(value);
+          }).filter(Boolean)
+        : [],
+      usedMasterName: !!(source && source.usedMasterName),
     },
     error: text(record.error) || (res.ok ? "" : "Failed to load contacts"),
     status: res.status,

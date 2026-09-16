@@ -1,13 +1,9 @@
-import { neon } from "@neondatabase/serverless";
+import { getSql } from "../db";
 
 /**
- * Contacts (Coder 4) reads Inform NTE_CONTACTS_MASTER as public.nte_contacts.
- * Use CRM_DATABASE_URL only — not the BI Neon DATABASE_URL.
+ * Coder 5 shell exposes dual clients (BI DATABASE_URL + CRM_DATABASE_URL).
+ * Contacts master (Inform NTE_CONTACTS_MASTER) is on BI Neon — use getSql().
  */
-export function getCrmContactsSql() {
-  const url = process.env.CRM_DATABASE_URL;
-  if (!url) {
-    throw new Error("CRM_DATABASE_URL is not set");
-  }
-  return neon(url);
+export function getContactsMasterSql() {
+  return getSql();
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireMasterSession } from "../../../../lib/auth/sessionTenant";
-import { loadCrmContact } from "../../../../lib/crm/contacts";
+import { ContactsSourceError, loadCrmContact } from "../../../../lib/crm/contacts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +21,11 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load CRM contact";
     const missing =
-      /CRM_DATABASE_URL is not set|was not found on CRM_DATABASE_URL/i.test(msg);
-    return NextResponse.json({ error: msg }, { status: missing ? 503 : 500 });
+      /DATABASE_URL is not set|NTE_CONTACTS_MASTER was not found on BI DATABASE_URL/i.test(msg);
+    const contactTables = e instanceof ContactsSourceError ? e.contactTables : [];
+    return NextResponse.json(
+      { error: msg, source: { env: "DATABASE_URL", contactTables: contactTables } },
+      { status: missing ? 503 : 500 }
+    );
   }
 }

@@ -1,16 +1,19 @@
-import { getCrmContactsSql } from "./contactsDb";
+import { getContactsMasterSql } from "./contactsDb";
 import {
+  CONTACTS_MASTER_NORM,
   CONTACTS_SEARCHED_RELATIONS,
-  CONTACTS_TABLE_NAME,
   CONTACTS_TABLE_SCHEMA,
   contactDisplayName,
   decodeCompositeContactId,
   encodeCompositeContactId,
+  formatContactTableName,
   likePattern,
   mapContactColumns,
+  pickContactsMasterTable,
   quoteIdent,
   quoteRelation,
   type ContactColumnMap,
+  type ContactTableHit,
   type PgColumn,
 } from "./contactsSource";
 import { crmAccountHref } from "./routes";
@@ -31,10 +34,12 @@ export type CrmContact = {
 };
 
 export type CrmContactsSource = {
-  env: "CRM_DATABASE_URL";
+  env: "DATABASE_URL";
   table: string;
   columns: string[];
   mapped: ContactColumnMap;
+  contactTables: string[];
+  usedMasterName: boolean;
 };
 
 export type CrmContactsPage = {
@@ -125,26 +130,68 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
   };
 }
 
-async function resolveContactsTable(sql: NeonSql): Promise<{ schema: string; table: string; columns: PgColumn[] }> {
-  const tables = await execSql(sql,
-    `SELECT table_schema, table_name
+export async function listPublicContactTables(sql: NeonSql): Promise<ContactTableHit[]> {
+  const rows = await execSql(
+    sql,
+    `SELECT table_schema, table_name, table_type
      FROM information_schema.tables
-     WHERE lower(table_schema) = lower($1)
-       AND lower(table_name) = lower($2)
-     ORDER BY CASE WHEN table_schema = $1 AND table_name = $2 THEN 0 ELSE 1 END
-     LIMIT 1`,
-    [CONTACTS_TABLE_SCHEMA, CONTACTS_TABLE_NAME]
+     WHERE table_schema = $1
+       AND table_name ILIKE '%contact%'
+     ORDER BY table_name`,
+    [CONTACTS_TABLE_SCHEMA]
   );
-  if (!tables.length) {
-    throw new Error(
-      "CRM contacts table public.nte_contacts was not found on CRM_DATABASE_URL. Searched: " +
-        CONTACTS_SEARCHED_RELATIONS.join(", ") +
-        ". Not creating NTE_CONTACTS_MASTER or inventing rows."
-    );
+  const out: ContactTableHit[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const name = cellText(rows[i].table_name);
+    if (!name) continue;
+    out.push({
+      schema: cellText(rows[i].table_schema) || CONTACTS_TABLE_SCHEMA,
+      name: name,
+      type: cellText(rows[i].table_type) || "BASE TABLE",
+    });
   }
-  const schema = cellText(tables[0].table_schema) || CONTACTS_TABLE_SCHEMA;
-  const table = cellText(tables[0].table_name) || CONTACTS_TABLE_NAME;
-  const cols = await execSql(sql,
+  return out;
+}
+
+export class ContactsSourceError extends Error {
+  contactTables: string[];
+  constructor(message: string, contactTables: string[]) {
+    super(message);
+    this.name = "ContactsSourceError";
+    this.contactTables = contactTables;
+  }
+}
+
+function missingMasterError(contactTables: ContactTableHit[]): ContactsSourceError {
+  const names = contactTables.map(formatContactTableName);
+  const listed = names.length ? names.join(", ") : "(none)";
+  return new ContactsSourceError(
+    "NTE_CONTACTS_MASTER was not found on BI DATABASE_URL. " +
+      "Searched: " +
+      CONTACTS_SEARCHED_RELATIONS.join(", ") +
+      ". public tables matching %contact%: " +
+      listed +
+      ". Not creating the table or inventing rows.",
+    names
+  );
+}
+
+async function resolveContactsTable(sql: NeonSql): Promise<{
+  schema: string;
+  table: string;
+  columns: PgColumn[];
+  contactTables: ContactTableHit[];
+  usedMasterName: boolean;
+}> {
+  const contactTables = await listPublicContactTables(sql);
+  const picked = pickContactsMasterTable(contactTables);
+  if (!picked) {
+    throw missingMasterError(contactTables);
+  }
+  const schema = picked.schema;
+  const table = picked.name;
+  const cols = await execSql(
+    sql,
     `SELECT table_schema, table_name, column_name, data_type
      FROM information_schema.columns
      WHERE table_schema = $1 AND table_name = $2
@@ -163,9 +210,17 @@ async function resolveContactsTable(sql: NeonSql): Promise<{ schema: string; tab
     });
   }
   if (!columns.length) {
-    throw new Error("public.nte_contacts exists on CRM_DATABASE_URL but has no columns.");
+    throw new Error(
+      formatContactTableName(picked) + " exists on BI DATABASE_URL but has no columns."
+    );
   }
-  return { schema, table, columns };
+  return {
+    schema: schema,
+    table: table,
+    columns: columns,
+    contactTables: contactTables,
+    usedMasterName: picked.name.replace(/[^A-Za-z0-9]/g, "").toLowerCase() === CONTACTS_MASTER_NORM,
+  };
 }
 
 function orIlike(columns: string[], paramIndex: number): string {
@@ -238,15 +293,19 @@ function sourceOf(
   schema: string,
   table: string,
   columns: PgColumn[],
-  map: ContactColumnMap
+  map: ContactColumnMap,
+  contactTables: ContactTableHit[],
+  usedMasterName: boolean
 ): CrmContactsSource {
   return {
-    env: "CRM_DATABASE_URL",
+    env: "DATABASE_URL",
     table: schema + "." + table,
     columns: columns.map(function (col) {
       return col.name;
     }),
     mapped: map,
+    contactTables: contactTables.map(formatContactTableName),
+    usedMasterName: usedMasterName,
   };
 }
 
@@ -259,7 +318,7 @@ export async function loadCrmContacts(filters: {
   page: number;
   pageSize: number;
 }): Promise<CrmContactsPage> {
-  const sql = asSql(getCrmContactsSql());
+  const sql = asSql(getContactsMasterSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
   const rel = quoteRelation(resolved.schema, resolved.table);
@@ -317,18 +376,32 @@ export async function loadCrmContacts(filters: {
     page: filters.page,
     pageSize: filters.pageSize,
     partyTypes: partyTypes,
-    source: sourceOf(resolved.schema, resolved.table, resolved.columns, map),
+    source: sourceOf(
+      resolved.schema,
+      resolved.table,
+      resolved.columns,
+      map,
+      resolved.contactTables,
+      resolved.usedMasterName
+    ),
   };
 }
 
 export async function loadCrmContact(id: string): Promise<{ contact: CrmContact; source: CrmContactsSource } | null> {
   const wanted = String(id || "").trim();
   if (!wanted) return null;
-  const sql = asSql(getCrmContactsSql());
+  const sql = asSql(getContactsMasterSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
   const rel = quoteRelation(resolved.schema, resolved.table);
-  const source = sourceOf(resolved.schema, resolved.table, resolved.columns, map);
+  const source = sourceOf(
+    resolved.schema,
+    resolved.table,
+    resolved.columns,
+    map,
+    resolved.contactTables,
+    resolved.usedMasterName
+  );
 
   if (map.id) {
     const rows = await execSql(

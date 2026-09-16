@@ -37,8 +37,9 @@ export default function CrmContactsClient({
   const [partyTypes, setPartyTypes] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(50);
-  const [sourceTable, setSourceTable] = useState("public.nte_contacts");
+  const [sourceTable, setSourceTable] = useState("public.nte_contacts_master");
   const [columns, setColumns] = useState<string[]>([]);
+  const [contactTables, setContactTables] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<CrmContact | null>(null);
@@ -63,6 +64,7 @@ export default function CrmContactsClient({
         setPageSize(data.pageSize);
         setSourceTable(data.source.table);
         setColumns(data.source.columns);
+        setContactTables(data.source.contactTables || []);
         setError(data.error || null);
         setLoading(false);
       });
@@ -187,8 +189,8 @@ export default function CrmContactsClient({
           <p className="mt-1 truncate text-sm font-medium text-white">{sourceTable}</p>
         </div>
         <div className="ui-card col-span-2 px-4 py-3 lg:col-span-1">
-          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">CRM_DATABASE_URL</p>
-          <p className="mt-1 text-sm text-m-text-muted">public.nte_contacts · Inform master</p>
+          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">BI DATABASE_URL</p>
+          <p className="mt-1 text-sm text-m-text-muted">NTE_CONTACTS_MASTER · Inform</p>
         </div>
       </div>
 
@@ -293,10 +295,19 @@ export default function CrmContactsClient({
         </div>
       ) : null}
 
-      {columns.length ? (
-        <p className="mt-6 text-xs text-m-text-muted">
-          Schema columns: <span className="text-white/80">{columns.join(", ")}</span>
-        </p>
+      {contactTables.length || columns.length ? (
+        <div className="mt-6 space-y-1 text-xs text-m-text-muted">
+          {contactTables.length ? (
+            <p>
+              public %contact% tables: <span className="text-white/80">{contactTables.join(", ")}</span>
+            </p>
+          ) : null}
+          {columns.length ? (
+            <p>
+              Schema columns: <span className="text-white/80">{columns.join(", ")}</span>
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       <ContactDetailDrawer contact={drawer} onClose={closeDrawer} />

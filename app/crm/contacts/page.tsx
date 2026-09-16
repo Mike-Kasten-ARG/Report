@@ -44,8 +44,7 @@ export default function CrmContactsPage({
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed CRM</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Contacts</h1>
         <p className="mt-2 max-w-2xl text-sm text-m-text-muted">
-          Inform NTE_CONTACTS_MASTER via <code className="text-white/80">CRM_DATABASE_URL</code> ·{" "}
-          <code className="text-white/80">public.nte_contacts</code>
+          Inform NTE_CONTACTS_MASTER on BI Neon via <code className="text-white/80">DATABASE_URL</code>
         </p>
         <div className="mt-6">
           <CrmContactsClient
