@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "MCubed Collections",
-  description: "Collections follow-up, letters, and aged open AR.",
+  description: "Collections aging, task list, and letters.",
 };
 
 export default async function CollectionsLayout({ children }: { children: ReactNode }) {

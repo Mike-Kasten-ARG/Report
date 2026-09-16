@@ -3,18 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { COLLECTIONS_HOME_HREF } from "../lib/products";
+import { COLLECTIONS_NAV, collectionsNavActive } from "../lib/collections/routes";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
-
-const COLLECTIONS_NAV = [
-  { name: "Task List", path: COLLECTIONS_HOME_HREF },
-  { name: "Letters", path: "/collections/letters" },
-];
-
-function navActive(pathname: string, path: string) {
-  return pathname === path || pathname.startsWith(path + "/");
-}
 
 export default function CollectionsShell() {
   const pathname = usePathname() || "";
@@ -115,17 +106,18 @@ export default function CollectionsShell() {
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto py-2" aria-label="Collections">
           {COLLECTIONS_NAV.map(function (item) {
-            const active = navActive(pathname, item.path);
+            const active = collectionsNavActive(pathname, item.path);
             return (
               <Link
-                key={item.path}
+                key={item.id}
                 href={item.path}
+                title={item.name}
                 className={`flex min-h-11 items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
                   active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
                 }`}
               >
                 <span className="text-lg" aria-hidden="true">
-                  {item.path === "/collections/letters" ? "✉" : "✅"}
+                  {item.icon}
                 </span>
                 {showLabels ? <span className="flex-1 text-left">{item.name}</span> : null}
               </Link>

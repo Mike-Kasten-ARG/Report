@@ -112,9 +112,13 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
+  assert.equal(expandedSectionName("/collections/task-list"), "");
+  assert.equal(expandedSectionName("/collections/letters"), "");
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);
+  assert.equal(tabIdForPagePath("/collections/task-list"), null);
+  assert.equal(tabIdForPagePath("/collections/letters"), null);
   assert.equal(
     homeTiles({ isMaster: true, allowedTabs: [] }).some(function (tile) {
       return (
@@ -122,7 +126,9 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
         tile.id === "collections" ||
         tile.href === "/crm" ||
         tile.href === "/collections" ||
-        tile.href === "/collections/homepage"
+        tile.href === "/collections/homepage" ||
+        tile.href === "/collections/task-list" ||
+        tile.href === "/collections/letters"
       );
     }),
     false
