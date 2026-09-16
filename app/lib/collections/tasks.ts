@@ -20,7 +20,12 @@ export type CollectionTask = {
   branch: string;
   status: CollectionTaskStatus;
   priority: CollectionTaskPriority;
-  /** Not populated until promise-to-pay workflow exists. */
+  /**
+   * Follow-up due date. Exclusive field name: `followUpAt`.
+   * ISO date `YYYY-MM-DD`. Same field Coder 5 uses for promise-to-pay.
+   */
+  followUpAt: string | null;
+  /** @deprecated Use followUpAt. Kept null for older readers. */
   promiseDate: string | null;
   /** Not populated until collector assignment exists. */
   owner: string | null;
@@ -68,7 +73,7 @@ export const TASK_STATUSES: CollectionTaskStatus[] = ["open", "in_progress", "pr
 export const TASK_PRIORITIES: CollectionTaskPriority[] = ["high", "medium", "normal"];
 
 export const COLLECTIONS_TASK_NOTE =
-  "Tasks are derived from open AR aging. Promise dates, collector assignment, and payment posting are not in this release.";
+  "Tasks are derived from open AR aging. Set a follow-up date to place a customer on the calendar. Promise-to-pay dates use that same follow-up date. Payment posting is not in this release.";
 
 function money(n: unknown) {
   const value = Number(n);
@@ -135,6 +140,7 @@ export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
     branch: text(row.branch, "Unknown"),
     status: "open",
     priority: priorityFromAging({ agingBucket: agingBucket, daysPastDue: daysPastDue, overdueBalance: overdueBalance }),
+    followUpAt: null,
     promiseDate: null,
     owner: null,
     source: "ar-aging",

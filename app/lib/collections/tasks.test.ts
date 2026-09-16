@@ -55,6 +55,7 @@ test("worst due bucket wins aging and drives priority", function () {
   assert.equal(tasks[0].id, "cust:C1");
   assert.equal(tasks[0].status, "open");
   assert.equal(tasks[0].priority, "high");
+  assert.equal(tasks[0].followUpAt, null);
   assert.equal(tasks[0].promiseDate, null);
   assert.equal(tasks[0].owner, null);
   assert.equal(tasks[0].source, "ar-aging");
