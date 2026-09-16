@@ -40,8 +40,8 @@ export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[
     return <p className="text-sm text-m-text-muted">{empty}</p>;
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="overflow-x-auto table-scroll">
+      <table className="w-full text-sm min-w-[32rem]">
         <thead>
           <tr className="border-b border-m-border">
             {columns.map(function (col: any) {
@@ -127,7 +127,7 @@ export function Mikes360Header({
   action?: any;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
+    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-3 mb-2">
       <div>
         <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Mike&apos;s 360 Data</p>
         <h1 className="text-2xl font-bold text-white mt-1">{title}</h1>
@@ -165,7 +165,7 @@ export function Mikes360Identity({
               <Link
                 key={link.href + link.label}
                 href={link.href || "#"}
-                className="text-xs px-2 py-1 rounded border border-m-border text-m-text-muted hover:text-white"
+                className="inline-flex items-center min-h-11 px-3 py-2 rounded border border-m-border text-xs text-m-text-muted hover:text-white"
               >
                 {link.label}
               </Link>

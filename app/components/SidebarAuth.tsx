@@ -54,7 +54,7 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
                   onChange={function (e) {
                     onSwitch(e.target.value);
                   }}
-                  className="w-full bg-m-dark border border-m-border rounded px-2 py-1 text-xs text-m-text focus:outline-none focus:border-m-accent"
+                  className="w-full min-h-11 bg-m-dark border border-m-border rounded px-2 py-2 text-sm text-m-text focus:outline-none focus:border-m-accent"
                   title="Switch tenant"
                 >
                   {tenants.map(function (t) {
@@ -73,7 +73,7 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
             onClick={function () {
               signOut({ callbackUrl: "/login" });
             }}
-            className="w-full px-2 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent"
+            className="w-full min-h-11 px-2 py-2 rounded border border-m-border text-sm text-white hover:border-m-accent"
           >
             Sign out
           </button>

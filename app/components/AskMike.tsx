@@ -220,17 +220,23 @@ export default function AskMike({
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end">
-      <button className="flex-1 bg-black/50" onClick={onClose} aria-label="Close Ask Mike" />
-      <section className="w-full max-w-lg h-full bg-m-sidebar border-l border-m-border flex flex-col">
-        <header className="p-4 border-b border-m-border flex items-center justify-between">
-          <div>
+      <button className="hidden sm:block flex-1 bg-black/50" onClick={onClose} aria-label="Close Ask Mike" />
+      <section
+        className="w-full sm:max-w-lg h-dvh max-h-dvh bg-m-sidebar border-l border-m-border flex flex-col"
+        style={{
+          paddingTop: "env(safe-area-inset-top, 0px)",
+          paddingBottom: "env(safe-area-inset-bottom, 0px)",
+        }}
+      >
+        <header className="p-4 border-b border-m-border flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <h2 className="text-lg font-bold text-white">Ask Mike</h2>
             <div className="mt-2 flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setMode("ask")}
                 className={
-                  "text-[11px] px-2 py-0.5 rounded-full border " +
+                  "min-h-9 text-[11px] px-3 py-1.5 rounded-full border " +
                   (!predictOn
                     ? "border-m-accent bg-m-accent text-m-on-accent"
                     : "border-m-border text-m-text-muted hover:text-white")
@@ -242,7 +248,7 @@ export default function AskMike({
                 type="button"
                 onClick={() => setMode("predict")}
                 className={
-                  "text-[11px] px-2 py-0.5 rounded-full border " +
+                  "min-h-9 text-[11px] px-3 py-1.5 rounded-full border " +
                   (predictOn
                     ? "border-m-accent bg-m-accent text-m-on-accent"
                     : "border-m-border text-m-text-muted hover:text-white")
@@ -257,7 +263,10 @@ export default function AskMike({
               {vendor ? " · vendor " + vendor : ""}
             </p>
           </div>
-          <button onClick={onClose} className="text-m-text hover:text-white px-2 py-1">
+          <button
+            onClick={onClose}
+            className="shrink-0 h-11 px-3 rounded border border-m-border text-m-text hover:text-white"
+          >
             Close
           </button>
         </header>
@@ -385,7 +394,7 @@ export default function AskMike({
                     key={starter.label}
                     type="button"
                     onClick={() => send(starter.question)}
-                    className="text-[11px] px-2 py-1 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
+                    className="min-h-9 text-[11px] px-3 py-2 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
                   >
                     {starter.label}
                   </button>
@@ -427,7 +436,7 @@ export default function AskMike({
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50"
+            className="w-full min-h-11 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50"
           >
             {loading ? "Asking…" : "Ask Mike"}
           </button>

@@ -14,13 +14,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <SessionProvider>
       <ThemeProvider>
         {isLogin ? (
-          <div className="min-h-screen bg-m-dark text-m-text">{children}</div>
+          <div className="min-h-dvh bg-m-dark text-m-text">{children}</div>
         ) : (
-          <div className="flex min-h-screen">
+          <div className="flex min-h-dvh">
             <Suspense fallback={null}>
               <Sidebar />
             </Suspense>
-            <main className="flex-1 ml-64 p-6 bg-m-dark overflow-auto">
+            <main className="app-main flex-1 min-w-0 w-full lg:ml-64 px-3 py-4 sm:px-6 sm:py-6 bg-m-dark overflow-x-hidden overflow-y-auto">
               <Suspense fallback={null}>{children}</Suspense>
             </main>
           </div>
