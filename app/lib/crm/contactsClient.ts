@@ -38,6 +38,7 @@ export function normalizeCrmContact(value: unknown): CrmContact | null {
     phone: text(row.phone),
     title: text(row.title),
     nteCustomerId: text(row.nteCustomerId),
+    accountName: text(row.accountName) || text(row.account_name),
     informCustomerId: text(row.informCustomerId),
     accountHref: text(row.accountHref) || null,
     fields: fieldText,

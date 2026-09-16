@@ -85,6 +85,101 @@ export function quoteRelation(schema: string, table: string): string {
   return quoteIdent(schema) + "." + quoteIdent(table);
 }
 
+export type CustomerAccountJoin = {
+  schema: string;
+  table: string;
+  id: string;
+  name: string;
+};
+
+const CUSTOMER_ID_ALIASES = ["id", "nte_customer_id", "customer_id"];
+const CUSTOMER_NAME_ALIASES = ["name", "customer_name", "cust_name", "cust_nm"];
+
+/** Prefer public.nte_customer (Accounts / Opportunities), then nte_customers. */
+export function pickCustomerAccountTable(tables: ContactTableHit[]): ContactTableHit | null {
+  let plural: ContactTableHit | null = null;
+  for (let i = 0; i < tables.length; i++) {
+    const row = tables[i];
+    if (String(row.schema || "").toLowerCase() !== CONTACTS_TABLE_SCHEMA) continue;
+    const norm = normalizeIdent(row.name);
+    if (norm === "ntecustomer") return row;
+    if (norm === "ntecustomers" && !plural) plural = row;
+  }
+  return plural;
+}
+
+export function pickCustomerAccountColumns(columns: Array<{ name: string }>): { id: string; name: string } | null {
+  const byNorm: Record<string, string> = {};
+  for (let i = 0; i < columns.length; i++) {
+    const name = String(columns[i].name || "").trim();
+    if (!name) continue;
+    const key = normalizeIdent(name);
+    if (!key || byNorm[key]) continue;
+    byNorm[key] = name;
+  }
+  let id = "";
+  let named = "";
+  for (let i = 0; i < CUSTOMER_ID_ALIASES.length; i++) {
+    const hit = byNorm[normalizeIdent(CUSTOMER_ID_ALIASES[i])];
+    if (hit) {
+      id = hit;
+      break;
+    }
+  }
+  for (let i = 0; i < CUSTOMER_NAME_ALIASES.length; i++) {
+    const hit = byNorm[normalizeIdent(CUSTOMER_NAME_ALIASES[i])];
+    if (hit) {
+      named = hit;
+      break;
+    }
+  }
+  if (!id || !named) return null;
+  return { id: id, name: named };
+}
+
+/** Join customer account name without aliasing contact WHERE/ORDER columns. */
+export function wrapWithAccountName(
+  innerSql: string,
+  map: Pick<ContactColumnMap, "nteCustomerId">,
+  join: CustomerAccountJoin | null,
+  mode: "subquery" | "cte" = "subquery"
+): string {
+  if (!join || !map.nteCustomerId) return innerSql;
+  const select = "SELECT t.*, c." + quoteIdent(join.name) + "::text AS account_name FROM ";
+  const joinSql =
+    " LEFT JOIN " +
+    quoteRelation(join.schema, join.table) +
+    " c ON TRIM(c." +
+    quoteIdent(join.id) +
+    "::text) = TRIM(t." +
+    quoteIdent(map.nteCustomerId) +
+    "::text)";
+  if (mode === "cte") {
+    return "WITH t AS (" + innerSql + ") " + select + "t" + joinSql;
+  }
+  return select + "(" + innerSql + ") t" + joinSql;
+}
+
+export function contactAccountLabel(contact: {
+  accountName?: string | null;
+  nteCustomerId?: string | null;
+}): string {
+  const named = String(contact.accountName || "").trim();
+  if (named) return named;
+  return String(contact.nteCustomerId || "").trim();
+}
+
+export function contactPrimaryLine(contact: {
+  name?: string | null;
+  accountName?: string | null;
+  nteCustomerId?: string | null;
+}): string {
+  const name = String(contact.name || "").trim();
+  const account = contactAccountLabel(contact);
+  if (name && account) return name + " · " + account;
+  return name || account || "Contact";
+}
+
 export function mapContactColumns(columns: Array<{ name: string }>): ContactColumnMap {
   const byNorm: Record<string, string> = {};
   for (let i = 0; i < columns.length; i++) {

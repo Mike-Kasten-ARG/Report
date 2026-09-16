@@ -16,10 +16,14 @@ import {
   likePattern,
   mapContactColumns,
   pickContactsMasterTable,
+  pickCustomerAccountColumns,
+  pickCustomerAccountTable,
   quoteIdent,
   quoteRelation,
+  wrapWithAccountName,
   type ContactColumnMap,
   type ContactTableHit,
+  type CustomerAccountJoin,
   type PgColumn,
 } from "./contactsSource";
 import { crmAccountHref } from "./routes";
@@ -37,6 +41,7 @@ export type CrmContact = {
   phone: string;
   title: string;
   nteCustomerId: string;
+  accountName: string;
   informCustomerId: string;
   accountHref: string | null;
   fields: Record<string, string>;
@@ -156,10 +161,69 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
     phone: pick(row, map.phone),
     title: pick(row, map.title),
     nteCustomerId: nteCustomerId,
+    accountName: pick(row, "account_name") || pick(row, "accountName"),
     informCustomerId: pick(row, map.informCustomerId),
     accountHref: crmAccountHref(nteCustomerId),
     fields: rawFields(row),
   };
+}
+
+let cachedCustomerJoin: CustomerAccountJoin | null | undefined;
+
+async function resolveCustomerAccountJoin(sql: NeonSql): Promise<CustomerAccountJoin | null> {
+  if (cachedCustomerJoin !== undefined) return cachedCustomerJoin;
+  const tableRows = await execSql(
+    sql,
+    `SELECT table_schema, table_name
+     FROM information_schema.tables
+     WHERE table_schema = $1
+       AND (
+         table_name ILIKE 'nte_customer'
+         OR table_name ILIKE 'nte_customers'
+       )
+     ORDER BY table_name`,
+    [CONTACTS_TABLE_SCHEMA]
+  );
+  const tables: ContactTableHit[] = [];
+  for (let i = 0; i < tableRows.length; i++) {
+    const name = cellText(tableRows[i].table_name);
+    if (!name) continue;
+    tables.push({
+      schema: cellText(tableRows[i].table_schema) || CONTACTS_TABLE_SCHEMA,
+      name: name,
+      type: "BASE TABLE",
+    });
+  }
+  const picked = pickCustomerAccountTable(tables);
+  if (!picked) {
+    cachedCustomerJoin = null;
+    return null;
+  }
+  const cols = await execSql(
+    sql,
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = $1 AND table_name = $2
+     ORDER BY ordinal_position`,
+    [picked.schema, picked.name]
+  );
+  const columns: Array<{ name: string }> = [];
+  for (let i = 0; i < cols.length; i++) {
+    const name = cellText(cols[i].column_name);
+    if (name) columns.push({ name: name });
+  }
+  const mapped = pickCustomerAccountColumns(columns);
+  if (!mapped) {
+    cachedCustomerJoin = null;
+    return null;
+  }
+  cachedCustomerJoin = {
+    schema: picked.schema,
+    table: picked.name,
+    id: mapped.id,
+    name: mapped.name,
+  };
+  return cachedCustomerJoin;
 }
 
 export async function listPublicContactTables(sql: NeonSql): Promise<ContactTableHit[]> {
@@ -456,8 +520,8 @@ export async function loadCrmContacts(filters: {
 
   const fetchLimit = lite ? pageSize + 1 : pageSize;
   const listParams = where.params.concat([fetchLimit, offset]);
-  const rows = await execSql(
-    sql,
+  const join = await resolveCustomerAccountJoin(sql);
+  const listSql = wrapWithAccountName(
     "SELECT * FROM " +
       rel +
       " WHERE " +
@@ -468,8 +532,10 @@ export async function loadCrmContacts(filters: {
       (where.params.length + 1) +
       " OFFSET $" +
       (where.params.length + 2),
-    listParams
+    map,
+    join
   );
+  const rows = await execSql(sql, listSql, listParams);
 
   const shaped: CrmContact[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -537,10 +603,16 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
     resolved.usedMasterName
   );
 
+  const join = await resolveCustomerAccountJoin(sql);
+
   if (map.id) {
     const rows = await execSql(
       sql,
-      "SELECT * FROM " + rel + " WHERE TRIM(" + quoteIdent(map.id) + "::text) = $1 LIMIT 2",
+      wrapWithAccountName(
+        "SELECT * FROM " + rel + " WHERE TRIM(" + quoteIdent(map.id) + "::text) = $1 LIMIT 2",
+        map,
+        join
+      ),
       [wanted]
     );
     if (rows[0]) {
@@ -563,7 +635,11 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
     if (clauses.length) {
       const rows = await execSql(
         sql,
-        "SELECT * FROM " + rel + " WHERE " + clauses.join(" AND ") + " LIMIT 2",
+        wrapWithAccountName(
+          "SELECT * FROM " + rel + " WHERE " + clauses.join(" AND ") + " LIMIT 2",
+          map,
+          join
+        ),
         params
       );
       if (rows[0]) return { contact: shapeContact(rows[0], map), source: source };
@@ -675,9 +751,15 @@ export async function updateCrmContactHygiene(
     throw new ContactHygieneWriteError("Contact id matched multiple rows", 409);
   }
 
+  const join = await resolveCustomerAccountJoin(sql);
   const rows = await execSql(
     sql,
-    "UPDATE " + rel + " SET " + sets.join(", ") + " WHERE " + where.sql + " RETURNING *",
+    wrapWithAccountName(
+      "UPDATE " + rel + " SET " + sets.join(", ") + " WHERE " + where.sql + " RETURNING *",
+      map,
+      join,
+      "cte"
+    ),
     params.concat(where.params)
   );
   if (!rows[0]) {
