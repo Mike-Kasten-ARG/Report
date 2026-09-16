@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const checks = [];
+
+function check(name, ok, detail) {
+  checks.push({ name: name, ok: !!ok, detail: detail || "" });
+}
+
+function read(rel) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+const dbAccess = read("app/lib/collections/dbAccess.ts");
+const store = read("app/lib/collections/store.ts");
+const followUps = read("app/lib/collections/followUpStore.ts");
+const letterTypes = read("app/lib/collections/letterTypeStore.ts");
+const letterAssign = read("app/lib/collections/letterAssign.ts");
+const chasePause = read("app/lib/collections/chasePauseStore.ts");
+const ownerSql = read("app/lib/collections/owner-setup.sql");
+const promisesSql = read("app/lib/collections/promises.sql");
+const followUpSql = read("app/lib/collections/task-follow-ups.sql");
+const letterTypesSql = read("app/lib/collections/letter-types.sql");
+const letterAssignSql = read("app/lib/collections/letter-assignments.sql");
+const chaseSql = read("app/lib/collections/chase-pauses.sql");
+const db = read("app/lib/db.ts");
+const crmDb = read("app/lib/crm/db.ts");
+const pkg = read("package.json");
+
+check("collections stay on DATABASE_URL", /getSql/.test(store) && /DATABASE_URL is not set/.test(db));
+check("collections do not use CRM_DATABASE_URL", !/CRM_DATABASE_URL/.test(store) && /CRM_DATABASE_URL/.test(crmDb));
+check("probe promises + notes", /SELECT 1 FROM public.collection_promises LIMIT 0/.test(store) && /SELECT 1 FROM public.collection_notes LIMIT 0/.test(store));
+check("probe follow-ups", /SELECT 1 FROM public.collection_task_follow_ups LIMIT 0/.test(followUps));
+check("probe letter types", /SELECT 1 FROM public.collection_letter_types LIMIT 0/.test(letterTypes));
+check("probe letter assignments", /SELECT 1 FROM public.collection_letter_assignments LIMIT 0/.test(letterAssign));
+check("probe chase pauses", /SELECT 1 FROM public.collection_chase_pauses LIMIT 0/.test(chasePause));
+check("owner SQL grants promises", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator/.test(promisesSql));
+check("owner SQL grants notes", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_notes TO authenticator/.test(ownerSql));
+check("owner SQL grants follow-ups", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(followUpSql));
+check("owner SQL grants letter types", /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(letterTypesSql));
+check("owner SQL grants letter assignments", /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(letterAssignSql));
+check("owner SQL grants chase pauses", /GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator/.test(chaseSql));
+check("owner SQL is DATABASE_URL not CRM", /CRM_DATABASE_URL/.test(ownerSql) && /Do NOT run against CRM_DATABASE_URL/.test(ownerSql));
+check("npm test includes dbAccess", /collections\/dbAccess\.test\.ts/.test(pkg));
+check("setup helper skips DDL when readable", /collectionsTablesReadable/.test(dbAccess) && /collectionsSetupHttpStatus/.test(dbAccess));
+
+let failed = 0;
+for (let i = 0; i < checks.length; i++) {
+  const row = checks[i];
+  console.log((row.ok ? "PASS" : "FAIL") + "  " + row.name + (row.detail ? "  " + row.detail : ""));
+  if (!row.ok) failed += 1;
+}
+console.log("Collections permissions check: " + (checks.length - failed) + "/" + checks.length);
+process.exit(failed ? 1 : 0);

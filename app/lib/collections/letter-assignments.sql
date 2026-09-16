@@ -28,5 +28,5 @@ CREATE INDEX IF NOT EXISTS collection_letter_assignments_tenant_customer_idx
 CREATE INDEX IF NOT EXISTS collection_letter_assignments_invoice_ids_gin
   ON public.collection_letter_assignments USING gin (invoice_ids);
 
--- Replace authenticator with the role in DATABASE_URL if different.
+-- Run this file as neondb_owner. Replace authenticator if DATABASE_URL uses a different role.
 GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator;

@@ -1,4 +1,9 @@
 import { getSql } from "../db";
+import {
+  collectionsSetupErrorMessage,
+  collectionsTablesReadable,
+  wrapCollectionsDb,
+} from "./dbAccess";
 import { upsertFollowUp } from "./followUpStore";
 import {
   noteInvoiceIds,
@@ -38,22 +43,10 @@ export type PromiseListFilters = {
   limit?: number;
 };
 
-function isPermissionError(e: any) {
-  const msg = String((e && e.message) || e || "").toLowerCase();
-  return msg.indexOf("permission denied") >= 0;
-}
-
-function isMissingRelation(e: any) {
-  const msg = String((e && e.message) || e || "").toLowerCase();
-  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
-}
-
 export function collectionsDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.collection_promises and public.collection_notes as the database owner (see app/lib/collections/promises.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
+  return collectionsSetupErrorMessage(
+    e,
+    "TODO(backend): create public.collection_promises and public.collection_notes as the database owner (see app/lib/collections/promises.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role."
   );
 }
 
@@ -146,6 +139,14 @@ function rowToNote(row: any): CollectionNote {
 
 export async function ensureCollectionsContextSchema() {
   const sql = getSql();
+  if (
+    await collectionsTablesReadable(async function () {
+      await sql`SELECT 1 FROM public.collection_promises LIMIT 0`;
+      await sql`SELECT 1 FROM public.collection_notes LIMIT 0`;
+    }, collectionsDbSetupError)
+  ) {
+    return;
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.collection_promises (
@@ -211,20 +212,12 @@ export async function ensureCollectionsContextSchema() {
       ON public.collection_notes (tenant_id, note_type, created_at DESC)
     `;
   } catch (e: any) {
-    if (isPermissionError(e)) {
-      throw new Error(collectionsDbSetupError(e));
-    }
-    throw e;
+    throw new Error(collectionsDbSetupError(e));
   }
 }
 
 function wrapDb<T>(fn: () => Promise<T>): Promise<T> {
-  return fn().catch(function (e: any) {
-    if (isMissingRelation(e) || isPermissionError(e)) {
-      throw new Error(collectionsDbSetupError(e));
-    }
-    throw e;
-  });
+  return wrapCollectionsDb(fn, collectionsDbSetupError);
 }
 
 /**

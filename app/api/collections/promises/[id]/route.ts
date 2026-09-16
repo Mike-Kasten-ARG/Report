@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
+import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { updatePromise } from "../../../../lib/collections/store";
@@ -48,6 +49,6 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (clientError(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
   }
 }

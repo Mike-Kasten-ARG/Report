@@ -302,6 +302,7 @@ export function dbUnavailable(e: unknown): boolean {
     msg.indexOf("does not exist") >= 0 ||
     msg.indexOf("undefined table") >= 0 ||
     msg.indexOf("permission denied") >= 0 ||
+    msg.indexOf("TODO(backend)") >= 0 ||
     msg.indexOf("column") >= 0 && msg.indexOf("does not exist") >= 0
   );
 }

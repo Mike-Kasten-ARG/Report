@@ -1,6 +1,13 @@
 import { getSql } from "../db";
 import { newId } from "../askSaved/ids";
 import {
+  collectionsSetupErrorMessage,
+  collectionsTablesReadable,
+  isCollectionsMissingRelation,
+  isCollectionsPermissionError,
+  wrapCollectionsDb,
+} from "./dbAccess";
+import {
   chasePauseScopeKey,
   effectivePauseChase,
   mapChasePauseRow,
@@ -10,27 +17,22 @@ import {
   type ChasePauseStatus,
 } from "./chasePause";
 
-function isPermissionError(e: any) {
-  const msg = String((e && e.message) || e || "").toLowerCase();
-  return msg.indexOf("permission denied") >= 0;
-}
-
-function isMissingRelation(e: any) {
-  const msg = String((e && e.message) || e || "").toLowerCase();
-  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
-}
-
 export function chasePauseDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.collection_chase_pauses as the database owner (see app/lib/collections/chase-pauses.sql), then GRANT SELECT/INSERT/UPDATE to the app role. " +
-    msg
+  return collectionsSetupErrorMessage(
+    e,
+    "TODO(backend): create public.collection_chase_pauses as the database owner (see app/lib/collections/chase-pauses.sql), then GRANT SELECT/INSERT/UPDATE to the app role."
   );
 }
 
 export async function ensureChasePauseSchema() {
   const sql = getSql();
+  if (
+    await collectionsTablesReadable(async function () {
+      await sql`SELECT 1 FROM public.collection_chase_pauses LIMIT 0`;
+    }, chasePauseDbSetupError)
+  ) {
+    return;
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.collection_chase_pauses (
@@ -58,10 +60,7 @@ export async function ensureChasePauseSchema() {
       ON public.collection_chase_pauses (tenant_id, invoice_id, updated_at DESC)
     `;
   } catch (e: any) {
-    if (isPermissionError(e)) {
-      throw new Error(chasePauseDbSetupError(e));
-    }
-    throw e;
+    throw new Error(chasePauseDbSetupError(e));
   }
 }
 
@@ -121,7 +120,7 @@ export async function listOpenPtps(opts: {
     }
     return { openPtp: rows.length > 0, customerIds: customerIds, invoiceIds: invoiceIds };
   } catch (e: any) {
-    if (isMissingRelation(e) || isPermissionError(e)) return empty;
+    if (isCollectionsMissingRelation(e) || isCollectionsPermissionError(e)) return empty;
     return empty;
   }
 }
@@ -141,19 +140,21 @@ export async function listChasePauses(opts: {
   const invoiceId = text(opts.invoiceId) || null;
   const pausedOnly = opts.pausedOnly !== false;
   const limit = Math.min(500, Math.max(1, Number(opts.limit) || 200));
-  const rows = await sql`
-    SELECT id, scope_key, customer_id, invoice_id, paused, reason, paused_by, paused_by_user_id, created_at, updated_at
-    FROM public.collection_chase_pauses
-    WHERE tenant_id = ${tenantId}::uuid
-      AND (${customerId}::text IS NULL OR customer_id = ${customerId} OR (${invoiceId}::text IS NOT NULL AND invoice_id = ${invoiceId}))
-      AND (${invoiceId}::text IS NULL OR invoice_id = ${invoiceId} OR invoice_id IS NULL)
-      AND (${pausedOnly}::boolean IS NOT TRUE OR paused = true)
-    ORDER BY updated_at DESC
-    LIMIT ${limit}
-  `;
-  const out: ChasePauseRow[] = [];
-  for (let i = 0; i < rows.length; i++) out.push(mapChasePauseRow(rows[i]));
-  return out;
+  return wrapCollectionsDb(async function () {
+    const rows = await sql`
+      SELECT id, scope_key, customer_id, invoice_id, paused, reason, paused_by, paused_by_user_id, created_at, updated_at
+      FROM public.collection_chase_pauses
+      WHERE tenant_id = ${tenantId}::uuid
+        AND (${customerId}::text IS NULL OR customer_id = ${customerId} OR (${invoiceId}::text IS NOT NULL AND invoice_id = ${invoiceId}))
+        AND (${invoiceId}::text IS NULL OR invoice_id = ${invoiceId} OR invoice_id IS NULL)
+        AND (${pausedOnly}::boolean IS NOT TRUE OR paused = true)
+      ORDER BY updated_at DESC
+      LIMIT ${limit}
+    `;
+    const out: ChasePauseRow[] = [];
+    for (let i = 0; i < rows.length; i++) out.push(mapChasePauseRow(rows[i]));
+    return out;
+  }, chasePauseDbSetupError);
 }
 
 export async function resolveChasePause(opts: {
@@ -218,33 +219,35 @@ export async function upsertChasePause(opts: {
   const reason = text(opts.reason) || null;
   const pausedBy = text(opts.pausedBy) || null;
   const pausedByUserId = text(opts.pausedByUserId) || null;
-  const rows = await sql`
-    INSERT INTO public.collection_chase_pauses (
-      id, tenant_id, company_tag, scope_key, customer_id, invoice_id, paused, reason,
-      paused_by, paused_by_user_id, created_at, updated_at
-    )
-    VALUES (
-      ${id}::uuid,
-      ${opts.tenantId}::uuid,
-      ${opts.companyTag},
-      ${scopeKey},
-      ${customerId},
-      ${invoiceId},
-      ${opts.paused},
-      ${reason},
-      ${pausedBy},
-      ${pausedByUserId},
-      now(),
-      now()
-    )
-    ON CONFLICT (tenant_id, scope_key)
-    DO UPDATE SET
-      paused = EXCLUDED.paused,
-      reason = EXCLUDED.reason,
-      paused_by = EXCLUDED.paused_by,
-      paused_by_user_id = EXCLUDED.paused_by_user_id,
-      updated_at = now()
-    RETURNING id, scope_key, customer_id, invoice_id, paused, reason, paused_by, paused_by_user_id, created_at, updated_at
-  `;
-  return mapChasePauseRow(rows[0]);
+  return wrapCollectionsDb(async function () {
+    const rows = await sql`
+      INSERT INTO public.collection_chase_pauses (
+        id, tenant_id, company_tag, scope_key, customer_id, invoice_id, paused, reason,
+        paused_by, paused_by_user_id, created_at, updated_at
+      )
+      VALUES (
+        ${id}::uuid,
+        ${opts.tenantId}::uuid,
+        ${opts.companyTag},
+        ${scopeKey},
+        ${customerId},
+        ${invoiceId},
+        ${opts.paused},
+        ${reason},
+        ${pausedBy},
+        ${pausedByUserId},
+        now(),
+        now()
+      )
+      ON CONFLICT (tenant_id, scope_key)
+      DO UPDATE SET
+        paused = EXCLUDED.paused,
+        reason = EXCLUDED.reason,
+        paused_by = EXCLUDED.paused_by,
+        paused_by_user_id = EXCLUDED.paused_by_user_id,
+        updated_at = now()
+      RETURNING id, scope_key, customer_id, invoice_id, paused, reason, paused_by, paused_by_user_id, created_at, updated_at
+    `;
+    return mapChasePauseRow(rows[0]);
+  }, chasePauseDbSetupError);
 }
