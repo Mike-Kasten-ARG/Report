@@ -8,8 +8,11 @@ import {
   opportunityMatchesQuery,
   parseAmount,
   parseDateField,
+  isWriteParseError,
   parseOpportunityStage,
+  parseOpportunityWrite,
   parseProbability,
+  parseQuoteWrite,
   pickColumn,
   quoteMatchesQuery,
   requireColumn,
@@ -26,6 +29,7 @@ import {
   crmOpportunityAccountHref,
   crmOpportunityApiHref,
   crmOpportunityHref,
+  crmQuoteApiHref,
   crmQuotesHref,
   searchQueryFromParams,
   stageQueryFromParams,
@@ -44,6 +48,8 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(crmOpportunityHref("a/b"), "/crm/opportunities/a%2Fb");
   assert.equal(crmOpportunityHref("  "), CRM_OPPORTUNITIES_HREF);
   assert.equal(crmOpportunityApiHref("opp-1"), "/api/crm/opportunities/opp-1");
+  assert.equal(crmQuoteApiHref("q-1"), "/api/crm/quotes/q-1");
+  assert.equal(crmQuoteApiHref(""), CRM_QUOTES_API_HREF);
   assert.equal(crmOpportunitiesHref({ q: "acme" }), "/crm/opportunities?q=acme");
   assert.equal(crmOpportunitiesHref({ q: "acme", stage: "Quote" }), "/crm/opportunities?q=acme&stage=Quote");
   assert.equal(crmQuotesHref("Q-1"), "/crm/quotes?q=Q-1");
@@ -136,6 +142,48 @@ test("column picker and parsers", function () {
   assert.equal(parseDateField("2026-09-16T12:00:00.000Z"), "2026-09-16");
   assert.equal(formatCrmMoney(1200), "$1,200");
   assert.equal(formatCrmMoney(null), "—");
+});
+
+test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", function () {
+  const created = parseOpportunityWrite({
+    name: "Forklift",
+    stage: "qualified",
+    nte_customer_id: "cust-1",
+    amount: "1,200",
+    close_date: "2026-10-01",
+    probability: 0.4,
+  });
+  assert.equal(isWriteParseError(created), false);
+  if (!isWriteParseError(created)) {
+    assert.equal(created.name, "Forklift");
+    assert.equal(created.stage, "Qualified");
+    assert.equal(created.nteCustomerId, "cust-1");
+    assert.equal(created.amount, 1200);
+    assert.equal(created.closeDate, "2026-10-01");
+    assert.equal(created.probability, 40);
+  }
+  const missing = parseOpportunityWrite({ stage: "Lead" });
+  assert.equal(isWriteParseError(missing), true);
+  const stageOnly = parseOpportunityWrite({ stage: "Won" }, { requireName: false });
+  assert.equal(isWriteParseError(stageOnly), false);
+  if (!isWriteParseError(stageOnly)) assert.equal(stageOnly.stage, "Won");
+  const badBody = parseOpportunityWrite(null);
+  assert.equal(isWriteParseError(badBody), true);
+  const quote = parseQuoteWrite({
+    opportunityId: "opp-1",
+    quote_number: "Q-9",
+    amount: 500,
+    status: "Open",
+  });
+  assert.equal(isWriteParseError(quote), false);
+  if (!isWriteParseError(quote)) {
+    assert.equal(quote.opportunityId, "opp-1");
+    assert.equal(quote.quoteNumber, "Q-9");
+    assert.equal(quote.amount, 500);
+    assert.equal(quote.status, "Open");
+  }
+  const quoteMissing = parseQuoteWrite({ name: "No parent" });
+  assert.equal(isWriteParseError(quoteMissing), true);
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {

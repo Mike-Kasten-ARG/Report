@@ -8,7 +8,8 @@
  *   This coder — `/crm/opportunities`, `/crm/opportunities/[id]`, `/crm/quotes`,
  *                `/api/crm/opportunities`, `/api/crm/quotes`
  *
- * Coder 5 nav: append after Contacts (never insert above). Activity stays reserved.
+ * Coder 5 nav: Opportunities is already in CRM_NAV at /crm/opportunities (PR #142).
+ * Do not fork nav.ts / layout.tsx. Activity stays reserved.
  *
  * Account link (Coder 3 contract): `/crm/accounts/<nteCustomerId>`
  */
@@ -51,6 +52,12 @@ export function crmQuotesHref(q?: string | null): string {
   const query = String(q == null ? "" : q).trim();
   if (!query) return CRM_QUOTES_HREF;
   return CRM_QUOTES_HREF + "?" + CRM_OPPORTUNITIES_SEARCH_PARAM + "=" + encodeURIComponent(query);
+}
+
+export function crmQuoteApiHref(quoteId?: string | null): string {
+  const id = String(quoteId == null ? "" : quoteId).trim();
+  if (!id) return CRM_QUOTES_API_HREF;
+  return CRM_QUOTES_API_HREF + "/" + encodeURIComponent(id);
 }
 
 export function crmOpportunityAccountHref(nteCustomerId?: string | null): string | null {

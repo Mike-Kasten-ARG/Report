@@ -3,12 +3,15 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { UiError } from "../../../components/UiStates";
+import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { crmContactDetailHref, crmContactsByAccountHref } from "../../../lib/crm/routes";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
+import OpportunityEditor, { type AccountOption } from "../OpportunityEditor";
+import QuoteEditor from "../QuoteEditor";
 import QuotesTable from "../../quotes/QuotesTable";
 import OpportunityStageForm from "./OpportunityStageForm";
 
@@ -34,9 +37,18 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
 
   let error = "";
   let data = null;
+  let accounts: AccountOption[] = [];
   try {
     const tenantId = await crmAccountsTenantId();
     data = await getCrmOpportunity({ tenantId: tenantId, opportunityId: opportunityId });
+    try {
+      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400 });
+      accounts = listed.map(function (account) {
+        return { nteCustomerId: account.nteCustomerId, name: account.name };
+      });
+    } catch {
+      accounts = [];
+    }
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM opportunity";
   }
@@ -98,6 +110,9 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
             <Field label="Lost reason">{opportunity.lostReason || "—"}</Field>
             <Field label="Notes">{opportunity.notes || "—"}</Field>
           </dl>
+          <div className="mt-6">
+            <OpportunityEditor mode="edit" opportunity={opportunity} accounts={accounts} />
+          </div>
           <div className="mt-6 flex flex-wrap gap-3">
             {opportunity.accountHref ? (
               <Link href={opportunity.accountHref} className="ui-btn-primary px-4">
@@ -119,6 +134,19 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
           </p>
           <div className="ui-card mt-4 overflow-hidden">
             <QuotesTable quotes={quotes} empty="No quotes on this opportunity." />
+          </div>
+          <div className="mt-4 flex flex-wrap items-start gap-2">
+            <QuoteEditor opportunityId={opportunity.id} nteCustomerId={opportunity.nteCustomerId} />
+            {quotes.map(function (quote) {
+              return (
+                <QuoteEditor
+                  key={quote.id}
+                  opportunityId={opportunity.id}
+                  nteCustomerId={opportunity.nteCustomerId || quote.nteCustomerId}
+                  quote={quote}
+                />
+              );
+            })}
           </div>
         </>
       ) : null}

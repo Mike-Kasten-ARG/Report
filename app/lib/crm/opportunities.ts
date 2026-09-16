@@ -12,7 +12,9 @@ import {
   requireColumn,
   textField,
   type CrmOpportunity,
+  type CrmOpportunityWrite,
   type CrmQuote,
+  type CrmQuoteWrite,
   type OpportunityPipeline,
 } from "./opportunityModel";
 import { crmOpportunityAccountHref, crmOpportunityHref } from "./opportunityRoutes";
@@ -22,6 +24,8 @@ export { CRM_OPPORTUNITY_STAGES } from "./opportunityModel";
 
 type OpportunityColumns = {
   id: string;
+  idDataType: string;
+  idHasDefault: boolean;
   tenantId: string | null;
   nteCustomerId: string | null;
   contactId: string | null;
@@ -40,6 +44,8 @@ type OpportunityColumns = {
 
 type QuoteColumns = {
   id: string;
+  idDataType: string;
+  idHasDefault: boolean;
   tenantId: string | null;
   opportunityId: string | null;
   nteCustomerId: string | null;
@@ -106,35 +112,52 @@ async function queryRows(sql: any, text: string, params: unknown[] = []): Promis
   return [];
 }
 
-function availableSet(rows: Record<string, unknown>[]): Set<string> {
-  const available = new Set<string>();
-  for (let i = 0; i < rows.length; i++) {
-    const name = textField(rows[i].column_name);
-    if (name) available.add(name);
-  }
-  return available;
-}
-
-async function loadTableColumns(sql: any, tableName: string): Promise<Set<string>> {
+async function loadTableColumns(sql: any, tableName: string): Promise<{
+  available: Set<string>;
+  meta: Record<string, { dataType: string; hasDefault: boolean }>;
+}> {
   const rows = await queryRows(
     sql,
-    `SELECT column_name
+    `SELECT column_name, data_type, column_default
      FROM information_schema.columns
      WHERE table_schema = 'public' AND table_name = $1
      ORDER BY ordinal_position`,
     [tableName]
   );
-  return availableSet(rows);
+  const available = new Set<string>();
+  const meta: Record<string, { dataType: string; hasDefault: boolean }> = {};
+  for (let i = 0; i < rows.length; i++) {
+    const name = textField(rows[i].column_name);
+    if (!name) continue;
+    available.add(name);
+    meta[name] = {
+      dataType: textField(rows[i].data_type).toLowerCase(),
+      hasDefault: textField(rows[i].column_default) !== "",
+    };
+  }
+  return { available: available, meta: meta };
+}
+
+function idDefaultSql(dataType: string, hasDefault: boolean): string | null {
+  if (hasDefault) return null;
+  if (dataType.indexOf("uuid") >= 0) return "gen_random_uuid()";
+  if (dataType.indexOf("int") >= 0) return null;
+  return "gen_random_uuid()::text";
 }
 
 async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
   if (cachedOppCols) return cachedOppCols;
-  const available = await loadTableColumns(sql, "crm_opportunities");
+  const loaded = await loadTableColumns(sql, "crm_opportunities");
+  const available = loaded.available;
   if (!available.size) {
     throw new Error("public.crm_opportunities was not found on CRM_DATABASE_URL");
   }
+  const id = requireColumn(available, OPP_ID, "public.crm_opportunities.id");
+  const idMeta = loaded.meta[id] || { dataType: "text", hasDefault: false };
   cachedOppCols = {
-    id: requireColumn(available, OPP_ID, "public.crm_opportunities.id"),
+    id: id,
+    idDataType: idMeta.dataType,
+    idHasDefault: idMeta.hasDefault,
     tenantId: pickColumn(available, OPP_TENANT),
     nteCustomerId: pickColumn(available, OPP_CUSTOMER),
     contactId: pickColumn(available, OPP_CONTACT),
@@ -155,12 +178,17 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
 
 async function loadQuoteColumns(sql: any): Promise<QuoteColumns> {
   if (cachedQuoteCols) return cachedQuoteCols;
-  const available = await loadTableColumns(sql, "crm_quotes");
+  const loaded = await loadTableColumns(sql, "crm_quotes");
+  const available = loaded.available;
   if (!available.size) {
     throw new Error("public.crm_quotes was not found on CRM_DATABASE_URL");
   }
+  const id = requireColumn(available, QUOTE_ID, "public.crm_quotes.id");
+  const idMeta = loaded.meta[id] || { dataType: "text", hasDefault: false };
   cachedQuoteCols = {
-    id: requireColumn(available, QUOTE_ID, "public.crm_quotes.id"),
+    id: id,
+    idDataType: idMeta.dataType,
+    idHasDefault: idMeta.hasDefault,
     tenantId: pickColumn(available, QUOTE_TENANT),
     opportunityId: pickColumn(available, QUOTE_OPP),
     nteCustomerId: pickColumn(available, QUOTE_CUSTOMER),
@@ -178,7 +206,8 @@ async function loadQuoteColumns(sql: any): Promise<QuoteColumns> {
 
 async function loadCustomerColumns(sql: any): Promise<CustomerColumns | null> {
   if (cachedCustomerCols !== undefined) return cachedCustomerCols;
-  const available = await loadTableColumns(sql, "nte_customer");
+  const loaded = await loadTableColumns(sql, "nte_customer");
+  const available = loaded.available;
   if (!available.size) {
     cachedCustomerCols = null;
     return null;
@@ -561,20 +590,93 @@ export async function listCrmQuotes(opts: { tenantId: string; q?: string | null;
   };
 }
 
+export async function getCrmQuote(opts: {
+  tenantId: string;
+  quoteId: string;
+}): Promise<{ quote: CrmQuote; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
+  const quoteId = textField(opts.quoteId);
+  if (!quoteId) return null;
+  const sql = getCrmSql() as any;
+  const quoteCols = await loadQuoteColumns(sql);
+  const oppCols = await loadOpportunityColumns(sql);
+  const cust = await loadCustomerColumns(sql);
+  const params: unknown[] = [quoteId];
+  const where = ["q." + ident(quoteCols.id) + "::text = $1", tenantWhere(quoteCols.tenantId, crmTenantMatchers(opts.tenantId), params, "q")];
+  const rows = await queryRows(
+    sql,
+    `SELECT ${quoteSelect(quoteCols, oppCols, cust)}
+     FROM public.crm_quotes q
+     ${quoteJoin(quoteCols, oppCols, cust)}
+     WHERE ${where.join(" AND ")}
+     LIMIT 1`,
+    params
+  );
+  if (!rows.length) return null;
+  const quote = mapQuote(rows[0]);
+  if (!quote) return null;
+  return {
+    quote: quote,
+    source: {
+      env: "CRM_DATABASE_URL",
+      opportunitiesTable: "public.crm_opportunities",
+      quotesTable: "public.crm_quotes",
+      opportunityColumns: oppCols.available.slice(),
+      quoteColumns: quoteCols.available.slice(),
+    },
+  };
+}
+
 export async function updateCrmOpportunityStage(opts: {
   tenantId: string;
   opportunityId: string;
   stage: string;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
+  return updateCrmOpportunity({
+    tenantId: opts.tenantId,
+    opportunityId: opts.opportunityId,
+    patch: { stage: parseOpportunityStage(opts.stage) },
+    fields: ["stage"],
+  });
+}
+
+function pushAssign(cols: string[], params: unknown[], col: string | null, value: unknown) {
+  if (!col) return;
+  params.push(value);
+  cols.push(ident(col) + " = $" + params.length);
+}
+
+export async function updateCrmOpportunity(opts: {
+  tenantId: string;
+  opportunityId: string;
+  patch: Partial<CrmOpportunityWrite>;
+  fields: string[];
+}): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
   const opportunityId = textField(opts.opportunityId);
-  const stage = parseOpportunityStage(opts.stage);
   if (!opportunityId) return null;
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
-  const params: unknown[] = [stage, opportunityId];
-  const where = [ident(cols.id) + "::text = $2", tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params)];
-  const setParts = [ident(cols.stage) + " = $1"];
+  const params: unknown[] = [];
+  const setParts: string[] = [];
+  const fields = opts.fields;
+  const has = function (key: string) {
+    return fields.indexOf(key) >= 0;
+  };
+  if (has("name") && cols.name) pushAssign(setParts, params, cols.name, opts.patch.name || "");
+  if (has("stage")) pushAssign(setParts, params, cols.stage, parseOpportunityStage(opts.patch.stage));
+  if (has("nteCustomerId") && cols.nteCustomerId) pushAssign(setParts, params, cols.nteCustomerId, opts.patch.nteCustomerId || null);
+  if (has("contactId") && cols.contactId) pushAssign(setParts, params, cols.contactId, opts.patch.contactId || null);
+  if (has("amount") && cols.amount) pushAssign(setParts, params, cols.amount, opts.patch.amount);
+  if (has("closeDate") && cols.closeDate) pushAssign(setParts, params, cols.closeDate, opts.patch.closeDate || null);
+  if (has("probability") && cols.probability) pushAssign(setParts, params, cols.probability, opts.patch.probability);
+  if (has("owner") && cols.owner) pushAssign(setParts, params, cols.owner, opts.patch.owner || "");
+  if (has("notes") && cols.notes) pushAssign(setParts, params, cols.notes, opts.patch.notes || "");
+  if (has("lostReason") && cols.lostReason) pushAssign(setParts, params, cols.lostReason, opts.patch.lostReason || "");
+  if (!setParts.length) {
+    return getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+  }
   if (cols.updatedAt) setParts.push(ident(cols.updatedAt) + " = NOW()");
+  params.push(opportunityId);
+  const where = [ident(cols.id) + "::text = $" + params.length, tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params)];
   await queryRows(
     sql,
     `UPDATE public.crm_opportunities
@@ -583,4 +685,209 @@ export async function updateCrmOpportunityStage(opts: {
     params
   );
   return getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+}
+
+export async function createCrmOpportunity(opts: {
+  tenantId: string;
+  write: CrmOpportunityWrite;
+}): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
+  const sql = getCrmSql() as any;
+  const cols = await loadOpportunityColumns(sql);
+  const insertCols: string[] = [];
+  const values: string[] = [];
+  const params: unknown[] = [];
+  const idExpr = idDefaultSql(cols.idDataType, cols.idHasDefault);
+  if (idExpr) {
+    insertCols.push(ident(cols.id));
+    values.push(idExpr);
+  }
+  if (cols.tenantId) {
+    insertCols.push(ident(cols.tenantId));
+    params.push(opts.tenantId);
+    values.push("$" + params.length);
+  }
+  if (cols.name) {
+    insertCols.push(ident(cols.name));
+    params.push(opts.write.name);
+    values.push("$" + params.length);
+  }
+  insertCols.push(ident(cols.stage));
+  params.push(opts.write.stage);
+  values.push("$" + params.length);
+  if (cols.nteCustomerId && opts.write.nteCustomerId) {
+    insertCols.push(ident(cols.nteCustomerId));
+    params.push(opts.write.nteCustomerId);
+    values.push("$" + params.length);
+  }
+  if (cols.contactId && opts.write.contactId) {
+    insertCols.push(ident(cols.contactId));
+    params.push(opts.write.contactId);
+    values.push("$" + params.length);
+  }
+  if (cols.amount && opts.write.amount != null) {
+    insertCols.push(ident(cols.amount));
+    params.push(opts.write.amount);
+    values.push("$" + params.length);
+  }
+  if (cols.closeDate && opts.write.closeDate) {
+    insertCols.push(ident(cols.closeDate));
+    params.push(opts.write.closeDate);
+    values.push("$" + params.length);
+  }
+  if (cols.probability && opts.write.probability != null) {
+    insertCols.push(ident(cols.probability));
+    params.push(opts.write.probability);
+    values.push("$" + params.length);
+  }
+  if (cols.owner && opts.write.owner) {
+    insertCols.push(ident(cols.owner));
+    params.push(opts.write.owner);
+    values.push("$" + params.length);
+  }
+  if (cols.notes && opts.write.notes) {
+    insertCols.push(ident(cols.notes));
+    params.push(opts.write.notes);
+    values.push("$" + params.length);
+  }
+  if (cols.lostReason && opts.write.lostReason) {
+    insertCols.push(ident(cols.lostReason));
+    params.push(opts.write.lostReason);
+    values.push("$" + params.length);
+  }
+  if (cols.createdAt) {
+    insertCols.push(ident(cols.createdAt));
+    values.push("NOW()");
+  }
+  if (cols.updatedAt) {
+    insertCols.push(ident(cols.updatedAt));
+    values.push("NOW()");
+  }
+  const rows = await queryRows(
+    sql,
+    `INSERT INTO public.crm_opportunities (${insertCols.join(", ")})
+     VALUES (${values.join(", ")})
+     RETURNING ${ident(cols.id)}::text AS id`,
+    params
+  );
+  const id = rows.length ? textField(rows[0].id) : "";
+  if (!id) throw new Error("Failed to create opportunity");
+  const created = await getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: id });
+  if (!created) throw new Error("Created opportunity could not be loaded");
+  return created;
+}
+
+export async function createCrmQuote(opts: {
+  tenantId: string;
+  write: CrmQuoteWrite;
+}): Promise<CrmQuote> {
+  const sql = getCrmSql() as any;
+  const cols = await loadQuoteColumns(sql);
+  const insertCols: string[] = [];
+  const values: string[] = [];
+  const params: unknown[] = [];
+  const idExpr = idDefaultSql(cols.idDataType, cols.idHasDefault);
+  if (idExpr) {
+    insertCols.push(ident(cols.id));
+    values.push(idExpr);
+  }
+  if (cols.tenantId) {
+    insertCols.push(ident(cols.tenantId));
+    params.push(opts.tenantId);
+    values.push("$" + params.length);
+  }
+  if (cols.opportunityId) {
+    insertCols.push(ident(cols.opportunityId));
+    params.push(opts.write.opportunityId);
+    values.push("$" + params.length);
+  }
+  if (cols.nteCustomerId && opts.write.nteCustomerId) {
+    insertCols.push(ident(cols.nteCustomerId));
+    params.push(opts.write.nteCustomerId);
+    values.push("$" + params.length);
+  }
+  if (cols.quoteNumber && opts.write.quoteNumber) {
+    insertCols.push(ident(cols.quoteNumber));
+    params.push(opts.write.quoteNumber);
+    values.push("$" + params.length);
+  }
+  if (cols.name && opts.write.name) {
+    insertCols.push(ident(cols.name));
+    params.push(opts.write.name);
+    values.push("$" + params.length);
+  }
+  if (cols.amount && opts.write.amount != null) {
+    insertCols.push(ident(cols.amount));
+    params.push(opts.write.amount);
+    values.push("$" + params.length);
+  }
+  if (cols.status) {
+    insertCols.push(ident(cols.status));
+    params.push(opts.write.status || "Open");
+    values.push("$" + params.length);
+  }
+  if (cols.validUntil && opts.write.validUntil) {
+    insertCols.push(ident(cols.validUntil));
+    params.push(opts.write.validUntil);
+    values.push("$" + params.length);
+  }
+  if (cols.notes && opts.write.notes) {
+    insertCols.push(ident(cols.notes));
+    params.push(opts.write.notes);
+    values.push("$" + params.length);
+  }
+  if (cols.createdAt) {
+    insertCols.push(ident(cols.createdAt));
+    values.push("NOW()");
+  }
+  const rows = await queryRows(
+    sql,
+    `INSERT INTO public.crm_quotes (${insertCols.join(", ")})
+     VALUES (${values.join(", ")})
+     RETURNING ${ident(cols.id)}::text AS id`,
+    params
+  );
+  const id = rows.length ? textField(rows[0].id) : "";
+  if (!id) throw new Error("Failed to create quote");
+  const created = await getCrmQuote({ tenantId: opts.tenantId, quoteId: id });
+  if (!created) throw new Error("Created quote could not be loaded");
+  return created.quote;
+}
+
+export async function updateCrmQuote(opts: {
+  tenantId: string;
+  quoteId: string;
+  patch: Partial<CrmQuoteWrite>;
+  fields: string[];
+}): Promise<CrmQuote | null> {
+  const quoteId = textField(opts.quoteId);
+  if (!quoteId) return null;
+  const sql = getCrmSql() as any;
+  const cols = await loadQuoteColumns(sql);
+  const params: unknown[] = [];
+  const setParts: string[] = [];
+  const has = function (key: string) {
+    return opts.fields.indexOf(key) >= 0;
+  };
+  if (has("quoteNumber") && cols.quoteNumber) pushAssign(setParts, params, cols.quoteNumber, opts.patch.quoteNumber || "");
+  if (has("name") && cols.name) pushAssign(setParts, params, cols.name, opts.patch.name || "");
+  if (has("amount") && cols.amount) pushAssign(setParts, params, cols.amount, opts.patch.amount);
+  if (has("status") && cols.status) pushAssign(setParts, params, cols.status, opts.patch.status || "");
+  if (has("validUntil") && cols.validUntil) pushAssign(setParts, params, cols.validUntil, opts.patch.validUntil || null);
+  if (has("notes") && cols.notes) pushAssign(setParts, params, cols.notes, opts.patch.notes || "");
+  if (has("nteCustomerId") && cols.nteCustomerId) pushAssign(setParts, params, cols.nteCustomerId, opts.patch.nteCustomerId || null);
+  if (!setParts.length) {
+    const existing = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId });
+    return existing ? existing.quote : null;
+  }
+  params.push(quoteId);
+  const where = [ident(cols.id) + "::text = $" + params.length, tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params)];
+  await queryRows(
+    sql,
+    `UPDATE public.crm_quotes
+     SET ${setParts.join(", ")}
+     WHERE ${where.join(" AND ")}`,
+    params
+  );
+  const updated = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId });
+  return updated ? updated.quote : null;
 }

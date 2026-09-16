@@ -1,10 +1,34 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
-import { getCrmOpportunity, updateCrmOpportunityStage } from "../../../../lib/crm/opportunities";
-import { isCrmOpportunityStage, parseOpportunityStage } from "../../../../lib/crm/opportunityModel";
+import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
+import { isWriteParseError, parseOpportunityWrite } from "../../../../lib/crm/opportunityModel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+function bodyFields(body: Record<string, unknown>): string[] {
+  const keys = Object.keys(body);
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const mapped =
+      key === "nte_customer_id"
+        ? "nteCustomerId"
+        : key === "contact_id"
+          ? "contactId"
+          : key === "close_date"
+            ? "closeDate"
+            : key === "lost_reason"
+              ? "lostReason"
+              : key;
+    if (!seen[mapped]) {
+      seen[mapped] = true;
+      out.push(mapped);
+    }
+  }
+  return out;
+}
 
 export async function GET(_request: Request, context: { params: { id: string } }) {
   try {
@@ -42,18 +66,22 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     const body = await request.json().catch(function () {
       return null;
     });
-    const rawStage = body && typeof body === "object" ? (body as { stage?: unknown }).stage : null;
-    if (rawStage == null || String(rawStage).trim() === "") {
-      return NextResponse.json({ error: "stage is required" }, { status: 400 });
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid body" }, { status: 400 });
     }
-    const stage = parseOpportunityStage(rawStage);
-    if (!isCrmOpportunityStage(stage)) {
-      return NextResponse.json({ error: "Invalid stage" }, { status: 400 });
+    const parsed = parseOpportunityWrite(body, { requireName: false });
+    if (isWriteParseError(parsed)) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const data = await updateCrmOpportunityStage({
+    const fields = bodyFields(body as Record<string, unknown>);
+    if (!fields.length) {
+      return NextResponse.json({ error: "No fields to update" }, { status: 400 });
+    }
+    const data = await updateCrmOpportunity({
       tenantId: gated.tenantId,
       opportunityId: opportunityId,
-      stage: stage,
+      patch: parsed,
+      fields: fields,
     });
     if (!data) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });

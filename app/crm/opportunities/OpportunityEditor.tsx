@@ -1,0 +1,191 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { CRM_OPPORTUNITY_STAGES, type CrmOpportunity, type CrmOpportunityStage } from "../../lib/crm/opportunityModel";
+import { CRM_OPPORTUNITIES_API_HREF, crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+
+export type AccountOption = { nteCustomerId: string; name: string };
+
+export default function OpportunityEditor({
+  mode,
+  opportunity,
+  accounts,
+}: {
+  mode: "create" | "edit";
+  opportunity?: CrmOpportunity | null;
+  accounts: AccountOption[];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(opportunity ? opportunity.name : "");
+  const [nteCustomerId, setNteCustomerId] = useState(opportunity ? opportunity.nteCustomerId : "");
+  const [stage, setStage] = useState<CrmOpportunityStage>(opportunity ? opportunity.stage : "Lead");
+  const [amount, setAmount] = useState(opportunity && opportunity.amount != null ? String(opportunity.amount) : "");
+  const [closeDate, setCloseDate] = useState(opportunity ? opportunity.closeDate : "");
+  const [owner, setOwner] = useState(opportunity ? opportunity.owner : "");
+  const [probability, setProbability] = useState(
+    opportunity && opportunity.probability != null ? String(Math.round(opportunity.probability)) : ""
+  );
+  const [notes, setNotes] = useState(opportunity ? opportunity.notes : "");
+  const [lostReason, setLostReason] = useState(opportunity ? opportunity.lostReason : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  function accountChoices(): AccountOption[] {
+    const out = accounts.slice();
+    if (nteCustomerId) {
+      let found = false;
+      for (let i = 0; i < out.length; i++) {
+        if (out[i].nteCustomerId === nteCustomerId) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        out.unshift({
+          nteCustomerId: nteCustomerId,
+          name: opportunity && opportunity.accountName ? opportunity.accountName : nteCustomerId,
+        });
+      }
+    }
+    return out;
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const payload = {
+      name: name,
+      nteCustomerId: nteCustomerId,
+      stage: stage,
+      amount: amount === "" ? null : amount,
+      closeDate: closeDate,
+      owner: owner,
+      probability: probability === "" ? null : probability,
+      notes: notes,
+      lostReason: lostReason,
+    };
+    try {
+      const url = mode === "create" ? CRM_OPPORTUNITIES_API_HREF : crmOpportunityApiHref(opportunity && opportunity.id);
+      const res = await fetch(url, {
+        method: mode === "create" ? "POST" : "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok) {
+        setError(String(data.error || "Save failed"));
+        return;
+      }
+      const id = data.opportunity && data.opportunity.id ? String(data.opportunity.id) : "";
+      if (mode === "create" && id) {
+        router.push(crmOpportunityHref(id));
+        return;
+      }
+      router.refresh();
+      setOpen(false);
+    } catch {
+      setError("Save failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className={mode === "create" ? "ui-btn-primary px-4" : "ui-btn px-4"}
+        onClick={function () {
+          setOpen(true);
+        }}
+      >
+        {mode === "create" ? "New opportunity" : "Edit opportunity"}
+      </button>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="ui-card mt-4 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-white">{mode === "create" ? "New opportunity" : "Edit opportunity"}</h2>
+        {open ? (
+          <button type="button" className="text-sm text-m-text-muted hover:text-white" onClick={function () { setOpen(false); }}>
+            Cancel
+          </button>
+        ) : null}
+      </div>
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Name</span>
+          <input className="ui-input" value={name} required onChange={function (e) { setName(e.target.value); }} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Account</span>
+          <select className="ui-input" value={nteCustomerId} required onChange={function (e) { setNteCustomerId(e.target.value); }}>
+            <option value="">Select account</option>
+            {accountChoices().map(function (account) {
+              return (
+                <option key={account.nteCustomerId} value={account.nteCustomerId}>
+                  {account.name || account.nteCustomerId}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Stage</span>
+          <select className="ui-input" value={stage} onChange={function (e) { setStage(e.target.value as CrmOpportunityStage); }}>
+            {CRM_OPPORTUNITY_STAGES.map(function (option) {
+              return (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Amount</span>
+          <input className="ui-input" inputMode="decimal" value={amount} onChange={function (e) { setAmount(e.target.value); }} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Expected close</span>
+          <input className="ui-input" type="date" value={closeDate} onChange={function (e) { setCloseDate(e.target.value); }} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Owner</span>
+          <input className="ui-input" value={owner} onChange={function (e) { setOwner(e.target.value); }} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Probability %</span>
+          <input className="ui-input" inputMode="numeric" value={probability} onChange={function (e) { setProbability(e.target.value); }} />
+        </label>
+        <label className="block sm:col-span-2">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Notes</span>
+          <textarea className="ui-input min-h-24" value={notes} onChange={function (e) { setNotes(e.target.value); }} />
+        </label>
+        {stage === "Lost" ? (
+          <label className="block sm:col-span-2">
+            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Lost reason</span>
+            <input className="ui-input" value={lostReason} onChange={function (e) { setLostReason(e.target.value); }} />
+          </label>
+        ) : null}
+      </div>
+      {error ? (
+        <p className="mt-3 text-sm text-red-300" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="mt-4">
+        <button type="submit" className="ui-btn-primary px-4" disabled={busy}>
+          {busy ? "Saving…" : mode === "create" ? "Create opportunity" : "Save changes"}
+        </button>
+      </div>
+    </form>
+  );
+}

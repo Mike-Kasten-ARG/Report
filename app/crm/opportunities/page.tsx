@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { UiError } from "../../components/UiStates";
+import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
 import { crmAccountsTenantId } from "../../lib/crm/accountsAuth";
 import { CRM_QUOTES_HREF, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import CrmOpportunitiesFrame from "./CrmOpportunitiesFrame";
+import OpportunityEditor, { type AccountOption } from "./OpportunityEditor";
 import OpportunityPipeline from "./OpportunityPipeline";
 import OpportunitySearchForm from "./OpportunitySearchForm";
 
@@ -23,10 +25,19 @@ export default async function CrmOpportunitiesPage({
   const q = searchQueryFromParams(searchParams);
   let error = "";
   let pipeline = null;
+  let accounts: AccountOption[] = [];
   try {
     const tenantId = await crmAccountsTenantId();
     const data = await listCrmOpportunities({ tenantId: tenantId, q: q });
     pipeline = data.pipeline;
+    try {
+      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400 });
+      accounts = listed.map(function (account) {
+        return { nteCustomerId: account.nteCustomerId, name: account.name };
+      });
+    } catch {
+      accounts = [];
+    }
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM opportunities";
   }
@@ -49,17 +60,20 @@ export default async function CrmOpportunitiesPage({
         <div className="mt-6">
           <UiError error={error} />
         </div>
-      ) : pipeline ? (
+      ) : (
         <div className="mt-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-m-text-muted">
-              {pipeline.totals.count} {pipeline.totals.count === 1 ? "opportunity" : "opportunities"}
-              {q ? " matching “" + q + "”" : ""} · {formatCrmMoney(pipeline.totals.amount)}
+              {pipeline ? pipeline.totals.count : 0}{" "}
+              {pipeline && pipeline.totals.count === 1 ? "opportunity" : "opportunities"}
+              {q ? " matching “" + q + "”" : ""}
+              {pipeline ? " · " + formatCrmMoney(pipeline.totals.amount) : ""}
             </p>
           </div>
-          <OpportunityPipeline opportunities={pipeline.opportunities} byStage={pipeline.byStage} />
+          <OpportunityEditor mode="create" accounts={accounts} />
+          {pipeline ? <OpportunityPipeline opportunities={pipeline.opportunities} byStage={pipeline.byStage} /> : null}
         </div>
-      ) : null}
+      )}
     </CrmOpportunitiesFrame>
   );
 }
