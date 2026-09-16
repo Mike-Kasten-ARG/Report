@@ -1,0 +1,162 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  agingApiHref,
+  agingLettersPath,
+  bucketIdFromDaysPastDue,
+  buildAgingBucketDetail,
+  buildAgingSummary,
+  COLLECTIONS_AGING_BUCKETS,
+  COLLECTIONS_AGING_API,
+  COLLECTIONS_LETTERS_PATH,
+  displayDaysPastDue,
+  invoiceIsOverdue,
+  normalizeAgingInvoice,
+  parseAgingBucketParam,
+  type CollectionsAgingInvoice,
+} from "./aging";
+import { parseLetterTemplateCode } from "./letters";
+
+function invoice(partial: Partial<CollectionsAgingInvoice> & { daysPastDueRaw?: number | null }): CollectionsAgingInvoice {
+  return normalizeAgingInvoice({
+    invoiceNum: "INV-1",
+    invoiceDate: "2026-06-01",
+    dueDate: "2026-07-01",
+    dueDateUnknown: false,
+    customerKey: "C1",
+    customerName: "Acme Electric",
+    balance: 1000,
+    totalAmount: 1000,
+    terms: "N30",
+    branch: "DAL",
+    salesman: "Pat",
+    ...partial,
+  });
+}
+
+test("days-past-due buckets are half-open and 120+ starts at 120", function () {
+  assert.equal(bucketIdFromDaysPastDue(-12), "0-30");
+  assert.equal(bucketIdFromDaysPastDue(0), "0-30");
+  assert.equal(bucketIdFromDaysPastDue(29), "0-30");
+  assert.equal(bucketIdFromDaysPastDue(30), "30-60");
+  assert.equal(bucketIdFromDaysPastDue(59), "30-60");
+  assert.equal(bucketIdFromDaysPastDue(60), "60-90");
+  assert.equal(bucketIdFromDaysPastDue(89), "60-90");
+  assert.equal(bucketIdFromDaysPastDue(90), "90-120");
+  assert.equal(bucketIdFromDaysPastDue(119), "90-120");
+  assert.equal(bucketIdFromDaysPastDue(120), "120+");
+  assert.equal(bucketIdFromDaysPastDue(400), "120+");
+  assert.equal(bucketIdFromDaysPastDue(null, true), "0-30");
+  assert.equal(displayDaysPastDue(-5), 0);
+  assert.equal(invoiceIsOverdue(0), false);
+  assert.equal(invoiceIsOverdue(1), true);
+  assert.equal(invoiceIsOverdue(40, true), false);
+  assert.deepEqual(
+    COLLECTIONS_AGING_BUCKETS.map(function (row) {
+      return row.id;
+    }),
+    ["0-30", "30-60", "60-90", "90-120", "120+"]
+  );
+});
+
+test("bucket path aliases decode 120+ and underscores", function () {
+  assert.equal(parseAgingBucketParam("0-30"), "0-30");
+  assert.equal(parseAgingBucketParam("30_60"), "30-60");
+  assert.equal(parseAgingBucketParam("120+"), "120+");
+  assert.equal(parseAgingBucketParam("120%2B"), "120+");
+  assert.equal(parseAgingBucketParam("120 plus"), "120+");
+  assert.equal(parseAgingBucketParam("120plus"), "120+");
+  assert.equal(parseAgingBucketParam("nope"), null);
+  assert.equal(agingApiHref("120+"), COLLECTIONS_AGING_API + "/" + encodeURIComponent("120+"));
+  assert.equal(agingLettersPath("60-90"), COLLECTIONS_LETTERS_PATH + "?bucket=" + encodeURIComponent("60-90"));
+});
+
+test("summary rolls $ and counts per bucket without mixing customers across buckets", function () {
+  const invoices = [
+    invoice({ invoiceNum: "A", daysPastDueRaw: 10, balance: 100, customerKey: "C1" }),
+    invoice({ invoiceNum: "B", daysPastDueRaw: 45, balance: 200, customerKey: "C1" }),
+    invoice({ invoiceNum: "C", daysPastDueRaw: 200, balance: 400, customerKey: "C2", customerName: "Beta" }),
+    invoice({ invoiceNum: "ZERO", daysPastDueRaw: 80, balance: 0, customerKey: "C3" }),
+  ];
+  const summary = buildAgingSummary(invoices);
+  const byId: Record<string, (typeof summary.buckets)[number]> = {};
+  for (let i = 0; i < summary.buckets.length; i++) byId[summary.buckets[i].id] = summary.buckets[i];
+  assert.equal(byId["0-30"].balance, 100);
+  assert.equal(byId["0-30"].invoiceCount, 1);
+  assert.equal(byId["0-30"].customerCount, 1);
+  assert.equal(byId["30-60"].balance, 200);
+  assert.equal(byId["30-60"].customerCount, 1);
+  assert.equal(byId["120+"].balance, 400);
+  assert.equal(byId["120+"].lettersPath.indexOf("bucket=") >= 0, true);
+  assert.equal(summary.totals.balance, 700);
+  assert.equal(summary.totals.invoiceCount, 3);
+  assert.equal(summary.totals.customerCount, 2);
+  assert.equal(summary.totals.overdueInvoiceCount, 3);
+});
+
+test("bucket drill lists only that bucket's invoices and keeps customer open AR", function () {
+  const invoices = [
+    invoice({ invoiceNum: "CUR", daysPastDueRaw: 5, balance: 50, customerKey: "C1" }),
+    invoice({ invoiceNum: "MID", daysPastDueRaw: 70, balance: 300, customerKey: "C1" }),
+    invoice({ invoiceNum: "OLD", daysPastDueRaw: 70, balance: 80, customerKey: "C2", customerName: "Beta" }),
+  ];
+  const detail = buildAgingBucketDetail(invoices, "60-90");
+  assert.equal(detail.bucket.id, "60-90");
+  assert.equal(detail.customers.length, 2);
+  assert.equal(detail.customers[0].customerKey, "C1");
+  assert.equal(detail.customers[0].balance, 300);
+  assert.equal(detail.customers[0].openBalance, 350);
+  assert.equal(detail.customers[0].invoiceCount, 1);
+  assert.equal(detail.customers[0].invoices[0].invoiceNum, "MID");
+  assert.equal(detail.customers[0].invoices[0].letterAssignment, null);
+  assert.equal(detail.totals.balance, 380);
+});
+
+test("customer and q filters apply before grouping", function () {
+  const invoices = [
+    invoice({ invoiceNum: "1", customerKey: "C1", customerName: "Acme Electric", daysPastDueRaw: 40, balance: 10 }),
+    invoice({ invoiceNum: "2", customerKey: "C2", customerName: "Beta Hardware", daysPastDueRaw: 40, balance: 20 }),
+  ];
+  const byCustomer = buildAgingBucketDetail(invoices, "30-60", { customer: "C2" });
+  assert.equal(byCustomer.customers.length, 1);
+  assert.equal(byCustomer.customers[0].customerKey, "C2");
+  const byQ = buildAgingSummary(invoices, { q: "acme" });
+  assert.equal(byQ.totals.customerCount, 1);
+  assert.equal(byQ.totals.balance, 10);
+});
+
+test("unknown due dates sit in 0-30 and are not overdue", function () {
+  const row = normalizeAgingInvoice({
+    invoiceNum: "ND",
+    dueDate: null,
+    dueDateUnknown: true,
+    daysPastDueRaw: null,
+    customerKey: "C9",
+    customerName: "No Due",
+    balance: 25,
+  });
+  assert.equal(row.bucketId, "0-30");
+  assert.equal(row.overdue, false);
+  assert.equal(row.daysPastDue, 0);
+  const summary = buildAgingSummary([row]);
+  assert.equal(summary.totals.unknownDueDateInvoices, 1);
+  assert.equal(summary.totals.unknownDueDateBalance, 25);
+  assert.equal(summary.totals.overdueInvoiceCount, 0);
+});
+
+test("letter template codes match Coder 3 reminder / past-due / final-notice", function () {
+  assert.equal(parseLetterTemplateCode(" Past due "), "past-due");
+  assert.equal(parseLetterTemplateCode("notice-1"), "reminder");
+  assert.equal(parseLetterTemplateCode("final"), "final-notice");
+  assert.equal(parseLetterTemplateCode(""), null);
+});
+
+test("schema notes defer letter assignments to Coder 3 (no second table)", function () {
+  const sql = readFileSync(join(process.cwd(), "app/lib/collections/schema.sql"), "utf8");
+  assert.equal(/letter-assignments\.sql/.test(sql), true);
+  assert.equal(/letter_type_id/.test(sql), true);
+  assert.equal(/CREATE TABLE/.test(sql), false);
+  assert.equal(/Email is out of scope/.test(sql), true);
+});

@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { COLLECTIONS_AGING_BUCKETS, parseAgingBucketParam } from "../../../../lib/collections/aging";
+import { loadCollectionsAgingBucket } from "../../../../lib/collections/loadAging";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(request: Request, ctx: { params: { bucket: string } }) {
+  const scoped = await requireApiTenant(request);
+  if (!scoped.ok) return scoped.response;
+  const bucket = parseAgingBucketParam(ctx.params.bucket);
+  if (!bucket) {
+    return NextResponse.json(
+      {
+        error: "Unknown aging bucket",
+        buckets: COLLECTIONS_AGING_BUCKETS.map(function (row) {
+          return row.id;
+        }),
+      },
+      { status: 400 }
+    );
+  }
+  const { searchParams } = new URL(request.url);
+  const data = await loadCollectionsAgingBucket({
+    companyTag: String(scoped.companyTag || ""),
+    bucket: bucket,
+    filters: {
+      q: searchParams.get("q") || "",
+      customer: searchParams.get("customer") || "",
+    },
+  });
+  return NextResponse.json(data);
+}
