@@ -7,10 +7,10 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "MCubed CRM",
-  description: "MCubed CRM accounts, contacts, and activity.",
+  description: "MCubed CRM accounts, contacts, prospects, and activity.",
 };
 
-/** Shared chrome: master gate + Accounts | Contacts | Opportunities | Activity nav. */
+/** Shared chrome: master gate + Accounts | Contacts | Prospects | Opportunities | Activity nav. */
 export default async function CrmLayout({ children }: { children: ReactNode }) {
   await requireMasterPage();
   return (

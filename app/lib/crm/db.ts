@@ -7,6 +7,7 @@
  * Coder 3 Accounts: public.nte_customer via getCrmAccountsSql() (accounts-scoped) or getCrmSql() here.
  * Coder 4 Contacts: public.nte_contacts via getContactsSql() (contacts-scoped) or getCrmSql() here.
  * B5 Activity: existing public.crm_activities (notes + last-touch) via getCrmSql().
+ * Prospects Path A: public.crm_opportunities stage=Lead (no crm_prospects CREATE).
  * Do not CREATE. Do not query DATABASE_URL for CRM activity.
  * Inform name NTE_CONTACTS_MASTER is catalog-only — do not query DATABASE_URL for contacts.
  * Do not rebuild Hermes.

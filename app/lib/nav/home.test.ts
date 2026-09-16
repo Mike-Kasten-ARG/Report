@@ -112,6 +112,7 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
   assert.equal(expandedSectionName("/crm"), "");
   assert.equal(expandedSectionName("/crm/accounts"), "");
   assert.equal(expandedSectionName("/crm/contacts"), "");
+  assert.equal(expandedSectionName("/crm/prospects"), "");
   assert.equal(expandedSectionName("/crm/opportunities"), "");
   assert.equal(expandedSectionName("/crm/quotes"), "");
   assert.equal(expandedSectionName("/crm/activity"), "");
@@ -124,6 +125,7 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
   assert.equal(tabIdForPagePath("/crm"), null);
   assert.equal(tabIdForPagePath("/crm/accounts"), null);
   assert.equal(tabIdForPagePath("/crm/contacts"), null);
+  assert.equal(tabIdForPagePath("/crm/prospects"), null);
   assert.equal(tabIdForPagePath("/crm/opportunities"), null);
   assert.equal(tabIdForPagePath("/crm/quotes"), null);
   assert.equal(tabIdForPagePath("/crm/activity"), null);
@@ -141,6 +143,7 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
         tile.href === "/crm" ||
         tile.href === "/crm/accounts" ||
         tile.href === "/crm/contacts" ||
+        tile.href === "/crm/prospects" ||
         tile.href === "/crm/activity" ||
         tile.href === "/collections" ||
         tile.href === "/collections/homepage" ||
