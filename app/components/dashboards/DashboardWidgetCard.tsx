@@ -198,7 +198,3 @@ export default function DashboardWidgetCard({
     </section>
   );
 }
-
-export function widgetColClass(w: number) {
-  return COL[w] || COL[6];
-}
