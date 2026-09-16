@@ -89,10 +89,29 @@ export default function Sidebar() {
   return (
     <>
     <aside className={`fixed top-0 left-0 h-full bg-m-dark border-r border-m-border flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-64"} z-50`}>
-      <div className="p-4 border-b border-m-border">
-        <div className="flex items-center justify-between mb-3">
-          {!collapsed && <h1 className="text-xl font-bold text-[#c2185b]">MCubed BI</h1>}
-          <button onClick={() => setCollapsed(!collapsed)} className="text-m-text hover:text-white p-1 ml-auto">
+      <div className={`${collapsed ? "px-2 py-3" : "p-4"} border-b border-m-border`}>
+        <div className={`flex mb-3 ${collapsed ? "flex-col items-center gap-2" : "items-center gap-2.5"}`}>
+          <Link href="/" className="flex items-center gap-2.5 min-w-0" aria-label="MCubed BI">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center">
+              <img
+                src="/mcubed-bi-logo.png"
+                alt=""
+                width={36}
+                height={36}
+                className="h-9 w-9 object-contain"
+              />
+            </span>
+            {!collapsed ? (
+              <h1 className="text-[16px] font-semibold tracking-tight text-white leading-none truncate">
+                MCubed BI
+              </h1>
+            ) : null}
+          </Link>
+          <button
+            onClick={() => setCollapsed(!collapsed)}
+            className={`text-m-text hover:text-white p-1 ${collapsed ? "" : "ml-auto"}`}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
             {collapsed ? "→" : "←"}
           </button>
         </div>

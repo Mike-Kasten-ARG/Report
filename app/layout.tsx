@@ -6,6 +6,14 @@ import AppShell from "./components/AppShell";
 export const metadata: Metadata = {
   title: "MCubed BI",
   description: "Business Intelligence Dashboard",
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/mcubed-bi-logo.png", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/mcubed-bi-logo.png",
+  },
 };
 
 export default function RootLayout({

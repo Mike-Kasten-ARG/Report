@@ -58,7 +58,16 @@ function LoginForm() {
         onSubmit={onSubmit}
         className="w-full max-w-sm bg-m-card border border-m-border rounded-lg p-6 shadow-lg"
       >
-        <h1 className="text-2xl font-bold text-m-accent mb-1">MCubed BI</h1>
+        <div className="flex items-center gap-3 mb-1">
+          <img
+            src="/mcubed-bi-logo.png"
+            alt=""
+            width={36}
+            height={36}
+            className="h-9 w-9 shrink-0 object-contain"
+          />
+          <h1 className="text-2xl font-bold tracking-tight text-white">MCubed BI</h1>
+        </div>
         <p className="text-sm text-m-text-muted mb-6">Sign in with your username</p>
         {error ? (
           <p className="mb-4 text-sm text-red-300" role="alert">
