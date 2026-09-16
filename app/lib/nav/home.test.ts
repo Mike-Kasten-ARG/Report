@@ -106,6 +106,8 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(expandedSectionName("/"), "");
   assert.equal(expandedSectionName("/no-access"), "");
   assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dash");
+  assert.equal(expandedSectionName("/settings/freshness"), "Workspace");
+  assert.equal(tabIdForPagePath("/settings/freshness"), SETTINGS_TAB_ID);
 });
 
 test("CRM and Collections product shells are not grantable BI tabs", function () {

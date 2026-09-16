@@ -258,6 +258,7 @@ export const NAV_SECTIONS: NavSection[] = [
     apiPrefixes: ["/api/settings"],
     subtabs: [
       { name: "Themes", path: "/settings/themes" },
+      { name: "Data freshness", path: "/settings/freshness" },
       { name: "Audit Trail", path: "/settings/audit" },
     ],
   },
