@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       month: filterText(searchParams.get("month")),
       salesman: filterText(searchParams.get("salesman")),
       branch: filterText(searchParams.get("branch")),
-      skipNarrative: searchParams.get("skipNarrative") === "1",
+      skipNarrative: searchParams.get("skipNarrative") !== "0",
     });
     return NextResponse.json(data);
   } catch (e: any) {

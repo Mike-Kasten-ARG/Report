@@ -8,6 +8,7 @@ import { GET as getPurchasingVendors } from "../../api/purchasing/vendors/route"
 import { dashHref } from "../dashHref";
 import { loadApDrilldown } from "../loadApDrilldown";
 import { buildVendorDigIn } from "../scorecardDigIn";
+import { listVendorsLite } from "./lists";
 import {
   buildVendor360Brief,
   defaultVendor360Sources,
@@ -189,41 +190,38 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     branch: opts.branch,
   };
   const vendor = text(opts.vendor);
-  const scorecardExtra = vendor ? { vendor: vendor } : undefined;
-  const scorecard = await callGet(
-    getVendorScorecard,
-    opts.request,
-    "/api/vendor-scorecard",
-    filters,
-    scorecardExtra
-  );
-  const vendors = Array.isArray(scorecard.data && scorecard.data.vendors) ? scorecard.data.vendors : [];
-  const selected = scorecard.data && scorecard.data.selected ? scorecard.data.selected : null;
-  const vendorKey = text((selected && selected.vendor) || vendor);
-  const name = text((selected && selected.name) || "");
-
-  if (!vendorKey) {
+  if (!vendor) {
+    let vendors: { vendor: string; name: string }[] = [];
+    let listError = "";
+    try {
+      vendors = await listVendorsLite(opts.request, opts.companyTag);
+    } catch (e: any) {
+      listError = e && e.message ? String(e.message) : "Vendor list failed";
+    }
     return {
       vendors: vendors,
       selectedVendor: "",
       identity: null,
       purchasing: null,
       ap: null,
-      scorecard: scorecard.data,
+      scorecard: null,
       hrefs: {},
       sources: [],
       mikeBrief: null,
       mikeSource: "rules",
-      errors: scorecard.ok ? [] : [scorecard.error],
+      errors: listError ? [listError] : [],
     };
   }
 
-  const purchasingVendors = await callGet(
-    getPurchasingVendors,
-    opts.request,
-    "/api/purchasing/vendors",
-    filters
-  );
+  const scorecardExtra = { vendor: vendor };
+  const vendorKey = vendor;
+  const [scorecard, purchasingVendors] = await Promise.all([
+    callGet(getVendorScorecard, opts.request, "/api/vendor-scorecard", filters, scorecardExtra),
+    callGet(getPurchasingVendors, opts.request, "/api/purchasing/vendors", filters),
+  ]);
+  const vendors = Array.isArray(scorecard.data && scorecard.data.vendors) ? scorecard.data.vendors : [];
+  const selected = scorecard.data && scorecard.data.selected ? scorecard.data.selected : null;
+  const name = text((selected && selected.name) || vendor);
   const purchasingRows = Array.isArray(purchasingVendors.data && purchasingVendors.data.rows)
     ? purchasingVendors.data.rows
     : [];

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
       salesman: filterText(searchParams.get("salesman")),
       branch: filterText(searchParams.get("branch")),
       customer: String(searchParams.get("customer") || "").trim(),
-      skipNarrative: searchParams.get("skipNarrative") === "1",
+      skipNarrative: searchParams.get("skipNarrative") !== "0",
     });
     return NextResponse.json(data);
   } catch (e: any) {
