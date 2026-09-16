@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
+import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
@@ -97,6 +98,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "PDF failed" }, { status: 500 });
+    const message = e && e.message ? String(e.message) : "PDF failed";
+    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
   }
 }

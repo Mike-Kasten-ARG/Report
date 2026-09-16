@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromMaster, writeAuditEvent } from "../../../lib/audit";
+import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsMaster } from "../../../lib/collections/letterAuth";
 import {
   isLetterTypeWriteError,
@@ -18,7 +19,7 @@ export const runtime = "nodejs";
 
 function clientErrorStatus(message: string): number {
   if (/not found/i.test(message)) return 404;
-  if (/TODO\(backend\)/.test(message)) return 500;
+  if (collectionsSetupHttpStatus(message) === 503) return 503;
   return 400;
 }
 
@@ -37,7 +38,8 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    return NextResponse.json({ error: letterTypeDbSetupError(e) }, { status: 500 });
+    const message = letterTypeDbSetupError(e);
+    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
   }
 }
 

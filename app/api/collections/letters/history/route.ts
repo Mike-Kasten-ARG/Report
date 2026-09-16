@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { listLetterHistory } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { parseLetterHistoryQuery } from "../../../../lib/collections/letterHistory";
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "History failed" }, { status: 500 });
+    const message = e && e.message ? String(e.message) : "History failed";
+    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
   }
 }

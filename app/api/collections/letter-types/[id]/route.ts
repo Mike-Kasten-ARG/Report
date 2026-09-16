@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromMaster, writeAuditEvent } from "../../../../lib/audit";
+import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsMaster } from "../../../../lib/collections/letterAuth";
 import { isLetterTypeWriteError, parseLetterTypeWrite } from "../../../../lib/collections/letterTypes";
 import {
@@ -13,7 +14,7 @@ export const runtime = "nodejs";
 
 function clientErrorStatus(message: string): number {
   if (/not found/i.test(message)) return 404;
-  if (/TODO\(backend\)/.test(message)) return 500;
+  if (collectionsSetupHttpStatus(message) === 503) return 503;
   return 400;
 }
 

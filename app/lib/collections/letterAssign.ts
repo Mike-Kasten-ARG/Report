@@ -1,6 +1,11 @@
 import { getSql } from "../db";
 import { newId } from "../askSaved/ids";
 import {
+  collectionsSetupErrorMessage,
+  collectionsTablesReadable,
+  wrapCollectionsDb,
+} from "./dbAccess";
+import {
   mapLetterHistoryRow,
   parseLetterHistoryAction,
   type LetterHistoryAction,
@@ -10,22 +15,22 @@ import {
 import type { CollectionLetterType } from "./letterTypes";
 import { listLetterTypeMasters } from "./letterTypeStore";
 
-function isPermissionError(e: any) {
-  const msg = String((e && e.message) || e || "").toLowerCase();
-  return msg.indexOf("permission denied") >= 0;
-}
-
 export function letterAssignDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.collection_letter_assignments as the database owner (see app/lib/collections/letter-assignments.sql), then GRANT SELECT/INSERT to the app role. " +
-    msg
+  return collectionsSetupErrorMessage(
+    e,
+    "TODO(backend): create public.collection_letter_assignments as the database owner (see app/lib/collections/letter-assignments.sql), then GRANT SELECT/INSERT to the app role."
   );
 }
 
 export async function ensureLetterAssignSchema() {
   const sql = getSql();
+  if (
+    await collectionsTablesReadable(async function () {
+      await sql`SELECT 1 FROM public.collection_letter_assignments LIMIT 0`;
+    }, letterAssignDbSetupError)
+  ) {
+    return;
+  }
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.collection_letter_assignments (
@@ -56,10 +61,7 @@ export async function ensureLetterAssignSchema() {
       ON public.collection_letter_assignments USING gin (invoice_ids)
     `;
   } catch (e: any) {
-    if (isPermissionError(e)) {
-      throw new Error(letterAssignDbSetupError(e));
-    }
-    throw e;
+    throw new Error(letterAssignDbSetupError(e));
   }
 }
 
@@ -81,25 +83,27 @@ export async function saveLetterAssignment(opts: {
   const assignedByUserId = String(opts.assignedByUserId || "").trim() || null;
   const action = parseLetterHistoryAction(opts.action) || "assign";
   const invoiceJson = JSON.stringify(opts.invoiceIds || []);
-  await sql`
-    INSERT INTO public.collection_letter_assignments (
-      id, tenant_id, company_tag, letter_type_id, customer_id, invoice_ids,
-      assigned_by, assigned_by_user_id, action, created_at
-    )
-    VALUES (
-      ${assignmentId}::uuid,
-      ${opts.tenantId}::uuid,
-      ${opts.companyTag},
-      ${opts.letterType.id},
-      ${customerId},
-      ${invoiceJson}::jsonb,
-      ${assignedBy},
-      ${assignedByUserId},
-      ${action},
-      now()
-    )
-  `;
-  return { assignmentId: assignmentId, action: action };
+  return wrapCollectionsDb(async function () {
+    await sql`
+      INSERT INTO public.collection_letter_assignments (
+        id, tenant_id, company_tag, letter_type_id, customer_id, invoice_ids,
+        assigned_by, assigned_by_user_id, action, created_at
+      )
+      VALUES (
+        ${assignmentId}::uuid,
+        ${opts.tenantId}::uuid,
+        ${opts.companyTag},
+        ${opts.letterType.id},
+        ${customerId},
+        ${invoiceJson}::jsonb,
+        ${assignedBy},
+        ${assignedByUserId},
+        ${action},
+        now()
+      )
+    `;
+    return { assignmentId: assignmentId, action: action };
+  }, letterAssignDbSetupError);
 }
 
 export async function listLetterHistory(opts: {
@@ -125,22 +129,24 @@ export async function listLetterHistory(opts: {
   } catch {
     catalog = [];
   }
-  const rows = await sql`
-    SELECT id, letter_type_id, customer_id, invoice_ids, assigned_by, assigned_by_user_id, action, created_at
-    FROM public.collection_letter_assignments
-    WHERE tenant_id = ${tenantId}::uuid
-      AND (${customerId}::text IS NULL OR customer_id = ${customerId})
-      AND (${invoiceJson}::jsonb IS NULL OR invoice_ids @> ${invoiceJson}::jsonb)
-      AND (${letterTypeId}::text IS NULL OR letter_type_id = ${letterTypeId})
-      AND (${action}::text IS NULL OR action = ${action})
-      AND (${from}::date IS NULL OR created_at >= ${from}::date)
-      AND (${to}::date IS NULL OR created_at < (${to}::date + interval '1 day'))
-    ORDER BY created_at DESC
-    LIMIT ${limit}
-  `;
-  const out: LetterHistoryEvent[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    out.push(mapLetterHistoryRow(rows[i], catalog));
-  }
-  return out;
+  return wrapCollectionsDb(async function () {
+    const rows = await sql`
+      SELECT id, letter_type_id, customer_id, invoice_ids, assigned_by, assigned_by_user_id, action, created_at
+      FROM public.collection_letter_assignments
+      WHERE tenant_id = ${tenantId}::uuid
+        AND (${customerId}::text IS NULL OR customer_id = ${customerId})
+        AND (${invoiceJson}::jsonb IS NULL OR invoice_ids @> ${invoiceJson}::jsonb)
+        AND (${letterTypeId}::text IS NULL OR letter_type_id = ${letterTypeId})
+        AND (${action}::text IS NULL OR action = ${action})
+        AND (${from}::date IS NULL OR created_at >= ${from}::date)
+        AND (${to}::date IS NULL OR created_at < (${to}::date + interval '1 day'))
+      ORDER BY created_at DESC
+      LIMIT ${limit}
+    `;
+    const out: LetterHistoryEvent[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      out.push(mapLetterHistoryRow(rows[i], catalog));
+    }
+    return out;
+  }, letterAssignDbSetupError);
 }

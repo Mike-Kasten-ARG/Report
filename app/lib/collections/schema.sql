@@ -17,3 +17,4 @@
 -- Email is out of scope.
 --
 -- Promise-to-pay + promise notes + call logs DDL: app/lib/collections/promises.sql
+-- Owner one-shot (all collection_* tables + GRANTs): app/lib/collections/owner-setup.sql

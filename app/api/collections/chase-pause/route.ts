@@ -7,6 +7,7 @@ import {
   resolveChasePause,
   upsertChasePause,
 } from "../../../lib/collections/chasePauseStore";
+import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +46,8 @@ export async function GET(request: Request) {
     });
     return NextResponse.json({ pauses: pauses }, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
-    return NextResponse.json({ error: chasePauseDbSetupError(e) }, { status: 500 });
+    const message = chasePauseDbSetupError(e);
+    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
   }
 }
 
@@ -107,6 +109,7 @@ export async function POST(request: Request) {
       reason: status.reason,
     });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: chasePauseDbSetupError(e) }, { status: 500 });
+    const message = chasePauseDbSetupError(e);
+    return NextResponse.json({ ok: false, error: message }, { status: collectionsSetupHttpStatus(message) });
   }
 }

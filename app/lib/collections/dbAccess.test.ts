@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  collectionsSetupErrorMessage,
+  collectionsSetupHttpStatus,
+  collectionsTablesReadable,
+  isCollectionsMissingRelation,
+  isCollectionsPermissionError,
+  wrapCollectionsDb,
+} from "./dbAccess";
+
+test("permission denied is distinct from missing relation", function () {
+  assert.equal(isCollectionsPermissionError(new Error("permission denied for table collection_promises")), true);
+  assert.equal(isCollectionsPermissionError(new Error("relation collection_promises does not exist")), false);
+  assert.equal(isCollectionsMissingRelation(new Error("relation collection_promises does not exist")), true);
+  assert.equal(isCollectionsMissingRelation(new Error("permission denied for schema public")), false);
+});
+
+test("setup error keeps an existing TODO(backend) prefix", function () {
+  const todo = "TODO(backend): create public.collection_promises as the database owner.";
+  assert.equal(collectionsSetupErrorMessage(new Error(todo), "ignored"), todo);
+  const wrapped = collectionsSetupErrorMessage(
+    new Error("permission denied for table collection_notes"),
+    "TODO(backend): GRANT SELECT on collection_notes."
+  );
+  assert.equal(wrapped.indexOf("TODO(backend)") === 0, true);
+  assert.equal(wrapped.indexOf("permission denied") >= 0, true);
+});
+
+test("setup HTTP status is 503 for GRANT/DDL, 500 otherwise", function () {
+  assert.equal(collectionsSetupHttpStatus("TODO(backend): create public.collection_promises"), 503);
+  assert.equal(collectionsSetupHttpStatus("permission denied for table collection_notes"), 503);
+  assert.equal(collectionsSetupHttpStatus("customerId is required"), 500);
+});
+
+test("readable probe skips DDL when SELECT works", async function () {
+  const readable = await collectionsTablesReadable(async function () {
+    return 1;
+  }, function () {
+    return "TODO(backend): should not run";
+  });
+  assert.equal(readable, true);
+});
+
+test("readable probe returns false when the table is missing so CREATE can be attempted", async function () {
+  const readable = await collectionsTablesReadable(
+    async function () {
+      throw new Error('relation "collection_promises" does not exist');
+    },
+    function () {
+      return "TODO(backend): unused";
+    }
+  );
+  assert.equal(readable, false);
+});
+
+test("readable probe throws an honest GRANT error when SELECT is denied", async function () {
+  await assert.rejects(
+    function () {
+      return collectionsTablesReadable(
+        async function () {
+          throw new Error("permission denied for table collection_promises");
+        },
+        function (e) {
+          return collectionsSetupErrorMessage(e, "TODO(backend): GRANT SELECT on collection_promises.");
+        }
+      );
+    },
+    function (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg.indexOf("TODO(backend)") === 0 && msg.indexOf("permission denied") >= 0;
+    }
+  );
+});
+
+test("wrapCollectionsDb maps permission denied onto the setup message", async function () {
+  await assert.rejects(
+    function () {
+      return wrapCollectionsDb(
+        async function () {
+          throw new Error("permission denied for table collection_letter_assignments");
+        },
+        function (e) {
+          return collectionsSetupErrorMessage(
+            e,
+            "TODO(backend): GRANT SELECT/INSERT on collection_letter_assignments."
+          );
+        }
+      );
+    },
+    /TODO\(backend\).*permission denied/
+  );
+});
