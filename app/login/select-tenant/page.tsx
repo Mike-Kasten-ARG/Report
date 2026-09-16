@@ -107,7 +107,7 @@ export default function SelectTenantPage() {
             <label
               key={t.id}
               htmlFor={inputId}
-              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 ${
+              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 ${
                 selected === t.id ? "border-m-accent bg-m-dark" : "border-m-border hover:border-m-accent/60"
               }`}
             >

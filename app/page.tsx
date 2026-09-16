@@ -1,14 +1,34 @@
-import { redirect } from "next/navigation";
 import { auth } from "../auth";
-import { firstAllowedHref } from "./lib/nav/tabs";
+import HomeLaunchpad from "./components/HomeLaunchpad";
+import { canShowAskMike, homeTiles } from "./lib/nav/home";
+
+export const metadata = {
+  title: "Home · MCubed BI",
+};
+
+export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const session = await auth();
   const user = session && session.user;
-  redirect(
-    firstAllowedHref({
-      isMaster: !!(user && user.isMaster),
-      allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
-    })
+  const access = {
+    isMaster: !!(user && user.isMaster),
+    allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
+  };
+  const username = user && user.username ? String(user.username) : "";
+  const tenantName =
+    user && user.tenantName
+      ? String(user.tenantName)
+      : user && user.tenantCompanyTag
+        ? String(user.tenantCompanyTag)
+        : "";
+
+  return (
+    <HomeLaunchpad
+      tiles={homeTiles(access)}
+      username={username}
+      tenantName={tenantName}
+      canAskMike={canShowAskMike(access)}
+    />
   );
 }

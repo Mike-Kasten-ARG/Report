@@ -15,6 +15,7 @@ Grounded questions across the dashes Ask Mike can read. Every numeric claim must
 | 8 | GL | What is GL net sales and the quick ratio? | `get_gl_overview`, `get_gl_ratios` |
 | 9 | Open Orders | How much is in open orders and expiring quotes? | `get_open_orders_summary` |
 | 10 | Scorecards | What is the sales scorecard grade? | `get_sales_scorecard` |
+| 10b | Scorecards | What is the salesperson scorecard rank vs other reps? | `get_salesperson_scorecard` |
 | 11 | Customer 360 | How healthy is this customer and what should I do next? | `get_customer_360` |
 | 12 | Vendor 360 | How healthy is this vendor and what should I do next? | `get_vendor_360` |
 | 13 | Salesman 360 | How healthy is this salesman and what should I do next? | `get_salesman_360` |

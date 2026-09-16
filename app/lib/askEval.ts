@@ -85,6 +85,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "Sales scorecard grade",
   },
   {
+    id: "salesperson-score",
+    question: "What is the salesperson scorecard rank vs other reps?",
+    domain: "Scorecards",
+    expectedTools: ["get_salesperson_scorecard"],
+    chip: "Salesperson scorecard",
+  },
+  {
     id: "customer-360",
     question: "How healthy is this customer and what should I do next?",
     domain: "Customer 360",
@@ -183,6 +190,7 @@ export function suggestAskTools(question: string): string[] {
     addTool(hits, "get_sales_scorecard");
     if (/customer/.test(q)) addTool(hits, "get_customer_scorecard");
     if (/vendor/.test(q)) addTool(hits, "get_vendor_scorecard");
+    if (/salesperson|salesman|rep/.test(q)) addTool(hits, "get_salesperson_scorecard");
   }
 
   if (

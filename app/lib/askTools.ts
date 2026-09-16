@@ -1,5 +1,6 @@
 import { GET as getExecutiveOverview } from "../api/executive-overview/route";
 import { GET as getSalesScorecard } from "../api/sales-scorecard/route";
+import { GET as getSalespersonScorecard } from "../api/salesperson-scorecard/route";
 import { GET as getCustomerScorecard } from "../api/customer-scorecard/route";
 import { GET as getVendorScorecard } from "../api/vendor-scorecard/route";
 import { GET as getInvoiceKpis } from "../api/kpis/route";
@@ -328,6 +329,44 @@ const ASK_TOOLS: AskToolDef[] = [
           step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
           step("Salesman 360", href(scoped, "/mikes-360/salesman")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_salesperson_scorecard",
+    description:
+      "Score one salesperson (or the top book by sales) vs peer reps: sales $, GP$, YoY growth, invoice count, GP%.",
+    parameters: schema({
+      salesperson: {
+        type: "string",
+        description: "Salesperson name or code; omit for the page-selected or top book by sales",
+      },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const salesperson = argText(args, "salesperson");
+      const extra = salesperson ? { salesperson: salesperson } : undefined;
+      const result = await callGet(getSalespersonScorecard, scoped, "/api/salesperson-scorecard", extra);
+      if (!result.ok) return result;
+      const d = result.data || {};
+      const selectedHref =
+        d.selected && d.selected.salesman
+          ? href(scoped, "/executive-scorecards/salesperson", { salesperson: d.selected.salesman })
+          : href(scoped, "/executive-scorecards/salesperson");
+      return {
+        ok: true,
+        data: {
+          vsLabel: d.vsLabel,
+          peers: d.peers,
+          selected: d.selected,
+          mom: d.mom,
+        },
+        sources: [source("Salesperson Scorecard", selectedHref, "selected rep vs peers")],
+        nextSteps: [
+          step("Open this salesperson scorecard", selectedHref),
+          step("Salesman 360", href(scoped, "/mikes-360/salesman", d.selected && d.selected.salesman ? { salesman: d.selected.salesman } : salesperson ? { salesman: salesperson } : undefined)),
+          step("Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
         ],
       };
     },

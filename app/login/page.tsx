@@ -58,7 +58,10 @@ function LoginForm() {
   }
 
   return (
-    <AuthScreen title="Sign in with your username">
+    <AuthScreen
+      title="Sign in"
+      subtitle="Use your MCubed BI username and password to open the command center."
+    >
       <form onSubmit={onSubmit} noValidate>
         {error ? (
           <p id="login-error" className="mb-4 text-sm text-red-300" role="alert">
@@ -78,6 +81,7 @@ function LoginForm() {
           enterKeyHint="next"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
+          disabled={pending}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "login-error" : undefined}
           className={authFieldClass + " mb-4"}
@@ -93,6 +97,7 @@ function LoginForm() {
           enterKeyHint="go"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          disabled={pending}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "login-error" : undefined}
           className={authFieldClass + " mb-6"}
@@ -107,7 +112,13 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<AuthScreen title="Sign in with your username">{null}</AuthScreen>}>
+    <Suspense
+      fallback={
+        <AuthScreen title="Sign in" subtitle="Use your MCubed BI username and password to open the command center.">
+          {null}
+        </AuthScreen>
+      }
+    >
       <LoginForm />
     </Suspense>
   );
