@@ -29,7 +29,8 @@ export type CollectionTask = {
   followUpAt: string | null;
   /** Not populated until collector assignment exists. */
   owner: string | null;
-  source: "ar-aging";
+  /** Aging-derived queue rows, or a manual/PTP follow-up when aging has no row yet. */
+  source: "ar-aging" | "follow-up";
 };
 
 export type ArAgingCustomerRow = {
@@ -73,7 +74,7 @@ export const TASK_STATUSES: CollectionTaskStatus[] = ["open", "in_progress", "pr
 export const TASK_PRIORITIES: CollectionTaskPriority[] = ["high", "medium", "normal"];
 
 export const COLLECTIONS_TASK_NOTE =
-  "Tasks are derived from open AR aging. Set a follow-up date to place a customer on the calendar. Promise-to-pay dates use that same follow-up date. Payment posting is not in this release.";
+  "Tasks are derived from open AR aging. Set a follow-up date to place a customer on the calendar. Promise-to-pay dates use that same follow-up date. Payment posting is not in this release. If aging is empty, create a follow-up task with a customer and date.";
 
 function money(n: unknown) {
   const value = Number(n);
@@ -191,7 +192,7 @@ export function filterCollectionTasks(tasks: CollectionTask[], filters: Collecti
   const out: CollectionTask[] = [];
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i];
-    if (aging && aging !== "all" && task.agingBucket !== aging) continue;
+    if (aging && aging !== "all" && task.source !== "follow-up" && task.agingBucket !== aging) continue;
     if (priority && priority !== "all" && task.priority !== priority) continue;
     if (status && status !== "all" && task.status !== status) continue;
     if (q) {

@@ -88,7 +88,9 @@ export default function ContactDetailDrawer({
             <h2 id="crm-contact-drawer-title" className="mt-1 truncate text-lg font-semibold text-white">
               {contact.name}
             </h2>
-            <p className="truncate text-xs text-m-text-muted">{contact.partyType || contact.id}</p>
+            <p className="truncate text-xs text-m-text-muted">
+              {[contact.contactType, contact.partyType].filter(Boolean).join(" · ") || contact.id}
+            </p>
           </div>
           <button ref={closeRef} type="button" className="ui-btn px-3 text-sm" onClick={onClose}>
             Close

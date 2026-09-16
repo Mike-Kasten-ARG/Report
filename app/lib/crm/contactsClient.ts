@@ -47,6 +47,7 @@ export function normalizeCrmContact(value: unknown): CrmContact | null {
 export async function fetchCrmContacts(
   filters: {
     partyType?: string;
+    contactType?: string;
     name?: string;
     email?: string;
     q?: string;
@@ -58,6 +59,7 @@ export async function fetchCrmContacts(
 ): Promise<CrmContactsPage & { error?: string; status: number }> {
   const params = new URLSearchParams();
   if (filters.partyType) params.set("party_type", filters.partyType);
+  if (filters.contactType) params.set("contactType", filters.contactType);
   if (filters.name) params.set("name", filters.name);
   if (filters.email) params.set("email", filters.email);
   if (filters.q) params.set("q", filters.q);

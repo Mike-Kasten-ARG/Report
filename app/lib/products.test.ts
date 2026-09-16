@@ -53,6 +53,7 @@ test("product catalog is BI plus master-only CRM and MCubed Collections", functi
 test("productFromPath uses pathPrefixes so new products can be added without a switcher rewrite", function () {
   assert.equal(productFromPath("/crm").id, "crm");
   assert.equal(productFromPath("/crm/").id, "crm");
+  assert.equal(productFromPath("/crm/contacts").id, "crm");
   assert.equal(productFromPath("/crm/accounts").id, "crm");
   assert.equal(productFromPath("/crm/accounts/abc").id, "crm");
   assert.equal(productFromPath("/crm/contacts").id, "crm");
@@ -113,6 +114,7 @@ test("productsForSession hides masterOnly entries unless isMaster / is_master", 
 test("master-only path helper covers CRM and Collections pages and APIs", function () {
   assert.equal(isMasterOnlyAppPath("/crm"), true);
   assert.equal(isMasterOnlyAppPath("/crm/future"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts/abc"), true);
   assert.equal(isMasterOnlyAppPath("/crm/contacts"), true);
@@ -154,6 +156,7 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm/future"), true);
   assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/crm/contacts"), true);
+  assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/"), false);
   assert.equal(isCrmPath("/invoice-dash"), false);
   assert.equal(isCollectionsPath("/collections"), true);

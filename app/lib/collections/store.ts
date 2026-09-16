@@ -229,10 +229,29 @@ function wrapDb<T>(fn: () => Promise<T>): Promise<T> {
 
 /**
  * Last write wins on collection_task_follow_ups. GET /api/collections/tasks
- * only returns AR-aging–derived tasks, so a follow-up for a customer not yet
- * on the aging list is stored but will not appear on the calendar until they
- * are collections work (Coder 4 POST later if needed).
+ * merges AR-aging rows with stored follow-ups, so a manual create-task or PTP
+ * date still appears on the calendar when aging is empty.
  */
+async function writeCalendarFollowUp(opts: {
+  tenantId: string;
+  customerId: string;
+  customerName?: string | null;
+  followUpAt: string;
+  userId?: string | null;
+  source?: "task" | "promise";
+}) {
+  const write = brokenPromiseFollowUp({ customerId: opts.customerId, followUpAt: opts.followUpAt });
+  if (write.taskId === "cust:") return;
+  await upsertFollowUp({
+    tenantId: opts.tenantId,
+    taskId: write.taskId,
+    followUpAt: opts.followUpAt,
+    userId: text(opts.userId) || undefined,
+    source: opts.source || "promise",
+    customerName: opts.customerName,
+  });
+}
+
 async function writeBrokenFollowUp(opts: { tenantId: string; customerId: string; userId?: string | null }) {
   const write = brokenPromiseFollowUp({ customerId: opts.customerId, followUpAt: utcToday() });
   if (write.taskId === "cust:") return;
@@ -395,6 +414,18 @@ export async function createPromise(opts: {
     `;
     return rowToPromise(rows[0]);
   });
+  try {
+    await writeCalendarFollowUp({
+      tenantId: opts.tenantId,
+      customerId: customerId,
+      customerName: customerName,
+      followUpAt: followUpAt,
+      userId: createdBy,
+      source: "promise",
+    });
+  } catch {
+    // Promise is saved; calendar write retries on the next follow-up or PTP update.
+  }
   if (shouldWriteBrokenFollowUp("open", storedStatus)) {
     await writeBrokenFollowUp({ tenantId: opts.tenantId, customerId: customerId, userId: createdBy });
   }
@@ -448,6 +479,18 @@ export async function updatePromise(opts: {
     return { saved: saved, existingStored: existingStored, storedStatus: storedStatus, customerId: existing.customerId };
   });
   if (!result || !result.saved) return null;
+  try {
+    await writeCalendarFollowUp({
+      tenantId: opts.tenantId,
+      customerId: result.customerId,
+      customerName: result.saved.customerName,
+      followUpAt: result.saved.followUpAt,
+      userId: result.saved.createdBy,
+      source: "promise",
+    });
+  } catch {
+    // Promise is saved; calendar write retries on the next follow-up or PTP update.
+  }
   if (shouldWriteBrokenFollowUp(result.existingStored, result.storedStatus)) {
     await writeBrokenFollowUp({
       tenantId: opts.tenantId,

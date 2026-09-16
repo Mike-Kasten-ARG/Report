@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
 import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import { CRM_CONTACT_TYPES, parseContactType } from "../../lib/crm/contactHygiene";
 import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
 
@@ -15,21 +16,25 @@ function dash(value: string): string {
 export default function CrmContactsClient({
   initialId,
   initialPartyType,
+  initialContactType,
   initialName,
   initialEmail,
   initialNteCustomerId,
 }: {
   initialId?: string;
   initialPartyType?: string;
+  initialContactType?: string;
   initialName?: string;
   initialEmail?: string;
   initialNteCustomerId?: string;
 }) {
   const [partyType, setPartyType] = useState(initialPartyType || "");
+  const [contactType, setContactType] = useState(parseContactType(initialContactType) || "");
   const [name, setName] = useState(initialName || "");
   const [email, setEmail] = useState(initialEmail || "");
   const [applied, setApplied] = useState({
     partyType: initialPartyType || "",
+    contactType: parseContactType(initialContactType) || "",
     name: initialName || "",
     email: initialEmail || "",
   });
@@ -52,6 +57,7 @@ export default function CrmContactsClient({
       setError(null);
       fetchCrmContacts({
         partyType: applied.partyType,
+        contactType: applied.contactType,
         name: applied.name,
         email: applied.email,
         nteCustomerId: initialNteCustomerId,
@@ -73,7 +79,7 @@ export default function CrmContactsClient({
         cancelled = true;
       };
     },
-    [applied.partyType, applied.name, applied.email, initialNteCustomerId, page]
+    [applied.partyType, applied.contactType, applied.name, applied.email, initialNteCustomerId, page]
   );
 
   useEffect(
@@ -101,7 +107,7 @@ export default function CrmContactsClient({
 
   function applyFilters() {
     setPage(1);
-    setApplied({ partyType: partyType, name: name, email: email });
+    setApplied({ partyType: partyType, contactType: contactType, name: name, email: email });
   }
 
   function openContact(contact: CrmContact) {
@@ -124,7 +130,7 @@ export default function CrmContactsClient({
   return (
     <div>
       <form
-        className="mb-5 grid gap-3 md:grid-cols-4"
+        className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-5"
         onSubmit={function (event) {
           event.preventDefault();
           applyFilters();
@@ -143,6 +149,27 @@ export default function CrmContactsClient({
           >
             <option value="">All</option>
             {partyTypes.map(function (type) {
+              return (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <label>
+          <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
+            Contact type
+          </span>
+          <select
+            className="ui-input"
+            value={contactType}
+            onChange={function (event) {
+              setContactType(event.target.value);
+            }}
+          >
+            <option value="">All</option>
+            {CRM_CONTACT_TYPES.map(function (type) {
               return (
                 <option key={type} value={type}>
                   {type}
