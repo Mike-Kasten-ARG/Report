@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import CollectionsAgingCards from "../../components/CollectionsAgingCards";
+import CollectionsPageFrame from "../../components/CollectionsPageFrame";
 
 export const metadata: Metadata = {
   title: "Aging Dashboard · MCubed Collections",
@@ -8,6 +9,11 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
+/** Slim manager strip above Coder 1 Aging cards. Do not fold the strip into those cards. */
 export default function CollectionsHomepage() {
-  return <CollectionsAgingCards asPage />;
+  return (
+    <CollectionsPageFrame>
+      <CollectionsAgingCards asPage />
+    </CollectionsPageFrame>
+  );
 }

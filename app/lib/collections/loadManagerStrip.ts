@@ -1,0 +1,216 @@
+import type { NextResponse } from "next/server";
+import { getSql } from "../db";
+import { requireCollectionsTenant } from "./letterAuth";
+import { loadCollectionsAgingSummary } from "./loadAging";
+import {
+  agingBucketsFromApiPayload,
+  agingFromSqlRows,
+  countMetric,
+  dbUnavailable,
+  emptyCountMetric,
+  emptyManagerStrip,
+  emptyStripAging,
+  lettersSentFromHistory,
+  markAgingSource,
+  type CollectionsManagerStripPayload,
+  type StripAging,
+  type StripCountMetric,
+} from "./managerStrip";
+
+function asRecord(row: unknown): Record<string, unknown> {
+  if (row && typeof row === "object") return row as Record<string, unknown>;
+  return {};
+}
+
+/** Same loader as GET /api/collections/aging (Coder 1 / Big Dog). */
+export async function loadAgingFromCollectionsApi(companyTag: string): Promise<StripAging | null> {
+  try {
+    const summary = await loadCollectionsAgingSummary({ companyTag: companyTag });
+    const parsed = agingBucketsFromApiPayload(summary);
+    if (parsed) return markAgingSource(parsed, "aging-api");
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Same five Coder 1 buckets, invoice grain, when the aging routes are not live yet. */
+export async function loadAgingFromOpenAr(companyTag: string): Promise<StripAging> {
+  const tag = String(companyTag || "").trim() || null;
+  try {
+    const sql = getSql();
+    const rows = await sql`
+      SELECT
+        MAX(x.as_of) as as_of,
+        x.bucket_id,
+        COALESCE(SUM(x.balance), 0) as balance,
+        COUNT(*)::int as invoice_count,
+        COUNT(DISTINCT x.customer_key)::int as customer_count
+      FROM (
+        SELECT
+          CURRENT_DATE::text as as_of,
+          COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_key,
+          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
+          CASE
+            WHEN due_date IS NULL THEN '0-30'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 30 THEN '0-30'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 60 THEN '30-60'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 90 THEN '60-90'
+            WHEN GREATEST(0, CURRENT_DATE - due_date) < 120 THEN '90-120'
+            ELSE '120+'
+          END as bucket_id
+        FROM (
+          SELECT
+            ar.cust_num,
+            ar.balance,
+            CASE
+              WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN NULL
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.due_date)::timestamp::date
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+              WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+              ELSE NULL
+            END as due_date
+          FROM public.nte_accounting_open_ar ar
+          WHERE 1=1
+            AND (${tag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${tag})
+        ) ar
+      ) x
+      WHERE x.balance > 0
+      GROUP BY x.bucket_id
+    `;
+    const mapped: Array<{ bucketId: unknown; balance: unknown; invoiceCount: unknown; customerCount: unknown }> = [];
+    let asOf: string | null = null;
+    for (let i = 0; i < rows.length; i++) {
+      const rec = asRecord(rows[i]);
+      if (!asOf && rec.as_of) asOf = String(rec.as_of).slice(0, 10);
+      mapped.push({
+        bucketId: rec.bucket_id,
+        balance: rec.balance,
+        invoiceCount: rec.invoice_count,
+        customerCount: rec.customer_count,
+      });
+    }
+    return agingFromSqlRows(mapped, asOf);
+  } catch (e) {
+    return emptyStripAging(dbUnavailable(e) ? "Open AR aging is not available yet." : "Open AR aging is not available yet.");
+  }
+}
+
+export async function loadOpenPtp(tenantId: string): Promise<StripCountMetric> {
+  const id = String(tenantId || "").trim();
+  if (!id) return emptyCountMetric("Promise-to-pay is not available yet.");
+  try {
+    const sql = getSql();
+    const rows = await sql`
+      SELECT
+        COALESCE(SUM(CASE
+          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= CURRENT_DATE THEN amount
+          ELSE 0
+        END), 0) as amount,
+        COALESCE(SUM(CASE
+          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= CURRENT_DATE THEN 1
+          ELSE 0
+        END), 0)::int as count
+      FROM public.collection_promises
+      WHERE tenant_id = ${id}::uuid
+    `;
+    const rec = asRecord(rows[0]);
+    return countMetric({ count: rec.count, amount: rec.amount });
+  } catch (e) {
+    if (dbUnavailable(e)) return emptyCountMetric("Promise-to-pay is not available yet.");
+    return emptyCountMetric("Promise-to-pay is not available yet.");
+  }
+}
+
+export async function loadLettersSent(tenantId: string): Promise<StripCountMetric> {
+  const id = String(tenantId || "").trim();
+  if (!id) return emptyCountMetric("Letter history is not available yet.");
+  try {
+    const sql = getSql();
+    const rows = await sql`
+      SELECT
+        COUNT(*)::int as total,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(action, '')) IN ('pdf', 'print', 'printed') THEN 1 ELSE 0 END), 0)::int as pdf_count
+      FROM public.collection_letter_assignments
+      WHERE tenant_id = ${id}::uuid
+    `;
+    const rec = asRecord(rows[0]);
+    return lettersSentFromHistory({ total: rec.total, pdfCount: rec.pdf_count, hasAction: true });
+  } catch (e) {
+    const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
+    if (msg.indexOf("action") >= 0 && (msg.indexOf("does not exist") >= 0 || msg.indexOf("column") >= 0)) {
+      try {
+        const sql = getSql();
+        const rows = await sql`
+          SELECT COUNT(*)::int as total
+          FROM public.collection_letter_assignments
+          WHERE tenant_id = ${id}::uuid
+        `;
+        const rec = asRecord(rows[0]);
+        return lettersSentFromHistory({ total: rec.total, hasAction: false });
+      } catch (inner) {
+        if (dbUnavailable(inner)) return emptyCountMetric("Letter history is not available yet.");
+        return emptyCountMetric("Letter history is not available yet.");
+      }
+    }
+    if (dbUnavailable(e)) return emptyCountMetric("Letter history is not available yet.");
+    return emptyCountMetric("Letter history is not available yet.");
+  }
+}
+
+export async function loadOverdueFollowUpsFromStore(tenantId: string): Promise<StripCountMetric> {
+  const id = String(tenantId || "").trim();
+  if (!id) return emptyCountMetric("Follow-up dates are not available yet.");
+  try {
+    const sql = getSql();
+    const rows = await sql`
+      SELECT COUNT(*)::int as count
+      FROM public.collection_task_follow_ups
+      WHERE tenant_id = ${id}::uuid
+        AND follow_up_at < CURRENT_DATE
+    `;
+    const rec = asRecord(rows[0]);
+    return countMetric({ count: rec.count, amount: 0 });
+  } catch (e) {
+    if (dbUnavailable(e)) return emptyCountMetric("Follow-up dates are not available yet.");
+    return emptyCountMetric("Follow-up dates are not available yet.");
+  }
+}
+
+export async function loadCollectionsManagerStrip(opts: {
+  companyTag: string;
+  tenantId: string;
+}): Promise<CollectionsManagerStripPayload> {
+  const companyTag = String(opts.companyTag || "");
+  const tenantId = String(opts.tenantId || "");
+
+  const [agingApi, openPtp, lettersSent, overdueFollowUps] = await Promise.all([
+    loadAgingFromCollectionsApi(companyTag),
+    loadOpenPtp(tenantId),
+    loadLettersSent(tenantId),
+    loadOverdueFollowUpsFromStore(tenantId),
+  ]);
+
+  return {
+    aging: agingApi || (await loadAgingFromOpenAr(companyTag)),
+    openPtp: openPtp,
+    lettersSent: lettersSent,
+    overdueFollowUps: overdueFollowUps,
+  };
+}
+
+export async function managerStripResponse(
+  request: Request
+): Promise<{ ok: true; data: CollectionsManagerStripPayload } | { ok: false; response: NextResponse }> {
+  const scoped = await requireCollectionsTenant(request);
+  if (!scoped.ok) return scoped;
+  const data = await loadCollectionsManagerStrip({
+    companyTag: scoped.companyTag,
+    tenantId: scoped.tenant.tenantId,
+  });
+  return { ok: true, data: data };
+}
+
+export function managerStripUnauthorizedEmpty(): CollectionsManagerStripPayload {
+  return emptyManagerStrip();
+}

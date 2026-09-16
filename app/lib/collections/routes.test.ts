@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERS_HREF,
+  COLLECTIONS_MANAGER_STRIP_HREF,
   COLLECTIONS_NAV,
   COLLECTIONS_TASK_LIST_HREF,
   collectionsLettersHref,
@@ -12,6 +13,12 @@ import {
   letterBucketFromSearch,
   LETTER_BUCKET_IDS,
 } from "./routes";
+
+test("manager strip mounts on Homepage and Task List routes", function () {
+  assert.equal(COLLECTIONS_HOME_HREF, "/collections/homepage");
+  assert.equal(COLLECTIONS_TASK_LIST_HREF, "/collections/task-list");
+  assert.equal(COLLECTIONS_MANAGER_STRIP_HREF, "/api/collections/manager-strip");
+});
 
 test("Collections nav is Homepage (Aging), Task List, and Letters", function () {
   assert.deepEqual(
