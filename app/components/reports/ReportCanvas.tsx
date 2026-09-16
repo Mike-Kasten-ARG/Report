@@ -99,7 +99,7 @@ export default function ReportCanvas({
   if (loading && !pages.length) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent" aria-hidden="true" />
+        <div className="ui-spinner" aria-hidden="true" />
         <p className="text-sm text-m-text-muted">Laying out the page…</p>
       </div>
     );

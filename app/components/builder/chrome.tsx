@@ -1,12 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { UiEmpty } from "../UiStates";
 
-export const builderPrimaryBtn =
-  "inline-flex items-center justify-center px-4 py-2 min-h-11 rounded bg-m-accent text-m-on-accent text-sm font-medium disabled:opacity-50";
+export const builderPrimaryBtn = "ui-btn-primary disabled:cursor-not-allowed disabled:opacity-50";
 
-export const builderSecondaryBtn =
-  "inline-flex items-center justify-center px-3 py-1.5 min-h-9 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50";
+export const builderSecondaryBtn = "ui-btn text-xs disabled:cursor-not-allowed disabled:opacity-50";
 
 const TOOL_LABELS: Record<string, string> = {
   get_executive_overview: "Morning Brief",
@@ -35,8 +34,8 @@ export function toolListLabel(tools: string[]) {
 
 export function BuilderLoading({ label }: { label: string }) {
   return (
-    <div className="flex flex-col items-center justify-center h-48 gap-3" role="status">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent" aria-hidden="true" />
+    <div className="ui-loading h-48" role="status" aria-live="polite">
+      <div className="ui-spinner" aria-hidden="true" />
       <p className="text-sm text-m-text-muted">{label}</p>
     </div>
   );
@@ -50,7 +49,7 @@ export function BuilderError({
   onRetry?: () => void;
 }) {
   return (
-    <div role="alert" className="mb-6 bg-red-900/20 border border-red-500/40 rounded-lg p-3 text-sm text-red-200">
+    <div role="alert" className="ui-error mb-6 text-sm text-red-200">
       <p>{message}</p>
       {onRetry ? (
         <button type="button" onClick={onRetry} className="mt-2 text-xs text-white hover:text-m-accent underline">
@@ -71,11 +70,11 @@ export function BuilderEmpty({
   action?: ReactNode;
 }) {
   return (
-    <div className="bg-m-card border border-m-border rounded-lg p-6 sm:p-8">
+    <UiEmpty>
       <h3 className="text-white font-semibold">{title}</h3>
-      <p className="text-sm text-m-text-muted mt-2 max-w-xl leading-relaxed">{body}</p>
+      <p className="mt-2 max-w-xl mx-auto leading-relaxed">{body}</p>
       {action ? <div className="mt-4">{action}</div> : null}
-    </div>
+    </UiEmpty>
   );
 }
 
@@ -84,7 +83,7 @@ export function BuilderSteps({ steps }: { steps: { title: string; body: string }
     <ol className="grid sm:grid-cols-3 gap-3 mb-8">
       {steps.map(function (step, idx) {
         return (
-          <li key={step.title} className="bg-m-card border border-m-border rounded-lg p-4">
+          <li key={step.title} className="ui-card p-4">
             <p className="text-[11px] uppercase tracking-wide text-m-accent font-semibold">Step {idx + 1}</p>
             <p className="text-white font-medium mt-1">{step.title}</p>
             <p className="text-xs text-m-text-muted mt-1 leading-relaxed">{step.body}</p>
@@ -98,8 +97,8 @@ export function BuilderSteps({ steps }: { steps: { title: string; body: string }
 export function BuilderTemplateSkeleton() {
   return (
     <div className="grid md:grid-cols-2 gap-3 mb-10">
-      <div className="bg-m-card border border-m-border rounded-lg h-28 animate-pulse" />
-      <div className="bg-m-card border border-m-border rounded-lg h-28 animate-pulse" />
+      <div className="ui-card h-28 animate-pulse" />
+      <div className="ui-card h-28 animate-pulse" />
     </div>
   );
 }
