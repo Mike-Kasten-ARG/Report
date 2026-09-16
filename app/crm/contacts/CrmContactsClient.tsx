@@ -1,0 +1,293 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
+import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient";
+import type { CrmContact } from "../../lib/crm/contacts";
+
+function dash(value: string): string {
+  return value ? value : "—";
+}
+
+export default function CrmContactsClient({
+  initialId,
+  initialPartyType,
+  initialName,
+  initialEmail,
+}: {
+  initialId?: string;
+  initialPartyType?: string;
+  initialName?: string;
+  initialEmail?: string;
+}) {
+  const [partyType, setPartyType] = useState(initialPartyType || "");
+  const [name, setName] = useState(initialName || "");
+  const [email, setEmail] = useState(initialEmail || "");
+  const [applied, setApplied] = useState({
+    partyType: initialPartyType || "",
+    name: initialName || "",
+    email: initialEmail || "",
+  });
+  const [page, setPage] = useState(1);
+  const [contacts, setContacts] = useState<CrmContact[]>([]);
+  const [partyTypes, setPartyTypes] = useState<string[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
+  const [sourceTable, setSourceTable] = useState("public.nte_contacts");
+  const [columns, setColumns] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState<CrmContact | null>(null);
+
+  useEffect(
+    function () {
+      let cancelled = false;
+      setLoading(true);
+      setError(null);
+      fetchCrmContacts({
+        partyType: applied.partyType,
+        name: applied.name,
+        email: applied.email,
+        page: page,
+        pageSize: 50,
+      }).then(function (data) {
+        if (cancelled) return;
+        setContacts(data.contacts);
+        setPartyTypes(data.partyTypes);
+        setTotal(data.total);
+        setPageSize(data.pageSize);
+        setSourceTable(data.source.table);
+        setColumns(data.source.columns);
+        setError(data.error || null);
+        setLoading(false);
+      });
+      return function () {
+        cancelled = true;
+      };
+    },
+    [applied.partyType, applied.name, applied.email, page]
+  );
+
+  useEffect(
+    function () {
+      const id = String(initialId || "").trim();
+      if (!id) return;
+      let cancelled = false;
+      fetchCrmContact(id).then(function (data) {
+        if (cancelled || !data.contact) return;
+        setDrawer(data.contact);
+      });
+      return function () {
+        cancelled = true;
+      };
+    },
+    [initialId]
+  );
+
+  const pageCount = useMemo(
+    function () {
+      return Math.max(1, Math.ceil((total || 0) / (pageSize || 50)));
+    },
+    [total, pageSize]
+  );
+
+  function applyFilters() {
+    setPage(1);
+    setApplied({ partyType: partyType, name: name, email: email });
+  }
+
+  function openContact(contact: CrmContact) {
+    setDrawer(contact);
+    const url = new URL(window.location.href);
+    url.searchParams.set("id", contact.id);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+
+  function closeDrawer() {
+    setDrawer(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("id");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+
+  const from = total ? (page - 1) * pageSize + 1 : 0;
+  const to = Math.min(total, page * pageSize);
+
+  return (
+    <div>
+      <form
+        className="mb-5 grid gap-3 md:grid-cols-4"
+        onSubmit={function (event) {
+          event.preventDefault();
+          applyFilters();
+        }}
+      >
+        <label>
+          <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
+            Party type
+          </span>
+          <select
+            className="ui-input"
+            value={partyType}
+            onChange={function (event) {
+              setPartyType(event.target.value);
+            }}
+          >
+            <option value="">All</option>
+            {partyTypes.map(function (type) {
+              return (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <label>
+          <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Name</span>
+          <input
+            className="ui-input"
+            value={name}
+            onChange={function (event) {
+              setName(event.target.value);
+            }}
+            placeholder="First, last, or full name"
+          />
+        </label>
+        <label>
+          <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Email</span>
+          <input
+            className="ui-input"
+            value={email}
+            onChange={function (event) {
+              setEmail(event.target.value);
+            }}
+            placeholder="name@company.com"
+          />
+        </label>
+        <div className="flex items-end">
+          <button type="submit" className="ui-btn-primary w-full">
+            Filter
+          </button>
+        </div>
+      </form>
+
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div className="ui-card px-4 py-3">
+          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Contacts</p>
+          <p className="mt-1 text-lg font-semibold text-white">{total.toLocaleString("en-US")}</p>
+        </div>
+        <div className="ui-card px-4 py-3">
+          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Source</p>
+          <p className="mt-1 truncate text-sm font-medium text-white">{sourceTable}</p>
+        </div>
+        <div className="ui-card col-span-2 px-4 py-3 lg:col-span-1">
+          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">CRM_DATABASE_URL</p>
+          <p className="mt-1 text-sm text-m-text-muted">public.nte_contacts · Inform master</p>
+        </div>
+      </div>
+
+      {loading ? <UiLoading label="Loading contacts" /> : null}
+      {!loading && error ? <UiError title="Contacts" error={error} /> : null}
+      {!loading && !error && !contacts.length ? (
+        <UiEmpty>No contacts match these filters.</UiEmpty>
+      ) : null}
+
+      {!loading && !error && contacts.length ? (
+        <div className="ui-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[48rem] text-sm">
+              <thead>
+                <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Party type</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Phone</th>
+                  <th className="px-4 py-3">Account</th>
+                </tr>
+              </thead>
+              <tbody>
+                {contacts.map(function (contact) {
+                  return (
+                    <tr
+                      key={contact.id}
+                      tabIndex={0}
+                      role="button"
+                      className="cursor-pointer border-b border-m-border/50 hover:bg-m-dark/40 focus:bg-m-dark/40 focus:outline-none"
+                      onClick={function () {
+                        openContact(contact);
+                      }}
+                      onKeyDown={function (event) {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          openContact(contact);
+                        }
+                      }}
+                    >
+                      <td className="px-4 py-3 font-medium text-white">{contact.name}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.phone)}</td>
+                      <td className="px-4 py-3">
+                        {contact.accountHref && contact.nteCustomerId ? (
+                          <Link
+                            href={contact.accountHref}
+                            className="text-white hover:text-m-accent hover:underline"
+                            onClick={function (event) {
+                              event.stopPropagation();
+                            }}
+                          >
+                            {contact.nteCustomerId}
+                          </Link>
+                        ) : (
+                          <span className="text-m-text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-m-border px-4 py-3 text-sm text-m-text-muted">
+            <p>
+              {from.toLocaleString("en-US")}–{to.toLocaleString("en-US")} of {total.toLocaleString("en-US")}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="ui-btn px-3"
+                disabled={page <= 1}
+                onClick={function () {
+                  setPage(page - 1);
+                }}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="ui-btn px-3"
+                disabled={page >= pageCount}
+                onClick={function () {
+                  setPage(page + 1);
+                }}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {columns.length ? (
+        <p className="mt-6 text-xs text-m-text-muted">
+          Schema columns: <span className="text-white/80">{columns.join(", ")}</span>
+        </p>
+      ) : null}
+
+      <ContactDetailDrawer contact={drawer} onClose={closeDrawer} />
+    </div>
+  );
+}

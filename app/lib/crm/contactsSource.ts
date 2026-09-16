@@ -1,0 +1,162 @@
+/**
+ * Inform NTE_CONTACTS_MASTER lands on Neon as public.nte_contacts
+ * (Hermes crm_contacts is being renamed — do not hard-depend on that name).
+ */
+
+export const CONTACTS_TABLE_NAME = "nte_contacts";
+export const CONTACTS_TABLE_SCHEMA = "public";
+
+export type PgColumn = {
+  schema: string;
+  table: string;
+  name: string;
+  dataType: string;
+};
+
+export type ContactColumnRole =
+  | "id"
+  | "partyType"
+  | "name"
+  | "firstName"
+  | "lastName"
+  | "email"
+  | "phone"
+  | "title"
+  | "nteCustomerId"
+  | "informCustomerId"
+  | "tenantId";
+
+export type ContactColumnMap = Partial<Record<ContactColumnRole, string>>;
+
+const ROLE_ALIASES: Record<ContactColumnRole, string[]> = {
+  id: ["id", "contactid", "ntecontactid", "partyid", "uuid", "pk", "contactkey"],
+  partyType: ["partytype", "party_type", "contacttype", "type", "party"],
+  name: ["name", "contactname", "fullname", "displayname", "partyname", "contact"],
+  firstName: ["firstname", "fname", "givenname", "first"],
+  lastName: ["lastname", "lname", "surname", "familyname", "last"],
+  email: ["email", "emailaddress", "emailaddr", "mail", "e_mail"],
+  phone: ["phone", "phonenumber", "phonenum", "telephone", "tel", "mobile", "cell"],
+  title: ["title", "jobtitle", "contacttitle"],
+  nteCustomerId: [
+    "ntecustomerid",
+    "ntecustid",
+    "customernteid",
+    "customerid",
+    "custid",
+    "custnum",
+    "cust_num",
+  ],
+  informCustomerId: ["informcustomerid", "informcustid", "informid"],
+  tenantId: ["tenantid", "tenant", "companytag", "company_tag"],
+};
+
+export function normalizeIdent(value: string): string {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+export function quoteIdent(name: string): string {
+  const raw = String(name || "");
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(raw)) {
+    throw new Error("Invalid SQL identifier");
+  }
+  return '"' + raw.replace(/"/g, '""') + '"';
+}
+
+export function quoteRelation(schema: string, table: string): string {
+  return quoteIdent(schema) + "." + quoteIdent(table);
+}
+
+export function mapContactColumns(columns: Array<{ name: string }>): ContactColumnMap {
+  const byNorm: Record<string, string> = {};
+  for (let i = 0; i < columns.length; i++) {
+    const name = String(columns[i].name || "").trim();
+    if (!name) continue;
+    const key = normalizeIdent(name);
+    if (!key || byNorm[key]) continue;
+    byNorm[key] = name;
+  }
+
+  const map: ContactColumnMap = {};
+  const roles = Object.keys(ROLE_ALIASES) as ContactColumnRole[];
+  for (let r = 0; r < roles.length; r++) {
+    const role = roles[r];
+    const aliases = ROLE_ALIASES[role];
+    for (let a = 0; a < aliases.length; a++) {
+      const hit = byNorm[normalizeIdent(aliases[a])];
+      if (hit) {
+        map[role] = hit;
+        break;
+      }
+    }
+  }
+  return map;
+}
+
+export function contactDisplayName(row: {
+  name?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  id?: string;
+}): string {
+  const name = String(row.name || "").trim();
+  if (name) return name;
+  const first = String(row.firstName || "").trim();
+  const last = String(row.lastName || "").trim();
+  const joined = (first + " " + last).trim();
+  if (joined) return joined;
+  const email = String(row.email || "").trim();
+  if (email) return email;
+  return String(row.id || "").trim() || "Contact";
+}
+
+export function encodeCompositeContactId(parts: string[]): string {
+  const raw = parts
+    .map(function (part) {
+      return String(part || "").trim();
+    })
+    .join("\u001f");
+  return "row:" + Buffer.from(raw, "utf8").toString("base64url");
+}
+
+export function decodeCompositeContactId(id: string): string[] | null {
+  const raw = String(id || "").trim();
+  if (!raw.startsWith("row:")) return null;
+  try {
+    const decoded = Buffer.from(raw.slice(4), "base64url").toString("utf8");
+    return decoded.split("\u001f");
+  } catch {
+    return null;
+  }
+}
+
+export function parseContactFilters(searchParams: URLSearchParams): {
+  partyType: string;
+  name: string;
+  email: string;
+  q: string;
+  page: number;
+  pageSize: number;
+} {
+  const partyType = String(searchParams.get("party_type") || searchParams.get("partyType") || "").trim();
+  const name = String(searchParams.get("name") || "").trim();
+  const email = String(searchParams.get("email") || "").trim();
+  const q = String(searchParams.get("q") || searchParams.get("query") || "").trim();
+  const pageRaw = parseInt(String(searchParams.get("page") || "1"), 10);
+  const sizeRaw = parseInt(String(searchParams.get("pageSize") || searchParams.get("limit") || "50"), 10);
+  const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+  const pageSize = Number.isInteger(sizeRaw) ? Math.min(200, Math.max(1, sizeRaw)) : 50;
+  return { partyType, name, email, q, page, pageSize };
+}
+
+export function likePattern(value: string): string {
+  return "%" + value.replace(/([\\%_])/g, "\\$1") + "%";
+}
+
+export const CONTACTS_SEARCHED_RELATIONS = [
+  'public.nte_contacts',
+  'public."nte_contacts"',
+  'public."NTE_CONTACTS"',
+];
