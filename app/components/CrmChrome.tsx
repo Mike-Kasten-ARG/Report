@@ -32,7 +32,7 @@ function CrmSessionControls() {
   );
 }
 
-/** Shared CRM chrome. Accounts / Contacts / Activity pages own their bodies. */
+/** Shared CRM chrome. Accounts / Contacts / Activity / Audit pages own their bodies. */
 export default function CrmChrome() {
   const pathname = usePathname() || "";
 

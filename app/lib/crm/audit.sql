@@ -1,0 +1,14 @@
+-- public.crm_audit_events already exists on CRM_DATABASE_URL (Hermes shared Neon).
+-- SCHEMA LOCK (Hermes Lead): Do not CREATE. Do not ALTER. Do not GRANT from this file.
+-- Columns:
+--   id uuid PK
+--   tenant_id uuid NOT NULL → tenants (not text)
+--   created_at timestamptz
+--   actor_id / actor_label text null (prefer; actor_user_id / actor_text still present)
+--   event_type text NOT NULL
+--   entity_type text null
+--   entity_id text null
+--   entity_href text null
+--   summary text null
+--   metadata jsonb null
+-- Indexes already present: (tenant_id, created_at DESC) plus type/entity indexes.

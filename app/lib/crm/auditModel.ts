@@ -13,21 +13,21 @@ export const CRM_AUDIT_HREF_PATH = CRM_AUDIT_HREF;
 export const CRM_AUDIT_API = "/api/crm/audit";
 
 export const CRM_AUDIT_EVENT_TYPES = {
-  OPPORTUNITY_CREATE: "opportunity.create",
-  QUOTE_CREATE: "quote.create",
-  CONTACT_CREATE: "contact.create",
-  PROSPECT_CREATE: "prospect.create",
-  ACTIVITY_NOTE_CREATE: "activity.note.create",
+  OPPORTUNITY_CREATE: "opportunity.created",
+  QUOTE_CREATE: "quote.created",
+  CONTACT_CREATE: "contact.created",
+  PROSPECT_CREATE: "prospect.created",
+  ACTIVITY_NOTE_CREATE: "activity.note.created",
 } as const;
 
 export type CrmAuditEventType = (typeof CRM_AUDIT_EVENT_TYPES)[keyof typeof CRM_AUDIT_EVENT_TYPES];
 
 export const CRM_AUDIT_EVENT_LABELS: Record<string, string> = {
-  "opportunity.create": "Opportunity added",
-  "quote.create": "Quote added",
-  "contact.create": "Contact added",
-  "prospect.create": "Prospect added",
-  "activity.note.create": "Activity note added",
+  "opportunity.created": "Opportunity added",
+  "quote.created": "Quote added",
+  "contact.created": "Contact added",
+  "prospect.created": "Prospect added",
+  "activity.note.created": "Activity note added",
 };
 
 export const CRM_AUDIT_EVENT_OPTIONS: { value: CrmAuditEventType; label: string }[] = [
@@ -51,6 +51,7 @@ export type CrmAuditEvent = {
   entityId: string;
   entityHref: string;
   summary: string;
+  metadata: Record<string, unknown> | null;
   derived: boolean;
 };
 
@@ -77,26 +78,58 @@ function text(value: unknown, fallback = ""): string {
   return out || fallback;
 }
 
+function asMetadata(value: unknown): Record<string, unknown> | null {
+  let parsed: unknown = value;
+  if (parsed == null || parsed === "") return null;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  return parsed as Record<string, unknown>;
+}
+
 export function crmAuditEventLabel(eventType: unknown): string {
   const raw = text(eventType);
+  const parsed = parseCrmAuditEventType(raw);
+  if (parsed && CRM_AUDIT_EVENT_LABELS[parsed]) return CRM_AUDIT_EVENT_LABELS[parsed];
   return CRM_AUDIT_EVENT_LABELS[raw] || raw || "Event";
 }
 
 export function parseCrmAuditEventType(value: unknown): CrmAuditEventType | null {
   const raw = text(value).toLowerCase().replace(/[\s-]+/g, ".");
-  if (raw === "opportunity.create" || raw === "opportunity" || raw === "opportunities") {
+  if (
+    raw === "opportunity.created" ||
+    raw === "opportunity.create" ||
+    raw === "opportunity" ||
+    raw === "opportunities"
+  ) {
     return CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE;
   }
-  if (raw === "quote.create" || raw === "quote" || raw === "quotes") {
+  if (raw === "quote.created" || raw === "quote.create" || raw === "quote" || raw === "quotes") {
     return CRM_AUDIT_EVENT_TYPES.QUOTE_CREATE;
   }
-  if (raw === "contact.create" || raw === "contact" || raw === "contacts") {
+  if (
+    raw === "contact.created" ||
+    raw === "contact.create" ||
+    raw === "contact" ||
+    raw === "contacts"
+  ) {
     return CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE;
   }
-  if (raw === "prospect.create" || raw === "prospect" || raw === "prospects") {
+  if (
+    raw === "prospect.created" ||
+    raw === "prospect.create" ||
+    raw === "prospect" ||
+    raw === "prospects"
+  ) {
     return CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE;
   }
   if (
+    raw === "activity.note.created" ||
     raw === "activity.note.create" ||
     raw === "activity" ||
     raw === "activity.note" ||
@@ -105,6 +138,14 @@ export function parseCrmAuditEventType(value: unknown): CrmAuditEventType | null
     return CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE;
   }
   return null;
+}
+
+/** Canonical dotted type plus legacy `.create` so filters match both stored spellings. */
+export function crmAuditEventTypeAliases(eventType: unknown): string[] {
+  const parsed = parseCrmAuditEventType(eventType);
+  if (!parsed) return [];
+  if (parsed.endsWith(".created")) return [parsed, parsed.slice(0, -1)];
+  return [parsed];
 }
 
 export function parseCrmAuditEntityType(value: unknown): CrmAuditEntityType | null {
@@ -199,6 +240,7 @@ export function mapCrmAuditEventRow(row: Record<string, unknown> | null | undefi
         nteCustomerId: row.nte_customer_id != null ? row.nte_customer_id : row.nteCustomerId,
       }),
     summary: text(row.summary) || crmAuditEventLabel(eventType),
+    metadata: asMetadata(row.metadata),
     derived: derived,
   };
 }
@@ -233,6 +275,7 @@ export function derivedCrmAuditEvent(input: {
     entityId: text(input.entityId),
     entityHref: href,
     summary: text(input.summary) || crmAuditEventLabel(input.eventType),
+    metadata: null,
     derived: true,
   };
 }
@@ -251,7 +294,7 @@ export function filterCrmAuditEvents(events: CrmAuditEvent[], eventType?: string
   if (!parsed) return events;
   const out: CrmAuditEvent[] = [];
   for (let i = 0; i < events.length; i++) {
-    if (events[i].eventType === parsed) out.push(events[i]);
+    if (parseCrmAuditEventType(events[i].eventType) === parsed) out.push(events[i]);
   }
   return out;
 }
@@ -290,4 +333,31 @@ export function clampCrmAuditOffset(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n) || n <= 0) return 0;
   return Math.floor(n);
+}
+
+/** Public GET row: camelCase, newest-first, tenant-scoped. */
+export function toCrmAuditApiEvent(event: CrmAuditEvent): {
+  id: string;
+  createdAt: string;
+  actorId: string;
+  actorLabel: string;
+  eventType: string;
+  entityType: string;
+  entityId: string;
+  entityHref: string;
+  summary: string;
+  metadata: Record<string, unknown> | null;
+} {
+  return {
+    id: event.id,
+    createdAt: event.createdAt,
+    actorId: event.actorId,
+    actorLabel: event.actorLabel,
+    eventType: event.eventType,
+    entityType: event.entityType,
+    entityId: event.entityId,
+    entityHref: event.entityHref,
+    summary: event.summary,
+    metadata: event.metadata,
+  };
 }
