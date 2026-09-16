@@ -56,3 +56,9 @@ CREATE TABLE IF NOT EXISTS public.mike_report_send_log (
 
 CREATE INDEX IF NOT EXISTS mike_report_schedules_enabled_idx
   ON public.mike_report_schedules (tenant_id, enabled);
+
+-- Run this file as neondb_owner. Replace authenticator if DATABASE_URL uses a different role.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_reports TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_report_schedules TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.mike_report_send_log TO authenticator;
+GRANT USAGE, SELECT ON SEQUENCE public.mike_report_send_log_id_seq TO authenticator;
