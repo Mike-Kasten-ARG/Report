@@ -1,6 +1,5 @@
 // @ts-nocheck
 import { GET as getSalesScorecard } from "../../api/sales-scorecard/route";
-import { GET as getCustomerScorecard } from "../../api/customer-scorecard/route";
 import { GET as getKpis } from "../../api/kpis/route";
 import { GET as getTopCustomers } from "../../api/top-customers/route";
 import { GET as getInvoiceMargin } from "../../api/invoice/margin/route";
@@ -21,6 +20,7 @@ import {
   sliceOf,
   text,
   type Mikes360Filters,
+  type Mikes360LoadMode,
 } from "./assemble";
 import {
   buildSalesman360Brief,
@@ -37,6 +37,7 @@ export type Salesman360LoadOpts = Mikes360Filters & {
   request: Request;
   companyTag: string | null;
   skipNarrative?: boolean;
+  mode?: Mikes360LoadMode;
 };
 
 function metricNum(metrics: any, id: string, key: string) {
@@ -57,6 +58,7 @@ async function polishBrief(request: Request, snap: Salesman360Snap, brief: Sales
 
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
   const selected = text(opts.salesman);
+  const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const listFilters: Mikes360Filters = {
     year: opts.year,
     month: opts.month,
@@ -70,10 +72,9 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     branch: opts.branch,
   };
 
-  const filterList = await callGet(getFilters, opts.request, "/api/filters", listFilters);
-  const salesmen = Array.isArray(filterList.data && filterList.data.salesmen) ? filterList.data.salesmen : [];
-
   if (!filters.salesman) {
+    const filterList = await callGet(getFilters, opts.request, "/api/filters", listFilters);
+    const salesmen = Array.isArray(filterList.data && filterList.data.salesmen) ? filterList.data.salesmen : [];
     return {
       salesmen: salesmen,
       selectedSalesman: "",
@@ -110,11 +111,14 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     pageSize: "8",
   });
 
-  const [scorecard, kpis, customerScorecard, topCustomers, margin, orders, quotes, ar, invoices, orderRows, quoteRows] =
-    await Promise.all([
-      callGet(getSalesScorecard, opts.request, "/api/sales-scorecard", filters),
+  const emptyCall = { ok: true as const, error: "", data: null };
+  const emptyDrill = { rows: [], totals: { rows: 0, revenue: 0, gp: 0 } };
+  const scorecardCall = function () {
+    return callGet(getSalesScorecard, opts.request, "/api/sales-scorecard", filters);
+  };
+  const sliceCalls = function () {
+    return Promise.all([
       callGet(getKpis, opts.request, "/api/kpis", filters),
-      callGet(getCustomerScorecard, opts.request, "/api/customer-scorecard", filters),
       callGet(getTopCustomers, opts.request, "/api/top-customers", filters, { limit: "10" }),
       callGet(getInvoiceMargin, opts.request, "/api/invoice/margin", filters),
       callGet(getOpenOrders, opts.request, "/api/open-orders", filters),
@@ -130,7 +134,29 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
         return { error: e && e.message ? String(e.message) : "Quote drilldown failed" };
       }),
     ]);
+  };
 
+  let scorecard = emptyCall;
+  let kpis = emptyCall;
+  let topCustomers = emptyCall;
+  let margin = emptyCall;
+  let orders = emptyCall;
+  let quotes = emptyCall;
+  let ar = emptyCall;
+  let invoices: any = emptyDrill;
+  let orderRows: any = emptyDrill;
+  let quoteRows: any = emptyDrill;
+  if (mode === "core") {
+    scorecard = await scorecardCall();
+  } else if (mode === "slices") {
+    [kpis, topCustomers, margin, orders, quotes, ar, invoices, orderRows, quoteRows] = await sliceCalls();
+  } else {
+    const loaded = await Promise.all([scorecardCall(), sliceCalls()] as const);
+    scorecard = loaded[0];
+    [kpis, topCustomers, margin, orders, quotes, ar, invoices, orderRows, quoteRows] = loaded[1];
+  }
+
+  const salesmen: string[] = [];
   const invoiceRows = !invoices.error && Array.isArray(invoices.rows) ? invoices.rows : [];
   const openOrderList = !orderRows.error && Array.isArray(orderRows.rows) ? orderRows.rows : [];
   const openQuoteList = !quoteRows.error && Array.isArray(quoteRows.rows) ? quoteRows.rows : [];
@@ -264,9 +290,10 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
   };
 
   const rulesBrief = buildSalesman360Brief(snap);
-  const mike = opts.skipNarrative
-    ? { brief: rulesBrief, source: "skipped" as const }
-    : await polishBrief(opts.request, snap, rulesBrief);
+  const mike =
+    mode === "slices" || opts.skipNarrative
+      ? { brief: rulesBrief, source: "skipped" as const }
+      : await polishBrief(opts.request, snap, rulesBrief);
   const sources: Salesman360Source[] = defaultSalesman360Sources(hrefs);
 
   const errors: string[] = [];
@@ -276,11 +303,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
   if (!quotes.ok && quotes.error) errors.push(quotes.error);
   if (invoices.error) errors.push(String(invoices.error));
 
-  const bookCustomers = Array.isArray(customerScorecard.data && customerScorecard.data.customers)
-    ? customerScorecard.data.customers
-    : [];
-
-  return {
+  const payload: any = {
     salesmen: salesmen,
     selectedSalesman: name,
     identity: {
@@ -305,14 +328,12 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     scorecard: scorecard.data,
     digIn: digIn,
     customerScorecard: sliceOf(
-      customerScorecard.ok
-        ? {
-            peers: num(customerScorecard.data && customerScorecard.data.peers),
-            customers: bookCustomers.slice(0, 12),
-            bookSize: bookCustomers.length,
-          }
-        : null,
-      customerScorecard.error
+      {
+        peers: topRows.length,
+        customers: topRows.slice(0, 12),
+        bookSize: topRows.length,
+      },
+      ""
     ),
     topCustomers: sliceOf(
       topCustomers.ok
@@ -375,4 +396,21 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
         "Open orders and quotes filter on slsman (code). The salesman pick list uses invoice display name (slmn_name_full or slsman), so those slices can come back empty when the selected value is a full name.",
     },
   };
+  if (mode === "slices") {
+    return {
+      selectedSalesman: payload.selectedSalesman,
+      customerScorecard: payload.customerScorecard,
+      topCustomers: payload.topCustomers,
+      margin: payload.margin,
+      ar: payload.ar,
+      orders: payload.orders,
+      invoices: payload.invoices,
+      quotes: payload.quotes,
+      errors: payload.errors,
+      gaps: payload.gaps,
+      partial: "slices",
+    };
+  }
+  if (mode === "core") payload.partial = "core";
+  return payload;
 }

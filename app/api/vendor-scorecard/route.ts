@@ -92,6 +92,8 @@ export async function GET(request: Request) {
     scanStart = minIso(scanStart, trendBounds.start);
     scanEnd = maxIso(scanEnd, trendBounds.end);
     const vendor = emptyToNull(searchParams.get("vendor"));
+    const singleOnly = searchParams.get("single") === "1";
+    const vendorMatch = singleOnly ? vendor : null;
     const weights = parseVendorScoreWeightsFromSearch(searchParams);
     const w0s = windows[0].start;
     const w0e = windows[0].end;
@@ -198,6 +200,7 @@ export async function GET(request: Request) {
             AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${vendorMatch}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), NULLIF(TRIM(d."MAIN.VNAME"), ''), 'Unknown')) = LOWER(${vendorMatch}))
         ) line
         GROUP BY line.vendor
       ) x

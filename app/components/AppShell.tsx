@@ -20,7 +20,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Suspense fallback={null}>
               <Sidebar />
             </Suspense>
-            <main className="app-main flex-1 min-w-0 w-full lg:ml-64 px-3 py-4 sm:px-6 sm:py-6 bg-m-dark overflow-x-hidden overflow-y-auto">
+            <main className="app-main flex-1 min-w-0 w-full lg:ml-64 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 bg-m-dark overflow-x-hidden overflow-y-auto">
               <Suspense fallback={null}>{children}</Suspense>
             </main>
           </div>

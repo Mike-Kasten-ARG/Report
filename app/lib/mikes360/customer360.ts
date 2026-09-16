@@ -20,7 +20,9 @@ import {
   sliceOf,
   text,
   type Mikes360Filters,
+  type Mikes360LoadMode,
 } from "./assemble";
+import { listCustomersLite } from "./lists";
 import {
   buildCustomer360Brief,
   customer360Prompt,
@@ -39,6 +41,7 @@ export type Customer360LoadOpts = Customer360Filters & {
   companyTag: string | null;
   customer: string;
   skipNarrative?: boolean;
+  mode?: Mikes360LoadMode;
 };
 
 async function polishBrief(request: Request, snap: Customer360Snap, brief: Customer360Brief) {
@@ -59,20 +62,15 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     branch: opts.branch,
   };
   const customer = text(opts.customer);
-  const scorecardExtra = customer ? { customer: customer } : undefined;
-  const scorecard = await callGet(
-    getCustomerScorecard,
-    opts.request,
-    "/api/customer-scorecard",
-    filters,
-    scorecardExtra
-  );
-  const customers = Array.isArray(scorecard.data && scorecard.data.customers) ? scorecard.data.customers : [];
-  const selected = scorecard.data && scorecard.data.selected ? scorecard.data.selected : null;
-  const cust = text((selected && selected.cust) || customer);
-  const name = text((selected && selected.name) || "");
-
-  if (!cust) {
+  const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
+  if (!customer) {
+    let customers: { cust: string; name: string }[] = [];
+    let listError = "";
+    try {
+      customers = await listCustomersLite(opts.request, opts.companyTag);
+    } catch (e: any) {
+      listError = e && e.message ? String(e.message) : "Customer list failed";
+    }
     return {
       customers: customers,
       selectedCustomer: "",
@@ -83,65 +81,99 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       invoices: null,
       quotes: null,
       returns: null,
-      scorecard: scorecard.data,
+      scorecard: null,
       hrefs: {},
       sources: [],
       mikeBrief: null,
       mikeSource: "rules",
-      errors: scorecard.ok ? [] : [scorecard.error],
+      errors: listError ? [listError] : [],
     };
   }
 
+  const scorecardExtra = { customer: customer, single: "1" };
   const invoiceReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "invoice",
     metric: "invoices",
-    cust: cust,
+    cust: customer,
     pageSize: "8",
   });
   const arRowsReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "ar-open",
-    customer: cust,
+    customer: customer,
     pageSize: "100",
   });
   const orderRowsReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "orders",
-    customer: cust,
+    customer: customer,
     pageSize: "8",
   });
   const quoteRowsReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "quotes",
     metric: "quoteOpen",
-    customer: cust,
+    customer: customer,
     pageSize: "8",
   });
 
-  const [ar, orders, quotes, invoices, arRows, orderRows, quoteRows, returns] = await Promise.all([
-    callGet(getArOpen, opts.request, "/api/ar/open", filters, { customer: cust }),
-    callGet(getOpenOrders, opts.request, "/api/open-orders", filters, { customer: cust }),
-    callGet(getQuotes, opts.request, "/api/quotes", filters, { customer: cust }),
-    loadInvoiceDrilldown(invoiceReq).catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
-    }),
-    loadArDrilldown(arRowsReq, "ar-open").catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "AR drilldown failed" };
-    }),
-    loadOpenOrderDrilldown(orderRowsReq, "orders").catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "Open order drilldown failed" };
-    }),
-    loadOpenOrderDrilldown(quoteRowsReq, "quotes").catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "Quote drilldown failed" };
-    }),
-    (async function () {
-      try {
-        const q = Object.assign({}, parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, { customer: cust })), {
-          companyTag: opts.companyTag,
-        });
-        return { ok: true, data: await loadReturnsOverview(q) };
-      } catch (e: any) {
-        return { ok: false, error: e && e.message ? String(e.message) : "Returns failed", data: null };
-      }
-    })(),
-  ]);
+  const emptyCall = { ok: true as const, error: "", data: null };
+  const emptyDrill = { rows: [], totals: { rows: 0, revenue: 0, gp: 0 } };
+  const emptyReturns = { ok: true, error: "", data: null };
+  const scorecardCall = function () {
+    return callGet(getCustomerScorecard, opts.request, "/api/customer-scorecard", filters, scorecardExtra);
+  };
+  const sliceCalls = function () {
+    return Promise.all([
+      callGet(getArOpen, opts.request, "/api/ar/open", filters, { customer: customer }),
+      callGet(getOpenOrders, opts.request, "/api/open-orders", filters, { customer: customer }),
+      callGet(getQuotes, opts.request, "/api/quotes", filters, { customer: customer }),
+      loadInvoiceDrilldown(invoiceReq).catch(function (e: any) {
+        return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+      }),
+      loadArDrilldown(arRowsReq, "ar-open").catch(function (e: any) {
+        return { error: e && e.message ? String(e.message) : "AR drilldown failed" };
+      }),
+      loadOpenOrderDrilldown(orderRowsReq, "orders").catch(function (e: any) {
+        return { error: e && e.message ? String(e.message) : "Open order drilldown failed" };
+      }),
+      loadOpenOrderDrilldown(quoteRowsReq, "quotes").catch(function (e: any) {
+        return { error: e && e.message ? String(e.message) : "Quote drilldown failed" };
+      }),
+      (async function () {
+        try {
+          const q = Object.assign(
+            {},
+            parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, { customer: customer })),
+            { companyTag: opts.companyTag }
+          );
+          return { ok: true, data: await loadReturnsOverview(q) };
+        } catch (e: any) {
+          return { ok: false, error: e && e.message ? String(e.message) : "Returns failed", data: null };
+        }
+      })(),
+    ]);
+  };
+
+  let scorecard = emptyCall;
+  let ar = emptyCall;
+  let orders = emptyCall;
+  let quotes = emptyCall;
+  let invoices: any = emptyDrill;
+  let arRows: any = emptyDrill;
+  let orderRows: any = emptyDrill;
+  let quoteRows: any = emptyDrill;
+  let returns: any = emptyReturns;
+  if (mode === "core") {
+    scorecard = await scorecardCall();
+  } else if (mode === "slices") {
+    [ar, orders, quotes, invoices, arRows, orderRows, quoteRows, returns] = await sliceCalls();
+  } else {
+    const loaded = await Promise.all([scorecardCall(), sliceCalls()] as const);
+    scorecard = loaded[0];
+    [ar, orders, quotes, invoices, arRows, orderRows, quoteRows, returns] = loaded[1];
+  }
+  const customers: { cust: string; name: string }[] = [];
+  const selected = scorecard.data && scorecard.data.selected ? scorecard.data.selected : null;
+  const cust = customer;
+  const name = text((selected && selected.name) || customer);
 
   const invoiceRows = !invoices.error && Array.isArray(invoices.rows) ? invoices.rows : [];
   const openArRows = !arRows.error && Array.isArray(arRows.rows) ? arRows.rows : [];
@@ -233,9 +265,10 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   };
 
   const rulesBrief = buildCustomer360Brief(snap);
-  const mike = opts.skipNarrative
-    ? { brief: rulesBrief, source: "skipped" as const }
-    : await polishBrief(opts.request, snap, rulesBrief);
+  const mike =
+    mode === "slices" || opts.skipNarrative
+      ? { brief: rulesBrief, source: "skipped" as const }
+      : await polishBrief(opts.request, snap, rulesBrief);
   const sources: Customer360Source[] = defaultCustomer360Sources(hrefs);
 
   const errors: string[] = [];
@@ -246,7 +279,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   if (invoices.error) errors.push(String(invoices.error));
   if (arRows.error) errors.push(String(arRows.error));
 
-  return {
+  const payload: any = {
     customers: customers,
     selectedCustomer: cust,
     identity: {
@@ -317,4 +350,18 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     mikeSource: mike.source,
     errors: errors,
   };
+  if (mode === "slices") {
+    return {
+      selectedCustomer: payload.selectedCustomer,
+      ar: payload.ar,
+      orders: payload.orders,
+      invoices: payload.invoices,
+      quotes: payload.quotes,
+      returns: payload.returns,
+      errors: payload.errors,
+      partial: "slices",
+    };
+  }
+  if (mode === "core") payload.partial = "core";
+  return payload;
 }

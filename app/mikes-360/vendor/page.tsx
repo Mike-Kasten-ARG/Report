@@ -2,7 +2,7 @@
 // @ts-nocheck
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -22,6 +22,7 @@ import { compactMoney } from "../../components/OpenOrderControls";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import VendorChooser from "../../components/VendorChooser";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
+import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -108,9 +109,6 @@ export default function Vendor360Page() {
     },
     ASK_MIKE_TAB_ID
   );
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const vendor = searchParams.get("vendor") || "";
 
   const setVendor = useCallback(
@@ -133,56 +131,14 @@ export default function Vendor360Page() {
       if (query.branch) params.set("branch", query.branch);
       if (vendor) params.set("vendor", vendor);
       const qs = params.toString();
-      return qs ? "?" + qs : "";
+      return withSkipNarrative(qs ? "?" + qs : "");
     },
     [query.year, query.month, query.salesman, query.branch, vendor]
   );
+  const { data, loading, error } = use360Load("/api/mikes-360/vendor" + suffix);
 
-  useEffect(
-    function () {
-      setLoading(true);
-      setError(null);
-      fetch("/api/mikes-360/vendor" + suffix)
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (d) {
-          if (d && d.error) setError(d.error);
-          else {
-            setData(d);
-            if (!vendor && d && d.selectedVendor) setVendor(d.selectedVendor);
-          }
-          setLoading(false);
-        })
-        .catch(function (err) {
-          setError(err.message || "Failed to fetch data");
-          setLoading(false);
-        });
-    },
-    [suffix]
-  );
-
-  if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Vendor 360</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
-      </div>
-    );
-  }
-
-  const identity = data && data.identity;
+  const identity =
+    (data && data.identity) || (vendor ? { vendor: vendor, name: vendor, letter: "", letterLabel: "" } : null);
   const sell = data && data.sellThrough;
   const hrefs = (data && data.hrefs) || {};
   const purchasing = data && data.purchasing && data.purchasing.data;
@@ -221,9 +177,23 @@ export default function Vendor360Page() {
         <VendorChooser vendors={(data && data.vendors) || []} value={(identity && identity.vendor) || vendor} onChange={setVendor} />
       </div>
 
-      {!identity ? (
+      {error ? (
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      ) : null}
+      {loading && !data ? (
+        <div className="flex items-center justify-center h-64">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+        </div>
+      ) : null}
+      {loading && data && identity ? (
+        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "vendor"}…</p>
+      ) : null}
+      {!identity && !loading ? (
         <p className="text-m-text-muted">Choose a vendor to open the 360.</p>
-      ) : (
+      ) : identity && data ? (
         <>
           <AskMikeSummary
             name={identity.name}
@@ -529,7 +499,7 @@ export default function Vendor360Page() {
             </div>
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

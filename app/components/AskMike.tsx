@@ -251,7 +251,7 @@ export default function AskMike({
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end">
-      <button className="hidden sm:block flex-1 bg-black/50" onClick={onClose} aria-label="Close Ask Mike" />
+      <button className="hidden sm:block flex-1 bg-black/55 backdrop-blur-[2px]" onClick={onClose} aria-label="Close Ask Mike" />
       <section
         className="w-full sm:max-w-lg h-dvh max-h-dvh bg-m-sidebar border-l border-m-border flex flex-col"
         style={{
@@ -261,7 +261,7 @@ export default function AskMike({
       >
         <header className="p-4 border-b border-m-border flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold text-white">Ask Mike</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-white">Ask Mike</h2>
             <div className="mt-2 flex flex-wrap items-center gap-1">
               <button
                 type="button"
@@ -303,17 +303,17 @@ export default function AskMike({
               aria-expanded={savedOpen}
               aria-controls="ask-mike-saved"
               className={
-                "min-h-11 px-3 rounded border " +
+                "ui-btn " +
                 (savedOpen
-                  ? "border-m-accent bg-m-accent text-m-on-accent"
-                  : "border-m-border text-m-text hover:text-white")
+                  ? "border-m-accent bg-m-accent text-m-on-accent hover:border-m-accent"
+                  : "")
               }
             >
               Saved
             </button>
             <button
               onClick={onClose}
-              className="shrink-0 h-11 px-3 rounded border border-m-border text-m-text hover:text-white"
+              className="ui-btn shrink-0 text-m-text hover:text-white"
             >
               Close
             </button>

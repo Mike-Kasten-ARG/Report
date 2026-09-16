@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { compactMoney } from "../OpenOrderControls";
+import { UiEmpty, UiError, UiLoading } from "../UiStates";
 
 export function money(n: any) {
   return compactMoney(Number(n) || 0);
@@ -37,7 +38,7 @@ export function SliceError({ label, error }: { label: string; error?: string }) 
 
 export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[]; empty: string }) {
   if (!rows || !rows.length) {
-    return <p className="text-sm text-m-text-muted">{empty}</p>;
+    return <UiEmpty>{empty}</UiEmpty>;
   }
   return (
     <div className="overflow-x-auto table-scroll">
@@ -77,7 +78,7 @@ export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[
                   return (
                     <td key={col.key} className="px-3 py-2 text-white/90 whitespace-nowrap">
                       {col.href && raw ? (
-                        <Link href={typeof col.href === "function" ? col.href(row) : col.href} className="hover:text-[#c2185b]">
+                        <Link href={typeof col.href === "function" ? col.href(row) : col.href} className="text-m-accent hover:text-white">
                           {value}
                         </Link>
                       ) : (
@@ -96,23 +97,11 @@ export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[
 }
 
 export function Mikes360Loading() {
-  return (
-    <div className="flex items-center justify-center h-64">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-    </div>
-  );
+  return <UiLoading label="Loading 360 view" />;
 }
 
 export function Mikes360Error({ title, error }: { title: string; error: string }) {
-  return (
-    <div>
-      <h1 className="text-2xl font-bold text-white mb-6">{title}</h1>
-      <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-        <p className="text-red-400 font-medium">API Error</p>
-        <p className="text-red-300 text-sm mt-1">{error}</p>
-      </div>
-    </div>
-  );
+  return <UiError title={title} error={error} />;
 }
 
 export function Mikes360Header({
@@ -130,8 +119,8 @@ export function Mikes360Header({
     <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-3 mb-2">
       <div>
         <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Mike&apos;s 360 Data</p>
-        <h1 className="text-2xl font-bold text-white mt-1">{title}</h1>
-        <p className="text-sm text-m-text-muted mt-1 max-w-3xl">{blurb}</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-white mt-1">{title}</h1>
+        <p className="text-sm text-m-text-muted mt-1.5 max-w-3xl leading-relaxed">{blurb}</p>
         <p className="text-xs text-m-text-muted mt-1">{filterLine}</p>
       </div>
       {action}
@@ -151,12 +140,12 @@ export function Mikes360Identity({
   links: { href: string; label: string }[];
 }) {
   return (
-    <div className="bg-m-card rounded-lg border border-m-border p-5 mb-6">
+    <div className="bg-m-card rounded-xl border border-m-border p-5 mb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Identity</p>
-          <h2 className="text-xl font-bold text-white mt-1">{title}</h2>
-          {subtitle ? <p className="text-sm text-m-text-muted mt-1">{subtitle}</p> : null}
+          <h2 className="text-xl font-semibold tracking-tight text-white mt-1">{title}</h2>
+          {subtitle ? <p className="text-sm text-m-text-muted mt-1.5 leading-relaxed">{subtitle}</p> : null}
           {note ? <p className="text-xs text-m-text-muted mt-1">{note}</p> : null}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -165,7 +154,7 @@ export function Mikes360Identity({
               <Link
                 key={link.href + link.label}
                 href={link.href || "#"}
-                className="inline-flex items-center min-h-11 px-3 py-2 rounded border border-m-border text-xs text-m-text-muted hover:text-white"
+                className="ui-btn text-xs text-m-text-muted hover:text-white"
               >
                 {link.label}
               </Link>
