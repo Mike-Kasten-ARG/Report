@@ -23,6 +23,12 @@ test("CRM shell nav is Accounts | Contacts | Opportunities | Activity", function
   assert.equal(CRM_OPPORTUNITIES_HREF, "/crm/opportunities");
   assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
   assert.equal(CRM_NAV[CRM_NAV.length - 1].id, "activity");
+  assert.equal(
+    CRM_NAV.some(function (item) {
+      return item.id === "prospects" || item.path === "/crm/prospects";
+    }),
+    false
+  );
 });
 
 test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function () {
