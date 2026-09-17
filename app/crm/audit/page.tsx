@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import { CRM_ACTIVITY_HREF } from "../../lib/crm/nav";
 import CrmAuditClient from "./CrmAuditClient";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Audit · MCubed CRM",
-  description: "CRM create log: opportunities, quotes, contacts, and similar events.",
+  description: "Who added what, and when — prospects, contacts, opportunities, quotes, and closed won or lost.",
 };
 
 /** Chrome-first: header paints immediately; rows load from /api/crm/audit. */
@@ -14,9 +16,12 @@ export default function CrmAuditPage() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CrmPageHeader title="Audit">
-        Tenant-facing log of CRM creates — opportunities, quotes, contacts, and activity notes. Reads{" "}
-        <code className="text-white/80">public.crm_audit_events</code> on{" "}
-        <code className="text-white/80">CRM_DATABASE_URL</code>. Distinct from Activity notes.
+        Who added what, and when — prospects, contacts, opportunities, quotes, and closed won or
+        lost. Notes stay on{" "}
+        <Link href={CRM_ACTIVITY_HREF} className="text-m-accent hover:underline underline-offset-2">
+          Activity
+        </Link>
+        .
       </CrmPageHeader>
       <div className="mt-6">
         <CrmAuditClient />

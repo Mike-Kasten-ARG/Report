@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseOpportunityWrite } from "../../../../lib/crm/opportunityModel";
+import { crmOpportunityHref } from "../../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +79,11 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
+    let previousStage = "";
+    if (fields.indexOf("stage") >= 0) {
+      const existing = await getCrmOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
+      previousStage = existing && existing.opportunity ? existing.opportunity.stage : "";
+    }
     const data = await updateCrmOpportunity({
       tenantId: gated.tenantId,
       opportunityId: opportunityId,
@@ -85,6 +92,25 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     });
     if (!data) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });
+    }
+    const closed = crmAuditClosedStageEvent(previousStage, data.opportunity.stage);
+    if (closed) {
+      await writeCrmAuditEvent({
+        tenantId: gated.tenantId,
+        actorId: gated.userId,
+        actorLabel: gated.username,
+        eventType: closed.eventType,
+        entityType: "opportunity",
+        entityId: data.opportunity.id,
+        entityHref: crmOpportunityHref(data.opportunity.id),
+        summary: closed.summaryPrefix + (data.opportunity.name || data.opportunity.id),
+        metadata: {
+          stage: data.opportunity.stage,
+          previousStage: previousStage,
+          amount: data.opportunity.amount,
+          lostReason: data.opportunity.lostReason,
+        },
+      });
     }
     return NextResponse.json({
       opportunity: data.opportunity,

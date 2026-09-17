@@ -11,6 +11,10 @@ import {
   CRM_AUDIT_TABLE,
   clampCrmAuditLimit,
   clampCrmAuditOffset,
+  crmAuditActorDisplay,
+  crmAuditClosedStageEvent,
+  crmAuditEmptyCopy,
+  crmAuditEntityCta,
   crmAuditEntityHref,
   crmAuditEventLabel,
   crmAuditEventTypeAliases,
@@ -61,6 +65,8 @@ test("audit event types parse aliases and labels", function () {
   assert.equal(CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE, "opportunity.created");
   assert.equal(CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE, "contact.created");
   assert.equal(CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE, "prospect.created");
+  assert.equal(CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON, "opportunity.won");
+  assert.equal(CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST, "opportunity.lost");
   assert.equal(parseCrmAuditEventType("opportunity"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE);
   assert.equal(parseCrmAuditEventType("opportunity.created"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE);
   assert.equal(parseCrmAuditEventType("opportunity.create"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_CREATE);
@@ -69,12 +75,26 @@ test("audit event types parse aliases and labels", function () {
   assert.equal(parseCrmAuditEventType("contact.create"), CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE);
   assert.equal(parseCrmAuditEventType("contact.created"), CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE);
   assert.equal(parseCrmAuditEventType("prospects"), CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE);
+  assert.equal(parseCrmAuditEventType("won"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON);
+  assert.equal(parseCrmAuditEventType("closed won"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON);
+  assert.equal(parseCrmAuditEventType("opportunity.lost"), CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST);
   assert.equal(parseCrmAuditEventType("activity.note"), CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE);
   assert.equal(crmAuditEventLabel("opportunity.create"), "Opportunity added");
   assert.equal(crmAuditEventLabel("opportunity.created"), "Opportunity added");
   assert.equal(crmAuditEventLabel("quote.create"), "Quote added");
+  assert.equal(crmAuditEventLabel("opportunity.won"), "Opportunity won");
+  assert.equal(crmAuditEventLabel("opportunity.lost"), "Opportunity lost");
   assert.equal(crmAuditEventLabel("mystery"), "mystery");
   assert.deepEqual(crmAuditEventTypeAliases("contact.created"), ["contact.created", "contact.create"]);
+  assert.deepEqual(crmAuditEventTypeAliases("opportunity.won"), ["opportunity.won"]);
+  assert.equal(crmAuditClosedStageEvent("Quote", "Won")?.eventType, CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON);
+  assert.equal(crmAuditClosedStageEvent("Lead", "Lost")?.summaryPrefix, "Opportunity lost: ");
+  assert.equal(crmAuditClosedStageEvent("Won", "Won"), null);
+  assert.equal(crmAuditClosedStageEvent("Quote", "Lead"), null);
+  assert.equal(crmAuditActorDisplay({ actorLabel: "mike", actorId: "u1" }), "mike");
+  assert.equal(crmAuditActorDisplay({ actorLabel: "", actorId: "" }), "Unknown");
+  assert.equal(crmAuditEntityCta("prospect"), "Open prospect");
+  assert.match(crmAuditEmptyCopy().body, /won or lost/);
 });
 
 test("audit entity hrefs land on CRM pages", function () {
@@ -85,6 +105,7 @@ test("audit entity hrefs land on CRM pages", function () {
   );
   assert.equal(crmAuditEntityHref({ entityType: "quote", entityId: "Q-9" }), "/crm/quotes?q=Q-9");
   assert.equal(crmAuditEntityHref({ entityType: "contact", entityId: "c1" }), "/crm/contacts?id=c1");
+  assert.equal(crmAuditEntityHref({ entityType: "prospect", entityId: "p1" }), "/crm/accounts?prospect=p1");
   assert.equal(crmAuditEntityHref({ entityType: "account", entityId: "a1" }), "/crm/accounts/a1");
 });
 
@@ -187,7 +208,8 @@ test("audit SQL is schema-locked: existing Hermes table, tenant_id uuid, no CREA
   assert.doesNotMatch(src, /CREATE TABLE/);
   assert.doesNotMatch(src, /ensureCrmAuditSchema/);
   assert.match(src, /\$1::uuid/);
-  assert.match(src, /actor_id, actor_label/);
+  assert.match(src, /actor_id/);
+  assert.match(src, /actor_label/);
   assert.match(src, /resolveCrmTenantId/);
   assert.equal(isCrmAuditTenantUuid(CRM_YB_TENANT_ID), true);
   assert.equal(isCrmAuditTenantUuid("yb"), false);
@@ -198,8 +220,22 @@ test("audit SQL is schema-locked: existing Hermes table, tenant_id uuid, no CREA
   assert.match(route, /toCrmAuditApiEvent/);
   const page = readFileSync(join(here, "../../crm/audit/page.tsx"), "utf8");
   assert.doesNotMatch(page, /from "\.\.\/\.\.\/lib\/crm\/audit"/);
+  assert.match(page, /Who added what, and when/);
+  assert.doesNotMatch(page, /crm_audit_events/);
+  assert.doesNotMatch(page, /CRM_DATABASE_URL/);
+  assert.doesNotMatch(page, /Hermes/i);
+  const client = readFileSync(join(here, "../../crm/audit/CrmAuditClient.tsx"), "utf8");
+  assert.match(client, /crmAuditActorDisplay/);
+  assert.match(client, /crmAuditEmptyCopy/);
+  assert.doesNotMatch(client, /entityId \? " · " /);
   assert.match(src, /export async function writeCrmAuditEvent/);
-  assert.match(src, /actor_id, actor_label/);
+  assert.match(src, /information_schema.columns/);
   const activity = readFileSync(join(here, "../../api/crm/activity/route.ts"), "utf8");
   assert.doesNotMatch(activity, /writeCrmAuditEvent/);
+  const patch = readFileSync(join(here, "../../api/crm/opportunities/[id]/route.ts"), "utf8");
+  assert.match(patch, /crmAuditClosedStageEvent/);
+  assert.match(patch, /writeCrmAuditEvent/);
+  assert.match(src, /OPPORTUNITY_WON/);
+  assert.match(src, /company_name/);
+  assert.match(src, /crmProspectHref/);
 });

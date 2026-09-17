@@ -6,7 +6,14 @@ import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { UiError } from "../../components/UiStates";
 import { fetchCrmAudit } from "../../lib/crm/auditClient";
-import { CRM_AUDIT_EVENT_LABELS, crmAuditEventLabel, type CrmAuditEvent } from "../../lib/crm/auditModel";
+import {
+  CRM_AUDIT_EVENT_OPTIONS,
+  crmAuditActorDisplay,
+  crmAuditEmptyCopy,
+  crmAuditEntityCta,
+  crmAuditEventLabel,
+  type CrmAuditEvent,
+} from "../../lib/crm/auditModel";
 import { CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 
 const PAGE_SIZE = 50;
@@ -21,12 +28,6 @@ function fmtStamp(value: string) {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-function entityLabel(event: CrmAuditEvent) {
-  const type = String(event.entityType || "").trim();
-  if (!type) return event.entityId || "—";
-  return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
 export default function CrmAuditClient() {
@@ -58,34 +59,31 @@ export default function CrmAuditClient() {
     [eventType, offset]
   );
 
-  const filters = [{ id: "", name: "All" }].concat(
-    Object.keys(CRM_AUDIT_EVENT_LABELS).map(function (value) {
-      return { id: value, name: CRM_AUDIT_EVENT_LABELS[value] };
-    })
-  );
+  const filters = [{ value: "", label: "All" }].concat(CRM_AUDIT_EVENT_OPTIONS);
   const pageStart = total === 0 ? 0 : offset + 1;
   const pageEnd = offset + events.length;
   const canPrev = offset > 0;
   const canNext = offset + events.length < total;
+  const empty = crmAuditEmptyCopy();
 
   return (
     <div>
       <div className="flex flex-wrap gap-2">
         {filters.map(function (item) {
-          const active = eventType === item.id;
+          const active = eventType === item.value;
           return (
             <button
-              key={item.id || "all"}
+              key={item.value || "all"}
               type="button"
               onClick={function () {
-                setEventType(item.id);
+                setEventType(item.value);
                 setOffset(0);
               }}
               className={`inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium ${
                 active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
               }`}
             >
-              {item.name}
+              {item.label}
             </button>
           );
         })}
@@ -93,8 +91,7 @@ export default function CrmAuditClient() {
 
       {derived && !loading && !error ? (
         <p className="mt-4 text-xs text-m-text-muted">
-          Showing recent creates from CRM records (<code className="text-white/80">created_at</code>) until the audit
-          table has rows of its own.
+          Showing recent CRM records until new activity is logged here.
         </p>
       ) : null}
 
@@ -109,8 +106,8 @@ export default function CrmAuditClient() {
       ) : events.length === 0 ? (
         <div className="mt-6">
           <CrmEmptyState
-            title="No audit events yet"
-            body="Creates of opportunities, quotes, contacts, and activity notes will land here."
+            title={empty.title}
+            body={empty.body}
             action={
               <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn-primary px-4">
                 Opportunities
@@ -119,11 +116,11 @@ export default function CrmAuditClient() {
           />
         </div>
       ) : (
-        <div className="ui-card mt-6 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-m-border px-4 py-3">
+        <div className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-m-text-muted">
               {pageStart}–{pageEnd} of {total}
-              {derived ? " · from records" : ""}
+              {derived ? " · from CRM records" : ""}
             </p>
             <div className="flex gap-2">
               <button
@@ -148,52 +145,34 @@ export default function CrmAuditClient() {
               </button>
             </div>
           </div>
-          <div className="overflow-x-auto table-scroll">
-            <table className="w-full min-w-[52rem] text-sm">
-              <thead>
-                <tr className="border-b border-m-border">
-                  <th className="px-4 py-3 text-left font-medium text-m-text-muted">Timestamp</th>
-                  <th className="px-4 py-3 text-left font-medium text-m-text-muted">Actor</th>
-                  <th className="px-4 py-3 text-left font-medium text-m-text-muted">Event</th>
-                  <th className="px-4 py-3 text-left font-medium text-m-text-muted">Entity</th>
-                  <th className="px-4 py-3 text-left font-medium text-m-text-muted">Summary</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map(function (event) {
-                  return (
-                    <tr key={event.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
-                      <td className="whitespace-nowrap px-4 py-3 text-white/90">{fmtStamp(event.createdAt)}</td>
-                      <td className="px-4 py-3 text-white/90">
-                        {event.actorLabel || "—"}
-                        {event.derived ? (
-                          <span className="mt-0.5 block text-[11px] text-m-text-muted">from record</span>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3 text-white">{crmAuditEventLabel(event.eventType)}</td>
-                      <td className="px-4 py-3">
-                        {event.entityHref ? (
-                          <Link
-                            href={event.entityHref}
-                            className="text-m-accent hover:underline underline-offset-2"
-                          >
-                            {entityLabel(event)}
-                            {event.entityId ? " · " + event.entityId : ""}
-                          </Link>
-                        ) : (
-                          <span className="text-white/90">
-                            {entityLabel(event)}
-                            {event.entityId ? " · " + event.entityId : ""}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-white/90">{event.summary}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ol className="mt-3 space-y-3">
+            {events.map(function (event) {
+              const actor = crmAuditActorDisplay(event);
+              return (
+                <li key={event.id} className="ui-card px-4 py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-sm font-medium text-white">{event.summary}</p>
+                    <p className="text-xs text-m-text-muted">{fmtStamp(event.createdAt)}</p>
+                  </div>
+                  <p className="mt-1 text-xs uppercase tracking-wide text-m-accent">
+                    {crmAuditEventLabel(event.eventType)}
+                  </p>
+                  <p className="mt-2 text-sm text-m-text">
+                    {actor}
+                    {event.derived ? " · recorded from the CRM record" : ""}
+                  </p>
+                  {event.entityHref ? (
+                    <Link
+                      href={event.entityHref}
+                      className="mt-2 inline-flex min-h-11 items-center text-sm text-m-accent hover:underline underline-offset-2"
+                    >
+                      {crmAuditEntityCta(event.entityType)}
+                    </Link>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
         </div>
       )}
     </div>
