@@ -53,7 +53,7 @@ function composeMail(opts: {
     sourceLines.push(
       "<li style=\"margin:0 0 6px 0;\">" +
         (link
-          ? "<a href=\"" + esc(link) + "\" style=\"color:#c2185b;\">" + esc(src.label) + "</a>"
+          ? "<a href=\"" + esc(link) + "\" style=\"color:#1E90FF;\">" + esc(src.label) + "</a>"
           : esc(src.label)) +
         "</li>"
     );
@@ -63,10 +63,10 @@ function composeMail(opts: {
     "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#140f1c;\">" +
     "<tr><td style=\"padding:24px;\">" +
     "<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;margin:0 auto;\">" +
-    "<tr><td style=\"color:#c2185b;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;font-weight:700;\">Ask Mike</td></tr>" +
+    "<tr><td style=\"color:#1E90FF;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;font-weight:700;\">Ask Mike</td></tr>" +
     "<tr><td style=\"padding-top:8px;color:#ffffff;font-size:20px;font-weight:700;\">" +
     esc(opts.name) +
-    (opts.predict ? " <span style=\"color:#c2185b;font-size:12px;\">Predict</span>" : "") +
+    (opts.predict ? " <span style=\"color:#1E90FF;font-size:12px;\">Predict</span>" : "") +
     "</td></tr>" +
     "<tr><td style=\"padding-top:6px;color:#9e8fb8;font-size:12px;\">Live tenant data · " +
     esc(opts.asOf) +
@@ -77,7 +77,7 @@ function composeMail(opts: {
     "</td></tr>" +
     "<tr><td style=\"padding-top:16px;background:#231a30;border:1px solid #2d2240;border-radius:8px;\">" +
     "<div style=\"padding:16px;\">" +
-    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#c2185b;font-weight:700;margin-bottom:10px;\">Mike's answer</div>" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#1E90FF;font-weight:700;margin-bottom:10px;\">Mike's answer</div>" +
     paragraphsHtml(opts.answer) +
     "</div></td></tr>" +
     (sourceLines.length
@@ -88,7 +88,7 @@ function composeMail(opts: {
       : "") +
     "<tr><td style=\"padding-top:20px;\"><a href=\"" +
     esc(href) +
-    "\" style=\"display:inline-block;background:#c2185b;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:6px;\">Open Ask Mike →</a></td></tr>" +
+    "\" style=\"display:inline-block;background:#1E90FF;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:6px;\">Open Ask Mike →</a></td></tr>" +
     "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">Ask Mike BI · scheduled Ask Mike</td></tr>" +
     "</table></td></tr></table></body></html>";
   const text =
