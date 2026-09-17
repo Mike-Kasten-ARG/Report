@@ -202,6 +202,24 @@ CREATE INDEX IF NOT EXISTS collection_chase_pauses_tenant_invoice_idx
   ON public.collection_chase_pauses (tenant_id, invoice_id, updated_at DESC);
 
 -- ---------------------------------------------------------------------------
+-- Customer letterhead logos (URL only — Vercel Blob / https / data URL)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.collection_customer_logos (
+  tenant_id uuid NOT NULL,
+  customer_id text NOT NULL,
+  logo_url text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text,
+  PRIMARY KEY (tenant_id, customer_id)
+);
+
+ALTER TABLE public.collection_customer_logos
+  ADD COLUMN IF NOT EXISTS updated_by text;
+
+CREATE INDEX IF NOT EXISTS collection_customer_logos_tenant_updated_idx
+  ON public.collection_customer_logos (tenant_id, updated_at DESC);
+
+-- ---------------------------------------------------------------------------
 -- GRANTs for the app role in DATABASE_URL (authenticator).
 -- Tables use uuid/text PKs — no sequences to GRANT.
 -- ---------------------------------------------------------------------------
@@ -211,6 +229,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO aut
 GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator;
 GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_customer_logos TO authenticator;
 
 -- Diagnostic (optional): confirm tables + RLS flags after running.
 -- SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity

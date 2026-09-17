@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildCollectionLetterPdf, letterPdfFilename } from "./letterPdf";
 import { printPackTemplate, resolveLetterType, seedLetterMasters } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
+import type { LetterPdfLogo } from "./pdfImage";
 
 function invoice(partial: Partial<LetterInvoice>): LetterInvoice {
   return {
@@ -101,6 +102,61 @@ test("custom letter type PDF prints master body only", function () {
   assert.equal(text.indexOf("LEGAL-HOLD-BODY keep H-1") >= 0, true);
   assert.equal(text.indexOf("friendly reminder") >= 0, false);
   assert.equal(text.indexOf("past due") >= 0, false);
+});
+
+test("letter PDF header embeds a customer logo XObject when present", function () {
+  const type = resolveLetterType("reminder")!;
+  const logo: LetterPdfLogo = {
+    width: 20,
+    height: 10,
+    bytes: Buffer.from("FAKEJPEGDATA"),
+    filter: "DCTDecode",
+    colorSpace: "DeviceRGB",
+  };
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    invoices: [invoice({ invoiceId: "LOGO-1", customerId: "C1" })],
+    asOf: "2026-09-17",
+    logos: { C1: logo },
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.slice(0, 8), "%PDF-1.4");
+  assert.equal(text.indexOf("/XObject") >= 0, true);
+  assert.equal(text.indexOf("/Im1") >= 0, true);
+  assert.equal(text.indexOf("/Subtype /Image") >= 0, true);
+  assert.equal(text.indexOf("/DCTDecode") >= 0, true);
+  assert.equal(text.indexOf("FAKEJPEGDATA") >= 0, true);
+  assert.equal(text.indexOf("MCubed Collections") >= 0, true);
+  assert.equal(text.indexOf("LOGO-1") >= 0, true);
+});
+
+test("letter PDF still prints when the customer has no logo", function () {
+  const type = resolveLetterType("reminder")!;
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    invoices: [invoice({ invoiceId: "NO-LOGO", customerId: "C9" })],
+    asOf: "2026-09-17",
+    logos: {},
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("NO-LOGO") >= 0, true);
+  assert.equal(text.indexOf("MCubed Collections") >= 0, true);
+  assert.equal(text.indexOf("/Subtype /Image") >= 0, false);
+  assert.equal(text.indexOf("/XObject") >= 0, false);
+});
+
+test("invalid logo for one customer does not block the print pack", function () {
+  const type = resolveLetterType("past-due")!;
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    invoices: [invoice({ invoiceId: "A", customerId: "C1" }), invoice({ invoiceId: "B", customerId: "C2" })],
+    asOf: "2026-09-17",
+    logos: { C1: null, C2: undefined },
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("Invoice A") >= 0, true);
+  assert.equal(text.indexOf("Invoice B") >= 0, true);
+  assert.equal(text.indexOf("/Subtype /Image") >= 0, false);
 });
 
 test("final notice PDF still prints when the AR row is missing", function () {

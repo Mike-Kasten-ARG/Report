@@ -5,6 +5,7 @@ import {
   type CollectionLetterType,
 } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
+import { fitLetterLogo, type LetterPdfLogo } from "./pdfImage";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -164,8 +165,19 @@ function paginate(lines: PdfLine[]): PdfLine[][] {
   return pages.length ? pages : [[{ text: "", size: 10, gap: 12 }]];
 }
 
-function pageStream(lines: PdfLine[]) {
+function pageStream(lines: PdfLine[], logo?: LetterPdfLogo | null) {
   const ops: string[] = [];
+  if (logo && logo.width > 0 && logo.height > 0 && logo.bytes && logo.bytes.length) {
+    const dest = fitLetterLogo(logo.width, logo.height);
+    if (dest.w > 0 && dest.h > 0) {
+      const x = PAGE_W - MARGIN - dest.w;
+      const y = PAGE_H - MARGIN - dest.h;
+      ops.push("q");
+      ops.push(dest.w + " 0 0 " + dest.h + " " + x + " " + y + " cm");
+      ops.push("/Im1 Do");
+      ops.push("Q");
+    }
+  }
   let y = PAGE_H - MARGIN;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -180,22 +192,75 @@ function pageStream(lines: PdfLine[]) {
   return ops.join("\n");
 }
 
-function assemblePdf(pageContents: string[]): Buffer {
-  const pageCount = pageContents.length || 1;
+type PdfObject = { text: string } | { dict: string; stream: Buffer };
+
+function assemblePdfObjects(objects: PdfObject[]): Buffer {
+  const parts: Buffer[] = [];
+  const offsets = [0];
+  let size = 0;
+  function push(data: Buffer) {
+    parts.push(data);
+    size += data.length;
+  }
+  push(Buffer.from("%PDF-1.4\n", "utf8"));
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(size);
+    const obj = objects[i];
+    if ("stream" in obj) {
+      push(Buffer.from(String(i + 1) + " 0 obj\n" + obj.dict + "\nstream\n", "utf8"));
+      push(obj.stream);
+      push(Buffer.from("\nendstream\nendobj\n", "utf8"));
+    } else {
+      push(Buffer.from(String(i + 1) + " 0 obj\n" + obj.text + "\nendobj\n", "utf8"));
+    }
+  }
+  let xrefBlock = "xref\n0 " + (objects.length + 1) + "\n";
+  xrefBlock += "0000000000 65535 f \n";
+  for (let i = 1; i < offsets.length; i++) {
+    xrefBlock += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+  }
+  xrefBlock +=
+    "trailer\n<< /Size " +
+    (objects.length + 1) +
+    " /Root 1 0 R >>\nstartxref\n" +
+    size +
+    "\n%%EOF\n";
+  push(Buffer.from(xrefBlock, "utf8"));
+  return Buffer.concat(parts);
+}
+
+function assemblePdf(pages: { content: string; logo?: LetterPdfLogo | null }[]): Buffer {
+  const pageCount = pages.length || 1;
   const font1 = 3 + pageCount * 2;
   const font2 = 4 + pageCount * 2;
-  const objects: string[] = [];
-  objects.push("<< /Type /Catalog /Pages 2 0 R >>");
+  const firstImageId = 5 + pageCount * 2;
+  const objects: PdfObject[] = [];
+  objects.push({ text: "<< /Type /Catalog /Pages 2 0 R >>" });
   const kidRefs: string[] = [];
   for (let i = 0; i < pageCount; i++) {
     kidRefs.push(3 + i * 2 + " 0 R");
   }
-  objects.push("<< /Type /Pages /Kids [" + kidRefs.join(" ") + "] /Count " + pageCount + " >>");
+  objects.push({ text: "<< /Type /Pages /Kids [" + kidRefs.join(" ") + "] /Count " + pageCount + " >>" });
+  const imageIds: (number | null)[] = [];
+  let nextImageId = firstImageId;
   for (let i = 0; i < pageCount; i++) {
-    const content = pageContents[i] || "";
+    const logo = pages[i] && pages[i].logo;
+    if (logo && logo.bytes && logo.bytes.length && logo.width > 0 && logo.height > 0) {
+      imageIds.push(nextImageId);
+      nextImageId += 1;
+    } else {
+      imageIds.push(null);
+    }
+  }
+  for (let i = 0; i < pageCount; i++) {
+    const content = (pages[i] && pages[i].content) || "";
     const contentId = 4 + i * 2;
-    objects.push(
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
+    const imageId = imageIds[i];
+    const xObject =
+      imageId != null ? " /XObject << /Im1 " + imageId + " 0 R >>" : "";
+    objects.push({
+      text:
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
         PAGE_W +
         " " +
         PAGE_H +
@@ -205,32 +270,37 @@ function assemblePdf(pageContents: string[]): Buffer {
         font1 +
         " 0 R /F2 " +
         font2 +
-        " 0 R >> >> >>"
-    );
-    objects.push("<< /Length " + Buffer.byteLength(content, "utf8") + " >>\nstream\n" + content + "\nendstream");
+        " 0 R >>" +
+        xObject +
+        " >> >>",
+    });
+    objects.push({
+      text: "<< /Length " + Buffer.byteLength(content, "utf8") + " >>\nstream\n" + content + "\nendstream",
+    });
   }
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
-
-  let out = "%PDF-1.4\n";
-  const offsets = [0];
-  for (let i = 0; i < objects.length; i++) {
-    offsets.push(Buffer.byteLength(out, "utf8"));
-    out += String(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
+  objects.push({ text: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" });
+  objects.push({ text: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>" });
+  for (let i = 0; i < pageCount; i++) {
+    const imageId = imageIds[i];
+    const logo = pages[i] && pages[i].logo;
+    if (imageId == null || !logo) continue;
+    objects.push({
+      dict:
+        "<< /Type /XObject /Subtype /Image /Width " +
+        Math.round(logo.width) +
+        " /Height " +
+        Math.round(logo.height) +
+        " /ColorSpace /" +
+        logo.colorSpace +
+        " /BitsPerComponent 8 /Filter /" +
+        logo.filter +
+        " /Length " +
+        logo.bytes.length +
+        " >>",
+      stream: logo.bytes,
+    });
   }
-  const xref = Buffer.byteLength(out, "utf8");
-  out += "xref\n0 " + (objects.length + 1) + "\n";
-  out += "0000000000 65535 f \n";
-  for (let i = 1; i < offsets.length; i++) {
-    out += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
-  }
-  out +=
-    "trailer\n<< /Size " +
-    (objects.length + 1) +
-    " /Root 1 0 R >>\nstartxref\n" +
-    xref +
-    "\n%%EOF\n";
-  return Buffer.from(out, "utf8");
+  return assemblePdfObjects(objects);
 }
 
 export function letterPdfFilename(type: CollectionLetterType, asOf: string) {
@@ -244,33 +314,49 @@ export function buildCollectionLetterPdf(opts: {
   invoices: LetterInvoice[];
   asOf?: string;
   tenantName?: string;
+  /** Per-customer letterhead images. Missing / invalid → page prints without an image. */
+  logos?: Record<string, LetterPdfLogo | null | undefined> | null;
 }): Buffer {
   const asOf = String(opts.asOf || new Date().toISOString().slice(0, 10));
   const tenantName = String(opts.tenantName || "").trim();
   const invoices = Array.isArray(opts.invoices) && opts.invoices.length ? opts.invoices : [];
-  const pages: PdfLine[][] = [];
+  const logos = opts.logos || {};
+  const pages: { lines: PdfLine[]; logo?: LetterPdfLogo | null }[] = [];
   if (!invoices.length) {
-    pages.push(
-      paginate([
+    pages.push({
+      lines: paginate([
         { text: "MCubed Collections", size: 18, bold: true, gap: 16 },
         { text: "No invoices were selected.", size: 11, gap: 14 },
-      ])[0]
-    );
+      ])[0],
+    });
   } else {
     for (let i = 0; i < invoices.length; i++) {
+      const invoice = invoices[i];
       const groups = paginate(
         invoiceLines({
           type: opts.type,
           template: opts.template,
-          invoice: invoices[i],
+          invoice: invoice,
           asOf: asOf,
           tenantName: tenantName,
         })
       );
-      for (let p = 0; p < groups.length; p++) pages.push(groups[p]);
+      const customerId = String(invoice.customerId || "").trim();
+      const logo = customerId ? logos[customerId] : null;
+      for (let p = 0; p < groups.length; p++) {
+        pages.push({
+          lines: groups[p],
+          logo: p === 0 && logo && logo.bytes && logo.bytes.length ? logo : null,
+        });
+      }
     }
   }
-  const streams: string[] = [];
-  for (let i = 0; i < pages.length; i++) streams.push(pageStream(pages[i]));
-  return assemblePdf(streams);
+  const built: { content: string; logo?: LetterPdfLogo | null }[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    built.push({
+      content: pageStream(pages[i].lines, pages[i].logo),
+      logo: pages[i].logo,
+    });
+  }
+  return assemblePdf(built);
 }

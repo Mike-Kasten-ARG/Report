@@ -90,7 +90,11 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
               Contacts
             </Link>
           </div>
-          <AccountCollectionsBridge customerId={collectionsCustomerId} ptp={ptp} />
+          <AccountCollectionsBridge
+            customerId={collectionsCustomerId}
+            customerName={account.name}
+            ptp={ptp}
+          />
         </>
       ) : null}
       {account ? (
