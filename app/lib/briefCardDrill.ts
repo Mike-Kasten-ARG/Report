@@ -305,7 +305,7 @@ export function salesInvoiceHref(filters?: BriefDrillFilters | null) {
   if (product) {
     return dashHref("/invoice-dash/drilldown", chrome, { metric: "lines", product: product });
   }
-  return dashHref("/invoice-dash/overview", chrome);
+  return dashHref("/invoice-dash/overview", chrome, undefined);
 }
 
 export function exceptionFamily(exceptionId?: string | null): BriefCardFamily {

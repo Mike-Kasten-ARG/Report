@@ -472,13 +472,13 @@ export default function ExecutiveOverviewPage() {
             subtitle={mtdSub}
           />
         </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.lmtd} canAskMike={canAskMike}>
-          {hasOwn(data, "lmtd") ? (
+        {hasOwn(data, "lmtd") ? (
+          <BriefKpiDrill drill={drills.lmtd} canAskMike={canAskMike}>
             <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
-          ) : (
-            <PulseCard />
-          )}
-        </BriefKpiDrill>
+          </BriefKpiDrill>
+        ) : (
+          <PulseCard />
+        )}
         <BriefKpiDrill drill={drills.ytd} canAskMike={canAskMike}>
           <KPICard
             title="YTD"
@@ -488,13 +488,13 @@ export default function ExecutiveOverviewPage() {
             subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
           />
         </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.lytd} canAskMike={canAskMike}>
-          {hasOwn(data, "lytd") ? (
+        {hasOwn(data, "lytd") ? (
+          <BriefKpiDrill drill={drills.lytd} canAskMike={canAskMike}>
             <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
-          ) : (
-            <PulseCard />
-          )}
-        </BriefKpiDrill>
+          </BriefKpiDrill>
+        ) : (
+          <PulseCard />
+        )}
           </>
         )}
       </div>
