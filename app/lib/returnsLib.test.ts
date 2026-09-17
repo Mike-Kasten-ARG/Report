@@ -36,13 +36,18 @@ test("Returns Overview SQL templates that use alias d also FROM/JOIN nte_invoice
   assert.deepEqual(dangling, []);
 });
 
-test("Returns Overview as-of query is header-only with ddim EXISTS, not alias d", function () {
+test("Returns Overview first paint is one materialized invoice_d scan, not 14 regexp queries", function () {
   const source = readFileSync("app/lib/returnsLib.ts", "utf8");
-  const asOf = sqlTemplatesFromSource(source).find((sql) => sql.indexOf("MAX(h.inv_date)") >= 0);
-  if (!asOf) throw new Error("expected as-of MAX(h.inv_date) query");
-  assert.equal(/\bd\./.test(asOf), false);
-  assert.equal(/FROM public\.nte_invoice_h h/.test(asOf), true);
-  assert.equal(/FROM public\.nte_invoice_d ddim/.test(asOf), true);
-  assert.equal(/ddim\."PROD\.LINE"/.test(asOf), true);
-  assert.equal(/ddim\."PRICE\.GROUP"/.test(asOf), true);
+  const overview = source.slice(
+    source.indexOf("export async function loadReturnsOverview"),
+    source.indexOf("export async function loadReturnLines")
+  );
+  const templates = sqlTemplatesFromSource(overview);
+  assert.equal(templates.length, 1, "overview should issue a single SQL template");
+  assert.equal(overview.indexOf("AS MATERIALIZED") >= 0, true);
+  assert.equal(overview.indexOf("REGEXP_REPLACE"), -1);
+  assert.equal(/FROM public\.nte_invoice_d d/.test(templates[0]), true);
+  assert.equal(/JOIN public\.nte_invoice_h h/.test(templates[0]), true);
+  assert.equal(templates[0].indexOf("MAX(inv_date)") >= 0, true);
+  assert.equal(/\bddim\b/.test(templates[0]), false);
 });

@@ -57,255 +57,184 @@ export async function loadReturnsOverview(q) {
   const priorLast = priorMonths[priorMonths.length - 1];
   const monthEnd = last.year + "-" + pad2(last.month) + "-28";
   const priorEnd = priorLast.year + "-" + pad2(priorLast.month) + "-28";
+  const monthEndIso = last.year + "-" + pad2(last.month) + "-" + pad2(new Date(Date.UTC(last.year, last.month, 0)).getUTCDate());
+  const priorEndIso = priorLast.year + "-" + pad2(priorLast.month) + "-" + pad2(new Date(Date.UTC(priorLast.year, priorLast.month, 0)).getUTCDate());
+  const scanDates = [q.startDate, q.endDate, q.kpiStart, q.kpiEnd, q.prevStart, q.prevEnd, monthStart, monthEndIso, priorStart, priorEndIso]
+    .filter(Boolean)
+    .sort();
+  const scanStart = scanDates[0];
+  const scanEnd = scanDates[scanDates.length - 1];
 
-  const [
-    windowRows,
-    yoyRows,
-    monthlyRows,
-    priorMonthlyRows,
-    asOfRows,
-    topCustRows,
-    topProdRows,
-    riseCustNow,
-    riseCustPrev,
-    riseProdNow,
-    riseProdPrev,
-    custCatalog,
-    prodCatalog,
-  ] = await Promise.all([
-    sql`
+  const bundled = await sql`
+    WITH lines AS MATERIALIZED (
       SELECT
-        COUNT(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN 1 END) as return_lines,
-        COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as return_qty,
-        COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as return_sales,
-        COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(
-          NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-          NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+        h.inv_date::date as inv_date,
+        TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
+        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
+        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) as qty,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as ext,
+        COALESCE(
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
           0
-        )) ELSE 0 END), 0) as return_gp,
-        COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as gross_sales
+        ) as gp
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-        AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
-        AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-    `,
-    sql`
-      SELECT
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as current_sales,
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as prev_sales
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND h.inv_date::date BETWEEN ${q.prevStart}::date AND ${q.kpiEnd}::date
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-        AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
-        AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-    `,
-    sql`
-      SELECT
-        TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as return_sales
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
         AND h.inv_date IS NOT NULL
-        AND h.inv_date::date >= ${monthStart}::date
-        AND h.inv_date::date <= (${monthEnd}::date + INTERVAL '1 month' - INTERVAL '1 day')
+        AND h.inv_date::date >= ${scanStart}::date
+        AND h.inv_date::date <= ${scanEnd}::date
         AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
         AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
         AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
         AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
         AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
         AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-      GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
-      ORDER BY yearmonth
-    `,
-    sql`
+    )
+    SELECT kind, label, n, sales, gp, qty, extra
+    FROM (
       SELECT
-        TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as return_sales
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND h.inv_date IS NOT NULL
-        AND h.inv_date::date >= ${priorStart}::date
-        AND h.inv_date::date <= (${priorEnd}::date + INTERVAL '1 month' - INTERVAL '1 day')
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-        AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
-        AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-      GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
-      ORDER BY yearmonth
-    `,
-    sql`
-      SELECT MAX(h.inv_date)::text as as_of
-      FROM public.nte_invoice_h h
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND ((${q.productLine}::text IS NULL AND ${q.priceGroup}::text IS NULL) OR EXISTS (
-          SELECT 1 FROM public.nte_invoice_d ddim
-          WHERE ddim."INVOICE#" = h.invoice_num
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
-            AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-            AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-        ))
-    `,
-    sql`
+        'kpi'::text as kind,
+        'all'::text as label,
+        COUNT(*) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date))::numeric as n,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as sales,
+        COALESCE(SUM(ABS(gp)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as gp,
+        COALESCE(SUM(ABS(qty)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as qty,
+        COALESCE(SUM(ext) FILTER (WHERE qty > 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as extra
+      FROM lines
+      UNION ALL
+      SELECT 'yoy',
+        'all',
+        0::numeric,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND inv_date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date), 0),
+        0::numeric,
+        0::numeric,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0)
+      FROM lines
+      UNION ALL
       SELECT
-        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as value
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-        AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
-        AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-      GROUP BY 1
-      ORDER BY value DESC NULLS LAST
-      LIMIT ${TOP_N}
-    `,
-    sql`
-      SELECT
-        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as value
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-        AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
-        AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-      GROUP BY 1
-      ORDER BY value DESC NULLS LAST
-      LIMIT ${TOP_N}
-    `,
-    sql`
-      SELECT
-        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as value
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND h.inv_date::date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-      GROUP BY 1
-    `,
-    sql`
-      SELECT
-        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as value
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND h.inv_date::date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-      GROUP BY 1
-    `,
-    sql`
-      SELECT
-        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as value
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND h.inv_date::date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-      GROUP BY 1
-    `,
-    sql`
-      SELECT
-        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0))), 0) as value
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND h.inv_date::date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-      GROUP BY 1
-    `,
-    sql`
-      SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-      ORDER BY 1
-      LIMIT ${CATALOG_MAX}
-    `,
-    sql`
-      SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
-        AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-      ORDER BY 1
-      LIMIT ${CATALOG_MAX}
-    `,
-  ]);
+        'asof',
+        COALESCE(MAX(inv_date)::text, ''),
+        0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric
+      FROM lines
+      WHERE ${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date
+      UNION ALL
+      SELECT 'monthly', yearmonth, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric
+      FROM lines
+      WHERE qty < 0
+        AND inv_date >= ${monthStart}::date
+        AND inv_date <= (${monthEnd}::date + INTERVAL '1 month' - INTERVAL '1 day')
+      GROUP BY yearmonth
+      UNION ALL
+      SELECT 'prior_monthly', yearmonth, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric
+      FROM lines
+      WHERE qty < 0
+        AND inv_date >= ${priorStart}::date
+        AND inv_date <= (${priorEnd}::date + INTERVAL '1 month' - INTERVAL '1 day')
+      GROUP BY yearmonth
+      UNION ALL
+      SELECT * FROM (
+        SELECT 'cust'::text, customer, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric
+        FROM lines
+        WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
+        GROUP BY customer
+        ORDER BY 4 DESC NULLS LAST
+        LIMIT ${TOP_N}
+      ) top_cust
+      UNION ALL
+      SELECT * FROM (
+        SELECT 'prod'::text, product, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric
+        FROM lines
+        WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
+        GROUP BY product
+        ORDER BY 4 DESC NULLS LAST
+        LIMIT ${TOP_N}
+      ) top_prod
+      UNION ALL
+      SELECT 'rise_cust', customer, 0::numeric,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date), 0),
+        0::numeric, 0::numeric,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0)
+      FROM lines
+      WHERE qty < 0
+      GROUP BY customer
+      UNION ALL
+      SELECT 'rise_prod', product, 0::numeric,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date), 0),
+        0::numeric, 0::numeric,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0)
+      FROM lines
+      WHERE qty < 0
+      GROUP BY product
+      UNION ALL
+      SELECT * FROM (
+        SELECT DISTINCT ON (customer) 'cust_cat'::text, customer, 0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric
+        FROM lines
+        WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
+        ORDER BY customer
+        LIMIT ${CATALOG_MAX}
+      ) cust_cat
+      UNION ALL
+      SELECT * FROM (
+        SELECT DISTINCT ON (product) 'prod_cat'::text, product, 0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric
+        FROM lines
+        WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
+        ORDER BY product
+        LIMIT ${CATALOG_MAX}
+      ) prod_cat
+    ) x
+  `;
+
+  const windowRows = [];
+  const yoyRows = [];
+  const monthlyRows = [];
+  const priorMonthlyRows = [];
+  const asOfRows = [];
+  const topCustRows = [];
+  const topProdRows = [];
+  const riseCustNow = [];
+  const riseCustPrev = [];
+  const riseProdNow = [];
+  const riseProdPrev = [];
+  const custCatalog = [];
+  const prodCatalog = [];
+  for (let i = 0; i < bundled.length; i++) {
+    const row = bundled[i];
+    const kind = String(row.kind || "");
+    if (kind === "kpi") {
+      windowRows.push({
+        return_lines: row.n,
+        return_sales: row.sales,
+        return_gp: row.gp,
+        return_qty: row.qty,
+        gross_sales: row.extra,
+      });
+    } else if (kind === "yoy") {
+      yoyRows.push({ current_sales: row.sales, prev_sales: row.extra });
+    } else if (kind === "asof") {
+      asOfRows.push({ as_of: row.label });
+    } else if (kind === "monthly") {
+      monthlyRows.push({ yearmonth: row.label, return_sales: row.sales });
+    } else if (kind === "prior_monthly") {
+      priorMonthlyRows.push({ yearmonth: row.label, return_sales: row.sales });
+    } else if (kind === "cust") {
+      topCustRows.push({ label: row.label, value: row.sales });
+    } else if (kind === "prod") {
+      topProdRows.push({ label: row.label, value: row.sales });
+    } else if (kind === "rise_cust") {
+      riseCustNow.push({ label: row.label, value: row.sales });
+      riseCustPrev.push({ label: row.label, value: row.extra });
+    } else if (kind === "rise_prod") {
+      riseProdNow.push({ label: row.label, value: row.sales });
+      riseProdPrev.push({ label: row.label, value: row.extra });
+    } else if (kind === "cust_cat") {
+      custCatalog.push({ label: row.label });
+    } else if (kind === "prod_cat") {
+      prodCatalog.push({ label: row.label });
+    }
+  }
 
   const k = windowRows[0] || {};
   const returnSales = num(k.return_sales);

@@ -318,8 +318,14 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
       COALESCE(NULLIF(TRIM(g."desc"), ''), NULLIF(TRIM(b."group"), ''), '') as group_desc,
       NULLIF(TRIM(b.fiscal_year), '') as fiscal_year
     FROM public.nte_glb b
-    LEFT JOIN public.nte_gl_group g
-      ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+    LEFT JOIN (
+      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
+        group_code,
+        "desc",
+        reports
+      FROM public.nte_gl_group
+      ORDER BY LOWER(TRIM(group_code))
+    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
     WHERE (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
     LIMIT 8000
   `;

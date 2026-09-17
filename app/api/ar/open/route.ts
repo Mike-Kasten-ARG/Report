@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadArDrilldown } from "../../../lib/loadArDrilldown";
@@ -45,6 +46,7 @@ export async function GET(request: Request) {
     const dueFilter = q.dueBucket;
     const termsFilter = q.terms;
     const overdueFilter = q.overdue;
+    const joinHeader = shouldJoinInvoiceHForAr(salesman);
 
     const [factRows, customerRows] = await Promise.all([
       sql`
@@ -56,8 +58,8 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
             LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) as salesman_key,
             COALESCE(NULLIF(TRIM(ar.terms), ''), 'Unknown') as terms,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as disc_amt,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ar.balance), ',', ''), ' ', ''), '')::numeric, 0) as balance,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ar.disc_amt), ',', ''), ' ', ''), '')::numeric, 0) as disc_amt,
             CASE
               WHEN NULLIF(TRIM(ar.invoice_date), '') IS NULL THEN NULL
               WHEN TRIM(ar.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.invoice_date)::timestamp::date
@@ -86,7 +88,9 @@ export async function GET(request: Request) {
               ELSE NULL
             END as disc_due_date
           FROM public.nte_accounting_open_ar ar
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
+            AND h.invoice_num = ar.invoice_num
+            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
           WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
@@ -159,9 +163,8 @@ export async function GET(request: Request) {
         ) x
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
         FROM public.nte_accounting_open_ar ar
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
       ORDER BY label

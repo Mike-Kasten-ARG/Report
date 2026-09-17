@@ -4,6 +4,7 @@ import { ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function trendLabel(current: number, previous: number, vsLabel: string) {
   if (previous <= 0) return { text: undefined as string | undefined, up: undefined as boolean | undefined };
@@ -28,16 +29,26 @@ export async function GET(request: Request) {
     const yoyEnd = ytd.ytdEnd;
     const prevStart = ytd.lytdStart;
     const prevEnd = ytd.lytdEnd;
+    const scanDates = [startDate, endDate, yoyStart, yoyEnd, prevStart, prevEnd].filter(Boolean).sort();
+    const scanStart = scanDates[0] || prevStart;
+    const scanEnd = scanDates[scanDates.length - 1] || yoyEnd;
 
-    const kpi = await sql`
+    const [totals, m] = await Promise.all([
+      sql`
       SELECT
-        COUNT(*) as invoice_count,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as mdse_amt,
-        COUNT(DISTINCT NULLIF(TRIM(h.cust_num), '')) AS active_customers
+        COUNT(*) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) as invoice_count,
+        COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date), 0) as mdse_amt,
+        COUNT(DISTINCT CASE WHEN (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) THEN NULLIF(TRIM(h.cust_num), '') END) AS active_customers,
+        COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date), 0) as total_gp,
+        COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date), 0) as current_mdse,
+        COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date) as current_count,
+        COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date), 0) as prev_mdse,
+        COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date) as prev_count
       FROM public.nte_invoice_h h
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND h.inv_date IS NOT NULL
+        AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
@@ -47,28 +58,11 @@ export async function GET(request: Request) {
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
-    `;
-    const gp = await sql`
-      SELECT
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as total_gp
-      FROM public.nte_invoice_h h
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-        AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
-          SELECT 1 FROM public.nte_invoice_d ddim
-          WHERE ddim."INVOICE#" = h.invoice_num
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
-            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
-            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
-        ))
-    `;
-    const m = await sql`
+      `,
+      sql`
       SELECT
         TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
-        COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as revenue,
+        COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric), 0) as revenue,
         COUNT(*) as invoices
       FROM public.nte_invoice_h h
       WHERE 1=1
@@ -85,27 +79,11 @@ export async function GET(request: Request) {
         ))
       GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month ASC
-    `;
-    const yoy = await sql`
-      SELECT
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric END), 0) as current_mdse,
-        COUNT(CASE WHEN h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date THEN 1 END) as current_count,
-        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric END), 0) as prev_mdse,
-        COUNT(CASE WHEN h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date THEN 1 END) as prev_count
-      FROM public.nte_invoice_h h
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND h.inv_date::date BETWEEN ${prevStart}::date AND ${yoyEnd}::date
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-        AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
-          SELECT 1 FROM public.nte_invoice_d ddim
-          WHERE ddim."INVOICE#" = h.invoice_num
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
-            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
-            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
-        ))
-    `;
+      `,
+    ]);
+    const kpi = totals;
+    const gp = totals;
+    const yoy = totals;
 
     const totalRev = Number(kpi[0]?.mdse_amt) || 0;
     const invCount = Number(kpi[0]?.invoice_count) || 0;
