@@ -327,7 +327,7 @@ export async function proposeReportBlocks(opts: {
             {
               role: "system",
               content:
-                "You are Mike, proposing print-report layout blocks for MCubed BI. " +
+                "You are Mike, proposing print-report layout blocks for Ask Mike BI. " +
                 "Only use these tools: " +
                 askToolNames().join(", ") +
                 ". Never invent metrics. Return JSON only: " +

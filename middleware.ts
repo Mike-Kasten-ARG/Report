@@ -19,6 +19,8 @@ const PUBLIC_BRAND_ASSETS = new Set([
   "/icon.png",
   "/apple-icon",
   "/apple-icon.png",
+  "/ask-mike-bi-logo.png",
+  "/ask-mike-bi-icon.png",
   "/mcubed-bi-logo.png",
   "/robots.txt",
   "/sitemap.xml",
@@ -120,6 +122,6 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|mcubed-bi-logo.png|robots.txt|sitemap.xml|api/auth|api/cron).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|ask-mike-bi-logo.png|ask-mike-bi-icon.png|mcubed-bi-logo.png|robots.txt|sitemap.xml|api/auth|api/cron).*)",
   ],
 };

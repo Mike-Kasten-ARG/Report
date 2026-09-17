@@ -89,7 +89,7 @@ function composeMail(opts: {
     "<tr><td style=\"padding-top:20px;\"><a href=\"" +
     esc(href) +
     "\" style=\"display:inline-block;background:#c2185b;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:6px;\">Open Ask Mike →</a></td></tr>" +
-    "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">MCubed BI · scheduled Ask Mike</td></tr>" +
+    "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">Ask Mike BI · scheduled Ask Mike</td></tr>" +
     "</table></td></tr></table></body></html>";
   const text =
     "Ask Mike · " +

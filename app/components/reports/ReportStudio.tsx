@@ -44,7 +44,7 @@ function blankBlock(type: ReportBlock["type"]): ReportBlock {
   const block: ReportBlock = { id: newId(), type: type };
   if (type === "text") block.bind = { text: "Notes" };
   if (type === "spacer") block.bind = { height: 16 };
-  if (type === "image") block.bind = { src: "/mcubed-bi-logo.png", height: 48 };
+  if (type === "image") block.bind = { src: "/ask-mike-bi-logo.png", height: 48 };
   if (type === "divider") block.bind = {};
   return block;
 }

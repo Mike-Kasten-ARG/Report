@@ -390,7 +390,7 @@ export default function Vendor360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Open POs</h3>
-                <Link href={hrefs.openPos || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.openPos || "#"} className="text-[11px] text-m-accent">
                   Open POs dash →
                 </Link>
               </div>
@@ -410,7 +410,7 @@ export default function Vendor360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Receipts</h3>
-                <Link href={hrefs.receipts || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.receipts || "#"} className="text-[11px] text-m-accent">
                   Receipts dash →
                 </Link>
               </div>
@@ -429,7 +429,7 @@ export default function Vendor360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Late inbound</h3>
-                <Link href={hrefs.lateInbound || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.lateInbound || "#"} className="text-[11px] text-m-accent">
                   Late inbound dash →
                 </Link>
               </div>
@@ -449,7 +449,7 @@ export default function Vendor360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Open AP</h3>
-                <Link href={hrefs.ap || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.ap || "#"} className="text-[11px] text-m-accent">
                   AP Open dash →
                 </Link>
               </div>
@@ -468,7 +468,7 @@ export default function Vendor360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
-                <Link href={hrefs.scorecard || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.scorecard || "#"} className="text-[11px] text-m-accent">
                   Full scorecard →
                 </Link>
               </div>

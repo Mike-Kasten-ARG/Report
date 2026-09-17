@@ -298,7 +298,7 @@ export default function ProductLine360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Top SKUs</h3>
-                <Link href={hrefs.topProducts || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.topProducts || "#"} className="text-[11px] text-m-accent">
                   Invoice top products →
                 </Link>
               </div>
@@ -318,7 +318,7 @@ export default function ProductLine360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Top customers</h3>
-                <Link href={hrefs.invoices || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.invoices || "#"} className="text-[11px] text-m-accent">
                   Invoice dash →
                 </Link>
               </div>
@@ -338,7 +338,7 @@ export default function ProductLine360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Margin signals</h3>
-                <Link href={hrefs.margin || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.margin || "#"} className="text-[11px] text-m-accent">
                   Margin Report →
                 </Link>
               </div>
@@ -357,7 +357,7 @@ export default function ProductLine360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Recent line invoices</h3>
-                <Link href={hrefs.invoiceDetail || hrefs.invoices || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.invoiceDetail || hrefs.invoices || "#"} className="text-[11px] text-m-accent">
                   Open invoice raw data →
                 </Link>
               </div>
@@ -377,7 +377,7 @@ export default function ProductLine360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Short / at-risk SKUs</h3>
-                <Link href={hrefs.shorts || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.shorts || "#"} className="text-[11px] text-m-accent">
                   Inventory shorts →
                 </Link>
               </div>
@@ -397,7 +397,7 @@ export default function ProductLine360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Low GMROI SKUs</h3>
-                <Link href={hrefs.gmroi || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.gmroi || "#"} className="text-[11px] text-m-accent">
                   Inventory GMROI →
                 </Link>
               </div>

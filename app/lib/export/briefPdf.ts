@@ -183,7 +183,7 @@ function buildLines(composed: ComposedBrief): PdfLine[] {
   }
 
   out.push({ text: "", size: 8, gap: 10 });
-  out.push({ text: "MCubed BI  ·  tenant-scoped Morning Brief  ·  " + (composed.asOf || ""), size: 8, gap: 10 });
+  out.push({ text: "Ask Mike BI  ·  tenant-scoped Morning Brief  ·  " + (composed.asOf || ""), size: 8, gap: 10 });
   return out;
 }
 

@@ -383,7 +383,7 @@ export function fallbackMorningBrief(input: any, exceptions: ExecutiveException[
 
 export function morningBriefPrompt(input: any, exceptions: ExecutiveException[], brief: MorningBrief, predictions?: any[]) {
   return (
-    "You are Mike, the MCubed BI analyst for an electrical wholesale distributor. " +
+    "You are Mike, the Ask Mike BI analyst for an electrical wholesale distributor. " +
     "Rewrite ONLY the CEO headline below. Keep the same facts and numbers. " +
     "Do not add metrics that are not in the facts. Do not invent drivers or actions.\n\n" +
     "Rules:\n" +

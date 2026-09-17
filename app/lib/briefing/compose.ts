@@ -361,7 +361,7 @@ function renderHtml(opts: {
     "</table></td></tr></table></td></tr>" +
     renderForecastHtml(opts.exec) +
     sectionHtml +
-    "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">MCubed BI · scheduled from Briefing settings</td></tr>" +
+    "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">Ask Mike BI · scheduled from Briefing settings</td></tr>" +
     "</table></td></tr></table></body></html>"
   );
 }

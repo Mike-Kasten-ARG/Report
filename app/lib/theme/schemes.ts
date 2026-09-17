@@ -1,5 +1,6 @@
 export type ThemeId =
   | "classic-teal"
+  | "classic-magenta"
   | "mediterranean-gold"
   | "midnight-blue"
   | "forest"
@@ -31,6 +32,22 @@ export type ColorScheme = {
 
 export const DEFAULT_THEME_ID: ThemeId = "classic-teal";
 
+/**
+ * Frozen login-gate palette — the pre-rebrand plum/magenta shell.
+ * Auth screens must keep this look even when the signed-in default shifts.
+ */
+export const LOGIN_GATE_TOKENS: ThemeTokens = {
+  dark: "#1a1024",
+  sidebar: "#130d1a",
+  card: "#231a30",
+  border: "#2d2240",
+  text: "#ffffff",
+  muted: "#9e8fb8",
+  accent: "#c2185b",
+  onAccent: "#ffffff",
+  accent2: "#6d2b78",
+};
+
 export const THEME_TOKEN_KEYS: (keyof ThemeTokens)[] = [
   "dark",
   "sidebar",
@@ -47,19 +64,25 @@ export const THEME_TOKEN_KEYS: (keyof ThemeTokens)[] = [
 export const COLOR_SCHEMES: ColorScheme[] = [
   {
     id: "classic-teal",
-    name: "Classic Teal",
-    description: "The original MCubed BI shell — plum panels with the magenta accent.",
+    name: "Ask Mike",
+    description: "Default Ask Mike BI shell — near-black chrome with the logo's electric blue and cyan.",
     tokens: {
-      dark: "#1a1024",
-      sidebar: "#130d1a",
-      card: "#231a30",
-      border: "#2d2240",
+      dark: "#0a1018",
+      sidebar: "#070c12",
+      card: "#121a28",
+      border: "#1e3348",
       text: "#ffffff",
-      muted: "#9e8fb8",
-      accent: "#c2185b",
+      muted: "#8aa8c4",
+      accent: "#1E90FF",
       onAccent: "#ffffff",
-      accent2: "#6d2b78",
+      accent2: "#00D4C8",
     },
+  },
+  {
+    id: "classic-magenta",
+    name: "Classic Magenta",
+    description: "The original plum panels with the magenta accent.",
+    tokens: LOGIN_GATE_TOKENS,
   },
   {
     id: "mediterranean-gold",

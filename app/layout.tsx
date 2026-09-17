@@ -15,7 +15,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "MCubed BI",
+  title: "Ask Mike BI",
   description: "Business Intelligence Dashboard",
   icons: {
     icon: [

@@ -70,7 +70,7 @@ export default function AskMikeSummary({
     <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] uppercase tracking-widest text-[#c2185b] font-semibold">Ask Mike Summary</p>
+          <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">Ask Mike Summary</p>
           <p className="text-sm text-m-text-muted mt-2 italic">
             “{prompt || "How healthy is " + (name || "this " + (entityWord || "customer")) + ", and what should I do next?"}”
           </p>

@@ -2,11 +2,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { usePathname } from "next/navigation";
 import {
+  applyLoginGateTheme,
   applyThemeToDocument,
   COLOR_SCHEMES,
   DEFAULT_THEME_ID,
   getColorScheme,
+  isLoginGatePath,
   isThemeId,
   normalizeThemeId,
   persistThemeLocally,
@@ -27,6 +30,8 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
+  const pathname = usePathname() || "";
+  const onLoginGate = isLoginGatePath(pathname);
   const tenantId = session && session.user ? session.user.tenantId : null;
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
   const [saving, setSaving] = useState(false);
@@ -34,11 +39,27 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(function () {
     const stored = readStoredThemeId();
     setThemeId(stored);
+    if (isLoginGatePath(typeof location !== "undefined" ? location.pathname : "")) {
+      applyLoginGateTheme();
+      return;
+    }
     applyThemeToDocument(stored);
   }, []);
 
   useEffect(
     function () {
+      if (onLoginGate) {
+        applyLoginGateTheme();
+        return;
+      }
+      applyThemeToDocument(themeId);
+    },
+    [onLoginGate, themeId]
+  );
+
+  useEffect(
+    function () {
+      if (onLoginGate) return;
       if (status !== "authenticated" || !tenantId) return;
       let cancelled = false;
       fetch("/api/settings/theme")
@@ -60,7 +81,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         cancelled = true;
       };
     },
-    [status, tenantId]
+    [status, tenantId, onLoginGate]
   );
 
   const setTheme = useCallback(function (nextId: string) {

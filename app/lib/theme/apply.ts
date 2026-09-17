@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME_ID,
   getColorScheme,
   hexToRgbChannels,
+  LOGIN_GATE_TOKENS,
   normalizeThemeId,
   THEME_TOKEN_KEYS,
   type ThemeId,
@@ -30,6 +31,18 @@ export function applyThemeToDocument(themeId: unknown) {
   root.setAttribute("data-theme", scheme.id);
   applyThemeTokens(scheme.tokens, root);
   return scheme.id;
+}
+
+/** Keep /login on the pre-rebrand plum/magenta gate. */
+export function applyLoginGateTheme() {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.setAttribute("data-theme", "login-gate");
+  applyThemeTokens(LOGIN_GATE_TOKENS, root);
+}
+
+export function isLoginGatePath(pathname: string | null | undefined) {
+  return String(pathname || "").startsWith("/login");
 }
 
 export function persistThemeLocally(themeId: ThemeId) {
@@ -70,11 +83,15 @@ function bootstrapScript(): string {
     JSON.stringify(keys) +
     ";var THEMES=" +
     JSON.stringify(map) +
+    ";var GATE=" +
+    JSON.stringify(LOGIN_GATE_TOKENS) +
     ";function ch(h){h=String(h||'').replace('#','');if(h.length===3)h=h.charAt(0)+h.charAt(0)+h.charAt(1)+h.charAt(1)+h.charAt(2)+h.charAt(2);var n=parseInt(h,16);if(isNaN(n))return '0 0 0';return ((n>>16)&255)+' '+((n>>8)&255)+' '+(n&255)}" +
     "function v(k){if(k==='muted')return '--m-text-muted';if(k==='onAccent')return '--m-on-accent';if(k==='accent2')return '--m-accent-2';return '--m-'+k}" +
+    "var path='';try{path=location.pathname||''}catch(e){}" +
     "var id=DEFAULT;try{id=localStorage.getItem(KEY)||id}catch(e){}" +
-    "var t=THEMES[id]||THEMES[DEFAULT];if(!t)return;" +
-    "var r=document.documentElement;r.setAttribute('data-theme',THEMES[id]?id:DEFAULT);" +
+    "var gate=path.indexOf('/login')===0;" +
+    "var t=gate?GATE:(THEMES[id]||THEMES[DEFAULT]);if(!t)return;" +
+    "var r=document.documentElement;r.setAttribute('data-theme',gate?'login-gate':(THEMES[id]?id:DEFAULT));" +
     "for(var i=0;i<KEYS.length;i++){var k=KEYS[i];r.style.setProperty(v(k),ch(t[k]));r.style.setProperty(v(k)+'-hex',t[k])}" +
     "}catch(e){}})();"
   );

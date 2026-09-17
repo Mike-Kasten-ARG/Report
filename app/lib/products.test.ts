@@ -27,7 +27,7 @@ test("product catalog is BI plus master-only CRM and MCubed Collections", functi
     [
       {
         id: "bi",
-        label: "MCubed BI",
+        label: "Ask Mike BI",
         description: "Business intelligence",
         href: "/",
         masterOnly: false,

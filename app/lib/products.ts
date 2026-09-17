@@ -41,7 +41,7 @@ export type Product = {
 export const PRODUCTS: Product[] = [
   {
     id: "bi",
-    label: "MCubed BI",
+    label: "Ask Mike BI",
     href: "/",
     description: "Business intelligence",
     masterOnly: false,
