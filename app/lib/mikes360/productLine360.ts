@@ -102,10 +102,10 @@ async function loadLineCore(
         SELECT
           d."INVOICE#" as invoice_num,
           COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales,
           COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
             0
           ) as gp
         FROM public.nte_invoice_d d
@@ -131,10 +131,10 @@ async function loadLineCore(
       FROM (
         SELECT
           d."INVOICE#" as invoice_num,
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales,
           COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
             0
           ) as gp
         FROM public.nte_invoice_d d
@@ -218,6 +218,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
       mikeBrief: null,
       mikeSource: "rules",
       errors: listError ? [listError] : [],
+      error: listError || undefined,
     };
   }
 
@@ -486,6 +487,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     mikeBrief: mike.brief,
     mikeSource: mike.source,
     errors: errors,
+    error: coreError || undefined,
     gaps: {
       noScorecard:
         "There is no product-line scorecard. The letter grade is a YoY sales + GP% mix, not a peer rank.",

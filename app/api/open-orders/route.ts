@@ -30,12 +30,12 @@ export async function GET(request: Request) {
         WITH bo AS (
           SELECT
             NULLIF(TRIM(d."ORDER#"), '') as order_num,
-            COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty,
+            COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as bo_qty,
             COALESCE(SUM(
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0)
               * COALESCE(
-                  NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-                  NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+                  NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric,
+                  NULLIF(REPLACE(REPLACE(TRIM(d."PRICE"), ',', ''), ' ', ''), '')::numeric,
                   0
                 )
             ), 0) as open_mdse
@@ -47,11 +47,11 @@ export async function GET(request: Request) {
           SELECT
             COALESCE(bo.open_mdse, 0) as sales,
             COALESCE(
-              NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
-              NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(h.open_amt), ',', ''), ' ', ''), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(h.ord_val), ',', ''), ' ', ''), '')::numeric,
               0
             ) as order_amt,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp,
             COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
             UPPER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) as state,
             COALESCE(bo.bo_qty, 0) as bo_qty,

@@ -58,6 +58,40 @@ function merge360(prev: any, next: any) {
   return keepLists(prev, next);
 }
 
+/** Top-level `error`, or chooser `errors[]` when the 360 never got an identity/list. */
+export function errorFrom360Payload(d: any): string | null {
+  if (!d || typeof d !== "object") return null;
+  if (d.error) return String(d.error);
+  if (!Array.isArray(d.errors) || !d.errors.length) return null;
+  if (d.identity || d.partial) return null;
+  const hasChooserRows =
+    (Array.isArray(d.customers) && d.customers.length > 0) ||
+    (Array.isArray(d.vendors) && d.vendors.length > 0) ||
+    (Array.isArray(d.salesmen) && d.salesmen.length > 0) ||
+    (Array.isArray(d.products) && d.products.length > 0) ||
+    (Array.isArray(d.productLines) && d.productLines.length > 0);
+  if (hasChooserRows) return null;
+  return String(d.errors[0] || "");
+}
+
+function is360Body(d: any) {
+  if (!d || typeof d !== "object") return false;
+  return !!(
+    d.identity ||
+    d.partial ||
+    Object.prototype.hasOwnProperty.call(d, "customers") ||
+    Object.prototype.hasOwnProperty.call(d, "vendors") ||
+    Object.prototype.hasOwnProperty.call(d, "salesmen") ||
+    Object.prototype.hasOwnProperty.call(d, "products") ||
+    Object.prototype.hasOwnProperty.call(d, "productLines") ||
+    d.selectedCustomer ||
+    d.selectedVendor ||
+    d.selectedProduct ||
+    d.selectedProductLine ||
+    d.selectedSalesman
+  );
+}
+
 export function use360Load(url: string) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -80,9 +114,12 @@ export function use360Load(url: string) {
       setLoading(true);
 
       function apply(d: any) {
-        if (d && d.error) setError(d.error);
-        else {
-          setError(null);
+        const payloadError = errorFrom360Payload(d);
+        if (d && d.partial === "slices") {
+          if (payloadError) setError(payloadError);
+        } else if (payloadError) setError(payloadError);
+        else setError(null);
+        if (is360Body(d)) {
           setData(function (prev: any) {
             return merge360(prev, d);
           });

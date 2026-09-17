@@ -67,13 +67,13 @@ async function loadOpenOrdersForProduct(opts: {
       COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
       COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
       COALESCE(NULLIF(TRIM(h."date"), ''), '') as ord_date,
-      COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_open,
-      COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_bo,
+      COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) as qty_open,
+      COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) as qty_bo,
       (
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0)
         * COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."PRICE"), ',', ''), ' ', ''), '')::numeric,
             0
           )
       ) as open_mdse
@@ -84,7 +84,7 @@ async function loadOpenOrdersForProduct(opts: {
     WHERE 1=1
       AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
-      AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+      AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) > 0
       AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     ORDER BY h."date" DESC NULLS LAST, d."ORDER#" DESC
@@ -147,10 +147,10 @@ async function loadTopCustomersForProduct(opts: {
     SELECT
       COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
       MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
-      COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as sales,
+      COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as sales,
       COALESCE(SUM(COALESCE(
-        NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-        NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+        NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+        NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
         0
       )), 0) as gp
     FROM public.nte_invoice_d d
@@ -221,6 +221,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       mikeBrief: null,
       mikeSource: "rules",
       errors: listError ? [listError] : [],
+      error: listError || undefined,
     };
   }
 
@@ -247,21 +248,21 @@ export async function loadProduct360(opts: Product360LoadOpts) {
           MAX(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) as product_line,
           MAX(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) as price_group,
           MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown')) as vendor,
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ytd,
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as lytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as ytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as lytd,
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
             0
           ) ELSE 0 END), 0) as gp,
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
             0
           ) ELSE 0 END), 0) as gp_ly,
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric,
             0
           ) ELSE 0 END), 0) as units,
           COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN NULLIF(TRIM(d."INVOICE#"), '') END) as invoices,
@@ -282,10 +283,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       sql`
         SELECT
           TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
-          COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as revenue,
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as revenue,
           COALESCE(SUM(COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
             0
           )), 0) as gp
         FROM public.nte_invoice_d d
@@ -377,7 +378,9 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     ]);
   };
 
-  let core: { totals: any; monthly: any[] } = { totals: {}, monthly: [] };
+  const emptyCore = { totals: {} as any, monthly: [] as any[] };
+  let core: { totals: any; monthly: any[] } = emptyCore;
+  let coreError = "";
   let invoices: any = { rows: [], totals: { rows: 0, revenue: 0, gp: 0 } };
   let inventory: any = { ok: true, error: "", overview: null, gmroi: null, lacking: null };
   let returns: any = { ok: true, error: "", data: null };
@@ -385,11 +388,22 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   let topCustomers: any = emptyCall();
 
   if (mode === "core") {
-    core = await coreCall();
+    try {
+      core = await coreCall();
+    } catch (e: any) {
+      core = emptyCore;
+      coreError = e && e.message ? String(e.message) : "Product core failed";
+    }
   } else if (mode === "slices") {
     [invoices, inventory, returns, orders, topCustomers] = await sliceCalls();
   } else {
-    const loaded = await Promise.all([coreCall(), sliceCalls()] as const);
+    const loaded = await Promise.all([
+      coreCall().catch(function (e: any) {
+        coreError = e && e.message ? String(e.message) : "Product core failed";
+        return emptyCore;
+      }),
+      sliceCalls(),
+    ] as const);
     core = loaded[0];
     [invoices, inventory, returns, orders, topCustomers] = loaded[1];
   }
@@ -476,6 +490,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const shortRows = inventory && inventory.lacking && Array.isArray(inventory.lacking.worst) ? inventory.lacking.worst : [];
 
   const errors: string[] = [];
+  if (coreError) errors.push(coreError);
   if (invoices.error) errors.push(String(invoices.error));
   if (inventory && !inventory.ok && inventory.error) errors.push(String(inventory.error));
   if (returns && !returns.ok && returns.error) errors.push(String(returns.error));
@@ -563,6 +578,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     mikeBrief: mike.brief,
     mikeSource: mike.source,
     errors: errors,
+    error: coreError || undefined,
   };
 
   if (mode === "slices") {
@@ -588,7 +604,8 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       sources: payload.sources,
       mikeBrief: payload.mikeBrief,
       mikeSource: payload.mikeSource,
-      errors: [],
+      errors: payload.errors,
+      error: payload.error,
       partial: "core",
     };
   }

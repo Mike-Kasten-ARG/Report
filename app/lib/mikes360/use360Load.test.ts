@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mikes360LoadMode } from "./assemble";
-import { entitySelectedOn360Url, progressive360Urls, withSkipNarrative } from "./use360Load";
+import { entitySelectedOn360Url, errorFrom360Payload, progressive360Urls, withSkipNarrative } from "./use360Load";
 
 test("withSkipNarrative adds the flag to an empty query", function () {
   assert.equal(withSkipNarrative(""), "?skipNarrative=1");
@@ -60,4 +60,13 @@ test("mikes360LoadMode reads core and slices flags", function () {
   assert.equal(mikes360LoadMode(new URLSearchParams("skipNarrative=1")), "full");
   assert.equal(mikes360LoadMode(new URLSearchParams("core=1")), "core");
   assert.equal(mikes360LoadMode(new URLSearchParams("slices=1")), "slices");
+});
+
+test("errorFrom360Payload surfaces top-level error and empty-chooser errors[]", function () {
+  assert.equal(errorFrom360Payload({ error: "Customer list failed" }), "Customer list failed");
+  assert.equal(errorFrom360Payload({ customers: [], identity: null, errors: ["sql boom"] }), "sql boom");
+  assert.equal(errorFrom360Payload({ customers: [{ cust: "1" }], errors: ["ignored"] }), null);
+  assert.equal(errorFrom360Payload({ identity: { name: "Acme" }, errors: ["AR failed"] }), null);
+  assert.equal(errorFrom360Payload({ partial: "core", errors: ["slice"] }), null);
+  assert.equal(errorFrom360Payload({ error: "Product core failed", identity: { product: "A" } }), "Product core failed");
 });

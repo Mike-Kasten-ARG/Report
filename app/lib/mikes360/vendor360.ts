@@ -161,6 +161,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
       mikeBrief: null,
       mikeSource: "rules",
       errors: listError ? [listError] : [],
+      error: listError || undefined,
     };
   }
 
@@ -395,6 +396,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     mikeBrief: mike.brief,
     mikeSource: mike.source,
     errors: errors,
+    error: !scorecard.ok && scorecard.error ? scorecard.error : undefined,
   };
   if (mode === "slices") {
     return {
