@@ -47,7 +47,7 @@ export function parseCreateTenantInput(input: { name?: unknown; companyTag?: unk
   const name = normalizeTenantName(input.name) || companyTag.toUpperCase();
   if (!name) throw new Error("Name is required");
   if (name.length > 80) throw new Error("Name must be 80 characters or fewer");
-  const slugRaw = input.slug == null || String(input.slug).trim() === "" ? companyTag : input.slug;
+  const slugRaw = input.slug == null || String(input.slug).trim() === "" ? companyTag : String(input.slug);
   const slug = slugFromCompanyTag(slugRaw);
   if (!slug || !TAG_RE.test(slug)) throw new Error("Slug must be 1–32 letters, numbers, underscore, or hyphen.");
   return { name: name, companyTag: companyTag, slug: slug };
