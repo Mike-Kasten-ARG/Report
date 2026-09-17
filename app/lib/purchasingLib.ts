@@ -153,7 +153,7 @@ function emptyCatalogs() {
   return { vendors: [], buyers: [], warehouses: [] };
 }
 
-export async function loadPurchasingOverview(q, opts) {
+export async function loadPurchasingOverview(q, opts?) {
   q = { ...q, po: null, q: null };
   const coreOnly = !!(opts && opts.coreOnly);
   const schema = await loadPoSchema();

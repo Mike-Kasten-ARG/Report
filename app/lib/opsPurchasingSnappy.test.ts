@@ -12,14 +12,13 @@ test("opsInvoiceScanStart stays on the URL year when year is set", function () {
   const start = opsInvoiceScanStart({
     yearInUrl: true,
     startDate: "2024-01-01",
-    endDate: "2024-12-31",
   });
   assert.equal(start, "2024-01-01");
 });
 
 test("opsInvoiceScanStart does not walk 3 YOY years when year is All", function () {
   const start = opsInvoiceScanStart(
-    { yearInUrl: false, startDate: "2024-01-01", endDate: "2026-12-31" },
+    { yearInUrl: false, startDate: "2024-01-01" },
     new Date("2026-09-17T12:00:00Z")
   );
   assert.equal(start, "2026-01-01");
