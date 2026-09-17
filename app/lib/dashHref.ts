@@ -7,7 +7,7 @@ function setParam(params, key, value) {
   params.set(key, text);
 }
 
-/** Keep year / month / salesman / branch / productLine / priceGroup on links into other dashes. */
+/** Keep year / month / salesman / branch / productLine / priceGroup (and entity ids when present) on links into other dashes. */
 export function dashHref(path, filters, extra) {
   const params = new URLSearchParams();
   if (filters) {
@@ -17,6 +17,9 @@ export function dashHref(path, filters, extra) {
     setParam(params, "branch", filters.branch);
     setParam(params, "productLine", filters.productLine);
     setParam(params, "priceGroup", filters.priceGroup);
+    setParam(params, "customer", filters.customer);
+    setParam(params, "vendor", filters.vendor);
+    setParam(params, "product", filters.product);
   }
   if (extra) {
     const keys = Object.keys(extra);

@@ -3,11 +3,17 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { BriefDrillChrome, BriefFollowUpChips, BriefKpiDrill } from "../components/BriefCardDrill";
 import KPICard from "../components/KPICard";
 import MorningBriefSubnav from "../components/MorningBriefSubnav";
 import { compactMoney } from "../components/OpenOrderControls";
 import { UiError } from "../components/UiStates";
+import { openAskMike } from "../lib/askMikeOpen";
+import { briefCardDrill, briefHealthFollowUps, filtersFromBriefQuery } from "../lib/briefCardDrill";
 import { fmtPct } from "../lib/glFormat";
+import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
 import { useBriefLoad } from "../lib/useBriefLoad";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
@@ -52,14 +58,6 @@ function momLabel(mom: any) {
   return arrow + " " + sign + n.toFixed(1) + " pts vs last month";
 }
 
-function KpiLink({ href, children }: { href: string; children: any }) {
-  return (
-    <Link href={href} className="block h-full cursor-pointer" title="Open matching dashboard">
-      {children}
-    </Link>
-  );
-}
-
 function PulseCard() {
   return <div className="h-[5.5rem] rounded-xl border border-m-border bg-m-card animate-pulse" />;
 }
@@ -78,6 +76,26 @@ function vsPct(curr: any, prev: any) {
 
 export default function ExecutiveOverviewPage() {
   const query = useInvoiceQuery();
+  const searchParams = useSearchParams();
+  const { data: session } = useSession();
+  const canAskMike = canAccessTab(
+    {
+      isMaster: !!(session && session.user && session.user.isMaster),
+      allowedTabs: session && session.user ? session.user.allowedTabs : null,
+    },
+    ASK_MIKE_TAB_ID
+  );
+  const filters = filtersFromBriefQuery({
+    year: query.year,
+    month: query.month,
+    salesman: query.salesman,
+    branch: query.branch,
+    productLine: query.productLine,
+    priceGroup: query.priceGroup,
+    customer: searchParams.get("customer") || "",
+    vendor: searchParams.get("vendor") || "",
+    product: searchParams.get("product") || searchParams.get("prod") || "",
+  });
   const { data, loading, filling, error } = useBriefLoad(query.suffix);
 
   const w = data?.windows || {};
@@ -108,17 +126,55 @@ export default function ExecutiveOverviewPage() {
   const health = brief.health || data?.health || "";
   const drivers = Array.isArray(brief.drivers) ? brief.drivers : [];
   const actions = Array.isArray(brief.actions) ? brief.actions : [];
-  const invoiceOverview = hrefs.invoiceOverview || "/invoice-dash/overview";
+  const snap = {
+    health: health,
+    yesterday: data?.yesterday,
+    thisWeek: data?.thisWeek,
+    lastWeek: data?.lastWeek,
+    mtd: data?.mtd,
+    lmtd: data?.lmtd,
+    ytd: data?.ytd,
+    lytd: data?.lytd,
+    ar: data?.ar,
+    arOverdue: data?.arOverdue,
+    ap: data?.ap,
+    inventoryValue: data?.inventoryValue,
+    workingCapital: data?.workingCapital,
+  };
+  const healthDrill = briefCardDrill("mike-says", filters, snap);
+  const followUps = briefHealthFollowUps(filters, snap);
+  const drills = {
+    ar: briefCardDrill("ar", filters, snap),
+    ap: briefCardDrill("ap", filters, snap),
+    inventory: briefCardDrill("inventory", filters, snap),
+    workingCapital: briefCardDrill("working-capital", filters, snap),
+    yesterday: briefCardDrill("yesterday", filters, snap),
+    thisWeek: briefCardDrill("this-week", filters, snap),
+    lastWeek: briefCardDrill("last-week", filters, snap),
+    mtd: briefCardDrill("mtd", filters, snap),
+    lmtd: briefCardDrill("lmtd", filters, snap),
+    ytd: briefCardDrill("ytd", filters, snap),
+    lytd: briefCardDrill("lytd", filters, snap),
+  };
 
   const exceptionItems = [];
   for (let i = 0; i < exceptions.length; i++) {
     const row = exceptions[i];
     const severity = String(row.severityLabel || "watch");
+    const drill = briefCardDrill("exception", filters, {
+      exception: {
+        id: row.id,
+        title: row.title,
+        metric: row.metric,
+        why: row.why || row.detail,
+        href: row.href || "/executive-overview",
+      },
+    });
     exceptionItems.push(
-      <li key={row.id}>
+      <li key={row.id} className="py-3">
         <Link
-          href={row.href || "/executive-overview"}
-          className="flex items-start justify-between gap-4 py-3 hover:bg-white/5 -mx-2 px-2 rounded"
+          href={drill.dashHref}
+          className="flex items-start justify-between gap-4 hover:bg-white/5 -mx-2 px-2 rounded"
         >
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -137,6 +193,9 @@ export default function ExecutiveOverviewPage() {
           </div>
           <span className="text-[11px] text-m-accent whitespace-nowrap mt-0.5">Open →</span>
         </Link>
+        <div className="-mx-2 px-2">
+          <BriefDrillChrome drill={drill} canAskMike={canAskMike} />
+        </div>
       </li>
     );
   }
@@ -187,6 +246,25 @@ export default function ExecutiveOverviewPage() {
               {data?.gradeScore != null ? " · " + Number(data.gradeScore).toFixed(1) : ""}
             </Link>
             <span className={momClass}>{momLabel(mom)}</span>
+            {canAskMike ? (
+              <button
+                type="button"
+                onClick={function () {
+                  openAskMike(healthDrill.whyQuestion);
+                }}
+                className="min-h-11 text-[11px] font-medium text-m-accent hover:text-white px-2"
+              >
+                Ask why
+              </button>
+            ) : null}
+            {healthDrill.mike360 ? (
+              <Link
+                href={healthDrill.mike360.href}
+                className="min-h-11 inline-flex items-center text-[11px] font-medium text-m-text-muted hover:text-m-accent px-2"
+              >
+                {healthDrill.mike360.label}
+              </Link>
+            ) : null}
           </div>
         </div>
         <p className="text-white text-base leading-relaxed mt-4">
@@ -230,6 +308,7 @@ export default function ExecutiveOverviewPage() {
             </ol>
           </div>
         ) : null}
+        <BriefFollowUpChips items={followUps} canAskMike={canAskMike} />
         {data?.mikeSource === "rules" ? (
           <p className="text-[10px] text-m-text-muted mt-3">Rule-based read while Ask Mike credentials are unavailable.</p>
         ) : null}
@@ -283,6 +362,17 @@ export default function ExecutiveOverviewPage() {
                       ) : (
                         <p className="text-[11px] text-m-text-muted mt-1">{item.action}</p>
                       )}
+                      <BriefDrillChrome
+                        drill={briefCardDrill("prediction", filters, {
+                          prediction: {
+                            forecast: item.forecast,
+                            action: item.action,
+                            href: item.href,
+                            typeLabel: group.typeLabel,
+                          },
+                        })}
+                        canAskMike={canAskMike}
+                      />
                     </>
                   )}
                 </li>
@@ -308,7 +398,7 @@ export default function ExecutiveOverviewPage() {
           </>
         ) : (
           <>
-        <KpiLink href={hrefs.arOpen || "/ar-ap-dash/open"}>
+        <BriefKpiDrill drill={drills.ar} canAskMike={canAskMike}>
           <KPICard
             title="Current AR"
             value={compactMoney(data?.ar || 0)}
@@ -318,28 +408,28 @@ export default function ExecutiveOverviewPage() {
                 : "Open receivables"
             }
           />
-        </KpiLink>
-        <KpiLink href={hrefs.apOpen || "/ar-ap-dash/ap-open"}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.ap} canAskMike={canAskMike}>
           <KPICard
             title="Current AP"
             value={compactMoney(data?.ap || 0)}
             subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
           />
-        </KpiLink>
-        <KpiLink href={hrefs.inventoryValue || "/inventory-dash/value"}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.inventory} canAskMike={canAskMike}>
           <KPICard
             title="Inventory value"
             value={compactMoney(data?.inventoryValue || 0)}
             subtitle="On-hand stock value across warehouses"
           />
-        </KpiLink>
-        <KpiLink href={hrefs.arOpen || "/ar-ap-dash/open"}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.workingCapital} canAskMike={canAskMike}>
           <KPICard
             title="AR + Inv − AP"
             value={compactMoney(data?.workingCapital || 0)}
             subtitle="Rough working capital from the three ledgers"
           />
-        </KpiLink>
+        </BriefKpiDrill>
           </>
         )}
       </div>
@@ -358,10 +448,10 @@ export default function ExecutiveOverviewPage() {
           </>
         ) : (
           <>
-        <KpiLink href={invoiceOverview}>
+        <BriefKpiDrill drill={drills.yesterday} canAskMike={canAskMike}>
           <KPICard title="Yesterday" value={compactMoney(data?.yesterday || 0)} subtitle={yesterdaySub} />
-        </KpiLink>
-        <KpiLink href={invoiceOverview}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.thisWeek} canAskMike={canAskMike}>
           <KPICard
             title="This Week's Sales"
             value={compactMoney(data?.thisWeek || 0)}
@@ -369,11 +459,11 @@ export default function ExecutiveOverviewPage() {
             trendUp={(thisWeekVsLastWeekPct || 0) >= 0}
             subtitle={thisWeekSub}
           />
-        </KpiLink>
-        <KpiLink href={invoiceOverview}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.lastWeek} canAskMike={canAskMike}>
           <KPICard title="Last Week's Sales" value={compactMoney(data?.lastWeek || 0)} subtitle={lastWeekSub} />
-        </KpiLink>
-        <KpiLink href={invoiceOverview}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.mtd} canAskMike={canAskMike}>
           <KPICard
             title="MTD"
             value={compactMoney(data?.mtd || 0)}
@@ -381,15 +471,15 @@ export default function ExecutiveOverviewPage() {
             trendUp={(mtdVsLmtdPct || 0) >= 0}
             subtitle={mtdSub}
           />
-        </KpiLink>
-        <KpiLink href={invoiceOverview}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.lmtd} canAskMike={canAskMike}>
           {hasOwn(data, "lmtd") ? (
             <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
           ) : (
             <PulseCard />
           )}
-        </KpiLink>
-        <KpiLink href={invoiceOverview}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.ytd} canAskMike={canAskMike}>
           <KPICard
             title="YTD"
             value={compactMoney(data?.ytd || 0)}
@@ -397,14 +487,14 @@ export default function ExecutiveOverviewPage() {
             trendUp={(ytdVsLytdPct || 0) >= 0}
             subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
           />
-        </KpiLink>
-        <KpiLink href={invoiceOverview}>
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.lytd} canAskMike={canAskMike}>
           {hasOwn(data, "lytd") ? (
             <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
           ) : (
             <PulseCard />
           )}
-        </KpiLink>
+        </BriefKpiDrill>
           </>
         )}
       </div>
