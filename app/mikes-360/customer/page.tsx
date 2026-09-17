@@ -260,7 +260,7 @@ export default function Customer360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Recent invoices</h3>
-                <Link href={hrefs.invoices || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.invoices || "#"} className="text-[11px] text-m-accent">
                   Open invoice raw data →
                 </Link>
               </div>
@@ -280,7 +280,7 @@ export default function Customer360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Open orders</h3>
-                <Link href={hrefs.orders || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.orders || "#"} className="text-[11px] text-m-accent">
                   Open orders dash →
                 </Link>
               </div>
@@ -300,7 +300,7 @@ export default function Customer360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Quotes outstanding</h3>
-                <Link href={hrefs.quotes || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.quotes || "#"} className="text-[11px] text-m-accent">
                   Open quotes dash →
                 </Link>
               </div>
@@ -320,7 +320,7 @@ export default function Customer360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
-                <Link href={hrefs.scorecard || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.scorecard || "#"} className="text-[11px] text-m-accent">
                   Full scorecard →
                 </Link>
               </div>

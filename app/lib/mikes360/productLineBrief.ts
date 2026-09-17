@@ -368,7 +368,7 @@ export function buildProductLine360Brief(snap: ProductLine360Snap): ProductLine3
 
 export function productLine360Prompt(snap: ProductLine360Snap, brief: ProductLine360Brief) {
   return (
-    "You are Mike, the MCubed BI analyst for an electrical wholesale distributor. " +
+    "You are Mike, the Ask Mike BI analyst for an electrical wholesale distributor. " +
     "Rewrite ONLY the product-line headline below. Keep the same facts and numbers. " +
     "Do not add metrics that are not in the facts. Do not invent drivers or actions.\n\n" +
     "Rules:\n" +

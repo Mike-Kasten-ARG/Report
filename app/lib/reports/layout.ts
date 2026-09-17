@@ -177,7 +177,7 @@ function drawChrome(cur: Cursor, header: boolean) {
         y: m.top,
         w: 28,
         h: 28,
-        src: "/mcubed-bi-logo.png",
+        src: "/ask-mike-bi-icon.png",
       });
     }
     const titleX = cur.doc.header.showLogo ? m.left + 36 : m.left;
@@ -186,7 +186,7 @@ function drawChrome(cur: Cursor, header: boolean) {
       x: titleX,
       y: m.top + 2,
       w: cur.width - (cur.doc.header.showLogo ? 36 : 0),
-      text: cur.doc.header.title || "MCubed BI Report",
+      text: cur.doc.header.title || "Ask Mike BI Report",
       size: 14,
       bold: true,
       color: theme.ink,
@@ -229,7 +229,7 @@ function drawChrome(cur: Cursor, header: boolean) {
       x: m.left,
       y: fy - 2,
       w: cur.width * 0.7,
-      text: cur.doc.footer.left || "MCubed BI",
+      text: cur.doc.footer.left || "Ask Mike BI",
       size: 7,
       color: theme.muted,
     });

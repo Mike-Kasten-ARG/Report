@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
+import { PRODUCT_ICON_SRC, PRODUCT_LOGO_SRC } from "../lib/brand";
 import { productFromPath, productsForSession, sessionIsMaster } from "../lib/products";
 
 type ProductSwitcherProps = {
@@ -58,8 +59,17 @@ export default function ProductSwitcher({
     };
   }, [open]);
 
-  const logoSize = variant === "inline" ? "h-8 w-8" : "h-9 w-9";
-  const logoPx = variant === "inline" ? 32 : 36;
+  const useWordmark = showName && current.id === "bi";
+  const markSrc = useWordmark ? PRODUCT_LOGO_SRC : PRODUCT_ICON_SRC;
+  const logoSize = useWordmark
+    ? variant === "inline"
+      ? "h-8 w-auto max-w-[9.5rem] sm:max-w-[11rem]"
+      : "h-9 w-auto max-w-[11.5rem]"
+    : variant === "inline"
+      ? "h-8 w-8"
+      : "h-9 w-9";
+  const logoPx = useWordmark ? 180 : variant === "inline" ? 32 : 36;
+  const logoHeight = useWordmark ? (variant === "inline" ? 32 : 36) : logoPx;
 
   return (
     <div ref={rootRef} className={`relative min-w-0 ${className}`}>
@@ -68,7 +78,11 @@ export default function ProductSwitcher({
         className={
           variant === "stacked"
             ? `flex min-w-0 w-full ${
-                showName ? "flex-col items-start gap-2 p-1" : "items-center justify-center"
+                !showName
+                  ? "items-center justify-center"
+                  : useWordmark
+                    ? "items-center gap-1.5 p-1"
+                    : "flex-col items-start gap-2 p-1"
               } rounded-lg text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60`
             : "flex min-h-11 min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
         }
@@ -90,24 +104,28 @@ export default function ProductSwitcher({
           }
         >
           <img
-            src="/mcubed-bi-logo.png"
+            src={markSrc}
             alt=""
             width={logoPx}
-            height={logoPx}
-            className={logoSize + " object-contain"}
+            height={logoHeight}
+            className={logoSize + " object-contain object-left"}
           />
         </span>
         {showName ? (
           <span className="flex min-w-0 items-center gap-1">
-            <span
-              className={
-                variant === "inline"
-                  ? "truncate font-semibold tracking-tight text-white"
-                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
-              }
-            >
-              {current.label}
-            </span>
+            {useWordmark ? (
+              <span className="sr-only">{current.label}</span>
+            ) : (
+              <span
+                className={
+                  variant === "inline"
+                    ? "truncate font-semibold tracking-tight text-white"
+                    : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
+                }
+              >
+                {current.label}
+              </span>
+            )}
             <span aria-hidden="true" className="shrink-0 text-xs text-m-text-muted">
               {open ? "▴" : "▾"}
             </span>

@@ -24,4 +24,4 @@ Runtime source of truth: `app/lib/briefCardDrill.ts` (`BRIEF_CARD_DRILL_DOCS`, `
 | Inventory value | Inventory Value | Product, Product Line, or Vendor 360 | Why is inventory valued here? |
 | Yesterday / this week / last week / MTD / LMTD / YTD / LYTD | Invoice Overview; Invoice drilldown when customer or product is set | Customer → Product → Salesman → Product Line 360 | Why are {window} invoice sales … versus the matching prior window? |
 
-360 is omitted when no entity filter is set (the chooser page is not a useful Brief drill). Multi-select product lines do not open Product Line 360. UI copy is Y&B / MCubed only — never Hermes.
+360 is omitted when no entity filter is set (the chooser page is not a useful Brief drill). Multi-select product lines do not open Product Line 360. UI copy is Y&B / Ask Mike BI only — never Hermes.

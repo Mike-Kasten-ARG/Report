@@ -137,7 +137,7 @@ function renderForecastHtml(exec: any | null) {
     const href = item && item.href ? item.href : "/executive-overview";
     rows +=
       "<tr><td style=\"padding:10px 0;border-top:1px solid #2d2240;\">" +
-      "<div style=\"color:#c2185b;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px;\">Prediction</div>" +
+      "<div style=\"color:#1E90FF;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px;\">Prediction</div>" +
       "<a href=\"" +
       esc(absoluteAppHref(href)) +
       "\" style=\"color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;\">" +
@@ -223,7 +223,7 @@ function renderHtml(opts: {
     exceptionRows +=
       "<tr><td style=\"padding:10px 0;border-top:1px solid #2d2240;\">" +
       (severity
-        ? "<div style=\"color:#c2185b;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px;\">" +
+        ? "<div style=\"color:#1E90FF;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px;\">" +
           esc(severity) +
           "</div>"
         : "") +
@@ -276,7 +276,7 @@ function renderHtml(opts: {
         : "") +
       "<div style=\"margin-top:12px;\"><a href=\"" +
       esc(absoluteAppHref(section.href)) +
-      "\" style=\"color:#c2185b;font-size:12px;text-decoration:none;font-weight:600;\">Open scorecard →</a></div>" +
+      "\" style=\"color:#1E90FF;font-size:12px;text-decoration:none;font-weight:600;\">Open scorecard →</a></div>" +
       "</td></tr></table></td></tr>";
   }
 
@@ -324,16 +324,16 @@ function renderHtml(opts: {
     "<tr><td style=\"padding:24px 12px;\">" +
     "<table role=\"presentation\" width=\"640\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:640px;margin:0 auto;\">" +
     "<tr><td style=\"padding-bottom:16px;\">" +
-    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#c2185b;font-weight:700;\">Morning Brief</div>" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#1E90FF;font-weight:700;\">Morning Brief</div>" +
     "<div style=\"font-size:22px;color:#ffffff;font-weight:700;margin-top:6px;\">As of " +
     esc(opts.asOf) +
     "</div>" +
     "<div style=\"margin-top:12px;\"><a href=\"" +
     esc(briefHref) +
-    "\" style=\"display:inline-block;background:#c2185b;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:6px;\">Open Morning Brief →</a></div>" +
+    "\" style=\"display:inline-block;background:#1E90FF;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 14px;border-radius:6px;\">Open Morning Brief →</a></div>" +
     "</td></tr>" +
-    "<tr><td style=\"padding:16px;background:#231a30;border:1px solid #c2185b66;border-radius:8px;\">" +
-    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#c2185b;font-weight:700;\">Mike Says</div>" +
+    "<tr><td style=\"padding:16px;background:#231a30;border:1px solid #1E90FF66;border-radius:8px;\">" +
+    "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#1E90FF;font-weight:700;\">Mike Says</div>" +
     (mikeBrief && mikeBrief.health
       ? "<div style=\"margin-top:10px;color:#ffffff;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;font-weight:700;\">" +
         esc(mikeBrief.health) +
@@ -361,7 +361,7 @@ function renderHtml(opts: {
     "</table></td></tr></table></td></tr>" +
     renderForecastHtml(opts.exec) +
     sectionHtml +
-    "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">MCubed BI · scheduled from Briefing settings</td></tr>" +
+    "<tr><td style=\"padding-top:20px;color:#9e8fb8;font-size:11px;\">Ask Mike BI · scheduled from Briefing settings</td></tr>" +
     "</table></td></tr></table></body></html>"
   );
 }

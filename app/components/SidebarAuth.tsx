@@ -43,7 +43,7 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
           ⎋
         </button>
       )}
-      {!collapsed ? <p className="text-[11px] text-m-text-muted/80">MCubed BI v1.0</p> : null}
+      {!collapsed ? <p className="text-[11px] text-m-text-muted/80">Ask Mike BI v1.0</p> : null}
     </div>
   );
 }

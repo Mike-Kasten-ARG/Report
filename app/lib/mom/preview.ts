@@ -150,7 +150,7 @@ export function buildMomPreviewSvg(opts: {
     "</text>" +
     '<text x="' +
     (W - 32) +
-    '" y="42" text-anchor="end" fill="#c2185b" font-size="16" font-weight="600" font-family="ui-sans-serif, system-ui, sans-serif">MCubed BI</text>' +
+    '" y="42" text-anchor="end" fill="#1E90FF" font-size="16" font-weight="600" font-family="ui-sans-serif, system-ui, sans-serif">Ask Mike BI</text>' +
     tiles.join("") +
     highlightBlock +
     '<text x="32" y="' +

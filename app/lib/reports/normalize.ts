@@ -154,11 +154,11 @@ export function normalizePage(raw: unknown): ReportPage | null {
 }
 
 export function defaultHeader(): ReportHeader {
-  return { showLogo: true, title: "MCubed BI Report", subtitle: "", showDate: true };
+  return { showLogo: true, title: "Ask Mike BI Report", subtitle: "", showDate: true };
 }
 
 export function defaultFooter(): ReportFooter {
-  return { left: "MCubed BI  ·  tenant-scoped  ·  Ask Mike grounded", showPageNumbers: true };
+  return { left: "Ask Mike BI  ·  tenant-scoped  ·  Ask Mike grounded", showPageNumbers: true };
 }
 
 export function emptyDoc(): ReportDoc {
@@ -188,7 +188,7 @@ export function normalizeDoc(raw: unknown): ReportDoc {
     margins: normalizeMargins(obj.margins),
     header: {
       showLogo: headerRaw.showLogo !== false,
-      title: asText(headerRaw.title, "MCubed BI Report").slice(0, 80),
+      title: asText(headerRaw.title, "Ask Mike BI Report").slice(0, 80),
       subtitle: asText(headerRaw.subtitle).slice(0, 120),
       showDate: headerRaw.showDate !== false,
     },

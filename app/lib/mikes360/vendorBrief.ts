@@ -364,7 +364,7 @@ export function buildVendor360Brief(snap: Vendor360Snap): Vendor360Brief {
 
 export function vendor360Prompt(snap: Vendor360Snap, brief: Vendor360Brief) {
   return (
-    "You are Mike, the MCubed BI analyst for an electrical wholesale distributor. " +
+    "You are Mike, the Ask Mike BI analyst for an electrical wholesale distributor. " +
     "Rewrite ONLY the vendor headline below. Keep the same facts and numbers. " +
     "Do not add metrics that are not in the facts. Do not invent drivers or actions.\n\n" +
     "Rules:\n" +

@@ -1,6 +1,7 @@
 export {
   COLOR_SCHEMES,
   DEFAULT_THEME_ID,
+  LOGIN_GATE_TOKENS,
   getColorScheme,
   hexToRgbChannels,
   isThemeId,
@@ -13,7 +14,9 @@ export {
   THEME_BOOTSTRAP_SCRIPT,
   THEME_COOKIE,
   THEME_STORAGE_KEY,
+  applyLoginGateTheme,
   applyThemeToDocument,
+  isLoginGatePath,
   persistThemeLocally,
   readStoredThemeId,
 } from "./apply";

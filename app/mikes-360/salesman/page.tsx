@@ -277,7 +277,7 @@ export default function Salesman360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Top customers</h3>
-                <Link href={hrefs.topCustomers || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.topCustomers || "#"} className="text-[11px] text-m-accent">
                   Invoice top customers →
                 </Link>
               </div>
@@ -305,7 +305,7 @@ export default function Salesman360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Margin signals</h3>
-                <Link href={hrefs.margin || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.margin || "#"} className="text-[11px] text-m-accent">
                   Margin Report →
                 </Link>
               </div>
@@ -324,7 +324,7 @@ export default function Salesman360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Recent invoices</h3>
-                <Link href={hrefs.invoiceDetail || hrefs.invoices || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.invoiceDetail || hrefs.invoices || "#"} className="text-[11px] text-m-accent">
                   Open invoice raw data →
                 </Link>
               </div>
@@ -344,7 +344,7 @@ export default function Salesman360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Open orders</h3>
-                <Link href={hrefs.orders || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.orders || "#"} className="text-[11px] text-m-accent">
                   Open orders dash →
                 </Link>
               </div>
@@ -364,7 +364,7 @@ export default function Salesman360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Quotes outstanding</h3>
-                <Link href={hrefs.quotes || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.quotes || "#"} className="text-[11px] text-m-accent">
                   Open quotes dash →
                 </Link>
               </div>
@@ -384,7 +384,7 @@ export default function Salesman360Page() {
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
-                <Link href={hrefs.scorecard || "#"} className="text-[11px] text-[#c2185b]">
+                <Link href={hrefs.scorecard || "#"} className="text-[11px] text-m-accent">
                   Full sales scorecard →
                 </Link>
               </div>
@@ -415,7 +415,7 @@ export default function Salesman360Page() {
               {book && book.bookSize ? (
                 <p className="text-xs text-m-text-muted mt-3">
                   Customer scorecard lists {book.bookSize} accounts on this salesman filter.{" "}
-                  <Link href={hrefs.customerScorecard || "#"} className="text-[#c2185b]">
+                  <Link href={hrefs.customerScorecard || "#"} className="text-m-accent">
                     Open the book →
                   </Link>
                 </p>

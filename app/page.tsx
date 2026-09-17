@@ -4,7 +4,7 @@ import { tenantLabelFromSession } from "./lib/auth/tenantFilter";
 import { canShowAskMike, homeTiles } from "./lib/nav/home";
 
 export const metadata = {
-  title: "Home · MCubed BI",
+  title: "Home · Ask Mike BI",
 };
 
 export const dynamic = "force-dynamic";

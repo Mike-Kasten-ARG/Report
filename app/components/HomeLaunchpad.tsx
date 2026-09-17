@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PRODUCT_LOGO_SRC, PRODUCT_NAME } from "../lib/brand";
 import type { HomeTile } from "../lib/nav/home";
 
 type HomeLaunchpadProps = {
@@ -29,13 +30,13 @@ export default function HomeLaunchpad({
 
       <header className="relative mb-8 sm:mb-10">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
-        <div className="mt-3 flex items-start gap-4">
+        <div className="mt-3">
           <img
-            src="/mcubed-bi-logo.png"
-            alt="MCubed BI logo"
-            width={56}
-            height={56}
-            className="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14"
+            src={PRODUCT_LOGO_SRC}
+            alt={PRODUCT_NAME + " logo"}
+            width={320}
+            height={103}
+            className="mb-4 h-10 w-auto max-w-[16rem] object-contain object-left sm:h-12 sm:max-w-[20rem]"
           />
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
