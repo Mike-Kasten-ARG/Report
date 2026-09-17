@@ -16,6 +16,7 @@ GRANT USAGE ON SCHEMA public TO authenticator;
 -- ---------------------------------------------------------------------------
 GRANT SELECT ON TABLE public.nte_customer TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.nte_contacts TO authenticator;
+-- CIM: Hermes REVOKE SELECT (password_hash) after table GRANT. App must not SELECT */RETURNING *.
 
 -- ---------------------------------------------------------------------------
 -- App CRM tables — CREATE only if missing, then GRANT DML.

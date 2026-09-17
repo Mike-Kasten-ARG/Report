@@ -5,10 +5,14 @@ import { CRM_CONTACT_CREATED_EVENT_TYPE, shapeContact } from "./contacts";
 import { normalizeCrmContact } from "./contactsClient";
 import {
   contactAccountLabel,
+  contactColumnListSql,
   contactDisplayName,
   contactPrimaryLine,
+  contactReturningSql,
+  contactSelectSql,
   decodeCompositeContactId,
   encodeCompositeContactId,
+  isLockedContactColumn,
   likePattern,
   mapContactColumns,
   parseContactFilters,
@@ -17,6 +21,7 @@ import {
   pickCustomerAccountTable,
   quoteIdent,
   quoteRelation,
+  selectableContactColumns,
   wrapWithAccountName,
 } from "./contactsSource";
 import { crmContactsDatabaseUrlFromEnv } from "./contactsDb";
@@ -41,6 +46,30 @@ test("pickContactsMasterTable ignores crm_contacts when nte_contacts is absent",
     { schema: "public", name: "NTE_CONTACTS_MASTER", type: "BASE TABLE" },
   ]);
   assert.equal(fallback && fallback.name, "NTE_CONTACTS_MASTER");
+});
+
+test("CIM lockdown columns are never selected from nte_contacts", function () {
+  assert.equal(isLockedContactColumn("password_hash"), true);
+  assert.equal(isLockedContactColumn("PASSWORD_HASH"), true);
+  assert.equal(isLockedContactColumn("hashed_password"), true);
+  assert.equal(isLockedContactColumn("password"), true);
+  assert.equal(isLockedContactColumn("email"), false);
+  const cols = [
+    { name: "id" },
+    { name: "password_hash" },
+    { name: "name" },
+    { name: "email" },
+  ];
+  assert.deepEqual(selectableContactColumns(cols), ["id", "name", "email"]);
+  const sql = contactSelectSql('"public"."nte_contacts"', cols);
+  assert.equal(sql, 'SELECT "id", "name", "email" FROM "public"."nte_contacts"');
+  assert.doesNotMatch(sql, /password/i);
+  assert.doesNotMatch(sql, /SELECT \*/);
+  assert.equal(contactReturningSql(cols), 'RETURNING "id", "name", "email"');
+  assert.doesNotMatch(contactColumnListSql(cols), /password/i);
+  assert.throws(function () {
+    contactSelectSql('"public"."nte_contacts"', [{ name: "password_hash" }]);
+  }, /no selectable columns/);
 });
 
 test("quoteIdent rejects unsafe SQL identifiers", function () {
