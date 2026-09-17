@@ -4,14 +4,20 @@ import {
   CUSTOM_BRIEF_PATH,
   CUSTOM_BRIEF_PROMPT_MAX,
   CUSTOM_BRIEF_TIMEZONE,
+  addCustomBriefPromptId,
   customBriefAsOf,
+  customBriefAvailableRows,
   customBriefDbSetupError,
+  customBriefEmptyReason,
   customBriefNeedsColumns,
   customBriefSectionsToEmail,
+  customBriefSelectedRows,
   defaultCustomBriefConfig,
+  moveCustomBriefPromptId,
   normalizeCustomBriefPromptIds,
   normalizeCustomBriefUserId,
   pickCustomBriefFromRow,
+  removeCustomBriefPromptId,
   sectionFromAskError,
   sectionFromMissingPrompt,
 } from "./customBriefShared";
@@ -87,6 +93,44 @@ test("missing prompts and Ask Mike errors fail soft as isolated sections", funct
   assert.equal(email[0].href, CUSTOM_BRIEF_PATH);
   assert.match(email[0].title, /Custom Brief/);
   assert.match(email[1].summary, /Could not load this prompt/);
+});
+
+test("empty reason is no_prompts only when Custom Brief is on with zero picks", function () {
+  assert.equal(customBriefEmptyReason(false, [ID_A]), "disabled");
+  assert.equal(customBriefEmptyReason(true, []), "no_prompts");
+  assert.equal(customBriefEmptyReason(true, [ID_A]), null);
+});
+
+test("add/remove/move Custom Brief picks stay unique, ordered, and capped at 5", function () {
+  assert.deepEqual(addCustomBriefPromptId([], ID_A), [ID_A]);
+  assert.deepEqual(addCustomBriefPromptId([ID_A], ID_A), [ID_A]);
+  assert.deepEqual(addCustomBriefPromptId([ID_A], "nope"), [ID_A]);
+  const five = addCustomBriefPromptId([ID_A, ID_B, ID_C, ID_D, ID_E], ID_F);
+  assert.deepEqual(five, [ID_A, ID_B, ID_C, ID_D, ID_E]);
+  assert.equal(five.length, CUSTOM_BRIEF_PROMPT_MAX);
+  assert.deepEqual(removeCustomBriefPromptId([ID_A, ID_B], ID_A), [ID_B]);
+  assert.deepEqual(moveCustomBriefPromptId([ID_A, ID_B, ID_C], ID_A, 1), [ID_B, ID_A, ID_C]);
+  assert.deepEqual(moveCustomBriefPromptId([ID_A, ID_B, ID_C], ID_A, -1), [ID_A, ID_B, ID_C]);
+  assert.deepEqual(moveCustomBriefPromptId([ID_A, ID_B, ID_C], ID_C, 1), [ID_A, ID_B, ID_C]);
+});
+
+test("selected picker rows keep saved order and flag missing prompts", function () {
+  const selected = customBriefSelectedRows(
+    [ID_A, ID_B, ID_C],
+    [{ id: ID_A, name: "Cash", prompt: "How is cash?", mode: "normal" }],
+    [{ id: ID_B, name: "Gone", prompt: "", mode: "normal", missing: true }]
+  );
+  assert.equal(selected.length, 3);
+  assert.equal(selected[0].name, "Cash");
+  assert.equal(selected[0].missing, false);
+  assert.equal(selected[1].missing, true);
+  assert.equal(selected[2].missing, true);
+  const available = customBriefAvailableRows([ID_A], [
+    { id: ID_A, name: "Cash", prompt: "How is cash?" },
+    { id: ID_B, name: "AR", prompt: "Aging?" },
+  ]);
+  assert.equal(available.length, 1);
+  assert.equal(available[0].id, ID_B);
 });
 
 test("setup error names Custom Brief SQL pack and stays TODO(backend)", function () {

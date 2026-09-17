@@ -2,7 +2,6 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import type { AskSchedule, AskScheduleCadence } from "../lib/askSchedules/types";
-import type { SavedPrompt } from "../lib/askSaved/types";
 
 function cadenceLabel(cadence: AskScheduleCadence) {
   return cadence === "daily" ? "Daily" : "Weekdays";
@@ -44,11 +43,17 @@ export default function AskMikeSchedules({
   prompts,
   focusPromptId,
   onFocusConsumed,
+  filterPromptIds,
+  heading,
+  hint,
 }: {
   open: boolean;
-  prompts: SavedPrompt[];
+  prompts: { id: string; name: string }[];
   focusPromptId?: string | null;
   onFocusConsumed?: () => void;
+  filterPromptIds?: string[] | null;
+  heading?: string;
+  hint?: string;
 }) {
   const [items, setItems] = useState<AskSchedule[]>([]);
   const [defaultEmail, setDefaultEmail] = useState("");
@@ -127,6 +132,19 @@ export default function AskMikeSchedules({
 
   function applyList(next: AskSchedule[]) {
     setItems(next);
+  }
+
+  function promptAllowed(promptId: string) {
+    if (!filterPromptIds) return true;
+    for (let i = 0; i < filterPromptIds.length; i++) {
+      if (filterPromptIds[i] === promptId) return true;
+    }
+    return false;
+  }
+
+  const visibleItems: AskSchedule[] = [];
+  for (let i = 0; i < items.length; i++) {
+    if (promptAllowed(items[i].savedPromptId)) visibleItems.push(items[i]);
   }
 
   function addExtra(current: Draft, setter: (next: Draft) => void, event?: FormEvent) {
@@ -402,9 +420,12 @@ export default function AskMikeSchedules({
     <div className="border-t border-m-border pt-3 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-m-text-muted">Email schedules</p>
+          <p className="text-[10px] uppercase tracking-wide text-m-text-muted">
+            {heading || "Email schedules"}
+          </p>
           <p className="text-[11px] text-m-text-muted">
-            Pick a saved prompt. Cron reruns it against live tenant data and emails Mike&apos;s answer (America/New_York).
+            {hint ||
+              "Pick a saved prompt. Cron reruns it against live tenant data and emails Mike's answer (America/New_York)."}
           </p>
         </div>
         <button
@@ -427,13 +448,13 @@ export default function AskMikeSchedules({
       ) : null}
       {draft ? renderForm(draft, setDraft, function () { void saveNew(); }, busyId === "new", "Save schedule") : null}
       {loading ? <p className="text-[11px] text-m-text-muted">Loading schedules…</p> : null}
-      {!loading && !items.length && !draft && prompts.length ? (
+      {!loading && !visibleItems.length && !draft && prompts.length ? (
         <p className="text-[11px] text-m-text-muted">
           No schedules yet. Weekdays at 7:00 AM Eastern is the default. Pause any time after you save.
         </p>
       ) : null}
       <ul className="space-y-2 max-h-56 overflow-y-auto">
-        {items.map(function (item) {
+        {visibleItems.map(function (item) {
           const editing = editingId === item.id;
           return (
             <li key={item.id} className="rounded border border-m-border bg-m-card px-2 py-2">

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import MorningBriefSubnav from "../../components/MorningBriefSubnav";
 import { UiError } from "../../components/UiStates";
+import AskMikeSchedules from "../../components/AskMikeSchedules";
 import { openAskMike } from "../../lib/askMikeOpen";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
@@ -32,6 +33,7 @@ type CustomPayload = {
   dbError?: string;
   error?: string;
   promptCount?: number;
+  emptyReason?: "disabled" | "no_prompts" | null;
 };
 
 export default function CustomBriefPage() {
@@ -51,6 +53,7 @@ export default function CustomBriefPage() {
     },
     "briefing"
   );
+  const [schedulePromptId, setSchedulePromptId] = useState<string | null>(null);
   const [data, setData] = useState<CustomPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +100,21 @@ export default function CustomBriefPage() {
 
   const sections = (data && Array.isArray(data.sections) ? data.sections : []) as CustomSection[];
   const enabled = !!(data && data.enabled);
+  const emptyReason =
+    data && data.emptyReason
+      ? data.emptyReason
+      : !enabled
+        ? "disabled"
+        : enabled && !sections.length
+          ? "no_prompts"
+          : null;
+  const schedulePrompts: { id: string; name: string }[] = [];
+  const scheduleIds: string[] = [];
+  for (let i = 0; i < sections.length; i++) {
+    if (sections[i].error && !sections[i].prompt) continue;
+    schedulePrompts.push({ id: sections[i].id, name: sections[i].name });
+    scheduleIds.push(sections[i].id);
+  }
 
   return (
     <div>
@@ -140,7 +158,7 @@ export default function CustomBriefPage() {
         </div>
       ) : null}
 
-      {data && !enabled && !data.dbError ? (
+      {data && emptyReason === "disabled" && !data.dbError ? (
         <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
           <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">Not enabled</p>
           <p className="text-white text-base leading-relaxed mt-3">
@@ -170,19 +188,36 @@ export default function CustomBriefPage() {
         </div>
       ) : null}
 
-      {enabled && !sections.length && !loading ? (
-        <div className="bg-m-card rounded-xl p-6 border border-m-border mb-6">
-          <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">No prompts selected</p>
-          <p className="text-sm text-white mt-2">
-            Custom Brief is on, but no Ask Mike saved prompts are selected yet.
+      {enabled && emptyReason === "no_prompts" && !loading && data && !data.dbError ? (
+        <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
+          <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">No prompts selected</p>
+          <p className="text-white text-base leading-relaxed mt-3">
+            Custom Brief is on, but no Ask Mike saved prompts are picked yet. Choose up to 5 in Briefing settings.
+            Until then this tab stays empty, and neither the Morning Brief email nor Ask Mike schedules have Custom
+            Brief prompts to send.
           </p>
-          {canBriefing ? (
-            <Link href={"/briefing" + query.hrefSuffix} className="inline-block mt-3 text-sm text-m-accent">
-              Choose saved prompts in Briefing settings →
-            </Link>
-          ) : (
-            <p className="text-sm text-m-text-muted mt-2">Ask someone with Briefing settings access to pick the prompts.</p>
-          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {canBriefing ? (
+              <Link href={"/briefing" + query.hrefSuffix} className="ui-btn-primary">
+                Choose saved prompts in Briefing settings
+              </Link>
+            ) : (
+              <p className="text-sm text-m-text-muted">
+                Ask someone with Briefing settings access to pick up to 5 saved prompts.
+              </p>
+            )}
+            {canAskMike ? (
+              <button
+                type="button"
+                onClick={function () {
+                  openAskMike("", { saved: true });
+                }}
+                className="ui-btn"
+              >
+                Save a prompt in Ask Mike
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -199,17 +234,32 @@ export default function CustomBriefPage() {
                   </span>
                 ) : null}
               </div>
-              {canAskMike && section.prompt ? (
-                <button
-                  type="button"
-                  onClick={function () {
-                    openAskMike(section.prompt, { predict: section.predict });
-                  }}
-                  className="ui-btn"
-                >
-                  Rerun in Ask Mike
-                </button>
-              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {canAskMike && section.prompt ? (
+                  <button
+                    type="button"
+                    onClick={function () {
+                      openAskMike(section.prompt, { predict: section.predict });
+                    }}
+                    className="ui-btn"
+                  >
+                    Rerun in Ask Mike
+                  </button>
+                ) : null}
+                {canAskMike && section.prompt ? (
+                  <button
+                    type="button"
+                    onClick={function () {
+                      setSchedulePromptId(section.id);
+                      const el = document.getElementById("custom-brief-schedules");
+                      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    className="ui-btn"
+                  >
+                    Schedule email
+                  </button>
+                ) : null}
+              </div>
             </div>
             {section.prompt ? (
               <p className="text-sm text-m-text-muted mt-3 italic">“{section.prompt}”</p>
@@ -262,6 +312,22 @@ export default function CustomBriefPage() {
           </article>
         );
       })}
+
+      {canAskMike && schedulePrompts.length > 0 && !loading ? (
+        <div id="custom-brief-schedules" className="bg-m-card rounded-xl p-6 border border-m-border mb-6">
+          <AskMikeSchedules
+            open={true}
+            prompts={schedulePrompts}
+            filterPromptIds={scheduleIds}
+            focusPromptId={schedulePromptId}
+            onFocusConsumed={function () {
+              setSchedulePromptId(null);
+            }}
+            heading="Email these Custom Brief prompts"
+            hint="Reuses Ask Mike schedules (15-minute cron, recipients, tenant scope, send log). Morning Brief also emails these prompts when that tenant schedule is on."
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

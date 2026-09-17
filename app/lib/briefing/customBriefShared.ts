@@ -48,6 +48,119 @@ export function normalizeCustomBriefPromptIds(value: unknown): string[] {
   return out;
 }
 
+export type CustomBriefEmptyReason = "disabled" | "no_prompts";
+
+export function customBriefEmptyReason(enabled: boolean, promptIds: unknown): CustomBriefEmptyReason | null {
+  if (!enabled) return "disabled";
+  if (!normalizeCustomBriefPromptIds(promptIds).length) return "no_prompts";
+  return null;
+}
+
+export function addCustomBriefPromptId(ids: unknown, id: string): string[] {
+  const current = normalizeCustomBriefPromptIds(ids);
+  const next = String(id || "").trim();
+  if (!isUuid(next)) return current;
+  for (let i = 0; i < current.length; i++) {
+    if (current[i] === next) return current;
+  }
+  if (current.length >= CUSTOM_BRIEF_PROMPT_MAX) return current;
+  return current.concat([next]);
+}
+
+export function removeCustomBriefPromptId(ids: unknown, id: string): string[] {
+  const current = normalizeCustomBriefPromptIds(ids);
+  const out: string[] = [];
+  for (let i = 0; i < current.length; i++) {
+    if (current[i] !== id) out.push(current[i]);
+  }
+  return out;
+}
+
+export function moveCustomBriefPromptId(ids: unknown, id: string, delta: number): string[] {
+  const current = normalizeCustomBriefPromptIds(ids);
+  let idx = -1;
+  for (let i = 0; i < current.length; i++) {
+    if (current[i] === id) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx < 0) return current;
+  const target = idx + delta;
+  if (target < 0 || target >= current.length) return current;
+  const out = current.slice();
+  const swapped = out[idx];
+  out[idx] = out[target];
+  out[target] = swapped;
+  return out;
+}
+
+export type CustomBriefPickerRow = {
+  id: string;
+  name: string;
+  prompt: string;
+  mode: string;
+  missing: boolean;
+};
+
+function pickerRowFrom(row: {
+  id?: string;
+  name?: string;
+  prompt?: string;
+  mode?: string;
+  missing?: boolean;
+}): CustomBriefPickerRow | null {
+  const id = String((row && row.id) || "").trim();
+  if (!id) return null;
+  return {
+    id: id,
+    name: String((row && row.name) || "Saved prompt"),
+    prompt: String((row && row.prompt) || ""),
+    mode: String((row && row.mode) || "normal"),
+    missing: !!(row && row.missing),
+  };
+}
+
+export function customBriefSelectedRows(
+  selectedIds: unknown,
+  saved: { id: string; name?: string; prompt?: string; mode?: string; missing?: boolean }[],
+  resolved?: { id: string; name?: string; prompt?: string; mode?: string; missing?: boolean }[]
+): CustomBriefPickerRow[] {
+  const ids = normalizeCustomBriefPromptIds(selectedIds);
+  const byId: Record<string, CustomBriefPickerRow> = {};
+  const resolvedRows = resolved || [];
+  for (let i = 0; i < resolvedRows.length; i++) {
+    const row = pickerRowFrom(resolvedRows[i]);
+    if (row) byId[row.id] = row;
+  }
+  for (let i = 0; i < saved.length; i++) {
+    const row = pickerRowFrom({ ...saved[i], missing: false });
+    if (row) byId[row.id] = row;
+  }
+  const out: CustomBriefPickerRow[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    out.push(byId[id] || { id: id, name: "Saved prompt", prompt: "", mode: "normal", missing: true });
+  }
+  return out;
+}
+
+export function customBriefAvailableRows(
+  selectedIds: unknown,
+  saved: { id: string; name?: string; prompt?: string; mode?: string }[]
+): CustomBriefPickerRow[] {
+  const selected = normalizeCustomBriefPromptIds(selectedIds);
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < selected.length; i++) seen[selected[i]] = true;
+  const out: CustomBriefPickerRow[] = [];
+  for (let i = 0; i < saved.length; i++) {
+    const row = pickerRowFrom(saved[i]);
+    if (!row || seen[row.id]) continue;
+    out.push(row);
+  }
+  return out;
+}
+
 export function normalizeCustomBriefUserId(value: unknown): string | null {
   const id = String(value == null ? "" : value)
     .trim()

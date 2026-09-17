@@ -4,6 +4,7 @@ import {
   customBriefAsOf,
   customBriefColumnsReady,
   customBriefDbSetupError,
+  customBriefEmptyReason,
   isMissingColumn,
   resolveCustomBriefPrompts,
   runCustomBriefSections,
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
           asOf: asOf,
           timezone: "America/New_York",
           sections: [],
+          emptyReason: "disabled",
           dbError: customBriefDbSetupError(e),
         });
       }
@@ -52,6 +54,7 @@ export async function GET(request: Request) {
         asOf: asOf,
         timezone: "America/New_York",
         sections: [],
+        emptyReason: "disabled",
         dbError: customBriefDbSetupError(),
       });
     }
@@ -67,20 +70,23 @@ export async function GET(request: Request) {
           asOf: asOf,
           timezone: "America/New_York",
           sections: [],
+          emptyReason: "disabled",
           dbError: e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Could not load briefing settings",
         });
       }
       throw e;
     }
 
-    if (!settings.customBriefEnabled) {
+    const emptyReason = customBriefEmptyReason(settings.customBriefEnabled, settings.customBriefPromptIds);
+    if (emptyReason) {
       return NextResponse.json({
-        enabled: false,
+        enabled: settings.customBriefEnabled,
         ready: true,
         asOf: asOf,
         timezone: "America/New_York",
         sections: [],
         promptCount: settings.customBriefPromptIds.length,
+        emptyReason: emptyReason,
       });
     }
 
@@ -110,6 +116,7 @@ export async function GET(request: Request) {
       timezone: "America/New_York",
       sections: sections,
       promptCount: prompts.length,
+      emptyReason: null,
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load Custom Brief";
@@ -122,6 +129,7 @@ export async function GET(request: Request) {
       asOf: customBriefAsOf(),
       timezone: "America/New_York",
       sections: [],
+      emptyReason: "disabled",
       error: msg,
     });
   }
