@@ -86,6 +86,50 @@ export function quoteRelation(schema: string, table: string): string {
   return quoteIdent(schema) + "." + quoteIdent(table);
 }
 
+/**
+ * CIM lockdown on public.nte_contacts: authenticator has table SELECT but
+ * REVOKE SELECT (password_hash). `SELECT *` / `RETURNING *` still touch that
+ * column and fail with permission denied even after GRANT SELECT on the table.
+ */
+export function isLockedContactColumn(name: string): boolean {
+  const key = normalizeIdent(name);
+  return key === "passwordhash" || key === "hashedpassword" || key === "password";
+}
+
+export function selectableContactColumns(columns: Array<{ name: string }>): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < columns.length; i++) {
+    const name = String(columns[i].name || "").trim();
+    if (!name || isLockedContactColumn(name)) continue;
+    const key = normalizeIdent(name);
+    if (!key || seen[key]) continue;
+    seen[key] = true;
+    out.push(name);
+  }
+  return out;
+}
+
+export function contactColumnListSql(columns: Array<{ name: string }>): string {
+  const names = selectableContactColumns(columns);
+  if (!names.length) {
+    throw new Error("public.nte_contacts has no selectable columns for the CRM_DATABASE_URL role");
+  }
+  const parts: string[] = [];
+  for (let i = 0; i < names.length; i++) {
+    parts.push(quoteIdent(names[i]));
+  }
+  return parts.join(", ");
+}
+
+export function contactSelectSql(rel: string, columns: Array<{ name: string }>): string {
+  return "SELECT " + contactColumnListSql(columns) + " FROM " + rel;
+}
+
+export function contactReturningSql(columns: Array<{ name: string }>): string {
+  return "RETURNING " + contactColumnListSql(columns);
+}
+
 export type CustomerAccountJoin = {
   schema: string;
   table: string;

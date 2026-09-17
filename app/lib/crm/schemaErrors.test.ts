@@ -73,6 +73,11 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
     const src = readFileSync(join(here, runtime[i]), "utf8");
     assert.doesNotMatch(src, /CREATE TABLE/i, runtime[i] + " must not CREATE");
   }
+  const contactsSrc = readFileSync(join(here, "contacts.ts"), "utf8");
+  assert.doesNotMatch(contactsSrc, /SELECT \* FROM/, "contacts must not SELECT * (CIM password_hash lockdown)");
+  assert.doesNotMatch(contactsSrc, /RETURNING \*/, "contacts must not RETURNING * (CIM password_hash lockdown)");
+  assert.match(contactsSrc, /contactSelectSql/);
+  assert.match(contactsSrc, /contactReturningSql/);
   const probeSrc = readFileSync(join(here, "schemaErrors.ts"), "utf8");
   assert.match(probeSrc, /SELECT 1 FROM public\." \+ name \+ " LIMIT 0/);
   assert.doesNotMatch(probeSrc, /CREATE TABLE IF NOT EXISTS/i);

@@ -12,9 +12,12 @@ import {
   CONTACTS_SEARCHED_RELATIONS,
   CONTACTS_TABLE_SCHEMA,
   contactDisplayName,
+  contactReturningSql,
+  contactSelectSql,
   decodeCompositeContactId,
   encodeCompositeContactId,
   formatContactTableName,
+  isLockedContactColumn,
   likePattern,
   mapContactColumns,
   normalizeIdent,
@@ -291,7 +294,7 @@ function columnsFromRows(rows: Record<string, unknown>[], schema: string, table:
   const columns: PgColumn[] = [];
   for (let i = 0; i < rows.length; i++) {
     const name = cellText(rows[i].column_name);
-    if (!name) continue;
+    if (!name || isLockedContactColumn(name)) continue;
     columns.push({
       schema: cellText(rows[i].table_schema) || schema,
       table: cellText(rows[i].table_name) || table,
@@ -544,8 +547,7 @@ export async function loadCrmContacts(filters: {
   const listParams = where.params.concat([fetchLimit, offset]);
   const join = await resolveCustomerAccountJoin(sql);
   const listSql = wrapWithAccountName(
-    "SELECT * FROM " +
-      rel +
+    contactSelectSql(rel, resolved.columns) +
       " WHERE " +
       where.sql +
       " ORDER BY " +
@@ -633,7 +635,10 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
     const rows = await execSql(
       sql,
       wrapWithAccountName(
-        "SELECT * FROM " + rel + " WHERE TRIM(" + quoteIdent(map.id) + "::text) = $1 LIMIT 2",
+        contactSelectSql(rel, resolved.columns) +
+          " WHERE TRIM(" +
+          quoteIdent(map.id) +
+          "::text) = $1 LIMIT 2",
         map,
         join
       ),
@@ -660,7 +665,7 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
       const rows = await execSql(
         sql,
         wrapWithAccountName(
-          "SELECT * FROM " + rel + " WHERE " + clauses.join(" AND ") + " LIMIT 2",
+          contactSelectSql(rel, resolved.columns) + " WHERE " + clauses.join(" AND ") + " LIMIT 2",
           map,
           join
         ),
@@ -767,7 +772,10 @@ export async function updateCrmContactHygiene(
 
   const found = await execSql(
     sql,
-    "SELECT * FROM " + rel + " WHERE " + contactWhereSql(map, wanted, 1)!.sql + " LIMIT 2",
+    contactSelectSql(rel, resolved.columns) +
+      " WHERE " +
+      contactWhereSql(map, wanted, 1)!.sql +
+      " LIMIT 2",
     where.params
   );
   if (!found[0]) {
@@ -781,7 +789,14 @@ export async function updateCrmContactHygiene(
   const rows = await execSql(
     sql,
     wrapWithAccountName(
-      "UPDATE " + rel + " SET " + sets.join(", ") + " WHERE " + where.sql + " RETURNING *",
+      "UPDATE " +
+        rel +
+        " SET " +
+        sets.join(", ") +
+        " WHERE " +
+        where.sql +
+        " " +
+        contactReturningSql(resolved.columns),
       map,
       join,
       "cte"
@@ -896,7 +911,14 @@ export async function createCrmContact(opts: {
   const rows = await execSql(
     sql,
     wrapWithAccountName(
-      "INSERT INTO " + rel + " (" + insertCols.join(", ") + ") VALUES (" + values.join(", ") + ") RETURNING *",
+      "INSERT INTO " +
+        rel +
+        " (" +
+        insertCols.join(", ") +
+        ") VALUES (" +
+        values.join(", ") +
+        ") " +
+        contactReturningSql(resolved.columns),
       map,
       join,
       "cte"
