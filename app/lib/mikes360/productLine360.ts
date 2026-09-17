@@ -218,6 +218,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
       mikeBrief: null,
       mikeSource: "rules",
       errors: listError ? [listError] : [],
+      error: listError || undefined,
     };
   }
 
@@ -486,6 +487,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     mikeBrief: mike.brief,
     mikeSource: mike.source,
     errors: errors,
+    error: coreError || undefined,
     gaps: {
       noScorecard:
         "There is no product-line scorecard. The letter grade is a YoY sales + GP% mix, not a peer rank.",

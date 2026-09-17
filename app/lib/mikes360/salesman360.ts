@@ -93,6 +93,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
       mikeBrief: null,
       mikeSource: "rules",
       errors: filterList.ok ? [] : [filterList.error],
+      error: filterList.ok ? undefined : filterList.error,
     };
   }
 
@@ -391,6 +392,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     mikeBrief: mike.brief,
     mikeSource: mike.source,
     errors: errors,
+    error: !scorecard.ok && scorecard.error ? scorecard.error : undefined,
     gaps: {
       ordersQuotesMatch:
         "Open orders and quotes filter on slsman (code). The salesman pick list uses invoice display name (slmn_name_full or slsman), so those slices can come back empty when the selected value is a full name.",

@@ -221,6 +221,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       mikeBrief: null,
       mikeSource: "rules",
       errors: listError ? [listError] : [],
+      error: listError || undefined,
     };
   }
 
@@ -377,7 +378,9 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     ]);
   };
 
-  let core: { totals: any; monthly: any[] } = { totals: {}, monthly: [] };
+  const emptyCore = { totals: {} as any, monthly: [] as any[] };
+  let core: { totals: any; monthly: any[] } = emptyCore;
+  let coreError = "";
   let invoices: any = { rows: [], totals: { rows: 0, revenue: 0, gp: 0 } };
   let inventory: any = { ok: true, error: "", overview: null, gmroi: null, lacking: null };
   let returns: any = { ok: true, error: "", data: null };
@@ -385,11 +388,22 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   let topCustomers: any = emptyCall();
 
   if (mode === "core") {
-    core = await coreCall();
+    try {
+      core = await coreCall();
+    } catch (e: any) {
+      core = emptyCore;
+      coreError = e && e.message ? String(e.message) : "Product core failed";
+    }
   } else if (mode === "slices") {
     [invoices, inventory, returns, orders, topCustomers] = await sliceCalls();
   } else {
-    const loaded = await Promise.all([coreCall(), sliceCalls()] as const);
+    const loaded = await Promise.all([
+      coreCall().catch(function (e: any) {
+        coreError = e && e.message ? String(e.message) : "Product core failed";
+        return emptyCore;
+      }),
+      sliceCalls(),
+    ] as const);
     core = loaded[0];
     [invoices, inventory, returns, orders, topCustomers] = loaded[1];
   }
@@ -476,6 +490,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const shortRows = inventory && inventory.lacking && Array.isArray(inventory.lacking.worst) ? inventory.lacking.worst : [];
 
   const errors: string[] = [];
+  if (coreError) errors.push(coreError);
   if (invoices.error) errors.push(String(invoices.error));
   if (inventory && !inventory.ok && inventory.error) errors.push(String(inventory.error));
   if (returns && !returns.ok && returns.error) errors.push(String(returns.error));
@@ -563,6 +578,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     mikeBrief: mike.brief,
     mikeSource: mike.source,
     errors: errors,
+    error: coreError || undefined,
   };
 
   if (mode === "slices") {
@@ -588,7 +604,8 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       sources: payload.sources,
       mikeBrief: payload.mikeBrief,
       mikeSource: payload.mikeSource,
-      errors: [],
+      errors: payload.errors,
+      error: payload.error,
       partial: "core",
     };
   }
