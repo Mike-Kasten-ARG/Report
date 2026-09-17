@@ -20,6 +20,7 @@ test("parseCreateTenantInput requires a compact company tag and fills name/slug"
   const parsed = parseCreateTenantInput({ companyTag: "mg\t", name: "  MG Co  " });
   assert.deepEqual(parsed, { name: "MG Co", companyTag: "mg", slug: "mg" });
   assert.equal(parseCreateTenantInput({ companyTag: "acme" }).name, "ACME");
+  assert.equal(parseCreateTenantInput({ companyTag: "mg", slug: "MG-2" }).slug, "mg-2");
   assert.throws(function () {
     parseCreateTenantInput({ companyTag: "" });
   }, /Company tag is required/);
