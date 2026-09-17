@@ -13,9 +13,13 @@ test("CRM audit event types are dotted, not snake_case", function () {
   assert.equal(CRM_AUDIT_EVENT_TYPES.opportunityCreated, "opportunity.created");
   assert.equal(CRM_AUDIT_EVENT_TYPES.quoteCreated, "quote.created");
   assert.equal(CRM_AUDIT_EVENT_TYPES.prospectCreated, "prospect.created");
+  assert.equal(CRM_AUDIT_EVENT_TYPES.opportunityWon, "opportunity.won");
+  assert.equal(CRM_AUDIT_EVENT_TYPES.opportunityLost, "opportunity.lost");
   assert.equal(isDottedCrmAuditEventType("opportunity.created"), true);
   assert.equal(isDottedCrmAuditEventType("quote.created"), true);
   assert.equal(isDottedCrmAuditEventType("prospect.created"), true);
+  assert.equal(isDottedCrmAuditEventType("opportunity.won"), true);
+  assert.equal(isDottedCrmAuditEventType("opportunity.lost"), true);
   assert.equal(isDottedCrmAuditEventType("opportunity_created"), false);
   assert.equal(isDottedCrmAuditEventType("quote_created"), false);
   assert.equal(isDottedCrmAuditEventType("prospect_created"), false);

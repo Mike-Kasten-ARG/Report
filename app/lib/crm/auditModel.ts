@@ -4,6 +4,7 @@
  */
 
 import { CRM_QUOTES_HREF, crmOpportunityHref } from "./opportunityRoutes";
+import { crmProspectHref } from "./prospectRoutes";
 import { crmContactDetailHref } from "./routes";
 import { CRM_ACCOUNTS_HREF, CRM_AUDIT_HREF } from "./nav";
 import { crmActivityHref } from "./activityModel";
@@ -18,6 +19,8 @@ export const CRM_AUDIT_EVENT_TYPES = {
   QUOTE_CREATE: "quote.created",
   CONTACT_CREATE: "contact.created",
   PROSPECT_CREATE: "prospect.created",
+  OPPORTUNITY_WON: "opportunity.won",
+  OPPORTUNITY_LOST: "opportunity.lost",
   ACTIVITY_NOTE_CREATE: "activity.note.created",
 } as const;
 
@@ -28,6 +31,8 @@ export const CRM_AUDIT_EVENT_LABELS: Record<string, string> = {
   "quote.created": "Quote added",
   "contact.created": "Contact added",
   "prospect.created": "Prospect added",
+  "opportunity.won": "Opportunity won",
+  "opportunity.lost": "Opportunity lost",
   "activity.note.created": "Activity note added",
 };
 
@@ -36,6 +41,8 @@ export const CRM_AUDIT_EVENT_OPTIONS: { value: CrmAuditEventType; label: string 
   { value: CRM_AUDIT_EVENT_TYPES.QUOTE_CREATE, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.QUOTE_CREATE] },
   { value: CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.CONTACT_CREATE] },
   { value: CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE] },
+  { value: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON] },
+  { value: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST] },
   { value: CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE] },
 ];
 
@@ -130,6 +137,24 @@ export function parseCrmAuditEventType(value: unknown): CrmAuditEventType | null
     return CRM_AUDIT_EVENT_TYPES.PROSPECT_CREATE;
   }
   if (
+    raw === "opportunity.won" ||
+    raw === "won" ||
+    raw === "closed.won" ||
+    raw === "closed_won" ||
+    raw === "closedwon"
+  ) {
+    return CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON;
+  }
+  if (
+    raw === "opportunity.lost" ||
+    raw === "lost" ||
+    raw === "closed.lost" ||
+    raw === "closed_lost" ||
+    raw === "closedlost"
+  ) {
+    return CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST;
+  }
+  if (
     raw === "activity.note.created" ||
     raw === "activity.note.create" ||
     raw === "activity" ||
@@ -139,6 +164,42 @@ export function parseCrmAuditEventType(value: unknown): CrmAuditEventType | null
     return CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE;
   }
   return null;
+}
+
+/** Emit opportunity.won / opportunity.lost only when the stage actually changes. */
+export function crmAuditClosedStageEvent(
+  previousStage: unknown,
+  nextStage: unknown
+): { eventType: CrmAuditEventType; summaryPrefix: string } | null {
+  const next = text(nextStage);
+  if (next !== "Won" && next !== "Lost") return null;
+  if (text(previousStage) === next) return null;
+  if (next === "Won") {
+    return { eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON, summaryPrefix: "Opportunity won: " };
+  }
+  return { eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST, summaryPrefix: "Opportunity lost: " };
+}
+
+export function crmAuditActorDisplay(event: Pick<CrmAuditEvent, "actorLabel" | "actorId">): string {
+  return text(event.actorLabel) || text(event.actorId) || "Unknown";
+}
+
+export function crmAuditEntityCta(entityType: unknown): string {
+  const parsed = parseCrmAuditEntityType(entityType);
+  if (parsed === "opportunity") return "Open opportunity";
+  if (parsed === "quote") return "Open quote";
+  if (parsed === "contact") return "Open contact";
+  if (parsed === "prospect") return "Open prospect";
+  if (parsed === "account") return "Open account";
+  if (parsed === "activity") return "Open activity";
+  return "Open";
+}
+
+export function crmAuditEmptyCopy(): { title: string; body: string } {
+  return {
+    title: "No CRM activity yet",
+    body: "Prospects, contacts, opportunities, and quotes show up here when they are added. Closing an opportunity as won or lost is recorded too.",
+  };
 }
 
 /** Canonical dotted type plus legacy `.create` so filters match both stored spellings. */
@@ -184,6 +245,7 @@ export function crmAuditEntityHref(opts: {
     return CRM_QUOTES_HREF;
   }
   if (entityType === "contact") return crmContactDetailHref(entityId);
+  if (entityType === "prospect") return crmProspectHref(entityId);
   if (entityType === "account") {
     if (!entityId && !nteCustomerId) return CRM_ACCOUNTS_HREF;
     return CRM_ACCOUNTS_HREF + "/" + encodeURIComponent(entityId || nteCustomerId);

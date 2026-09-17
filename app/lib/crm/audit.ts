@@ -6,7 +6,7 @@
  *     (from app/api/crm/<resource>/route.ts)
  *
  * Event types (dotted): prospect.created, contact.created, opportunity.created,
- * quote.created, activity.note.created.
+ * quote.created, opportunity.won, opportunity.lost, activity.note.created.
  *
  * Inserts into existing public.crm_audit_events. tenant_id uuid.
  * Prefer actor_id / actor_label. Non-blocking: catch/log, never fail the caller.
@@ -37,6 +37,7 @@ import {
 import { getCrmSql } from "./db";
 import { crmContactDetailHref } from "./routes";
 import { crmOpportunityHref } from "./opportunityRoutes";
+import { crmProspectHref } from "./prospectRoutes";
 
 export {
   CRM_AUDIT_API,
@@ -45,6 +46,10 @@ export {
   CRM_AUDIT_EVENT_TYPES,
   CRM_AUDIT_HREF_PATH as CRM_AUDIT_HREF,
   CRM_AUDIT_TABLE,
+  crmAuditActorDisplay,
+  crmAuditClosedStageEvent,
+  crmAuditEmptyCopy,
+  crmAuditEntityCta,
   crmAuditEntityHref,
   crmAuditEventLabel,
   crmAuditEventTypeAliases,
@@ -124,27 +129,50 @@ async function insertCrmAuditEvent(input: WriteCrmAuditEventInput): Promise<void
   const eventType = parseCrmAuditEventType(input.eventType) || textField(input.eventType);
   if (!tenantId) throw new Error("tenant_id must be a uuid");
   if (!eventType) throw new Error("eventType is required");
-  const entityType = textField(input.entityType) || null;
-  const entityId = textField(input.entityId) || null;
-  const summary = textField(input.summary).slice(0, 2000) || null;
+  const available = await loadTableColumns(sql, "crm_audit_events");
+  if (!available.size) throw new Error("crm_audit_events was not found on CRM_DATABASE_URL");
+  const tenantCol = pickCol(available, ["tenant_id"]);
+  const actorIdCol = pickCol(available, ["actor_id", "actor_user_id"]);
+  const actorLabelCol = pickCol(available, ["actor_label", "actor_username", "actor", "actor_text"]);
+  const eventTypeCol = pickCol(available, ["event_type", "action"]);
+  const entityTypeCol = pickCol(available, ["entity_type"]);
+  const entityIdCol = pickCol(available, ["entity_id"]);
+  const entityHrefCol = pickCol(available, ["entity_href", "href"]);
+  const summaryCol = pickCol(available, ["summary"]);
+  const metadataCol = pickCol(available, ["metadata"]);
+  const createdCol = pickCol(available, ["created_at"]);
+  if (!tenantCol || !eventTypeCol || !summaryCol) {
+    throw new Error("crm_audit_events is missing tenant_id, event_type, or summary");
+  }
+  const insertCols: string[] = [];
+  const values: string[] = [];
+  const params: unknown[] = [];
+  const push = function (col: string | null, value: unknown, cast?: string) {
+    if (!col) return;
+    insertCols.push(ident(col));
+    params.push(value);
+    values.push("$" + params.length + (cast || ""));
+  };
+  push(tenantCol, tenantId, "::uuid");
+  push(actorIdCol, textField(input.actorId) || null);
+  push(actorLabelCol, textField(input.actorLabel) || textField(input.actorId) || null);
+  push(eventTypeCol, eventType);
+  push(entityTypeCol, textField(input.entityType) || null);
+  push(entityIdCol, textField(input.entityId) || null);
+  push(entityHrefCol, textField(input.entityHref) || null);
+  push(summaryCol, textField(input.summary).slice(0, 2000) || null);
+  if (metadataCol) {
+    push(metadataCol, metadataJson(input.metadata), "::jsonb");
+  }
+  if (createdCol) {
+    insertCols.push(ident(createdCol));
+    values.push("NOW()");
+  }
   await queryRows(
     sql,
-    `INSERT INTO ${CRM_AUDIT_TABLE} (
-      tenant_id, actor_id, actor_label, event_type, entity_type, entity_id, entity_href, summary, metadata
-    ) VALUES (
-      $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::jsonb
-    )`,
-    [
-      tenantId,
-      textField(input.actorId) || null,
-      textField(input.actorLabel) || null,
-      eventType,
-      entityType,
-      entityId,
-      textField(input.entityHref) || null,
-      summary,
-      metadataJson(input.metadata),
-    ]
+    `INSERT INTO ${CRM_AUDIT_TABLE} (${insertCols.join(", ")})
+     VALUES (${values.join(", ")})`,
+    params
   );
 }
 
@@ -192,18 +220,31 @@ async function derivedFromGenericTable(opts: {
   limit: number;
   hrefFor: (row: Record<string, unknown>) => string;
   summaryFor: (row: Record<string, unknown>, id: string) => string;
+  stageEquals?: string;
+  stampCandidates?: string[];
 }): Promise<CrmAuditEvent[]> {
   const available = await loadTableColumns(opts.sql, opts.table);
   if (!available.size) return [];
   const idCol = pickCol(available, ["id", opts.entityType + "_id"]);
-  const createdCol = pickCol(available, ["created_at", "createdat", "inserted_at", "createdon"]);
+  const createdCol = pickCol(
+    available,
+    opts.stampCandidates && opts.stampCandidates.length
+      ? opts.stampCandidates
+      : ["created_at", "createdat", "inserted_at", "createdon"]
+  );
   if (!idCol || !createdCol) return [];
   const tenantCol = pickCol(available, ["tenant_id", "tenant"]);
-  const nameCol = pickCol(available, ["name", "title", "quote_number", "quote_num", "subject"]);
+  const nameCol = pickCol(available, ["company_name", "name", "title", "quote_number", "quote_num", "subject"]);
   const opportunityCol = pickCol(available, ["opportunity_id", "opp_id"]);
   const params: unknown[] = [];
   if (!tenantCol) return [];
-  const where = tenantInSql(tenantCol, crmTenantMatchers(opts.tenantId), params);
+  let where = tenantInSql(tenantCol, crmTenantMatchers(opts.tenantId), params);
+  if (opts.stageEquals) {
+    const stageCol = pickCol(available, ["stage", "pipeline_stage", "opp_stage", "status"]);
+    if (!stageCol) return [];
+    params.push(opts.stageEquals);
+    where += " AND " + ident(stageCol) + "::text = $" + params.length;
+  }
   params.push(opts.limit);
   const nameSql = nameCol ? ident(nameCol) + "::text AS name" : "NULL::text AS name";
   const oppSql = opportunityCol ? ident(opportunityCol) + "::text AS opportunity_id" : "NULL::text AS opportunity_id";
@@ -301,12 +342,50 @@ async function loadDerivedCreates(tenantId: string, limit: number): Promise<CrmA
       entityType: "prospect",
       tenantId: tenantId,
       limit: cap,
-      hrefFor: function () {
-        return "";
+      hrefFor: function (row) {
+        return crmProspectHref(textField(row.id));
       },
       summaryFor: function (row, id) {
         const name = textField(row.name);
         return name ? "Prospect added: " + name : "Prospect added: " + id;
+      },
+    }).catch(function () {
+      return [] as CrmAuditEvent[];
+    }),
+    derivedFromGenericTable({
+      sql: sql,
+      table: "crm_opportunities",
+      eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON,
+      entityType: "opportunity",
+      tenantId: tenantId,
+      limit: cap,
+      stageEquals: "Won",
+      stampCandidates: ["updated_at", "expected_close_date", "created_at"],
+      hrefFor: function (row) {
+        return crmOpportunityHref(textField(row.id));
+      },
+      summaryFor: function (row, id) {
+        const name = textField(row.name);
+        return name ? "Opportunity won: " + name : "Opportunity won: " + id;
+      },
+    }).catch(function () {
+      return [] as CrmAuditEvent[];
+    }),
+    derivedFromGenericTable({
+      sql: sql,
+      table: "crm_opportunities",
+      eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST,
+      entityType: "opportunity",
+      tenantId: tenantId,
+      limit: cap,
+      stageEquals: "Lost",
+      stampCandidates: ["updated_at", "expected_close_date", "created_at"],
+      hrefFor: function (row) {
+        return crmOpportunityHref(textField(row.id));
+      },
+      summaryFor: function (row, id) {
+        const name = textField(row.name);
+        return name ? "Opportunity lost: " + name : "Opportunity lost: " + id;
       },
     }).catch(function () {
       return [] as CrmAuditEvent[];
@@ -319,6 +398,11 @@ async function loadDerivedCreates(tenantId: string, limit: number): Promise<CrmA
   return sortCrmAuditEvents(merged);
 }
 
+function aliasedTextCol(col: string | null, alias: string): string {
+  if (!col) return "NULL::text AS " + alias;
+  return ident(col) + "::text AS " + alias;
+}
+
 async function listStoredCrmAuditEvents(opts: {
   tenantId: string;
   eventType?: string | null;
@@ -328,21 +412,27 @@ async function listStoredCrmAuditEvents(opts: {
   const sql = asSql(getCrmSql());
   const tenantId = tenantUuid(opts.tenantId);
   if (!tenantId) return { events: [], total: 0 };
+  const available = await loadTableColumns(sql, "crm_audit_events");
+  if (!available.size) return { events: [], total: 0 };
+  const tenantCol = pickCol(available, ["tenant_id"]);
+  const eventTypeCol = pickCol(available, ["event_type", "action"]);
+  const createdCol = pickCol(available, ["created_at"]);
+  if (!tenantCol || !eventTypeCol) return { events: [], total: 0 };
   const params: unknown[] = [tenantId];
-  const where = ["tenant_id = $1::uuid"];
+  const where = [ident(tenantCol) + " = $1::uuid"];
   const eventType = parseCrmAuditEventType(opts.eventType);
   if (eventType) {
     const aliases = crmAuditEventTypeAliases(eventType);
     if (aliases.length === 1) {
       params.push(aliases[0]);
-      where.push("event_type = $" + params.length);
+      where.push(ident(eventTypeCol) + " = $" + params.length);
     } else if (aliases.length) {
       const placeholders: string[] = [];
       for (let i = 0; i < aliases.length; i++) {
         params.push(aliases[i]);
         placeholders.push("$" + params.length);
       }
-      where.push("event_type IN (" + placeholders.join(", ") + ")");
+      where.push(ident(eventTypeCol) + " IN (" + placeholders.join(", ") + ")");
     }
   }
   const countRows = await queryRows(
@@ -356,25 +446,28 @@ async function listStoredCrmAuditEvents(opts: {
   const limitP = "$" + listParams.length;
   listParams.push(opts.offset);
   const offsetP = "$" + listParams.length;
+  const createdSql = createdCol ? ident(createdCol) + " AS created_at" : "NULL AS created_at";
+  const metadataCol = pickCol(available, ["metadata"]);
+  const metadataSql = metadataCol ? ident(metadataCol) + " AS metadata" : "NULL::jsonb AS metadata";
   const rows = await queryRows(
     sql,
     `SELECT
-        id::text AS id,
-        tenant_id::text AS tenant_id,
-        created_at,
-        actor_id::text AS actor_id,
-        actor_label::text AS actor_label,
-        actor_user_id::text AS actor_user_id,
-        actor_text::text AS actor_text,
-        event_type,
-        entity_type,
-        entity_id::text AS entity_id,
-        entity_href,
-        summary,
-        metadata
+        ${aliasedTextCol(pickCol(available, ["id"]), "id")},
+        ${aliasedTextCol(tenantCol, "tenant_id")},
+        ${createdSql},
+        ${aliasedTextCol(pickCol(available, ["actor_id"]), "actor_id")},
+        ${aliasedTextCol(pickCol(available, ["actor_label"]), "actor_label")},
+        ${aliasedTextCol(pickCol(available, ["actor_user_id"]), "actor_user_id")},
+        ${aliasedTextCol(pickCol(available, ["actor_text"]), "actor_text")},
+        ${aliasedTextCol(eventTypeCol, "event_type")},
+        ${aliasedTextCol(pickCol(available, ["entity_type"]), "entity_type")},
+        ${aliasedTextCol(pickCol(available, ["entity_id"]), "entity_id")},
+        ${aliasedTextCol(pickCol(available, ["entity_href", "href"]), "entity_href")},
+        ${aliasedTextCol(pickCol(available, ["summary"]), "summary")},
+        ${metadataSql}
      FROM ${CRM_AUDIT_TABLE}
      WHERE ${where.join(" AND ")}
-     ORDER BY created_at DESC
+     ORDER BY ${createdCol ? ident(createdCol) + " DESC" : "1"}
      LIMIT ${limitP} OFFSET ${offsetP}`,
     listParams
   );

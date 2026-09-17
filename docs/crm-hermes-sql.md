@@ -21,4 +21,6 @@ App-side: CRM request handlers probe `SELECT 1 FROM <table> LIMIT 0` and **never
 
 `CREATE TABLE IF NOT EXISTS` is a no-op when the Hermes table already exists. **GRANT is the likely remaining queue.**
 
+Tenant-facing `/crm/audit` reads and inserts `public.crm_audit_events` only. Won / Lost are app-emitted `event_type` values (`opportunity.won`, `opportunity.lost`) — no extra table or column. No owner DDL beyond the GRANT above.
+
 Recommended SQL: run `app/lib/crm/schema.sql` in full on CRM_DATABASE_URL.
