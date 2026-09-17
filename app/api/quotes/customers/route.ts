@@ -35,7 +35,7 @@ export async function GET(request: Request) {
         SELECT
           COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
           MAX(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
-          COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_tot), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as sales,
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_tot), ',', ''), ' ', ''), '')::numeric, 0)), 0) as sales,
           COUNT(*)::numeric as quotes,
           COUNT(c.quote_num)::numeric as converted
         FROM public.nte_quotes_h h

@@ -93,3 +93,22 @@ test("Product 360 coreCall is caught like Product Line 360 (uncaught core was a 
   assert.equal(src.indexOf("core = await coreCall()") >= 0, true);
   assert.equal(src.indexOf("coreCall().catch") >= 0, true);
 });
+
+test("owned scorecard/open-order/360 SQL skip REGEXP_REPLACE like Invoice KPIs (#172 timeouts)", function () {
+  const files = [
+    "app/api/open-orders/route.ts",
+    "app/api/quotes/route.ts",
+    "app/api/quotes/customers/route.ts",
+    "app/api/customer-scorecard/route.ts",
+    "app/api/vendor-scorecard/route.ts",
+    "app/api/sales-scorecard/route.ts",
+    "app/api/salesperson-scorecard/route.ts",
+    "app/lib/mikes360/product360.ts",
+    "app/lib/mikes360/productLine360.ts",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(files[i], "utf8");
+    assert.equal(src.indexOf("REGEXP_REPLACE"), -1, files[i] + " still uses REGEXP_REPLACE");
+    assert.equal(src.indexOf("REPLACE(REPLACE(TRIM(") >= 0, true, files[i] + " should use REPLACE(REPLACE(TRIM(");
+  }
+});

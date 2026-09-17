@@ -51,8 +51,8 @@ export async function GET(request: Request) {
           COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown') as warehouse,
           COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as writer,
           COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown') as shpvia,
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_tot), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.gp), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_tot), ',', ''), ' ', ''), '')::numeric, 0) as sales,
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.gp), ',', ''), ' ', ''), '')::numeric, 0) as gp,
           CASE
             WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
             WHEN TRIM(h.quote_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.quote_date)::timestamp::date
