@@ -100,6 +100,10 @@ export default function SelectTenantPage() {
       footer={
         isMaster ? (
           <p className="text-xs text-m-text-muted">
+            <Link href="/master-settings/tenants" className="text-m-accent hover:underline">
+              Add a tenant
+            </Link>
+            {" · "}
             <Link href="/master-settings/users" className="text-m-accent hover:underline">
               Open User Master without selecting a tenant
             </Link>

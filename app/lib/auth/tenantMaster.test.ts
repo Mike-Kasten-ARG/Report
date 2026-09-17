@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  mergeUnmappedNteTags,
+  normalizeCompanyTag,
+  parseCreateTenantInput,
+  slugFromCompanyTag,
+  TENANTS_WRITE_GRANT_SQL,
+  tenantsWriteSetupError,
+} from "./tenantMaster";
+
+test("company tag strips tabs/spaces and lowercases to match nte tenant_id", function () {
+  assert.equal(normalizeCompanyTag("mg\t"), "mg");
+  assert.equal(normalizeCompanyTag(" MG "), "mg");
+  assert.equal(normalizeCompanyTag("Yb"), "yb");
+  assert.equal(slugFromCompanyTag("MG"), "mg");
+});
+
+test("parseCreateTenantInput requires a compact company tag and fills name/slug", function () {
+  const parsed = parseCreateTenantInput({ companyTag: "mg\t", name: "  MG Co  " });
+  assert.deepEqual(parsed, { name: "MG Co", companyTag: "mg", slug: "mg" });
+  assert.equal(parseCreateTenantInput({ companyTag: "acme" }).name, "ACME");
+  assert.throws(function () {
+    parseCreateTenantInput({ companyTag: "" });
+  }, /Company tag is required/);
+  assert.equal(parseCreateTenantInput({ companyTag: "m g" }).companyTag, "mg");
+  assert.throws(function () {
+    parseCreateTenantInput({ companyTag: "mg!" });
+  }, /letters, numbers/);
+});
+
+test("unmapped NTE tags ignore tags already on public.tenants", function () {
+  const out = mergeUnmappedNteTags(
+    ["yb"],
+    [
+      { table: "nte_gl_group", tag: "yb", rows: 69 },
+      { table: "nte_gl_group", tag: "mg\t", rows: 1 },
+      { table: "nte_gl_group", tag: "mg", rows: 1 },
+      { table: "nte_glb", tag: "yb", rows: 941 },
+    ]
+  );
+  assert.deepEqual(out, [{ companyTag: "mg", rows: 2, tables: ["nte_gl_group"] }]);
+});
+
+test("write-setup error points at owner GRANT", function () {
+  assert.equal(TENANTS_WRITE_GRANT_SQL.indexOf("GRANT SELECT, INSERT, UPDATE ON public.tenants") >= 0, true);
+  const msg = tenantsWriteSetupError(new Error("permission denied for table tenants"));
+  assert.equal(msg.indexOf("TODO(backend)") >= 0, true);
+  assert.equal(msg.indexOf(TENANTS_WRITE_GRANT_SQL) >= 0, true);
+});
