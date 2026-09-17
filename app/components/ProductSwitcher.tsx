@@ -78,7 +78,11 @@ export default function ProductSwitcher({
         className={
           variant === "stacked"
             ? `flex min-w-0 w-full ${
-                showName ? "flex-col items-start gap-2 p-1" : "items-center justify-center"
+                !showName
+                  ? "items-center justify-center"
+                  : useWordmark
+                    ? "items-center gap-1.5 p-1"
+                    : "flex-col items-start gap-2 p-1"
               } rounded-lg text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60`
             : "flex min-h-11 min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
         }
