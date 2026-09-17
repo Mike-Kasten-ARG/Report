@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { generatePassword } from "../../lib/auth/generatePassword";
 import {
   DEFAULT_MEMBERSHIP_ROLE,
@@ -326,7 +327,11 @@ export default function UserMasterPage() {
       <p className="text-sm text-m-text-muted mb-6">
         Create tenant end users. Attach one or more tenants (a user can belong to three tenants at once),
         a membership role, and main-tab access matching the live sidebar. Login activates one tenant per
-        session; the user can switch among assigned tenants.
+        session; the user can switch among assigned tenants. Missing a company? Add it under{" "}
+        <Link href="/master-settings/tenants" className="text-m-accent hover:underline">
+          Tenants
+        </Link>{" "}
+        first.
       </p>
       {error ? (
         <p className="mb-4 text-sm text-red-300" role="alert">

@@ -297,11 +297,12 @@ export const NAV_SECTIONS: NavSection[] = [
     id: MASTER_SETTINGS_TAB_ID,
     name: "Master Settings",
     icon: "🛡️",
-    href: "/master-settings/users",
+    href: "/master-settings/tenants",
     masterOnly: true,
     pathPrefixes: ["/master-settings", "/admin"],
     apiPrefixes: ["/api/master-settings", "/api/admin"],
     subtabs: [
+      { name: "Tenants", path: "/master-settings/tenants" },
       { name: "User Master", path: "/master-settings/users" },
       { name: "Audit Trail", path: "/master-settings/audit" },
     ],

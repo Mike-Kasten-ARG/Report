@@ -67,6 +67,15 @@ test("master launchpad tiles match sidebar order and include User Master", funct
   );
   assert.ok(found.indexOf(MASTER_SETTINGS_TAB_ID) >= 0);
   assert.equal(canShowAskMike({ isMaster: true, allowedTabs: [] }), true);
+  const masterNav = NAV_SECTIONS.filter(function (section) {
+    return section.id === MASTER_SETTINGS_TAB_ID;
+  })[0];
+  assert.deepEqual(
+    masterNav.subtabs.map(function (tab) {
+      return tab.path;
+    }),
+    ["/master-settings/tenants", "/master-settings/users", "/master-settings/audit"]
+  );
 });
 
 test("restricted user homepage tiles follow canAccessTab in catalog order", function () {

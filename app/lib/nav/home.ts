@@ -29,7 +29,7 @@ const HOME_BLURBS: Record<string, string> = {
   "executive-scorecards": "Customer, vendor, and sales scorecards.",
   "executive-scorecard-sliders": "Tune scorecard sliders and weights.",
   briefing: "Morning brief delivery and briefing settings.",
-  "master-settings": "User Master, tab grants, and master audit.",
+  "master-settings": "Tenants, User Master, tab grants, and master audit.",
   "ask-mike": "Ask a question across the business in plain English.",
 };
 
