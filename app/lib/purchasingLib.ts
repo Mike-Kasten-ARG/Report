@@ -153,8 +153,9 @@ function emptyCatalogs() {
   return { vendors: [], buyers: [], warehouses: [] };
 }
 
-export async function loadPurchasingOverview(q) {
+export async function loadPurchasingOverview(q, opts?) {
   q = { ...q, po: null, q: null };
+  const coreOnly = !!(opts && opts.coreOnly);
   const schema = await loadPoSchema();
   const windows = emptyWindows(q);
   const todos = schema.todos.slice();
@@ -400,6 +401,55 @@ export async function loadPurchasingOverview(q) {
       doneExpr +
       "), 0) as complete_n, COUNT(*)::numeric as line_n FROM public.nte_po_d d WHERE 1=1" +
       tenantAnd("d", q);
+  }
+
+  if (coreOnly) {
+    const [openRows, ytdRows, overdueRows, receivedYtdRows] = await Promise.all([
+      runSql(openSelect, params),
+      runSql(ytdSql, ytdParams),
+      runSql(overdueSql, overdueParams),
+      runSql(receivedYtdSql, receivedYtdParams),
+    ]);
+    const openCount = openRows[0] ? numOrNull(openRows[0].open_count) : null;
+    const openValue = openCol && openRows[0] ? numOrNull(openRows[0].open_value) : null;
+    const orderedYtd = dateCol && totalCol && ytdRows[0] ? numOrNull(ytdRows[0].ordered_ytd) : null;
+    const receivedYtd = recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
+    const overdueCount = dueCol && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
+    const needsAttention = [];
+    if (overdueCount != null && overdueCount > 0) {
+      needsAttention.push({
+        id: "overdue",
+        title: "Overdue open POs",
+        detail: overdueCount + " open POs past request/promise/est date.",
+        href: "/purchasing-dash/late-inbound",
+      });
+    }
+    return {
+      partial: "core",
+      windows: { ...windows, asOf },
+      catalogs: emptyCatalogs(),
+      todos,
+      ruleNote:
+        "Open POs use open_value > 0 and/or a non-closed status on nte_po_h. YTD ordered uses PO date; YTD received uses nte_po_receipts. Salesman is ignored. " +
+        todoNote(todos),
+      kpiLabel: q.kpiLabel,
+      vsLabel: q.vsLabel,
+      kpis: {
+        openPoCount: openCount,
+        openPoValue: openValue,
+        orderedValueYtd: orderedYtd,
+        receivedValueYtd: receivedYtd,
+        pctLinesComplete: null,
+        overdueOpenPos: overdueCount,
+        orderedTrend: undefined,
+        orderedTrendUp: undefined,
+        receivedTrend: undefined,
+        receivedTrendUp: undefined,
+      },
+      topVendors: [],
+      monthly: [],
+      needsAttention,
+    };
   }
 
   const [

@@ -16,6 +16,7 @@ import {
   isoDay,
   labels,
   num,
+  opsInvoiceScanStart,
   text,
   trendLabel,
   type OpsQuery,
@@ -119,6 +120,66 @@ export async function loadOpsCatalogs(q: OpsQuery): Promise<OpsCatalogs> {
   };
 }
 
+/** Filter dropdowns without scanning invoice_d. Fill & Rates overview still uses loadOpsCatalogs. */
+export async function loadOpsCatalogsLite(q: OpsQuery): Promise<OpsCatalogs> {
+  if (q.productLine || q.priceGroup) {
+    return loadOpsCatalogs(Object.assign({}, q, { startDate: opsInvoiceScanStart(q) }));
+  }
+  const sql = getSql();
+  const companyTag = q.companyTag == null ? null : q.companyTag;
+  const startDate = opsInvoiceScanStart(q);
+  const endDate = q.endDate;
+  const salesman = q.salesman;
+  const branch = q.branch;
+
+  const [whseRows, writerRows, monthRows] = await Promise.all([
+    sql`
+      SELECT DISTINCT
+        CASE
+          WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
+          WHEN TRIM(s.whse_num) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(s.whse_num), '0'), ''), '0')
+          ELSE TRIM(s.whse_num)
+        END as label
+      FROM public.nte_inventory_status s
+      WHERE (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
+      ORDER BY label
+      LIMIT 200
+    `,
+    sql`
+      SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as label
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR h.inv_date::date >= ${startDate}::date)
+        AND (${endDate}::date IS NULL OR h.inv_date::date < (${endDate}::date + INTERVAL '1 day'))
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      ORDER BY label
+      LIMIT 200
+    `,
+    sql`
+      SELECT DISTINCT TO_CHAR(h.inv_date::date, 'YYYY-MM') as label
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND (${startDate}::date IS NULL OR h.inv_date::date >= ${startDate}::date)
+        AND (${endDate}::date IS NULL OR h.inv_date::date < (${endDate}::date + INTERVAL '1 day'))
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      ORDER BY label
+      LIMIT 48
+    `,
+  ]);
+
+  const warehouses = labels(whseRows, "label").sort(sortWhse);
+  return {
+    warehouses: warehouses,
+    writers: labels(writerRows, "label"),
+    yearMonths: labels(monthRows, "label"),
+  };
+}
+
 /** Full Fill & Rates payload (Ask Mike / non-progressive clients). Page uses core then slices. */
 export async function loadOverview(q: OpsQuery) {
   const [core, slices] = await Promise.all([loadOverviewCore(q), loadOverviewSlices(q)]);
@@ -128,7 +189,7 @@ export async function loadOverview(q: OpsQuery) {
 export async function loadBackorders(q: OpsQuery) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
-  const startDate = q.startDate;
+  const startDate = opsInvoiceScanStart(q);
   const endDate = q.endDate;
   const salesman = q.salesman;
   const branch = q.branch;
@@ -147,7 +208,7 @@ export async function loadBackorders(q: OpsQuery) {
           WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
           ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
         END as warehouse,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
@@ -169,14 +230,14 @@ export async function loadBackorders(q: OpsQuery) {
           ) = LOWER(${warehouse})
         )
       GROUP BY 1
-      HAVING COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) > 0
+      HAVING COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) > 0
       ORDER BY qty_bo DESC
       LIMIT 40
     `,
     sql`
       SELECT
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
@@ -198,15 +259,15 @@ export async function loadBackorders(q: OpsQuery) {
           ) = LOWER(${warehouse})
         )
       GROUP BY 1
-      HAVING COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) > 0
+      HAVING COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) > 0
       ORDER BY qty_bo DESC
       LIMIT 40
     `,
     sql`
       SELECT
         TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_ord
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_ord
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
@@ -245,12 +306,12 @@ export async function loadBackorders(q: OpsQuery) {
         END as warehouse,
         h.ord_date,
         GREATEST(0, CURRENT_DATE - h.ord_date) as order_age,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_bo,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) as qty_bo,
         (
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)
           * COALESCE(
-              NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-              NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(d."PRICE"), ',', ''), ' ', ''), '')::numeric,
               0
             )
         ) as open_amt,
@@ -258,7 +319,14 @@ export async function loadBackorders(q: OpsQuery) {
       FROM public.nte_so_d d
       INNER JOIN (
         SELECT
-          h.*,
+          h.order_num,
+          h.cname,
+          h.name,
+          h.cust_num,
+          h.writer,
+          h.branch,
+          h.whse,
+          h.slsman,
           CASE
             WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
             WHEN TRIM(h."date") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h."date")::timestamp::date
@@ -276,7 +344,7 @@ export async function loadBackorders(q: OpsQuery) {
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
       ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
-      WHERE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+      WHERE COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND (${soStartDate}::date IS NULL OR h.ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
         AND (
@@ -290,7 +358,7 @@ export async function loadBackorders(q: OpsQuery) {
           ) = LOWER(${warehouse})
         )
       ORDER BY GREATEST(0, CURRENT_DATE - h.ord_date) DESC NULLS LAST,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) DESC,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) DESC,
         NULLIF(TRIM(d."ORDER#"), ''),
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')
       LIMIT ${OPEN_ROW_MAX}
@@ -303,7 +371,7 @@ export async function loadBackorders(q: OpsQuery) {
       ORDER BY label
       LIMIT 200
     `,
-    loadOpsCatalogs(q),
+    loadOpsCatalogsLite(q),
   ]);
 
   const prodSlices: { label: string; value: number }[] = [];
@@ -390,7 +458,7 @@ export async function loadBackorders(q: OpsQuery) {
 export async function loadWriters(q: OpsQuery) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
-  const startDate = q.startDate;
+  const startDate = opsInvoiceScanStart(q);
   const endDate = q.endDate;
   const salesman = q.salesman;
   const branch = q.branch;
@@ -399,19 +467,50 @@ export async function loadWriters(q: OpsQuery) {
   const warehouse = q.warehouse;
   const writer = q.writer;
 
-  const [writerRows, monthRows, catalogs] = await Promise.all([
+  const [writerRows, writerLineRows, monthRows, monthHeaderRows, catalogs] = await Promise.all([
     sql`
       SELECT
         COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as writer,
-        COUNT(DISTINCT h.invoice_num)::numeric as orders,
-        COUNT(*)::numeric as lines,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_ord
+        COUNT(*)::numeric as orders
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${startDate}::date IS NULL OR h.inv_date::date >= ${startDate}::date)
+        AND (${endDate}::date IS NULL OR h.inv_date::date < (${endDate}::date + INTERVAL '1 day'))
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
+        AND (
+          ${warehouse}::text IS NULL
+          OR LOWER(
+            CASE
+              WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
+              WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
+              ELSE TRIM(h.whse)
+            END
+          ) = LOWER(${warehouse})
+        )
+        AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+          SELECT 1 FROM public.nte_invoice_d ddim
+          WHERE ddim."INVOICE#" = h.invoice_num
+            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+        ))
+      GROUP BY 1
+      ORDER BY orders DESC
+      LIMIT 40
+    `,
+    sql`
+      SELECT
+        COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as writer,
+        COUNT(*)::numeric as lines
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND (${startDate}::date IS NULL OR h.inv_date::date >= ${startDate}::date)
+        AND (${endDate}::date IS NULL OR h.inv_date::date < (${endDate}::date + INTERVAL '1 day'))
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
@@ -428,16 +527,15 @@ export async function loadWriters(q: OpsQuery) {
           ) = LOWER(${warehouse})
         )
       GROUP BY 1
-      ORDER BY orders DESC
+      ORDER BY lines DESC
       LIMIT 40
     `,
     sql`
       SELECT
         TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
-        COUNT(DISTINCT h.invoice_num)::numeric as orders,
         COUNT(*)::numeric as lines,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_ord
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_ord
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
@@ -462,27 +560,74 @@ export async function loadWriters(q: OpsQuery) {
       GROUP BY 1
       ORDER BY 1
     `,
-    loadOpsCatalogs(q),
+    sql`
+      SELECT
+        TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
+        COUNT(*)::numeric as invoices
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND (${startDate}::date IS NULL OR h.inv_date::date >= ${startDate}::date)
+        AND (${endDate}::date IS NULL OR h.inv_date::date < (${endDate}::date + INTERVAL '1 day'))
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
+        AND (
+          ${warehouse}::text IS NULL
+          OR LOWER(
+            CASE
+              WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
+              WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
+              ELSE TRIM(h.whse)
+            END
+          ) = LOWER(${warehouse})
+        )
+        AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+          SELECT 1 FROM public.nte_invoice_d ddim
+          WHERE ddim."INVOICE#" = h.invoice_num
+            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+        ))
+      GROUP BY 1
+      ORDER BY 1
+    `,
+    loadOpsCatalogsLite(q),
   ]);
 
   const orderSlices: { label: string; value: number }[] = [];
   const lineSlices: { label: string; value: number }[] = [];
   for (let i = 0; i < writerRows.length; i++) {
-    const name = text(writerRows[i].writer, "Unknown");
-    orderSlices.push({ label: name, value: num(writerRows[i].orders) });
-    lineSlices.push({ label: name, value: num(writerRows[i].lines) });
+    orderSlices.push({ label: text(writerRows[i].writer, "Unknown"), value: num(writerRows[i].orders) });
+  }
+  for (let i = 0; i < writerLineRows.length; i++) {
+    lineSlices.push({ label: text(writerLineRows[i].writer, "Unknown"), value: num(writerLineRows[i].lines) });
   }
 
+  const invoiceMap: Record<string, number> = {};
+  for (let i = 0; i < monthHeaderRows.length; i++) {
+    invoiceMap[text(monthHeaderRows[i].yearmonth)] = num(monthHeaderRows[i].invoices);
+  }
   const monthly: { yearmonth: string; orders: number; lines: number; bo: number }[] = [];
+  const seenMonth: Record<string, boolean> = {};
   for (let i = 0; i < monthRows.length; i++) {
+    const yearmonth = text(monthRows[i].yearmonth);
+    seenMonth[yearmonth] = true;
     const rate = clampRate(num(monthRows[i].qty_bo), num(monthRows[i].qty_ord));
     monthly.push({
-      yearmonth: text(monthRows[i].yearmonth),
-      orders: num(monthRows[i].orders),
+      yearmonth: yearmonth,
+      orders: invoiceMap[yearmonth] || 0,
       lines: num(monthRows[i].lines),
       bo: rate == null ? 0 : rate * 100,
     });
   }
+  for (let i = 0; i < monthHeaderRows.length; i++) {
+    const yearmonth = text(monthHeaderRows[i].yearmonth);
+    if (seenMonth[yearmonth]) continue;
+    monthly.push({ yearmonth: yearmonth, orders: num(monthHeaderRows[i].invoices), lines: 0, bo: 0 });
+  }
+  monthly.sort((a, b) => a.yearmonth.localeCompare(b.yearmonth));
 
   return {
     catalogs: catalogs,
@@ -512,7 +657,7 @@ const CYCLE_BIN_ORDER = [
 export async function loadCycleTimes(q: OpsQuery) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
-  const startDate = q.startDate;
+  const startDate = opsInvoiceScanStart(q);
   const endDate = q.endDate;
   const salesman = q.salesman;
   const branch = q.branch;
@@ -685,7 +830,7 @@ export async function loadCycleTimes(q: OpsQuery) {
       GROUP BY 1
       ORDER BY 1
     `,
-    loadOpsCatalogs(q),
+    loadOpsCatalogsLite(q),
   ]);
 
   const pack = cyclePack[0] || {};
@@ -812,7 +957,7 @@ function exceptionRows(
 export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
-  const startDate = q.startDate;
+  const startDate = opsInvoiceScanStart(q);
   const endDate = q.endDate;
   const salesman = q.salesman;
   const branch = q.branch;
@@ -824,20 +969,18 @@ export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
   const soEndDate = q.soEndDate;
   const limit = options && options.limit ? options.limit : EXCEPTION_ROW_MAX;
 
-  const [statusRows, demandRows, heatInv, agedRows, catalogs] = await Promise.all([
+  const [statusAgg, demandRows, heatInv, agedRows, catalogs] = await Promise.all([
     sql`
       SELECT
-        COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') as prod,
         CASE
           WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
           WHEN TRIM(s.whse_num) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(s.whse_num), '0'), ''), '0')
           ELSE TRIM(s.whse_num)
         END as warehouse,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.oh), '[,[:space:]]', '', 'g'), '')::numeric, 0) as oh,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.comm_av), '[,[:space:]]', '', 'g'), '')::numeric, 0) as committed,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.on_po), '[,[:space:]]', '', 'g'), '')::numeric, 0) as on_po,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.avail), '[,[:space:]]', '', 'g'), '')::numeric, 0) as avail,
-        COALESCE(NULLIF(TRIM(s.overall_rank), ''), NULLIF(TRIM(s.whse_rank), ''), 'Unranked') as rank
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.oh), ',', ''), ' ', ''), '')::numeric, 0)), 0) as oh,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.comm_av), ',', ''), ' ', ''), '')::numeric, 0)), 0) as committed,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.on_po), ',', ''), ' ', ''), '')::numeric, 0)), 0) as on_po,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.avail), ',', ''), ' ', ''), '')::numeric, 0)), 0) as avail
       FROM public.nte_inventory_status s
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
@@ -851,57 +994,81 @@ export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
           END
         ) = LOWER(${warehouse})
       )
+      GROUP BY 1
     `,
     sql`
       SELECT
-        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
+        demand.prod,
+        demand.warehouse,
+        demand.qty_ord,
+        demand.qty_shp,
+        demand.qty_bo,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.oh), ',', ''), ' ', ''), '')::numeric, 0) as oh,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.comm_av), ',', ''), ' ', ''), '')::numeric, 0) as committed,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.on_po), ',', ''), ' ', ''), '')::numeric, 0) as on_po,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.avail), ',', ''), ' ', ''), '')::numeric, 0) as avail,
+        COALESCE(NULLIF(TRIM(s.overall_rank), ''), NULLIF(TRIM(s.whse_rank), ''), 'Unranked') as rank
+      FROM (
+        SELECT
+          COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
+          CASE
+            WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
+            WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
+            ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
+          END as warehouse,
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_ord,
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_shp,
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
+        FROM public.nte_invoice_d d
+        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        WHERE 1=1
+          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND h.inv_date IS NOT NULL
+          AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${RECENT_DEMAND_DAYS}))::date
+          AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
+          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
+          AND (
+            ${warehouse}::text IS NULL
+            OR LOWER(
+              CASE
+                WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
+                WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
+                ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
+              END
+            ) = LOWER(${warehouse})
+          )
+        GROUP BY 1, 2
+      ) demand
+      LEFT JOIN public.nte_inventory_status s
+        ON (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
+        AND COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') = demand.prod
+        AND CASE
+          WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
+          WHEN TRIM(s.whse_num) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(s.whse_num), '0'), ''), '0')
+          ELSE TRIM(s.whse_num)
+        END = demand.warehouse
+    `,
+    sql`
+      SELECT
         CASE
           WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
           WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
           ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
         END as warehouse,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_ord,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_shp,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_shp,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_ord,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${RECENT_DEMAND_DAYS}))::date
-        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
-        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-        AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
-        AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
-        AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
-        AND (
-          ${warehouse}::text IS NULL
-          OR LOWER(
-            CASE
-              WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
-              WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
-              ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
-            END
-          ) = LOWER(${warehouse})
-        )
-      GROUP BY 1, 2
-    `,
-    sql`
-      SELECT
-        CASE
-          WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
-          WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
-          ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
-        END as warehouse,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_shp,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_ord,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
         AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
@@ -929,11 +1096,12 @@ export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
         END as warehouse,
         NULLIF(TRIM(h.order_num), '') as order_num,
         GREATEST(0, CURRENT_DATE - ord_date) as order_age,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as qty_bo
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
       FROM public.nte_so_d d
       INNER JOIN (
         SELECT
-          h.*,
+          h.order_num,
+          h.whse,
           CASE
             WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
             WHEN TRIM(h."date") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h."date")::timestamp::date
@@ -949,7 +1117,7 @@ export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
       ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
-      WHERE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+      WHERE COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND (${soStartDate}::date IS NULL OR h.ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
         AND (
@@ -967,7 +1135,7 @@ export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
       ORDER BY 4 DESC
       LIMIT 80
     `,
-    loadOpsCatalogs(q),
+    loadOpsCatalogsLite(q),
   ]);
 
   const stock: Record<string, { oh: number; committed: number; onPo: number; avail: number; rank: string }> = {};
@@ -977,25 +1145,13 @@ export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
   let totalPo = 0;
   let totalAvail = 0;
 
-  for (let i = 0; i < statusRows.length; i++) {
-    const prod = text(statusRows[i].prod, "Unknown");
-    const whse = text(statusRows[i].warehouse, "Unknown");
-    const oh = num(statusRows[i].oh);
-    const committed = num(statusRows[i].committed);
-    const onPo = num(statusRows[i].on_po);
-    const avail = num(statusRows[i].avail);
-    stock[prod + "\t" + whse] = {
-      oh: oh,
-      committed: committed,
-      onPo: onPo,
-      avail: avail,
-      rank: text(statusRows[i].rank, "Unranked"),
-    };
-    if (!heatStock[whse]) heatStock[whse] = { oh: 0, committed: 0, onPo: 0, avail: 0 };
-    heatStock[whse].oh += oh;
-    heatStock[whse].committed += committed;
-    heatStock[whse].onPo += onPo;
-    heatStock[whse].avail += avail;
+  for (let i = 0; i < statusAgg.length; i++) {
+    const whse = text(statusAgg[i].warehouse, "Unknown");
+    const oh = num(statusAgg[i].oh);
+    const committed = num(statusAgg[i].committed);
+    const onPo = num(statusAgg[i].on_po);
+    const avail = num(statusAgg[i].avail);
+    heatStock[whse] = { oh: oh, committed: committed, onPo: onPo, avail: avail };
     totalOh += oh;
     totalComm += committed;
     totalPo += onPo;
@@ -1004,13 +1160,22 @@ export async function loadWarehouse(q: OpsQuery, options?: { limit?: number }) {
 
   const demand: { prod: string; warehouse: string; ordered: number; shipped: number; bo: number }[] = [];
   for (let i = 0; i < demandRows.length; i++) {
+    const prod = text(demandRows[i].prod, "Unknown");
+    const whse = text(demandRows[i].warehouse, "Unknown");
     demand.push({
-      prod: text(demandRows[i].prod, "Unknown"),
-      warehouse: text(demandRows[i].warehouse, "Unknown"),
+      prod: prod,
+      warehouse: whse,
       ordered: num(demandRows[i].qty_ord),
       shipped: num(demandRows[i].qty_shp),
       bo: num(demandRows[i].qty_bo),
     });
+    stock[prod + "\t" + whse] = {
+      oh: num(demandRows[i].oh),
+      committed: num(demandRows[i].committed),
+      onPo: num(demandRows[i].on_po),
+      avail: num(demandRows[i].avail),
+      rank: text(demandRows[i].rank, "Unranked"),
+    };
   }
 
   const allExceptions = exceptionRows(demand, stock);

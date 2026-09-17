@@ -94,6 +94,13 @@ export function parseOpsQuery(request: Request): OpsQuery {
   };
 }
 
+export function opsInvoiceScanStart(q: { yearInUrl: boolean; startDate: string }, now = new Date()) {
+  if (q.yearInUrl && q.startDate) return q.startDate;
+  const ytd = now.getFullYear() + "-01-01";
+  if (!q.startDate) return ytd;
+  return q.startDate > ytd ? q.startDate : ytd;
+}
+
 export function num(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;

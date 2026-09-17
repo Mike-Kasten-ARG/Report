@@ -1,7 +1,6 @@
 "use client";
 // @ts-nocheck
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Bar,
@@ -18,6 +17,7 @@ import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -38,25 +38,8 @@ function kpiCount(value: any) {
 
 export default function PurchasingOverviewPage() {
   const query = usePurchasingQuery();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    fetch("/api/purchasing/overview" + query.suffix)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.error) setError(d.error);
-        else setData(d);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message || "Failed to fetch data");
-        setLoading(false);
-      });
-  }, [query.suffix]);
+  const urls = progressiveDashUrls("/api/purchasing/overview/core", "/api/purchasing/overview", query.suffix);
+  const { data, loading, filling, error } = useCoreThenSlices(urls.core, urls.slices);
 
   if (loading && !data) {
     return (
@@ -155,6 +138,7 @@ export default function PurchasingOverviewPage() {
         As of {windows.asOf || "—"}. Sidebar year/month drive YTD/MTD ordered and received. Branch applies; salesman is ignored.
       </p>
       {ruleNote}
+      {filling ? <p className="text-[11px] text-m-accent mb-4">Loading vendors, monthly activity, and catalogs…</p> : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
         <KPICard

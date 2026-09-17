@@ -216,11 +216,11 @@ export function qi(name: string) {
 }
 
 export function sqlMoney(expr: string) {
-  return "COALESCE(NULLIF(REGEXP_REPLACE(TRIM((" + expr + ")::text), '[,[:space:]]', '', 'g'), '')::numeric, 0)";
+  return "COALESCE(NULLIF(REPLACE(REPLACE(TRIM((" + expr + ")::text), ',', ''), ' ', ''), '')::numeric, 0)";
 }
 
 export function sqlMoneyNull(expr: string) {
-  return "NULLIF(REGEXP_REPLACE(TRIM((" + expr + ")::text), '[,[:space:]]', '', 'g'), '')::numeric";
+  return "NULLIF(REPLACE(REPLACE(TRIM((" + expr + ")::text), ',', ''), ' ', ''), '')::numeric";
 }
 
 export function sqlDate(expr: string) {
