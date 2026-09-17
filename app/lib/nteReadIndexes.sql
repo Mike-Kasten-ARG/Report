@@ -26,8 +26,20 @@ CREATE INDEX IF NOT EXISTS nte_accounting_open_ap_tenant_idx
 CREATE INDEX IF NOT EXISTS nte_inventory_value_tenant_idx
   ON public.nte_inventory_value ((TRIM(tenant_id::text)));
 
+CREATE INDEX IF NOT EXISTS nte_inventory_status_tenant_idx
+  ON public.nte_inventory_status ((TRIM(tenant_id::text)));
+
 CREATE INDEX IF NOT EXISTS nte_so_h_tenant_idx
   ON public.nte_so_h ((TRIM(tenant_id::text)));
 
 CREATE INDEX IF NOT EXISTS nte_quotes_h_tenant_idx
   ON public.nte_quotes_h ((TRIM(tenant_id::text)));
+
+CREATE INDEX IF NOT EXISTS nte_po_h_tenant_idx
+  ON public.nte_po_h ((TRIM(tenant_id::text)));
+
+CREATE INDEX IF NOT EXISTS nte_po_d_tenant_idx
+  ON public.nte_po_d ((TRIM(tenant_id::text)));
+
+CREATE INDEX IF NOT EXISTS nte_po_receipts_tenant_idx
+  ON public.nte_po_receipts ((TRIM(tenant_id::text)));

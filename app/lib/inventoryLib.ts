@@ -111,14 +111,14 @@ export async function loadInventoryBundle(companyTag?: string | null): Promise<I
 
 async function loadInventoryBundleFresh(companyTag: string | null): Promise<InventoryBundle> {
   const sql = getSql();
-  const [stockRows, statusRows, weeklyRows, attrRows] = await Promise.all([
+  const [stockRows, statusRows, weeklyRows] = await Promise.all([
     sql`
       SELECT
         COALESCE(NULLIF(TRIM(v.prod_num), ''), 'Unknown') as prod,
         COALESCE(NULLIF(LTRIM(TRIM(w.whse_raw), '0'), ''), '0') as warehouse,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.oh_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) as oh,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.val_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) as stock_value,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v.c2_cost_wh01), '[,[:space:]]', '', 'g'), '')::numeric, 0) as unit_cost,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.oh_raw), ',', ''), ' ', ''), '')::numeric, 0) as oh,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.val_raw), ',', ''), ' ', ''), '')::numeric, 0) as stock_value,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v.c2_cost_wh01), ',', ''), ' ', ''), '')::numeric, 0) as unit_cost,
         v.loaded_at
       FROM public.nte_inventory_value v
       CROSS JOIN LATERAL (
@@ -134,8 +134,8 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
       ) AS w(whse_raw, oh_raw, val_raw)
       WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
         AND (
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.oh_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
-          OR COALESCE(NULLIF(REGEXP_REPLACE(TRIM(w.val_raw), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.oh_raw), ',', ''), ' ', ''), '')::numeric, 0) <> 0
+          OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.val_raw), ',', ''), ' ', ''), '')::numeric, 0) <> 0
         )
     `,
     sql`
@@ -146,46 +146,45 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
           WHEN TRIM(s.whse_num) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(s.whse_num), '0'), ''), '0')
           ELSE TRIM(s.whse_num)
         END as warehouse,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.oh), '[,[:space:]]', '', 'g'), '')::numeric, 0) as oh,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.comm_av), '[,[:space:]]', '', 'g'), '')::numeric, 0) as committed,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.on_po), '[,[:space:]]', '', 'g'), '')::numeric, 0) as on_po,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.onst_in_av), '[,[:space:]]', '', 'g'), '')::numeric, 0) as inbound,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.onst_out_av), '[,[:space:]]', '', 'g'), '')::numeric, 0) as outbound,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(s.avail), '[,[:space:]]', '', 'g'), '')::numeric, 0) as avail,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.oh), ',', ''), ' ', ''), '')::numeric, 0) as oh,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.comm_av), ',', ''), ' ', ''), '')::numeric, 0) as committed,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.on_po), ',', ''), ' ', ''), '')::numeric, 0) as on_po,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.onst_in_av), ',', ''), ' ', ''), '')::numeric, 0) as inbound,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.onst_out_av), ',', ''), ' ', ''), '')::numeric, 0) as outbound,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.avail), ',', ''), ' ', ''), '')::numeric, 0) as avail,
         COALESCE(NULLIF(TRIM(s.whse_rank), ''), '') as whse_rank,
         COALESCE(NULLIF(TRIM(s.overall_rank), ''), '') as overall_rank,
         s.loaded_at
       FROM public.nte_inventory_status s
     
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})`,
+        AND (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
+        AND (
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.oh), ',', ''), ' ', ''), '')::numeric, 0) <> 0
+          OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.comm_av), ',', ''), ' ', ''), '')::numeric, 0) <> 0
+          OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.on_po), ',', ''), ' ', ''), '')::numeric, 0) <> 0
+          OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.onst_in_av), ',', ''), ' ', ''), '')::numeric, 0) <> 0
+          OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.onst_out_av), ',', ''), ' ', ''), '')::numeric, 0) <> 0
+          OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.avail), ',', ''), ' ', ''), '')::numeric, 0) <> 0
+        )`,
     sql`
       SELECT
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
         date_trunc('week', h.inv_date::date)::date as week,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as units,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as sales,
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as gp
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as units,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as sales,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as gp,
+        MAX(NULLIF(TRIM(d."PROD.LINE"), '')) as product_line,
+        MAX(NULLIF(TRIM(d."PRICE.GROUP"), '')) as price_group,
+        MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''))) as vendor
       FROM public.nte_invoice_d d
       JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
-        AND h.inv_date::date <= CURRENT_DATE
+        AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
       GROUP BY 1, 2
-    `,
-    sql`
-      SELECT
-        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
-        MAX(NULLIF(TRIM(d."PROD.LINE"), '')) as product_line,
-        MAX(NULLIF(TRIM(d."PRICE.GROUP"), '')) as price_group,
-        MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''))) as vendor
-      FROM public.nte_invoice_d d
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND NULLIF(TRIM(d."PROD"), '') IS NOT NULL
-      GROUP BY 1
     `,
   ]);
 
@@ -251,6 +250,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
 
   const weekly: WeeklyPoint[] = [];
   const demandAcc: Record<string, { units: number; sales: number; gp: number; peak: number; weeks: number }> = {};
+  const attrByProd: Record<string, { productLine: string; priceGroup: string; vendor: string }> = {};
   for (let i = 0; i < weeklyRows.length; i++) {
     const row = weeklyRows[i];
     const prod = text(row.prod, "Unknown");
@@ -264,17 +264,13 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
     demandAcc[prod].gp += gp;
     demandAcc[prod].weeks += 1;
     if (units > demandAcc[prod].peak) demandAcc[prod].peak = units;
-  }
-
-  const attrByProd: Record<string, { productLine: string; priceGroup: string; vendor: string }> = {};
-  for (let i = 0; i < attrRows.length; i++) {
-    const row = attrRows[i];
-    const prod = text(row.prod, "Unknown");
-    attrByProd[prod] = {
-      productLine: text(row.product_line, "Unknown"),
-      priceGroup: text(row.price_group, "Unknown"),
-      vendor: text(row.vendor, "Unknown"),
-    };
+    if (!attrByProd[prod]) {
+      attrByProd[prod] = {
+        productLine: text(row.product_line, "Unknown"),
+        priceGroup: text(row.price_group, "Unknown"),
+        vendor: text(row.vendor, "Unknown"),
+      };
+    }
   }
 
   const seenProd: Record<string, boolean> = {};

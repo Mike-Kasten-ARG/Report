@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bar,
@@ -22,6 +22,7 @@ import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { fmtAcct } from "../../lib/glFormat";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
+import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -100,9 +101,8 @@ export default function InventoryOverviewPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const urls = progressiveDashUrls("/api/inventory/overview/core", "/api/inventory/overview", query.suffix);
+  const { data, loading, filling, error } = useCoreThenSlices(urls.core, urls.slices);
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -126,22 +126,6 @@ export default function InventoryOverviewPage() {
     },
     [pathname, router, searchParams]
   );
-
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    fetch("/api/inventory/overview" + query.suffix)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.error) setError(d.error);
-        else setData(d);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message || "Failed to fetch data");
-        setLoading(false);
-      });
-  }, [query.suffix]);
 
   if (loading && !data) {
     return (
@@ -240,6 +224,7 @@ export default function InventoryOverviewPage() {
         {query.warehouseLabel} · as of {data?.asOf || "snapshot"} · year/month sidebar ignored (as-of extract, not a dated ledger)
       </p>
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
+      {filling ? <p className="text-[11px] text-m-accent mb-4">Loading ranks, cover, and top SKUs…</p> : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard
