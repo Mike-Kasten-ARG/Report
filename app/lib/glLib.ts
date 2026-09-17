@@ -208,11 +208,17 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
       b.per05_end_bal, b.per06_end_bal, b.per07_end_bal, b.per08_end_bal,
       b.per09_end_bal, b.per10_end_bal, b.per11_end_bal, b.per12_end_bal
     FROM public.nte_glb b
-    LEFT JOIN public.nte_gl_group g
-      ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+    LEFT JOIN (
+      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
+        group_code,
+        "desc",
+        reports
+      FROM public.nte_gl_group
+      ORDER BY LOWER(TRIM(group_code))
+    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
-      LIMIT 8000
+      LIMIT 25000
   `;
 
   const available: number[] = [];

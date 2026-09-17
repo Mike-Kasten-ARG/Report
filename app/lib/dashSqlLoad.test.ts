@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+function read(rel: string) {
+  return readFileSync(rel, "utf8");
+}
+
+function sqlTemplatesFromSource(source: string) {
+  const out: string[] = [];
+  const re = /sql`([\s\S]*?)`/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source))) {
+    out.push(match[1]);
+  }
+  return out;
+}
+
+function aliasRefsWithoutFrom(sql: string, alias: string, table: string) {
+  const usesAlias = new RegExp("\\b" + alias + "\\.").test(sql);
+  if (!usesAlias) return false;
+  return !new RegExp("nte_" + table + "\\s+" + alias + "\\b", "i").test(sql);
+}
+
+function danglingIn(rel: string) {
+  const templates = sqlTemplatesFromSource(read(rel));
+  const dangling: string[] = [];
+  for (let i = 0; i < templates.length; i++) {
+    const sql = templates[i];
+    if (aliasRefsWithoutFrom(sql, "d", "invoice_d") && !/\bdisc_cust d\b/.test(sql) && !/\bFROM computed c\b/.test(sql)) {
+      dangling.push(rel + " query " + (i + 1) + " references d. without nte_invoice_d d");
+    }
+    if (aliasRefsWithoutFrom(sql, "h", "invoice_h")) {
+      dangling.push(rel + " query " + (i + 1) + " references h. without nte_invoice_h h");
+    }
+  }
+  return dangling;
+}
+
+test("Invoice / Returns / GL / AR-AP SQL templates do not dangle alias d or h", function () {
+  const files = [
+    "app/api/kpis/route.ts",
+    "app/api/sales/route.ts",
+    "app/api/invoice/margin/route.ts",
+    "app/lib/returnsLib.ts",
+    "app/lib/glLib.ts",
+    "app/api/ar/open/route.ts",
+    "app/api/ap/open/route.ts",
+  ];
+  const dangling: string[] = [];
+  for (let i = 0; i < files.length; i++) {
+    dangling.push.apply(dangling, danglingIn(files[i]));
+  }
+  assert.deepEqual(dangling, []);
+});
+
+test("Invoice Dash KPIs scan once in parallel and skip REGEXP_REPLACE", function () {
+  const src = read("app/api/kpis/route.ts");
+  assert.equal(src.indexOf("Promise.all") >= 0, true);
+  assert.equal(src.indexOf("REGEXP_REPLACE"), -1);
+  assert.equal(src.indexOf("maxDuration") >= 0, true);
+  assert.equal(src.indexOf("REPLACE(REPLACE(TRIM(h.mdse_amt)") >= 0, true);
+  const templates = sqlTemplatesFromSource(src);
+  assert.equal(templates.length, 2);
+});
+
+test("AR Open skips invoice_h join unless salesman is set and catalogs from open AR only", function () {
+  const src = read("app/api/ar/open/route.ts");
+  assert.equal(src.indexOf("shouldJoinInvoiceHForAr") >= 0, true);
+  assert.equal(src.indexOf("ON (${joinHeader}::boolean)") >= 0, true);
+  assert.equal(src.indexOf("h.invoice_num = ar.invoice_num") >= 0, true);
+  assert.equal(src.indexOf('SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto)') >= 0, true);
+  assert.equal(src.indexOf("REGEXP_REPLACE(TRIM(ar.balance)"), -1);
+});
+
+test("GL period load dedupes nte_gl_group so multi-tenant group rows cannot cartesian", function () {
+  const src = read("app/lib/glLib.ts");
+  assert.equal(src.indexOf("SELECT DISTINCT ON (LOWER(TRIM(group_code)))") >= 0, true);
+  assert.equal(src.indexOf("LIMIT 25000") >= 0, true);
+});

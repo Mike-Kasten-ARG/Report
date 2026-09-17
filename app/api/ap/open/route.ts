@@ -30,8 +30,8 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(TRIM(ap.vendor_num), ''), 'Unknown') as vendor_num,
             COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') as branch,
             COALESCE(NULLIF(TRIM(ap.terms), ''), 'Unknown') as terms,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ap.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ap.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as disc_amt,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.balance), ',', ''), ' ', ''), '')::numeric, 0) as balance,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.disc_amt), ',', ''), ' ', ''), '')::numeric, 0) as disc_amt,
             CASE
               WHEN NULLIF(TRIM(ap.invoice_date), '') IS NULL THEN NULL
               WHEN TRIM(ap.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ap.invoice_date)::timestamp::date
