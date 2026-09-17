@@ -49,6 +49,16 @@ test("purchasing money parse is nested REPLACE not REGEXP", function () {
   assert.equal(src.indexOf("REPLACE(REPLACE(TRIM((") >= 0, true);
 });
 
+test("ops warehouse has an isolated /core lambda and does not CREATE INDEX on GET", function () {
+  const src = readRepo("app/api/ops/warehouse/core/route.ts");
+  assert.equal(src.indexOf("loadWarehouseCore") >= 0, true);
+  assert.equal(src.indexOf("from \"../../../../lib/opsLib\""), -1);
+  assert.equal(src.indexOf("CREATE INDEX"), -1);
+  const page = readRepo("app/operations-dash/warehouse/page.tsx");
+  assert.equal(page.indexOf("useWarehouseLoad") >= 0, true);
+  assert.equal(page.indexOf('fetch("/api/ops/warehouse"'), -1);
+});
+
 test("purchasing overview has an isolated /core lambda", function () {
   const src = readRepo("app/api/purchasing/overview/core/route.ts");
   assert.equal(src.indexOf("coreOnly: true") >= 0, true);

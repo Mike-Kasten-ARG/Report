@@ -3,9 +3,12 @@
 -- path: IF NOT EXISTS still takes ACCESS EXCLUSIVE, and the app role's grant
 -- failures were previously swallowed so the indexes never existed.
 --
--- Fill & Rates / Returns first paint drives nte_invoice_h by (TRIM(tenant_id), inv_date::date)
--- then nested-loops into nte_invoice_d on (TRIM(tenant_id), "INVOICE#").
--- Those two indexes below are required; qty columns stay text so they cannot be covered.
+-- Fill & Rates / Returns / Ops Warehouse first paint drives nte_invoice_h by
+-- (TRIM(tenant_id), inv_date::date) then nested-loops into nte_invoice_d on
+-- (TRIM(tenant_id), "INVOICE#"). Warehouse also groups nte_inventory_status by
+-- TRIM(tenant_id) (nte_inventory_status_tenant_idx) and ages nte_so_h by tenant.
+-- Those indexes below are required; qty columns stay text so they cannot be covered.
+-- Do not add a warehouse SKU join index from the app GET path.
 -- GL Overview filters nte_glb by TRIM(tenant_id) and joins nte_gl_group on LOWER(TRIM(group_code)).
 
 DROP INDEX IF EXISTS public.nte_invoice_h_tenant_inv_date_idx;

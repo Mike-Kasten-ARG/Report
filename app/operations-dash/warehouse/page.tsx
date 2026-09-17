@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -19,40 +18,19 @@ import OpsFilters from "../../components/OpsFilters";
 import { compactQty } from "../../components/OpenOrderControls";
 import { fmtPct } from "../../lib/glFormat";
 import { useOpsQuery } from "../../lib/useOpsQuery";
+import { useWarehouseLoad } from "../../lib/useWarehouseLoad";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
+function PulseCard() {
+  return <div className="h-[7.5rem] rounded-xl border border-m-border bg-m-card animate-pulse" />;
+}
+
 export default function OpsWarehousePage() {
   const query = useOpsQuery();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, filling, error } = useWarehouseLoad(query.suffix);
 
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    fetch("/api/ops/warehouse" + query.suffix)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.error) setError(d.error);
-        else setData(d);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message || "Failed to fetch data");
-        setLoading(false);
-      });
-  }, [query.suffix]);
-
-  if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
-  }
-
-  if (error) {
+  if (error && !data) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Warehouse Readiness</h1>
@@ -64,8 +42,18 @@ export default function OpsWarehousePage() {
     );
   }
 
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
   const catalogs = data?.catalogs || {};
   const kpis = data?.kpis || {};
+  const showFill = kpis.fillFromStock != null || !filling;
+  const showExceptions = kpis.exceptionSkus != null || !filling;
 
   return (
     <div>
@@ -81,6 +69,9 @@ export default function OpsWarehousePage() {
         />
       </div>
       <p className="text-[11px] text-m-text-muted mb-4">{data?.ruleNote}</p>
+      {filling ? (
+        <p className="text-[11px] text-m-accent mb-4">Loading exception SKUs and aging backorders…</p>
+      ) : null}
 
       <div className="bg-m-card rounded-lg p-4 border border-m-border mb-6">
         <ExportButtons
@@ -92,21 +83,29 @@ export default function OpsWarehousePage() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <KPICard
-          title="Fill from stock"
-          value={fmtPct(kpis.fillFromStock)}
-          subtitle="Available vs recent backorder qty"
-        />
-        <KPICard
-          title="Exception SKUs"
-          value={Number(kpis.exceptionSkus || 0).toLocaleString("en-US")}
-          subtitle="OH=0, avail≤0, or short vs BO"
-        />
+        {showFill ? (
+          <KPICard
+            title="Fill from stock"
+            value={fmtPct(kpis.fillFromStock)}
+            subtitle="Available vs recent backorder qty"
+          />
+        ) : (
+          <PulseCard />
+        )}
+        {showExceptions ? (
+          <KPICard
+            title="Exception SKUs"
+            value={Number(kpis.exceptionSkus || 0).toLocaleString("en-US")}
+            subtitle="OH=0, avail≤0, or short vs BO"
+          />
+        ) : (
+          <PulseCard />
+        )}
         <KPICard title="On hand" value={compactQty(kpis.totalOh || 0)} subtitle="nte_inventory_status OH" />
         <KPICard title="Committed / On PO" value={compactQty(kpis.totalCommitted || 0) + " / " + compactQty(kpis.totalOnPo || 0)} subtitle="comm_av · on_po" />
       </div>
 
-      <ChartContainer title="Warehouse heat — fill, BO, stock">
+      <ChartContainer title="Warehouse heat — fill, BO, stock" loading={!!loading && !(data?.heat || []).length}>
         <p className="text-[10px] text-m-text-muted mb-2">Fill % and BO qty from invoices. OH / committed / on PO from inventory status.</p>
         <div className="h-80">
           {!(data?.heat || []).length ? (
@@ -131,7 +130,10 @@ export default function OpsWarehousePage() {
       </ChartContainer>
 
       <div className="mt-6">
-        <ChartContainer title={"Exception SKUs (" + (data?.exceptions || []).length + " of " + (data?.totalExceptions || 0) + ")"}>
+        <ChartContainer
+          title={"Exception SKUs (" + (data?.exceptions || []).length + " of " + (data?.totalExceptions || 0) + ")"}
+          loading={!!filling && !(data?.exceptions || []).length}
+        >
           <DataTable
             pageSize={15}
             columns={[
@@ -151,7 +153,10 @@ export default function OpsWarehousePage() {
       </div>
 
       <div className="mt-6">
-        <ChartContainer title="Aging exceptions — open BO still short vs stock">
+        <ChartContainer
+          title="Aging exceptions — open BO still short vs stock"
+          loading={!!filling && !(data?.aging || []).length}
+        >
           <p className="text-[10px] text-m-text-muted mb-2">Live SO lines with QTY.BO, age ≥ 14 days, and inventory still OH=0 or avail≤0.</p>
           {!(data?.aging || []).length ? (
             <p className="text-sm text-m-text-muted">No aged short backorders.</p>

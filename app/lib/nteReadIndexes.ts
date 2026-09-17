@@ -2,8 +2,10 @@ import { getSql } from "./db";
 
 /**
  * Functional indexes matching TRIM(tenant_id::text) filters used on NTE extracts.
- * Fill & Rates core uses nte_invoice_h_tenant_inv_date_idx then
- * nte_invoice_d_tenant_invoice_idx — apply app/lib/nteReadIndexes.sql as owner.
+ * Fill & Rates / Warehouse core uses nte_invoice_h_tenant_inv_date_idx then
+ * nte_invoice_d_tenant_invoice_idx. Warehouse also uses
+ * nte_inventory_status_tenant_idx and nte_so_h_tenant_idx — apply
+ * app/lib/nteReadIndexes.sql as owner.
  *
  * Do NOT run these from a user-facing GET. CREATE INDEX IF NOT EXISTS takes an
  * ACCESS EXCLUSIVE lock, and after shared-DB grant changes the app role is not
