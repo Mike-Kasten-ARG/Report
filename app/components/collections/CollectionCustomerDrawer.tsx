@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import type { LetterCustomer } from "../../lib/collections/invoiceShape";
 import Customer360Link from "../Customer360Link";
+import CustomerLogoUploader from "./CustomerLogoUploader";
 
 /**
  * Customer detail drawer used by Collection Letters.
@@ -78,6 +79,9 @@ export default function CollectionCustomerDrawer({
               </dd>
             </div>
           </dl>
+          <div className="mt-5">
+            <CustomerLogoUploader customerId={customer.id} customerName={customer.name} />
+          </div>
           <div data-collections-slot="promise-to-pay" className="mt-5">
             {children || (
               <div className="rounded-xl border border-dashed border-m-border bg-m-card/40 px-3 py-4 text-sm text-m-text-muted">

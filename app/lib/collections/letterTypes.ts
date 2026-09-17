@@ -26,6 +26,8 @@
  *      body { letterTypeId | key, invoiceIds: string[] }
  *      → application/pdf (one print pack, one page per invoice)
  *      Reads **live** master body text from collection_letter_types, not hardcoded #119 strings.
+ *      Optional per-customer letterhead from public.collection_customer_logos.logo_url
+ *      (missing / invalid logo → no image, letter still prints).
  *
  * GET  /api/collections/letters/history
  *      ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf&from=&to=&limit=

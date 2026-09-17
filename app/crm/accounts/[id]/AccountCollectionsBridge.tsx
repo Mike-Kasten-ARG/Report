@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CustomerLogoUploader from "../../../components/collections/CustomerLogoUploader";
 import {
   crmCollectionsAgingHref,
   crmCollectionsLettersHref,
@@ -12,10 +13,12 @@ function countLabel(n: number, singular: string, plural: string) {
 
 export default function AccountCollectionsBridge({
   customerId,
+  customerName,
   bucket,
   ptp,
 }: {
   customerId: string;
+  customerName?: string;
   bucket?: string | null;
   ptp: CrmCollectionsPtpCounts | null;
 }) {
@@ -50,6 +53,11 @@ export default function AccountCollectionsBridge({
         </p>
       ) : customerId ? (
         <p className="mt-3 text-sm text-m-text-muted">Open PTP count unavailable.</p>
+      ) : null}
+      {customerId ? (
+        <div className="mt-4">
+          <CustomerLogoUploader customerId={customerId} customerName={customerName} />
+        </div>
       ) : null}
       <nav className="mt-4 flex flex-wrap gap-3" aria-label="Collections">
         <Link href={agingHref} className="ui-btn px-4" data-collections-link="aging">

@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../.
 import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
+import { loadLetterPdfLogos } from "../../../../lib/collections/customerLogos";
 import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
 import {
@@ -41,6 +42,16 @@ export async function POST(request: Request) {
       customerId: parsed.customerId,
     });
     const asOf = new Date().toISOString().slice(0, 10);
+    const customerIds: string[] = [];
+    for (let i = 0; i < invoices.length; i++) {
+      if (invoices[i].customerId) customerIds.push(invoices[i].customerId);
+    }
+    const logos = await loadLetterPdfLogos({
+      tenantId: scoped.tenant.tenantId,
+      customerIds: customerIds,
+    }).catch(function () {
+      return {};
+    });
     const buffer = buildCollectionLetterPdf({
       type: parsed.letterType,
       template: template,
@@ -50,6 +61,7 @@ export async function POST(request: Request) {
         name: scoped.tenant.tenantName,
         companyTag: scoped.tenant.tenantCompanyTag,
       }),
+      logos: logos,
     });
     const filename = letterPdfFilename(parsed.letterType, asOf);
     try {
