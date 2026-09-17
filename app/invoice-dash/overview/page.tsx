@@ -46,31 +46,38 @@ export default function InvoiceOverview() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const ac = new AbortController();
     setLoading(true);
     setError(null);
-    Promise.all([
-      fetch(`/api/kpis${suffix}`).then((r) => r.json()),
-      fetch(`/api/sales${suffix}`).then((r) => r.json()),
-    ])
-      .then(([k, s]) => {
+    setSales([]);
+    fetch(`/api/kpis${suffix}`, { signal: ac.signal })
+      .then((r) => r.json())
+      .then((k) => {
+        if (ac.signal.aborted) return null;
         if (k?.error) {
           setError(k.error);
           setKpis(null);
-          setSales([]);
-        } else if (s?.error) {
-          setError(s.error);
-          setKpis(null);
-          setSales([]);
-        } else {
-          setKpis(k);
-          setSales(Array.isArray(s) ? s : s.data || []);
+          setLoading(false);
+          return null;
         }
+        setKpis(k);
         setLoading(false);
+        return fetch(`/api/sales${suffix}`, { signal: ac.signal }).then((r) => r.json());
+      })
+      .then((s) => {
+        if (ac.signal.aborted || s == null) return;
+        if (s?.error) {
+          setSales([]);
+          return;
+        }
+        setSales(Array.isArray(s) ? s : s.data || []);
       })
       .catch((err) => {
+        if (err && err.name === "AbortError") return;
         setError(err.message || "Failed to fetch data");
         setLoading(false);
       });
+    return () => ac.abort();
   }, [year, month, suffix]);
 
   const fmt = (n: number) =>

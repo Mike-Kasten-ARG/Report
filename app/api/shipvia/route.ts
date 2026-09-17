@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM(h.svia_desc), ''), NULLIF(TRIM(h.shpvia), ''), 'Unknown') as ship_via,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+        SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) as total,
         COUNT(*) as count
       FROM public.nte_invoice_h h
       WHERE 1=1

@@ -24,12 +24,12 @@ export async function GET(request: Request) {
         WITH parsed AS (
           SELECT
             COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.payment_amount), '[,[:space:]]', '', 'g'), '')::numeric,
-              NULLIF(REGEXP_REPLACE(TRIM(pay.net_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.payment_amount), ',', ''), ' ', ''), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(pay.net_amt), ',', ''), ' ', ''), '')::numeric,
               ip.ap_cash,
               0) as paid,
             COALESCE(
-              NULLIF(REGEXP_REPLACE(TRIM(pay.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(pay.disc_amt), ',', ''), ' ', ''), '')::numeric,
               ip.disc_taken,
               0) as discount,
             CASE
@@ -64,8 +64,8 @@ export async function GET(request: Request) {
           LEFT JOIN (
             SELECT
               NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
-              MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken,
-              MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.ap_cash), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as ap_cash
+              MAX(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ip.disc_taken), ',', ''), ' ', ''), '')::numeric, 0)) as disc_taken,
+              MAX(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ip.ap_cash), ',', ''), ' ', ''), '')::numeric, 0)) as ap_cash
             FROM public.nte_accounting_invoice_paid ip
             WHERE (${companyTag}::text IS NULL OR TRIM(ip.tenant_id::text) = ${companyTag})
             GROUP BY 1
@@ -123,8 +123,8 @@ export async function GET(request: Request) {
         WITH parsed AS (
           SELECT
             COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.payment_amount), '[,[:space:]]', '', 'g'), '')::numeric,
-              NULLIF(REGEXP_REPLACE(TRIM(pay.net_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.payment_amount), ',', ''), ' ', ''), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(pay.net_amt), ',', ''), ' ', ''), '')::numeric,
               0) as paid,
             CASE
               WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
@@ -186,7 +186,7 @@ export async function GET(request: Request) {
         WITH parsed AS (
           SELECT
             COALESCE(
-              NULLIF(REGEXP_REPLACE(TRIM(pay.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(pay.disc_amt), ',', ''), ' ', ''), '')::numeric,
               ip.disc_taken,
               0) as discount,
             CASE
@@ -210,7 +210,7 @@ export async function GET(request: Request) {
           LEFT JOIN (
             SELECT
               NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
-              MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken
+              MAX(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ip.disc_taken), ',', ''), ' ', ''), '')::numeric, 0)) as disc_taken
             FROM public.nte_accounting_invoice_paid ip
             WHERE (${companyTag}::text IS NULL OR TRIM(ip.tenant_id::text) = ${companyTag})
             GROUP BY 1

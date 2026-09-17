@@ -36,6 +36,10 @@ export const NTE_READ_INDEX_SQL = [
      ON public.nte_po_d ((TRIM(tenant_id::text)))`,
   `CREATE INDEX IF NOT EXISTS nte_po_receipts_tenant_idx
      ON public.nte_po_receipts ((TRIM(tenant_id::text)))`,
+  `CREATE INDEX IF NOT EXISTS nte_glb_tenant_idx
+     ON public.nte_glb ((TRIM(tenant_id::text)))`,
+  `CREATE INDEX IF NOT EXISTS nte_gl_group_code_idx
+     ON public.nte_gl_group ((LOWER(TRIM(group_code))))`,
 ];
 
 let indexPromise: Promise<void> | null = null;

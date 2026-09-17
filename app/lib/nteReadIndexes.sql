@@ -3,9 +3,10 @@
 -- path: IF NOT EXISTS still takes ACCESS EXCLUSIVE, and the app role's grant
 -- failures were previously swallowed so the indexes never existed.
 --
--- Fill & Rates first paint drives nte_invoice_h by (TRIM(tenant_id), inv_date::date)
+-- Fill & Rates / Returns first paint drives nte_invoice_h by (TRIM(tenant_id), inv_date::date)
 -- then nested-loops into nte_invoice_d on (TRIM(tenant_id), "INVOICE#").
 -- Those two indexes below are required; qty columns stay text so they cannot be covered.
+-- GL Overview filters nte_glb by TRIM(tenant_id) and joins nte_gl_group on LOWER(TRIM(group_code)).
 
 DROP INDEX IF EXISTS public.nte_invoice_h_tenant_inv_date_idx;
 CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_inv_date_idx
@@ -43,3 +44,9 @@ CREATE INDEX IF NOT EXISTS nte_po_d_tenant_idx
 
 CREATE INDEX IF NOT EXISTS nte_po_receipts_tenant_idx
   ON public.nte_po_receipts ((TRIM(tenant_id::text)));
+
+CREATE INDEX IF NOT EXISTS nte_glb_tenant_idx
+  ON public.nte_glb ((TRIM(tenant_id::text)));
+
+CREATE INDEX IF NOT EXISTS nte_gl_group_code_idx
+  ON public.nte_gl_group ((LOWER(TRIM(group_code))));
