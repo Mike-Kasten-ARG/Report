@@ -20,7 +20,8 @@ export function slicesShouldLoadCore(mode: ExecutiveOverviewLoadMode) {
 export const BRIEF_FILTERS_DEFER_MS = 800;
 
 export function briefFiltersDeferMs(pathname: string) {
-  return pathname === "/executive-overview" ? BRIEF_FILTERS_DEFER_MS : 0;
+  if (pathname === "/executive-overview" || pathname === "/operations-dash/overview") return BRIEF_FILTERS_DEFER_MS;
+  return 0;
 }
 
 /** Slices must not echo core money/headline fields — Object.assign would zero KPIs. */

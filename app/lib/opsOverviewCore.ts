@@ -1,0 +1,114 @@
+// @ts-nocheck
+import { getSql } from "./db";
+import { clampRate, num, type OpsQuery } from "./opsQuery";
+import { emptyOpsOverviewChrome } from "./opsOverviewMode";
+
+/** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */
+export const OPS_QTY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
+
+export const OPS_OVERVIEW_RULE =
+  "Fill = qty shipped ÷ qty ordered, clamped 0–100% (not the broken Power BI card). Backorder rate = QTY.BO ÷ ORIG.ORD.QTY. Invoice counts come from nte_invoice_h. Avg order age is days open on the live nte_so_h extract (invoices have no order date).";
+
+export const OPS_CORE_QUERY_CONTRACT = {
+  usesRegexpReplace: false,
+  usesCountDistinct: false,
+  usesCreateIndex: false,
+  /** Drive from date-filtered headers, then nested-loop into lines. */
+  driveFromInvoiceHeader: true,
+  /** Same predicate as #156 — inv_date is text; do not compare the bare column to ::date. */
+  invDatePredicate: "h.inv_date::date",
+  qty: OPS_QTY_SQL,
+  /** First paint scans the KPI window only (MTD/YTD), not the 3-year chart range. */
+  scanKpiWindowOnly: true,
+  /** LMTD/LYTD trend, monthly charts, catalogs, and SO age fill from slices. */
+  deferTrendAndCharts: true,
+  noSalesOrders: true,
+  noCatalogs: true,
+};
+
+function overviewKpis(fill: number | null, bo: number | null, ordered: number, shipped: number, boQty: number, extra?: Record<string, unknown>) {
+  return Object.assign(
+    {
+      fillRate: fill,
+      backorderRate: bo,
+      avgOrderAge: null as number | null,
+      fillTrend: undefined as string | undefined,
+      fillTrendUp: undefined as boolean | undefined,
+      boTrend: undefined as string | undefined,
+      boTrendUp: undefined as boolean | undefined,
+      ordered: ordered,
+      shipped: shipped,
+      boQty: boQty,
+    },
+    extra || {}
+  );
+}
+
+export function opsOverviewPayload(q: OpsQuery, kpis: Record<string, unknown>, extra?: Record<string, unknown>) {
+  return Object.assign(
+    emptyOpsOverviewChrome({
+      kpiLabel: q.kpiLabel,
+      vsLabel: q.vsLabel,
+      ruleNote: OPS_OVERVIEW_RULE,
+      kpis: kpis,
+    }),
+    extra || {}
+  );
+}
+
+/**
+ * First-paint Fill & Rates: MTD/YTD fill + backorder from invoice lines in the
+ * KPI window only. No 3-year chart scan, no catalogs, no nte_so_h date parse.
+ */
+export async function loadOverviewCore(q: OpsQuery) {
+  const sql = getSql();
+  const companyTag = q.companyTag == null ? null : q.companyTag;
+  const salesman = q.salesman;
+  const branch = q.branch;
+  const productLine = q.productLine;
+  const priceGroup = q.priceGroup;
+  const warehouse = q.warehouse;
+  const writer = q.writer;
+  const kpiStart = q.kpiStart;
+  const kpiEnd = q.kpiEnd;
+
+  const rows = await sql`
+    SELECT
+      COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as shp,
+      COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ord,
+      COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as bo
+    FROM public.nte_invoice_h h
+    INNER JOIN public.nte_invoice_d d
+      ON d."INVOICE#" = h.invoice_num
+      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND h.inv_date IS NOT NULL
+      AND h.inv_date::date >= ${kpiStart}::date
+      AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day')
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+      AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+      AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
+      AND (
+        ${warehouse}::text IS NULL
+        OR LOWER(
+          CASE
+            WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
+            WHEN TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
+            ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
+          END
+        ) = LOWER(${warehouse})
+      )
+  `;
+
+  const kpi = rows[0] || {};
+  const ordered = num(kpi.ord);
+  const shipped = num(kpi.shp);
+  const boQty = num(kpi.bo);
+  const fill = clampRate(shipped, ordered);
+  const bo = clampRate(boQty, ordered);
+
+  return opsOverviewPayload(q, overviewKpis(fill, bo, ordered, shipped, boQty), { partial: "core" });
+}

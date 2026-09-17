@@ -1,7 +1,11 @@
--- Read-path indexes for Morning Brief / invoice aggregates.
--- Run this in Neon as the table owner. Do not CREATE INDEX from the app GET
+-- Read-path indexes for Morning Brief / Fill & Rates / invoice aggregates.
+-- Run this in Neon as the table owner (Hermes). Do not CREATE INDEX from the app GET
 -- path: IF NOT EXISTS still takes ACCESS EXCLUSIVE, and the app role's grant
 -- failures were previously swallowed so the indexes never existed.
+--
+-- Fill & Rates first paint drives nte_invoice_h by (TRIM(tenant_id), inv_date::date)
+-- then nested-loops into nte_invoice_d on (TRIM(tenant_id), "INVOICE#").
+-- Those two indexes below are required; qty columns stay text so they cannot be covered.
 
 DROP INDEX IF EXISTS public.nte_invoice_h_tenant_inv_date_idx;
 CREATE INDEX IF NOT EXISTS nte_invoice_h_tenant_inv_date_idx

@@ -1,0 +1,93 @@
+"use client";
+
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import ChartContainer from "./ChartContainer";
+import { compactCount } from "./OpenOrderControls";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+export default function OpsOverviewCharts({
+  rates,
+  invoices,
+  orderAge,
+  filling,
+}: {
+  rates: { yearmonth: string; fill: number; bo: number }[];
+  invoices: { yearmonth: string; invoices: number }[];
+  orderAge: { yearmonth: string; avgAge: number }[];
+  filling?: boolean;
+}) {
+  return (
+    <>
+      <ChartContainer title="Fill & Back Order Rates" loading={!!filling && !(rates || []).length}>
+        <p className="text-[10px] text-m-text-muted mb-2">Y-axis is 0–100%. Power BI’s 400% BO axis is not copied.</p>
+        <div className="h-64">
+          {!(rates || []).length ? (
+            <p className="text-sm text-m-text-muted">No invoice lines for this filter.</p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={rates} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                <XAxis dataKey="yearmonth" tick={TICK} />
+                <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
+                <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
+                <Legend />
+                <Line type="monotone" dataKey="fill" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="bo" name="Backorder %" stroke="#c2185b" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </ChartContainer>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-6">
+        <ChartContainer title="Avg Order Age" loading={!!filling && !(orderAge || []).length}>
+          <p className="text-[10px] text-m-text-muted mb-2">Average days open by order YearMonth on the live SO extract.</p>
+          <div className="h-64">
+            {!(orderAge || []).length ? (
+              <p className="text-sm text-m-text-muted">No open orders for this filter.</p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={orderAge} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                  <XAxis dataKey="yearmonth" tick={TICK} />
+                  <YAxis tick={TICK} />
+                  <Tooltip />
+                  <Area type="monotone" dataKey="avgAge" name="Avg age (days)" stroke="#60a5fa" fill="#60a5fa55" />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </ChartContainer>
+        <ChartContainer title="Invoices Processed" loading={!!filling && !(invoices || []).length}>
+          <div className="h-64">
+            {!(invoices || []).length ? (
+              <p className="text-sm text-m-text-muted">No invoices for this filter.</p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={invoices} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                  <XAxis dataKey="yearmonth" tick={TICK} />
+                  <YAxis tick={TICK} tickFormatter={(v) => compactCount(Number(v))} />
+                  <Tooltip />
+                  <Area type="monotone" dataKey="invoices" name="Invoices" stroke="#93c5fd" fill="#93c5fd55" />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </ChartContainer>
+      </div>
+    </>
+  );
+}
