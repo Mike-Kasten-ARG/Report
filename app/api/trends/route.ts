@@ -65,7 +65,7 @@ export async function GET(request: Request) {
         FROM (
           SELECT
             h.inv_date::date as inv_date,
-            NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric as amt
+            NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -95,7 +95,7 @@ export async function GET(request: Request) {
           SELECT
             COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
             h.inv_date::date as inv_date,
-            NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric as amt
+            NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -124,7 +124,7 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as cust_nm,
             h.inv_date::date as inv_date,
-            NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric as amt
+            NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -159,7 +159,7 @@ export async function GET(request: Request) {
         FROM (
           SELECT
             h.inv_date::date as inv_date,
-            NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric as amt
+            NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})

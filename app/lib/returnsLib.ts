@@ -79,10 +79,12 @@ export async function loadReturnsOverview(q) {
           NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
           0
         ) as gp
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
+      FROM public.nte_invoice_h h
+      INNER JOIN public.nte_invoice_d d
+        ON d."INVOICE#" = h.invoice_num
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${scanStart}::date
         AND h.inv_date::date <= ${scanEnd}::date
@@ -334,6 +336,7 @@ export async function loadReturnsOverview(q) {
     topCustomers,
     topProducts,
     needsAttention: attention,
+    partial: "slices",
   };
 }
 
@@ -344,11 +347,13 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
   const [countRows, rows] = await Promise.all([
     sql`
       SELECT COUNT(*) as matching
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
+      FROM public.nte_invoice_h h
+      INNER JOIN public.nte_invoice_d d
+        ON d."INVOICE#" = h.invoice_num
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
         AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -375,20 +380,22 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
         COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as prod_desc,
         COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), '') as product_line,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty,
-        ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as abs_qty,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as line_ext,
-        ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as sales,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) as qty,
+        ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)) as abs_qty,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as line_ext,
+        ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) as sales,
         ABS(COALESCE(
-          NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-          NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
           0
         )) as gp
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
+      FROM public.nte_invoice_h h
+      INNER JOIN public.nte_invoice_d d
+        ON d."INVOICE#" = h.invoice_num
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
         AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -431,11 +438,13 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
   const [custCatalog, prodCatalog] = await Promise.all([
     sql`
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
+      FROM public.nte_invoice_h h
+      INNER JOIN public.nte_invoice_d d
+        ON d."INVOICE#" = h.invoice_num
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
         AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -446,11 +455,13 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
     `,
     sql`
       SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
+      FROM public.nte_invoice_h h
+      INNER JOIN public.nte_invoice_d d
+        ON d."INVOICE#" = h.invoice_num
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
         AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -479,15 +490,17 @@ export async function loadReturnCustomers(q) {
     SELECT
       COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
       MAX(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) as cust_num,
-      COUNT(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN 1 END) as line_count,
-      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as return_qty,
-      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as return_sales,
-      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales,
-      MAX(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN h.inv_date END) as last_return
-    FROM public.nte_invoice_d d
-    INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      COUNT(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN 1 END) as line_count,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) as return_qty,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) as return_sales,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales,
+      MAX(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN h.inv_date END) as last_return
+    FROM public.nte_invoice_h h
+    INNER JOIN public.nte_invoice_d d
+      ON d."INVOICE#" = h.invoice_num
+      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
     WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
       AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
       AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -496,7 +509,7 @@ export async function loadReturnCustomers(q) {
       AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
       AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
     GROUP BY 1
-    HAVING COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) > 0
+    HAVING COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) > 0
     ORDER BY return_sales DESC NULLS LAST
     LIMIT ${ROLLUP_ROW_MAX}
   `;
@@ -528,14 +541,16 @@ export async function loadReturnProducts(q) {
       COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
       MAX(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '')) as prod_desc,
       MAX(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), '')) as product_line,
-      COUNT(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN 1 END) as line_count,
-      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as return_qty,
-      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) as return_sales,
-      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales
-    FROM public.nte_invoice_d d
-    INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      COUNT(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN 1 END) as line_count,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) as return_qty,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) as return_sales,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales
+    FROM public.nte_invoice_h h
+    INNER JOIN public.nte_invoice_d d
+      ON d."INVOICE#" = h.invoice_num
+      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
     WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
       AND (${q.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${q.salesman}))
       AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -544,7 +559,7 @@ export async function loadReturnProducts(q) {
       AND (${q.customer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer}))
       AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
     GROUP BY 1
-    HAVING COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP"), '[,[:space:]]', '', 'g'), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) ELSE 0 END), 0) > 0
+    HAVING COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) > 0
     ORDER BY return_sales DESC NULLS LAST
     LIMIT ${ROLLUP_ROW_MAX}
   `;

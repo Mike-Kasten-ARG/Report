@@ -30,10 +30,10 @@ export async function GET(request: Request) {
             NULLIF(TRIM(p.invoice_num), '') as invoice_num,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(p.amount), '[,[:space:]]', '', 'g'), '')::numeric, 0) as amount,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(p.ap_cash), '[,[:space:]]', '', 'g'), '')::numeric, 0) as ap_cash,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(p.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0) as disc_taken,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(p.adj_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0) as adj_taken,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.amount), ',', ''), ' ', ''), '')::numeric, 0) as amount,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.ap_cash), ',', ''), ' ', ''), '')::numeric, 0) as ap_cash,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.adj_taken), ',', ''), ' ', ''), '')::numeric, 0) as adj_taken,
             CASE
               WHEN NULLIF(TRIM(p.invoice_date), '') IS NULL THEN NULL
               WHEN TRIM(p.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.invoice_date)::timestamp::date
@@ -122,7 +122,7 @@ export async function GET(request: Request) {
         WITH parsed AS (
           SELECT
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(p.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0) as disc_taken,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
@@ -187,7 +187,7 @@ export async function GET(request: Request) {
       sql`
         WITH parsed AS (
           SELECT
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(p.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0) as disc_taken,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
@@ -219,12 +219,12 @@ export async function GET(request: Request) {
       sql`
         SELECT
           COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') as label,
-          COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.adj_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as value
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0) as value
         FROM public.nte_accounting_payments_ar pay
         LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.adj_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) <> 0
+        AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(pay."date"), '') IS NULL THEN NULL
@@ -245,7 +245,7 @@ export async function GET(request: Request) {
           )
           AND (${gl}::text IS NULL OR COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') = ${gl})
         GROUP BY 1
-        ORDER BY ABS(COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.adj_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0)) DESC
+        ORDER BY ABS(COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0)) DESC
         LIMIT 12
       `,
       sql`

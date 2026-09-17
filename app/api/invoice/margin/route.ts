@@ -99,12 +99,12 @@ export async function GET(request: Request) {
     ] = await Promise.all([
       sql`
         SELECT
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales_ytd,
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales_lytd,
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as margin_ytd,
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as margin_lytd,
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${mtdStart}::date AND ${mtdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales_mtd,
-          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${mtdStart}::date AND ${mtdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as margin_mtd
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales_ytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales_lytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as margin_ytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as margin_lytd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${mtdStart}::date AND ${mtdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales_mtd,
+          COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${mtdStart}::date AND ${mtdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as margin_mtd
         FROM public.nte_invoice_h h
         WHERE 1=1
           AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -123,8 +123,8 @@ export async function GET(request: Request) {
       sql`
         SELECT
           TO_CHAR(h.inv_date::date, 'YYYY-MM') as month,
-          COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric), 0) as sales,
-          COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as margin
+          COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric), 0) as sales,
+          COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric), 0) as margin
         FROM public.nte_invoice_h h
         WHERE 1=1
           AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -162,8 +162,8 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
               COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
               h.inv_date::date as inv_date,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) as sales,
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
             FROM public.nte_invoice_h h
             WHERE 1=1
               AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -205,8 +205,8 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
               COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
               h.inv_date::date as inv_date,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) as sales,
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
             FROM public.nte_invoice_h h
             WHERE 1=1
               AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -248,10 +248,10 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
               COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
               h.inv_date::date as inv_date,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales,
               COALESCE(
-                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+                NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+                NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
                 0
               ) as gp
             FROM public.nte_invoice_d d
@@ -291,10 +291,10 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
               COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
               h.inv_date::date as inv_date,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales,
               COALESCE(
-                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+                NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+                NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
                 0
               ) as gp
             FROM public.nte_invoice_d d
@@ -334,8 +334,8 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
               COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
               h.inv_date::date as inv_date,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) as sales,
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
             FROM public.nte_invoice_h h
             WHERE 1=1
               AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -377,10 +377,10 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
               COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
               h.inv_date::date as inv_date,
-              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales,
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales,
               COALESCE(
-                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.NET.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
-                NULLIF(REGEXP_REPLACE(TRIM(d."LINE.GP$"), '[,[:space:]]', '', 'g'), '')::numeric,
+                NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+                NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
                 0
               ) as gp
             FROM public.nte_invoice_d d

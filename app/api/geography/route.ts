@@ -15,10 +15,10 @@ export async function GET(request: Request) {
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown') as state,
-        SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric) as total,
+        SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) as total,
         COUNT(*) as count,
         ROUND(
-          SUM(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric) / COUNT(*),
+          SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) / COUNT(*),
           2
         ) as avg
       FROM public.nte_invoice_h h

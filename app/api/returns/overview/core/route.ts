@@ -1,0 +1,23 @@
+import { NextResponse } from "next/server";
+import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { loadReturnsOverviewCore } from "../../../../lib/returnsOverviewCore";
+import { parseReturnsQuery } from "../../../../lib/returnsQuery";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 15;
+export const runtime = "nodejs";
+
+/**
+ * Isolated first-paint lambda for Returns Overview.
+ * Do not import returnsLib from this file — Next traces lines / customers / products into the bundle.
+ */
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const q = Object.assign({}, parseReturnsQuery(request), { companyTag: scoped.companyTag });
+    return NextResponse.json(await loadReturnsOverviewCore(q));
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}

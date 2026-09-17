@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Bar,
@@ -17,6 +16,7 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
 import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -39,25 +39,8 @@ function kpiCount(value: any) {
 export default function ReturnsOverviewPage() {
   const query = useReturnsQuery();
   const { go } = useDrillMenu();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    fetch("/api/returns/overview" + query.suffix)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.error) setError(d.error);
-        else setData(d);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message || "Failed to fetch data");
-        setLoading(false);
-      });
-  }, [query.suffix]);
+  const urls = progressiveDashUrls("/api/returns/overview/core", "/api/returns/overview", query.suffix);
+  const { data, loading, error } = useCoreThenSlices(urls.core, urls.slices);
 
   if (loading && !data) {
     return (

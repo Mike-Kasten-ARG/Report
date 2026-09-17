@@ -36,7 +36,7 @@ test("Returns Overview SQL templates that use alias d also FROM/JOIN nte_invoice
   assert.deepEqual(dangling, []);
 });
 
-test("Returns Overview first paint is one materialized invoice_d scan, not 14 regexp queries", function () {
+test("Returns Overview slices are one materialized header-driven invoice scan, not 14 regexp queries", function () {
   const source = readFileSync("app/lib/returnsLib.ts", "utf8");
   const overview = source.slice(
     source.indexOf("export async function loadReturnsOverview"),
@@ -46,8 +46,18 @@ test("Returns Overview first paint is one materialized invoice_d scan, not 14 re
   assert.equal(templates.length, 1, "overview should issue a single SQL template");
   assert.equal(overview.indexOf("AS MATERIALIZED") >= 0, true);
   assert.equal(overview.indexOf("REGEXP_REPLACE"), -1);
-  assert.equal(/FROM public\.nte_invoice_d d/.test(templates[0]), true);
-  assert.equal(/JOIN public\.nte_invoice_h h/.test(templates[0]), true);
+  assert.equal(/FROM public\.nte_invoice_h h/.test(templates[0]), true);
+  assert.equal(/JOIN public\.nte_invoice_d d/.test(templates[0]), true);
+  assert.equal(templates[0].indexOf('ON d."INVOICE#" = h.invoice_num') >= 0, true);
   assert.equal(templates[0].indexOf("MAX(inv_date)") >= 0, true);
   assert.equal(/\bddim\b/.test(templates[0]), false);
+  assert.equal(overview.indexOf('partial: "slices"') >= 0, true);
+});
+
+test("Returns lines / customers / products skip REGEXP_REPLACE and drive from invoice_h", function () {
+  const source = readFileSync("app/lib/returnsLib.ts", "utf8");
+  assert.equal(source.indexOf("REGEXP_REPLACE"), -1);
+  assert.equal(source.indexOf("FROM public.nte_invoice_d d"), -1);
+  assert.equal(source.indexOf("FROM public.nte_invoice_h h") >= 0, true);
+  assert.equal(source.indexOf('ON d."INVOICE#" = h.invoice_num') >= 0, true);
 });

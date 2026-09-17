@@ -14,6 +14,13 @@ test("progressiveDashUrls keeps the existing query suffix", function () {
       slices: "/api/purchasing/overview?branch=01",
     }
   );
+  assert.deepEqual(
+    progressiveDashUrls("/api/returns/overview/core", "/api/returns/overview", "?year=2026"),
+    {
+      core: "/api/returns/overview/core?year=2026",
+      slices: "/api/returns/overview?year=2026",
+    }
+  );
 });
 
 test("mergeCoreSlices overlays slices onto core KPIs", function () {
