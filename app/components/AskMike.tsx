@@ -6,6 +6,7 @@ import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import AskMikeSaved from "./AskMikeSaved";
+import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 
 type Source = { label: string; href: string; metric?: string };
@@ -123,6 +124,11 @@ export default function AskMike({
   const bottomRef = useRef<HTMLDivElement>(null);
   const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
   const predictOn = !hidePredict && mode === "predict";
+  const voice = useAskMikeVoiceTalk({
+    value: input,
+    onChange: setInput,
+    enabled: open && !loading,
+  });
 
   useEffect(() => {
     setPredictGroups(null);
@@ -560,6 +566,7 @@ export default function AskMike({
             }
             className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-m-accent"
           />
+          <AskMikeVoiceStatus state={voice.state} hint={voice.hint} />
           <div className="flex gap-2">
             <button
               type="button"
@@ -572,6 +579,13 @@ export default function AskMike({
             >
               Save
             </button>
+            <AskMikeVoiceButton
+              state={voice.state}
+              aria={voice.copy.aria}
+              hint={voice.hint}
+              disabled={voice.disabled}
+              onToggle={voice.toggle}
+            />
             <button
               type="submit"
               disabled={loading}
