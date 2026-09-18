@@ -75,6 +75,7 @@ test("BI Demo toggle is not on the wordmark row", function () {
   assert.match(collections, /DemoSidebarSlot/);
   assert.match(controls, /demo-mode-rail/);
   assert.match(sidebar, /compactMark/);
+  assert.doesNotMatch(sidebar, /ProductSwitcher[\s\S]{0,180}overflow-hidden/);
   assert.doesNotMatch(sidebar, /showLabels \? <DemoChromeCluster/);
 });
 

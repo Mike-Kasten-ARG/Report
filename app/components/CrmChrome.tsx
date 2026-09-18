@@ -46,7 +46,7 @@ export default function CrmChrome({ bookModeBadge }: { bookModeBadge?: ReactNode
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
     >
       <div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-6">
-        <ProductSwitcher variant="inline" compactMark className="min-w-0 max-w-[11rem] overflow-hidden sm:max-w-none" />
+        <ProductSwitcher variant="inline" compactMark className="min-w-0 max-w-[11rem] sm:max-w-none" />
         {bookModeBadge}
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           <DemoChromeCluster />

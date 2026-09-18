@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   COLLECTIONS_LANDING_HREF,
   isBareProductPath,
@@ -11,6 +13,11 @@ import {
   productsForSession,
   sessionIsMaster,
 } from "./products";
+import {
+  productSwitcherJsxClipsMenu,
+  productSwitcherJsxTags,
+  productSwitcherRootClass,
+} from "./productSwitcherChrome";
 import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs";
 
 test("product catalog is Ask Mike BI plus master-only CRM and Collections", function () {
@@ -248,4 +255,43 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   });
   assert.equal(ids.indexOf("crm"), -1);
   assert.equal(ids.indexOf("collections"), -1);
+});
+
+test("logo product switcher menu is not clipped by Demo toggle chrome", function () {
+  const root = process.cwd();
+  const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
+  const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
+  const crm = readFileSync(join(root, "app/components/CrmChrome.tsx"), "utf8");
+  const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
+  const chromeFiles = [sidebar, crm, collections];
+
+  assert.match(switcher, /productSwitcherRootClass/);
+  assert.match(switcher, /aria-haspopup="menu"/);
+  assert.match(switcher, /role="menu"/);
+  assert.match(switcher, /aria-label="Products"/);
+  assert.match(switcher, /data-testid="product-switcher-menu"/);
+  assert.match(switcher, /onClick=\{function \(\) \{\s*setOpen\(function \(next\) \{\s*return !next;/);
+  assert.doesNotMatch(switcher, /NTE_|ALTER TABLE|hermes/i);
+
+  assert.equal(
+    productSwitcherRootClass("min-w-0 flex-1 overflow-hidden", false),
+    "relative min-w-0 overflow-visible z-10 min-w-0 flex-1"
+  );
+  assert.equal(
+    productSwitcherRootClass("min-w-0 max-w-[11rem] overflow-hidden sm:max-w-none", true),
+    "relative min-w-0 overflow-visible z-[90] min-w-0 max-w-[11rem] sm:max-w-none"
+  );
+
+  for (let i = 0; i < chromeFiles.length; i++) {
+    const tags = productSwitcherJsxTags(chromeFiles[i]);
+    assert.ok(tags.length > 0, "expected ProductSwitcher in chrome " + i);
+    for (let j = 0; j < tags.length; j++) {
+      assert.equal(productSwitcherJsxClipsMenu(tags[j]), false, tags[j]);
+    }
+  }
+
+  assert.match(sidebar, /DemoSidebarSlot/);
+  assert.match(collections, /DemoSidebarSlot/);
+  assert.doesNotMatch(sidebar, /showLabels \? <DemoChromeCluster/);
+  assert.doesNotMatch(collections, /showLabels \? <DemoChromeCluster/);
 });

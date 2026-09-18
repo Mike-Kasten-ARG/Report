@@ -257,7 +257,7 @@ export default function Sidebar() {
           <span className="sr-only">Open navigation</span>
           <span aria-hidden="true" className="text-xl leading-none">☰</span>
         </button>
-        <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1 overflow-hidden" isMaster={isMaster} />
+        <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" isMaster={isMaster} />
         <DemoChromeCluster compact />
         {canAskMike ? (
           <button
@@ -296,7 +296,7 @@ export default function Sidebar() {
           <ProductSwitcher
             variant="stacked"
             collapsed={!showLabels}
-            className={showLabels ? "min-w-0 flex-1 overflow-hidden" : ""}
+            className={showLabels ? "min-w-0 flex-1" : ""}
             isMaster={isMaster}
           />
           <button

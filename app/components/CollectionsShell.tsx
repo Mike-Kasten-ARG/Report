@@ -58,7 +58,7 @@ export default function CollectionsShell() {
               ☰
             </span>
           </button>
-          <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1 overflow-hidden" />
+          <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" />
           <DemoChromeCluster compact />
           <CollectionsAskMikeMobileButton />
         </div>
@@ -88,7 +88,7 @@ export default function CollectionsShell() {
             <ProductSwitcher
               variant="stacked"
               collapsed={!showLabels}
-              className={showLabels ? "min-w-0 flex-1 overflow-hidden" : ""}
+              className={showLabels ? "min-w-0 flex-1" : ""}
             />
             <button
               type="button"
