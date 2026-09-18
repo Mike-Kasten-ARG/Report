@@ -12,10 +12,17 @@ import {
   overlayContactName,
   overlayContactParts,
   overlayCustomerName,
+  overlayDealTitle,
+  overlayEmail,
+  overlayFilterOption,
+  overlayPhone,
+  overlayProductLine,
   overlaySalesmanCode,
   overlaySalesmanName,
   overlaySisterCompany,
+  overlaySku,
   overlayTenantLabel,
+  overlayVendorName,
 } from "./overlay";
 
 test("demo company is Mike's Supply House, never Northline", function () {
@@ -126,8 +133,9 @@ test("applyDemoOverlay covers aging, scorecard, AR, and opportunity titles", fun
   });
   assert.equal(opp.opportunity.nteCustomerId, "n9");
   assert.equal(opp.opportunity.accountName, overlayCustomerName("n9"));
+  assert.equal(opp.opportunity.name, overlayDealTitle("opp-1"));
   assert.equal(opp.opportunity.name.indexOf("Acme Lighting"), -1);
-  assert.match(opp.opportunity.name, /lighting upgrade$/);
+  assert.equal(opp.opportunity.name.indexOf("ANY BREAKERS"), -1);
   assert.equal(opp.opportunity.amount, 2500);
   assert.equal(opp.opportunity.stage, "Quote");
 });
@@ -172,7 +180,8 @@ test("applyDemoOverlay rewrites identity fields and leaves dollars and ids", fun
 
   assert.equal(payload.accounts[0].nteCustomerId, "n1");
   assert.equal(payload.accounts[0].accountNumber, "A100");
-  assert.equal(payload.accounts[0].phone, "555-0100");
+  assert.equal(payload.accounts[0].phone, overlayPhone("n1"));
+  assert.notEqual(payload.accounts[0].phone, "555-0100");
   assert.notEqual(payload.accounts[0].name, "Acme Supply");
   assert.equal(payload.accounts[0].name, overlayCustomerName("n1"));
   assert.equal(payload.accounts[0].salesman, overlaySalesmanName("CT"));
@@ -181,7 +190,9 @@ test("applyDemoOverlay rewrites identity fields and leaves dollars and ids", fun
   assert.equal(payload.contact.firstName, overlayContactParts("p1").firstName);
   assert.equal(payload.contact.lastName, overlayContactParts("p1").lastName);
   assert.equal(payload.contact.accountName, overlayCustomerName("n1"));
-  assert.equal(payload.contact.email, "pat@acme.test");
+  assert.equal(payload.contact.email, overlayEmail("p1"));
+  assert.equal(payload.contact.email.indexOf("acme.test"), -1);
+  assert.equal(payload.contact.email.indexOf("yblighting"), -1);
   assert.equal(payload.letterhead.senderName, DEMO_COMPANY_NAME);
   assert.deepEqual(payload.salesmen, ["CT", "DMB"]);
   assert.equal(payload.selectedSalesman, "CT");
@@ -237,6 +248,14 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.doesNotMatch(collections, /showLabels \? <DemoChromeCluster/);
   assert.match(auth, /resolveMasterDemoMode/);
   assert.match(auth, /writeDemoCookie/);
+  const hint = readFileSync(join(root, "app/lib/demo/useDemoMode.ts"), "utf8");
+  const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
+  const shell = readFileSync(join(root, "app/components/AppShell.tsx"), "utf8");
+  assert.match(hint, /useDemoModeHint/);
+  assert.match(hint, /readClientDemoMode/);
+  assert.match(layout, /initialDemoMode/);
+  assert.match(layout, /DEMO_COOKIE/);
+  assert.match(shell, /DemoModeHintProvider/);
   assert.doesNotMatch(controls + chrome + sidebar + collections, /Northline/);
   assert.doesNotMatch(controls, /Y&B/);
   assert.doesNotMatch(controls, /commission/i);
@@ -247,6 +266,52 @@ test("Filters group summary overlays tenant name while Demo is on", function () 
   const filters = readFileSync(join(process.cwd(), "app/components/SidebarFilters.tsx"), "utf8");
   assert.match(filters, /tenantOptionLabel\(currentTenant, demoMode, selectedTenantId\)/);
   assert.match(filters, /demoMode\s*\?\s*DEMO_COMPANY_NAME/);
+});
+
+test("emails, phones, vendors, SKU prefixes, and softness labels overlay", function () {
+  assert.equal(overlayEmail("p1"), overlayEmail("p1"));
+  assert.match(overlayEmail("p1"), /@msh\.example$/);
+  assert.notEqual(overlayEmail("matty@yblighting.com"), "matty@yblighting.com");
+  assert.match(overlayPhone("n1"), /^\(555\) /);
+  assert.equal(overlayVendorName("3M"), overlayVendorName("3M"));
+  assert.notEqual(overlayVendorName("3M"), "3M");
+  assert.notEqual(overlayVendorName("ABB"), overlayVendorName("Acuity"));
+  assert.equal(overlayProductLine("EATON"), overlayProductLine("EATON"));
+  assert.notEqual(overlayProductLine("EATON"), "EATON");
+  assert.notEqual(overlayProductLine("LITTELFUSE"), overlayProductLine("MCAL"));
+  assert.equal(overlayFilterOption("Vendor", "3M"), overlayVendorName("3M"));
+  assert.equal(overlayFilterOption("Product Line", "EATON"), overlayProductLine("EATON"));
+  assert.equal(overlayFilterOption("Price Group", "APELIO"), overlayProductLine("APELIO"));
+  assert.equal(overlaySku("ACU-1234").indexOf("ACU"), -1);
+  assert.match(overlaySku("ACU-1234"), /1234/);
+
+  const payload = applyDemoOverlay({
+    vendors: ["3M", "ABB", "Acuity"],
+    selectedVendor: "3M",
+    rows: [{ vendor: "3M", name: "3M", letter: "A", sales: 88 }],
+    accounts: [{ nteCustomerId: "n2", name: "Young Electric", email: "matty@yblighting.com", phone: "404-555-0199" }],
+    opportunity: { id: "opp-9", name: "ANY BREAKERS", accountName: "Acme", nteCustomerId: "n9", stage: "Open", amount: 10 },
+    softness: {
+      nteCustomerId: "n9",
+      customerName: "Acme",
+      reason: "EATON -$12.3K",
+      topDownLine: { label: "EATON", productLine: "EATON", ytd: 10, lytd: 40, delta: -30 },
+    },
+  });
+  assert.deepEqual(payload.vendors, ["3M", "ABB", "Acuity"]);
+  assert.equal(payload.selectedVendor, "3M");
+  assert.equal(payload.rows[0].vendor, "3M");
+  assert.equal(payload.rows[0].name, overlayVendorName("3M"));
+  assert.equal(payload.rows[0].sales, 88);
+  assert.equal(payload.accounts[0].email, overlayEmail("n2"));
+  assert.equal(payload.accounts[0].phone, overlayPhone("n2"));
+  assert.equal(payload.opportunity.name, overlayDealTitle("opp-9"));
+  assert.equal(payload.opportunity.name.indexOf("ANY BREAKERS"), -1);
+  assert.equal(payload.opportunity.name.indexOf("NET POWER"), -1);
+  assert.equal(payload.softness.topDownLine.label, overlayProductLine("EATON"));
+  assert.equal(payload.softness.topDownLine.productLine, overlayProductLine("EATON"));
+  assert.equal(payload.softness.reason.indexOf("EATON"), -1);
+  assert.match(payload.softness.reason, /\$12\.3K/);
 });
 
 test("demo overlay never ALTERs warehouse tables", function () {

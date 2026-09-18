@@ -2,6 +2,21 @@
 // @ts-nocheck
 
 import { useEffect, useRef, useState } from "react";
+import { overlayFilterOption } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
+
+function useFilterOptionLabel(title) {
+  const { enabled } = useDemoMode();
+  return function (value) {
+    if (!enabled) return value;
+    return overlayFilterOption(title, value);
+  };
+}
+
+function optionMatchesNeedle(name, display, needle) {
+  if (!needle) return true;
+  return name.toLowerCase().indexOf(needle) >= 0 || String(display || "").toLowerCase().indexOf(needle) >= 0;
+}
 
 const SELECT_CLASS =
   "min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text normal-case tracking-normal focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25";
@@ -19,15 +34,18 @@ export function FilterSelect({
   allLabel: string;
   onChange: (value: string) => void;
 }) {
+  const optionLabel = useFilterOptionLabel(title);
   return (
     <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
       {title}
       <select value={value || "all"} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS} title={title}>
         <option value="all">{allLabel}</option>
-        {value && value !== "all" && options.indexOf(value) === -1 ? <option value={value}>{value}</option> : null}
+        {value && value !== "all" && options.indexOf(value) === -1 ? (
+          <option value={value}>{optionLabel(value)}</option>
+        ) : null}
         {options.map((name) => (
           <option key={name} value={name}>
-            {name}
+            {optionLabel(name)}
           </option>
         ))}
       </select>
@@ -55,17 +73,18 @@ export function FilterSearchSelect({
   const [hi, setHi] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const optionLabel = useFilterOptionLabel(title);
   const isAll = !value || value === "all";
-  const label = isAll ? allLabel : value;
+  const label = isAll ? allLabel : optionLabel(value);
   const shown: string[] = [];
   const needle = q.trim().toLowerCase();
   if (!needle || allLabel.toLowerCase().indexOf(needle) >= 0) shown.push("all");
   if (value && value !== "all" && options.indexOf(value) === -1) {
-    if (!needle || value.toLowerCase().indexOf(needle) >= 0) shown.push(value);
+    if (optionMatchesNeedle(value, optionLabel(value), needle)) shown.push(value);
   }
   for (let i = 0; i < options.length; i++) {
     const name = options[i];
-    if (!needle || name.toLowerCase().indexOf(needle) >= 0) shown.push(name);
+    if (optionMatchesNeedle(name, optionLabel(name), needle)) shown.push(name);
   }
   const active = shown.length ? (hi < shown.length ? hi : 0) : -1;
 
@@ -160,7 +179,7 @@ export function FilterSearchSelect({
           >
             {shown.map((name, idx) => {
               const isAllOpt = name === "all";
-              const text = isAllOpt ? allLabel : name;
+              const text = isAllOpt ? allLabel : optionLabel(name);
               const selected = isAllOpt ? isAll : value === name;
               const highlighted = idx === active;
               return (
@@ -219,18 +238,24 @@ export function FilterMultiSelect({
   const [q, setQ] = useState("");
   const [draft, setDraft] = useState<string[]>(values);
   const rootRef = useRef<HTMLDivElement>(null);
+  const optionLabel = useFilterOptionLabel(title);
   const selected = deferApply && open ? draft : values;
   const isAll = selected.length === 0;
   const shown: string[] = [];
   const needle = q.trim().toLowerCase();
   for (let i = 0; i < options.length; i++) {
     const name = options[i];
-    if (!needle || name.toLowerCase().indexOf(needle) >= 0) shown.push(name);
+    if (optionMatchesNeedle(name, optionLabel(name), needle)) shown.push(name);
   }
   for (let i = 0; i < selected.length; i++) {
     if (options.indexOf(selected[i]) < 0 && shown.indexOf(selected[i]) < 0) shown.push(selected[i]);
   }
-  const label = values.length === 0 ? allLabel : values.length === 1 ? values[0] : values.length + " " + countNoun;
+  const label =
+    values.length === 0
+      ? allLabel
+      : values.length === 1
+        ? optionLabel(values[0])
+        : values.length + " " + countNoun;
 
   useEffect(() => {
     if (!open) return;
@@ -307,7 +332,7 @@ export function FilterMultiSelect({
         }
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={values.length ? values.join(", ") : allLabel}
+        title={values.length ? values.map(optionLabel).join(", ") : allLabel}
       >
         <span className="truncate">{label}</span>
         <span className="text-m-text-muted">{open ? "▴" : "▾"}</span>
@@ -342,7 +367,7 @@ export function FilterMultiSelect({
                       onChange={() => toggle(name)}
                       className="accent-m-accent"
                     />
-                    <span className="truncate">{name}</span>
+                    <span className="truncate">{optionLabel(name)}</span>
                   </label>
                 </li>
               );

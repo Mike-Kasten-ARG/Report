@@ -25,6 +25,8 @@ import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
+import { overlaySalesmanName, overlayVendorName } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -103,6 +105,7 @@ export default function Vendor360Page() {
   const router = useRouter();
   const pathname = usePathname();
   const { data: session } = useSession();
+  const { enabled: demoMode } = useDemoMode();
   const canAskMike = canAccessTab(
     {
       isMaster: !!(session && session.user && session.user.isMaster),
@@ -166,7 +169,9 @@ export default function Vendor360Page() {
           <p className="text-xs text-m-text-muted mt-1">
             {(query.year ? query.year : "Last 3 years") +
               (query.month ? " · month " + query.month : "") +
-              (query.salesman ? " · " + query.salesman : " · All salesmen") +
+              (query.salesman
+                ? " · " + (demoMode ? overlaySalesmanName(query.salesman) : query.salesman)
+                : " · All salesmen") +
               (query.branch ? " · branch " + query.branch : " · All branches")}
           </p>
         </div>
@@ -213,7 +218,9 @@ export default function Vendor360Page() {
               <div>
                 <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Identity</p>
                 <h2 className="text-xl font-bold text-white mt-1">{identity.name}</h2>
-                <p className="text-sm text-m-text-muted mt-1">Vendor # {identity.vendor}</p>
+                <p className="text-sm text-m-text-muted mt-1">
+                  Vendor # {demoMode ? overlayVendorName(identity.vendor) : identity.vendor}
+                </p>
                 {identity.letterLabel ? <p className="text-xs text-m-text-muted mt-1">{identity.letterLabel}</p> : null}
               </div>
               <div className="flex flex-wrap gap-2">

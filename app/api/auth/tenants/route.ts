@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "../../../../auth";
 import { listTenantsForUser } from "../../../lib/auth/listTenantsForUser";
 import { authTenantsPayload, selectedTenantId } from "../../../lib/auth/tenantFilter";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,7 +34,7 @@ export async function GET() {
       userId: user.userId,
       isMaster: !!user.isMaster,
     });
-    return NextResponse.json(
+    return demoJson(
       authTenantsPayload({
         tenants: tenants,
         selectedTenantId: selectedTenantId(user),

@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import Script from "next/script";
 import "./globals.css";
 import AppShell from "./components/AppShell";
+import { DEMO_COOKIE, parseDemoFlag } from "./lib/demo/persist";
 import { THEME_BOOTSTRAP_SCRIPT, THEME_COOKIE } from "./lib/theme/apply";
 import { normalizeThemeId } from "./lib/theme/schemes";
 
@@ -32,8 +33,10 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const cookieTheme = cookies().get(THEME_COOKIE)?.value;
+  const cookieStore = cookies();
+  const cookieTheme = cookieStore.get(THEME_COOKIE)?.value;
   const themeId = normalizeThemeId(cookieTheme);
+  const initialDemoMode = parseDemoFlag(cookieStore.get(DEMO_COOKIE)?.value);
 
   return (
     <html lang="en" data-theme={themeId} suppressHydrationWarning>
@@ -42,7 +45,7 @@ export default function RootLayout({
           {THEME_BOOTSTRAP_SCRIPT}
         </Script>
         <Suspense fallback={null}>
-          <AppShell>{children}</AppShell>
+          <AppShell initialDemoMode={initialDemoMode}>{children}</AppShell>
         </Suspense>
       </body>
     </html>

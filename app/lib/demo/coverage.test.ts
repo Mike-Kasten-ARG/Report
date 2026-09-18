@@ -40,6 +40,7 @@ const IDENTITY_ROUTES = [
   "app/api/crm/opportunities/[id]/route.ts",
   "app/api/crm/quotes/route.ts",
   "app/api/crm/today/route.ts",
+  "app/api/auth/tenants/route.ts",
   "app/api/collections/aging/route.ts",
   "app/api/collections/aging/[bucket]/route.ts",
   "app/api/collections/tasks/route.ts",
