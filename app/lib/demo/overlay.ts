@@ -194,11 +194,91 @@ export function overlayBookModeLabel(label: string): string {
   return role + sep + mapped.join("+");
 }
 
+const PRODUCT_LINES = [
+  "ALDER",
+  "BEACON",
+  "CEDAR",
+  "FLINT",
+  "GROVE",
+  "IVORY",
+  "KEEL",
+  "LUMEN",
+  "RIDGE",
+  "VALE",
+  "WILLOW",
+  "UMBER",
+];
+
+const DEAL_KINDS = ["refresh", "upgrade", "stocking", "project", "rollout", "package"];
+
+export function overlayVendorName(stableId: string): string {
+  const id = str(stableId);
+  if (!id || id.toLowerCase() === "all" || id.toLowerCase() === "unknown") return id;
+  const h = demoHash("vendor:" + normKey(id));
+  const left = COMPANY_LEFT[h % COMPANY_LEFT.length];
+  const right = COMPANY_RIGHT[Math.floor(h / COMPANY_LEFT.length) % COMPANY_RIGHT.length];
+  return left + " " + right;
+}
+
+export function overlayProductLine(stableId: string): string {
+  const id = str(stableId);
+  if (!id || id.toLowerCase() === "all" || id.toLowerCase() === "unknown") return id;
+  const h = demoHash("pline:" + normKey(id));
+  return PRODUCT_LINES[h % PRODUCT_LINES.length];
+}
+
+/** Display-only SKU. Filter/href keys stay real at the call site. */
+export function overlaySku(sku: string): string {
+  const raw = str(sku);
+  if (!raw) return raw;
+  const h = demoHash("sku:" + normKey(raw));
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const prefix =
+    letters[h % letters.length] +
+    letters[Math.floor(h / letters.length) % letters.length] +
+    letters[Math.floor(h / (letters.length * letters.length)) % letters.length];
+  const digits = raw.match(/(\d{2,})[A-Za-z0-9]*$/);
+  return prefix + "-" + (digits ? digits[1] : String(100 + (h % 900)));
+}
+
+export function overlayEmail(stableId: string): string {
+  const parts = overlayContactParts(str(stableId) || "contact");
+  return parts.firstName.toLowerCase() + "." + parts.lastName.toLowerCase() + "@msh.example";
+}
+
+export function overlayPhone(stableId: string): string {
+  const h = demoHash("phone:" + normKey(str(stableId) || "phone"));
+  const mid = String(100 + (Math.floor(h / 10000) % 900)).padStart(3, "0");
+  const line = String(1000 + (h % 9000)).padStart(4, "0");
+  return "(555) " + mid + "-" + line;
+}
+
+export function overlayDealTitle(stableId: string): string {
+  const h = demoHash("deal:" + normKey(str(stableId) || "deal"));
+  const left = COMPANY_LEFT[h % COMPANY_LEFT.length];
+  const kind = DEAL_KINDS[Math.floor(h / COMPANY_LEFT.length) % DEAL_KINDS.length];
+  return left + " " + kind;
+}
+
+/** Filter dropdown labels. Values stay real so SQL / URL params still match. */
+export function overlayFilterOption(title: string, value: string): string {
+  const raw = str(value);
+  if (!raw || raw.toLowerCase() === "all") return raw;
+  const t = String(title || "").toLowerCase();
+  if (t.indexOf("vendor") >= 0) return overlayVendorName(raw);
+  if (t.indexOf("product line") >= 0 || t.indexOf("price group") >= 0) return overlayProductLine(raw);
+  if (t.indexOf("sku") >= 0 || t.indexOf("prefix") >= 0) return overlaySku(raw);
+  return raw;
+}
+
 /** Hide tenant brand tokens that leak into prose (Ask Mike, titles, notes). */
 export function overlayBrandText(value: string): string {
   let out = String(value == null ? "" : value);
   if (!out) return out;
   out = out.replace(/Y&B/g, DEMO_COMPANY_NAME);
+  out = out.replace(/\bYB Lighting\b/gi, DEMO_COMPANY_NAME);
+  out = out.replace(/\byblighting\.com\b/gi, "msh.example");
+  out = out.replace(/\bYoung(?:\s+and\s+|\s*&\s*)B(?:ros\.?)?(?:\s+Electric)?\b/gi, DEMO_COMPANY_NAME);
   out = out.replace(/\bHermes\b/g, DEMO_COMPANY_NAME);
   return out;
 }
@@ -270,11 +350,16 @@ function isContactish(obj: Record<string, unknown>): boolean {
 }
 
 function isSalesmanIdentity(obj: Record<string, unknown>): boolean {
-  if (isCustomerish(obj) || isContactish(obj) || isOpportunityOrQuote(obj)) return false;
+  if (isCustomerish(obj) || isContactish(obj) || isOpportunityOrQuote(obj) || isVendorish(obj)) return false;
   if (obj.code != null && (obj.letter != null || obj.letterLabel != null || obj.letter_label != null || obj.salesman != null)) {
     return true;
   }
   return obj.salesman != null && obj.name != null;
+}
+
+function isVendorish(obj: Record<string, unknown>): boolean {
+  if (isCustomerish(obj) || isContactish(obj) || isOpportunityOrQuote(obj)) return false;
+  return obj.vendor != null && (obj.name != null || obj.letter != null || obj.vendor_num != null);
 }
 
 const CUSTOMER_NAME_KEYS: Record<string, true> = {
@@ -327,6 +412,28 @@ const PROSE_KEYS: Record<string, true> = {
   note: true,
   text: true,
   message: true,
+  headline: true,
+};
+
+const EMAIL_KEYS: Record<string, true> = {
+  email: true,
+  email_address: true,
+  emailAddress: true,
+};
+
+const PHONE_KEYS: Record<string, true> = {
+  phone: true,
+  phone_number: true,
+  phone_no: true,
+  phoneNumber: true,
+  mobile: true,
+};
+
+const PRODUCT_LINE_KEYS: Record<string, true> = {
+  productLine: true,
+  product_line: true,
+  priceGroup: true,
+  price_group: true,
 };
 
 /** Filter / selection keys must stay real so URL params and SQL still match. */
@@ -359,8 +466,42 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
       out[key] = value;
       continue;
     }
-    if (key === "customers" && Array.isArray(value) && value.length > 0 && typeof value[0] === "string") {
+    if (
+      (key === "customers" || key === "vendors") &&
+      Array.isArray(value) &&
+      value.length > 0 &&
+      typeof value[0] === "string"
+    ) {
       out[key] = value;
+      continue;
+    }
+    if (EMAIL_KEYS[key] && typeof value === "string" && value.trim()) {
+      out[key] = overlayEmail(contactId || custId || value);
+      continue;
+    }
+    if (PHONE_KEYS[key] && typeof value === "string" && /\d/.test(value)) {
+      out[key] = overlayPhone(contactId || custId || value);
+      continue;
+    }
+    if (PRODUCT_LINE_KEYS[key] && typeof value === "string" && value.trim()) {
+      out[key] = overlayProductLine(value);
+      continue;
+    }
+    if ((key === "vendorName" || key === "vendor_name") && typeof value === "string" && value.trim()) {
+      out[key] = overlayVendorName(str(obj.vendor) || str(obj.vendor_num) || value);
+      continue;
+    }
+    if (key === "reason" && typeof value === "string" && value.trim()) {
+      const line =
+        obj.topDownLine && typeof obj.topDownLine === "object"
+          ? (obj.topDownLine as Record<string, unknown>)
+          : null;
+      const label = line ? str(line.label) : "";
+      let next = overlayBrandText(value);
+      if (label && next.indexOf(label) >= 0) {
+        next = next.split(label).join(overlayProductLine(label));
+      }
+      out[key] = next;
       continue;
     }
     if (SENDER_KEYS[key] && typeof value === "string") {
@@ -422,8 +563,11 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
         continue;
       }
       if (isOpportunityOrQuote(obj)) {
-        const account = str(obj.accountName) || str(obj.customerName);
-        out[key] = overlayCustomerMentions(value, custId, account);
+        out[key] = overlayDealTitle(str(obj.id) || str(obj.opportunityId) || value);
+        continue;
+      }
+      if (isVendorish(obj)) {
+        out[key] = overlayVendorName(str(obj.vendor) || value);
         continue;
       }
       if (isCustomerish(obj)) {
@@ -436,6 +580,18 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
       }
       if (obj.total != null && (obj.count != null || obj.invoiceCount != null || obj.invoice_count != null)) {
         out[key] = overlayCustomerName(custId || value);
+        continue;
+      }
+    }
+    if (key === "label" && typeof value === "string" && value.trim()) {
+      if (obj.productLine != null || obj.sku != null || (obj.delta != null && (obj.ytd != null || obj.lytd != null))) {
+        out[key] = overlayProductLine(value);
+        continue;
+      }
+    }
+    if (key === "sku" && typeof value === "string" && value.trim()) {
+      if (str(obj.product) || (str(obj.key) && str(obj.key) !== value)) {
+        out[key] = overlaySku(value);
         continue;
       }
     }

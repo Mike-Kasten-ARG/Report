@@ -6,15 +6,23 @@ import { usePathname } from "next/navigation";
 import CollectionsShell from "./CollectionsShell";
 import Sidebar from "./Sidebar";
 import { ThemeProvider } from "./ThemeProvider";
+import { DemoModeHintProvider } from "../lib/demo/DemoModeHint";
 import { isBareProductPath, isCollectionsPath } from "../lib/products";
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell({
+  children,
+  initialDemoMode = false,
+}: {
+  children: React.ReactNode;
+  initialDemoMode?: boolean;
+}) {
   const pathname = usePathname() || "";
   const isBareChrome = pathname.startsWith("/login") || isBareProductPath(pathname);
   const isCollections = isCollectionsPath(pathname);
 
   return (
     <SessionProvider>
+      <DemoModeHintProvider value={initialDemoMode}>
       <ThemeProvider>
         {isBareChrome ? (
           <div className="min-h-dvh bg-m-dark text-m-text">{children}</div>
@@ -27,6 +35,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </ThemeProvider>
+      </DemoModeHintProvider>
     </SessionProvider>
   );
 }

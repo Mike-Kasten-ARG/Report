@@ -2,6 +2,8 @@
 // @ts-nocheck
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { overlayVendorName } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 
 type VendorOption = {
   vendor: string;
@@ -17,26 +19,33 @@ export default function VendorChooser({
   value: string;
   onChange: (vendor: string) => void;
 }) {
+  const { enabled: demoMode } = useDemoMode();
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const needle = q.trim().toLowerCase();
 
+  function displayName(row: VendorOption) {
+    return demoMode ? overlayVendorName(row.vendor || row.name) : row.name;
+  }
+
   const shown = useMemo(function () {
     const out: VendorOption[] = [];
     for (let i = 0; i < vendors.length; i++) {
       const row = vendors[i];
+      const name = demoMode ? overlayVendorName(row.vendor || row.name) : row.name;
       if (
         !needle ||
         row.name.toLowerCase().indexOf(needle) >= 0 ||
-        row.vendor.toLowerCase().indexOf(needle) >= 0
+        row.vendor.toLowerCase().indexOf(needle) >= 0 ||
+        name.toLowerCase().indexOf(needle) >= 0
       ) {
         out.push(row);
         if (out.length >= 80) break;
       }
     }
     return out;
-  }, [vendors, needle]);
+  }, [vendors, needle, demoMode]);
 
   const selected = useMemo(function () {
     for (let i = 0; i < vendors.length; i++) {
@@ -88,8 +97,8 @@ export default function VendorChooser({
       />
       {selected ? (
         <p className="text-xs text-m-text-muted mt-1">
-          Selected {selected.name}
-          <span className="text-m-text-muted"> · {selected.vendor}</span>
+          Selected {displayName(selected)}
+          <span className="text-m-text-muted"> · {demoMode ? overlayVendorName(selected.vendor) : selected.vendor}</span>
         </p>
       ) : (
         <p className="text-xs text-m-text-muted mt-1">Choose a vendor to score</p>
@@ -109,8 +118,10 @@ export default function VendorChooser({
                   (highlighted || isSel ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
                 }
               >
-                <span className={"truncate " + (isSel ? "text-m-accent font-medium" : "")}>{row.name}</span>
-                <span className="text-xs text-m-text-muted shrink-0">{row.vendor}</span>
+                <span className={"truncate " + (isSel ? "text-m-accent font-medium" : "")}>{displayName(row)}</span>
+                <span className="text-xs text-m-text-muted shrink-0">
+                  {demoMode ? overlayVendorName(row.vendor) : row.vendor}
+                </span>
               </button>
             </li>
           );

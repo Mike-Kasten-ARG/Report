@@ -36,3 +36,24 @@ export function readStoredDemoMode(): boolean {
   }
   return false;
 }
+
+export function readCookieDemoMode(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const parts = String(document.cookie || "").split(";");
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i].trim();
+      if (part.indexOf(DEMO_COOKIE + "=") === 0) {
+        return parseDemoFlag(decodeURIComponent(part.slice(DEMO_COOKIE.length + 1)));
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+/** Client first-paint hint so chrome does not flash Y&B before the session hydrates. */
+export function readClientDemoMode(): boolean {
+  return readStoredDemoMode() || readCookieDemoMode();
+}
