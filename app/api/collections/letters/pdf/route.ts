@@ -4,6 +4,7 @@ import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess
 import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { loadLetterPdfLogos } from "../../../../lib/collections/customerLogos";
+import { loadLetterheadPdfAssets } from "../../../../lib/collections/letterhead";
 import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
 import {
@@ -52,6 +53,11 @@ export async function POST(request: Request) {
     }).catch(function () {
       return {};
     });
+    const letterhead = await loadLetterheadPdfAssets({
+      tenantId: scoped.tenant.tenantId,
+    }).catch(function () {
+      return { senderName: "", logo: null };
+    });
     const buffer = buildCollectionLetterPdf({
       type: parsed.letterType,
       template: template,
@@ -61,6 +67,8 @@ export async function POST(request: Request) {
         name: scoped.tenant.tenantName,
         companyTag: scoped.tenant.tenantCompanyTag,
       }),
+      senderName: letterhead.senderName,
+      letterhead: letterhead.logo,
       logos: logos,
     });
     const filename = letterPdfFilename(parsed.letterType, asOf);

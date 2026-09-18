@@ -71,6 +71,34 @@ body {
   .ui-btn-primary {
     @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-m-accent px-3 py-2 text-sm font-semibold text-m-on-accent hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60;
   }
+
+  .doc-form {
+    @apply relative overflow-hidden rounded-2xl border border-m-accent/35 bg-m-card/90;
+    box-shadow:
+      0 0 0 1px rgb(var(--m-accent-2) / 0.18),
+      0 0 32px rgb(var(--m-accent) / 0.12),
+      0 16px 40px rgb(0 0 0 / 0.28);
+  }
+
+  .doc-form::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: linear-gradient(90deg, rgb(var(--m-accent)), rgb(var(--m-accent-2)), rgb(var(--m-accent)));
+  }
+
+  .doc-form-section {
+    @apply rounded-xl border border-m-accent/20 bg-m-dark/40 p-4;
+  }
+
+  .doc-label {
+    @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-m-accent-2;
+  }
+
+  .doc-input {
+    @apply w-full min-h-11 rounded-lg border border-m-accent/25 bg-m-dark px-3 py-2 text-sm text-white placeholder:text-m-text-muted/70 focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent-2/40;
+  }
 }
 
 button,

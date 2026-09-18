@@ -21,6 +21,7 @@ const letterTypes = read("app/lib/collections/letterTypeStore.ts");
 const letterAssign = read("app/lib/collections/letterAssign.ts");
 const chasePause = read("app/lib/collections/chasePauseStore.ts");
 const customerLogos = read("app/lib/collections/customerLogos.ts");
+const letterhead = read("app/lib/collections/letterhead.ts");
 const ownerSql = read("app/lib/collections/owner-setup.sql");
 const promisesSql = read("app/lib/collections/promises.sql");
 const followUpSql = read("app/lib/collections/task-follow-ups.sql");
@@ -28,6 +29,7 @@ const letterTypesSql = read("app/lib/collections/letter-types.sql");
 const letterAssignSql = read("app/lib/collections/letter-assignments.sql");
 const chaseSql = read("app/lib/collections/chase-pauses.sql");
 const customerLogosSql = read("app/lib/collections/customer-logos.sql");
+const letterheadSql = read("app/lib/collections/letterhead.sql");
 const db = read("app/lib/db.ts");
 const crmDb = read("app/lib/crm/db.ts");
 const pkg = read("package.json");
@@ -40,6 +42,10 @@ check("probe letter types", /SELECT 1 FROM public.collection_letter_types LIMIT 
 check("probe letter assignments", /SELECT 1 FROM public.collection_letter_assignments LIMIT 0/.test(letterAssign));
 check("probe chase pauses", /SELECT 1 FROM public.collection_chase_pauses LIMIT 0/.test(chasePause));
 check("probe customer logos", /SELECT 1 FROM public.collection_customer_logos LIMIT 0/.test(customerLogos));
+check(
+  "probe letterhead settings",
+  /SELECT sender_name, logo_url, updated_at, updated_by FROM public.collection_letterhead_settings LIMIT 0/.test(letterhead)
+);
 check("owner SQL grants promises", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator/.test(promisesSql));
 check("owner SQL grants notes", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_notes TO authenticator/.test(ownerSql));
 check("owner SQL grants follow-ups", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(followUpSql));
@@ -47,6 +53,11 @@ check("owner SQL grants letter types", /GRANT SELECT, INSERT, UPDATE ON public.c
 check("owner SQL grants letter assignments", /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(letterAssignSql));
 check("owner SQL grants chase pauses", /GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator/.test(chaseSql));
 check("owner SQL grants customer logos", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_customer_logos TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_customer_logos TO authenticator/.test(customerLogosSql));
+check(
+  "owner SQL grants letterhead settings",
+  /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_letterhead_settings TO authenticator/.test(ownerSql) &&
+    /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_letterhead_settings TO authenticator/.test(letterheadSql)
+);
 check("owner SQL is DATABASE_URL not CRM", /CRM_DATABASE_URL/.test(ownerSql) && /Do NOT run against CRM_DATABASE_URL/.test(ownerSql));
 check("npm test includes dbAccess", /collections\/dbAccess\.test\.ts/.test(pkg));
 check("setup helper skips DDL when readable", /collectionsTablesReadable/.test(dbAccess) && /collectionsSetupHttpStatus/.test(dbAccess));

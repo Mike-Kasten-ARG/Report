@@ -87,9 +87,10 @@ export default function CustomerLogoUploader({
 
   return (
     <section className="rounded-xl border border-m-border bg-m-card/40 px-3 py-4" data-collections-slot="customer-logo">
-      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Letterhead logo</p>
+      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customer logo</p>
       <p className="mt-1 text-sm text-m-text-muted">
-        Staff upload for {label}. Printed collection letters show this logo in the header. No logo still prints.
+        Optional artwork for {label} only. Printed letters can show this next to the company letterhead. No customer
+        logo still prints.
       </p>
       {loading ? <p className="mt-3 text-sm text-m-text-muted">Loading logo…</p> : null}
       {!loading && logo ? (

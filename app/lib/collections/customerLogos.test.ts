@@ -135,8 +135,8 @@ test("staff upload surfaces live on Collections drawer and CRM account, no Herme
   const pdfRoute = readFileSync(join(root, "app/api/collections/letters/pdf/route.ts"), "utf8");
   assert.match(drawer, /CustomerLogoUploader/);
   assert.match(crm, /CustomerLogoUploader/);
-  assert.match(uploader, /Letterhead logo/);
-  assert.match(uploader, /Staff upload/);
+  assert.match(uploader, /Customer logo/);
+  assert.match(uploader, /company letterhead/);
   assert.doesNotMatch(uploader, /Hermes/i);
   assert.doesNotMatch(drawer, /Hermes/i);
   assert.doesNotMatch(crm, /Hermes/i);

@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import LetterheadSettingsForm from "../../components/collections/LetterheadSettingsForm";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import { COLLECTIONS_LETTERHEAD_HREF } from "../../lib/collections/routes";
 
 type LetterTypeMaster = {
   id: string;
@@ -248,6 +251,13 @@ export default function LetterTypeMasterClient() {
           Add, edit, or deactivate collection letter types. PDF print packs read this live template text. Reminder,
           Past due, and Final notice were seeded from the original #119 templates and stay editable here.
         </p>
+        <Link href={COLLECTIONS_LETTERHEAD_HREF} className="mt-3 inline-flex text-sm text-m-accent-2 underline-offset-2 hover:underline">
+          Jump to Document settings
+        </Link>
+      </div>
+
+      <div className="mb-6">
+        <LetterheadSettingsForm />
       </div>
 
       {flash ? (
@@ -319,16 +329,17 @@ export default function LetterTypeMasterClient() {
             )}
           </section>
 
-          <section className="ui-card p-4 sm:p-5">
+          <section className="doc-form p-4 sm:p-6">
             {!creating && !selected ? (
               <UiEmpty>Select a letter type or add a new one.</UiEmpty>
             ) : (
-              <form onSubmit={onSave} className="space-y-4">
+              <form onSubmit={onSave} className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-semibold text-white">{editorTitle}</h2>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-m-accent-2">Template</p>
+                    <h2 className="mt-1 text-xl font-semibold tracking-tight text-white">{editorTitle}</h2>
                     <p className="mt-1 text-xs text-m-text-muted">
-                      Placeholders: <code className="text-white/80">{PLACEHOLDERS}</code>
+                      Placeholders: <code className="text-m-accent-2/90">{PLACEHOLDERS}</code>
                     </p>
                   </div>
                   {!creating && selected ? (
@@ -345,10 +356,11 @@ export default function LetterTypeMasterClient() {
                   ) : null}
                 </div>
 
+                <div className="doc-form-section grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Name</span>
+                  <span className="doc-label">Name</span>
                   <input
-                    className="ui-input"
+                    className="doc-input"
                     value={draft.name}
                     required
                     onChange={function (event) {
@@ -358,9 +370,9 @@ export default function LetterTypeMasterClient() {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Key</span>
+                  <span className="doc-label">Key</span>
                   <input
-                    className="ui-input"
+                    className="doc-input"
                     value={draft.key}
                     placeholder="auto from name"
                     disabled={!creating || !!(selected && selected.seeded)}
@@ -376,11 +388,13 @@ export default function LetterTypeMasterClient() {
                         : "Key is locked after create so assignment history stays stable."}
                   </span>
                 </label>
+                </div>
 
+                <div className="doc-form-section space-y-4">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Subject</span>
+                  <span className="doc-label">Subject</span>
                   <input
-                    className="ui-input"
+                    className="doc-input"
                     value={draft.subject}
                     onChange={function (event) {
                       setDraft({ ...draft, subject: event.target.value });
@@ -389,9 +403,9 @@ export default function LetterTypeMasterClient() {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Greeting</span>
+                  <span className="doc-label">Greeting</span>
                   <input
-                    className="ui-input"
+                    className="doc-input"
                     value={draft.greeting}
                     onChange={function (event) {
                       setDraft({ ...draft, greeting: event.target.value });
@@ -400,11 +414,11 @@ export default function LetterTypeMasterClient() {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
+                  <span className="doc-label">
                     Body / template text
                   </span>
                   <textarea
-                    className="ui-input min-h-[12rem] font-mono text-[13px] leading-relaxed"
+                    className="doc-input min-h-[12rem] font-mono text-[13px] leading-relaxed"
                     value={draft.body}
                     required={creating}
                     onChange={function (event) {
@@ -415,17 +429,20 @@ export default function LetterTypeMasterClient() {
                     This is the copy PDF generation fills. Separate paragraphs with a blank line.
                   </span>
                 </label>
+                </div>
 
+                <div className="doc-form-section">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Closing</span>
+                  <span className="doc-label">Closing</span>
                   <textarea
-                    className="ui-input min-h-[6rem]"
+                    className="doc-input min-h-[6rem]"
                     value={draft.closing}
                     onChange={function (event) {
                       setDraft({ ...draft, closing: event.target.value });
                     }}
                   />
                 </label>
+                </div>
 
                 {creating ? (
                   <label className="flex items-center gap-2 text-sm text-m-text">

@@ -8,10 +8,10 @@ export type PreparedLogo = {
   storedVia: "vercel-blob" | "data-url" | "https-url";
 };
 
-function safeLogoName(tenantId: string, customerId: string, ext: string) {
+function safeLogoName(tenantId: string, blobKey: string, ext: string) {
   const tenant = String(tenantId || "tenant").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36);
-  const customer = String(customerId || "customer").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
-  return "collections/logos/" + tenant + "/" + customer + "." + ext;
+  const key = String(blobKey || "logo").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+  return "collections/logos/" + tenant + "/" + key + "." + ext;
 }
 
 async function putVercelBlob(pathname: string, bytes: Buffer, contentType: string): Promise<string | null> {
@@ -48,7 +48,8 @@ export async function deleteStoredLogoBlob(url: string): Promise<void> {
 
 export async function prepareUploadedLogo(opts: {
   tenantId: string;
-  customerId: string;
+  customerId?: string | null;
+  blobKey?: string | null;
   bytes: Buffer;
   filename?: string | null;
   contentType?: string | null;
@@ -63,7 +64,8 @@ export async function prepareUploadedLogo(opts: {
   if (!decodeImageForPdf(bytes)) throw new Error("Logo image could not be read. Try a simpler PNG or JPEG.");
   const contentType = kind === "png" ? "image/png" : "image/jpeg";
   const ext = kind === "png" ? "png" : "jpg";
-  const blobUrl = await putVercelBlob(safeLogoName(opts.tenantId, opts.customerId, ext), bytes, contentType);
+  const blobKey = String(opts.blobKey || opts.customerId || "logo");
+  const blobUrl = await putVercelBlob(safeLogoName(opts.tenantId, blobKey, ext), bytes, contentType);
   if (blobUrl) {
     return {
       logoUrl: blobUrl,
