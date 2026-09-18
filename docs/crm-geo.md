@@ -13,6 +13,8 @@ Never ALTER `NTE_*`. Columns are probed at read time.
 
 **Contacts (`public.nte_contacts`)**
 
+Customers only (`party_type = 'customer'`). Vendors are excluded from `/crm/contacts` and Near me. Query filter only — never ALTER `NTE_*`.
+
 1. Own: `addr1`, `city`, `state`, `zip`, `country`
 2. Else the linked account ship-to, else bill-to (`nte_customer_id` join)
 

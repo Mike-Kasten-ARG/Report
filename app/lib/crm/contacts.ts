@@ -20,12 +20,15 @@ import { type CrmContactCreate } from "./contactCreate";
 import { writeCrmAuditEvent } from "./audit";
 import { getContactsSql } from "./contactsDb";
 import {
+  andContactCustomerOnlySql,
   CONTACTS_ALIAS_NORM,
   CONTACTS_SEARCHED_RELATIONS,
   CONTACTS_TABLE_SCHEMA,
+  contactCustomerOnlySql,
   contactDisplayName,
   contactReturningSql,
   contactSelectSql,
+  CRM_CONTACT_CUSTOMER_PARTY,
   decodeCompositeContactId,
   encodeCompositeContactId,
   formatContactTableName,
@@ -424,10 +427,7 @@ function buildFilterSql(
   const clauses: string[] = [];
   const params: unknown[] = [];
 
-  if (filters.partyType && map.partyType) {
-    params.push(filters.partyType);
-    clauses.push("lower(COALESCE(" + quoteIdent(map.partyType) + "::text, '')) = lower($" + params.length + ")");
-  }
+  clauses.push(contactCustomerOnlySql(map));
 
   if (filters.contactType && map.contactType) {
     params.push(filters.contactType);
@@ -551,7 +551,9 @@ export async function loadCrmContacts(filters: {
           quoteIdent(map.partyType) +
           "::text) AS party_type FROM " +
           rel +
-          " WHERE NULLIF(TRIM(" +
+          " WHERE " +
+          contactCustomerOnlySql(map) +
+          " AND NULLIF(TRIM(" +
           quoteIdent(map.partyType) +
           "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
       );
@@ -661,7 +663,9 @@ export async function loadCrmContacts(filters: {
           quoteIdent(map.partyType) +
           "::text) AS party_type FROM " +
           rel +
-          " WHERE NULLIF(TRIM(" +
+          " WHERE " +
+          contactCustomerOnlySql(map) +
+          " AND NULLIF(TRIM(" +
           quoteIdent(map.partyType) +
           "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
       );
@@ -713,7 +717,9 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
         contactSelectSql(rel, resolved.columns) +
           " WHERE TRIM(" +
           quoteIdent(map.id) +
-          "::text) = $1 LIMIT 2",
+          "::text) = $1 AND " +
+          contactCustomerOnlySql(map) +
+          " LIMIT 2",
         map,
         join
       ),
@@ -740,7 +746,10 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
       const rows = await execSql(
         sql,
         wrapWithAccountName(
-          contactSelectSql(rel, resolved.columns) + " WHERE " + clauses.join(" AND ") + " LIMIT 2",
+          contactSelectSql(rel, resolved.columns) +
+            " WHERE " +
+            andContactCustomerOnlySql(map, clauses.join(" AND ")) +
+            " LIMIT 2",
           map,
           join
         ),
@@ -761,7 +770,10 @@ function contactWhereSql(
 ): { sql: string; params: unknown[] } | null {
   if (map.id) {
     return {
-      sql: "TRIM(" + quoteIdent(map.id) + "::text) = $" + startIndex,
+      sql: andContactCustomerOnlySql(
+        map,
+        "TRIM(" + quoteIdent(map.id) + "::text) = $" + startIndex
+      ),
       params: [wanted],
     };
   }
@@ -779,7 +791,7 @@ function contactWhereSql(
     );
   }
   if (!clauses.length) return null;
-  return { sql: clauses.join(" AND "), params: params };
+  return { sql: andContactCustomerOnlySql(map, clauses.join(" AND ")), params: params };
 }
 
 /**
@@ -963,7 +975,7 @@ export async function createCrmContact(opts: {
   addValue(map.title, opts.write.title, true);
   addValue(map.contactType, opts.write.contactType, true);
   addValue(map.nteCustomerId, opts.write.nteCustomerId, true);
-  addValue(map.partyType, opts.write.partyType, true);
+  addValue(map.partyType, CRM_CONTACT_CUSTOMER_PARTY);
   addValue(map.tenantId, opts.tenantId, true);
   if (map.isPrimaryEmail && opts.write.isPrimaryEmail != null) {
     addValue(map.isPrimaryEmail, opts.write.isPrimaryEmail);
