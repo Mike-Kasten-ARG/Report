@@ -118,6 +118,7 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("Never discuss commission, commission %, GP %, or pay") >= 0);
   assert.ok(prompt.indexOf("Quotes are status and $ only") >= 0);
   assert.ok(prompt.indexOf("no commissions") >= 0);
+  assert.match(prompt, /Do not answer commissions/);
   assert.ok(/not Hermes/i.test(prompt));
   assert.ok(isCrmAskSurface("crm"));
   assert.equal(isCrmAskSurface("collections"), false);

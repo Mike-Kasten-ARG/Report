@@ -1,6 +1,7 @@
 /**
  * CRM #2 follow-up model — client-safe. No CRM_DATABASE_URL, no neon.
  * Persistence lives in activitiesMvp.ts.
+ * Hard rule: no commission fields or copy. Not a CRM object.
  */
 
 import { crmAccountHref } from "./accountsRoutes";

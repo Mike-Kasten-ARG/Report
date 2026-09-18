@@ -130,6 +130,7 @@ CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
   WHERE contact_id IS NOT NULL;
 
 -- CRM #2 follow-ups / next action. Additive on crm_* only.
+-- Hard rule: do not add commission columns. Not a CRM object.
 -- CREATE TABLE IF NOT EXISTS does not add columns to an existing table.
 -- Never ALTER NTE_* / Inform masters.
 ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS account_cust_num text;
