@@ -20,7 +20,9 @@ import {
 } from "./geo";
 import { attachDistances } from "./geoLocate";
 import {
+  crmBookScopeInvoiceCustWhere,
   crmBookScopeSlsmanWhere,
+  invoiceCustSalesmanAvailable,
   isCrmBookUnrestricted,
   pickCustomerSalesmanColumn,
   type CrmBookScope,
@@ -216,10 +218,20 @@ export async function listCrmAccountsPage(opts: {
   const params: unknown[] = [];
   const where = [tenantWhere(cols, crmTenantMatchers(opts.tenantId), params), searchWhere(cols, textField(opts.q), params)];
   const scoped = !isCrmBookUnrestricted(opts.bookScope);
-  if (scoped && cols.salesman) {
-    where.push(crmBookScopeSlsmanWhere(opts.bookScope, ident(cols.salesman), params));
-  } else if (scoped && !cols.salesman) {
-    where.push("FALSE");
+  if (scoped) {
+    const bookParts: string[] = [];
+    if (cols.salesman) {
+      bookParts.push(crmBookScopeSlsmanWhere(opts.bookScope, ident(cols.salesman), params));
+    }
+    const custKeys = [ident(cols.id)];
+    if (cols.accountNumber) custKeys.push(ident(cols.accountNumber));
+    if (cols.informCustomerId) custKeys.push(ident(cols.informCustomerId));
+    if (await invoiceCustSalesmanAvailable(sql)) {
+      bookParts.push(
+        crmBookScopeInvoiceCustWhere(opts.bookScope, custKeys, params, crmTenantMatchers(opts.tenantId))
+      );
+    }
+    where.push(bookParts.length ? "(" + bookParts.join(" OR ") + ")" : "FALSE");
   }
   const lite = !!opts.lite;
   const near = !!(opts.origin && customerGeoHasAddress(cols.geo));

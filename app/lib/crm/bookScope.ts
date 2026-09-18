@@ -4,10 +4,11 @@
  * Map: public.crm_user_salesman (user_id, tenant_id, slsman, role).
  * User↔slsman only. Manager sees the entire tenant book — no reps map.
  *
- *   salesperson → customers on nte_customer whose existing salesman field
- *                 matches crm_user_salesman.slsman (probe, never ALTER)
- *   manager     → all (entire tenant CRM book)
- *   master / session.isMaster → unrestricted
+ *   salesperson → customers whose existing nte_customer salesman field
+ *                 OR invoice header slsman (nte_invoice_h.slsman → cust_num)
+ *                 matches crm_user_salesman.slsman. Probe, never ALTER.
+ *   manager     → all (entire tenant CRM book — every salesman)
+ *   master / session.isMaster → all / unrestricted
  *
  * Coder 2: copy GET /api/crm/accounts onto contacts / opps / quotes / dash.
  * Seed + role UI are out of scope.
@@ -21,6 +22,7 @@ import { getCrmSql } from "./db";
 import { isCrmSchemaSetupError, probeCrmTable } from "./schemaErrors";
 
 export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
+export const CRM_INVOICE_H_TABLE = "public.nte_invoice_h";
 
 /** Existing nte_customer salesman fields. Probe only — never ADD COLUMN. */
 export const NTE_CUSTOMER_SALESMAN_CANDIDATES = [
@@ -165,6 +167,50 @@ export function crmBookScopeSlsmanWhere(
     placeholders.push("$" + params.length);
   }
   return "LOWER(TRIM(" + slsmanSql + "::text)) IN (" + placeholders.join(", ") + ")";
+}
+
+/**
+ * Invoice cust salesman: nte_invoice_h.slsman → cust_num (GRANT only, never ALTER).
+ * customerIdSqls are already-safe nte_customer id / cust_num expressions.
+ */
+export function crmBookScopeInvoiceCustWhere(
+  scope: CrmBookScope | null | undefined,
+  customerIdSqls: string[],
+  params: unknown[],
+  tenantMatchers: string[]
+): string {
+  if (isCrmBookUnrestricted(scope)) return "TRUE";
+  const codes = crmBookScopeSlsmanCodes(scope);
+  if (!codes.length || !customerIdSqls.length) return "FALSE";
+  const slsmanPlaceholders: string[] = [];
+  for (let i = 0; i < codes.length; i++) {
+    params.push(codes[i]);
+    slsmanPlaceholders.push("$" + params.length);
+  }
+  const keys: string[] = [];
+  for (let i = 0; i < customerIdSqls.length; i++) {
+    keys.push("TRIM(" + customerIdSqls[i] + "::text)");
+  }
+  const tenantSql = tenantInSql("h.tenant_id", tenantMatchers, params);
+  return (
+    "EXISTS (SELECT 1 FROM public.nte_invoice_h h" +
+    " WHERE LOWER(TRIM(h.slsman::text)) IN (" +
+    slsmanPlaceholders.join(", ") +
+    ") AND TRIM(h.cust_num::text) IN (" +
+    keys.join(", ") +
+    ") AND " +
+    tenantSql +
+    ")"
+  );
+}
+
+export async function invoiceCustSalesmanAvailable(sql: any): Promise<boolean> {
+  try {
+    await probeCrmTable(sql, "nte_invoice_h");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function customerMatchesBookSlsman(

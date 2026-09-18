@@ -8,7 +8,9 @@ import {
   CRM_USER_SALESMAN_TABLE,
   NTE_CUSTOMER_SALESMAN_CANDIDATES,
   allCrmBookScope,
+  CRM_INVOICE_H_TABLE,
   crmBookScopeFromRows,
+  crmBookScopeInvoiceCustWhere,
   crmBookScopeSlsmanCodes,
   crmBookScopeSlsmanWhere,
   customerMatchesBookSlsman,
@@ -31,6 +33,7 @@ test("CRM book roles are salesperson | manager | master on crm_user_salesman", f
   assert.equal(parseCrmBookRole("master"), "master");
   assert.equal(parseCrmBookRole("admin"), null);
   assert.equal(CRM_USER_SALESMAN_TABLE, "public.crm_user_salesman");
+  assert.equal(CRM_INVOICE_H_TABLE, "public.nte_invoice_h");
   assert.equal(NTE_CUSTOMER_SALESMAN_CANDIDATES[0], "slsman");
   assert.equal(pickCustomerSalesmanColumn(["id", "name", "slsman"]), "slsman");
   assert.equal(pickCustomerSalesmanColumn(["SALESMAN", "id"]), "SALESMAN");
@@ -101,6 +104,11 @@ test("copyable SQL: manager/master TRUE; salesperson filters nte_customer salesm
   });
   assert.equal(crmBookScopeSlsmanWhere(self, "slsman", params), "LOWER(TRIM(slsman::text)) IN ($1)");
   assert.deepEqual(params, ["lee"]);
+  const invoiceSql = crmBookScopeInvoiceCustWhere(self, ["id", "cust_num"], params, ["yb"]);
+  assert.match(invoiceSql, /FROM public\.nte_invoice_h h/);
+  assert.match(invoiceSql, /h\.slsman/);
+  assert.match(invoiceSql, /h\.cust_num/);
+  assert.deepEqual(params, ["lee", "lee", "yb"]);
 
   const empty = crmBookScopeFromRows({
     session: REP_SESSION,
@@ -123,7 +131,10 @@ test("owner pack is crm_user_salesman; no so_h, no manager_reps, no NTE ALTER", 
   assert.doesNotMatch(schemaSql, /ALTER TABLE public\.nte_/i);
   assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_user_slsman/);
   assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_manager_reps/);
+  assert.doesNotMatch(schemaSql, /manager_user_id/);
   assert.doesNotMatch(schemaSql, /nte_so_h/);
+  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_invoice_h/);
+  assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.nte_invoice_h/);
   assert.doesNotMatch(schemaSql, /commission/i);
 
   const helper = readFileSync(join(here, "bookScope.ts"), "utf8");
@@ -133,6 +144,7 @@ test("owner pack is crm_user_salesman; no so_h, no manager_reps, no NTE ALTER", 
   assert.doesNotMatch(helper, /commission/i);
   assert.doesNotMatch(helper, /nte_so_h/);
   assert.doesNotMatch(helper, /CREATE TABLE IF NOT EXISTS public\.crm_manager_reps/);
+  assert.match(helper, /nte_invoice_h/);
   assert.match(helper, /probeCrmTable/);
   assert.match(helper, /export async function resolveCrmBookScope/);
   assert.match(helper, /nte_customer/);
@@ -145,6 +157,7 @@ test("owner pack is crm_user_salesman; no so_h, no manager_reps, no NTE ALTER", 
 
   const accountsSrc = readFileSync(join(here, "accounts.ts"), "utf8");
   assert.match(accountsSrc, /crmBookScopeSlsmanWhere/);
+  assert.match(accountsSrc, /crmBookScopeInvoiceCustWhere/);
   assert.match(accountsSrc, /pickCustomerSalesmanColumn/);
   assert.doesNotMatch(accountsSrc, /CREATE TABLE/i);
 
