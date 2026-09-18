@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   LETTER_INVOICE_MAX,
+  LETTERS_BLAST_EMAIL_PATH,
   STUB_LETTER_TYPES,
   assignCollectionLetters,
   buildLetterActionBody,
+  buildLetterBlastBody,
   fetchLetterTypes,
   parseLetterTypesPayload,
+  postCollectionLetterBlast,
   printCollectionLettersPdf,
 } from "./letterClient";
 
@@ -99,6 +102,46 @@ test("assignCollectionLetters returns { ok, assignmentId } and Unauthorized on 4
   assert.equal(unauth.status, 401);
   assert.equal(unauth.error, "Unauthorized");
   assert.equal(unauth.assignmentId, null);
+});
+
+test("buildLetterBlastBody is one invoice list plus optional this-send overrides", function () {
+  const body = buildLetterBlastBody(
+    { id: "reminder", name: "Reminder", key: "reminder" },
+    ["INV-1", "INV-2"],
+    { C1: "ap@acme.com" },
+    true
+  );
+  assert.equal(LETTERS_BLAST_EMAIL_PATH, "/api/collections/letters/blast-email");
+  assert.deepEqual(body.invoiceIds, ["INV-1", "INV-2"]);
+  assert.equal(body.preview, true);
+  assert.deepEqual(body.overrides, { C1: "ap@acme.com" });
+  assert.equal("customerId" in body, false);
+});
+
+test("postCollectionLetterBlast posts to blast-email and returns per-customer rows", async function () {
+  const body = buildLetterBlastBody({ id: "reminder", name: "Reminder", key: "reminder" }, ["INV-1"]);
+  const ok = await postCollectionLetterBlast(body, async function (url, init) {
+    assert.equal(String(url), LETTERS_BLAST_EMAIL_PATH);
+    assert.equal(init && init.method, "POST");
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        preview: false,
+        sent: 1,
+        skipped: 0,
+        errors: 0,
+        rows: [{ customerId: "C1", invoiceIds: ["INV-1"], status: "sent" }],
+      }),
+      { status: 200 }
+    );
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.result && ok.result.sent, 1);
+  const unauth = await postCollectionLetterBlast(body, async function () {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+  });
+  assert.equal(unauth.ok, false);
+  assert.equal(unauth.status, 401);
 });
 
 test("printCollectionLettersPdf returns application/pdf via fetch→blob", async function () {

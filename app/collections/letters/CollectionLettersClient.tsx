@@ -9,6 +9,8 @@ import Customer360Link from "../../components/Customer360Link";
 import { collectionsBucketHref, collectionsBucketLabel, type CollectionsBucket } from "../../lib/collections/buckets";
 import { emptyBrokenPtpLookup, fetchBrokenPtpLookup, type BrokenPtpLookup } from "../../lib/collections/brokenPtp";
 import { fetchLetterCustomers, type LetterCustomer } from "../../lib/collections/invoiceShape";
+import LetterBlastPanel from "../../components/collections/LetterBlastPanel";
+import { selectedBlastPacksFromWorklist } from "../../lib/collections/letterBlast";
 import {
   STUB_LETTER_TYPES,
   assignCollectionLetters,
@@ -84,9 +86,10 @@ export default function CollectionLettersClient({
   const [drawerCustomer, setDrawerCustomer] = useState<LetterCustomer | null>(null);
   const [createCustomer, setCreateCustomer] = useState<LetterCustomer | null>(null);
   const [showCreate, setShowCreate] = useState(true);
-  const [busy, setBusy] = useState<"assign" | "print" | null>(null);
+  const [busy, setBusy] = useState<"assign" | "print" | "blast" | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showBlast, setShowBlast] = useState(false);
 
   useEffect(
     function () {
@@ -94,6 +97,7 @@ export default function CollectionLettersClient({
       setLoading(true);
       setLoadError(null);
       setSelected({});
+      setShowBlast(false);
       setPtpLookup(emptyBrokenPtpLookup());
       fetchBrokenPtpLookup().then(function (ptp) {
         if (cancelled) return;
@@ -221,6 +225,13 @@ export default function CollectionLettersClient({
       return types[0] || null;
     },
     [types, typeId]
+  );
+
+  const selectedPacks = useMemo(
+    function () {
+      return selectedBlastPacksFromWorklist(customers, selected);
+    },
+    [customers, selected]
   );
 
   function toggleOpen(id: string) {
@@ -439,7 +450,15 @@ export default function CollectionLettersClient({
             </select>
           </label>
           <p className="text-sm text-m-text-muted">
-            {selectedIds.length ? compactCount(selectedIds.length) + " selected" : "No invoices selected"}
+            {selectedIds.length
+              ? compactCount(selectedIds.length) +
+                " invoice" +
+                (selectedIds.length === 1 ? "" : "s") +
+                " · " +
+                compactCount(selectedPacks.length) +
+                " customer" +
+                (selectedPacks.length === 1 ? "" : "s")
+              : "No invoices selected"}
             {selectedIds.length > LETTER_INVOICE_MAX ? " · first " + LETTER_INVOICE_MAX + " will print" : ""}
             {typesStub ? " · letter types stubbed" : ""}
           </p>
@@ -448,11 +467,43 @@ export default function CollectionLettersClient({
           <button type="button" className="ui-btn" disabled={!!busy || !selectedIds.length} onClick={runAssign}>
             {busy === "assign" ? "Assigning…" : "Assign letter type"}
           </button>
+          <button
+            type="button"
+            className="ui-btn"
+            disabled={!!busy || !selectedPacks.length}
+            onClick={function () {
+              setActionError(null);
+              setShowBlast(true);
+            }}
+          >
+            Blast email
+          </button>
           <button type="button" className="ui-btn-primary" disabled={!!busy || !selectedIds.length} onClick={runPrint}>
             {busy === "print" ? "Printing…" : "Print PDF"}
           </button>
         </div>
       </div>
+
+      {showBlast ? (
+        <LetterBlastPanel
+          letterType={selectedType}
+          packs={selectedPacks}
+          busy={busy === "blast"}
+          onBusy={function (next) {
+            setBusy(next ? "blast" : null);
+          }}
+          onClose={function () {
+            if (busy === "blast") return;
+            setShowBlast(false);
+          }}
+          onFlash={function (message) {
+            setFlash(message);
+          }}
+          onError={function (message) {
+            setActionError(message || null);
+          }}
+        />
+      ) : null}
 
       {typesNote ? (
         <p className="mb-4 rounded-lg border border-m-border bg-m-card/50 px-3 py-2 text-xs text-m-text-muted">{typesNote}</p>

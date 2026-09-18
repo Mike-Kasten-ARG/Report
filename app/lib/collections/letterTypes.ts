@@ -1,5 +1,6 @@
 /**
- * Letter Type Master + Coder 2/4 print-pack contract. Email is out of scope.
+ * Letter Type Master + Coder 2/4 print-pack contract.
+ * Blast email is a separate send path (POST /api/collections/letters/blast-email).
  *
  * Store: public.collection_letter_types (global, not tenant-scoped)
  *   id text PK, key text UNIQUE, name text,
@@ -31,8 +32,13 @@
  *      Company letterhead + sender from public.collection_letterhead_settings
  *      (GET/POST/DELETE /api/collections/letterhead). Distinct from customer logos.
  *
+ * POST /api/collections/letters/blast-email
+ *      body { letterTypeId | key, invoiceIds, overrides?: { [customerId]: email }, preview?: true }
+ *      One email per customer. Server regroups invoices (no cross-customer leakage).
+ *      Recipients from Customer→Email xref (stub: xref_not_loaded). Overrides are not stored.
+ *
  * GET  /api/collections/letters/history
- *      ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf&from=&to=&limit=
+ *      ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf|email&from=&to=&limit=
  *      → { events: [{ id, action, when, user, template, invoiceIds, customerId }] }
  *
  * Customer 360 from a letter row (do not invent a second 360 route):

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/collections/letters/history
- * Filters: customerId, invoiceId, letterTypeId|key, action=assign|pdf, from, to, limit
+ * Filters: customerId, invoiceId, letterTypeId|key, action=assign|pdf|email, from, to, limit
  */
 export async function GET(request: Request) {
   try {

@@ -6,14 +6,18 @@
  * 1) GET  /api/collections/letter-types → [{ id, name, key }]
  * 2) POST /api/collections/letters/assign { letterTypeId|key, invoiceIds, customerId? }
  * 3) POST /api/collections/letters/pdf    { letterTypeId|key, invoiceIds } → application/pdf
+ * 4) POST /api/collections/letters/blast-email
+ *      { letterTypeId|key, invoiceIds, overrides?, preview? }
+ *      → one email per customer (server regroups; no mixed-customer send)
  */
 
 import { LETTER_INVOICE_MAX } from "./letterTypes";
+import { LETTERS_BLAST_EMAIL_PATH, type LetterBlastResult } from "./letterBlast";
 
 export const LETTER_TYPES_PATH = "/api/collections/letter-types";
 export const LETTERS_ASSIGN_PATH = "/api/collections/letters/assign";
 export const LETTERS_PDF_PATH = "/api/collections/letters/pdf";
-export { LETTER_INVOICE_MAX };
+export { LETTER_INVOICE_MAX, LETTERS_BLAST_EMAIL_PATH };
 
 export type LetterType = {
   id: string;
@@ -284,6 +288,64 @@ export async function printCollectionLettersPdf(
       pending: false,
       status: 0,
       error: e && e.message ? String(e.message) : "PDF request failed",
+    };
+  }
+}
+
+export type LetterBlastBody = LetterActionBody & {
+  preview?: boolean;
+  overrides?: Record<string, string>;
+};
+
+export function buildLetterBlastBody(
+  type: LetterType,
+  invoiceIds: string[],
+  overrides?: Record<string, string> | null,
+  preview?: boolean
+): LetterBlastBody {
+  const body: LetterBlastBody = buildLetterActionBody(type, invoiceIds);
+  if (preview) body.preview = true;
+  if (overrides && Object.keys(overrides).length) body.overrides = overrides;
+  return body;
+}
+
+export async function postCollectionLetterBlast(
+  body: LetterBlastBody,
+  fetcher: typeof fetch = fetch
+): Promise<{ ok: boolean; status: number; error: string | null; result: LetterBlastResult | null }> {
+  try {
+    const res = await fetcher(LETTERS_BLAST_EMAIL_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 401) {
+      return { ok: false, status: 401, error: "Unauthorized", result: null };
+    }
+    const payload = await res.json().catch(function () {
+      return null;
+    });
+    const row = asRecord(payload);
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: text(row && row.error) || "Blast email failed (" + res.status + ")",
+        result: null,
+      };
+    }
+    return {
+      ok: true,
+      status: res.status,
+      error: null,
+      result: payload as LetterBlastResult,
+    };
+  } catch (e: any) {
+    return {
+      ok: false,
+      status: 0,
+      error: e && e.message ? String(e.message) : "Blast email request failed",
+      result: null,
     };
   }
 }

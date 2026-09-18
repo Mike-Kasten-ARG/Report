@@ -1,14 +1,14 @@
 /**
- * Letter history log: one append-only row per assign or PDF print pack.
+ * Letter history log: one append-only row per assign, PDF print pack, or blast email.
  * Stored in public.collection_letter_assignments (same table as #119).
  *
  * GET /api/collections/letters/history
- *   ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf&from=&to=&limit=
+ *   ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf|email&from=&to=&limit=
  */
 
 import { LETTER_TYPES, resolveLetterType, uniqueInvoiceIds, type CollectionLetterType } from "./letterTypes";
 
-export const LETTER_HISTORY_ACTIONS = ["assign", "pdf"] as const;
+export const LETTER_HISTORY_ACTIONS = ["assign", "pdf", "email"] as const;
 export type LetterHistoryAction = (typeof LETTER_HISTORY_ACTIONS)[number];
 
 export type LetterHistoryEvent = {
@@ -62,8 +62,9 @@ export function parseHistoryDate(value: unknown): string | null {
 
 export function parseLetterHistoryAction(value: unknown): LetterHistoryAction | null {
   const raw = text(value).toLowerCase();
-  if (raw === "assign" || raw === "pdf") return raw;
+  if (raw === "assign" || raw === "pdf" || raw === "email") return raw;
   if (raw === "print" || raw === "printed") return "pdf";
+  if (raw === "emailed" || raw === "blast" || raw === "blast-email") return "email";
   return null;
 }
 

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Collection Letters · Ask Mike Collections",
-  description: "Assign collection letter types to open invoices and print PDFs.",
+  description: "Assign collection letter types, print PDFs, or blast email one letter per customer.",
 };
 
 export default function CollectionLettersPage({
