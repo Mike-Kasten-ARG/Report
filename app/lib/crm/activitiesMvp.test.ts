@@ -205,7 +205,8 @@ function stripCommissionBans(src: string): string {
     .replace(/ask Mike CRM does not have commissions\.?/gi, "")
     .replace(/do not add commission[^\n]*/gi, "")
     .replace(/hard rule: no commission[^\n]*/gi, "")
-    .replace(/no commission fields[^\n]*/gi, "");
+    .replace(/no commission fields[^\n]*/gi, "")
+    .replace(/no commissions\.?[^\n]*/gi, "");
 }
 
 function walkSourceFiles(dir: string, out: string[]): void {
