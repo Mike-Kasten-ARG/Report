@@ -16,7 +16,12 @@ import {
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
-import { isWhyDownQuestion, overlayWhyDownContextForDisplay, sanitizeWhyDownContext } from "../bi/whyDown";
+import {
+  isWhyDownQuestion,
+  overlayWhyDownContextForDisplay,
+  sanitizeWhyDownContext,
+  type WhyDownContext,
+} from "../bi/whyDown";
 import {
   overlayAskLinkList,
   overlayAskSalesmanMentions,
@@ -339,6 +344,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     question: question,
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
   };
+  const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
   const overlayCrmTools = isCrmAskSurface(surface) && overlayDemo;
 
@@ -383,11 +389,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         JSON.stringify(prep),
     });
   }
-  if (ctx.whyDownContext || isWhyDownQuestion(question)) {
-    const whyShown =
-      overlayDemo && ctx.whyDownContext
-        ? overlayWhyDownContextForDisplay(ctx.whyDownContext)
-        : ctx.whyDownContext;
+  if (whyCtx || isWhyDownQuestion(question)) {
+    const whyShown = overlayDemo ? overlayWhyDownContextForDisplay(whyCtx) : whyCtx;
     messages.push({
       role: "user",
       content:
