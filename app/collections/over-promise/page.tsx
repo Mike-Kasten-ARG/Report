@@ -3,8 +3,8 @@ import CollectionsOverPromise from "../../components/CollectionsOverPromise";
 import CollectionsPageFrame from "../../components/CollectionsPageFrame";
 
 export const metadata: Metadata = {
-  title: "Over-promise · Ask Mike Collections",
-  description: "Invoices whose open AR exceeds related promise-to-pay, including broken PTPs.",
+  title: "Invoices exceeding promise · Ask Mike Collections",
+  description: "Customers and invoices whose open AR exceeds the customer's promise-to-pay.",
 };
 
 export const dynamic = "force-dynamic";

@@ -2,6 +2,8 @@ import type { NextResponse } from "next/server";
 import { getSql } from "../db";
 import { requireCollectionsTenant } from "./letterAuth";
 import { loadCollectionsAgingSummary } from "./loadAging";
+import { loadOverPromiseWorklist } from "./loadOverPromise";
+import { exceedingPromiseMetric } from "./overPromise";
 import {
   agingBucketsFromApiPayload,
   agingFromSqlRows,
@@ -177,6 +179,22 @@ export async function loadOverdueFollowUpsFromStore(tenantId: string): Promise<S
   }
 }
 
+export async function loadExceedingPromiseKpi(opts: {
+  companyTag: string;
+  tenantId: string;
+}): Promise<StripCountMetric> {
+  const tenantId = String(opts.tenantId || "").trim();
+  const companyTag = String(opts.companyTag || "").trim();
+  if (!tenantId) return emptyCountMetric("Exceeding-promise is not available yet.");
+  try {
+    const data = await loadOverPromiseWorklist({ tenantId: tenantId, companyTag: companyTag });
+    return exceedingPromiseMetric(data.summary);
+  } catch (e) {
+    if (dbUnavailable(e)) return emptyCountMetric("Exceeding-promise is not available yet.");
+    return emptyCountMetric("Exceeding-promise is not available yet.");
+  }
+}
+
 export async function loadCollectionsManagerStrip(opts: {
   companyTag: string;
   tenantId: string;
@@ -184,11 +202,12 @@ export async function loadCollectionsManagerStrip(opts: {
   const companyTag = String(opts.companyTag || "");
   const tenantId = String(opts.tenantId || "");
 
-  const [agingApi, openPtp, lettersSent, overdueFollowUps] = await Promise.all([
+  const [agingApi, openPtp, lettersSent, overdueFollowUps, exceedingPromise] = await Promise.all([
     loadAgingFromCollectionsApi(companyTag),
     loadOpenPtp(tenantId),
     loadLettersSent(tenantId),
     loadOverdueFollowUpsFromStore(tenantId),
+    loadExceedingPromiseKpi({ companyTag: companyTag, tenantId: tenantId }),
   ]);
 
   return {
@@ -196,6 +215,7 @@ export async function loadCollectionsManagerStrip(opts: {
     openPtp: openPtp,
     lettersSent: lettersSent,
     overdueFollowUps: overdueFollowUps,
+    exceedingPromise: exceedingPromise,
   };
 }
 

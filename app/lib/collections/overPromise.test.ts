@@ -2,11 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { customer360Href } from "../mikes360/customerHref";
 import {
+  buildExceedingPromiseCustomers,
   buildOverPromiseRows,
+  exceedingPromiseMetric,
+  filterExceedingPromiseCustomers,
   isNonKeptPromise,
   overPromiseReasonLabel,
+  promisedCoverByCustomer,
   promisedCoverByInvoice,
+  summarizeExceedingPromise,
   summarizeOverPromise,
+  uniqueCustomerIdsFromPromises,
   uniqueInvoiceIdsFromPromises,
 } from "./overPromise";
 import { summarizePromisesByCustomer } from "./promiseModel";
@@ -183,4 +189,91 @@ test("rows carry Customer 360 and Letters deep-links", function () {
   const rolled = summarizeOverPromise(rows);
   assert.equal(rolled.invoiceCount, 1);
   assert.equal(rolled.deltaAmount, 175);
+  assert.equal(rolled.excessAmount, 175);
+  assert.equal(rows[0].excess, 175);
+  assert.equal(rows[0].followUpAt, "2026-09-20");
+});
+
+test("customer grain: open AR exceeds the customer's non-kept PTP (untagged invoices)", function () {
+  const customers = buildExceedingPromiseCustomers({
+    invoices: [
+      invoice({ invoiceId: "INV-A", openAmount: 400, customerId: "C9", customerName: "North" }),
+      invoice({ invoiceId: "INV-B", openAmount: 150, customerId: "C9", customerName: "North" }),
+    ],
+    promises: [
+      promise({
+        id: "p1",
+        customerId: "C9",
+        customerName: "North",
+        amount: 200,
+        status: "open",
+        followUpAt: "2026-09-22",
+      }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0].customerId, "C9");
+  assert.equal(customers[0].promisedAmount, 200);
+  assert.equal(customers[0].openAmount, 550);
+  assert.equal(customers[0].excess, 350);
+  assert.equal(customers[0].followUpAt, "2026-09-22");
+  assert.equal(customers[0].invoiceCount, 2);
+  assert.deepEqual(
+    customers[0].invoices.map(function (row) {
+      return row.invoiceId;
+    }),
+    ["INV-A", "INV-B"]
+  );
+  assert.deepEqual(uniqueCustomerIdsFromPromises([
+    promise({ id: "p1", customerId: "C9", amount: 200, status: "open", followUpAt: "2026-09-22" }),
+  ], TODAY), ["C9"]);
+});
+
+test("customer grain skips when open AR does not exceed promised $", function () {
+  const customers = buildExceedingPromiseCustomers({
+    invoices: [invoice({ invoiceId: "INV-1", openAmount: 100 })],
+    promises: [promise({ id: "p1", invoiceIds: ["INV-1"], amount: 100, status: "open", followUpAt: "2026-09-20" })],
+    today: TODAY,
+  });
+  assert.equal(customers.length, 0);
+});
+
+test("customer promised $ sums every non-kept PTP; kept is ignored; follow-up is earliest", function () {
+  const cover = promisedCoverByCustomer(
+    [
+      promise({ id: "p1", amount: 40, status: "open", followUpAt: "2026-09-28" }),
+      promise({ id: "p2", invoiceIds: ["INV-1"], amount: 25, status: "open", followUpAt: "2026-09-18" }),
+      promise({ id: "p3", amount: 99, status: "kept", followUpAt: "2026-09-10" }),
+    ],
+    TODAY
+  );
+  assert.equal(cover["c1"].promisedAmount, 65);
+  assert.equal(cover["c1"].followUpAt, "2026-09-18");
+});
+
+test("exceeding KPI uses invoice count and excess $", function () {
+  const customers = buildExceedingPromiseCustomers({
+    invoices: [
+      invoice({ invoiceId: "INV-1", openAmount: 300 }),
+      invoice({ invoiceId: "INV-2", openAmount: 50, customerId: "C2", customerName: "Beta" }),
+    ],
+    promises: [
+      promise({ id: "p1", invoiceIds: ["INV-1"], amount: 100, status: "open", followUpAt: "2026-09-20" }),
+      promise({ id: "p2", customerId: "C2", customerName: "Beta", amount: 10, status: "open", followUpAt: "2026-09-21" }),
+    ],
+    today: TODAY,
+  });
+  const summary = summarizeExceedingPromise(customers);
+  assert.equal(summary.customerCount, 2);
+  assert.equal(summary.invoiceCount, 2);
+  assert.equal(summary.excessAmount, 240);
+  const kpi = exceedingPromiseMetric(summary);
+  assert.equal(kpi.available, true);
+  assert.equal(kpi.count, 2);
+  assert.equal(kpi.amount, 240);
+  assert.equal(kpi.note, "2 customers");
+  const filtered = filterExceedingPromiseCustomers(customers, "INV-2");
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].customerId, "C2");
 });

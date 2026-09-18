@@ -9,12 +9,13 @@ import { compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
 import {
   OVER_PROMISE_API,
-  overPromiseReasonLabel,
+  type ExceedingPromiseCustomer,
   type OverPromiseRow,
   type OverPromiseSummary,
 } from "../lib/collections/overPromise";
 
 type OverPromiseResponse = {
+  customers?: ExceedingPromiseCustomer[];
   rows?: OverPromiseRow[];
   summary?: OverPromiseSummary;
   source?: string;
@@ -31,20 +32,20 @@ function fmtMoney(n: number) {
   );
 }
 
-function fmtDate(value: string | null) {
+function fmtDate(value: string | null | undefined) {
   if (!value) return "—";
   return String(value).slice(0, 10);
 }
 
-function ReasonBadge({ row }: { row: OverPromiseRow }) {
-  const tone = row.broken
-    ? "border-red-400/40 bg-red-950/40 text-red-200"
-    : "border-amber-400/40 bg-amber-950/30 text-amber-100";
-  return (
-    <span className={`inline-flex min-h-7 items-center rounded-full border px-2 text-xs font-medium ${tone}`}>
-      {overPromiseReasonLabel(row.reason)}
-    </span>
-  );
+function invoiceListLabel(row: ExceedingPromiseCustomer) {
+  const invoices = Array.isArray(row.invoices) ? row.invoices : [];
+  if (!invoices.length) return "—";
+  const names = [];
+  for (let i = 0; i < invoices.length && names.length < 2; i++) {
+    names.push(invoices[i].invoiceNum);
+  }
+  if (invoices.length > 2) return names.join(", ") + " +" + (invoices.length - 2);
+  return names.join(", ");
 }
 
 const EMPTY_SUMMARY: OverPromiseSummary = {
@@ -53,6 +54,7 @@ const EMPTY_SUMMARY: OverPromiseSummary = {
   openAmount: 0,
   promisedAmount: 0,
   deltaAmount: 0,
+  excessAmount: 0,
   brokenCount: 0,
   overPromiseCount: 0,
 };
@@ -66,6 +68,7 @@ export default function CollectionsOverPromise() {
   const [data, setData] = useState<OverPromiseResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string>("");
 
   useEffect(() => {
     setDraftQ(q);
@@ -96,7 +99,7 @@ export default function CollectionsOverPromise() {
       .then(function (res) {
         if (cancelled) return;
         if (!res.ok || res.body?.error) {
-          setError(String(res.body?.error || "Failed to load over-promise worklist"));
+          setError(String(res.body?.error || "Failed to load invoices exceeding promise"));
           setData(res.body || null);
         } else {
           setData(res.body);
@@ -105,7 +108,7 @@ export default function CollectionsOverPromise() {
       })
       .catch(function (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Failed to load over-promise worklist");
+        setError(err instanceof Error ? err.message : "Failed to load invoices exceeding promise");
         setLoading(false);
       });
     return function () {
@@ -114,39 +117,44 @@ export default function CollectionsOverPromise() {
   }, [q]);
 
   if (loading && !data) {
-    return <UiLoading label="Loading over-promise worklist" />;
+    return <UiLoading label="Loading invoices exceeding promise" />;
   }
 
-  if (error && !data?.rows) {
-    return <UiError title="Over-promise worklist" error={error} />;
+  if (error && !data?.customers && !data?.rows) {
+    return <UiError title="Invoices exceeding promise" error={error} />;
   }
 
-  const rows = Array.isArray(data?.rows) ? data.rows : [];
+  const customers = Array.isArray(data?.customers) ? data.customers : [];
   const summary = data?.summary || EMPTY_SUMMARY;
+  const excess = summary.excessAmount != null ? summary.excessAmount : summary.deltaAmount;
 
   return (
     <div>
       <div className="mb-6">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Over-promise worklist</h1>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Invoices exceeding promise</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Invoices whose open AR exceeds related promise-to-pay, plus broken PTPs still carrying open dollars.
-          Promised $ is the sum of open or broken (non-kept) promises whose <code className="text-white/80">invoiceIds</code>{" "}
-          include that invoice. Customer 360 and Letters use the same deep-links as Task List.
+          Customers whose open AR is greater than their non-kept promise-to-pay. Excess = open $ − promised $.
+          Promised $ sums open or broken (not kept/cancelled) rows in <code className="text-white/80">collection_promises</code>.
+          Open $ is the same aging book as Homepage. Expand a customer to see invoices.
         </p>
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <KPICard title="Over-promise invoices" value={compactCount(summary.invoiceCount)} subtitle="Open $ exceeds promised $ or broken PTP" />
-        <KPICard title="Open $" value={compactMoney(summary.openAmount)} subtitle="Remaining AR on this list" />
-        <KPICard title="Promised $" value={compactMoney(summary.promisedAmount)} subtitle="Non-kept PTP covering these invoices" />
         <KPICard
-          title="Delta"
-          value={compactMoney(summary.deltaAmount)}
-          subtitle="Open − promised"
-          valueClassName={summary.deltaAmount > 0 ? "text-amber-200" : "text-white"}
+          title="Invoices exceeding promise"
+          value={compactCount(summary.invoiceCount)}
+          subtitle="Open invoices on customers over PTP"
         />
-        <KPICard title="Broken PTP" value={compactCount(summary.brokenCount)} subtitle="Invoices on a broken promise" />
+        <KPICard title="Customers" value={compactCount(summary.customerCount)} subtitle="Open AR exceeds promised $" />
+        <KPICard title="Open $" value={compactMoney(summary.openAmount)} subtitle="Remaining AR on this list" />
+        <KPICard title="Promised $" value={compactMoney(summary.promisedAmount)} subtitle="Non-kept PTP for these customers" />
+        <KPICard
+          title="Excess"
+          value={compactMoney(excess)}
+          subtitle="Open − promised"
+          valueClassName={excess > 0 ? "text-amber-200" : "text-white"}
+        />
       </div>
 
       <form
@@ -157,14 +165,14 @@ export default function CollectionsOverPromise() {
         }}
       >
         <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
-          Invoice or customer
+          Customer or invoice
           <input
             value={draftQ}
             onChange={function (event) {
               setDraftQ(event.target.value);
             }}
             className="ui-input"
-            placeholder="Search invoice, customer name, or #"
+            placeholder="Search customer name, #, or invoice"
           />
         </label>
         <button type="submit" className="ui-btn-primary">
@@ -180,67 +188,38 @@ export default function CollectionsOverPromise() {
 
       {loading ? <p className="mb-3 text-xs text-m-text-muted">Refreshing…</p> : null}
 
-      {!rows.length ? (
+      {!customers.length ? (
         <UiEmpty>
-          No over-promise invoices right now. Rows appear when an open invoice is listed on a promise-to-pay
-          and remaining AR is greater than that promised amount, or the related PTP is broken.
+          No invoices exceeding promise right now. A customer appears when they have an open or broken
+          promise-to-pay and remaining open AR is greater than that promised amount.
         </UiEmpty>
       ) : (
         <div className="ui-card overflow-hidden">
           <div className="overflow-x-auto table-scroll">
-            <table className="w-full min-w-[64rem] text-sm">
+            <table className="w-full min-w-[72rem] text-sm">
               <thead>
                 <tr className="border-b border-m-border bg-m-card">
-                  <th className="px-4 py-3 text-left text-m-text-muted">Invoice</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Customer</th>
-                  <th className="px-4 py-3 text-left text-m-text-muted">Promised $</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Invoice(s)</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Promise $</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Open $</th>
-                  <th className="px-4 py-3 text-left text-m-text-muted">Delta</th>
-                  <th className="px-4 py-3 text-left text-m-text-muted">Due / status</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Excess</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Follow-up</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Links</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map(function (row) {
+                {customers.map(function (row) {
+                  const expanded = openId === row.customerId;
                   return (
-                    <tr key={row.invoiceId} className="border-b border-m-border/50 hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 text-white">
-                        <span className="font-medium">{row.invoiceNum}</span>
-                        {row.bucket ? (
-                          <span className="block text-xs text-m-text-muted">{row.bucket}</span>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3 text-white">
-                        <Customer360Link customerId={row.customerId} customerKey={row.customerId}>
-                          {row.customerName}
-                        </Customer360Link>
-                        <span className="block text-xs text-m-text-muted">{row.customerId}</span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{fmtMoney(row.promisedAmount)}</td>
-                      <td className="px-4 py-3 whitespace-nowrap text-white/90">{fmtMoney(row.openAmount)}</td>
-                      <td
-                        className={`px-4 py-3 whitespace-nowrap tabular-nums ${
-                          row.delta > 0 ? "text-amber-200" : "text-white/90"
-                        }`}
-                      >
-                        {fmtMoney(row.delta)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="block whitespace-nowrap text-white/90">{fmtDate(row.dueDate)}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-m-text-muted">{row.status}</span>
-                          <ReasonBadge row={row} />
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <Link
-                          href={row.lettersHref}
-                          className="text-sm font-medium text-m-accent hover:underline underline-offset-2"
-                        >
-                          Letters
-                        </Link>
-                      </td>
-                    </tr>
+                    <CustomerRows
+                      key={row.customerId}
+                      row={row}
+                      expanded={expanded}
+                      onToggle={function () {
+                        setOpenId(expanded ? "" : row.customerId);
+                      }}
+                    />
                   );
                 })}
               </tbody>
@@ -249,5 +228,76 @@ export default function CollectionsOverPromise() {
         </div>
       )}
     </div>
+  );
+}
+
+function CustomerRows({
+  row,
+  expanded,
+  onToggle,
+}: {
+  row: ExceedingPromiseCustomer;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <>
+      <tr className="border-b border-m-border/50 hover:bg-white/[0.03]">
+        <td className="px-4 py-3 text-white">
+          <button
+            type="button"
+            className="mr-2 text-m-accent"
+            onClick={onToggle}
+            aria-expanded={expanded}
+            aria-label={expanded ? "Collapse invoices for " + row.customerName : "Show invoices for " + row.customerName}
+          >
+            {expanded ? "▾" : "▸"}
+          </button>
+          <Customer360Link customerId={row.customerId} customerKey={row.customerId}>
+            {row.customerName}
+          </Customer360Link>
+          <span className="block pl-6 text-xs text-m-text-muted">{row.customerId}</span>
+        </td>
+        <td className="px-4 py-3 text-white/90">
+          <button type="button" className="text-left hover:underline underline-offset-2" onClick={onToggle}>
+            {invoiceListLabel(row)}
+          </button>
+          <span className="block text-xs text-m-text-muted">{compactCount(row.invoiceCount)} open</span>
+        </td>
+        <td className="px-4 py-3 whitespace-nowrap text-white/90">{fmtMoney(row.promisedAmount)}</td>
+        <td className="px-4 py-3 whitespace-nowrap text-white/90">{fmtMoney(row.openAmount)}</td>
+        <td className="px-4 py-3 whitespace-nowrap tabular-nums text-amber-200">{fmtMoney(row.excess)}</td>
+        <td className="px-4 py-3 whitespace-nowrap text-white/90">
+          {fmtDate(row.followUpAt)}
+          {row.broken ? <span className="mt-1 block text-xs text-red-200">Broken PTP</span> : null}
+        </td>
+        <td className="px-4 py-3 whitespace-nowrap">
+          <Link
+            href={row.lettersHref}
+            className="text-sm font-medium text-m-accent hover:underline underline-offset-2"
+          >
+            Letters
+          </Link>
+        </td>
+      </tr>
+      {expanded
+        ? row.invoices.map(function (invoice) {
+            return (
+              <tr key={row.customerId + ":" + invoice.invoiceId} className="border-b border-m-border/30 bg-white/[0.02]">
+                <td className="px-4 py-2 pl-10 text-xs text-m-text-muted">Invoice</td>
+                <td className="px-4 py-2 text-white">
+                  <span className="font-medium">{invoice.invoiceNum}</span>
+                  {invoice.bucket ? <span className="ml-2 text-xs text-m-text-muted">{invoice.bucket}</span> : null}
+                </td>
+                <td className="px-4 py-2 whitespace-nowrap text-white/80">{fmtMoney(invoice.promisedAmount)}</td>
+                <td className="px-4 py-2 whitespace-nowrap text-white/80">{fmtMoney(invoice.openAmount)}</td>
+                <td className="px-4 py-2 whitespace-nowrap tabular-nums text-amber-100/90">{fmtMoney(invoice.excess)}</td>
+                <td className="px-4 py-2 whitespace-nowrap text-white/80">{fmtDate(invoice.followUpAt || row.followUpAt)}</td>
+                <td className="px-4 py-2 text-xs text-m-text-muted">{invoice.status}</td>
+              </tr>
+            );
+          })
+        : null}
+    </>
   );
 }

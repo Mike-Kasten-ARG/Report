@@ -175,7 +175,7 @@ export function suggestAskTools(question: string): string[] {
   if (/open order|expir.*quote|\bquotes?\b/.test(q)) addTool(hits, "get_open_orders_summary");
 
   if (
-    /days[- ]past[- ]due|aging bucket|open ar aging|collection letter|collections (aging|task|kpi|follow-?up)|promise to pay|\bptp\b|overdue follow-?up/.test(
+    /days[- ]past[- ]due|aging bucket|open ar aging|collection letter|collections (aging|task|kpi|follow-?up)|promise[- ]to[- ]pay|\bptp\b|overdue follow-?up|exceed.*promise|over-promise/.test(
       q
     )
   ) {

@@ -27,7 +27,7 @@ test("manager strip mounts on Homepage and Task List routes", function () {
   assert.equal(COLLECTIONS_MANAGER_STRIP_HREF, "/api/collections/manager-strip");
 });
 
-test("Collections nav is Homepage (Aging), Task List, Over-promise, Letters, Letter types, Document settings, and Notes", function () {
+test("Collections nav is Homepage (Aging), Task List, Exceeding promise, Letters, Letter types, Document settings, and Notes", function () {
   assert.deepEqual(
     COLLECTIONS_NAV.map(function (item) {
       return { id: item.id, name: item.name, path: item.path };
@@ -35,7 +35,7 @@ test("Collections nav is Homepage (Aging), Task List, Over-promise, Letters, Let
     [
       { id: "homepage", name: "Homepage (Aging)", path: "/collections/homepage" },
       { id: "task-list", name: "Task List", path: "/collections/task-list" },
-      { id: "over-promise", name: "Over-promise", path: "/collections/over-promise" },
+      { id: "over-promise", name: "Exceeding promise", path: "/collections/over-promise" },
       { id: "letters", name: "Letters", path: "/collections/letters" },
       { id: "letter-types", name: "Letter types", path: "/collections/letter-types" },
       { id: "letterhead", name: "Document settings", path: "/collections/letterhead" },

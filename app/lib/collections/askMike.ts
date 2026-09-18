@@ -49,6 +49,10 @@ const TASK_STARTERS: CollectionsAskStarter[] = [
     label: "Open PTP",
     question: "What is open promise-to-pay and overdue follow-ups on the collections queue?",
   },
+  {
+    label: "Exceeding promise",
+    question: "How many invoices exceed the customer's promise-to-pay, and what is the excess?",
+  },
 ];
 
 const LETTER_STARTERS: CollectionsAskStarter[] = [
@@ -268,6 +272,7 @@ export function compactKpisForAsk(strip: {
   openPtp?: { available?: boolean; count?: number; amount?: number; note?: string | null };
   lettersSent?: { available?: boolean; count?: number; amount?: number; note?: string | null };
   overdueFollowUps?: { available?: boolean; count?: number; amount?: number; note?: string | null };
+  exceedingPromise?: { available?: boolean; count?: number; amount?: number; note?: string | null };
 }): {
   agingTotal: number;
   agingAsOf: string | null;
@@ -275,6 +280,7 @@ export function compactKpisForAsk(strip: {
   openPtp: { available: boolean; count: number; amount: number; note: string | null };
   lettersSent: { available: boolean; count: number; amount: number; note: string | null };
   overdueFollowUps: { available: boolean; count: number; amount: number; note: string | null };
+  exceedingPromise: { available: boolean; count: number; amount: number; note: string | null };
 } {
   const aging = strip.aging || {};
   const buckets = [];
@@ -297,6 +303,7 @@ export function compactKpisForAsk(strip: {
     openPtp: metric(strip.openPtp),
     lettersSent: metric(strip.lettersSent),
     overdueFollowUps: metric(strip.overdueFollowUps),
+    exceedingPromise: metric(strip.exceedingPromise),
   };
 }
 
