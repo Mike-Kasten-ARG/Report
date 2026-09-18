@@ -141,7 +141,9 @@ export default function LetterheadSettingsForm() {
               }}
             />
             <span className="mt-1.5 block text-xs text-m-text-muted">
-              Legal or trading name printed with the logo (e.g. Y&amp;B). Required to save.
+              {demoMode
+                ? "Legal or trading name printed with the logo. Required to save."
+                : "Legal or trading name printed with the logo (e.g. Y&B). Required to save."}
             </span>
           </label>
 

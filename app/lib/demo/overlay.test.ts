@@ -156,6 +156,7 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(collections, /DemoChromeCluster/);
   assert.match(auth, /demoMode/);
   assert.doesNotMatch(controls + chrome + sidebar + collections, /Northline/);
+  assert.doesNotMatch(controls, /Y&B/);
   assert.doesNotMatch(controls, /commission/i);
 });
 
