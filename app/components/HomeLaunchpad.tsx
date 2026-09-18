@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { PRODUCT_NAME } from "../lib/brand";
+import { overlayTenantLabel } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 import type { HomeTile } from "../lib/nav/home";
 import BrandMark from "./BrandMark";
 
@@ -9,6 +11,7 @@ type HomeLaunchpadProps = {
   tiles: HomeTile[];
   username: string;
   tenantName: string;
+  realTenantName?: string;
   canAskMike: boolean;
 };
 
@@ -20,8 +23,11 @@ export default function HomeLaunchpad({
   tiles,
   username,
   tenantName,
+  realTenantName,
   canAskMike,
 }: HomeLaunchpadProps) {
+  const { enabled: demoMode } = useDemoMode();
+  const shownTenant = overlayTenantLabel(demoMode, realTenantName || tenantName);
   return (
     <div className="relative mx-auto w-full max-w-6xl">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-8 h-48 overflow-hidden">
@@ -43,7 +49,7 @@ export default function HomeLaunchpad({
               {username ? "Welcome back, " + username : "Welcome back"}
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-m-text-muted">
-              {tenantName ? tenantName + ". " : ""}
+              {shownTenant ? shownTenant + ". " : ""}
               Choose a destination — only workspaces you can access are shown.
             </p>
           </div>

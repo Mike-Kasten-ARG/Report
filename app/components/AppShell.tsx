@@ -1,5 +1,6 @@
 "use client";
 
+import type { Session } from "next-auth";
 import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
@@ -8,13 +9,19 @@ import Sidebar from "./Sidebar";
 import { ThemeProvider } from "./ThemeProvider";
 import { isBareProductPath, isCollectionsPath } from "../lib/products";
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell({
+  children,
+  session,
+}: {
+  children: React.ReactNode;
+  session?: Session | null;
+}) {
   const pathname = usePathname() || "";
   const isBareChrome = pathname.startsWith("/login") || isBareProductPath(pathname);
   const isCollections = isCollectionsPath(pathname);
 
   return (
-    <SessionProvider>
+    <SessionProvider session={session}>
       <ThemeProvider>
         {isBareChrome ? (
           <div className="min-h-dvh bg-m-dark text-m-text">{children}</div>

@@ -18,12 +18,15 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { overlayVendorName } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { AP_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useApQuery } from "../../lib/useApQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 export default function ApOpenInvoicesPage() {
+  const { enabled: demoMode } = useDemoMode();
   const query = useApQuery();
   const { go } = useDrillMenu();
   const searchParams = useSearchParams();
@@ -97,7 +100,7 @@ export default function ApOpenInvoicesPage() {
           onChange={(v) => setParam("vendor", v)}
         />
       </div>
-      <p className="text-lg text-m-text-muted mb-6">{query.vendor || "All vendors"}</p>
+      <p className="text-lg text-m-text-muted mb-6">{query.vendor ? (demoMode ? overlayVendorName(query.vendor) : query.vendor) : "All vendors"}</p>
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Days open" value={query.age} options={AP_AGE_OPTIONS} allLabel="All" onChange={(v) => setParam("age", v)} />

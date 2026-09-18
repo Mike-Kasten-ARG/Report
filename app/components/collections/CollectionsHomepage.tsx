@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { COLLECTIONS_PRODUCT_NAME } from "../../lib/brand";
+import { overlayTenantLabel } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { openAskMike } from "../../lib/askMikeOpen";
 import type {
   CollectionsHomepageAction,
@@ -13,6 +15,7 @@ import BrandMark from "../BrandMark";
 type CollectionsHomepageProps = {
   username: string;
   tenantName: string;
+  realTenantName?: string;
   canAccess: boolean;
   kpiCards: CollectionsHomepageKpiCard[];
   tiles: CollectionsHomepageTile[];
@@ -27,12 +30,15 @@ function launchAskMike(question?: string) {
 export default function CollectionsHomepage({
   username,
   tenantName,
+  realTenantName,
   canAccess,
   kpiCards,
   tiles,
   actions,
   warnings,
 }: CollectionsHomepageProps) {
+  const { enabled: demoMode } = useDemoMode();
+  const shownTenant = overlayTenantLabel(demoMode, realTenantName || tenantName);
   if (!canAccess) {
     return (
       <div className="relative mx-auto w-full max-w-6xl">
@@ -64,7 +70,7 @@ export default function CollectionsHomepage({
             {username ? "Welcome back, " + username : "Welcome back"}
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-m-text-muted">
-            {tenantName ? tenantName + ". " : ""}
+            {shownTenant ? shownTenant + ". " : ""}
             Aging, promises, letters, and next actions — only desks this tenant can use.
           </p>
         </div>

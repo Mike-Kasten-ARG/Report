@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
       `,
     ]);
 
-    return NextResponse.json({
+    return demoJson({
       salesmen: labels(salesmen, "salesman"),
       branches: labels(branches, "branch"),
       productLines: labels(productLines, "label"),

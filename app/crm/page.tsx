@@ -33,7 +33,8 @@ export default async function CrmIndexPage() {
     allowedProducts: readAllowedProducts(user),
   });
   const username = user && user.username ? String(user.username) : "";
-  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), tenantLabelFromSession(user));
+  const realTenantName = tenantLabelFromSession(user);
+  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), realTenantName);
 
   let kpis = emptyCrmHomepageKpis();
   let warnings: string[] = [];
@@ -57,6 +58,7 @@ export default async function CrmIndexPage() {
     <CrmHomepage
       username={username}
       tenantName={tenantName}
+      realTenantName={realTenantName}
       canAccess={canAccess}
       kpiCards={crmHomepageKpiCards(kpis)}
       tiles={crmHomepageTiles(kpis)}

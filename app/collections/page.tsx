@@ -33,7 +33,8 @@ export default async function CollectionsIndexPage() {
     allowedProducts: readAllowedProducts(user),
   });
   const username = user && user.username ? String(user.username) : "";
-  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), tenantLabelFromSession(user));
+  const realTenantName = tenantLabelFromSession(user);
+  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), realTenantName);
 
   let kpis = emptyCollectionsHomepageKpis();
   let warnings: string[] = [];
@@ -47,6 +48,7 @@ export default async function CollectionsIndexPage() {
     <CollectionsHomepage
       username={username}
       tenantName={tenantName}
+      realTenantName={realTenantName}
       canAccess={canAccess}
       kpiCards={collectionsHomepageKpiCards(kpis)}
       tiles={collectionsHomepageTiles(kpis)}

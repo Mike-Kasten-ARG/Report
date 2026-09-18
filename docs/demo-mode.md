@@ -14,9 +14,11 @@ User-facing demo company is **Mike's Supply House** (not Northline / Northline S
 - Same real id always yields the same fictional name (no demo jitter).
 - Applied at API JSON boundaries (`demoJson` / `demoPayload` / `applyDemoOverlay`), CRM server actions, table exports, SSR account/opportunity/quote/order pages, and UI formatters (tenant chrome, salesman filter **labels**, choosers).
 - Filter **values** stay real (`salesmen` option values, string `customers` chooser lists, `selectedSalesman`, book-scope `cust_num` / `slsman`) so CRM book roles and sidebar SQL filters keep working.
-- Opportunity / quote **titles** stay (except real account-name substrings and Y&B tokens). Account, contact, salesman, and company display fields are rewritten.
+- Opportunity / quote **titles** stay except real account-name substrings, Y&B tokens, and product-brand tokens (EATON, NET POWER, SKU prefixes, and the same list used for softness chips).
+- Emails and phones are rewritten (no `@yblighting.com`). Vendor **display** names and product-line / SKU-prefix labels are rewritten. Filter **values** stay real (`vendors`, `productLines`, `selectedVendor`) so SQL and URL params still match.
 - Letterhead GET/PDF sender shows Mike's Supply House while Demo is on; the real `collection_letterhead_settings` row is not overwritten.
 - The Demo toggle lives on its own sidebar rail under the product mark so the BI wordmark cannot cover it.
+- Home welcome subtitles overlay on the client so Demo OFF does not leave Mike's Supply House until reload. `SessionProvider` is seeded from the server session to avoid a first-paint Y&B flash.
 
 ## Session
 

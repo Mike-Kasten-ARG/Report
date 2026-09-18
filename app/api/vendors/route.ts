@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
             LIMIT ${limit}
           `;
 
-    return NextResponse.json(result);
+    return demoJson(result);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

@@ -9,13 +9,20 @@ import {
   demoEnabledFromUser,
   demoHash,
   overlayBookModeLabel,
+  overlayBrandText,
   overlayContactName,
   overlayContactParts,
   overlayCustomerName,
+  overlayEmail,
+  overlayFilterOption,
+  overlayPhone,
+  overlayProductLine,
   overlaySalesmanCode,
   overlaySalesmanName,
   overlaySisterCompany,
+  overlaySku,
   overlayTenantLabel,
+  overlayVendorName,
 } from "./overlay";
 
 test("demo company is Mike's Supply House, never Northline", function () {
@@ -172,7 +179,7 @@ test("applyDemoOverlay rewrites identity fields and leaves dollars and ids", fun
 
   assert.equal(payload.accounts[0].nteCustomerId, "n1");
   assert.equal(payload.accounts[0].accountNumber, "A100");
-  assert.equal(payload.accounts[0].phone, "555-0100");
+  assert.equal(payload.accounts[0].phone, overlayPhone("n1"));
   assert.notEqual(payload.accounts[0].name, "Acme Supply");
   assert.equal(payload.accounts[0].name, overlayCustomerName("n1"));
   assert.equal(payload.accounts[0].salesman, overlaySalesmanName("CT"));
@@ -181,7 +188,7 @@ test("applyDemoOverlay rewrites identity fields and leaves dollars and ids", fun
   assert.equal(payload.contact.firstName, overlayContactParts("p1").firstName);
   assert.equal(payload.contact.lastName, overlayContactParts("p1").lastName);
   assert.equal(payload.contact.accountName, overlayCustomerName("n1"));
-  assert.equal(payload.contact.email, "pat@acme.test");
+  assert.equal(payload.contact.email, overlayEmail("p1"));
   assert.equal(payload.letterhead.senderName, DEMO_COMPANY_NAME);
   assert.deepEqual(payload.salesmen, ["CT", "DMB"]);
   assert.equal(payload.selectedSalesman, "CT");
@@ -254,4 +261,124 @@ test("demo overlay never ALTERs warehouse tables", function () {
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);
   assert.doesNotMatch(src, /CREATE\s+TABLE/i);
   assert.doesNotMatch(src, /ALTER\s+TABLE\s+(?:public\.)?nte_/i);
+});
+
+test("CRM emails and phones overlay, including yblighting.com", function () {
+  const accounts = applyDemoOverlay({
+    accounts: [
+      {
+        nteCustomerId: "n1",
+        name: "Young & Bros",
+        accountNumber: "A100",
+        email: "pat@yblighting.com",
+        phone: "404-555-0199",
+      },
+    ],
+  });
+  assert.equal(accounts.accounts[0].accountNumber, "A100");
+  assert.equal(accounts.accounts[0].email, overlayEmail("n1"));
+  assert.equal(accounts.accounts[0].phone, overlayPhone("n1"));
+  assert.equal(accounts.accounts[0].email.indexOf("yblighting"), -1);
+  assert.equal(accounts.accounts[0].phone.indexOf("404"), -1);
+  assert.match(accounts.accounts[0].email, /@mikessupply\.example$/);
+});
+
+test("vendor display names overlay; filter vendor string arrays stay real", function () {
+  const payload = applyDemoOverlay({
+    vendors: ["3M", "ABB", "Acuity"],
+    selectedVendor: "3M",
+    rows: [
+      { vendor: "3M", total: 1200 },
+      { vendor: "V-90", name: "Lithonia Lighting", openValue: 88 },
+    ],
+  });
+  assert.deepEqual(payload.vendors, ["3M", "ABB", "Acuity"]);
+  assert.equal(payload.selectedVendor, "3M");
+  assert.equal(payload.rows[0].vendor, overlayVendorName("3M"));
+  assert.equal(payload.rows[0].total, 1200);
+  assert.equal(payload.rows[1].vendor, "V-90");
+  assert.equal(payload.rows[1].name, overlayVendorName("V-90"));
+  assert.equal(payload.rows[0].vendor.indexOf("3M"), -1);
+  assert.equal(overlayVendorName("3M"), overlayVendorName("3m"));
+  assert.notEqual(overlayVendorName("3M"), overlayVendorName("ABB"));
+});
+
+test("SKU prefixes and product-line brands overlay", function () {
+  assert.equal(overlaySku("INV-99"), "INV-99");
+  assert.notEqual(overlaySku("ETN-4401"), "ETN-4401");
+  assert.match(overlaySku("ETN-4401"), /^[A-Z]{3}-4401$/);
+  assert.equal(overlaySku("ETN-4401"), overlaySku("ETN-4401"));
+  assert.notEqual(overlayProductLine("EATON"), "EATON");
+  assert.equal(overlayProductLine("EATON"), overlayProductLine("eaton"));
+
+  const variance = applyDemoOverlay({
+    products: [
+      { sku: "MCAL-12", productLine: "LITTELFUSE", label: "MCAL-12 · Fuse", ytd: 10, lytd: 40, delta: -30, pct: -75 },
+    ],
+    productLines: ["EATON", "MCAL"],
+    softness: {
+      nteCustomerId: "n9",
+      customerName: "Acme",
+      ytd: 100,
+      lytd: 200,
+      delta: -100,
+      headline: "Soft -$100",
+      reason: "EATON -$50K",
+      topDownLine: { label: "APELIO", delta: -80, pct: -40 },
+    },
+  });
+  assert.deepEqual(variance.productLines, ["EATON", "MCAL"]);
+  assert.equal(variance.products[0].sku, overlaySku("MCAL-12"));
+  assert.equal(variance.products[0].productLine, overlayProductLine("LITTELFUSE"));
+  assert.equal(variance.products[0].ytd, 10);
+  assert.equal(variance.softness.reason.indexOf("EATON"), -1);
+  assert.equal(variance.softness.topDownLine.label, overlayProductLine("APELIO"));
+  assert.equal(variance.softness.topDownLine.delta, -80);
+  assert.equal(variance.softness.customerName, overlayCustomerName("n9"));
+});
+
+test("deal titles strip real brand tokens and keep dollars", function () {
+  const opp = applyDemoOverlay({
+    opportunity: {
+      id: "opp-2",
+      name: "NET POWER ANY BREAKERS + ETN-99 Ininsu package",
+      accountName: "NET POWER ELECTRIC CORP",
+      nteCustomerId: "0000238",
+      stage: "Quote",
+      amount: 4400,
+    },
+  });
+  assert.equal(opp.opportunity.amount, 4400);
+  assert.equal(opp.opportunity.nteCustomerId, "0000238");
+  assert.equal(opp.opportunity.name.indexOf("NET POWER"), -1);
+  assert.equal(opp.opportunity.name.indexOf("ANY BREAKERS"), -1);
+  assert.equal(opp.opportunity.name.indexOf("Ininsu"), -1);
+  assert.equal(opp.opportunity.name.indexOf("ETN-"), -1);
+  assert.match(opp.opportunity.name, /package$/);
+  assert.equal(overlayBrandText("Y&B lighting for EATON").indexOf("Y&B"), -1);
+  assert.equal(overlayBrandText("mail pat@yblighting.com").indexOf("yblighting"), -1);
+});
+
+test("filter option overlay keeps keys and rewrites vendor/line labels", function () {
+  assert.equal(overlayFilterOption("vendor", "all"), "all");
+  assert.equal(overlayFilterOption("vendor", "3M"), overlayVendorName("3M"));
+  assert.equal(overlayFilterOption("productLine", "EATON"), overlayProductLine("EATON"));
+  assert.equal(overlayFilterOption("", "EATON"), "EATON");
+});
+
+test("welcome subtitle and filter chrome follow Demo toggle without reload", function () {
+  const home = readFileSync(join(process.cwd(), "app/components/HomeLaunchpad.tsx"), "utf8");
+  const crm = readFileSync(join(process.cwd(), "app/components/crm/CrmHomepage.tsx"), "utf8");
+  const collections = readFileSync(join(process.cwd(), "app/components/collections/CollectionsHomepage.tsx"), "utf8");
+  const hook = readFileSync(join(process.cwd(), "app/lib/demo/useDemoMode.ts"), "utf8");
+  const shell = readFileSync(join(process.cwd(), "app/components/AppShell.tsx"), "utf8");
+  const filters = readFileSync(join(process.cwd(), "app/components/OpenOrderControls.tsx"), "utf8");
+  assert.match(home, /realTenantName/);
+  assert.match(home, /overlayTenantLabel\(demoMode/);
+  assert.match(crm, /overlayTenantLabel\(demoMode/);
+  assert.match(collections, /overlayTenantLabel\(demoMode/);
+  assert.match(hook, /override/);
+  assert.match(shell, /session=\{session\}/);
+  assert.match(filters, /overlayFilterOption/);
+  assert.match(filters, /useDemoOptionLabel/);
 });

@@ -18,13 +18,15 @@ export default async function Home() {
     allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
   };
   const username = user && user.username ? String(user.username) : "";
-  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), tenantLabelFromSession(user));
+  const realTenantName = tenantLabelFromSession(user);
+  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), realTenantName);
 
   return (
     <HomeLaunchpad
       tiles={homeTiles(access)}
       username={username}
       tenantName={tenantName}
+      realTenantName={realTenantName}
       canAskMike={canShowAskMike(access)}
     />
   );

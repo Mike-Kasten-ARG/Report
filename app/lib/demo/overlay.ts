@@ -3,7 +3,8 @@
  *
  * Real Y&B / NTE warehouse rows stay untouched. This mapper rewrites
  * identity/branding strings for display (company, customers, contacts,
- * salesmen). Dollars, dates, invoice numbers, account numbers, and book-scope
+ * salesmen, vendors, product lines, SKU prefixes, emails, phones).
+ * Dollars, dates, invoice numbers, account numbers, and book-scope
  * keys (cust_num, slsman used in SQL) stay real.
  *
  * Mapping: stable key (real id / code / original string) → FNV-1a → word banks.
@@ -12,6 +13,7 @@
 
 export const DEMO_COMPANY_NAME = "Mike's Supply House";
 export const DEMO_COMPANY_SHORT = "MSH";
+export const DEMO_EMAIL_DOMAIN = "mikessupply.example";
 
 const COMPANY_LEFT = [
   "Alder",
@@ -98,6 +100,116 @@ const LAST_NAMES = [
   "Walsh",
 ];
 
+const VENDOR_LEFT = [
+  "Apex",
+  "Bright",
+  "Canyon",
+  "Delta",
+  "Ember",
+  "Forge",
+  "Glade",
+  "Horizon",
+  "Isle",
+  "Jasper",
+  "Knoll",
+  "Ledger",
+  "Meadow",
+  "North",
+  "Orchard",
+  "Pebble",
+  "Quill",
+  "Ridge",
+  "Summit",
+  "Thorn",
+];
+
+const VENDOR_RIGHT = ["Components", "Devices", "Materials", "Systems", "Goods", "Source", "Works", "Supply"];
+
+const LINE_WORDS = [
+  "Arc",
+  "Bolt",
+  "Circuit",
+  "Delta",
+  "Ember",
+  "Flux",
+  "Grid",
+  "Halo",
+  "Ion",
+  "Joule",
+  "Kite",
+  "Node",
+  "Orbit",
+  "Pulse",
+  "Quartz",
+  "Relay",
+  "Spark",
+  "Torque",
+  "Volt",
+  "Watt",
+];
+
+const LINE_SUFFIX = ["Line", "Series", "Brand", "Pack", "Core", "Pro"];
+
+const SKU_PREFIXES = ["ARC", "BLT", "CRX", "DLT", "EBR", "FLX", "GRD", "HLO", "ION", "JLE", "KTE", "NDX", "ORB", "PLS"];
+
+/** Multi-word brands that leak into titles / softness / notes. Longest first. */
+const BRAND_PHRASES = [
+  "YOUNG & BROS",
+  "Y&B LIGHTING",
+  "THOMAS & BETTS",
+  "CROUSE-HINDS",
+  "CROUSE HINDS",
+  "ANY BREAKERS",
+  "NET POWER",
+  "SQUARE D",
+  "Y B LIGHTING",
+];
+
+const BRAND_WORDS = [
+  "EATON",
+  "LITTELFUSE",
+  "LITTLEFUSE",
+  "MCAL",
+  "APELIO",
+  "ININSU",
+  "ACUITY",
+  "LITHONIA",
+  "AMAZON",
+  "HUBBELL",
+  "LEVITON",
+  "SCHNEIDER",
+  "SIEMENS",
+  "PHILIPS",
+  "COOPER",
+  "SOUTHWIRE",
+  "PANDUIT",
+  "YBLIGHTING",
+  "LITELEFUSE",
+];
+
+const KEEP_SKU_PREFIX: Record<string, true> = {
+  inv: true,
+  po: true,
+  so: true,
+  qt: true,
+  quo: true,
+  ord: true,
+  ar: true,
+  ap: true,
+  crm: true,
+  ytd: true,
+  mtd: true,
+};
+
+const FILTER_STRING_ARRAY_KEYS: Record<string, true> = {
+  customers: true,
+  vendors: true,
+  productLines: true,
+  priceGroups: true,
+  products: true,
+  lines: true,
+};
+
 function str(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }
@@ -178,6 +290,71 @@ export function overlaySalesmanCode(code: string): string {
   return DEMO_COMPANY_SHORT + a + b;
 }
 
+export function overlayVendorName(stableId: string): string {
+  const key = str(stableId);
+  if (!key || key.toLowerCase() === "unknown" || key.toLowerCase() === "all") return key;
+  const h = demoHash("vendor:" + normKey(key));
+  const left = VENDOR_LEFT[h % VENDOR_LEFT.length];
+  const right = VENDOR_RIGHT[Math.floor(h / VENDOR_LEFT.length) % VENDOR_RIGHT.length];
+  return left + " " + right;
+}
+
+export function overlayProductLine(stableId: string): string {
+  const key = str(stableId);
+  if (!key || key.toLowerCase() === "unknown" || key.toLowerCase() === "all") return key;
+  const h = demoHash("line:" + normKey(key));
+  const word = LINE_WORDS[h % LINE_WORDS.length];
+  const suffix = LINE_SUFFIX[Math.floor(h / LINE_WORDS.length) % LINE_SUFFIX.length];
+  return word + " " + suffix;
+}
+
+export function overlaySkuPrefix(prefix: string): string {
+  const key = str(prefix);
+  if (!key || KEEP_SKU_PREFIX[key.toLowerCase()]) return key;
+  const h = demoHash("skupre:" + normKey(key));
+  return SKU_PREFIXES[h % SKU_PREFIXES.length];
+}
+
+export function overlaySku(sku: string): string {
+  const raw = str(sku);
+  if (!raw || raw.toLowerCase() === "unknown") return raw;
+  const m = raw.match(/^([A-Za-z]{2,8})([-_])(.+)$/);
+  if (m) {
+    if (KEEP_SKU_PREFIX[m[1].toLowerCase()]) return raw;
+    return overlaySkuPrefix(m[1]) + m[2] + m[3];
+  }
+  if (/^[A-Za-z]{3,12}$/.test(raw)) return overlayProductLine(raw);
+  return raw;
+}
+
+export function overlayEmail(stableId: string): string {
+  const parts = overlayContactParts(str(stableId) || "contact");
+  return parts.firstName.toLowerCase() + "." + parts.lastName.toLowerCase() + "@" + DEMO_EMAIL_DOMAIN;
+}
+
+export function overlayPhone(stableId: string): string {
+  const h = demoHash("phone:" + normKey(str(stableId) || "unknown"));
+  const rest = String(1000 + (h % 9000));
+  return "(555) 010-" + rest;
+}
+
+export function filterOptionKind(title: string): "vendor" | "productLine" | "sku" | "" {
+  const t = String(title || "").toLowerCase();
+  if (t.indexOf("vendor") >= 0) return "vendor";
+  if (t.indexOf("product line") >= 0 || t === "line" || t === "lines") return "productLine";
+  if (t === "sku" || t.indexOf("catalog") >= 0) return "sku";
+  return "";
+}
+
+export function overlayFilterOption(kind: "vendor" | "productLine" | "sku" | "", value: string): string {
+  const raw = str(value);
+  if (!raw || raw.toLowerCase() === "all") return value;
+  if (kind === "vendor") return overlayVendorName(raw);
+  if (kind === "productLine") return overlayProductLine(raw);
+  if (kind === "sku") return overlaySku(raw);
+  return value;
+}
+
 export function overlayBookModeLabel(label: string): string {
   const raw = str(label);
   const sep = " · ";
@@ -194,12 +371,33 @@ export function overlayBookModeLabel(label: string): string {
   return role + sep + mapped.join("+");
 }
 
-/** Hide tenant brand tokens that leak into prose (Ask Mike, titles, notes). */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Hide tenant / vendor / product-line brand tokens that leak into prose. */
 export function overlayBrandText(value: string): string {
   let out = String(value == null ? "" : value);
   if (!out) return out;
   out = out.replace(/Y&B/g, DEMO_COMPANY_NAME);
   out = out.replace(/\bHermes\b/g, DEMO_COMPANY_NAME);
+  out = out.replace(/[A-Z0-9._%+-]+@(?:[A-Z0-9-]+\.)*yblighting\.[A-Z.]+/gi, function (email) {
+    return overlayEmail(email);
+  });
+  for (let i = 0; i < BRAND_PHRASES.length; i++) {
+    const phrase = BRAND_PHRASES[i];
+    out = out.replace(new RegExp(escapeRegExp(phrase), "gi"), overlayProductLine(phrase));
+  }
+  for (let i = 0; i < BRAND_WORDS.length; i++) {
+    const word = BRAND_WORDS[i];
+    out = out.replace(new RegExp("\\b" + escapeRegExp(word) + "\\b", "gi"), overlayProductLine(word));
+  }
+  out = out.replace(/\bABB\b/g, overlayVendorName("ABB"));
+  out = out.replace(/\b3M\b/g, overlayVendorName("3M"));
+  out = out.replace(/\b([A-Za-z]{2,8})([-_])([A-Za-z0-9]{2,})\b/g, function (_all, pre, sep, rest) {
+    if (KEEP_SKU_PREFIX[String(pre).toLowerCase()]) return pre + sep + rest;
+    return overlaySkuPrefix(pre) + sep + rest;
+  });
   return out;
 }
 
@@ -277,6 +475,11 @@ function isSalesmanIdentity(obj: Record<string, unknown>): boolean {
   return obj.salesman != null && obj.name != null;
 }
 
+function isVendorish(obj: Record<string, unknown>): boolean {
+  if (isCustomerish(obj) || isContactish(obj) || isOpportunityOrQuote(obj) || isSalesmanIdentity(obj)) return false;
+  return obj.vendor != null || obj.vendorName != null || obj.vendor_name != null;
+}
+
 const CUSTOMER_NAME_KEYS: Record<string, true> = {
   customerName: true,
   customer_name: true,
@@ -327,6 +530,43 @@ const PROSE_KEYS: Record<string, true> = {
   note: true,
   text: true,
   message: true,
+  description: true,
+  reason: true,
+  headline: true,
+};
+
+const EMAIL_KEYS: Record<string, true> = {
+  email: true,
+  email_address: true,
+  emailAddress: true,
+};
+
+const PHONE_KEYS: Record<string, true> = {
+  phone: true,
+  phone_number: true,
+  phoneNumber: true,
+  phone_no: true,
+};
+
+const VENDOR_NAME_KEYS: Record<string, true> = {
+  vendorName: true,
+  vendor_name: true,
+  vendorLabel: true,
+};
+
+const PRODUCT_LINE_KEYS: Record<string, true> = {
+  productLine: true,
+  product_line: true,
+  prodLine: true,
+  prod_line: true,
+};
+
+const SKU_KEYS: Record<string, true> = {
+  sku: true,
+  catalogCode: true,
+  catalog_code: true,
+  itemNumber: true,
+  item_number: true,
 };
 
 /** Filter / selection keys must stay real so URL params and SQL still match. */
@@ -334,6 +574,8 @@ const SKIP_KEYS: Record<string, true> = {
   salesmen: true,
   selectedSalesman: true,
   selectedCustomer: true,
+  selectedVendor: true,
+  selectedProductLine: true,
   allowedTabs: true,
   allowedProducts: true,
   allowedTenantIds: true,
@@ -359,8 +601,52 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
       out[key] = value;
       continue;
     }
-    if (key === "customers" && Array.isArray(value) && value.length > 0 && typeof value[0] === "string") {
+    if (FILTER_STRING_ARRAY_KEYS[key] && Array.isArray(value) && value.length > 0 && typeof value[0] === "string") {
       out[key] = value;
+      continue;
+    }
+    if (EMAIL_KEYS[key] && typeof value === "string") {
+      out[key] = value.trim() ? overlayEmail(contactId || custId || value) : value;
+      continue;
+    }
+    if (PHONE_KEYS[key] && typeof value === "string") {
+      out[key] = value.trim() ? overlayPhone(contactId || custId || value) : value;
+      continue;
+    }
+    if (VENDOR_NAME_KEYS[key] && typeof value === "string" && value.trim()) {
+      out[key] = overlayVendorName(str(obj.vendor) || value);
+      continue;
+    }
+    if (key === "vendor" && typeof value === "string" && value.trim()) {
+      if (obj.name != null && str(obj.name) && str(obj.name) !== value) {
+        out[key] = value;
+        continue;
+      }
+      out[key] = overlayVendorName(value);
+      continue;
+    }
+    if (PRODUCT_LINE_KEYS[key] && typeof value === "string" && value.trim()) {
+      out[key] = overlayProductLine(value);
+      continue;
+    }
+    if (SKU_KEYS[key] && typeof value === "string" && value.trim()) {
+      out[key] = overlaySku(value);
+      continue;
+    }
+    if (key === "product" && typeof value === "string" && value.trim()) {
+      out[key] = overlayBrandText(overlaySku(value));
+      continue;
+    }
+    if (key === "label" && typeof value === "string" && value.trim()) {
+      if (obj.vendor != null) {
+        out[key] = overlayVendorName(value);
+        continue;
+      }
+      if (obj.productLine != null || obj.sku != null || (obj.delta != null && obj.pct != null)) {
+        out[key] = overlayProductLine(value);
+        continue;
+      }
+      out[key] = overlayBrandText(value);
       continue;
     }
     if (SENDER_KEYS[key] && typeof value === "string") {
@@ -434,6 +720,10 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
         out[key] = overlaySalesmanName(str(obj.code) || value);
         continue;
       }
+      if (isVendorish(obj)) {
+        out[key] = overlayVendorName(str(obj.vendor) || value);
+        continue;
+      }
       if (obj.total != null && (obj.count != null || obj.invoiceCount != null || obj.invoice_count != null)) {
         out[key] = overlayCustomerName(custId || value);
         continue;
@@ -446,7 +736,8 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
 
 /**
  * Walk a JSON payload and rewrite identity fields. Safe to call only when
- * Demo Mode is on. Filter option arrays (`salesmen`) are left intact.
+ * Demo Mode is on. Filter option arrays (`salesmen`, `vendors`, `productLines`)
+ * are left intact so URL / SQL keys stay real.
  */
 export function applyDemoOverlay<T>(data: T): T {
   if (data == null) return data;

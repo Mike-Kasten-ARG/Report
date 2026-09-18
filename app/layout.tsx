@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import Script from "next/script";
 import "./globals.css";
-import AppShell from "./components/AppShell";
+import AppSessionShell from "./components/AppSessionShell";
 import { THEME_BOOTSTRAP_SCRIPT, THEME_COOKIE } from "./lib/theme/apply";
 import { normalizeThemeId } from "./lib/theme/schemes";
 
@@ -42,7 +42,7 @@ export default function RootLayout({
           {THEME_BOOTSTRAP_SCRIPT}
         </Script>
         <Suspense fallback={null}>
-          <AppShell>{children}</AppShell>
+          <AppSessionShell>{children}</AppSessionShell>
         </Suspense>
       </body>
     </html>

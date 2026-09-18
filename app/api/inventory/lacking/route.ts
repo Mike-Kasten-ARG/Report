@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildLacking, lackingExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { DEMAND_TYPE_NOTE, parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     const bundle = await loadInventoryBundle(companyTag);
 
     if (!format) {
-      return NextResponse.json(buildLacking(bundle, q));
+      return demoJson(buildLacking(bundle, q));
     }
 
     const rows = lackingExportRows(bundle, q);

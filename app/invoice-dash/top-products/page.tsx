@@ -13,6 +13,8 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { FilterMultiSelect } from "../../components/OpenOrderControls";
+import { filterOptionKind, overlayFilterOption } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { setCsvParam } from "../../lib/dimensionFilters";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -84,15 +86,20 @@ function FilterSelect({
   allLabel: string;
   onChange: (value: string) => void;
 }) {
+  const { enabled } = useDemoMode();
+  const kind = filterOptionKind(title);
+  function format(name: string) {
+    return enabled && kind ? overlayFilterOption(kind, name) : name;
+  }
   return (
     <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
       {title}
       <select value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS} title={title}>
         <option value="all">{allLabel}</option>
-        {value !== "all" && options.indexOf(value) === -1 ? <option value={value}>{value}</option> : null}
+        {value !== "all" && options.indexOf(value) === -1 ? <option value={value}>{format(value)}</option> : null}
         {options.map((name) => (
           <option key={name} value={name}>
-            {name}
+            {format(name)}
           </option>
         ))}
       </select>

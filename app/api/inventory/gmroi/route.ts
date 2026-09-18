@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildGmroi, gmroiExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { GMROI_RULE, parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
     const bundle = await loadInventoryBundle(companyTag);
 
     if (!format) {
-      return NextResponse.json(buildGmroi(bundle, q));
+      return demoJson(buildGmroi(bundle, q));
     }
 
     const rows = gmroiExportRows(bundle, q);

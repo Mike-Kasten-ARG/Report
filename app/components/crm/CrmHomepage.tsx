@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { CRM_PRODUCT_NAME } from "../../lib/brand";
+import { overlayTenantLabel } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { openAskMike } from "../../lib/askMikeOpen";
 import {
   CRM_HOMEPAGE_HERO,
@@ -17,6 +19,7 @@ import CrmManagerExceptionsPanel from "./CrmManagerExceptionsPanel";
 type CrmHomepageProps = {
   username: string;
   tenantName: string;
+  realTenantName?: string;
   canAccess: boolean;
   kpiCards: CrmHomepageKpiCard[];
   tiles: CrmHomepageTile[];
@@ -35,6 +38,7 @@ function launchAskMike(question?: string, predict?: boolean) {
 export default function CrmHomepage({
   username,
   tenantName,
+  realTenantName,
   canAccess,
   kpiCards,
   tiles,
@@ -45,6 +49,8 @@ export default function CrmHomepage({
   exceptions,
   exceptionsError,
 }: CrmHomepageProps) {
+  const { enabled: demoMode } = useDemoMode();
+  const shownTenant = overlayTenantLabel(demoMode, realTenantName || tenantName);
   if (!canAccess) {
     return (
       <div className="relative mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
@@ -73,7 +79,7 @@ export default function CrmHomepage({
             {username ? "Welcome back, " + username : "Welcome back"}
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-m-text-muted">
-            {tenantName ? tenantName + ". " : ""}
+            {shownTenant ? shownTenant + ". " : ""}
             {CRM_HOMEPAGE_HERO}
           </p>
         </div>

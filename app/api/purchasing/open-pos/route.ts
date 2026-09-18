@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { loadOpenPos } from "../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../lib/purchasingQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { exportIfRequested } from "../../../lib/export";
 
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
       totalRows: data.totals && data.totals.matching,
     });
     if (exported) return exported;
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

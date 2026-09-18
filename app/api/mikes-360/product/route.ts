@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { mikes360LoadMode } from "../../../lib/mikes360/assemble";
 import { loadProduct360 } from "../../../lib/mikes360/product360";
+import { demoJson } from "../../../lib/demo/session";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
       skipNarrative: searchParams.get("skipNarrative") !== "0",
       mode: mikes360LoadMode(searchParams),
     });
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? String(e.message) : "Product 360 failed" }, { status: 500 });
   }
