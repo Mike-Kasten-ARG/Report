@@ -124,6 +124,12 @@ check(
   /applyDemoOverlay/.test(askRun) && /overlayCrmTools/.test(askRun)
 );
 check(
+  "Account-context meeting-prep tool JSON keeps nteCustomerId for Demo overlay",
+  /nteCustomerId: context\.nteCustomerId/.test(crmAskTools) &&
+    /informCustomerId: context\.informCustomerId/.test(crmAskTools) &&
+    /accountId: context\.accountId/.test(crmAskTools)
+);
+check(
   "Ask Mike strips ** and never links yourcrm.com",
   /stripAskMarkdownBold/.test(display) &&
     /yourcrm\.com/.test(display) &&
