@@ -6,10 +6,11 @@
  */
 
 import { COLLECTIONS_PRODUCT_NAME, CRM_PRODUCT_NAME, PRODUCT_NAME } from "../brand";
-import { COLLECTIONS_HOME_HREF, COLLECTIONS_NAV } from "../collections/routes";
+import { COLLECTIONS_LANDING_HREF, COLLECTIONS_NAV } from "../collections/routes";
 import { CRM_HOME_HREF, CRM_NAV } from "../crm/nav";
 import { MASTER_SETTINGS_TAB_ID, NAV_SECTIONS } from "../nav/tabs";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
+import { COLLECTIONS_HELP_ARTICLES } from "./collectionsArticles";
 import type { HelpArticle, HelpLocation, HelpModule, HelpScreen, HelpSection } from "./types";
 
 export const HELP_BASE_PATH = "/settings/help";
@@ -113,20 +114,11 @@ const COLLECTIONS_MODULE: HelpModule = {
   id: "collections",
   name: COLLECTIONS_PRODUCT_NAME,
   blurb: "Aging, promises, letters, and follow-up work.",
-  openHref: COLLECTIONS_HOME_HREF,
+  openHref: COLLECTIONS_LANDING_HREF,
   openKind: "page",
   productId: "collections",
   screens: screensFrom(COLLECTIONS_NAV),
-  articles: [
-    overviewArticle({
-      title: "Ask Mike Collections",
-      summary: "Aging, task list, promises, letters, and follow-ups.",
-      paragraphs: [
-        "Ask Mike Collections is a separate product in the logo menu. Day-to-day chase work — aging, letters, and promises — lives there, not on the Ask Mike BI AR/AP Dash.",
-        "This Help tab is a map of the Collections screens. Ask Mike on Collections stays on past-due, broken promise-to-pay, chase-today, letter status, and calendar follow-ups.",
-      ],
-    }),
-  ],
+  articles: COLLECTIONS_HELP_ARTICLES,
 };
 
 export const HELP_MODULES: HelpModule[] = [BI_MODULE, CRM_MODULE, COLLECTIONS_MODULE];
