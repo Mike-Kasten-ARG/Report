@@ -31,6 +31,16 @@ Ask Mike CRM chrome (`/crm` and nested routes) shows the signed-in book mode at 
 
 Not shown on Ask Mike BI or Collections chrome.
 
+## Manager exceptions (inactivity)
+
+Manager and master only (`role=manager` / master). Salespeople never see the whole-team list.
+
+`GET /api/crm/exceptions/inactivity` reads `crm_user_salesman` (BI) plus `crm_activities` (CRM_DATABASE_URL) and lists mapped **salespeople** with zero activity rows in the current tenant week. The same panel renders on `/crm` (after KPIs) and `/crm/today`.
+
+**Tenant week:** Sunday–Saturday in `America/New_York` — the same timezone CRM Today already uses for due buckets, and the same Sunday start as BI “this week” (`weekSalesWindows`). An activity counts when `created_at` is in `[Sunday 00:00 NY, next Sunday 00:00 NY)`. Authors match `crm_activities.created_by` to `users.username` or `users.id`.
+
+No new `crm_*` table. No `NTE_*` ALTER. No commissions.
+
 ## Admin UI
 
 Master Settings → **CRM salesman** (`/master-settings/crm-salesman`) lists users and their `crm_user_salesman` rows, then add / edit / remove mappings. Available Inform codes come from `nte_so_h.slsman` (book source), falling back to `nte_invoice_h.slsman` — never invented. If a tenant has zero rows, **Seed master mappings** writes `slsman='*'` / `role=master` for existing master users only.
@@ -51,3 +61,5 @@ No `crm_account_slsman` cache in this MVP. No Hermes product changes.
 3. Salesperson `CT`: only customers that appear on `nte_so_h` with `slsman = CT`.
 4. Direct URL to another rep’s account → 404.
 5. Variance on an in-book account loads; out-of-book does not.
+6. Manager / master: Home and Today show **Manager exceptions** (salespeople with zero `crm_activities` this Sunday–Saturday NY week). Empty copy when everyone logged.
+7. Salesperson: no whole-team inactivity list on Home, Today, or `GET /api/crm/exceptions/inactivity` (403).

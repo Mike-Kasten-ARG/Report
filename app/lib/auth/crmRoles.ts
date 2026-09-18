@@ -102,6 +102,11 @@ export function crmScopeSeesAll(scope?: CrmBookScope | null): boolean {
   return scope.customerNums == null && scope.salesmanKeys == null;
 }
 
+/** Whole-team inactivity list — manager + master only. Salespeople stay on their own book. */
+export function canViewCrmManagerExceptions(scope?: Pick<CrmBookScope, "role"> | null): boolean {
+  return !!scope && (scope.role === "manager" || scope.role === "master");
+}
+
 export function crmScopeAllowsCustomer(scope: CrmBookScope | null | undefined, custNum: unknown): boolean {
   if (crmScopeSeesAll(scope)) return true;
   return customerNumsMatch(custNum, scope && scope.customerNums);

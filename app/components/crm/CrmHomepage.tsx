@@ -10,7 +10,9 @@ import {
   type CrmHomepageTile,
   type CrmHomepageWedge,
 } from "../../lib/crm/homepage";
+import type { CrmInactivityPayload } from "../../lib/crm/inactivityExceptionsModel";
 import BrandMark from "../BrandMark";
+import CrmManagerExceptionsPanel from "./CrmManagerExceptionsPanel";
 
 type CrmHomepageProps = {
   username: string;
@@ -21,6 +23,9 @@ type CrmHomepageProps = {
   actions: CrmHomepageAction[];
   wedge: CrmHomepageWedge;
   warnings: string[];
+  showManagerExceptions?: boolean;
+  exceptions?: CrmInactivityPayload | null;
+  exceptionsError?: string;
 };
 
 function launchAskMike(question?: string, predict?: boolean) {
@@ -36,6 +41,9 @@ export default function CrmHomepage({
   actions,
   wedge,
   warnings,
+  showManagerExceptions,
+  exceptions,
+  exceptionsError,
 }: CrmHomepageProps) {
   if (!canAccess) {
     return (
@@ -132,6 +140,12 @@ export default function CrmHomepage({
           );
         })}
       </section>
+
+      {showManagerExceptions ? (
+        <div className="relative mb-6">
+          <CrmManagerExceptionsPanel data={exceptions} error={exceptionsError} />
+        </div>
+      ) : null}
 
       <div className="relative mb-6 flex flex-wrap gap-2" aria-label="Next actions">
         {actions.map(function (action) {

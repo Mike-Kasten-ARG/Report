@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import CrmManagerExceptionsPanel from "../../components/crm/CrmManagerExceptionsPanel";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import { canViewCrmManagerExceptions } from "../../lib/auth/crmRoles";
+import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { localIsoDate, parseIsoDateParam } from "../../lib/crm/fieldPath";
+import { loadCrmInactivityExceptionsSafe } from "../../lib/crm/inactivityExceptions";
 import CrmFieldClient from "./CrmFieldClient";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +31,7 @@ function truthy(value?: string | string[]): boolean {
  *   ?account=         — preselect account on the log slot
  *   ?opp=             — preselect opportunity on the log / stage slots
  */
-export default function CrmTodayPage({
+export default async function CrmTodayPage({
   searchParams,
 }: {
   searchParams: {
@@ -38,12 +42,26 @@ export default function CrmTodayPage({
   };
 }) {
   const date = parseIsoDateParam(firstParam(searchParams.date), localIsoDate());
+  const ctx = await resolveCrmPageContext();
+  const showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
+  let exceptions = null;
+  let exceptionsError = "";
+  if (showManagerExceptions) {
+    const loaded = await loadCrmInactivityExceptionsSafe(ctx.tenantId);
+    exceptions = loaded.data;
+    exceptionsError = loaded.error;
+  }
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-5 sm:max-w-3xl sm:px-6">
       <CrmPageHeader title="Today">
         Calls and follow-ups due today. Log a call, email, or note from a stop — or the Log button — in a few taps.
         Near me puts the closest stop first.
       </CrmPageHeader>
+      {showManagerExceptions ? (
+        <div className="mt-5">
+          <CrmManagerExceptionsPanel data={exceptions} error={exceptionsError} />
+        </div>
+      ) : null}
       <div className="mt-5 pb-20">
         <CrmFieldClient
           initialDate={date}

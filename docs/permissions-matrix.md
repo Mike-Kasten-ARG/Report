@@ -62,6 +62,8 @@ Table is **LIVE**. App **never CREATE/ALTER**. Probe `SELECT 1 FROM public.crm_u
 
 Identity is `users.id`. Codes live on `nte_so_h.slsman`. `users` and `nte_customer` have **no** slsman. Admin: Master Settings → CRM salesman (`/master-settings/crm-salesman`) — INSERT/UPDATE/DELETE only. Needed DML: `SELECT, INSERT, UPDATE, DELETE`. **Do not CREATE** `crm_user_slsman` / `crm_manager_reps`. **No NTE_* ALTER.**
 
+Manager inactivity exceptions (`GET /api/crm/exceptions/inactivity`, Home + Today panel) are a **read-only** query: `crm_user_salesman` + `crm_activities`. Manager/master only. No new table.
+
 ### CRM — no commissions
 
 CRM is status + $ only. Not a CRM object:

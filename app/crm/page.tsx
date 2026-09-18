@@ -9,6 +9,9 @@ import {
   crmHomepageWedge,
   emptyCrmHomepageKpis,
 } from "../lib/crm/homepage";
+import { canViewCrmManagerExceptions } from "../lib/auth/crmRoles";
+import { resolveCrmPageContext } from "../lib/crm/accountsAuth";
+import { loadCrmInactivityExceptionsSafe } from "../lib/crm/inactivityExceptions";
 import { loadCrmHomepage } from "../lib/crm/loadHomepage";
 import { canAccessCrmProduct, readAllowedProducts, readTenantProductFlags } from "../lib/crm/productAccess";
 
@@ -33,10 +36,20 @@ export default async function CrmIndexPage() {
 
   let kpis = emptyCrmHomepageKpis();
   let warnings: string[] = [];
+  let showManagerExceptions = false;
+  let exceptions = null;
+  let exceptionsError = "";
   if (canAccess) {
     const loaded = await loadCrmHomepage();
     kpis = loaded.kpis;
     warnings = loaded.warnings;
+    const ctx = await resolveCrmPageContext();
+    showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
+    if (showManagerExceptions) {
+      const extras = await loadCrmInactivityExceptionsSafe(ctx.tenantId);
+      exceptions = extras.data;
+      exceptionsError = extras.error;
+    }
   }
 
   return (
@@ -49,6 +62,9 @@ export default async function CrmIndexPage() {
       actions={crmHomepageActions()}
       wedge={crmHomepageWedge()}
       warnings={warnings}
+      showManagerExceptions={showManagerExceptions}
+      exceptions={exceptions}
+      exceptionsError={exceptionsError}
     />
   );
 }
