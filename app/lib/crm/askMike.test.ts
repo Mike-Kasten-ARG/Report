@@ -1,0 +1,218 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  CRM_ASK_STARTERS,
+  CRM_ASK_TOOL_NAMES,
+  CRM_ASK_WELCOME,
+  compactAccountsForAsk,
+  compactAuditForAsk,
+  compactContactsForAsk,
+  compactOpenOppsDashForAsk,
+  compactOpportunitiesForAsk,
+  compactProspectsForAsk,
+  compactQuotesForAsk,
+  crmAccountIdFromPath,
+  crmAskContextNote,
+  crmAskHref,
+  crmAskStarters,
+  crmAskSurface,
+  crmAskSurfaceLabel,
+  crmAskSystemPrompt,
+  isCrmAskSurface,
+  suggestCrmAskTools,
+} from "./askMike";
+import {
+  CRM_ACTIVITY_HREF,
+  CRM_AUDIT_HREF,
+  CRM_CONTACTS_HREF,
+} from "./nav";
+import {
+  CRM_OPPORTUNITIES_DASH_HREF,
+  CRM_OPPORTUNITIES_HREF,
+  CRM_QUOTES_HREF,
+} from "./opportunityRoutes";
+
+test("crmAskSurface maps every CRM page without sibling bleed", function () {
+  assert.equal(crmAskSurface("/crm/accounts"), "accounts");
+  assert.equal(crmAskSurface("/crm"), "accounts");
+  assert.equal(crmAskSurface("/crm/accounts/nte-1"), "accounts");
+  assert.equal(crmAskSurface("/crm/contacts"), "contacts");
+  assert.equal(crmAskSurface("/crm/contacts/x"), "contacts");
+  assert.equal(crmAskSurface("/crm/prospects"), "prospects");
+  assert.equal(crmAskSurface("/crm/prospects/p-1"), "prospects");
+  assert.equal(crmAskSurface("/crm/opportunities"), "opportunities");
+  assert.equal(crmAskSurface("/crm/opportunities/o-1"), "opportunities");
+  assert.equal(crmAskSurface("/crm/opportunities/dash"), "dash");
+  assert.equal(crmAskSurface("/crm/quotes"), "quotes");
+  assert.equal(crmAskSurface("/crm/activity"), "activity");
+  assert.equal(crmAskSurface("/crm/audit"), "audit");
+  assert.equal(crmAskSurfaceLabel("accounts"), "Accounts");
+  assert.equal(crmAskSurfaceLabel("contacts"), "Contacts");
+  assert.equal(crmAskSurfaceLabel("prospects"), "Prospects");
+  assert.equal(crmAskSurfaceLabel("opportunities"), "Opportunities");
+  assert.equal(crmAskSurfaceLabel("quotes"), "Quotes");
+  assert.equal(crmAskSurfaceLabel("dash"), "Open Opps Dash");
+  assert.equal(crmAskSurfaceLabel("activity"), "Activity");
+  assert.equal(crmAskSurfaceLabel("audit"), "Audit");
+  assert.equal(crmAskHref("accounts"), "/crm/accounts");
+  assert.equal(crmAskHref("contacts"), CRM_CONTACTS_HREF);
+  assert.equal(crmAskHref("opportunities"), CRM_OPPORTUNITIES_HREF);
+  assert.equal(crmAskHref("quotes"), CRM_QUOTES_HREF);
+  assert.equal(crmAskHref("dash"), CRM_OPPORTUNITIES_DASH_HREF);
+  assert.equal(crmAskHref("activity"), CRM_ACTIVITY_HREF);
+  assert.equal(crmAskHref("audit"), CRM_AUDIT_HREF);
+  assert.equal(crmAccountIdFromPath("/crm/accounts/nte-1"), "nte-1");
+  assert.equal(crmAccountIdFromPath("/crm/accounts"), "");
+  assert.equal(crmAccountIdFromPath("/crm/contacts"), "");
+});
+
+test("each CRM surface has the five useful desk prompts", function () {
+  assert.ok(CRM_ASK_WELCOME.indexOf("accounts") >= 0);
+  assert.equal(CRM_ASK_STARTERS.length, 5);
+  const labels = CRM_ASK_STARTERS.map(function (row) {
+    return row.label;
+  });
+  assert.ok(labels.indexOf("Open pipeline") >= 0);
+  assert.ok(labels.indexOf("Quotes out") >= 0);
+  assert.ok(labels.indexOf("Credit hold") >= 0);
+  assert.ok(labels.indexOf("Open prospects") >= 0);
+  assert.ok(labels.indexOf("What changed") >= 0);
+  const accounts = crmAskStarters("accounts");
+  const audit = crmAskStarters("audit");
+  assert.equal(accounts.length, 5);
+  assert.deepEqual(accounts, audit);
+  assert.ok(crmAskContextNote("quotes").indexOf("Quotes") >= 0);
+  assert.equal(crmAskContextNote("accounts"), "Ask Mike CRM · Accounts");
+});
+
+test("CRM system prompt stays off BI sales, Collections, and Hermes", function () {
+  const prompt = crmAskSystemPrompt({ account: "A1" });
+  assert.ok(prompt.indexOf("Ask Mike CRM") >= 0);
+  assert.ok(prompt.indexOf("get_crm_accounts") >= 0);
+  assert.ok(prompt.indexOf("get_crm_contacts") >= 0);
+  assert.ok(prompt.indexOf("get_crm_prospects") >= 0);
+  assert.ok(prompt.indexOf("get_crm_opportunities") >= 0);
+  assert.ok(prompt.indexOf("get_crm_quotes") >= 0);
+  assert.ok(prompt.indexOf("get_crm_open_opps_dash") >= 0);
+  assert.ok(prompt.indexOf("get_crm_audit") >= 0);
+  assert.ok(prompt.indexOf("A1") >= 0);
+  assert.ok(prompt.indexOf("get_customer_360") < 0);
+  assert.ok(prompt.indexOf("get_sales_scorecard") < 0);
+  assert.ok(prompt.indexOf("get_collections_aging") < 0);
+  assert.ok(prompt.indexOf("YTD GP") < 0);
+  assert.ok(/not Hermes/i.test(prompt));
+  assert.ok(isCrmAskSurface("crm"));
+  assert.equal(isCrmAskSurface("collections"), false);
+  assert.equal(isCrmAskSurface("bi"), false);
+  assert.equal(CRM_ASK_TOOL_NAMES.length, 7);
+});
+
+test("compactAccountsForAsk flags credit hold without extra columns", function () {
+  const compact = compactAccountsForAsk([
+    { nteCustomerId: "1", name: "Acme", accountNumber: "100", status: "Active", creditHold: false },
+    { nteCustomerId: "2", name: "Held", accountNumber: "200", status: "Hold", creditHold: true },
+    { nteCustomerId: "", name: "skip" },
+  ]);
+  assert.equal(compact.count, 3);
+  assert.equal(compact.creditHoldCount, 1);
+  assert.equal(compact.top[0].href.indexOf("/crm/accounts/"), 0);
+  assert.equal(compact.top[1].creditHold, true);
+});
+
+test("compactContactsForAsk and compactProspectsForAsk stay CRM-routed", function () {
+  const contacts = compactContactsForAsk(
+    [{ id: "c1", name: "Pat", email: "p@x", nteCustomerId: "nte-1", accountName: "Acme" }],
+    12
+  );
+  assert.equal(contacts.count, 12);
+  assert.ok(contacts.top[0].href.indexOf("/crm/contacts") === 0);
+  assert.equal(contacts.top[0].accountHref, "/crm/accounts/nte-1");
+  const prospects = compactProspectsForAsk([
+    { id: "p1", companyName: "New Co", contactName: "Lee", status: "open" },
+    { id: "p2", companyName: "Old Co", status: "converted" },
+  ]);
+  assert.equal(prospects.count, 2);
+  assert.equal(prospects.openCount, 1);
+  assert.ok(prospects.top[0].href.indexOf("/crm/accounts") === 0);
+});
+
+test("compact opportunity / quote / dash / audit payloads", function () {
+  const opps = compactOpportunitiesForAsk(
+    [
+      { id: "o1", name: "Deal", stage: "Lead", amount: 100, accountName: "Acme", closeDate: "2026-10-01" },
+      { id: "o2", name: "Quote deal", stage: "Quote", amount: 50 },
+    ],
+    { totals: { count: 2, amount: 150 } }
+  );
+  assert.equal(opps.count, 2);
+  assert.equal(opps.amount, 150);
+  assert.equal(opps.byStage.Lead.count, 1);
+  assert.ok(opps.top[0].href.indexOf("/crm/opportunities/") === 0);
+
+  const quotes = compactQuotesForAsk([
+    {
+      id: "q1",
+      quoteNumber: "Q-1",
+      name: "Pump",
+      amount: 80,
+      status: "open",
+      opportunityId: "o1",
+      opportunityName: "Deal",
+    },
+  ]);
+  assert.equal(quotes.count, 1);
+  assert.equal(quotes.amount, 80);
+  assert.ok(quotes.top[0].href.indexOf("/crm/opportunities/") === 0);
+
+  const dash = compactOpenOppsDashForAsk({
+    asOf: "2026-09-18",
+    month: "2026-09",
+    totalOpen: { count: 3, amount: 900 },
+    openByStage: { Lead: { count: 2, amount: 400 }, Quote: { count: 1, amount: 500 } },
+    weightedPipeline: { amount: 430 },
+    wonMtd: { count: 1, amount: 200 },
+    lostMtd: { count: 0, amount: 0 },
+    conversion: { leads: 5, quoteReached: 2, won: 1, quoteOfLeadsPct: 40, wonOfLeadsPct: 20 },
+    aging: [{ id: "overdue", label: "Overdue", count: 1, amount: 100 }],
+    byOwner: [{ owner: "Pat", count: 2, amount: 600, weighted: 300 }],
+    openOpportunities: [{ id: "o1", name: "Deal", stage: "Lead", amount: 400, closeDate: "2026-10-01" }],
+  });
+  assert.equal(dash.asOf, "2026-09-18");
+  assert.equal(dash.totalOpen.amount, 900);
+  assert.equal(dash.weightedPipeline, 430);
+  assert.equal(dash.aging[0].id, "overdue");
+  assert.equal(dash.topOpen[0].href.indexOf("/crm/opportunities/"), 0);
+
+  const audit = compactAuditForAsk(
+    [{ eventType: "opportunity.won", summary: "Won Deal", actorLabel: "Pat", createdAt: "2026-09-17T12:00:00Z", entityHref: "/crm/opportunities/o1" }],
+    4
+  );
+  assert.equal(audit.total, 4);
+  assert.equal(audit.recent[0].createdAt, "2026-09-17");
+  assert.equal(audit.recent[0].href, "/crm/opportunities/o1");
+});
+
+test("suggestCrmAskTools never routes to BI sales or Collections", function () {
+  const names = suggestCrmAskTools("What is YTD GP% and who is on credit hold?");
+  for (let i = 0; i < names.length; i++) {
+    assert.equal(names[i].indexOf("get_crm_"), 0, names[i]);
+  }
+  assert.ok(names.indexOf("get_crm_accounts") >= 0);
+  const pipeline = suggestCrmAskTools("What is on the open opportunities dash?");
+  assert.ok(pipeline.indexOf("get_crm_open_opps_dash") >= 0);
+  const quotes = suggestCrmAskTools("What quotes are open?");
+  assert.ok(quotes.indexOf("get_crm_quotes") >= 0);
+  const prospects = suggestCrmAskTools("What open prospects do we have?");
+  assert.ok(prospects.indexOf("get_crm_prospects") >= 0);
+  const audit = suggestCrmAskTools("What was just created, won, or lost in the CRM audit?");
+  assert.ok(audit.indexOf("get_crm_audit") >= 0);
+  const contacts = suggestCrmAskTools("Which contacts belong to this account?");
+  assert.ok(contacts.indexOf("get_crm_contacts") >= 0);
+  for (let i = 0; i < crmAskStarters("accounts").length; i++) {
+    const tools = suggestCrmAskTools(crmAskStarters("accounts")[i].question);
+    const hit = tools.some(function (name) {
+      return name.indexOf("get_crm_") === 0;
+    });
+    assert.ok(hit, crmAskStarters("accounts")[i].label);
+  }
+});

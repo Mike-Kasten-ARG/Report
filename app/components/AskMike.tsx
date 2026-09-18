@@ -109,6 +109,8 @@ export default function AskMike({
   const [savedDraftTick, setSavedDraftTick] = useState(0);
   const chips = starters && starters.length ? starters : STARTERS;
   const collectionsSurface = surface === "collections";
+  const crmSurface = surface === "crm";
+  const scopedDesk = collectionsSurface || crmSurface;
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: "assistant",
@@ -119,7 +121,7 @@ export default function AskMike({
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
-  const predictOn = !collectionsSurface && mode === "predict";
+  const predictOn = !scopedDesk && mode === "predict";
 
   useEffect(() => {
     setPredictGroups(null);
@@ -133,7 +135,7 @@ export default function AskMike({
   }, [open, pendingSaved, pendingQuestion]);
 
   useEffect(() => {
-    if (collectionsSurface) return;
+    if (scopedDesk) return;
     if (!open || !predictOn || predictGroups || predictLoading) return;
     setPredictLoading(true);
     setPredictError(null);
@@ -166,7 +168,7 @@ export default function AskMike({
       .finally(function () {
         setPredictLoading(false);
       });
-  }, [collectionsSurface, open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
+  }, [scopedDesk, open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -176,10 +178,10 @@ export default function AskMike({
     if (!open) return;
     const next = String(pendingQuestion || "").trim();
     if (!next || loading) return;
-    if (pendingPredict && !collectionsSurface) setMode("predict");
-    send(next, pendingPredict && !collectionsSurface ? { predict: true } : undefined);
+    if (pendingPredict && !scopedDesk) setMode("predict");
+    send(next, pendingPredict && !scopedDesk ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
-  }, [open, pendingQuestion, pendingPredict, collectionsSurface]);
+  }, [open, pendingQuestion, pendingPredict, scopedDesk]);
 
   async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();
@@ -288,9 +290,9 @@ export default function AskMike({
         <header className="p-4 border-b border-m-border flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold tracking-tight text-white">
-              {collectionsSurface ? "Ask Mike · Collections" : "Ask Mike"}
+              {collectionsSurface ? "Ask Mike · Collections" : crmSurface ? "Ask Mike · CRM" : "Ask Mike"}
             </h2>
-            {collectionsSurface ? null : (
+            {scopedDesk ? null : (
             <div className="mt-2 flex flex-wrap items-center gap-1">
               <button
                 type="button"
@@ -321,6 +323,8 @@ export default function AskMike({
             <p className="text-xs text-m-text-muted mt-1">
               {collectionsSurface
                 ? (contextNote || "Ask Mike Collections") + " · live tenant AR, letters, PTP, and follow-ups"
+                : crmSurface
+                ? (contextNote || "Ask Mike CRM") + " · live tenant accounts, pipeline, quotes, and audit"
                 : (contextNote ? contextNote + " · " : "") +
                   "Tenant data · year " +
                   year +
@@ -502,7 +506,11 @@ export default function AskMike({
           ) : null}
           {loading && (
             <div className="rounded-lg border border-m-border bg-m-card px-3 py-2 text-sm text-m-text-muted">
-              {collectionsSurface ? "Mike is querying Collections…" : "Mike is querying the tenant dashboards…"}
+              {collectionsSurface
+                ? "Mike is querying Collections…"
+                : crmSurface
+                ? "Mike is querying CRM…"
+                : "Mike is querying the tenant dashboards…"}
             </div>
           )}
           <div ref={bottomRef} />
@@ -527,6 +535,8 @@ export default function AskMike({
             placeholder={
               collectionsSurface
                 ? "e.g. who's past due, who broke PTP, what should we chase today?"
+                : crmSurface
+                ? "e.g. what's open on the pipeline, which quotes expire, who is on credit hold?"
                 : predictOn
                 ? "e.g. which SKUs are forecast to stock out? which accounts look like churn?"
                 : "e.g. YTD GP%, top return customers, open PO $, AR overdue"

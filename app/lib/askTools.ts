@@ -29,6 +29,7 @@ import { loadVendor360 } from "./mikes360/vendor360";
 import { loadProduct360 } from "./mikes360/product360";
 import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
+import { CRM_ASK_TOOLS } from "./crm/askTools";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -1374,6 +1375,9 @@ const ASK_TOOLS: AskToolDef[] = [
 for (let i = 0; i < COLLECTIONS_ASK_TOOLS.length; i++) {
   ASK_TOOLS.push(COLLECTIONS_ASK_TOOLS[i]);
 }
+for (let i = 0; i < CRM_ASK_TOOLS.length; i++) {
+  ASK_TOOLS.push(CRM_ASK_TOOLS[i]);
+}
 
 const BY_NAME: Record<string, AskToolDef> = {};
 for (let i = 0; i < ASK_TOOLS.length; i++) {
@@ -1381,7 +1385,9 @@ for (let i = 0; i < ASK_TOOLS.length; i++) {
 }
 
 export function openaiAskTools(opts?: { surface?: string }) {
-  const collectionsOnly = opts && String(opts.surface || "").trim() === "collections";
+  const surface = opts && String(opts.surface || "").trim();
+  const collectionsOnly = surface === "collections";
+  const crmOnly = surface === "crm";
   const out: {
     type: "function";
     function: { name: string; description: string; parameters: AskToolDef["parameters"] };
@@ -1389,6 +1395,8 @@ export function openaiAskTools(opts?: { surface?: string }) {
   for (let i = 0; i < ASK_TOOLS.length; i++) {
     const tool = ASK_TOOLS[i];
     if (collectionsOnly && tool.name.indexOf("get_collections_") !== 0) continue;
+    if (crmOnly && tool.name.indexOf("get_crm_") !== 0) continue;
+    if (!collectionsOnly && !crmOnly && tool.name.indexOf("get_crm_") === 0) continue;
     out.push({
       type: "function",
       function: {

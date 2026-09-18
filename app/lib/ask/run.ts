@@ -13,6 +13,7 @@ import {
   isCollectionsAskSurface,
   suggestCollectionsAskTools,
 } from "../collections/askMike";
+import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
@@ -91,6 +92,9 @@ function systemPrompt(
   product?: string,
   surface?: string
 ) {
+  if (isCrmAskSurface(surface)) {
+    return crmAskSystemPrompt({ account: customer });
+  }
   if (isCollectionsAskSurface(surface)) {
     return collectionsAskSystemPrompt({ customer: customer });
   }
@@ -160,6 +164,7 @@ ${productLineLine}${
 function fallbackArgs(name: string, customer: string, vendor: string, product?: string, productLine?: string) {
   const args: Record<string, string> = {};
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
+  if (customer && name.indexOf("get_crm_") === 0) args.nteCustomerId = customer;
   if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
   if (product && name === "get_product_360") args.product = product;
   if (productLine && productLine !== "all" && name.indexOf("product_line") >= 0) args.productLine = productLine;
@@ -175,10 +180,17 @@ function fallbackToolCalls(
   productLine?: string,
   surface?: string
 ) {
-  const names = isCollectionsAskSurface(surface)
-    ? suggestCollectionsAskTools(question)
-    : suggestAskTools(question);
-  if (predictMode && !isCollectionsAskSurface(surface) && names.indexOf("get_predictions") < 0) {
+  const names = isCrmAskSurface(surface)
+    ? suggestCrmAskTools(question)
+    : isCollectionsAskSurface(surface)
+      ? suggestCollectionsAskTools(question)
+      : suggestAskTools(question);
+  if (
+    predictMode &&
+    !isCollectionsAskSurface(surface) &&
+    !isCrmAskSurface(surface) &&
+    names.indexOf("get_predictions") < 0
+  ) {
     names.unshift("get_predictions");
   }
   const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
@@ -224,6 +236,9 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const question = String(input.question || "").trim();
   if (!question) {
     return { ok: false, status: 400, error: "Ask a question first." };
+  }
+  if (isCrmAskSurface(String(input.surface || "").trim()) && !input.isMaster) {
+    return { ok: false, status: 403, error: "CRM is master-only." };
   }
 
   const year = strOrAll(input.year);
