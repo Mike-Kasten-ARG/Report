@@ -159,13 +159,11 @@ test("API and UI stay additive crm_* reads — no NTE ALTER, no commissions, sal
   assert.match(today, /CrmManagerExceptionsPanel/);
   const seed = read("scripts/crm-yb-inactivity-seed.sql");
   const normalize = read("scripts/crm-normalize-account-cust-num.sql");
-  assert.match(seed, /0000238/);
-  assert.match(seed, /0000189/);
   assert.match(seed, /0004764/);
   assert.match(seed, /0006856/);
   assert.match(seed, /0000137/);
-  assert.match(seed, /0004399/);
   assert.match(seed, /0007222/);
+  assert.match(seed, /0002628/);
   assert.match(seed, /account_cust_num/);
   assert.doesNotMatch(seed, /ALTER TABLE public\.nte_/i);
   assert.match(normalize, /UPDATE public\.crm_activities/);

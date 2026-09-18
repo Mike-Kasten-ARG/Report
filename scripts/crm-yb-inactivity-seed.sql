@@ -6,16 +6,13 @@
 -- Inserts a handful of crm_opportunities + crm_activities (notes) for tenant YB
 -- using Inform account_cust_num TEXT (never uuid).
 --
--- PRIMARY (required):
---   0000238  NET POWER
---   0000189
---   0004764  Ininsu LLC (H book)
---   0006856  SHELBY ELECTRICAL (H book)
+-- REQUIRED (exact Inform cust_num TEXT):
+--   0004764  Ininsu LLC (H)
+--   0006856  SHELBY ELECTRICAL (H)
 --   0000137  CONTACT ELECTRIC
---   0004399
--- OPTIONAL extras:
---   0002628
 --   0007222  QQ SUPPLY / JOE
+--   0002628
+-- Extra rows also present: 0000238 NET POWER, 0000189, 0004399.
 --
 -- Idempotent: stable UUIDs + ON CONFLICT (id) DO NOTHING.
 -- Notes are dated 14 days ago so they do not count as this tenant week's
@@ -100,11 +97,11 @@ INSERT INTO public.crm_opportunities (
     'c6e00000-2628-4000-8000-000000000001',
     '57baba9b-11f3-4fb2-af43-a0354a48421b',
     '0002628',
-    '0002628 — optional seed',
+    '0002628 — Ask Mike follow-up',
     'Lead',
     'Check back next week',
     (CURRENT_DATE + 6),
-    'Optional YB seed. Inform cust_num 0002628.',
+    'Seeded for CRM #6 / Ask Mike. Inform cust_num 0002628.',
     'seed:yb-inactivity'
   ),
   (
@@ -115,7 +112,7 @@ INSERT INTO public.crm_opportunities (
     'Proposal',
     'Send revised bid to Joe',
     (CURRENT_DATE + 2),
-    'Optional YB seed. Inform cust_num 0007222.',
+    'Seeded for CRM #6 / Ask Mike. Inform cust_num 0007222.',
     'seed:yb-inactivity'
   )
 ON CONFLICT (id) DO NOTHING;
@@ -210,7 +207,7 @@ INSERT INTO public.crm_activities (
     'c6e00000-2628-4000-8000-000000000001',
     'note',
     'Ask Mike prep — 0002628',
-    'Optional seed 0002628. Inform cust_num text.',
+    'Account 0002628: check back next week. Inform cust_num text, not a UUID.',
     ((CURRENT_DATE + 6)::timestamp AT TIME ZONE 'America/New_York'),
     'seed:yb-inactivity',
     now() - interval '14 days'
