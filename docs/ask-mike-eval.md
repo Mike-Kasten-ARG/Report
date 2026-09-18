@@ -6,6 +6,7 @@ Grounded questions across the dashes Ask Mike can read. Every numeric claim must
 |---|--------|----------|----------------|
 | 1 | Morning Brief | How healthy is the company this morning? | `get_executive_overview` |
 | 2 | Invoice | What is YTD GP% on invoices? | `get_invoice_kpis` |
+| 2b | Invoice | Where is freight eating GP this month? | `get_invoice_freight` |
 | 3 | Returns | Which customers have the most return dollars? | `get_returns_overview` |
 | 4 | Purchasing | How much is open on POs and which inbound is late? | `get_purchasing_overview`, `get_purchasing_late_inbound` |
 | 5 | Inventory | What is inventory value and which SKUs are short? | `get_inventory_overview`, `get_inventory_shorts` |

@@ -109,6 +109,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Bottom Products/Customers", path: "/invoice-dash/bottom-products" },
       { name: "State Breakdown", path: "/invoice-dash/state-breakdown" },
       { name: "Ship Via", path: "/invoice-dash/ship-via" },
+      { name: "Freight", path: "/invoice-dash/freight" },
     ],
   },
   {

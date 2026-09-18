@@ -12,6 +12,7 @@ import { GET as getGlOverview } from "../api/gl/overview/route";
 import { GET as getGlRatios } from "../api/gl/ratios/route";
 import { GET as getGlCashFlow } from "../api/gl/cash-flow/route";
 import { GET as getInvoiceMargin } from "../api/invoice/margin/route";
+import { GET as getInvoiceFreight } from "../api/invoice/freight/route";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
@@ -801,6 +802,7 @@ const ASK_TOOLS: AskToolDef[] = [
           step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
           step("Invoice Variance", href(scoped, "/invoice-dash/variance")),
           step("Margin Report", href(scoped, "/invoice-dash/margin")),
+          step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
         ],
       };
     },
@@ -1104,7 +1106,46 @@ const ASK_TOOLS: AskToolDef[] = [
         sources: [source("Margin Report", href(scoped, "/invoice-dash/margin"), "YTD/MTD GP$ and GP%")],
         nextSteps: [
           step("Open Margin Report", href(scoped, "/invoice-dash/margin")),
+          step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_invoice_freight",
+    description:
+      "Invoice Freight: under-recovered freight eating GP, ranked invoice and customer eaters, and house freight billed / cost / GP$ / GP pts versus the prior window.",
+    parameters: schema({
+      compare: { type: "string", description: "mom or yoy. Defaults to mom." },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const compare = String(args.compare || "mom").trim().toLowerCase() === "yoy" ? "yoy" : "mom";
+      const result = await callGet(getInvoiceFreight, scoped, "/api/invoice/freight", { compare: compare });
+      if (!result.ok) return result;
+      const d = result.data || {};
+      return {
+        ok: true,
+        data: {
+          compare: d.compare,
+          windows: d.windows,
+          house: d.house,
+          eaters: firstN(d.eaters, 8).map(function (row: any) {
+            return pick(row, ["invoice", "name", "cust", "shipVia", "freightBilled", "freightCost", "damage", "gp", "sales"]);
+          }),
+          customers: firstN(d.customers, 8).map(function (row: any) {
+            return pick(row, ["cust", "name", "invoices", "freightBilled", "freightCost", "damage", "gp", "sales"]);
+          }),
+          shipVia: firstN(d.shipVia, 6).map(function (row: any) {
+            return pick(row, ["shipVia", "invoices", "freightBilled", "freightCost", "damage"]);
+          }),
+        },
+        sources: [source("Invoice Freight", href(scoped, "/invoice-dash/freight"), "freight eaters / house GP-by-freight")],
+        nextSteps: [
+          step("Open Invoice Freight", href(scoped, "/invoice-dash/freight")),
+          step("Customer freight eaters", href(scoped, "/invoice-dash/freight", { view: "customers" })),
+          step("House GP by freight", href(scoped, "/invoice-dash/freight", { view: "house" })),
         ],
       };
     },
