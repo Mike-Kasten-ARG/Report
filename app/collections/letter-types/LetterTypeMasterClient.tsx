@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import LetterDocumentPreview from "../../components/collections/LetterDocumentPreview";
 import LetterheadSettingsForm from "../../components/collections/LetterheadSettingsForm";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import { COLLECTIONS_LETTERHEAD_HREF } from "../../lib/collections/routes";
@@ -248,8 +249,9 @@ export default function LetterTypeMasterClient() {
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Letter type master</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Add, edit, or deactivate collection letter types. PDF print packs read this live template text. Reminder,
-          Past due, and Final notice were seeded from the original #119 templates and stay editable here.
+          Add, edit, or deactivate collection letter types. The print-pack PDF reads this live template text and
+          lays it out as a collections letter — letterhead, invoice table, and amount due. Reminder, Past due, and
+          Final notice were seeded from the original #119 templates and stay editable here.
         </p>
         <Link href={COLLECTIONS_LETTERHEAD_HREF} className="mt-3 inline-flex text-sm text-m-accent-2 underline-offset-2 hover:underline">
           Jump to Document settings
@@ -333,6 +335,7 @@ export default function LetterTypeMasterClient() {
             {!creating && !selected ? (
               <UiEmpty>Select a letter type or add a new one.</UiEmpty>
             ) : (
+              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
               <form onSubmit={onSave} className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -460,7 +463,7 @@ export default function LetterTypeMasterClient() {
 
                 <div className="flex flex-wrap gap-2">
                   <button type="submit" className="ui-btn-primary" disabled={busy}>
-                    {busy ? "Saving…" : creating ? "Create letter type" : "Save template"}
+                    {busy ? "Saving…" : creating ? "Create letter type" : "Save letter"}
                   </button>
                   {creating ? (
                     <button
@@ -480,6 +483,18 @@ export default function LetterTypeMasterClient() {
                   ) : null}
                 </div>
               </form>
+              <div>
+                <p className="doc-label">Letter preview</p>
+                <LetterDocumentPreview
+                  draft={draft}
+                  senderName=""
+                  tenantName="Company sender"
+                />
+                <p className="mt-3 text-xs leading-relaxed text-m-text-muted">
+                  Live wording only — company logo and sender come from Document settings when you print.
+                </p>
+              </div>
+              </div>
             )}
           </section>
         </div>

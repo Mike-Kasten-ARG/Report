@@ -31,6 +31,8 @@
  *      (missing / invalid logo → no image, letter still prints).
  *      Company letterhead + sender from public.collection_letterhead_settings
  *      (GET/POST/DELETE /api/collections/letterhead). Distinct from customer logos.
+ *      Layout is a collections letter (letterhead band, invoice table, amount due),
+ *      not a stacked text dump. Email / Coder 5 blast UI is out of scope.
  *
  * POST /api/collections/letters/blast-email
  *      body { letterTypeId | key, invoiceIds, overrides?: { [customerId]: email }, preview?: true }

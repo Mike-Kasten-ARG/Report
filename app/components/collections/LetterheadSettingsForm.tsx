@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import LetterDocumentPreview from "./LetterDocumentPreview";
 import {
   fetchLetterhead,
   removeLetterheadLogo,
@@ -204,24 +205,18 @@ export default function LetterheadSettingsForm() {
 
         <div className="doc-form-section">
           <p className="doc-label">Print preview</p>
-          <div className="rounded-lg border border-slate-200 bg-white p-4 text-slate-900">
-            {loading ? (
-              <p className="text-sm text-slate-500">Loading letterhead…</p>
-            ) : (
-              <>
-                {settings.logoUrl ? (
-                  <img src={settings.logoUrl} alt="" className="mb-3 max-h-14 max-w-full object-contain object-left" />
-                ) : (
-                  <p className="mb-3 text-xs uppercase tracking-wide text-slate-400">No company logo yet</p>
-                )}
-                <p className="text-lg font-bold leading-tight">{sender.trim() || "Company sender"}</p>
-                <p className="mt-3 text-[11px] uppercase tracking-wide text-slate-500">Collections letter</p>
-                <p className="mt-1 text-sm text-slate-600">Sender and logo print on every page of the PDF pack.</p>
-              </>
-            )}
-          </div>
+          {loading ? (
+            <p className="text-sm text-m-text-muted">Loading letterhead…</p>
+          ) : (
+            <LetterDocumentPreview
+              compact
+              senderName={sender.trim() || settings.senderName}
+              logoUrl={settings.logoUrl}
+            />
+          )}
           <p className="mt-3 text-xs leading-relaxed text-m-text-muted">
-            PNG or JPEG, 400 KB or smaller. Customer-specific logos stay on the Letters drawer.
+            PNG or JPEG, 400 KB or smaller. Customer-specific logos stay on the Letters drawer. This sheet matches the
+            print-pack letter: navy rule, invoice table, amount due.
           </p>
         </div>
       </div>
