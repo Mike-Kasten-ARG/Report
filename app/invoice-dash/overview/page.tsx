@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   Bar,
@@ -38,7 +39,7 @@ function SalesmanTooltip({ active, payload }: any) {
 }
 
 export default function InvoiceOverview() {
-  const { year, month, suffix } = useInvoiceQuery();
+  const { year, month, suffix, hrefSuffix } = useInvoiceQuery();
   const { go } = useDrillMenu();
   const [kpis, setKpis] = useState<any>(null);
   const [sales, setSales] = useState<any[]>([]);
@@ -103,7 +104,12 @@ export default function InvoiceOverview() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <h1 className="text-2xl font-bold text-white">Invoice Overview</h1>
+        <Link href={"/invoice-dash/variance" + hrefSuffix} className="text-sm text-m-accent hover:text-white">
+          Salesman &amp; customer variance
+        </Link>
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} drilldown={{ metric: "totalRevenue" }} />
