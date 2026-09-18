@@ -95,6 +95,7 @@ test("homepage launch cards surface CRM modules including Ask Mike", function ()
     "prospects",
     "opportunities",
     "quotes",
+    "today",
     "audit",
     "ask-mike",
   ]);
@@ -114,6 +115,8 @@ test("homepage launch cards surface CRM modules including Ask Mike", function ()
   assert.equal(actions[1].id, "predict");
   assert.equal(actions[1].label, "Predict");
   assert.equal(actions[1].predict, true);
+  assert.equal(actions[2].id, "today");
+  assert.equal(actions[2].href, "/crm/today");
   assert.ok(
     actions.some(function (action) {
       return action.askMike === true;

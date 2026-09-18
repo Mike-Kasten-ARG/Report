@@ -46,6 +46,8 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskSurface("/crm/opportunities/dash"), "dash");
   assert.equal(crmAskSurface("/crm/quotes"), "quotes");
   assert.equal(crmAskSurface("/crm/activity"), "activity");
+  assert.equal(crmAskSurface("/crm/today"), "today");
+  assert.equal(crmAskSurface("/crm/field"), "today");
   assert.equal(crmAskSurface("/crm/audit"), "audit");
   assert.equal(crmAskSurfaceLabel("home"), "Home");
   assert.equal(crmAskSurfaceLabel("accounts"), "Accounts");
@@ -55,6 +57,7 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskSurfaceLabel("quotes"), "Quotes");
   assert.equal(crmAskSurfaceLabel("dash"), "Open Opps Dash");
   assert.equal(crmAskSurfaceLabel("activity"), "Activity");
+  assert.equal(crmAskSurfaceLabel("today"), "Today");
   assert.equal(crmAskSurfaceLabel("audit"), "Audit");
   assert.equal(crmAskHref("home"), "/crm");
   assert.equal(crmAskHref("accounts"), "/crm/accounts");
@@ -63,6 +66,7 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskHref("quotes"), CRM_QUOTES_HREF);
   assert.equal(crmAskHref("dash"), CRM_OPPORTUNITIES_DASH_HREF);
   assert.equal(crmAskHref("activity"), CRM_ACTIVITY_HREF);
+  assert.equal(crmAskHref("today"), "/crm/today");
   assert.equal(crmAskHref("audit"), CRM_AUDIT_HREF);
   assert.equal(crmAccountIdFromPath("/crm/accounts/nte-1"), "nte-1");
   assert.equal(crmAccountIdFromPath("/crm/accounts"), "");
