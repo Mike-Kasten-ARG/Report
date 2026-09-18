@@ -110,6 +110,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "State Breakdown", path: "/invoice-dash/state-breakdown" },
       { name: "Ship Via", path: "/invoice-dash/ship-via" },
       { name: "Freight", path: "/invoice-dash/freight" },
+      { name: "Margin Leak", path: "/invoice-dash/margin-leak" },
     ],
   },
   {

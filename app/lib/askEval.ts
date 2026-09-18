@@ -29,6 +29,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "Freight eaters",
   },
   {
+    id: "invoice-margin-leak",
+    question: "Where is margin leaking this month?",
+    domain: "Invoice",
+    expectedTools: ["get_invoice_margin_leak"],
+    chip: "Margin leak",
+  },
+  {
     id: "returns-customers",
     question: "Which customers have the most return dollars?",
     domain: "Returns",
@@ -200,6 +207,9 @@ export function suggestAskTools(question: string): string[] {
     if (/letterhead|sender|document settings/.test(q)) addTool(hits, "get_collections_letterhead");
   }
 
+  if (/margin leak|leak finder|leaking (margin|gp)|dollars lost to (freight|discount|cost)/.test(q)) {
+    addTool(hits, "get_invoice_margin_leak");
+  }
   if (/margin report|margin drop|bottom customer|bottom product/.test(q)) {
     addTool(hits, "get_invoice_margin");
   }
