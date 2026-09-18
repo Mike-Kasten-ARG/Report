@@ -10,7 +10,7 @@ import { CRM_NAV } from "../crm/nav";
 import { ASK_MIKE_TAB_ID, MASTER_SETTINGS_TAB_ID, NAV_SECTIONS } from "../nav/tabs";
 import { PRODUCTS } from "../products";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
-import type { HelpArticle, HelpLocation, HelpModule, HelpScreen } from "./types";
+import type { HelpArticle, HelpLocation, HelpModule, HelpScreen, HelpSection } from "./types";
 
 export const HELP_BASE_PATH = "/settings/help";
 
@@ -42,7 +42,7 @@ function overviewArticle(opts: {
   paragraphs: string[];
   tips?: string[];
 }): HelpArticle {
-  const sections = [
+  const sections: HelpSection[] = [
     {
       id: "overview",
       heading: "What this module is for",
@@ -55,7 +55,7 @@ function overviewArticle(opts: {
     sections.push({
       id: "tips",
       heading: "Good to know",
-      blocks: [{ type: "ul", items: opts.tips }],
+      blocks: [{ type: "ul" as const, items: opts.tips }],
     });
   }
   return {
