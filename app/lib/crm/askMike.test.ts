@@ -95,7 +95,12 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_crm_quotes") >= 0);
   assert.ok(prompt.indexOf("get_crm_open_opps_dash") >= 0);
   assert.ok(prompt.indexOf("get_crm_audit") >= 0);
+  assert.ok(prompt.indexOf("get_crm_predictions") >= 0);
   assert.ok(prompt.indexOf("A1") >= 0);
+  const predictPrompt = crmAskSystemPrompt({ account: "A1", predict: true });
+  assert.ok(predictPrompt.indexOf("Predict mode") >= 0);
+  assert.ok(predictPrompt.indexOf("get_predictions") < 0 || predictPrompt.indexOf("get_crm_predictions") >= 0);
+  assert.ok(predictPrompt.indexOf("Do not call BI get_predictions") >= 0);
   assert.ok(prompt.indexOf("get_customer_360") < 0);
   assert.ok(prompt.indexOf("get_sales_scorecard") < 0);
   assert.ok(prompt.indexOf("get_collections_aging") < 0);
@@ -104,7 +109,8 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(isCrmAskSurface("crm"));
   assert.equal(isCrmAskSurface("collections"), false);
   assert.equal(isCrmAskSurface("bi"), false);
-  assert.equal(CRM_ASK_TOOL_NAMES.length, 7);
+  assert.equal(CRM_ASK_TOOL_NAMES.length, 8);
+  assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_predictions") >= 0);
 });
 
 test("compactAccountsForAsk flags credit hold without extra columns", function () {
@@ -208,6 +214,12 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.ok(audit.indexOf("get_crm_audit") >= 0);
   const contacts = suggestCrmAskTools("Which contacts belong to this account?");
   assert.ok(contacts.indexOf("get_crm_contacts") >= 0);
+  const predict = suggestCrmAskTools("Which opps are likely to slip and which quotes expire?");
+  assert.ok(predict.indexOf("get_crm_predictions") >= 0);
+  for (let i = 0; i < predict.length; i++) {
+    assert.equal(predict[i].indexOf("get_crm_"), 0, predict[i]);
+    assert.notEqual(predict[i], "get_predictions");
+  }
   for (let i = 0; i < crmAskStarters("accounts").length; i++) {
     const tools = suggestCrmAskTools(crmAskStarters("accounts")[i].question);
     const hit = tools.some(function (name) {

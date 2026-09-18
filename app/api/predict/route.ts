@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { canAccessTab } from "../../lib/nav/tabs";
 import { parseYearMonth } from "../../lib/db";
+import { runCrmPredictions } from "../../lib/predictive/crm";
 import { runPredictions } from "../../lib/predictive/run";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,25 @@ export async function GET(request: Request) {
     }
     const parsed = parseYearMonth(request);
     const { searchParams } = new URL(request.url);
+    const surface = String(searchParams.get("surface") || "").trim();
+    if (surface === "crm") {
+      if (tenant && !tenant.isMaster) {
+        return NextResponse.json({ error: "CRM is master-only." }, { status: 403 });
+      }
+      const result = await runCrmPredictions({
+        request: request,
+        companyTag: scoped.companyTag,
+        tenantId: tenant ? tenant.tenantId : "",
+        year: "all",
+        month: "all",
+        salesman: "all",
+        branch: "all",
+        allowedTabs: tenant ? tenant.allowedTabs : null,
+        isMaster: tenant ? tenant.isMaster : true,
+        surface: "crm",
+      });
+      return NextResponse.json(result);
+    }
     const result = await runPredictions({
       request: request,
       companyTag: scoped.companyTag,

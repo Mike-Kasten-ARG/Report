@@ -158,6 +158,7 @@ export async function runPredictions(
 export function predictContextFromAsk(opts: {
   request: Request;
   companyTag: string | null;
+  tenantId?: string | null;
   year: string;
   month: string;
   salesman: string;
@@ -166,10 +167,12 @@ export function predictContextFromAsk(opts: {
   priceGroup?: string;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
+  surface?: string;
 }): PredictContext {
   return {
     request: opts.request,
     companyTag: opts.companyTag,
+    tenantId: opts.tenantId,
     year: opts.year || "all",
     month: opts.month || "all",
     salesman: opts.salesman || "all",
@@ -178,5 +181,6 @@ export function predictContextFromAsk(opts: {
     priceGroup: opts.priceGroup || "all",
     allowedTabs: opts.allowedTabs,
     isMaster: opts.isMaster,
+    surface: opts.surface,
   };
 }

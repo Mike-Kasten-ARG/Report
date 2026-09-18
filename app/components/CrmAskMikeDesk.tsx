@@ -91,6 +91,15 @@ export default function CrmAskMikeDesk() {
           >
             Ask
           </button>
+          <button
+            type="button"
+            onClick={function () {
+              openAskMike("", { predict: true, saved: savedOpen });
+            }}
+            className="min-h-9 px-3 py-1.5 rounded-full border border-m-border text-m-text-muted text-[11px] font-semibold hover:text-white hover:border-m-accent/60"
+          >
+            Predict
+          </button>
         </div>
       </div>
       {!savedOpen ? (

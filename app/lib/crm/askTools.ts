@@ -5,6 +5,7 @@ import { loadCrmContacts } from "./contacts";
 import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import { listCrmProspects } from "./prospects";
+import { runCrmPredictions } from "../predictive/crm";
 import {
   CRM_ASK_TOOL_NAMES,
   compactAccountsForAsk,
@@ -26,6 +27,7 @@ import { crmAccountsHref } from "./accountsRoutes";
 import { crmContactsByAccountHref } from "./routes";
 
 type CrmAskCtx = {
+  request?: Request;
   companyTag: string | null;
   tenantId?: string | null;
   customer?: string;
@@ -323,6 +325,79 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
           step("Open Activity notes", CRM_ACTIVITY_HREF),
           step("Open pipeline", CRM_OPPORTUNITIES_HREF),
         ],
+      };
+    },
+  },
+  {
+    name: "get_crm_predictions",
+    description:
+      "Ask Mike CRM Predict: rule-based forecasts (not facts) for pipeline slip, quote expiry, credit-hold stall, stalled prospects, and contact gaps. Each item has confidence, drivers, and one CRM action. Not BI sales forecasts.",
+    parameters: {
+      type: "object",
+      properties: {
+        type: {
+          type: "string",
+          description:
+            "Optional predictor id: crm_pipeline_slip, crm_quote_expiry, crm_account_hold, crm_prospect_stall, crm_contact_gap",
+        },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const wanted = argText(args, "type").toLowerCase();
+      const result = await runCrmPredictions({
+        request: ctx.request || new Request("https://local.invalid/api/predict?surface=crm"),
+        companyTag: ctx.companyTag,
+        tenantId: gated.tenantId,
+        year: "all",
+        month: "all",
+        salesman: "all",
+        branch: "all",
+        isMaster: ctx.isMaster,
+        surface: "crm",
+      });
+      const groups = wanted
+        ? result.groups.filter(function (row) {
+            return row.type === wanted;
+          })
+        : result.groups;
+      const compact = groups.map(function (group) {
+        return {
+          type: group.type,
+          typeLabel: group.typeLabel,
+          skipped: group.skipped,
+          skipReason: group.skipReason,
+          items: group.items.slice(0, 5).map(function (item) {
+            return {
+              id: item.id,
+              kind: item.kind,
+              title: item.title,
+              forecast: item.forecast,
+              confidence: item.confidence,
+              confidencePct: item.confidencePct,
+              drivers: item.drivers,
+              action: item.action,
+              href: item.href,
+            };
+          }),
+        };
+      });
+      const firstHref = result.predictions[0] && result.predictions[0].href;
+      return {
+        ok: true,
+        data: {
+          disclaimer: result.disclaimer,
+          labeled: true,
+          groups: compact,
+        },
+        sources: [
+          src("Ask Mike CRM Predict", CRM_OPPORTUNITIES_DASH_HREF, "CRM-scoped forecasts"),
+          src("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF, "pipeline / aging"),
+        ],
+        nextSteps: firstHref
+          ? [step("Open the top CRM forecast", firstHref), step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF)]
+          : [step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF), step("Open pipeline", CRM_OPPORTUNITIES_HREF)],
       };
     },
   },
