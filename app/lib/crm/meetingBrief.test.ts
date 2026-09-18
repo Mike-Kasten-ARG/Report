@@ -89,6 +89,16 @@ test("YTD invoice buy signal and credit-hold watch land in the Brief", function 
   assert.doesNotMatch(brief.text, /aging|PTP|collection letter/i);
 });
 
+test("last-touch date-only fallback does not invent a note", function () {
+  const brief = formatMeetingBrief({
+    accountName: "Cedar Electric",
+    lastTouchAt: "2026-09-10T16:00:00.000Z",
+  });
+  assert.equal(brief.lastTouch, "Last touch Sep 10.");
+  assert.match(brief.text, /Last touch Sep 10/);
+  assert.doesNotMatch(brief.lastTouch, /Asked|Quoted|PTP/i);
+});
+
 test("empty input does not invent numbers", function () {
   const brief = formatMeetingBrief({});
   assert.equal(brief.opener, "");

@@ -43,6 +43,19 @@ test("variance YTD buy signal needs a real purchase mix", function () {
   assert.equal(ytd.product, "CH");
 });
 
+test("account salesman stays on the payload and out of Brief prose", function () {
+  const context = buildMeetingPrepContext({
+    accountId: "0000238",
+    account: { name: "NET POWER ELECTRIC CORP", informCustomerId: "0000238" },
+    salesman: "Dana Miles",
+    lastTouchAt: "2026-09-10T16:00:00.000Z",
+    sources: { buy: "empty", variance: "empty", opportunities: "empty", activities: "empty" },
+  });
+  assert.equal(context.salesman, "Dana Miles");
+  assert.match(context.brief.lastTouch, /Sep 10/);
+  assert.doesNotMatch(context.text, /Dana Miles/);
+});
+
 test("meeting prep context remounts Brief and fail-soft source note", function () {
   const context = buildMeetingPrepContext({
     accountId: "0000238",

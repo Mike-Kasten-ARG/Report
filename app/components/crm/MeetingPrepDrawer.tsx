@@ -70,7 +70,11 @@ export default function MeetingPrepDrawer({
             <h2 id="crm-meeting-prep-title" className="mt-1 truncate text-lg font-semibold text-white">
               {title}
             </h2>
-            <p className="text-xs text-m-text-muted">~60-second Brief · CRM signals only</p>
+            <p className="text-xs text-m-text-muted">
+              {context && context.salesman
+                ? "Rep " + context.salesman + " · ~60-second Brief"
+                : "~60-second Brief · CRM signals only"}
+            </p>
           </div>
           <button ref={closeRef} type="button" className="ui-btn px-3 text-sm" onClick={onClose}>
             Close
@@ -83,11 +87,12 @@ export default function MeetingPrepDrawer({
             <p className="text-sm text-[#ffb4c6]">{error}</p>
           ) : context ? (
             <>
-              {context.headline ? <p className="text-sm font-medium text-white">{context.headline}</p> : null}
               {context.text ? (
-                <p className="mt-3 text-sm leading-relaxed text-m-text">{context.text}</p>
+                <p className="text-sm leading-relaxed text-white">{context.text}</p>
+              ) : context.headline ? (
+                <p className="text-sm font-medium text-white">{context.headline}</p>
               ) : (
-                <p className="mt-3 text-sm text-m-text-muted">No meeting signals on file yet.</p>
+                <p className="text-sm text-m-text-muted">No meeting signals on file yet.</p>
               )}
               {context.sourceNote ? <p className="mt-3 text-xs text-m-text-muted">{context.sourceNote}</p> : null}
               {brief ? (

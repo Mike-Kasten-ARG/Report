@@ -58,6 +58,8 @@ export type MeetingBriefInput = {
   openOpps?: AccountTalkTrackOpp[] | null;
   lastActivities?: AccountTalkTrackActivity[] | null;
   lastNotes?: AccountTalkTrackActivity[] | null;
+  /** Date-only last touch when CRM notes have no takeaway. */
+  lastTouchAt?: string | null;
 };
 
 export type MeetingBriefMissing =
@@ -206,27 +208,41 @@ function formatRecentBuy(buy: MeetingBuySignal | null | undefined): string {
   return endSentence(line);
 }
 
-function formatLastTouch(rows: AccountTalkTrackActivity[] | null | undefined): string {
-  if (!Array.isArray(rows) || !rows.length) return "";
-  let best: AccountTalkTrackActivity | null = null;
-  let bestStamp = "";
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const takeaway = text(row.takeaway) || text(row.subject) || firstLine(row.body);
-    if (!takeaway) continue;
-    const stamp = text(row.at);
-    if (!best || (stamp && (!bestStamp || stamp > bestStamp))) {
-      best = row;
-      bestStamp = stamp;
+function formatLastTouch(
+  rows: AccountTalkTrackActivity[] | null | undefined,
+  lastTouchAt?: string | null
+): string {
+  if (Array.isArray(rows) && rows.length) {
+    let best: AccountTalkTrackActivity | null = null;
+    let bestStamp = "";
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const takeaway = text(row.takeaway) || text(row.subject) || firstLine(row.body);
+      if (!takeaway) continue;
+      const stamp = text(row.at);
+      if (!best || (stamp && (!bestStamp || stamp > bestStamp))) {
+        best = row;
+        bestStamp = stamp;
+      }
+    }
+    if (best) {
+      const takeaway = clipWords(text(best.takeaway) || text(best.subject) || firstLine(best.body), MAX_TAKEAWAY_WORDS);
+      if (takeaway) {
+        const kindRaw = text(best.kind).toLowerCase();
+        const kind =
+          kindRaw === "call" || kindRaw === "phone"
+            ? "call"
+            : kindRaw === "email" || kindRaw === "mail"
+              ? "email"
+              : "note";
+        const when = prettyDay(text(best.at) || text(lastTouchAt));
+        return endSentence("Last " + kind + (when ? " " + when : "") + ": " + takeaway);
+      }
     }
   }
-  if (!best) return "";
-  const takeaway = clipWords(text(best.takeaway) || text(best.subject) || firstLine(best.body), MAX_TAKEAWAY_WORDS);
-  if (!takeaway) return "";
-  const kindRaw = text(best.kind).toLowerCase();
-  const kind = kindRaw === "call" || kindRaw === "phone" ? "call" : kindRaw === "email" || kindRaw === "mail" ? "email" : "note";
-  const when = prettyDay(text(best.at));
-  return endSentence("Last " + kind + (when ? " " + when : "") + ": " + takeaway);
+  const when = prettyDay(text(lastTouchAt));
+  if (!when) return "";
+  return endSentence("Last touch " + when);
 }
 
 function formatWatch(input: MeetingBriefInput): string {
@@ -265,7 +281,7 @@ export function formatMeetingBrief(input?: MeetingBriefInput | null): MeetingBri
     openOpps: src.openOpps,
     lastActivities: src.lastActivities || src.lastNotes,
   });
-  const lastTouch = formatLastTouch(src.lastActivities || src.lastNotes);
+  const lastTouch = formatLastTouch(src.lastActivities || src.lastNotes, src.lastTouchAt);
   const watch = formatWatch(src);
   const ask = formatAsk({
     accountLabel: accountLabel(src),

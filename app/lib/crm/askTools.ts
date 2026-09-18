@@ -127,6 +127,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
           text: context.text,
           headline: context.headline,
           accountName: context.accountName,
+          salesman: context.salesman,
           sources: context.sources,
           sourceNote: context.sourceNote,
           hrefs: context.hrefs,

@@ -33,6 +33,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       opportunityName: firstParam(url.searchParams.get("opportunityName") || url.searchParams.get("opp")),
       followUpAt: firstParam(url.searchParams.get("followUpAt")),
       salesman: firstParam(url.searchParams.get("salesman")),
+      scope: gated.scope,
     });
     if (!loaded.ok) {
       return NextResponse.json({ error: loaded.error }, { status: loaded.error === "Account not found" ? 404 : 400 });

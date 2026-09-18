@@ -172,6 +172,7 @@ export function buildMeetingPrepInput(opts: {
   creditHold?: boolean | null;
   opportunityName?: string | null;
   followUpAt?: string | null;
+  lastTouchAt?: string | null;
   buy?: MeetingBuySignal | null;
   variance?: MeetingBriefInput["variance"];
   openOpps?: MeetingBriefInput["openOpps"];
@@ -188,6 +189,7 @@ export function buildMeetingPrepInput(opts: {
     creditHold: opts.creditHold === true,
     opportunityName: text(opts.opportunityName) || null,
     followUpAt: text(opts.followUpAt) || null,
+    lastTouchAt: text(opts.lastTouchAt) || null,
     buy: opts.buy || null,
     variance: opts.variance || null,
     openOpps: Array.isArray(opts.openOpps) ? opts.openOpps : [],
@@ -202,6 +204,7 @@ export function buildMeetingPrepContext(opts: {
   creditHold?: boolean | null;
   opportunityName?: string | null;
   followUpAt?: string | null;
+  lastTouchAt?: string | null;
   buy?: MeetingBuySignal | null;
   variance?: MeetingBriefInput["variance"];
   openOpps?: MeetingBriefInput["openOpps"];
@@ -267,6 +270,7 @@ export function sanitizeMeetingPrepContext(raw: unknown): CrmMeetingPrepContext 
     creditHold: row.creditHold === true || (row.input && row.input.creditHold === true),
     opportunityName: text(row.input && row.input.opportunityName),
     followUpAt: text(row.input && row.input.followUpAt),
+    lastTouchAt: text(row.input && row.input.lastTouchAt),
     buy: row.input && row.input.buy ? row.input.buy : null,
     variance: row.input && row.input.variance ? row.input.variance : null,
     openOpps: row.input && row.input.openOpps ? row.input.openOpps : [],
