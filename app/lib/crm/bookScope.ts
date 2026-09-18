@@ -1,38 +1,45 @@
 /**
  * CRM #4 book-of-business scope.
  *
- * Map: public.crm_user_salesman (user_id, tenant_id, slsman, role).
+ * Map: public.crm_user_slsman (user_id, tenant_id, slsman, role).
  * User↔slsman only. Manager sees the entire tenant book — no reps map.
  *
- *   salesperson → customers whose existing nte_customer salesman field
- *                 OR invoice header slsman (nte_invoice_h.slsman → cust_num)
- *                 matches crm_user_salesman.slsman. Probe, never ALTER.
- *   manager     → all (entire tenant CRM book — every salesman)
+ *   salesperson → customers whose latest or dominant invoice slsman
+ *                 (nte_invoice_h; fallback nte_so_h / nte_quotes_h)
+ *                 matches crm_user_slsman.slsman. Match fact.cust_num to
+ *                 nte_customer id / account_number / informCustomerId.
+ *                 nte_customer has no slsman column — do not probe one.
+ *   manager     → all (entire tenant CRM book)
  *   master / session.isMaster → all / unrestricted
  *
  * Coder 2: copy GET /api/crm/accounts onto contacts / opps / quotes / dash.
  * Seed + role UI are out of scope.
  *
  * CRM_DATABASE_URL owner pack: schema.sql. App probes, never CREATE.
- * Missing crm_user_salesman or no row → unrestricted (fail-open until seed).
+ * Missing crm_user_slsman or no row → unrestricted (fail-open until seed).
+ * Missing invoice/SO/quote extracts → FALSE for a scoped salesperson.
  */
 
 import { crmTenantMatchers } from "./accountsModel";
 import { getCrmSql } from "./db";
 import { isCrmSchemaSetupError, probeCrmTable } from "./schemaErrors";
 
-export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
+export const CRM_USER_SLSMAN_TABLE = "public.crm_user_slsman";
 export const CRM_INVOICE_H_TABLE = "public.nte_invoice_h";
+export const CRM_SO_H_TABLE = "public.nte_so_h";
+export const CRM_QUOTES_H_TABLE = "public.nte_quotes_h";
 
-/** Existing nte_customer salesman fields. Probe only — never ADD COLUMN. */
-export const NTE_CUSTOMER_SALESMAN_CANDIDATES = [
-  "slsman",
-  "slsmn",
-  "salesman",
-  "slmn",
-  "slsman_code",
-  "salesman_code",
-  "slmn_code",
+export type CrmBookFactSource = {
+  table: "nte_invoice_h" | "nte_so_h" | "nte_quotes_h";
+  qualified: string;
+  dateSql: string;
+};
+
+/** Invoice first, then SO, then quote. GRANT only — never ALTER NTE_*. */
+export const CRM_BOOK_FACT_SOURCES: CrmBookFactSource[] = [
+  { table: "nte_invoice_h", qualified: CRM_INVOICE_H_TABLE, dateSql: "h.inv_date" },
+  { table: "nte_so_h", qualified: CRM_SO_H_TABLE, dateSql: 'h."date"' },
+  { table: "nte_quotes_h", qualified: CRM_QUOTES_H_TABLE, dateSql: "h.quote_date" },
 ];
 
 export const CRM_BOOK_ROLES = ["salesperson", "manager", "master"] as const;
@@ -50,6 +57,11 @@ export type CrmBookScope = {
   role: CrmBookRole | null;
   salesmanCodes: string[];
   userIds: string[];
+};
+
+export type CrmBookDocFact = {
+  slsman?: string | null;
+  date?: string | Date | null;
 };
 
 function textField(value: unknown): string {
@@ -86,20 +98,6 @@ export function allCrmBookScope(role: CrmBookRole | null = "manager"): CrmBookSc
 
 export function isCrmBookUnrestricted(scope: CrmBookScope | null | undefined): boolean {
   return !scope || scope.mode === "unrestricted" || scope.mode === "all";
-}
-
-export function pickCustomerSalesmanColumn(available: Iterable<string>): string | null {
-  const have: Record<string, string> = {};
-  const iter = Array.from(available);
-  for (let i = 0; i < iter.length; i++) {
-    const name = textField(iter[i]);
-    if (name) have[name.toLowerCase()] = name;
-  }
-  for (let i = 0; i < NTE_CUSTOMER_SALESMAN_CANDIDATES.length; i++) {
-    const hit = have[NTE_CUSTOMER_SALESMAN_CANDIDATES[i]];
-    if (hit) return hit;
-  }
-  return null;
 }
 
 export function crmBookScopeSlsmanCodes(scope: CrmBookScope | null | undefined): string[] {
@@ -149,9 +147,9 @@ export function crmBookScopeFromRows(opts: {
 }
 
 /**
- * Salesperson book: existing nte_customer salesman field IN slsman codes.
- * slsmanSql must already be a safe identifier. Mutates params.
+ * slsman column IN codes. slsmanSql must already be a safe identifier. Mutates params.
  * Manager / master / unrestricted → TRUE. Assigned salesperson with no slsman → FALSE.
+ * Do not point this at nte_customer — that extract has no slsman column.
  */
 export function crmBookScopeSlsmanWhere(
   scope: CrmBookScope | null | undefined,
@@ -169,15 +167,25 @@ export function crmBookScopeSlsmanWhere(
   return "LOWER(TRIM(" + slsmanSql + "::text)) IN (" + placeholders.join(", ") + ")";
 }
 
+function factSourceOf(source?: CrmBookFactSource | null): CrmBookFactSource {
+  const table = source && source.table;
+  for (let i = 0; i < CRM_BOOK_FACT_SOURCES.length; i++) {
+    if (CRM_BOOK_FACT_SOURCES[i].table === table) return CRM_BOOK_FACT_SOURCES[i];
+  }
+  return CRM_BOOK_FACT_SOURCES[0];
+}
+
 /**
- * Invoice cust salesman: nte_invoice_h.slsman → cust_num (GRANT only, never ALTER).
- * customerIdSqls are already-safe nte_customer id / cust_num expressions.
+ * Salesperson book: latest OR dominant invoice/SO/quote slsman → cust_num
+ * matches nte_customer id / account_number / informCustomerId.
+ * customerIdSqls are already-safe expressions. GRANT only, never ALTER.
  */
-export function crmBookScopeInvoiceCustWhere(
+export function crmBookScopeDocCustWhere(
   scope: CrmBookScope | null | undefined,
   customerIdSqls: string[],
   params: unknown[],
-  tenantMatchers: string[]
+  tenantMatchers: string[],
+  source?: CrmBookFactSource | null
 ): string {
   if (isCrmBookUnrestricted(scope)) return "TRUE";
   const codes = crmBookScopeSlsmanCodes(scope);
@@ -191,26 +199,60 @@ export function crmBookScopeInvoiceCustWhere(
   for (let i = 0; i < customerIdSqls.length; i++) {
     keys.push("TRIM(" + customerIdSqls[i] + "::text)");
   }
+  const fact = factSourceOf(source);
   const tenantSql = tenantInSql("h.tenant_id", tenantMatchers, params);
+  const slsmanIn = slsmanPlaceholders.join(", ");
+  const live =
+    "NULLIF(TRIM(h.cust_num::text), '') IS NOT NULL AND NULLIF(TRIM(h.slsman::text), '') IS NOT NULL AND " +
+    tenantSql;
+  const latest =
+    "SELECT DISTINCT ON (TRIM(h.cust_num::text))" +
+    " TRIM(h.cust_num::text) AS cust_num, LOWER(TRIM(h.slsman::text)) AS slsman" +
+    " FROM " +
+    fact.qualified +
+    " h WHERE " +
+    live +
+    " ORDER BY TRIM(h.cust_num::text), " +
+    fact.dateSql +
+    " DESC NULLS LAST";
+  const dominant =
+    "SELECT DISTINCT ON (x.cust_num) x.cust_num, x.slsman FROM (" +
+    "SELECT TRIM(h.cust_num::text) AS cust_num, LOWER(TRIM(h.slsman::text)) AS slsman," +
+    " COUNT(*) AS n, MAX(" +
+    fact.dateSql +
+    ") AS last_dt FROM " +
+    fact.qualified +
+    " h WHERE " +
+    live +
+    " GROUP BY TRIM(h.cust_num::text), LOWER(TRIM(h.slsman::text))" +
+    ") x ORDER BY x.cust_num, x.n DESC, x.last_dt DESC NULLS LAST";
   return (
-    "EXISTS (SELECT 1 FROM public.nte_invoice_h h" +
-    " WHERE LOWER(TRIM(h.slsman::text)) IN (" +
-    slsmanPlaceholders.join(", ") +
-    ") AND TRIM(h.cust_num::text) IN (" +
+    "EXISTS (SELECT 1 FROM (" +
+    "SELECT latest.cust_num FROM (" +
+    latest +
+    ") latest WHERE latest.slsman IN (" +
+    slsmanIn +
+    ") UNION SELECT dominant.cust_num FROM (" +
+    dominant +
+    ") dominant WHERE dominant.slsman IN (" +
+    slsmanIn +
+    ")" +
+    ") book WHERE book.cust_num IN (" +
     keys.join(", ") +
-    ") AND " +
-    tenantSql +
-    ")"
+    "))"
   );
 }
 
-export async function invoiceCustSalesmanAvailable(sql: any): Promise<boolean> {
-  try {
-    await probeCrmTable(sql, "nte_invoice_h");
-    return true;
-  } catch {
-    return false;
+export async function pickCrmBookFactSource(sql: any): Promise<CrmBookFactSource | null> {
+  for (let i = 0; i < CRM_BOOK_FACT_SOURCES.length; i++) {
+    try {
+      await probeCrmTable(sql, CRM_BOOK_FACT_SOURCES[i].table);
+      return CRM_BOOK_FACT_SOURCES[i];
+    } catch {
+      // Prefer invoice; fall back to SO, then quote.
+    }
   }
+  return null;
 }
 
 export function customerMatchesBookSlsman(
@@ -223,6 +265,79 @@ export function customerMatchesBookSlsman(
   const needle = textField(customerSlsman).toLowerCase();
   if (!needle) return false;
   return codes.indexOf(needle) >= 0;
+}
+
+function factTime(value: unknown): number {
+  if (value instanceof Date) {
+    const t = value.getTime();
+    return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY;
+  }
+  const raw = textField(value);
+  if (!raw) return Number.NEGATIVE_INFINITY;
+  const t = Date.parse(raw);
+  return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY;
+}
+
+export function latestSlsmanFromFacts(facts: CrmBookDocFact[] | null | undefined): string | null {
+  const rows = facts || [];
+  let best: string | null = null;
+  let bestTime = Number.NEGATIVE_INFINITY;
+  let found = false;
+  for (let i = 0; i < rows.length; i++) {
+    const code = textField(rows[i].slsman).toLowerCase();
+    if (!code) continue;
+    const t = factTime(rows[i].date);
+    if (!found || t > bestTime) {
+      best = code;
+      bestTime = t;
+      found = true;
+    }
+  }
+  return best;
+}
+
+export function dominantSlsmanFromFacts(facts: CrmBookDocFact[] | null | undefined): string | null {
+  const rows = facts || [];
+  const counts: Record<string, { n: number; last: number }> = {};
+  const order: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const code = textField(rows[i].slsman).toLowerCase();
+    if (!code) continue;
+    if (!counts[code]) {
+      counts[code] = { n: 0, last: Number.NEGATIVE_INFINITY };
+      order.push(code);
+    }
+    counts[code].n += 1;
+    const t = factTime(rows[i].date);
+    if (t > counts[code].last) counts[code].last = t;
+  }
+  let best: string | null = null;
+  let bestN = 0;
+  let bestLast = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < order.length; i++) {
+    const code = order[i];
+    const hit = counts[code];
+    if (!best || hit.n > bestN || (hit.n === bestN && hit.last > bestLast)) {
+      best = code;
+      bestN = hit.n;
+      bestLast = hit.last;
+    }
+  }
+  return best;
+}
+
+/** True when latest or dominant fact slsman is in the salesperson book. */
+export function customerMatchesBookDocs(
+  facts: CrmBookDocFact[] | null | undefined,
+  scope: CrmBookScope | null | undefined
+): boolean {
+  if (isCrmBookUnrestricted(scope)) return true;
+  const codes = crmBookScopeSlsmanCodes(scope);
+  if (!codes.length) return false;
+  const latest = latestSlsmanFromFacts(facts);
+  if (latest && codes.indexOf(latest) >= 0) return true;
+  const dominant = dominantSlsmanFromFacts(facts);
+  return !!(dominant && codes.indexOf(dominant) >= 0);
 }
 
 function tenantInSql(columnSql: string, matchers: string[], params: unknown[]): string {
@@ -242,7 +357,7 @@ async function queryRows(sql: any, text: string, params: unknown[] = []): Promis
   return [];
 }
 
-async function loadSalesmanRows(
+async function loadSlsmanRows(
   sql: any,
   userId: string,
   matchers: string[]
@@ -252,7 +367,7 @@ async function loadSalesmanRows(
   const rows = await queryRows(
     sql,
     `SELECT role, slsman
-     FROM public.crm_user_salesman
+     FROM public.crm_user_slsman
      WHERE TRIM(user_id::text) = TRIM($1)
        AND ${tenantSql}`,
     params
@@ -281,7 +396,7 @@ export async function resolveCrmBookScope(session: CrmBookSession): Promise<CrmB
   }
 
   try {
-    await probeCrmTable(sql, "crm_user_salesman");
+    await probeCrmTable(sql, "crm_user_slsman");
   } catch (e: unknown) {
     if (isCrmSchemaSetupError(e)) return unrestrictedCrmBookScope(null);
     throw e;
@@ -289,7 +404,7 @@ export async function resolveCrmBookScope(session: CrmBookSession): Promise<CrmB
 
   try {
     const matchers = crmTenantMatchers(tenantId);
-    const roleRows = await loadSalesmanRows(sql, userId, matchers);
+    const roleRows = await loadSlsmanRows(sql, userId, matchers);
     return crmBookScopeFromRows({
       session: session,
       roleRows: roleRows,
