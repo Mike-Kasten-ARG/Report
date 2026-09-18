@@ -1,0 +1,166 @@
+import {
+  buildExecutiveExceptions,
+  buildMorningBrief,
+  finiteNumberOrNull,
+  type ExecutiveException,
+} from "./executiveExceptions";
+import { applyPredictionsToBrief } from "./predictive/brief";
+import {
+  DEFAULT_SALES_SCORE_WEIGHTS,
+  buildSalesScore,
+  parseSalesScoreWeightsFromSearch,
+  salesLetterGrade,
+  salesScoreFromTotals,
+  yoyPct,
+  yoyPctToScore,
+  type SalesScoreWeights,
+} from "./salesScorecard";
+
+export { finiteNumberOrNull, isPlaceholderGradeLetter, scoredSalesGrade } from "./executiveExceptions";
+
+export function ytdVsLytdPctFromWindows(ytd: number, lytd: number): number {
+  if (!lytd) return ytd ? 1 : 0;
+  return (ytd - lytd) / Math.abs(lytd);
+}
+
+/**
+ * Score YTD vs LYTD from the windows the progressive Brief actually has.
+ * Do not invent last-year GP/customers — missing priors stay unused so they
+ * cannot score 100 just because LYTD GP was never loaded.
+ */
+export function salesGradeFromBriefWindows(
+  input: {
+    ytd?: unknown;
+    lytd?: unknown;
+    ytdGp?: unknown;
+    lytdGp?: unknown;
+  },
+  weights?: SalesScoreWeights | null
+) {
+  const ytd = Number(input && input.ytd) || 0;
+  const lytd = finiteNumberOrNull(input && input.lytd);
+  if (lytd == null) {
+    return { score: null as number | null, letter: "—", label: "Unscored vs last year", usableWeight: 0 };
+  }
+  const ytdGp = finiteNumberOrNull(input && input.ytdGp);
+  const lytdGp = finiteNumberOrNull(input && input.lytdGp);
+  const useGp = ytdGp != null && lytdGp != null;
+  const mix =
+    weights &&
+    weights.sales + weights.gp + weights.gpPct + weights.customers + weights.avgInvoice === 100
+      ? weights
+      : DEFAULT_SALES_SCORE_WEIGHTS;
+  // $0 GP on a billed book looks like 0% margin. Only pass GP when both years exist.
+  const built = useGp
+    ? salesScoreFromTotals(
+        {
+          sales: ytd,
+          salesLy: lytd,
+          gp: ytdGp,
+          gpLy: lytdGp,
+          invoices: 0,
+          invoicesLy: 0,
+          customers: 0,
+          customersLy: 0,
+        },
+        mix
+      )
+    : buildSalesScore(
+        {
+          sales: yoyPctToScore(ytd, lytd),
+          gp: null,
+          gpPct: null,
+          customers: null,
+          avgInvoice: null,
+        },
+        mix,
+        {
+          sales: ytd,
+          gp: null,
+          gpPct: null,
+          customers: null,
+          avgInvoice: null,
+        },
+        {
+          sales: lytd,
+          gp: null,
+          gpPct: null,
+          customers: null,
+          avgInvoice: null,
+        },
+        {
+          sales: yoyPct(ytd, lytd),
+          gp: null,
+          gpPct: null,
+          customers: null,
+          avgInvoice: null,
+        }
+      );
+  const score = built.usableWeight > 0 ? built.score : null;
+  const grade = salesLetterGrade(score);
+  return { score: score, letter: grade.letter, label: grade.label, usableWeight: built.usableWeight };
+}
+
+const SALES_EXCEPTION_IDS: Record<string, boolean> = {
+  "sales-grade": true,
+  ytd: true,
+  "sales-mom": true,
+};
+
+function sortExceptions(rows: ExecutiveException[]) {
+  rows.sort(function (a, b) {
+    if (b.severity !== a.severity) return b.severity - a.severity;
+    return a.id < b.id ? -1 : 1;
+  });
+  return rows.slice(0, 7);
+}
+
+/**
+ * After core (this year, no LYTD grade) merges with slices (LYTD + ops),
+ * replace the placeholder "— · 0.0/100" sales-grade with the real YoY score.
+ */
+export function applyMergedBriefSalesGrade(merged: any, weights?: SalesScoreWeights | null) {
+  if (!merged) return merged;
+  const lytd = finiteNumberOrNull(merged.lytd);
+  if (lytd == null) return merged;
+
+  const graded = salesGradeFromBriefWindows(merged, weights);
+  merged.gradeLetter = graded.letter;
+  merged.gradeScore = graded.score;
+  merged.gradeLabel = graded.label;
+  if (merged.ytdVsLytdPct == null) {
+    merged.ytdVsLytdPct = ytdVsLytdPctFromWindows(Number(merged.ytd) || 0, lytd);
+  }
+
+  const kept: any[] = [];
+  const existing = Array.isArray(merged.exceptions) ? merged.exceptions : [];
+  for (let i = 0; i < existing.length; i++) {
+    const id = existing[i] && existing[i].id;
+    if (!id || SALES_EXCEPTION_IDS[id]) continue;
+    kept.push(existing[i]);
+  }
+  const salesRows = buildExecutiveExceptions({
+    gradeLetter: graded.letter,
+    gradeScore: graded.score,
+    gradeLabel: graded.label,
+    ytd: Number(merged.ytd) || 0,
+    lytd: lytd,
+    ytdVsLytdPct: merged.ytdVsLytdPct,
+    momDelta: merged.momDelta,
+    syncGapMonth: merged.syncGapMonth,
+    hrefs: merged.hrefs,
+  });
+  merged.exceptions = sortExceptions(salesRows.concat(kept));
+
+  const brief = applyPredictionsToBrief(buildMorningBrief(merged, merged.exceptions), merged.predictions || []);
+  merged.mikeBrief = brief;
+  merged.mikeSays = brief.text;
+  merged.health = brief.health;
+  return merged;
+}
+
+export function briefWeightsFromSuffix(suffix: string): SalesScoreWeights {
+  const raw = String(suffix || "");
+  const q = raw.charAt(0) === "?" ? raw.slice(1) : raw;
+  return parseSalesScoreWeightsFromSearch(new URLSearchParams(q));
+}

@@ -482,7 +482,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
           priceGroup: priceGroup,
           w: w,
         }).catch(function () {
-          return { lmtd: 0, lytd: 0 };
+          return { lmtd: 0, lytd: 0, lytdGp: 0 };
         })
       : Promise.resolve(null);
   const predictP = needPredict
@@ -529,6 +529,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const ytd = num(sales.ytd);
   const lytd = priorSales ? num(priorSales.lytd) : num(sales.lytd);
   const ytdGp = num(sales.ytd_gp);
+  const lytdGp = priorSales ? num(priorSales.lytdGp) : num(sales.lytd_gp);
   const ar = num(core && core.ar && core.ar.ar);
   const arOverdue = num(core && core.ar && core.ar.ar_overdue);
   const ap = num(core && core.ap && core.ap.ap);
@@ -543,20 +544,26 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
       ? weights
       : DEFAULT_SALES_SCORE_WEIGHTS;
 
-  const ytdScored = salesScoreFromTotals(
-    {
-      sales: ytd,
-      salesLy: lytd,
-      gp: ytdGp,
-      gpLy: num(sales.lytd_gp),
-      invoices: num(sales.ytd_invoices),
-      invoicesLy: num(sales.lytd_invoices),
-      customers: num(sales.ytd_customers),
-      customersLy: num(sales.lytd_customers),
-    },
-    mix
-  );
-  const grade = salesLetterGrade(ytdScored.score);
+  // Slices does not reload the current-year ledger. Scoring $0 YTD vs a real LYTD
+  // produces a fake 0.0/F. Leave the grade unscored; the client merge fills it.
+  const canScoreYtd = needCore;
+  const ytdScored = canScoreYtd
+    ? salesScoreFromTotals(
+        {
+          sales: ytd,
+          salesLy: lytd,
+          gp: ytdGp,
+          gpLy: num(sales.lytd_gp),
+          invoices: num(sales.ytd_invoices),
+          invoicesLy: num(sales.lytd_invoices),
+          customers: num(sales.ytd_customers),
+          customersLy: num(sales.lytd_customers),
+        },
+        mix
+      )
+    : { score: null, usableWeight: 0 };
+  const gradeScore = ytdScored.usableWeight > 0 ? ytdScored.score : null;
+  const grade = salesLetterGrade(gradeScore);
   const thisScored = salesScoreFromTotals(
     {
       sales: num(sales.m0_sales),
@@ -595,7 +602,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const snap = {
     asOf: w.asOf,
     gradeLetter: grade.letter,
-    gradeScore: ytdScored.score,
+    gradeScore: gradeScore,
     gradeLabel: grade.label,
     momDelta: momDelta,
     ytd: ytd,
@@ -649,10 +656,11 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     ytd: ytd,
     lytd: lytd,
     ytdGp: ytdGp,
+    lytdGp: lytdGp,
     mtdVsLmtdPct: mtdVsLmtdPct,
     ytdVsLytdPct: ytdVsLytdPct,
     gradeLetter: grade.letter,
-    gradeScore: ytdScored.score,
+    gradeScore: gradeScore,
     gradeLabel: grade.label,
     momDelta: momDelta,
     fillRate: fillRate,

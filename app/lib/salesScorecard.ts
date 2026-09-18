@@ -230,7 +230,10 @@ function clampScore(value: number) {
   return Math.max(0, Math.min(100, Math.round(value * 10) / 10));
 }
 
-export function salesLetterGrade(score: number): { letter: string; label: string } {
+export function salesLetterGrade(score: number | null | undefined): { letter: string; label: string } {
+  if (score == null || !Number.isFinite(Number(score))) {
+    return { letter: "—", label: "Unscored vs last year" };
+  }
   if (score >= 90) return { letter: "A", label: "Well ahead of last year" };
   if (score >= 80) return { letter: "B+", label: "Ahead of last year" };
   if (score >= 70) return { letter: "B", label: "Modestly ahead" };

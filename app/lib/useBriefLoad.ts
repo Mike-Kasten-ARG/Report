@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { applyMergedBriefSalesGrade, briefWeightsFromSuffix } from "./briefSalesGrade";
 
 export const BRIEF_SLICES_START_DELAY_MS = 250;
 
@@ -69,7 +70,7 @@ function slicesLayer(a: any, b: any) {
   return null;
 }
 
-export function mergeBrief(prev: any, next: any) {
+export function mergeBrief(prev: any, next: any, suffix?: string) {
   if (!next) return prev;
   if (!prev) return next;
   if (prev.partial === "full" && next.partial === "slices") return prev;
@@ -81,8 +82,10 @@ export function mergeBrief(prev: any, next: any) {
       const key = BRIEF_CORE_KPI_KEYS[i];
       if (core[key] !== undefined) merged[key] = core[key];
     }
-    merged.exceptions = unionExceptions(core.exceptions, slices.exceptions);
-    return merged;
+    // Prefer slices for the same id — it has LYTD / ops. Core must not keep a
+    // placeholder sales-grade ("— · 0.0/100") ahead of the real YoY score.
+    merged.exceptions = unionExceptions(slices.exceptions, core.exceptions);
+    return applyMergedBriefSalesGrade(merged, briefWeightsFromSuffix(suffix || ""));
   }
   return next;
 }
@@ -110,7 +113,7 @@ export function useBriefLoad(suffix: string) {
         else {
           setError(null);
           setData(function (prev: any) {
-            return mergeBrief(prev, d);
+            return mergeBrief(prev, d, suffix);
           });
         }
       }

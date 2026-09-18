@@ -77,8 +77,39 @@ function pushException(rows: ExecutiveException[], row: Omit<ExecutiveException,
   });
 }
 
-function healthLabel(score: number, exceptions: ExecutiveException[]) {
+export function finiteNumberOrNull(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function isPlaceholderGradeLetter(letter: unknown): boolean {
+  const s = String(letter || "").trim();
+  if (!s) return true;
+  const lower = s.toLowerCase();
+  return s === "—" || s === "-" || lower === "unscored" || lower === "n/a";
+}
+
+/** Real YTD vs last-year grade. Number(null) === 0 must not count as a scored 0. */
+export function scoredSalesGrade(input: { gradeScore?: unknown; gradeLetter?: unknown } | null): {
+  score: number;
+  letter: string;
+} | null {
+  if (!input) return null;
+  const score = finiteNumberOrNull(input.gradeScore);
+  if (score == null) return null;
+  const letter = String(input.gradeLetter || "").trim();
+  if (isPlaceholderGradeLetter(letter)) return null;
+  return { score: score, letter: letter };
+}
+
+function healthLabel(score: number | null, exceptions: ExecutiveException[]) {
   if (exceptions.length && exceptions[0].severity >= 80) return "Strained";
+  if (score == null) {
+    if (!exceptions.length) return "Unscored";
+    if (exceptions[0].severity >= 55) return "Mixed";
+    return "Unscored";
+  }
   if (score >= 60 && (!exceptions.length || exceptions[0].severity < 55)) return "Healthy";
   if (score >= 45) return "Mixed";
   return "Strained";
@@ -90,14 +121,13 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
   const ytd = Number(input.ytd) || 0;
   const syncGapMonth = !!input.syncGapMonth;
 
-  const gradeScore = Number(input.gradeScore);
-  const gradeLetter = String(input.gradeLetter || "");
-  if (Number.isFinite(gradeScore) && gradeScore < 50) {
+  const graded = scoredSalesGrade(input);
+  if (graded && graded.score < 50) {
     pushException(rows, {
       id: "sales-grade",
-      severity: Math.min(95, 58 + (50 - gradeScore)),
-      title: "Sales grade " + (gradeLetter || "F"),
-      metric: gradeLetter + " · " + gradeScore.toFixed(1) + "/100 vs last year",
+      severity: Math.min(95, 58 + (50 - graded.score)),
+      title: "Sales grade " + graded.letter,
+      metric: graded.letter + " · " + graded.score.toFixed(1) + "/100 vs last year",
       why: "The YTD scorecard is behind last year — mix, not a single invoice, is the issue.",
       action: "Open the Sales Scorecard and see which metric is dragging the mix.",
       href: hrefs.salesScorecard,
@@ -283,10 +313,9 @@ function buildDrivers(input: any, exceptions: ExecutiveException[]) {
   }
   if (drivers.length >= 2) return drivers.slice(0, 3);
 
-  const gradeLetter = String(input.gradeLetter || "");
-  const gradeScore = Number(input.gradeScore);
-  if (gradeLetter && Number.isFinite(gradeScore) && !exceptions.some(function (row) { return row.id === "sales-grade"; })) {
-    drivers.push("Sales grade " + gradeLetter + " (" + gradeScore.toFixed(1) + "/100) versus last year.");
+  const graded = scoredSalesGrade(input);
+  if (graded && !exceptions.some(function (row) { return row.id === "sales-grade"; })) {
+    drivers.push("Sales grade " + graded.letter + " (" + graded.score.toFixed(1) + "/100) versus last year.");
   }
   const ytdPct = Number(input.ytdVsLytdPct);
   if (Number.isFinite(ytdPct) && Number(input.ytd) > 0 && !exceptions.some(function (row) { return row.id === "ytd"; })) {
@@ -328,10 +357,10 @@ function buildActions(exceptions: ExecutiveException[], hrefFallback: string): M
 }
 
 function defaultHeadline(input: any, exceptions: ExecutiveException[], health: string) {
-  const gradeLetter = String(input.gradeLetter || "—");
-  const gradeScore = Number(input.gradeScore);
-  const gradeBit =
-    Number.isFinite(gradeScore) ? "Sales grade " + gradeLetter + " (" + gradeScore.toFixed(1) + "/100)." : "Sales grade " + gradeLetter + ".";
+  const graded = scoredSalesGrade(input);
+  const gradeBit = graded
+    ? "Sales grade " + graded.letter + " (" + graded.score.toFixed(1) + "/100)."
+    : "Sales grade unscored vs last year.";
   const top = exceptions[0];
   if (top) {
     return health + ". " + gradeBit + " Biggest risk: " + (top.metric || top.detail) + ".";
@@ -363,7 +392,8 @@ export function formatMorningBriefText(brief: {
 }
 
 export function buildMorningBrief(input: any, exceptions: ExecutiveException[]): MorningBrief {
-  const health = healthLabel(Number(input.gradeScore) || 0, exceptions);
+  const graded = scoredSalesGrade(input);
+  const health = healthLabel(graded ? graded.score : null, exceptions);
   const drivers = buildDrivers(input, exceptions);
   const fallbackHref = (input.hrefs && input.hrefs.invoiceOverview) || "/executive-overview";
   const actions = buildActions(exceptions, fallbackHref);

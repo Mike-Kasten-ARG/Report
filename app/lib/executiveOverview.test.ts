@@ -37,6 +37,8 @@ test("full ledger query also sums this week and last week on billed invoices", f
   assert.equal(src.indexOf("as this_week") >= 0, true);
   assert.equal(src.indexOf("as last_week") >= 0, true);
   assert.equal(src.indexOf("thisWeekVsLastWeekPct") >= 0, true);
+  assert.equal(src.indexOf("canScoreYtd") >= 0, true);
+  assert.equal(src.indexOf("needCore") >= 0, true);
 });
 
 test("Morning Brief invoice queries cast text inv_date to date before comparing", function () {
@@ -71,6 +73,19 @@ test("slice payload omits core KPIs so merge cannot zero them", function () {
   assert.equal("lastWeek" in sliced, false);
   assert.equal("mikeBrief" in sliced, false);
   assert.equal(sliced.fillRate, 0.95);
+  assert.equal("gradeLetter" in sliced, false);
+  assert.equal("gradeScore" in sliced, false);
+});
+
+test("slice payload keeps LYTD GP so merge can score YTD vs last year", function () {
+  const sliced = pickBriefSlicePayload({
+    lytd: 90,
+    lytdGp: 18,
+    fillRate: 0.95,
+    exceptions: [],
+  });
+  assert.equal(sliced.lytd, 90);
+  assert.equal(sliced.lytdGp, 18);
 });
 
 test("core SQL contract stays slim: REPLACE money, no COUNT DISTINCT, no DDL", function () {

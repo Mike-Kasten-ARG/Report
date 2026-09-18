@@ -21,6 +21,7 @@ test("isolated core module does not import heavy Brief slices", function () {
   assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
   assert.equal(/\bh\.inv_date\s*>=/.test(src), false);
   assert.equal(src.indexOf("lytdStart") >= 0, true);
+  assert.equal(src.indexOf("as lytd_gp") >= 0, true);
   assert.equal(src.indexOf("thisWeekStart") >= 0, true);
   assert.equal(src.indexOf("lastWeekStart") >= 0, true);
   assert.equal(src.indexOf("as this_week") >= 0, true);

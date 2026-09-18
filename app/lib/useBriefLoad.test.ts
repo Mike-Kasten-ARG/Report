@@ -63,6 +63,23 @@ test("core KPI keys include the first-paint money fields", function () {
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lytd") >= 0, false);
 });
 
+test("mergeBrief prefers slices exceptions when ids collide so a core placeholder cannot stick", function () {
+  const merged = mergeBrief(
+    {
+      partial: "core",
+      ytd: 100,
+      exceptions: [{ id: "sales-grade", metric: "— · 0.0/100 vs last year" }],
+    },
+    { partial: "slices", exceptions: [{ id: "sales-grade", metric: "B · 77.0/100 vs last year" }, { id: "ops-fill" }] }
+  );
+  // lytd is absent so the YoY rewrite is skipped; slices row must still win the union.
+  const grade = (merged.exceptions || []).find(function (row: { id?: string }) {
+    return row.id === "sales-grade";
+  });
+  assert.ok(grade);
+  assert.equal(grade.metric, "B · 77.0/100 vs last year");
+});
+
 test("mergeBrief lets slices fill LMTD/LYTD onto core without wiping week sales", function () {
   const merged = mergeBrief(
     { ytd: 100, mtd: 20, thisWeek: 8, lastWeek: 7, partial: "core" },
