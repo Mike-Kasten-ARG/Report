@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { UiEmpty } from "../../components/UiStates";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
-import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../lib/crm/opportunityModel";
-import { crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, hasRequiredNextAction, requireNextActionForStage } from "../../lib/crm/opportunityModel";
+import { crmOpportunityApiHref, crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
 
 const STAGE_HINT: Record<string, string> = {
   Lead: "New demand",
@@ -28,6 +28,13 @@ export default function OpportunityPipeline({
 
   async function onStageChange(opportunity: CrmOpportunity, stage: string) {
     if (stage === opportunity.stage) return;
+    if (
+      requireNextActionForStage(stage) &&
+      !hasRequiredNextAction({ nextAction: opportunity.nextAction, nextActionDue: opportunity.nextActionDue })
+    ) {
+      router.push(crmOpportunityStageHref(opportunity.id, stage));
+      return;
+    }
     setPendingId(opportunity.id);
     setError("");
     try {
