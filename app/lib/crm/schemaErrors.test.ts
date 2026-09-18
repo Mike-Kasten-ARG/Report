@@ -70,7 +70,13 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_geo_cache/);
   assert.match(schemaSql, /Do NOT run against BI DATABASE_URL/);
 
-  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "audit.ts", "prospects.ts", "geo.ts", "geoLocate.ts"];
+  assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS account_cust_num/);
+  assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS follow_up_at/);
+  assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS next_action /);
+  assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS next_action_due/);
+  assert.doesNotMatch(schemaSql, /ALTER TABLE public\.nte_/i);
+
+  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "activitiesMvp.ts", "audit.ts", "prospects.ts", "geo.ts", "geoLocate.ts"];
   for (let i = 0; i < runtime.length; i++) {
     const src = readFileSync(join(here, runtime[i]), "utf8");
     assert.doesNotMatch(src, /CREATE TABLE/i, runtime[i] + " must not CREATE");

@@ -9,7 +9,7 @@ import { formatCrmMoney } from "./opportunityModel";
 import type { OpenOpportunitiesDash } from "./opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "./opportunityRoutes";
 import { CRM_PROSPECT_STATUS_OPEN } from "./prospectModel";
-import { CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF } from "./nav";
+import { CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF, CRM_TODAY_HREF } from "./nav";
 
 export const CRM_NEW_PROSPECT_DAYS = 30;
 
@@ -266,6 +266,7 @@ export function crmHomepageActions(): CrmHomepageAction[] {
   return [
     { id: "ask", label: wedge.ask.label, askMike: true, question: wedge.ask.question },
     { id: "predict", label: wedge.predict.label, askMike: true, predict: true, question: wedge.predict.question },
+    { id: "today", label: "Today's follow-ups", href: CRM_TODAY_HREF },
     { id: "pipeline", label: "Work the pipeline", href: CRM_OPPORTUNITIES_HREF },
     { id: "dash", label: "Open opportunities dash", href: CRM_OPPORTUNITIES_DASH_HREF },
     { id: "quotes", label: "Review quotes", href: CRM_QUOTES_HREF },
