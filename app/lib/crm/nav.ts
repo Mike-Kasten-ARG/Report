@@ -6,8 +6,9 @@
  * Collections chrome (PTP, logo, Aging/Letters/Task List) stays on /collections/* only.
  * Create Prospect is on Accounts (+ Create) → public.crm_prospects. No Prospects nav item.
  * Activity nav is chrome after Opportunities (B6). B5 owns notes/last-touch on public.crm_activities.
+ * Today is the daily follow-up list after Activity. Audit stays last.
  * Audit is tenant-facing create log at /crm/audit (crm_audit_events). Do not fold into Activity notes.
- * Do not insert above Contacts. Do not edit /crm/opportunities pages.
+ * Do not insert above Contacts.
  */
 
 export const CRM_HOME_HREF = "/crm";
@@ -16,11 +17,12 @@ export const CRM_ACCOUNTS_HREF = "/crm/accounts";
 export const CRM_CONTACTS_HREF = "/crm/contacts";
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_ACTIVITY_HREF = "/crm/activity";
+export const CRM_TODAY_HREF = "/crm/today";
 /** Coder 2 owns /crm/audit UI. Exported so writeCrmAuditEvent can share the href constant. */
 export const CRM_AUDIT_HREF = "/crm/audit";
 
 export type CrmNavItem = {
-  id: "home" | "accounts" | "contacts" | "opportunities" | "activity" | "audit";
+  id: "home" | "accounts" | "contacts" | "opportunities" | "activity" | "today" | "audit";
   name: string;
   path: string;
 };
@@ -31,6 +33,7 @@ export const CRM_NAV: CrmNavItem[] = [
   { id: "contacts", name: "Contacts", path: CRM_CONTACTS_HREF },
   { id: "opportunities", name: "Opportunities", path: CRM_OPPORTUNITIES_HREF },
   { id: "activity", name: "Activity", path: CRM_ACTIVITY_HREF },
+  { id: "today", name: "Today", path: CRM_TODAY_HREF },
   { id: "audit", name: "Audit", path: CRM_AUDIT_HREF },
 ];
 

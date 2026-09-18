@@ -82,8 +82,11 @@ export async function postCrmActivity(
     entityId: string;
     entityName?: string;
     nteCustomerId?: string;
+    opportunityId?: string;
     noteType?: CrmActivityNoteType | string;
     body: string;
+    followUpAt?: string;
+    nextAction?: string;
   },
   fetcher: typeof fetch = fetch
 ): Promise<{ note: CrmActivityNote | null; lastTouchAt: string; error?: string; status: number }> {
@@ -95,8 +98,11 @@ export async function postCrmActivity(
       entityId: input.entityId,
       entityName: input.entityName,
       nteCustomerId: input.nteCustomerId,
+      opportunityId: input.opportunityId,
       noteType: parseCrmActivityNoteType(input.noteType),
       body: input.body,
+      followUpAt: input.followUpAt,
+      nextAction: input.nextAction,
     }),
   });
   const body = await res.json().catch(function () {

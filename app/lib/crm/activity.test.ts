@@ -40,6 +40,7 @@ function note(
     opportunityId: partial.opportunityId || "",
     noteType: partial.noteType || "note",
     subject: partial.subject || "",
+    followUpAt: partial.followUpAt || "",
     body: partial.body || "hello",
     createdBy: partial.createdBy || "mike",
     createdAt: partial.createdAt,
@@ -53,10 +54,11 @@ test("CRM nav appends Activity after Opportunities and does not insert above Con
     CRM_NAV.map(function (item) {
       return item.id;
     }),
-    ["home", "accounts", "contacts", "opportunities", "activity", "audit"]
+    ["home", "accounts", "contacts", "opportunities", "activity", "today", "audit"]
   );
   assert.equal(CRM_NAV[4].path, "/crm/activity");
-  assert.equal(CRM_NAV[5].path, "/crm/audit");
+  assert.equal(CRM_NAV[5].path, "/crm/today");
+  assert.equal(CRM_NAV[6].path, "/crm/audit");
   assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
   assert.equal(CRM_ACTIVITY_API, "/api/crm/activity");
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");
@@ -68,9 +70,7 @@ test("activity helpers parse entity/note types and last-touch", function () {
   assert.equal(parseCrmActivityEntityType("contact"), "contact");
   assert.equal(parseCrmActivityEntityType("opportunity"), "opportunity");
   assert.equal(requireCrmActivityWriteEntityType("CONTACT"), "contact");
-  assert.throws(function () {
-    requireCrmActivityWriteEntityType("opportunity");
-  }, /account or contact/);
+  assert.equal(requireCrmActivityWriteEntityType("opportunity"), "opportunity");
   assert.equal(parseCrmActivityNoteType("call_log"), "call");
   assert.equal(parseCrmActivityNoteType("mail"), "email");
   assert.equal(parseCrmActivityNoteType(""), "note");
@@ -124,6 +124,17 @@ test("activity maps customer/contact/opportunity FKs from crm_activities", funct
   assert.deepEqual(contact, { entityType: "contact", entityId: "c9" });
   const opp = inferCrmActivityEntity({ opportunity_id: "o1" });
   assert.deepEqual(opp, { entityType: "opportunity", entityId: "o1" });
+  const due = mapCrmActivityRow({
+    id: "n10",
+    tenant_id: "yb",
+    opportunity_id: "o1",
+    type: "call",
+    subject: "due:2026-09-22 | next:Call buyer | Quote follow-up",
+    body: "Left voicemail",
+    created_at: "2026-09-18T05:00:00.000Z",
+  });
+  assert.equal(due && due.entityType, "opportunity");
+  assert.equal(due && due.followUpAt, "2026-09-22");
 });
 
 test("B5 does not CREATE crm_activities", function () {

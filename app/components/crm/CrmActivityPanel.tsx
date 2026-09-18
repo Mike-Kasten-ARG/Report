@@ -8,6 +8,7 @@ import {
   type CrmActivityNoteType,
 } from "../../lib/crm/activityModel";
 import { fetchCrmActivity, postCrmActivity } from "../../lib/crm/activityClient";
+import { displayCrmActivitySubject } from "../../lib/crm/salesWorkflow";
 
 function fmtStamp(value: string) {
   const raw = String(value || "");
@@ -17,21 +18,20 @@ function fmtStamp(value: string) {
   return time ? date + " " + time : date;
 }
 
-/**
- * Additive notes + last-touch panel for Account detail and Contact drawer.
- * Does not own /crm/accounts or /crm/contacts pages.
- */
+/** Call / email / note log for Account and Opportunity detail. */
 export default function CrmActivityPanel({
   entityType,
   entityId,
   entityName,
   nteCustomerId,
+  opportunityId,
   compact,
 }: {
-  entityType: "account" | "contact";
+  entityType: "account" | "contact" | "opportunity";
   entityId: string;
   entityName?: string;
   nteCustomerId?: string;
+  opportunityId?: string;
   compact?: boolean;
 }) {
   const [notes, setNotes] = useState<CrmActivityNote[]>([]);
@@ -40,6 +40,7 @@ export default function CrmActivityPanel({
   const [error, setError] = useState("");
   const [body, setBody] = useState("");
   const [noteType, setNoteType] = useState<CrmActivityNoteType>("note");
+  const [followUpAt, setFollowUpAt] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(
@@ -84,8 +85,10 @@ export default function CrmActivityPanel({
       entityId: entityId,
       entityName: entityName,
       nteCustomerId: nteCustomerId,
+      opportunityId: opportunityId,
       noteType: noteType,
       body: body,
+      followUpAt: followUpAt,
     });
     setBusy(false);
     if (!result.note) {
@@ -125,6 +128,17 @@ export default function CrmActivityPanel({
           </select>
         </label>
         <label className="block text-[11px] uppercase tracking-wide text-m-text-muted">
+          Follow-up date
+          <input
+            type="date"
+            value={followUpAt}
+            onChange={function (e) {
+              setFollowUpAt(e.target.value);
+            }}
+            className="ui-input mt-1 w-full"
+          />
+        </label>
+        <label className="block text-[11px] uppercase tracking-wide text-m-text-muted">
           Note
           <textarea
             value={body}
@@ -133,11 +147,11 @@ export default function CrmActivityPanel({
             }}
             rows={compact ? 3 : 4}
             className="ui-input mt-1 w-full"
-            placeholder="Log a note, call, email, or meeting"
+            placeholder="Log a call, email, or note"
           />
         </label>
         <button type="submit" className="ui-btn-primary px-4" disabled={busy || !body.trim()}>
-          {busy ? "Saving…" : "Add note"}
+          {busy ? "Saving…" : "Add activity"}
         </button>
       </form>
       {error ? (
@@ -151,6 +165,7 @@ export default function CrmActivityPanel({
       ) : null}
       <ol className="mt-4 space-y-3">
         {notes.map(function (row) {
+          const title = displayCrmActivitySubject(row.subject, "");
           return (
             <li key={row.id} className="ui-card px-3 py-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -159,9 +174,8 @@ export default function CrmActivityPanel({
                 </p>
                 <p className="text-xs text-m-text-muted">{fmtStamp(row.createdAt)}</p>
               </div>
-              {row.subject && row.subject !== row.body ? (
-                <p className="mt-2 text-sm font-medium text-white">{row.subject}</p>
-              ) : null}
+              {title && title !== row.body ? <p className="mt-2 text-sm font-medium text-white">{title}</p> : null}
+              {row.followUpAt ? <p className="mt-2 text-xs text-m-accent">Follow-up {row.followUpAt}</p> : null}
               <p className="mt-2 whitespace-pre-wrap text-sm text-white">{row.body}</p>
               <p className="mt-2 text-xs text-m-text-muted">
                 {row.createdBy || "Unknown"}

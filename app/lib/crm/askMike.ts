@@ -73,6 +73,7 @@ export function crmAskSurface(pathname: string): CrmAskSurface {
     return "opportunities";
   }
   if (path === CRM_ACTIVITY_HREF || path.indexOf(CRM_ACTIVITY_HREF + "/") === 0) return "activity";
+  if (path === "/crm/today" || path.indexOf("/crm/today/") === 0) return "activity";
   if (path === CRM_AUDIT_HREF || path.indexOf(CRM_AUDIT_HREF + "/") === 0) return "audit";
   return "accounts";
 }

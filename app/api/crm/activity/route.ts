@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function clientError(msg: string) {
-  return /required|entityType|entityId|too long|Select a tenant/i.test(msg);
+  return /required|entityType|entityId|too long|Select a tenant|follow-up|next step|go dark|convert this prospect/i.test(msg);
 }
 
 function setupStatus(msg: string) {
@@ -61,9 +61,12 @@ export async function POST(request: Request) {
       entityId: body && (body.entityId || body.entity_id || body.id),
       entityName: body && (body.entityName || body.entity_name || body.name),
       nteCustomerId: body && (body.nteCustomerId || body.nte_customer_id),
+      opportunityId: body && (body.opportunityId || body.opportunity_id),
       noteType: body && (body.noteType || body.note_type || body.type),
       subject: body && (body.subject || body.title),
       body: body && (body.body || body.text || body.note),
+      followUpAt: body && (body.followUpAt || body.follow_up_at || body.due),
+      nextAction: body && (body.nextAction || body.next_action),
     });
     const actor = auditActorFromMaster(gated, gated.tenantId);
     await writeAuditEvent({

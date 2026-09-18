@@ -20,6 +20,7 @@ import {
 } from "./activityModel";
 import { getCrmSql } from "./db";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import { composeCrmActivitySubject, parseIsoDate, textValue } from "./salesWorkflow";
 
 export {
   CRM_ACTIVITY_API,
@@ -41,6 +42,8 @@ type ActivityColumns = {
   type: string;
   subject: string | null;
   body: string;
+  followUpAt: string | null;
+  nextAction: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string | null;
@@ -54,6 +57,8 @@ const OPPORTUNITY_CANDIDATES = ["opportunity_id", "opp_id"];
 const TYPE_CANDIDATES = ["type", "activity_type", "note_type"];
 const SUBJECT_CANDIDATES = ["subject", "title"];
 const BODY_CANDIDATES = ["body", "note", "notes", "text", "description"];
+const FOLLOW_UP_CANDIDATES = ["follow_up_at", "followup_at", "due_at", "due_date"];
+const NEXT_ACTION_CANDIDATES = ["next_action", "nextaction"];
 const CREATED_BY_CANDIDATES = ["created_by", "createdby", "author"];
 const CREATED_AT_CANDIDATES = ["created_at", "createdat", "inserted_at"];
 const UPDATED_AT_CANDIDATES = ["updated_at", "updatedat"];
@@ -128,6 +133,8 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
     type: requireColumn(available, TYPE_CANDIDATES, "type"),
     subject: pickColumn(available, SUBJECT_CANDIDATES),
     body: requireColumn(available, BODY_CANDIDATES, "body"),
+    followUpAt: pickColumn(available, FOLLOW_UP_CANDIDATES),
+    nextAction: pickColumn(available, NEXT_ACTION_CANDIDATES),
     createdBy: pickColumn(available, CREATED_BY_CANDIDATES),
     createdAt: requireColumn(available, CREATED_AT_CANDIDATES, "created_at"),
     updatedAt: pickColumn(available, UPDATED_AT_CANDIDATES),
@@ -159,6 +166,8 @@ function selectList(cols: ActivityColumns): string {
   parts.push((cols.opportunity ? ident(cols.opportunity) + "::text" : "NULL") + " AS opportunity_id");
   parts.push((cols.createdBy ? ident(cols.createdBy) + "::text" : "NULL") + " AS created_by");
   parts.push((cols.updatedAt ? ident(cols.updatedAt) : "NULL") + " AS updated_at");
+  parts.push((cols.followUpAt ? ident(cols.followUpAt) + "::text" : "NULL") + " AS follow_up_at");
+  parts.push((cols.nextAction ? ident(cols.nextAction) + "::text" : "NULL") + " AS next_action");
   return parts.join(",\n        ");
 }
 
@@ -184,6 +193,8 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
       parts.push(ident(cols.opportunity) + "::text = " + idP);
     } else if (entityType === "account" && cols.customer) {
       parts.push(ident(cols.customer) + "::text = " + idP);
+    } else if (entityType === "prospect" && cols.subject) {
+      parts.push(ident(cols.subject) + " ILIKE ('%prospect:' || " + idP + " || '%')");
     } else {
       parts.push("FALSE");
     }
@@ -193,6 +204,8 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
     parts.push(ident(cols.customer) + " IS NOT NULL");
   } else if (entityType === "opportunity" && cols.opportunity) {
     parts.push(ident(cols.opportunity) + " IS NOT NULL");
+  } else if (entityType === "prospect" && cols.subject) {
+    parts.push(ident(cols.subject) + " ILIKE '%prospect:%'");
   }
   if (nteCustomerId && cols.customer && !(entityType === "account" && entityId === nteCustomerId)) {
     params.push(nteCustomerId);
@@ -258,17 +271,28 @@ export async function createCrmActivity(input: {
   noteType?: unknown;
   subject?: unknown;
   body: unknown;
+  followUpAt?: unknown;
+  nextAction?: unknown;
 }): Promise<CrmActivityNote> {
   const entityType = requireCrmActivityWriteEntityType(input.entityType);
   const entityId = requireCrmActivityEntityId(input.entityId);
   const body = requireCrmActivityBody(input.body);
   const noteType: CrmActivityNoteType = parseCrmActivityNoteType(input.noteType);
-  const subject =
+  const title =
     String(input.subject == null ? "" : input.subject).trim() ||
+    String(input.entityName == null ? "" : input.entityName).trim() ||
     crmActivitySubjectFromBody(body, noteType);
+  const subject = composeCrmActivitySubject({
+    followUpAt: parseIsoDate(input.followUpAt),
+    nextAction: textValue(input.nextAction),
+    title: title,
+  });
   const nteCustomerId =
     String(input.nteCustomerId == null ? "" : input.nteCustomerId).trim() ||
     (entityType === "account" ? entityId : "");
+  const opportunityId =
+    String(input.opportunityId == null ? "" : input.opportunityId).trim() ||
+    (entityType === "opportunity" ? entityId : "");
   const createdBy = String(input.createdBy == null ? "" : input.createdBy).trim() || null;
   const id = newId();
   return wrapDb(async function () {
@@ -290,7 +314,7 @@ export async function createCrmActivity(input: {
     }
     if (cols.opportunity) {
       names.push(ident(cols.opportunity));
-      values.push(null);
+      values.push(entityType === "opportunity" ? entityId : opportunityId || null);
     }
     if (cols.createdBy) {
       names.push(ident(cols.createdBy));
@@ -299,6 +323,14 @@ export async function createCrmActivity(input: {
     if (cols.updatedAt) {
       names.push(ident(cols.updatedAt));
       values.push(new Date().toISOString());
+    }
+    if (cols.followUpAt) {
+      names.push(ident(cols.followUpAt));
+      values.push(parseIsoDate(input.followUpAt) || null);
+    }
+    if (cols.nextAction) {
+      names.push(ident(cols.nextAction));
+      values.push(textValue(input.nextAction) || null);
     }
     const placeholders: string[] = [];
     for (let i = 0; i < values.length; i++) placeholders.push("$" + (i + 1));
@@ -312,6 +344,36 @@ export async function createCrmActivity(input: {
     const note = mapCrmActivityRow(rows[0]);
     if (!note) throw new Error("Failed to save CRM activity");
     return note;
+  });
+}
+
+export async function listCrmFollowUps(opts: { tenantId: string; limit?: number }): Promise<CrmActivityNote[]> {
+  return wrapDb(async function () {
+    const sql = getCrmSql();
+    const cols = await loadActivityColumns(sql);
+    const params: unknown[] = [];
+    const where = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
+    const dueParts: string[] = [];
+    if (cols.subject) dueParts.push(ident(cols.subject) + " ILIKE 'due:%'");
+    if (cols.followUpAt) dueParts.push(ident(cols.followUpAt) + " IS NOT NULL");
+    where.push(dueParts.length ? "(" + dueParts.join(" OR ") + ")" : "FALSE");
+    const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 400) : 250;
+    params.push(limit);
+    const rows = await queryRows(
+      sql,
+      `SELECT ${selectList(cols)}
+       FROM ${CRM_ACTIVITY_TABLE}
+       WHERE ${where.join(" AND ")}
+       ORDER BY ${ident(cols.createdAt)} DESC
+       LIMIT $${params.length}`,
+      params
+    );
+    const notes: CrmActivityNote[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const note = mapCrmActivityRow(rows[i]);
+      if (note) notes.push(note);
+    }
+    return notes;
   });
 }
 

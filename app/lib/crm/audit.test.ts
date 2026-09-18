@@ -54,8 +54,10 @@ function stored(partial: Partial<CrmAuditEvent> & Pick<CrmAuditEvent, "id" | "cr
 test("CRM Audit nav is last and does not replace Activity notes", function () {
   assert.equal(CRM_NAV[4].id, "activity");
   assert.equal(CRM_NAV[4].path, "/crm/activity");
-  assert.equal(CRM_NAV[5].id, "audit");
-  assert.equal(CRM_NAV[5].path, "/crm/audit");
+  assert.equal(CRM_NAV[5].id, "today");
+  assert.equal(CRM_NAV[5].path, "/crm/today");
+  assert.equal(CRM_NAV[6].id, "audit");
+  assert.equal(CRM_NAV[6].path, "/crm/audit");
   assert.equal(CRM_AUDIT_HREF_PATH, "/crm/audit");
   assert.equal(CRM_AUDIT_API, "/api/crm/audit");
   assert.equal(CRM_AUDIT_TABLE, "public.crm_audit_events");

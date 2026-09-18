@@ -1,4 +1,5 @@
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF, CRM_OPPORTUNITIES_HREF } from "./nav";
+import { crmProspectHref } from "./prospectRoutes";
 import { crmTableSetupError } from "./schemaErrors";
 
 /** Existing Hermes table on CRM_DATABASE_URL. Do not CREATE. */
@@ -6,11 +7,14 @@ export const CRM_ACTIVITY_TABLE = "public.crm_activities";
 export const CRM_ACTIVITY_HREF = "/crm/activity";
 export const CRM_ACTIVITY_API = "/api/crm/activity";
 
-export const CRM_ACTIVITY_ENTITY_TYPES = ["account", "contact", "opportunity"] as const;
+export const CRM_ACTIVITY_ENTITY_TYPES = ["account", "contact", "opportunity", "prospect"] as const;
 export type CrmActivityEntityType = (typeof CRM_ACTIVITY_ENTITY_TYPES)[number];
 
-export const CRM_ACTIVITY_WRITE_ENTITY_TYPES = ["account", "contact"] as const;
+export const CRM_ACTIVITY_WRITE_ENTITY_TYPES = ["account", "contact", "opportunity"] as const;
 export type CrmActivityWriteEntityType = (typeof CRM_ACTIVITY_WRITE_ENTITY_TYPES)[number];
+
+const PROSPECT_TOKEN_RE = /(?:^|\|\s*)prospect:([A-Za-z0-9._-]+)/i;
+const DUE_TOKEN_RE = /(?:^|\|\s*)due:(\d{4}-\d{2}-\d{2})/i;
 
 export const CRM_ACTIVITY_NOTE_TYPES = ["note", "call", "email", "meeting"] as const;
 export type CrmActivityNoteType = (typeof CRM_ACTIVITY_NOTE_TYPES)[number];
@@ -28,6 +32,7 @@ export type CrmActivityNote = {
   opportunityId: string;
   noteType: CrmActivityNoteType;
   subject: string;
+  followUpAt: string;
   body: string;
   createdBy: string;
   createdAt: string;
@@ -54,13 +59,26 @@ export function parseCrmActivityEntityType(value: unknown): CrmActivityEntityTyp
   if (raw === "account" || raw === "accounts" || raw === "customer") return "account";
   if (raw === "contact" || raw === "contacts") return "contact";
   if (raw === "opportunity" || raw === "opportunities" || raw === "opp" || raw === "quote") return "opportunity";
+  if (raw === "prospect" || raw === "prospects") return "prospect";
   return null;
 }
 
 export function requireCrmActivityWriteEntityType(value: unknown): CrmActivityWriteEntityType {
   const parsed = parseCrmActivityEntityType(value);
-  if (parsed === "account" || parsed === "contact") return parsed;
-  throw new Error("entityType must be account or contact");
+  if (parsed === "account" || parsed === "contact" || parsed === "opportunity") return parsed;
+  throw new Error("entityType must be account, contact, or opportunity");
+}
+
+export function prospectIdFromActivityText(value: unknown): string {
+  const match = String(value == null ? "" : value).match(PROSPECT_TOKEN_RE);
+  return match && match[1] ? match[1].trim() : "";
+}
+
+export function followUpAtFromActivityText(value: unknown): string {
+  const raw = String(value == null ? "" : value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const match = raw.match(DUE_TOKEN_RE);
+  return match && match[1] ? match[1] : "";
 }
 
 const NOTE_TYPE_ALIASES: Record<string, CrmActivityNoteType> = {
@@ -142,6 +160,9 @@ export function crmActivityEntityHref(entityType: CrmActivityEntityType, entityI
     if (!id) return CRM_OPPORTUNITIES_HREF;
     return CRM_OPPORTUNITIES_HREF + "/" + encodeURIComponent(id);
   }
+  if (entityType === "prospect") {
+    return crmProspectHref(id);
+  }
   if (!id) return CRM_CONTACTS_HREF;
   return CRM_CONTACTS_HREF + "?id=" + encodeURIComponent(id);
 }
@@ -176,6 +197,12 @@ export function inferCrmActivityEntity(row: Record<string, unknown>): {
   const customerId = firstText(row, ["customer_id", "customerId", "nte_customer_id", "nteCustomerId", "account_id"]);
   const opportunityId = firstText(row, ["opportunity_id", "opportunityId", "opp_id"]);
   const entityId = firstText(row, ["entity_id", "entityId"]);
+  const prospectId =
+    prospectIdFromActivityText(row.subject != null ? row.subject : row.title) ||
+    prospectIdFromActivityText(row.body != null ? row.body : row.note) ||
+    (explicit === "prospect" ? entityId : "");
+  if (explicit === "prospect" && (prospectId || entityId)) return { entityType: "prospect", entityId: prospectId || entityId };
+  if (prospectId) return { entityType: "prospect", entityId: prospectId };
   if (explicit === "contact" && (contactId || entityId)) return { entityType: "contact", entityId: contactId || entityId };
   if (explicit === "account" && (customerId || entityId)) return { entityType: "account", entityId: customerId || entityId };
   if (explicit === "opportunity" && (opportunityId || entityId)) {
@@ -209,6 +236,9 @@ export function mapCrmActivityRow(row: Record<string, unknown> | null | undefine
     opportunityId: opportunityId,
     noteType: parseCrmActivityNoteType(row.type != null ? row.type : row.note_type != null ? row.note_type : row.noteType),
     subject: subject,
+    followUpAt:
+      followUpAtFromActivityText(row.follow_up_at != null ? row.follow_up_at : row.followUpAt) ||
+      followUpAtFromActivityText(subject),
     body: body,
     createdBy: firstText(row, ["created_by", "createdBy"]),
     createdAt: createdAt,

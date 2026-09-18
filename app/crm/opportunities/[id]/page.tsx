@@ -13,6 +13,7 @@ import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpportunityEditor, { type AccountOption } from "../OpportunityEditor";
 import QuoteEditor from "../QuoteEditor";
 import QuotesTable from "../../quotes/QuotesTable";
+import OppActivitySlot from "../../../components/crm/OppActivitySlot";
 import OpportunityStageForm from "./OpportunityStageForm";
 
 export const dynamic = "force-dynamic";
@@ -75,7 +76,13 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
             {opportunity.quoteCount ? opportunity.quoteCount + (opportunity.quoteCount === 1 ? " quote" : " quotes") : "No quotes yet"}
           </p>
           <div className="mt-5">
-            <OpportunityStageForm opportunityId={opportunity.id} stage={opportunity.stage} stages={CRM_OPPORTUNITY_STAGES} />
+            <OpportunityStageForm
+              opportunityId={opportunity.id}
+              opportunityName={opportunity.name}
+              nteCustomerId={opportunity.nteCustomerId}
+              stage={opportunity.stage}
+              stages={CRM_OPPORTUNITY_STAGES}
+            />
           </div>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Account">
@@ -128,6 +135,11 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
               All quotes
             </Link>
           </div>
+          <OppActivitySlot
+            opportunityId={opportunity.id}
+            opportunityName={opportunity.name}
+            nteCustomerId={opportunity.nteCustomerId}
+          />
           <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             <code className="text-white/80">public.crm_quotes</code> for this opportunity.
