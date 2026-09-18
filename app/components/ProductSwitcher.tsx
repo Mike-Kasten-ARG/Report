@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
 import BrandMark from "./BrandMark";
+import { productSwitcherRootClass } from "../lib/productSwitcherChrome";
 import { productFromPath, productsForSession, sessionIsMaster } from "../lib/products";
 
 type ProductSwitcherProps = {
@@ -78,19 +79,24 @@ export default function ProductSwitcher({
       : "lg";
 
   return (
-    <div ref={rootRef} className={`relative min-w-0 ${className}`}>
+    <div
+      ref={rootRef}
+      className={productSwitcherRootClass(className, open)}
+      data-testid="product-switcher"
+    >
       <button
         type="button"
+        data-testid="product-switcher-trigger"
         className={
           variant === "stacked"
-            ? `flex min-w-0 w-full ${
+            ? `flex min-w-0 w-full overflow-hidden ${
                 !showName
                   ? "items-center justify-center"
                   : useWordmark
                     ? "items-center gap-1.5 p-1"
                     : "flex-col items-start gap-2 p-1"
               } rounded-lg text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60`
-            : "flex min-h-11 min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
+            : "flex min-h-11 min-w-0 items-center gap-2 overflow-hidden rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
         }
         aria-haspopup="menu"
         aria-expanded={open}
@@ -141,7 +147,8 @@ export default function ProductSwitcher({
           id={menuId}
           role="menu"
           aria-label="Products"
-          className="absolute left-0 top-full z-[80] mt-1 w-56 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
+          data-testid="product-switcher-menu"
+          className="absolute left-0 top-full z-[90] mt-1 w-56 overflow-visible rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
           onPointerDown={function (event) {
             event.stopPropagation();
           }}
