@@ -33,8 +33,6 @@ export const CRM_ACCOUNT_PREP_QUESTION = CRM_PREP_ACCOUNT_QUESTION;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const CRM_PREP_SEED_CUST_NUMS = ["0000238", "0000189", "0004399", "0004764", "0000137"] as const;
-
 export type CrmAccountPrepSourceStatus = "ok" | "empty" | "error" | "skipped";
 
 export type CrmAccountPrepAccount = {
