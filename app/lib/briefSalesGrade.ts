@@ -128,9 +128,9 @@ export function applyMergedBriefSalesGrade(merged: any, weights?: SalesScoreWeig
   merged.gradeLetter = graded.letter;
   merged.gradeScore = graded.score;
   merged.gradeLabel = graded.label;
-  if (merged.ytdVsLytdPct == null) {
-    merged.ytdVsLytdPct = ytdVsLytdPctFromWindows(Number(merged.ytd) || 0, lytd);
-  }
+  // Always derive from the merged windows. A leftover Number(null)===0 would
+  // print "0.0% ahead of LYTD" while the KPI cards show +10%.
+  merged.ytdVsLytdPct = ytdVsLytdPctFromWindows(Number(merged.ytd) || 0, lytd);
 
   const kept: any[] = [];
   const existing = Array.isArray(merged.exceptions) ? merged.exceptions : [];

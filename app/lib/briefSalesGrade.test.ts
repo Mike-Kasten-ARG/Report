@@ -80,6 +80,54 @@ test("mergeBrief replaces core placeholder sales-grade with the real YoY score",
   assert.notEqual(merged.health, "Strained");
 });
 
+test("LIVE Y&B merge: $23.06M YTD vs $20.95M LYTD is not 0.0/100 critical", function () {
+  const merged = mergeBrief(
+    {
+      partial: "core",
+      ytd: 23_060_000,
+      ytdGp: 4_612_000,
+      gradeLetter: "—",
+      gradeScore: null,
+      ytdVsLytdPct: null,
+      exceptions: [
+        {
+          id: "sales-grade",
+          severity: 95,
+          severityLabel: "critical",
+          title: "Sales grade —",
+          metric: "— · 0.0/100 vs last year",
+          why: "The YTD scorecard is behind last year — mix, not a single invoice, is the issue.",
+        },
+      ],
+      mikeBrief: {
+        health: "Strained",
+        headline: "Strained. Sales grade — (0.0/100).",
+        drivers: ["YTD sales $23.06M are 0.0% ahead of LYTD."],
+      },
+      health: "Strained",
+    },
+    {
+      partial: "slices",
+      lytd: 20_950_000,
+      lytdGp: 4_190_000,
+      exceptions: [],
+    }
+  );
+  assert.ok(merged.gradeScore != null && merged.gradeScore >= 50);
+  assert.notEqual(merged.gradeLetter, "—");
+  assert.ok(merged.ytdVsLytdPct != null && merged.ytdVsLytdPct > 0.09 && merged.ytdVsLytdPct < 0.12);
+  assert.equal(
+    (merged.exceptions || []).some(function (row: { id?: string; metric?: string }) {
+      return row.id === "sales-grade" || String(row.metric || "").indexOf("0.0/100") >= 0;
+    }),
+    false
+  );
+  assert.equal(String(merged.health).indexOf("Strained"), -1);
+  assert.equal(String(merged.mikeSays || "").indexOf("0.0/100"), -1);
+  assert.equal(/are 0\.0%/.test(String(merged.mikeSays || "")), false);
+  assert.equal(String(merged.mikeSays || "").indexOf("10.1%") >= 0, true);
+});
+
 test("applyMergedBriefSalesGrade flags a real slip vs last year with the scored letter", function () {
   const merged = applyMergedBriefSalesGrade({
     ytd: 700_000,

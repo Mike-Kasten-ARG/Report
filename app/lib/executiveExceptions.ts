@@ -103,6 +103,37 @@ export function scoredSalesGrade(input: { gradeScore?: unknown; gradeLetter?: un
   return { score: score, letter: letter };
 }
 
+/** Ratio (0.101 = +10.1%). Null/empty stay null — Number(null) === 0 is not "flat vs last year". */
+export function yoySalesPct(input: { ytd?: unknown; lytd?: unknown; ytdVsLytdPct?: unknown } | null): number | null {
+  if (!input) return null;
+  const pct = finiteNumberOrNull(input.ytdVsLytdPct);
+  if (pct != null) return pct;
+  const lytd = finiteNumberOrNull(input.lytd);
+  if (lytd == null) return null;
+  const ytd = Number(input.ytd) || 0;
+  if (!lytd) return ytd ? 1 : 0;
+  return (ytd - lytd) / Math.abs(lytd);
+}
+
+/**
+ * Only a scored mix grade below 50 may fire. Skip:
+ * - null / "—" / unscored (Number(null) === 0 used to look like a crash)
+ * - 0.0/100 while billed YTD is ahead of last year (impossible from the scorecard)
+ */
+export function salesGradeToFlag(input: {
+  gradeScore?: unknown;
+  gradeLetter?: unknown;
+  ytd?: unknown;
+  lytd?: unknown;
+  ytdVsLytdPct?: unknown;
+} | null) {
+  const graded = scoredSalesGrade(input);
+  if (!graded || graded.score >= 50) return null;
+  const pct = yoySalesPct(input);
+  if (graded.score <= 0 && pct != null && pct >= 0) return null;
+  return graded;
+}
+
 function healthLabel(score: number | null, exceptions: ExecutiveException[]) {
   if (exceptions.length && exceptions[0].severity >= 80) return "Strained";
   if (score == null) {
@@ -121,8 +152,8 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
   const ytd = Number(input.ytd) || 0;
   const syncGapMonth = !!input.syncGapMonth;
 
-  const graded = scoredSalesGrade(input);
-  if (graded && graded.score < 50) {
+  const graded = salesGradeToFlag(input);
+  if (graded) {
     pushException(rows, {
       id: "sales-grade",
       severity: Math.min(95, 58 + (50 - graded.score)),
@@ -134,8 +165,8 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
     });
   }
 
-  const ytdPct = Number(input.ytdVsLytdPct);
-  if (Number.isFinite(ytdPct) && ytdPct <= -0.05 && ytd > 0) {
+  const ytdPct = yoySalesPct(input);
+  if (ytdPct != null && ytdPct <= -0.05 && ytd > 0) {
     pushException(rows, {
       id: "ytd",
       severity: Math.min(92, 50 + Math.abs(ytdPct) * 160),
@@ -288,8 +319,8 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
 }
 
 function pickPositive(input: any, exceptions: ExecutiveException[]) {
-  const ytdPct = Number(input.ytdVsLytdPct);
-  if (Number.isFinite(ytdPct) && ytdPct >= 0.03) {
+  const ytdPct = yoySalesPct(input);
+  if (ytdPct != null && ytdPct >= 0.03) {
     return "YTD sales are " + pctPoints(ytdPct, 1) + "% ahead of last year.";
   }
   const fillRate = input.fillRate;
@@ -317,8 +348,8 @@ function buildDrivers(input: any, exceptions: ExecutiveException[]) {
   if (graded && !exceptions.some(function (row) { return row.id === "sales-grade"; })) {
     drivers.push("Sales grade " + graded.letter + " (" + graded.score.toFixed(1) + "/100) versus last year.");
   }
-  const ytdPct = Number(input.ytdVsLytdPct);
-  if (Number.isFinite(ytdPct) && Number(input.ytd) > 0 && !exceptions.some(function (row) { return row.id === "ytd"; })) {
+  const ytdPct = yoySalesPct(input);
+  if (ytdPct != null && Number(input.ytd) > 0 && !exceptions.some(function (row) { return row.id === "ytd"; })) {
     const verb = ytdPct >= 0 ? "ahead of" : "behind";
     drivers.push(
       "YTD sales " + compact(Number(input.ytd) || 0) + " are " + pctPoints(Math.abs(ytdPct), 1) + "% " + verb + " LYTD."
