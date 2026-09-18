@@ -181,7 +181,11 @@ export default function CrmFollowUpPanel({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-m-text-muted sm:hidden">Optional follow-up date lands on Today.</p>
-          <button type="submit" className="ui-btn-primary min-w-[8.5rem] px-4" disabled={busy || !body.trim()}>
+          <button
+            type="submit"
+            className="ui-btn-primary w-full min-w-[8.5rem] px-4 sm:ml-auto sm:w-auto"
+            disabled={busy || !body.trim()}
+          >
             {busy ? "Saving…" : crmActivityComposeSubmit(type)}
           </button>
         </div>
