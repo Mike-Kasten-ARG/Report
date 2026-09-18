@@ -1,5 +1,5 @@
 import type { ConfidenceBand, Prediction, PredictorGroup, PredictorId } from "./types";
-import { PREDICT_ITEM_LIMIT, PREDICTORS } from "./types";
+import { CRM_PREDICTORS, PREDICT_ITEM_LIMIT, PREDICTORS } from "./types";
 
 export function confidenceBand(score: number): ConfidenceBand {
   if (score >= 75) return "High";
@@ -202,9 +202,13 @@ export function emptyGroup(
   type: PredictorId,
   skipReason: string | null
 ): PredictorGroup {
-  const def = PREDICTORS.filter(function (row) {
-    return row.id === type;
-  })[0];
+  const def =
+    PREDICTORS.filter(function (row) {
+      return row.id === type;
+    })[0] ||
+    CRM_PREDICTORS.filter(function (row) {
+      return row.id === type;
+    })[0];
   return {
     type: type,
     typeLabel: def ? def.typeLabel : type,
@@ -214,6 +218,100 @@ export function emptyGroup(
     skipReason: skipReason,
     items: [],
   };
+}
+
+export function isOpenCrmQuoteStatus(status: string) {
+  const raw = String(status || "")
+    .trim()
+    .toLowerCase();
+  if (!raw) return true;
+  if (raw.indexOf("closed") >= 0 || raw.indexOf("expired") >= 0) return false;
+  return !/^(won|lost|void|rejected|cancelled|canceled|converted|dead)$/.test(raw);
+}
+
+export function pipelineSlipScore(row: {
+  stage: string;
+  daysToClose: number | null;
+  ageDays: number | null;
+  amount: number;
+  probability: number | null;
+  quoteCount: number;
+}) {
+  if (row.stage !== "Lead" && row.stage !== "Quote") return 0;
+  let score = 0;
+  if (row.daysToClose != null && row.daysToClose < 0) {
+    score = 60 + Math.min(25, Math.abs(row.daysToClose));
+  } else if (row.daysToClose != null && row.daysToClose <= 7) {
+    score = row.stage === "Lead" ? 62 : 52;
+  } else if (row.daysToClose != null && row.daysToClose <= 14 && row.stage === "Lead") {
+    score = 55;
+  } else if (row.daysToClose == null && row.ageDays != null && row.ageDays >= 90) {
+    score = 64;
+  } else if (row.daysToClose == null && row.ageDays != null && row.ageDays >= 60) {
+    score = 54;
+  }
+  if (score > 0 && row.stage === "Quote" && !(row.quoteCount > 0)) score += 8;
+  if (
+    score > 0 &&
+    row.probability != null &&
+    row.probability < 30 &&
+    row.daysToClose != null &&
+    row.daysToClose <= 14
+  ) {
+    score += 10;
+  }
+  return clampScore(score);
+}
+
+export function quoteExpiryScore(row: { daysToExpiry: number | null; status: string }) {
+  if (!isOpenCrmQuoteStatus(row.status)) return 0;
+  if (row.daysToExpiry == null) return 0;
+  if (row.daysToExpiry < 0) return clampScore(70 + Math.min(20, Math.abs(row.daysToExpiry)));
+  if (row.daysToExpiry <= 7) return 65;
+  if (row.daysToExpiry <= 14) return 55;
+  if (row.daysToExpiry <= 21) return 50;
+  return 0;
+}
+
+export function accountHoldScore(row: { creditHold: boolean; openOppCount: number; openOppAmount: number }) {
+  if (!row.creditHold) return 0;
+  let score = 62;
+  if (row.openOppCount > 0) score += 12;
+  if (row.openOppAmount >= 10000) score += 8;
+  return clampScore(score);
+}
+
+export function prospectStallScore(row: {
+  status: string;
+  ageDays: number | null;
+  hasEmail: boolean;
+  hasPhone: boolean;
+  hasOpportunity: boolean;
+}) {
+  const status = String(row.status || "").trim().toLowerCase();
+  if (status && status !== "open") return 0;
+  if (row.ageDays == null || row.ageDays < 14) return 0;
+  let score = 40;
+  if (row.ageDays >= 90) score += 30;
+  else if (row.ageDays >= 45) score += 20;
+  else if (row.ageDays >= 21) score += 12;
+  if (!row.hasEmail && !row.hasPhone) score += 10;
+  if (!row.hasOpportunity) score += 6;
+  return clampScore(score);
+}
+
+export function contactGapScore(row: {
+  openOpp: boolean;
+  hasContactId: boolean;
+  hasEmail: boolean;
+  hasPhone: boolean;
+}) {
+  if (!row.openOpp) return 0;
+  if (row.hasContactId && (row.hasEmail || row.hasPhone)) return 0;
+  let score = 52;
+  if (!row.hasContactId) score += 10;
+  if (!row.hasEmail && !row.hasPhone) score += 10;
+  return clampScore(score);
 }
 
 export function sortPredictions(rows: Prediction[]) {

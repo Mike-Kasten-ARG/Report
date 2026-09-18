@@ -8,9 +8,14 @@ export type PredictorId =
   | "margin_erosion"
   | "late_po"
   | "supplier_reliability"
-  | "collections";
+  | "collections"
+  | "crm_pipeline_slip"
+  | "crm_quote_expiry"
+  | "crm_account_hold"
+  | "crm_prospect_stall"
+  | "crm_contact_gap";
 
-export type PredictorCategory = "inventory" | "sales" | "purchasing" | "cash";
+export type PredictorCategory = "inventory" | "sales" | "purchasing" | "cash" | "crm";
 
 export type ConfidenceBand = "High" | "Med" | "Low";
 
@@ -52,6 +57,7 @@ export type PredictorGroup = {
 export type PredictContext = {
   request: Request;
   companyTag: string | null;
+  tenantId?: string | null;
   year: string;
   month: string;
   salesman: string;
@@ -60,6 +66,7 @@ export type PredictContext = {
   priceGroup?: string;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
+  surface?: string;
 };
 
 export type PredictResult = {
@@ -92,5 +99,16 @@ export const PREDICTORS: PredictorDef[] = [
 
 export const PREDICT_DISCLAIMER =
   "These are rule-based forecasts from tenant dashboards — predictions, not hard facts.";
+
+export const CRM_PREDICTORS: PredictorDef[] = [
+  { id: "crm_pipeline_slip", typeLabel: "Pipeline slip / aging opps", category: "crm", tabId: "crm" },
+  { id: "crm_quote_expiry", typeLabel: "Quote expiry risk", category: "crm", tabId: "crm" },
+  { id: "crm_account_hold", typeLabel: "Credit-hold stall", category: "crm", tabId: "crm" },
+  { id: "crm_prospect_stall", typeLabel: "Stalled prospects", category: "crm", tabId: "crm" },
+  { id: "crm_contact_gap", typeLabel: "Contact coverage gaps", category: "crm", tabId: "crm" },
+];
+
+export const CRM_PREDICT_DISCLAIMER =
+  "These are rule-based CRM forecasts from the tenant pipeline, quotes, accounts, contacts, and prospects — predictions, not hard facts. Not BI sales forecasts.";
 
 export const PREDICT_ITEM_LIMIT = 6;

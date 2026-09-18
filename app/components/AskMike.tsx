@@ -111,6 +111,7 @@ export default function AskMike({
   const collectionsSurface = surface === "collections";
   const crmSurface = surface === "crm";
   const scopedDesk = collectionsSurface || crmSurface;
+  const hidePredict = collectionsSurface;
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: "assistant",
@@ -121,7 +122,7 @@ export default function AskMike({
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
-  const predictOn = !scopedDesk && mode === "predict";
+  const predictOn = !hidePredict && mode === "predict";
 
   useEffect(() => {
     setPredictGroups(null);
@@ -131,21 +132,32 @@ export default function AskMike({
   useEffect(() => {
     if (!open) return;
     if (pendingSaved) setSavedOpen(true);
-    if (pendingSaved && !String(pendingQuestion || "").trim() && onPendingConsumed) onPendingConsumed();
-  }, [open, pendingSaved, pendingQuestion]);
+    if (pendingPredict && !hidePredict) setMode("predict");
+    if (
+      (pendingSaved || pendingPredict) &&
+      !String(pendingQuestion || "").trim() &&
+      onPendingConsumed
+    ) {
+      onPendingConsumed();
+    }
+  }, [open, pendingSaved, pendingPredict, pendingQuestion, hidePredict]);
 
   useEffect(() => {
-    if (scopedDesk) return;
+    if (hidePredict) return;
     if (!open || !predictOn || predictGroups || predictLoading) return;
     setPredictLoading(true);
     setPredictError(null);
     const params = new URLSearchParams();
-    if (year && year !== "all") params.set("year", year);
-    if (month && month !== "all") params.set("month", month);
-    if (salesman && salesman !== "all") params.set("salesman", salesman);
-    if (branch && branch !== "all") params.set("branch", branch);
-    if (productLine && productLine !== "all") params.set("productLine", productLine);
-    if (priceGroup && priceGroup !== "all") params.set("priceGroup", priceGroup);
+    if (crmSurface) {
+      params.set("surface", "crm");
+    } else {
+      if (year && year !== "all") params.set("year", year);
+      if (month && month !== "all") params.set("month", month);
+      if (salesman && salesman !== "all") params.set("salesman", salesman);
+      if (branch && branch !== "all") params.set("branch", branch);
+      if (productLine && productLine !== "all") params.set("productLine", productLine);
+      if (priceGroup && priceGroup !== "all") params.set("priceGroup", priceGroup);
+    }
     fetch("/api/predict" + (params.toString() ? "?" + params.toString() : ""))
       .then(function (res) {
         return res.json().then(function (data) {
@@ -168,7 +180,7 @@ export default function AskMike({
       .finally(function () {
         setPredictLoading(false);
       });
-  }, [scopedDesk, open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
+  }, [hidePredict, crmSurface, open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -178,10 +190,10 @@ export default function AskMike({
     if (!open) return;
     const next = String(pendingQuestion || "").trim();
     if (!next || loading) return;
-    if (pendingPredict && !scopedDesk) setMode("predict");
-    send(next, pendingPredict && !scopedDesk ? { predict: true } : undefined);
+    if (pendingPredict && !hidePredict) setMode("predict");
+    send(next, pendingPredict && !hidePredict ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
-  }, [open, pendingQuestion, pendingPredict, scopedDesk]);
+  }, [open, pendingQuestion, pendingPredict, hidePredict]);
 
   async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();
@@ -292,7 +304,7 @@ export default function AskMike({
             <h2 className="text-lg font-semibold tracking-tight text-white">
               {collectionsSurface ? "Ask Mike · Collections" : crmSurface ? "Ask Mike · CRM" : "Ask Mike"}
             </h2>
-            {scopedDesk ? null : (
+            {hidePredict ? null : (
             <div className="mt-2 flex flex-wrap items-center gap-1">
               <button
                 type="button"
@@ -432,7 +444,10 @@ export default function AskMike({
             <div className="rounded-lg border border-m-accent/40 bg-m-card px-3 py-2">
               <p className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">Forecasts — not facts</p>
               <p className="text-xs text-m-text-muted mt-1">
-                {predictDisclaimer || "Rule-based predictions from the tenant dashboards."}
+                {predictDisclaimer ||
+                  (crmSurface
+                    ? "Rule-based CRM predictions from the tenant pipeline, quotes, accounts, contacts, and prospects."
+                    : "Rule-based predictions from the tenant dashboards.")}
               </p>
               {predictLoading ? <p className="text-xs text-m-text-muted mt-2">Loading labeled forecasts…</p> : null}
               {predictError ? <p className="text-xs text-red-300 mt-2">{predictError}</p> : null}
@@ -535,6 +550,8 @@ export default function AskMike({
             placeholder={
               collectionsSurface
                 ? "e.g. who's past due, who broke PTP, what should we chase today?"
+                : crmSurface && predictOn
+                ? "e.g. which opps will slip, which quotes expire, which prospects stall?"
                 : crmSurface
                 ? "e.g. what's open on the pipeline, which quotes expire, who is on credit hold?"
                 : predictOn

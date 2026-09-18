@@ -93,7 +93,7 @@ function systemPrompt(
   surface?: string
 ) {
   if (isCrmAskSurface(surface)) {
-    return crmAskSystemPrompt({ account: customer });
+    return crmAskSystemPrompt({ account: customer, predict: predictMode });
   }
   if (isCollectionsAskSurface(surface)) {
     return collectionsAskSystemPrompt({ customer: customer });
@@ -185,6 +185,9 @@ function fallbackToolCalls(
     : isCollectionsAskSurface(surface)
       ? suggestCollectionsAskTools(question)
       : suggestAskTools(question);
+  if (predictMode && isCrmAskSurface(surface) && names.indexOf("get_crm_predictions") < 0) {
+    names.unshift("get_crm_predictions");
+  }
   if (
     predictMode &&
     !isCollectionsAskSurface(surface) &&

@@ -33,7 +33,7 @@ export type CrmAskSurface = (typeof CRM_ASK_SURFACE_IDS)[number];
 export type CrmAskStarter = { label: string; question: string };
 
 export const CRM_ASK_WELCOME =
-  "I'm Mike. Ask about accounts, contacts, prospects, the open-opps pipeline, quotes, or what just changed in audit. I only quote numbers Ask Mike CRM already computes.";
+  "I'm Mike. Ask about accounts, contacts, prospects, the open-opps pipeline, quotes, or what just changed in audit. Toggle Predict for CRM-scoped forecasts — pipeline slip, quote expiry, credit-hold stall, stalled prospects, and contact gaps. I only quote numbers Ask Mike CRM already computes.";
 
 /** Desk chips — same five grounded questions on every CRM page. */
 export const CRM_ASK_STARTERS: CrmAskStarter[] = [
@@ -121,13 +121,17 @@ export function crmAccountIdFromPath(pathname: string): string {
   }
 }
 
-export function crmAskSystemPrompt(opts?: { account?: string }): string {
+export function crmAskSystemPrompt(opts?: { account?: string; predict?: boolean }): string {
   const account = String((opts && opts.account) || "").trim();
   const accountLine = account
     ? "An account is already selected: " +
       account +
       ". Pass that nteCustomerId on account-aware CRM tools unless the user names a different account."
     : "If the user names an account, pass that nteCustomerId or search q on account-aware CRM tools.";
+  const predictLine =
+    opts && opts.predict
+      ? "You are in Predict mode. Call get_crm_predictions. Lead with labeled CRM forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps) including confidence, drivers, and one action. Do not present forecasts as booked facts. Do not call BI get_predictions."
+      : "If the user asks what will slip, expire, stall, convert, or which accounts look at risk, call get_crm_predictions and label every forecast.";
   return `You are Mike, the Ask Mike CRM analyst for the signed-in tenant. This is master-only CRM — not Ask Mike BI sales, not Collections, and not Hermes B2B.
 
 Rules:
@@ -140,6 +144,7 @@ Rules:
 - Do not answer sales scorecards, inventory, purchasing, GL, or generic BI questions. Say those live in Ask Mike BI, not CRM.
 - Do not answer aging buckets, PTP, collection letters, or follow-up calendars. Say those live in Ask Mike Collections, not CRM.
 - Do not mention Hermes, B2B, or extract freshness. Do not create, edit, or delete CRM records.
+- Forecasts come only from get_crm_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact.
 - Keep answers short and action-oriented: who to call, which opps are aging, which quotes expire, what just changed.
 
 Tools:
@@ -150,8 +155,10 @@ Tools:
 - get_crm_quotes: quotes from public.crm_quotes (status, amount, valid-until).
 - get_crm_open_opps_dash: Open Opportunities Dash — open $, weighted pipeline, aging, conversion, won/lost MTD.
 - get_crm_audit: who added what, and when — creates plus won/lost.
+- get_crm_predictions: CRM-scoped labeled forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps).
 
-${accountLine}`;
+${accountLine}
+${predictLine}`;
 }
 
 function addCrmTool(hits: string[], name: string) {
@@ -163,6 +170,9 @@ function addCrmTool(hits: string[], name: string) {
 export function suggestCrmAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
+  if (/predict|forecast|slip|expir|stall|likely to|will we win|conversion risk|at risk/.test(q)) {
+    addCrmTool(hits, "get_crm_predictions");
+  }
   if (/audit|what changed|who added|won or lost|won, or lost/.test(q)) {
     addCrmTool(hits, "get_crm_audit");
   }
@@ -661,4 +671,5 @@ export const CRM_ASK_TOOL_NAMES = [
   "get_crm_quotes",
   "get_crm_open_opps_dash",
   "get_crm_audit",
+  "get_crm_predictions",
 ] as const;

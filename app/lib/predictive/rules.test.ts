@@ -1,24 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  accountHoldScore,
   buyGapThreshold,
   churnScore,
   collectionsAcceleration,
   confidenceBand,
+  contactGapScore,
   coverWeeksFromLead,
   hasLocationSplit,
   isBuyGap,
   isLocationImbalance,
+  isOpenCrmQuoteStatus,
+  pipelineSlipScore,
   predictionSentence,
+  prospectStallScore,
+  quoteExpiryScore,
   shortVsCover,
   supplierRiskScore,
   typicalGapDays,
 } from "./rules";
 import { makePrediction } from "./format";
 import { applyPredictionsToBrief } from "./brief";
-import { PREDICTORS } from "./types";
+import { CRM_PREDICTORS, PREDICTORS } from "./types";
 
-test("ten locked predictors are registered", function () {
+test("ten locked BI predictors are registered", function () {
   assert.equal(PREDICTORS.length, 10);
   const ids = PREDICTORS.map(function (row) {
     return row.id;
@@ -35,6 +41,28 @@ test("ten locked predictors are registered", function () {
     "supplier_reliability",
     "collections",
   ]);
+});
+
+test("five CRM predictors stay off the BI list", function () {
+  assert.equal(CRM_PREDICTORS.length, 5);
+  const ids = CRM_PREDICTORS.map(function (row) {
+    return row.id;
+  });
+  assert.deepEqual(ids, [
+    "crm_pipeline_slip",
+    "crm_quote_expiry",
+    "crm_account_hold",
+    "crm_prospect_stall",
+    "crm_contact_gap",
+  ]);
+  for (let i = 0; i < ids.length; i++) {
+    assert.equal(
+      PREDICTORS.some(function (row) {
+        return row.id === ids[i];
+      }),
+      false
+    );
+  }
 });
 
 test("confidence bands", function () {
@@ -177,6 +205,76 @@ test("prediction contract is labeled and includes confidence, drivers, action", 
   assert.equal(row.drivers.length, 2);
   assert.ok(row.action);
   assert.ok(row.href);
+});
+
+test("CRM pipeline slip needs an open stage and aging or overdue close", function () {
+  assert.equal(
+    pipelineSlipScore({
+      stage: "Won",
+      daysToClose: -10,
+      ageDays: 40,
+      amount: 9000,
+      probability: 80,
+      quoteCount: 1,
+    }),
+    0
+  );
+  const overdue = pipelineSlipScore({
+    stage: "Quote",
+    daysToClose: -12,
+    ageDays: 40,
+    amount: 9000,
+    probability: 20,
+    quoteCount: 0,
+  });
+  assert.ok(overdue >= 70);
+  const datedLead = pipelineSlipScore({
+    stage: "Lead",
+    daysToClose: 5,
+    ageDays: 10,
+    amount: 4000,
+    probability: null,
+    quoteCount: 0,
+  });
+  assert.ok(datedLead >= 50);
+});
+
+test("CRM quote expiry skips closed quotes and scores near dates", function () {
+  assert.equal(isOpenCrmQuoteStatus("Closed Won"), false);
+  assert.equal(isOpenCrmQuoteStatus("Open"), true);
+  assert.equal(quoteExpiryScore({ daysToExpiry: 3, status: "lost" }), 0);
+  assert.ok(quoteExpiryScore({ daysToExpiry: -2, status: "Open" }) >= 70);
+  assert.ok(quoteExpiryScore({ daysToExpiry: 10, status: "sent" }) >= 50);
+  assert.equal(quoteExpiryScore({ daysToExpiry: 40, status: "Open" }), 0);
+});
+
+test("CRM account / prospect / contact scores stay pipeline-scoped", function () {
+  assert.equal(accountHoldScore({ creditHold: false, openOppCount: 2, openOppAmount: 20000 }), 0);
+  assert.ok(accountHoldScore({ creditHold: true, openOppCount: 2, openOppAmount: 20000 }) >= 70);
+  assert.equal(
+    prospectStallScore({
+      status: "converted",
+      ageDays: 90,
+      hasEmail: false,
+      hasPhone: false,
+      hasOpportunity: false,
+    }),
+    0
+  );
+  assert.ok(
+    prospectStallScore({
+      status: "open",
+      ageDays: 50,
+      hasEmail: false,
+      hasPhone: false,
+      hasOpportunity: false,
+    }) >= 50
+  );
+  assert.equal(
+    contactGapScore({ openOpp: false, hasContactId: false, hasEmail: false, hasPhone: false }),
+    0
+  );
+  assert.ok(contactGapScore({ openOpp: true, hasContactId: false, hasEmail: false, hasPhone: false }) >= 60);
 });
 
 test("forecast sentences stay labeled", function () {
