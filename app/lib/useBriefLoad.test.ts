@@ -45,11 +45,11 @@ test("mergeBrief overlays slices onto core without dropping KPIs", function () {
 });
 
 test("mergeBrief keeps core KPIs when slices arrives first", function () {
-  const slicesFirst = mergeBrief(null, { partial: "slices", ytd: 0, fillRate: 0.9 });
+  const slicesFirst = mergeBrief(null, { partial: "slices", ytd: 0, fillRate: 0.9, mikeSays: "C+ book" });
   const merged = mergeBrief(slicesFirst, { partial: "core", ytd: 250000, mikeSays: "ok" });
   assert.equal(merged.ytd, 250000);
   assert.equal(merged.fillRate, 0.9);
-  assert.equal(merged.mikeSays, "ok");
+  assert.equal(merged.mikeSays, "C+ book");
   assert.equal(merged.partial, "full");
 });
 
@@ -72,12 +72,45 @@ test("mergeBrief prefers slices exceptions when ids collide so a core placeholde
     },
     { partial: "slices", exceptions: [{ id: "sales-grade", metric: "B · 77.0/100 vs last year" }, { id: "ops-fill" }] }
   );
-  // lytd is absent so the YoY rewrite is skipped; slices row must still win the union.
+  // lytd is absent so the YoY rewrite is skipped; slices still replace core leftovers.
   const grade = (merged.exceptions || []).find(function (row: { id?: string }) {
     return row.id === "sales-grade";
   });
   assert.ok(grade);
   assert.equal(grade.metric, "B · 77.0/100 vs last year");
+});
+
+test("mergeBrief drops a core leftover sales-grade when slices has no sales-grade card", function () {
+  const merged = mergeBrief(
+    {
+      partial: "core",
+      ytd: 23_060_000,
+      gradeLetter: "—",
+      gradeScore: null,
+      exceptions: [{ id: "sales-grade", metric: "— · 0.0/100 vs last year" }],
+      mikeSays: "Strained. Sales grade — (0.0/100)",
+      health: "Strained",
+    },
+    {
+      partial: "slices",
+      exceptions: [{ id: "ops-fill", title: "Fill rate" }],
+      mikeSays: "Healthy. Sales grade C+ (63.9/100)",
+      health: "Healthy",
+      gradeLetter: "C+",
+      gradeScore: 63.9,
+    }
+  );
+  assert.equal(
+    (merged.exceptions || []).some(function (row: { id?: string }) {
+      return row.id === "sales-grade";
+    }),
+    false
+  );
+  assert.equal(merged.exceptions.length, 1);
+  assert.equal(merged.exceptions[0].id, "ops-fill");
+  assert.equal(merged.health, "Healthy");
+  assert.equal(String(merged.mikeSays).indexOf("0.0/100"), -1);
+  assert.equal(String(merged.mikeSays).indexOf("C+") >= 0, true);
 });
 
 test("mergeBrief lets slices fill LMTD/LYTD onto core without wiping week sales", function () {
