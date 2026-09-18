@@ -102,7 +102,7 @@ export default function CollectionsManagerStrip() {
       aria-label="Collections manager strip"
       className="mb-5 overflow-x-auto rounded-xl border border-m-border bg-m-card/80"
     >
-      <div className="flex min-w-[48rem] items-stretch gap-1 px-3 py-2.5">
+      <div className="flex min-w-[56rem] items-stretch gap-1 px-3 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-1 border-r border-m-border/70 pr-2">
           <div className="shrink-0 px-2 py-1">
             <p className="text-[10px] font-medium uppercase tracking-wide text-m-text-muted">$ by bucket</p>

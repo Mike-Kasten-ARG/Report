@@ -586,11 +586,11 @@ export function filterExceedingPromiseCustomers(
   const out: ExceedingPromiseCustomer[] = [];
   for (let i = 0; i < customers.length; i++) {
     const row = customers[i];
-    let hay = (row.customerId + " " + row.customerName).toLowerCase();
+    let hay = row.customerId + " " + row.customerName;
     for (let j = 0; j < row.invoices.length; j++) {
       hay += " " + row.invoices[j].invoiceNum + " " + row.invoices[j].invoiceId;
     }
-    if (hay.indexOf(needle) >= 0) out.push(row);
+    if (hay.toLowerCase().indexOf(needle) >= 0) out.push(row);
   }
   return out;
 }
