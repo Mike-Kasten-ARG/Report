@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
 import { dashHref } from "../../lib/dashHref";
 import {
+  filterVarianceRows,
   formatVariancePct,
   parseVarianceBy,
   parseVarianceCompare,
+  parseVarianceSearch,
   sortVarianceRows,
   varianceToneClass,
   type InvoiceVarianceBreakdown,
@@ -126,6 +128,9 @@ export default function InvoiceVariancePage() {
   const pathname = usePathname();
   const compare = parseVarianceCompare(searchParams.get("compare"));
   const by = parseVarianceBy(searchParams.get("by"));
+  const q = parseVarianceSearch(searchParams.get("q") || searchParams.get("customer"));
+  const [qDraft, setQDraft] = useState(q);
+  const lastWrittenQ = useRef(q);
   const [rows, setRows] = useState<InvoiceVarianceRow[]>([]);
   const [windows, setWindows] = useState<{ currentLabel?: string; priorLabel?: string; vsLabel?: string } | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -148,12 +153,47 @@ export default function InvoiceVariancePage() {
 
   useEffect(
     function () {
+      if (q === lastWrittenQ.current) return;
+      lastWrittenQ.current = q;
+      setQDraft(q);
+    },
+    [q]
+  );
+
+  useEffect(
+    function () {
+      const handle = window.setTimeout(function () {
+        const next = parseVarianceSearch(qDraft);
+        if (next === lastWrittenQ.current) return;
+        lastWrittenQ.current = next;
+        const params = new URLSearchParams(searchParams.toString());
+        if (next) {
+          params.set("q", next);
+          params.delete("customer");
+        } else {
+          params.delete("q");
+          params.delete("customer");
+        }
+        const qs = params.toString();
+        router.replace(qs ? pathname + "?" + qs : pathname);
+      }, 250);
+      return function () {
+        window.clearTimeout(handle);
+      };
+    },
+    [pathname, qDraft, router, searchParams]
+  );
+
+  useEffect(
+    function () {
       const ac = new AbortController();
       setLoading(true);
       setError(null);
       setOpenId(null);
       setBreakdowns({});
-      fetch("/api/invoice/variance" + query.suffix + (query.suffix ? "&" : "?") + "compare=" + compare + "&by=" + by, {
+      const join = query.suffix ? "&" : "?";
+      const qSuffix = q ? "&q=" + encodeURIComponent(q) : "";
+      fetch("/api/invoice/variance" + query.suffix + join + "compare=" + compare + "&by=" + by + qSuffix, {
         signal: ac.signal,
       })
         .then(function (r) {
@@ -182,14 +222,14 @@ export default function InvoiceVariancePage() {
         ac.abort();
       };
     },
-    [query.suffix, compare, by]
+    [query.suffix, compare, by, q]
   );
 
   const sorted = useMemo(
     function () {
-      return sortVarianceRows(rows, sortKey, sortDir);
+      return filterVarianceRows(sortVarianceRows(rows, sortKey, sortDir), qDraft);
     },
-    [rows, sortKey, sortDir]
+    [rows, sortKey, sortDir, qDraft]
   );
 
   function onSort(column: VarianceSortKey) {
@@ -276,7 +316,7 @@ export default function InvoiceVariancePage() {
         expand into product and product-line mix. Downs sort first.
       </p>
 
-      <div className="flex flex-wrap items-center gap-4 mb-4">
+      <div className="flex flex-wrap items-end gap-4 mb-4">
         <div className="flex flex-wrap gap-2">
           <Pill active={compare === "mom"} label="MoM" onClick={() => setParam("compare", "mom")} />
           <Pill active={compare === "yoy"} label="YoY" onClick={() => setParam("compare", "yoy")} />
@@ -285,6 +325,21 @@ export default function InvoiceVariancePage() {
           <Pill active={by === "salesman"} label="Salesman" onClick={() => setParam("by", "salesman")} />
           <Pill active={by === "customer"} label="Customer" onClick={() => setParam("by", "customer")} />
         </div>
+        <label className="flex min-w-[16rem] max-w-sm flex-1 flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+          {by === "customer" ? "Find customer" : "Find salesman"}
+          <input
+            type="search"
+            value={qDraft}
+            onChange={function (e) {
+              setQDraft(e.target.value);
+            }}
+            placeholder={by === "customer" ? "Search customer name or number" : "Search salesman"}
+            className="min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text normal-case tracking-normal focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25"
+            aria-label={by === "customer" ? "Search customer name or number" : "Search salesman"}
+            data-testid="invoice-variance-search"
+            autoComplete="off"
+          />
+        </label>
         {windows ? (
           <p className="text-xs text-m-text-muted">
             {windows.currentLabel} vs {windows.priorLabel}
@@ -329,7 +384,13 @@ export default function InvoiceVariancePage() {
               {!loading && !sorted.length && !error ? (
                 <tr>
                   <td colSpan={7} className="px-3 py-6 text-sm text-m-text-muted">
-                    No salesman or customer variance for this filter.
+                    {parseVarianceSearch(qDraft)
+                      ? "No " +
+                        (by === "customer" ? "customer" : "salesman") +
+                        " variance matching “" +
+                        parseVarianceSearch(qDraft) +
+                        "”."
+                      : "No salesman or customer variance for this filter."}
                   </td>
                 </tr>
               ) : null}
@@ -354,9 +415,16 @@ export default function InvoiceVariancePage() {
             </tbody>
           </table>
         </div>
-        {truncated ? (
+        {parseVarianceSearch(qDraft) ? (
           <p className="text-[10px] text-m-text-muted mt-3">
-            Showing the worst downs first, then remaining movers. Narrow the sidebar filter to see a smaller book.
+            Showing {sorted.length} {by === "customer" ? "customer" : "salesman"}
+            {sorted.length === 1 ? "" : "s"} matching “{parseVarianceSearch(qDraft)}”.
+            {truncated ? " More accounts may match — try a tighter name or number." : ""}
+          </p>
+        ) : truncated ? (
+          <p className="text-[10px] text-m-text-muted mt-3">
+            Showing the worst downs first, then remaining movers. Type a customer name or number, or narrow the sidebar
+            filter.
           </p>
         ) : null}
       </ChartContainer>
