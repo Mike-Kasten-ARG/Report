@@ -8,6 +8,19 @@
 export const ACCOUNT_TALK_TRACK_ACTIVITY_KINDS = ["call", "email", "note"] as const;
 export type AccountTalkTrackActivityKind = (typeof ACCOUNT_TALK_TRACK_ACTIVITY_KINDS)[number];
 
+/** Desk chip label — Coder 5 wires this; do not mount it here. */
+export const CRM_PREP_ACCOUNT_CHIP_LABEL = "Prep this account";
+
+/** Locked talk-track prompt. Coder 5 sends this with attached variance / opps / notes. */
+export const CRM_PREP_ACCOUNT_QUESTION =
+  "Prep me to call this account. Using only the attached variance, open opportunities, and last notes: give a short talk track with (1) one-line opener, (2) variance flash (YTD vs prior — direction + one driver if present), (3) open opps to mention (name, stage, $), (4) last note/call takeaway, (5) one clear ask. Keep it under ~120 words. No commissions. If a section has no data, say so and skip it.";
+
+export const CRM_PREP_ACCOUNT_ROUTER = /prep|talk.?track|prep this account|call prep/i;
+
+export function isPrepAccountQuestion(question: string): boolean {
+  return CRM_PREP_ACCOUNT_ROUTER.test(String(question || ""));
+}
+
 export type AccountTalkTrackDirection = "up" | "down" | "flat";
 
 export type AccountTalkTrackVariance = {
