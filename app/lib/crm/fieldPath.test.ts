@@ -72,6 +72,8 @@ function opp(partial: Partial<CrmOpportunity> & Pick<CrmOpportunity, "id" | "nam
     owner: "",
     notes: partial.notes || "",
     lostReason: "",
+    nextAction: "",
+    nextActionDue: "",
     quoteCount: 0,
     createdAt: "",
     updatedAt: "",
@@ -149,6 +151,33 @@ test("parsers accept Coder 4 camelCase and snake_case activity / follow-up rows"
   const feed = parseCrmFieldFollowUpList({ date: "2026-09-18", follow_ups: [follow] });
   assert.equal(feed.date, "2026-09-18");
   assert.equal(feed.followUps.length, 1);
+
+  const activityToday = parseCrmFieldFollowUp({
+    id: "a1",
+    kind: "activity",
+    type: "call",
+    body: "Left voicemail",
+    accountCustNum: "1001",
+    followUpAt: "2026-09-18T12:00:00.000Z",
+  });
+  assert.ok(activityToday);
+  assert.equal(activityToday.kind, "call");
+  assert.equal(activityToday.accountId, "1001");
+  const oppToday = parseCrmFieldFollowUp({
+    id: "opp-next:9",
+    kind: "opportunity",
+    type: "note",
+    body: "Send revised quote",
+    opportunityId: "opp-9",
+    accountCustNum: "1001",
+    follow_up_at: "2026-09-18",
+  });
+  assert.ok(oppToday);
+  assert.equal(oppToday.kind, "next_action");
+  assert.equal(oppToday.opportunityId, "opp-9");
+  assert.equal(oppToday.accountId, "1001");
+  const asOfFeed = parseCrmFieldFollowUpList({ asOf: "2026-09-18", followUps: [activityToday] });
+  assert.equal(asOfFeed.date, "2026-09-18");
 
   const write = parseCrmFieldNextActionWrite({ stage: "Quote", next_action: "Send cut sheet", next_action_at: "2026-09-19" });
   assert.equal("error" in write, false);
