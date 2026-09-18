@@ -1,6 +1,6 @@
 import type { HelpArticle } from "./types";
 
-/** Featured Help Desk article. Lives under the Ask Mike module tab. */
+/** Featured Help Desk article. Lives under Workspace → Help → Ask Mike BI. */
 export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
   slug: "ask-mike-first",
   title: "Ask Mike First",
@@ -191,7 +191,33 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "tip",
           title: "When Mike says he does not have that",
-          text: "Believe him. Open the dash he names, or come back to Help for that module. Do not re-ask the same question hoping for a guess.",
+          text: "Believe him. Open the dash he names, or switch to the matching product tab in this Help page. Do not re-ask the same question hoping for a guess.",
+        },
+      ],
+    },
+    {
+      id: "when-to-escalate",
+      heading: "When to escalate",
+      blocks: [
+        {
+          type: "p",
+          text: "Most questions should stay with Mike or the dash he names. Escalate only when the product cannot finish the job — not because the first answer was “I don’t have that.”",
+        },
+        {
+          type: "ul",
+          items: [
+            "Stay with Mike — you need a KPI, a 360 health read, or a labeled forecast. Retry once if the drawer errors.",
+            "Open the dash or the other product — you need a full table, export, letter, CRM edit, or a report layout. Use the logo menu for Ask Mike CRM or Ask Mike Collections.",
+            "Ask a master user — you cannot see Ask Mike, or a tab you need is missing. That is a User Master grant, not a Mike problem.",
+            "Ask your company admin — every question fails with a “no model” / credentials message, or every user on the tenant is blocked the same way.",
+            "Ask the person who owns the extract — numbers look a day behind after you confirmed the tenant and checked Workspace → Data freshness.",
+          ],
+        },
+        {
+          type: "callout",
+          tone: "note",
+          title: "What not to escalate",
+          text: "A polite “I don’t have that — open Purchasing overview” is Mike working correctly. Re-asking, or paging an admin for a how-to, will not create a new number.",
         },
       ],
     },

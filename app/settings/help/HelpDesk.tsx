@@ -28,8 +28,8 @@ export default function HelpDesk({ location }: { location?: HelpLocation | null 
       <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Workspace</p>
       <h1 className="text-2xl font-bold text-white mb-1">Help</h1>
       <p className="text-sm text-m-text-muted mb-6">
-        How to use Ask Mike BI and the other products on this tenant. Pick a module, then an
-        article. More articles can be added under each module later.
+        How to use Ask Mike BI, Ask Mike CRM, and Ask Mike Collections. Pick a product,
+        then an article. More articles can be added under each product later.
       </p>
 
       <nav
