@@ -8,3 +8,5 @@ export const CRM_PRODUCT_NAME = "Ask Mike CRM";
 export const COLLECTIONS_PRODUCT_NAME = "Ask Mike Collections";
 export const PRODUCT_LOGO_SRC = "/ask-mike-bi-logo.png";
 export const PRODUCT_ICON_SRC = "/ask-mike-bi-icon.png";
+/** Ice plate behind the navy neon mark so it reads on near-black chrome. */
+export const PRODUCT_MARK_PLATE = "#e8f4ff";
