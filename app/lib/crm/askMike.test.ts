@@ -21,6 +21,7 @@ import {
   isCrmAskSurface,
   suggestCrmAskTools,
 } from "./askMike";
+import { CRM_PREP_ACCOUNT_CHIP_LABEL, CRM_PREP_ACCOUNT_QUESTION, isPrepAccountQuestion } from "./accountTalkTrack";
 import {
   CRM_ACTIVITY_HREF,
   CRM_AUDIT_HREF,
@@ -90,6 +91,11 @@ test("each CRM surface has the five useful desk prompts", function () {
   const audit = crmAskStarters("audit");
   assert.equal(accounts.length, 5);
   assert.deepEqual(accounts, audit);
+  const onAccount = crmAskStarters("accounts", { accountId: "0000238" });
+  assert.equal(onAccount.length, 6);
+  assert.equal(onAccount[0].label, CRM_PREP_ACCOUNT_CHIP_LABEL);
+  assert.equal(onAccount[0].question, CRM_PREP_ACCOUNT_QUESTION);
+  assert.equal(crmAskStarters("accounts", { accountId: "" }).length, 5);
   assert.ok(crmAskContextNote("quotes").indexOf("Quotes") >= 0);
   assert.equal(crmAskContextNote("accounts"), "Ask Mike CRM · Accounts");
 });
@@ -105,6 +111,8 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_crm_open_opps_dash") >= 0);
   assert.ok(prompt.indexOf("get_crm_audit") >= 0);
   assert.ok(prompt.indexOf("get_crm_predictions") >= 0);
+  assert.ok(prompt.indexOf("get_crm_account_prep") >= 0);
+  assert.ok(prompt.indexOf("talk track") >= 0);
   assert.ok(prompt.indexOf("A1") >= 0);
   const predictPrompt = crmAskSystemPrompt({ account: "A1", predict: true });
   assert.ok(predictPrompt.indexOf("Predict mode") >= 0);
@@ -123,8 +131,9 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(isCrmAskSurface("crm"));
   assert.equal(isCrmAskSurface("collections"), false);
   assert.equal(isCrmAskSurface("bi"), false);
-  assert.equal(CRM_ASK_TOOL_NAMES.length, 8);
+  assert.equal(CRM_ASK_TOOL_NAMES.length, 9);
   assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_predictions") >= 0);
+  assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_account_prep") >= 0);
 });
 
 test("compactAccountsForAsk flags credit hold without extra columns", function () {
@@ -239,6 +248,10 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.ok(audit.indexOf("get_crm_audit") >= 0);
   const contacts = suggestCrmAskTools("Which contacts belong to this account?");
   assert.ok(contacts.indexOf("get_crm_contacts") >= 0);
+  const prep = suggestCrmAskTools(CRM_PREP_ACCOUNT_QUESTION);
+  assert.deepEqual(prep, ["get_crm_account_prep"]);
+  assert.ok(isPrepAccountQuestion(CRM_PREP_ACCOUNT_QUESTION));
+  assert.deepEqual(suggestCrmAskTools("Give me a talk track for this account"), ["get_crm_account_prep"]);
   const predict = suggestCrmAskTools("Which opps are likely to slip and which quotes expire?");
   assert.ok(predict.indexOf("get_crm_predictions") >= 0);
   for (let i = 0; i < predict.length; i++) {

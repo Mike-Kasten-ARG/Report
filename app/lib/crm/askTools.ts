@@ -1,5 +1,6 @@
 import { listCrmAccounts, getCrmAccount } from "./accounts";
 import { resolveCrmTenantId } from "./accountsModel";
+import { loadCrmAccountPrep } from "./accountPrepLoad";
 import { listCrmAuditEvents } from "./audit";
 import { loadCrmContacts } from "./contacts";
 import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
@@ -93,6 +94,51 @@ function scopedAccount(ctx: CrmAskCtx, args: Record<string, unknown>) {
 }
 
 export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
+  {
+    name: "get_crm_account_prep",
+    description:
+      "Prep this CRM account for a call: YTD variance, open opportunities, and last CRM notes as a 5-beat talk track. Account-scoped. Status and $ only.",
+    parameters: {
+      type: "object",
+      properties: {
+        nteCustomerId: { type: "string", description: "Account id (nteCustomerId or Inform cust_num)" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const nteCustomerId = scopedAccount(ctx, args);
+      if (!nteCustomerId) {
+        return { ok: false, error: "Open an account, or name the account to prep." };
+      }
+      const loaded = await loadCrmAccountPrep({
+        request: ctx.request || new Request("https://local.invalid/api/ask"),
+        tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
+        accountId: nteCustomerId,
+      });
+      if (!loaded.ok) return { ok: false, error: loaded.error };
+      const context = loaded.context;
+      return {
+        ok: true,
+        data: {
+          talkTrack: context.talkTrack,
+          input: context.input,
+          sources: context.sources,
+          hrefs: context.hrefs,
+        },
+        sources: [
+          src("CRM Account", context.hrefs.account, "prep talk track"),
+          src("Account variance", context.hrefs.variance, "YTD vs prior"),
+        ],
+        nextSteps: [
+          step("Open this account", context.hrefs.account),
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+          step("Open Activity notes", CRM_ACTIVITY_HREF),
+        ],
+      };
+    },
+  },
   {
     name: "get_crm_accounts",
     description:

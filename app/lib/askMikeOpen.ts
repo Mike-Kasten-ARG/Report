@@ -1,4 +1,4 @@
-export type OpenAskMikeOpts = { predict?: boolean; saved?: boolean };
+export type OpenAskMikeOpts = { predict?: boolean; saved?: boolean; prepContext?: unknown };
 
 export function openAskMike(question: string, opts?: OpenAskMikeOpts) {
   if (typeof window === "undefined") return;
@@ -8,6 +8,7 @@ export function openAskMike(question: string, opts?: OpenAskMikeOpts) {
         question: question,
         predict: !!(opts && opts.predict),
         saved: !!(opts && opts.saved),
+        prepContext: opts && opts.prepContext ? opts.prepContext : null,
       },
     })
   );

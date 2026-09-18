@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import type { SavedPrompt } from "../lib/askSaved/types";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import { openAskMike } from "../lib/askMikeOpen";
-import { crmAskContextNote, crmAskStarters, crmAskSurface } from "../lib/crm/askMike";
+import { CRM_PREP_ACCOUNT_CHIP_LABEL, CRM_PREP_ACCOUNT_QUESTION } from "../lib/crm/accountTalkTrack";
+import { fetchCrmAccountPrepContext } from "../lib/crm/accountPrepClient";
+import { crmAccountIdFromPath, crmAskContextNote, crmAskStarters, crmAskSurface } from "../lib/crm/askMike";
 import AskMikeSaved from "./AskMikeSaved";
 
 /**
@@ -30,9 +32,24 @@ export function CrmAskMikeButton() {
 export default function CrmAskMikeDesk() {
   const pathname = usePathname() || "";
   const surface = crmAskSurface(pathname);
-  const starters = crmAskStarters(surface);
+  const accountId = crmAccountIdFromPath(pathname);
+  const starters = crmAskStarters(surface, { accountId: accountId });
   const [savedOpen, setSavedOpen] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [prepping, setPrepping] = useState(false);
+
+  async function runPrepAccount() {
+    if (!accountId || prepping) return;
+    setPrepping(true);
+    try {
+      const context = await fetchCrmAccountPrepContext(accountId);
+      openAskMike(CRM_PREP_ACCOUNT_QUESTION, { prepContext: context });
+    } catch {
+      openAskMike(CRM_PREP_ACCOUNT_QUESTION);
+    } finally {
+      setPrepping(false);
+    }
+  }
 
   function rerunSaved(item: SavedPrompt) {
     const nextMode = askUiFromMode(item.mode);
@@ -105,16 +122,30 @@ export default function CrmAskMikeDesk() {
       {!savedOpen ? (
         <div className="flex flex-wrap gap-1.5 border-t border-m-border/60 px-3 py-2 sm:px-6">
           {starters.map(function (starter) {
+            const isPrep = starter.label === CRM_PREP_ACCOUNT_CHIP_LABEL;
+            const disabled = isPrep && (!accountId || prepping);
             return (
               <button
                 key={starter.label}
                 type="button"
+                data-crm-prep-chip={isPrep ? "true" : undefined}
+                disabled={disabled}
                 onClick={function () {
+                  if (isPrep) {
+                    void runPrepAccount();
+                    return;
+                  }
                   openAskMike(starter.question);
                 }}
-                className="min-h-8 text-[11px] px-2.5 py-1 rounded-full border border-m-border bg-m-dark/50 text-m-text hover:text-white hover:border-m-accent/60"
+                className={
+                  "min-h-8 text-[11px] px-2.5 py-1 rounded-full border text-[11px] " +
+                  (isPrep
+                    ? "border-m-accent/70 bg-m-accent/15 text-white hover:border-m-accent"
+                    : "border-m-border bg-m-dark/50 text-m-text hover:text-white hover:border-m-accent/60") +
+                  (disabled ? " opacity-60 cursor-not-allowed" : "")
+                }
               >
-                {starter.label}
+                {isPrep && prepping ? "Prepping…" : starter.label}
               </button>
             );
           })}

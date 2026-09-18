@@ -144,6 +144,7 @@ export const CRM_ASK_MIKE_PREDICT_ARTICLE: HelpArticle = {
             "Open Opportunities Dash — open $, weighted pipeline, aging, conversion, won/lost MTD.",
             "Audit — who added what, and won / lost.",
             "Predict — the five CRM forecast types above, with a next-step link.",
+            "Account prep talk-track — opener, YTD vs prior, open opps, last CRM note, one ask. Missing facts are skipped. On an account record, use the Prep this account chip.",
           ],
         },
       ],

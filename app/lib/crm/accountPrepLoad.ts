@@ -1,0 +1,154 @@
+/**
+ * Server loader for get_crm_account_prep.
+ * Reuses account / variance / opportunities / crm_activities loaders.
+ * account_cust_num is Inform cust_num text — match aliases, never require uuid.
+ */
+
+import { getCrmAccount, listCrmAccounts } from "./accounts";
+import type { CrmAccount } from "./accountsModel";
+import { crmCollectionsCustomerId } from "./collectionsBridge";
+import { listCrmFollowUps } from "./activitiesMvp";
+import { sortFollowUpsNewestFirst } from "./activitiesMvpModel";
+import { listCrmOpportunities } from "./opportunities";
+import { isOpenOpportunityStage } from "./opportunityModel";
+import { loadCustomerVariance } from "../mikes360/loadCustomerVariance";
+import { filterVarianceRows } from "../mikes360/customerVariance";
+import {
+  activitiesToTalkInput,
+  buildAccountPrepContext,
+  crmAccountPrepMatchKeys,
+  opportunitiesToTalkInput,
+  variancePayloadToTalkInput,
+  type CrmAccountPrepAccount,
+  type CrmAccountPrepContext,
+  type CrmAccountPrepSourceStatus,
+} from "./accountPrep";
+
+export type LoadCrmAccountPrepOpts = {
+  request: Request;
+  tenantId: string;
+  companyTag: string | null;
+  accountId: string;
+};
+
+function asAccount(row: CrmAccount | null): CrmAccountPrepAccount | null {
+  if (!row) return null;
+  return {
+    nteCustomerId: row.nteCustomerId,
+    name: row.name,
+    accountNumber: row.accountNumber,
+    informCustomerId: row.informCustomerId,
+    creditHold: row.creditHold,
+  };
+}
+
+async function resolvePrepAccount(opts: { tenantId: string; accountId: string }): Promise<CrmAccount | null> {
+  const key = String(opts.accountId || "").trim();
+  if (!key) return null;
+  const direct = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: key });
+  if (direct) return direct;
+  const listed = await listCrmAccounts({ tenantId: opts.tenantId, q: key, limit: 40 });
+  for (let i = 0; i < listed.length; i++) {
+    const row = listed[i];
+    if (
+      row.nteCustomerId === key ||
+      row.informCustomerId === key ||
+      row.accountNumber === key ||
+      crmCollectionsCustomerId(row) === key
+    ) {
+      return row;
+    }
+  }
+  return listed[0] || null;
+}
+
+function sourceStatus(ok: boolean, empty: boolean): CrmAccountPrepSourceStatus {
+  if (!ok) return "error";
+  return empty ? "empty" : "ok";
+}
+
+export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
+  | { ok: false; error: string }
+  | { ok: true; context: CrmAccountPrepContext }
+> {
+  const accountId = String(opts.accountId || "").trim();
+  if (!accountId) return { ok: false, error: "An account is required to prep a talk track." };
+
+  const account = await resolvePrepAccount({ tenantId: opts.tenantId, accountId: accountId });
+  if (!account) return { ok: false, error: "Account not found" };
+
+  const keys = crmAccountPrepMatchKeys(account, accountId);
+  const inform = crmCollectionsCustomerId(account) || account.informCustomerId || account.accountNumber;
+
+  let varianceStatus: CrmAccountPrepSourceStatus = "skipped";
+  let variance = null;
+  if (inform) {
+    try {
+      const payload = await loadCustomerVariance({
+        request: opts.request,
+        companyTag: opts.companyTag,
+        customer: inform,
+      });
+      if (payload && Array.isArray(payload.products) && payload.products.length) {
+        payload.products = filterVarianceRows(payload.products, "down").concat(
+          payload.products.filter(function (row) {
+            return row.direction !== "down";
+          })
+        );
+      }
+      variance = variancePayloadToTalkInput(payload);
+      varianceStatus = sourceStatus(true, !variance);
+    } catch {
+      varianceStatus = "error";
+    }
+  } else {
+    varianceStatus = "empty";
+  }
+
+  let oppStatus: CrmAccountPrepSourceStatus = "error";
+  let openOpps = opportunitiesToTalkInput([], keys);
+  try {
+    const loaded = await listCrmOpportunities({
+      tenantId: opts.tenantId,
+      q: inform || account.nteCustomerId || accountId,
+      limit: 80,
+    });
+    const scoped = loaded.opportunities.filter(function (row) {
+      return keys.indexOf(row.nteCustomerId) >= 0 || !row.nteCustomerId;
+    });
+    const open = scoped.filter(function (row) {
+      return isOpenOpportunityStage(row.stage);
+    });
+    openOpps = opportunitiesToTalkInput(open.length ? open : scoped, []);
+    oppStatus = sourceStatus(true, !openOpps.length);
+  } catch {
+    oppStatus = "error";
+  }
+
+  let actStatus: CrmAccountPrepSourceStatus = "error";
+  let lastActivities = activitiesToTalkInput([]);
+  try {
+    const rows = await listCrmFollowUps({
+      tenantId: opts.tenantId,
+      accountCustNums: keys,
+      accountCustNum: keys[0] || accountId,
+      limit: 40,
+    });
+    lastActivities = activitiesToTalkInput(sortFollowUpsNewestFirst(rows).slice(0, 5));
+    actStatus = sourceStatus(true, !lastActivities.length);
+  } catch {
+    actStatus = "error";
+  }
+
+  return {
+    ok: true,
+    context: buildAccountPrepContext({
+      accountId: account.nteCustomerId || accountId,
+      account: asAccount(account),
+      variance: variance,
+      openOpps: openOpps,
+      lastActivities: lastActivities,
+      sources: { variance: varianceStatus, opportunities: oppStatus, activities: actStatus },
+    }),
+  };
+}

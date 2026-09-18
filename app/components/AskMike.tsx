@@ -72,6 +72,7 @@ export default function AskMike({
   pendingQuestion,
   pendingPredict,
   pendingSaved,
+  pendingPrepContext,
   onPendingConsumed,
   starters,
   welcome,
@@ -92,6 +93,7 @@ export default function AskMike({
   pendingQuestion?: string;
   pendingPredict?: boolean;
   pendingSaved?: boolean;
+  pendingPrepContext?: unknown;
   onPendingConsumed?: () => void;
   starters?: { label: string; question: string }[];
   welcome?: string;
@@ -106,6 +108,7 @@ export default function AskMike({
   const [predictError, setPredictError] = useState<string | null>(null);
   const [predictGroups, setPredictGroups] = useState<PredictGroup[] | null>(null);
   const [predictDisclaimer, setPredictDisclaimer] = useState("");
+  const prepContextRef = useRef<unknown>(null);
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedDraftTick, setSavedDraftTick] = useState(0);
   const chips = starters && starters.length ? starters : STARTERS;
@@ -197,6 +200,7 @@ export default function AskMike({
     const next = String(pendingQuestion || "").trim();
     if (!next || loading) return;
     if (pendingPredict && !hidePredict) setMode("predict");
+    if (pendingPrepContext) prepContextRef.current = pendingPrepContext;
     send(next, pendingPredict && !hidePredict ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
   }, [open, pendingQuestion, pendingPredict, hidePredict]);
@@ -232,6 +236,7 @@ export default function AskMike({
           predict: usePredict,
           history,
           surface: surface || "",
+          prepContext: prepContextRef.current || null,
         }),
       });
       let data: any = {};
@@ -275,6 +280,7 @@ export default function AskMike({
         },
       ]);
     } finally {
+      prepContextRef.current = null;
       setLoading(false);
     }
   }

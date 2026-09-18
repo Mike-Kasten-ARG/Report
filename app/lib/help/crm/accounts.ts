@@ -83,6 +83,7 @@ export const CRM_ACCOUNTS_ARTICLE: HelpArticle = {
             "Customer 360 — opens Mike's 360 in Ask Mike BI when the account is linked to an Inform customer. If that link is missing, the button is not offered.",
             "Variance — YTD vs prior-year YTD for this customer (invoice lines). Needs the same Inform customer link.",
             "Activity — notes and last-touch for this account. That is not the Audit log.",
+            "Prep this account — one tap on this record’s Ask Mike chips. Mike reads variance, open opportunities, and last notes into a short talk track before a call.",
           ],
         },
       ],
@@ -100,6 +101,7 @@ export const CRM_ACCOUNTS_ARTICLE: HelpArticle = {
           items: [
             "Strong: “Which accounts are on credit hold, and what are their account numbers?”",
             "Strong: “Find account Acme Supply.”",
+            "Strong: “Prep this account” — only on an open account record.",
             "Weaker: “Tell me about customers.” — say the name, or ask for credit hold.",
           ],
         },
