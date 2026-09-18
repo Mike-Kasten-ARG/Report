@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import { UiError } from "../../../components/UiStates";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
@@ -13,6 +15,7 @@ import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpportunityEditor, { type AccountOption } from "../OpportunityEditor";
 import QuoteEditor from "../QuoteEditor";
 import QuotesTable from "../../quotes/QuotesTable";
+import OpportunityDetailSoftness from "./OpportunityDetailSoftness";
 import OpportunityStageForm from "./OpportunityStageForm";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +78,7 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
           <p className="mt-1 text-sm text-m-text-muted">
             {opportunity.quoteCount ? opportunity.quoteCount + (opportunity.quoteCount === 1 ? " quote" : " quotes") : "No quotes yet"}
           </p>
+          {opportunity.nteCustomerId ? <OpportunityDetailSoftness nteCustomerId={opportunity.nteCustomerId} /> : null}
           <div className="mt-5">
             <OpportunityStageForm opportunityId={opportunity.id} stage={opportunity.stage} stages={CRM_OPPORTUNITY_STAGES} />
           </div>
@@ -129,6 +133,16 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
               All quotes
             </Link>
           </div>
+          {opportunity.nteCustomerId ? (
+            <CustomerVarianceSection chrome="crm" apiHref={crmAccountVarianceApiHref(opportunity.nteCustomerId)} />
+          ) : (
+            <section className="ui-card mt-6 px-4 py-4">
+              <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Variance</p>
+              <p className="mt-2 text-sm text-m-text-muted">
+                YTD vs prior-year YTD needs an account on this opportunity so we can read invoice lines.
+              </p>
+            </section>
+          )}
           <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Pipeline notes on <code className="text-white/80">public.crm_quotes</code>. Warehouse quote → order truth

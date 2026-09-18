@@ -307,3 +307,88 @@ export function emptyCustomerVariancePayload(
   if (error) return Object.assign({}, payload, { error: error });
   return payload;
 }
+
+export type CustomerVarianceSoftnessLine = {
+  label: string;
+  delta: number;
+  pct: number | null;
+};
+
+/** Compact “why this account is soft” — totals + the worst down product line. */
+export type CustomerVarianceSoftness = {
+  customer: string;
+  customerName: string;
+  direction: CustomerVarianceDirection;
+  ytd: number;
+  lytd: number;
+  delta: number;
+  pct: number | null;
+  currentKind: "YTD" | "MTD";
+  vsLabel: string;
+  productsDown: number;
+  linesDown: number;
+  topDownLine: CustomerVarianceSoftnessLine | null;
+};
+
+export function buildVarianceSoftness(opts: {
+  customer: string;
+  customerName?: string;
+  period: CustomerVariancePeriod;
+  products?: RawCustomerVarianceProduct[];
+  lines?: RawCustomerVarianceProduct[];
+}): CustomerVarianceSoftness {
+  const fromProducts = Array.isArray(opts.products) ? opts.products : [];
+  const fromLines = Array.isArray(opts.lines) ? opts.lines : [];
+  const raw = fromProducts.length ? fromProducts : fromLines;
+  const payload = buildCustomerVariancePayload({
+    customer: opts.customer,
+    customerName: opts.customerName,
+    period: opts.period,
+    products: raw.map(function (row) {
+      if (fromProducts.length) return row;
+      const line = asText(row.productLine) || asText(row.product) || "Unknown";
+      return {
+        product: line,
+        description: line,
+        productLine: line,
+        ytd: row.ytd,
+        lytd: row.lytd,
+      };
+    }),
+  });
+  const downLines = filterVarianceRows(payload.productLines, "down");
+  const top = downLines[0] || null;
+  return {
+    customer: payload.customer,
+    customerName: payload.customerName,
+    direction: payload.customerTotal.direction,
+    ytd: payload.customerTotal.ytd,
+    lytd: payload.customerTotal.lytd,
+    delta: payload.customerTotal.delta,
+    pct: payload.customerTotal.pct,
+    currentKind: payload.period.currentKind,
+    vsLabel: payload.period.vsLabel,
+    productsDown: filterVarianceRows(payload.products, "down").length,
+    linesDown: downLines.length,
+    topDownLine: top
+      ? { label: top.productLine || top.label, delta: top.delta, pct: top.pct }
+      : null,
+  };
+}
+
+export function softnessFromVariancePayload(payload: CustomerVariancePayload): CustomerVarianceSoftness {
+  return buildVarianceSoftness({
+    customer: payload.customer,
+    customerName: payload.customerName,
+    period: payload.period,
+    products: payload.products.map(function (row) {
+      return {
+        product: row.sku || row.key,
+        description: row.description,
+        productLine: row.productLine,
+        ytd: row.ytd,
+        lytd: row.lytd,
+      };
+    }),
+  });
+}

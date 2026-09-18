@@ -6,9 +6,11 @@
 import { getSql, parseYearMonth } from "../db";
 import {
   buildCustomerVariancePayload,
+  buildVarianceSoftness,
   customerVariancePeriod,
   emptyCustomerVariancePayload,
   type CustomerVariancePayload,
+  type CustomerVarianceSoftness,
 } from "./customerVariance";
 
 export type LoadCustomerVarianceOpts = {
@@ -122,4 +124,112 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
     period: period,
     products: mapped,
   });
+}
+
+export type LoadCustomerVarianceSoftnessOpts = {
+  request: Request;
+  companyTag: string | null;
+  customers: string[];
+};
+
+function uniqueCustomerKeys(values: string[]) {
+  const seen: Record<string, string> = {};
+  const out: string[] = [];
+  for (let i = 0; i < values.length; i++) {
+    const raw = String(values[i] || "").trim();
+    if (!raw) continue;
+    const key = raw.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = raw;
+    out.push(raw);
+  }
+  return out;
+}
+
+/**
+ * Pipeline-desk batch: product-line grain only (no SKU list).
+ * Same invoice windows / company tag as loadCustomerVariance.
+ */
+export async function loadCustomerVarianceSoftnessBatch(
+  opts: LoadCustomerVarianceSoftnessOpts
+): Promise<Record<string, CustomerVarianceSoftness>> {
+  const customers = uniqueCustomerKeys(opts.customers);
+  const parsed = parseYearMonth(opts.request);
+  const period = customerVariancePeriod(parsed.year, parsed.month);
+  if (!customers.length) return {};
+
+  const companyTag = emptyToNull(opts.companyTag);
+  const customerCsv = customers.join(",");
+  const ytdStart = period.ytdStart;
+  const ytdEnd = period.ytdEnd;
+  const lytdStart = period.lytdStart;
+  const lytdEnd = period.lytdEnd;
+  const sql = getSql();
+
+  const rows = await sql`
+    WITH line AS (
+      SELECT
+        LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as customer,
+        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), '') as customer_name,
+        COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as product_line,
+        h.inv_date::date as inv_date,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales
+      FROM public.nte_invoice_d d
+      INNER JOIN public.nte_invoice_h h
+        ON h.invoice_num = d."INVOICE#"
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND (
+          h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
+          OR h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
+        )
+        AND LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) IN (
+          SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${customerCsv}::text, ',')) AS x
+        )
+    )
+    SELECT
+      line.customer,
+      MAX(line.customer_name) as customer_name,
+      line.product_line,
+      COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as ytd,
+      COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) as lytd
+    FROM line
+    GROUP BY line.customer, line.product_line
+    HAVING
+      COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) <> 0
+      OR COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) <> 0
+  `;
+
+  const grouped: Record<string, { name: string; lines: { productLine: string; ytd: unknown; lytd: unknown }[] }> = {};
+  const list = Array.isArray(rows) ? rows : [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i] as any;
+    const customer = String(row.customer || "").trim().toLowerCase();
+    if (!customer) continue;
+    if (!grouped[customer]) {
+      grouped[customer] = { name: String(row.customer_name || "").trim(), lines: [] };
+    } else if (!grouped[customer].name && String(row.customer_name || "").trim()) {
+      grouped[customer].name = String(row.customer_name).trim();
+    }
+    grouped[customer].lines.push({
+      productLine: String(row.product_line || "Unknown"),
+      ytd: row.ytd,
+      lytd: row.lytd,
+    });
+  }
+
+  const out: Record<string, CustomerVarianceSoftness> = {};
+  const keys = Object.keys(grouped);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    out[key] = buildVarianceSoftness({
+      customer: key,
+      customerName: grouped[key].name || key,
+      period: period,
+      lines: grouped[key].lines,
+    });
+  }
+  return out;
 }

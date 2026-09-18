@@ -7,9 +7,11 @@ import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { formatCrmMoney, opportunityMatchesQuery, buildOpportunityPipeline } from "../../lib/crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, CRM_QUOTES_HREF, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
+import { OpportunityVarianceScope } from "../../components/crm/OpportunityVarianceScope";
 import CrmOpportunitiesFrame from "./CrmOpportunitiesFrame";
 import OpenOpportunitiesTable from "./OpenOpportunitiesTable";
 import OpportunitiesKpiStrip from "./OpportunitiesKpiStrip";
+import OpportunitiesSoftnessBar from "./OpportunitiesSoftnessBar";
 import OpportunityEditor, { type AccountOption } from "./OpportunityEditor";
 import OpportunityPipeline from "./OpportunityPipeline";
 import OpportunitySearchForm from "./OpportunitySearchForm";
@@ -69,8 +71,9 @@ export default async function CrmOpportunitiesPage({
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white">Opportunities</h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-            Open Opportunities Dash: KPI cards on top, open list below. Stages are Lead → Quote → Won | Lost from{" "}
-            <code className="text-white/80">public.crm_opportunities</code>.{" "}
+            Open Opportunities Dash: KPI cards on top, open list below. Account YTD softness sits next to each
+            deal — same variance as the account page, not a separate BI tab. Stages are Lead → Quote → Won | Lost
+            from <code className="text-white/80">public.crm_opportunities</code>.{" "}
             <Link href={CRM_OPPORTUNITIES_DASH_HREF} className="text-m-accent hover:underline">
               Dash view
             </Link>
@@ -87,11 +90,15 @@ export default async function CrmOpportunitiesPage({
           <UiError error={error} />
         </div>
       ) : (
-        <>
+        <OpportunityVarianceScope
+          opportunities={(openRows || []).concat(pipeline ? pipeline.opportunities : [])}
+        >
           {dash ? <OpportunitiesKpiStrip dash={dash} /> : null}
+          <OpportunitiesSoftnessBar />
           <h2 className="mt-8 text-lg font-semibold text-white">Open opportunities</h2>
           <p className="mt-1 text-sm text-m-text-muted">
-            Name, account, stage, amount, owner, close date. Won / Lost marks the row in one click.
+            Name, account, account YTD softness, stage, amount, owner, close date. Won / Lost marks the row in one
+            click.
           </p>
           <div className="ui-card mt-4 overflow-hidden">
             <OpenOpportunitiesTable opportunities={openRows} />
@@ -108,10 +115,12 @@ export default async function CrmOpportunitiesPage({
             </div>
             <OpportunityEditor mode="create" accounts={accounts} />
             <h2 className="mt-8 text-lg font-semibold text-white">Pipeline board</h2>
-            <p className="mt-1 mb-4 text-sm text-m-text-muted">Kanban board for Lead, Quote, Won, and Lost.</p>
+            <p className="mt-1 mb-4 text-sm text-m-text-muted">
+              Kanban board for Lead, Quote, Won, and Lost. Softness on each card is the account’s YTD vs last year.
+            </p>
             {pipeline ? <OpportunityPipeline opportunities={pipeline.opportunities} byStage={pipeline.byStage} /> : null}
           </div>
-        </>
+        </OpportunityVarianceScope>
       )}
     </CrmOpportunitiesFrame>
   );

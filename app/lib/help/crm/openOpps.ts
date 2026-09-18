@@ -16,7 +16,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Home’s Open opportunities, Pipeline $, and Weighted pipeline cards use this dash. Opportunities in the CRM header opens the working page (KPI strip, open list, create form, and board). Dash view is a focused KPI + list page.",
+          text: "Home’s Open opportunities, Pipeline $, and Weighted pipeline cards use this dash. Opportunities in the CRM header opens the working page (KPI strip, account-softness strip, open list, create form, and board). Dash view is a focused KPI + list page. Account YTD softness is sales $ vs last year (why this account is buying less) on each open row and pipeline card — the same variance as the account page, not a separate BI tab.",
         },
         {
           type: "callout",
@@ -37,6 +37,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "You need to mark a row Won or Lost in one click from the open list.",
             "You are creating a deal: name, account, stage, amount, close date, owner, probability, notes.",
             "You want aging — overdue close dates, 0–30 / 31–60 / 61–90 / 90+ days, or no date.",
+            "You want “why is this account soft?” next to the deal — Account YTD on the row or card, full product/line tables on opportunity detail.",
             "You want Mike’s “what is on the open opportunities dash?” without clicking through cards.",
           ],
         },
@@ -57,7 +58,8 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "From the header, click Opportunities. Use Dash view for the KPI page only; use the board lower on Opportunities to drag across stages.",
             "Search by name or account. Stage filters (when offered) narrow the board.",
             "Create an opportunity with the form on Opportunities: pick an account from the book, set amount and close date.",
-            "On a row, click the name for detail (stage control, fields, quotes). Use one-click Won / Lost on the open list when you do not need the full page.",
+            "On a row, click the name for detail (stage control, fields, account variance, quotes). Use one-click Won / Lost on the open list when you do not need the full page.",
+            "Read Account YTD after the list paints — Soft / Up / Flat is invoice-line dollars vs last year, not the opportunity amount. Click the chip to open the account.",
           ],
         },
         {
@@ -81,6 +83,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "Conversion — how many leads reached Quote, and how many reached Won.",
             "Aging — buckets from close date (or created date when close is missing).",
             "By owner — who is carrying open dollars.",
+            "Account softness — how many open-deal accounts are down / up / flat vs prior-year YTD sales $. The chip’s second line is the worst-down product line when they are soft.",
           ],
         },
         {
@@ -130,8 +133,9 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Stay on the dash / board — you need open $, a stage move, or one-click close.",
-            "Open the opportunity — you need notes, probability, lost reason, or quotes on that deal.",
+            "Stay on the dash / board — you need open $, a stage move, one-click close, or a glance at account softness.",
+            "Open the opportunity — you need notes, probability, lost reason, quotes, or the full YTD product/line variance next to this deal.",
+            "Open the account — you need the same variance plus credit hold on the customer record.",
             "Ask Mike in Predict — you want slip risk with confidence and one action.",
             "Ask a master user — you cannot create a deal or the dash never loads.",
             "Ask your admin — every user sees a CRM connection error on Opportunities.",
@@ -151,6 +155,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "Lost reason belongs on Lost deals. Fill it when you close lost.",
             "Ask Mike’s Open pipeline starter is this dash.",
             "Home weighted pipeline is the same number as the dash card.",
+            "A red Soft chip is booked invoice mix, not a lost deal. Use it to pick the recovery conversation.",
           ],
         },
       ],
@@ -167,6 +172,8 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "Create fails. — Name is required. Pick an account from the list when you have one.",
             "I cannot find Dash. — Opportunities → Dash view, or Home → Open opportunities.",
             "One-click Won / Lost did not refresh. — Reload the page. If it repeats, open the opportunity and set stage there.",
+            "Account YTD says No invoice link. — The account is missing an Inform customer id. Softness cannot load until that link exists.",
+            "Softness stays on “Account…”. — The list already painted; wait for the variance slice, or open the opportunity for the full block.",
           ],
         },
       ],

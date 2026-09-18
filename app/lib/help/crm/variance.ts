@@ -12,7 +12,7 @@ export const CRM_VARIANCE_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Variance is a block on the CRM account page (the same idea as Mike's 360 in Ask Mike BI). It compares this customer’s year-to-date invoice-line dollars to the same span last year. You see current, prior, $ variance, and % up / down / flat.",
+          text: "Variance is a block on the CRM account page and on opportunity detail (the same idea as Mike's 360 in Ask Mike BI). It compares this customer’s year-to-date invoice-line sales dollars to the same span last year. You see current, prior, $ variance, and % up / down / flat. Open Opps and the pipeline board show a compact Account YTD chip so “why this account is soft” sits next to the deal.",
         },
         {
           type: "p",
@@ -33,7 +33,8 @@ export const CRM_VARIANCE_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "You are on an account and want “are they buying more or less than last year?”",
+            "You are on an account or an opportunity and want “are they buying more or less than last year?”",
+            "You are on Open Opps or the pipeline board and want softness without leaving the desk.",
             "A customer says volume is down and you need SKUs or lines to talk about.",
             "You already opened Customer 360 and want the same compare without leaving CRM.",
             "You are deciding whether to quote, call, or hand off — down SKUs are a conversation list.",
@@ -41,7 +42,7 @@ export const CRM_VARIANCE_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Use Open Opps for deals that are not invoiced yet. Use Predict for slip / stall forecasts. Use Invoice Dash in Ask Mike BI for company-wide variance, not one account.",
+          text: "Open Opps still owns the deal (amount, stage, close date). The softness chip is invoice history on that account, not weighted pipeline. Use Predict for slip / stall forecasts. Use Invoice Dash in Ask Mike BI for company-wide variance, not one account.",
         },
       ],
     },
@@ -52,8 +53,9 @@ export const CRM_VARIANCE_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Open Accounts, then click the account name.",
-            "Scroll to Variance. Wait for “Loading variance” to finish.",
+            "From Open Opps or the pipeline board, read the Account YTD chip on the row or card. Soft / Up / Flat loads after the list paints.",
+            "Click the chip (or the opportunity name) when you need the full product and product-line tables.",
+            "Or open Accounts, then click the account name, and scroll to Variance. Wait for “Loading variance” to finish.",
             "Read the four tiles: this period, prior-year period, $ variance, and up/down/flat %.",
             "Use the product table for SKUs they are down (or up) on; use the line table for product-line rollup.",
             "Filter tone (all / down / up) and sort columns. Open Customer 360 when you want the full BI desk.",
@@ -127,7 +129,8 @@ export const CRM_VARIANCE_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Stay on the account — you need this customer’s YTD vs last year.",
+            "Stay on Open Opps / the opportunity — you need softness next to the deal.",
+            "Stay on the account — you need this customer’s YTD vs last year on the customer record.",
             "Open Customer 360 — you need the full health desk in Ask Mike BI.",
             "Open Invoice Dash — you need company or salesman variance, not one account.",
             "Ask the extract owner — Variance errors after the Inform link exists, or totals disagree with a known invoice.",
