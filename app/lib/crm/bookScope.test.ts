@@ -9,7 +9,7 @@ import {
   CRM_INVOICE_H_TABLE,
   CRM_QUOTES_H_TABLE,
   CRM_SO_H_TABLE,
-  CRM_USER_SLSMAN_TABLE,
+  CRM_USER_SALESMAN_TABLE,
   allCrmBookScope,
   crmBookScopeDocCustWhere,
   crmBookScopeFromRows,
@@ -30,13 +30,13 @@ const MASTER_SESSION = { userId: "u-master", tenantId: "t-1", isMaster: true };
 const REP_SESSION = { userId: "u-rep", tenantId: "t-1", isMaster: false };
 const MGR_SESSION = { userId: "u-mgr", tenantId: "t-1", isMaster: false };
 
-test("CRM book roles are salesperson | manager | master on crm_user_slsman", function () {
+test("CRM book roles are salesperson | manager | master on crm_user_salesman", function () {
   assert.deepEqual(CRM_BOOK_ROLES, ["salesperson", "manager", "master"]);
   assert.equal(parseCrmBookRole("Salesperson"), "salesperson");
   assert.equal(parseCrmBookRole("MANAGER"), "manager");
   assert.equal(parseCrmBookRole("master"), "master");
   assert.equal(parseCrmBookRole("admin"), null);
-  assert.equal(CRM_USER_SLSMAN_TABLE, "public.crm_user_slsman");
+  assert.equal(CRM_USER_SALESMAN_TABLE, "public.crm_user_salesman");
   assert.equal(CRM_INVOICE_H_TABLE, "public.nte_invoice_h");
   assert.equal(CRM_SO_H_TABLE, "public.nte_so_h");
   assert.equal(CRM_QUOTES_H_TABLE, "public.nte_quotes_h");
@@ -44,7 +44,7 @@ test("CRM book roles are salesperson | manager | master on crm_user_slsman", fun
     CRM_BOOK_FACT_SOURCES.map(function (s) {
       return s.table;
     }),
-    ["nte_invoice_h", "nte_so_h", "nte_quotes_h"]
+    ["nte_so_h", "nte_invoice_h", "nte_quotes_h"]
   );
 });
 
@@ -69,7 +69,7 @@ test("CRM role master is unrestricted; missing row fails open", function () {
   assert.equal(open.role, null);
 });
 
-test("salesperson book is self: slsman from crm_user_slsman", function () {
+test("salesperson book is self: slsman from crm_user_salesman", function () {
   const scoped = crmBookScopeFromRows({
     session: REP_SESSION,
     roleRows: [
@@ -100,7 +100,7 @@ test("manager book is all of the tenant — no reps map", function () {
   assert.equal(customerMatchesBookSlsman("anyone", scoped), true);
 });
 
-test("salesperson book uses latest or dominant invoice slsman, not nte_customer", function () {
+test("salesperson book uses nte_so_h slsman → cust_num, not nte_customer", function () {
   const params: unknown[] = [];
   assert.equal(crmBookScopeSlsmanWhere(unrestrictedCrmBookScope("master"), "h.slsman", params), "TRUE");
   assert.equal(crmBookScopeSlsmanWhere(allCrmBookScope("manager"), "h.slsman", params), "TRUE");
@@ -113,20 +113,20 @@ test("salesperson book uses latest or dominant invoice slsman, not nte_customer"
   assert.equal(crmBookScopeSlsmanWhere(self, "h.slsman", params), "LOWER(TRIM(h.slsman::text)) IN ($1)");
   assert.deepEqual(params, ["lee"]);
 
-  const invoiceSql = crmBookScopeDocCustWhere(self, ["id", "cust_num"], params, ["yb"]);
-  assert.match(invoiceSql, /FROM public\.nte_invoice_h h/);
-  assert.match(invoiceSql, /h\.slsman/);
-  assert.match(invoiceSql, /h\.cust_num/);
-  assert.match(invoiceSql, /DISTINCT ON/);
-  assert.match(invoiceSql, /h\.inv_date DESC NULLS LAST/);
-  assert.match(invoiceSql, /COUNT\(\*\)/);
-  assert.match(invoiceSql, /UNION/);
-  assert.doesNotMatch(invoiceSql, /nte_customer\.\w*sls/);
+  const soSql = crmBookScopeDocCustWhere(self, ["id", "cust_num"], params, ["yb"]);
+  assert.match(soSql, /FROM public\.nte_so_h h/);
+  assert.match(soSql, /h\.slsman/);
+  assert.match(soSql, /h\.cust_num/);
+  assert.match(soSql, /DISTINCT ON/);
+  assert.match(soSql, /h\."date" DESC NULLS LAST/);
+  assert.match(soSql, /COUNT\(\*\)/);
+  assert.match(soSql, /UNION/);
+  assert.doesNotMatch(soSql, /nte_customer\.\w*sls/);
   assert.deepEqual(params, ["lee", "lee", "yb"]);
 
-  const soSql = crmBookScopeDocCustWhere(self, ["id"], [], ["yb"], CRM_BOOK_FACT_SOURCES[1]);
-  assert.match(soSql, /FROM public\.nte_so_h h/);
-  assert.match(soSql, /h\."date"/);
+  const invoiceSql = crmBookScopeDocCustWhere(self, ["id"], [], ["yb"], CRM_BOOK_FACT_SOURCES[1]);
+  assert.match(invoiceSql, /FROM public\.nte_invoice_h h/);
+  assert.match(invoiceSql, /h\.inv_date/);
 
   const quoteSql = crmBookScopeDocCustWhere(self, ["id"], [], ["yb"], CRM_BOOK_FACT_SOURCES[2]);
   assert.match(quoteSql, /FROM public\.nte_quotes_h h/);
@@ -181,17 +181,18 @@ test("latest and dominant fact slsman decide the salesperson book", function () 
   assert.equal(customerMatchesBookDocs(facts, unrestrictedCrmBookScope("master")), true);
 });
 
-test("owner pack is crm_user_slsman; no customer slsman, no manager_reps, no NTE ALTER", function () {
+test("owner pack is crm_user_salesman; no customer slsman, no manager_reps, no NTE ALTER", function () {
   const schemaSql = readFileSync(join(here, "schema.sql"), "utf8");
-  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_user_slsman/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_user_salesman/);
   assert.match(schemaSql, /user_id text NOT NULL/);
   assert.match(schemaSql, /tenant_id text NOT NULL/);
   assert.match(schemaSql, /slsman text/);
   assert.match(schemaSql, /role text NOT NULL CHECK \(role IN \('salesperson', 'manager', 'master'\)\)/);
-  assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_user_slsman/);
+  assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_user_salesman/);
   assert.match(schemaSql, /Never ALTER NTE_\*/);
+  assert.match(schemaSql, /users\.id/);
   assert.doesNotMatch(schemaSql, /ALTER TABLE public\.nte_/i);
-  assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_user_salesman/);
+  assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_user_slsman/);
   assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_manager_reps/);
   assert.doesNotMatch(schemaSql, /manager_user_id/);
   assert.doesNotMatch(schemaSql, /ALTER TABLE public\.users/i);
@@ -223,8 +224,9 @@ test("owner pack is crm_user_slsman; no customer slsman, no manager_reps, no NTE
   assert.match(helper, /dominant/);
   assert.match(helper, /probeCrmTable/);
   assert.match(helper, /export async function resolveCrmBookScope/);
-  assert.match(helper, /User↔slsman only/);
+  assert.match(helper, /User↔Inform slsman only/);
   assert.match(helper, /have no slsman/);
+  assert.match(helper, /users\.id/);
 
   const accountsRoute = readFileSync(join(here, "../../api/crm/accounts/route.ts"), "utf8");
   assert.match(accountsRoute, /resolveCrmBookScope/);

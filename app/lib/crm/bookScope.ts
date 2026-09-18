@@ -1,14 +1,14 @@
 /**
  * CRM #4 book-of-business scope.
  *
- * Map: public.crm_user_slsman (user_id, tenant_id, slsman, role).
- * User↔slsman only. Manager sees the entire tenant book — no reps map.
+ * Map: public.crm_user_salesman (user_id, tenant_id, slsman, role).
+ * user_id is users.id (identity). users and nte_customer have no slsman.
+ * User↔Inform slsman only. Manager sees the entire tenant book — no reps map.
  *
- *   salesperson → customers whose latest or dominant invoice slsman
- *                 (nte_invoice_h; fallback nte_so_h / nte_quotes_h)
- *                 matches crm_user_slsman.slsman. Match fact.cust_num to
+ *   salesperson → customers whose latest or dominant SO slsman
+ *                 (nte_so_h.slsman → cust_num; fallback invoice / quote)
+ *                 matches crm_user_salesman.slsman. Match fact.cust_num to
  *                 nte_customer id / account_number / informCustomerId.
- *                 nte_customer and users have no slsman — do not probe either.
  *   manager     → all (entire tenant CRM book)
  *   master / session.isMaster → all / unrestricted
  *
@@ -16,15 +16,15 @@
  * Seed + role UI are out of scope.
  *
  * CRM_DATABASE_URL owner pack: schema.sql. App probes, never CREATE.
- * Missing crm_user_slsman or no row → unrestricted (fail-open until seed).
- * Missing invoice/SO/quote extracts → FALSE for a scoped salesperson.
+ * Missing crm_user_salesman or no row → unrestricted (fail-open until seed).
+ * Missing SO/invoice/quote extracts → FALSE for a scoped salesperson.
  */
 
 import { crmTenantMatchers } from "./accountsModel";
 import { getCrmSql } from "./db";
 import { isCrmSchemaSetupError, probeCrmTable } from "./schemaErrors";
 
-export const CRM_USER_SLSMAN_TABLE = "public.crm_user_slsman";
+export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
 export const CRM_INVOICE_H_TABLE = "public.nte_invoice_h";
 export const CRM_SO_H_TABLE = "public.nte_so_h";
 export const CRM_QUOTES_H_TABLE = "public.nte_quotes_h";
@@ -35,10 +35,10 @@ export type CrmBookFactSource = {
   dateSql: string;
 };
 
-/** Invoice first, then SO, then quote. GRANT only — never ALTER NTE_*. */
+/** SO first (Lead), then invoice, then quote. GRANT only — never ALTER NTE_*. */
 export const CRM_BOOK_FACT_SOURCES: CrmBookFactSource[] = [
-  { table: "nte_invoice_h", qualified: CRM_INVOICE_H_TABLE, dateSql: "h.inv_date" },
   { table: "nte_so_h", qualified: CRM_SO_H_TABLE, dateSql: 'h."date"' },
+  { table: "nte_invoice_h", qualified: CRM_INVOICE_H_TABLE, dateSql: "h.inv_date" },
   { table: "nte_quotes_h", qualified: CRM_QUOTES_H_TABLE, dateSql: "h.quote_date" },
 ];
 
@@ -176,9 +176,9 @@ function factSourceOf(source?: CrmBookFactSource | null): CrmBookFactSource {
 }
 
 /**
- * Salesperson book: latest OR dominant invoice/SO/quote slsman → cust_num
+ * Salesperson book: latest OR dominant SO/invoice/quote slsman → cust_num
  * matches nte_customer id / account_number / informCustomerId.
- * customerIdSqls are already-safe expressions. GRANT only, never ALTER.
+ * Default source is nte_so_h. customerIdSqls are already-safe. GRANT only, never ALTER.
  */
 export function crmBookScopeDocCustWhere(
   scope: CrmBookScope | null | undefined,
@@ -249,7 +249,7 @@ export async function pickCrmBookFactSource(sql: any): Promise<CrmBookFactSource
       await probeCrmTable(sql, CRM_BOOK_FACT_SOURCES[i].table);
       return CRM_BOOK_FACT_SOURCES[i];
     } catch {
-      // Prefer invoice; fall back to SO, then quote.
+      // Prefer SO; fall back to invoice, then quote.
     }
   }
   return null;
@@ -367,7 +367,7 @@ async function loadSlsmanRows(
   const rows = await queryRows(
     sql,
     `SELECT role, slsman
-     FROM public.crm_user_slsman
+     FROM public.crm_user_salesman
      WHERE TRIM(user_id::text) = TRIM($1)
        AND ${tenantSql}`,
     params
@@ -396,7 +396,7 @@ export async function resolveCrmBookScope(session: CrmBookSession): Promise<CrmB
   }
 
   try {
-    await probeCrmTable(sql, "crm_user_slsman");
+    await probeCrmTable(sql, "crm_user_salesman");
   } catch (e: unknown) {
     if (isCrmSchemaSetupError(e)) return unrestrictedCrmBookScope(null);
     throw e;

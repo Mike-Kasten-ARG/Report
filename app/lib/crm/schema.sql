@@ -122,12 +122,11 @@ CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
   WHERE contact_id IS NOT NULL;
 
 -- CRM #4 book visibility. Owner pack only — app probes, never CREATE at request time.
--- public.crm_user_slsman (user_id, tenant_id, slsman, role). User↔slsman only.
--- Roles: salesperson (latest/dominant invoice or SO/quote slsman → cust_num)
---        | manager (full tenant book) | master (all).
--- nte_customer and users have no slsman. Never ALTER NTE_*. Never ALTER users.
--- Do not create crm_manager_reps.
-CREATE TABLE IF NOT EXISTS public.crm_user_slsman (
+-- public.crm_user_salesman (user_id, tenant_id, slsman, role). Not crm_user_slsman.
+-- user_id = users.id (identity). users and nte_customer have no slsman.
+-- Roles: salesperson (nte_so_h.slsman → cust_num) | manager (all) | master (all).
+-- Never ALTER NTE_*. Never ALTER users. Do not create crm_manager_reps.
+CREATE TABLE IF NOT EXISTS public.crm_user_salesman (
   user_id text NOT NULL,
   tenant_id text NOT NULL,
   slsman text,
@@ -136,10 +135,10 @@ CREATE TABLE IF NOT EXISTS public.crm_user_slsman (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, tenant_id)
 );
-CREATE INDEX IF NOT EXISTS crm_user_slsman_tenant_role_idx
-  ON public.crm_user_slsman (tenant_id, role);
-CREATE INDEX IF NOT EXISTS crm_user_slsman_slsman_idx
-  ON public.crm_user_slsman (slsman)
+CREATE INDEX IF NOT EXISTS crm_user_salesman_tenant_role_idx
+  ON public.crm_user_salesman (tenant_id, role);
+CREATE INDEX IF NOT EXISTS crm_user_salesman_slsman_idx
+  ON public.crm_user_salesman (slsman)
   WHERE slsman IS NOT NULL;
 
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
@@ -148,4 +147,4 @@ GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_activities TO authenticator;
 GRANT SELECT, INSERT ON TABLE public.crm_audit_events TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_prospects TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_geo_cache TO authenticator;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_user_slsman TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_user_salesman TO authenticator;
