@@ -10,7 +10,22 @@ export function isCollectionsPermissionError(e: unknown): boolean {
 
 export function isCollectionsMissingRelation(e: unknown): boolean {
   const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
-  return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
+  if (isCollectionsMissingColumn(e)) return false;
+  if (msg.indexOf("undefined table") >= 0) return true;
+  return /relation ["']?.+["']? does not exist/.test(msg);
+}
+
+export function isCollectionsMissingColumn(e: unknown): boolean {
+  const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
+  return /column ["']?.+["']? does not exist/.test(msg);
+}
+
+export function parseMissingColumnName(e: unknown): string | null {
+  const msg = String((e && (e as { message?: string }).message) || e || "");
+  const quoted = msg.match(/column "([^"]+)" does not exist/i);
+  if (quoted && quoted[1]) return quoted[1];
+  const bare = msg.match(/column ([a-z_][a-z0-9_]*) does not exist/i);
+  return bare && bare[1] ? bare[1] : null;
 }
 
 export function collectionsSetupErrorMessage(e: unknown, todoPrefix: string): string {
@@ -32,6 +47,7 @@ export function collectionsSetupHttpStatus(message: string): number {
 /**
  * If SELECT on existing tables works, skip CREATE/ALTER.
  * Permission denied (table exists, role cannot read) → honest GRANT error, no DDL.
+ * Missing column (table exists) → setupError (ALTER), never treat as missing table.
  * Missing relation → false so the caller may try local CREATE (usually still owner-only).
  */
 export async function collectionsTablesReadable(
@@ -42,6 +58,9 @@ export async function collectionsTablesReadable(
     await probe();
     return true;
   } catch (probeErr: unknown) {
+    if (isCollectionsMissingColumn(probeErr)) {
+      throw new Error(setupError(probeErr));
+    }
     if (isCollectionsPermissionError(probeErr) && !isCollectionsMissingRelation(probeErr)) {
       throw new Error(setupError(probeErr));
     }
@@ -54,7 +73,7 @@ export async function collectionsTablesReadable(
 
 export function wrapCollectionsDb<T>(fn: () => Promise<T>, setupError: (e: unknown) => string): Promise<T> {
   return fn().catch(function (e: unknown) {
-    if (isCollectionsMissingRelation(e) || isCollectionsPermissionError(e)) {
+    if (isCollectionsMissingRelation(e) || isCollectionsPermissionError(e) || isCollectionsMissingColumn(e)) {
       throw new Error(setupError(e));
     }
     throw e;

@@ -4,16 +4,34 @@ import {
   collectionsSetupErrorMessage,
   collectionsSetupHttpStatus,
   collectionsTablesReadable,
+  isCollectionsMissingColumn,
   isCollectionsMissingRelation,
   isCollectionsPermissionError,
+  parseMissingColumnName,
   wrapCollectionsDb,
 } from "./dbAccess";
+import { collectionsDbSetupError } from "./promisesSchema";
 
 test("permission denied is distinct from missing relation", function () {
   assert.equal(isCollectionsPermissionError(new Error("permission denied for table collection_promises")), true);
   assert.equal(isCollectionsPermissionError(new Error("relation collection_promises does not exist")), false);
   assert.equal(isCollectionsMissingRelation(new Error("relation collection_promises does not exist")), true);
   assert.equal(isCollectionsMissingRelation(new Error("permission denied for schema public")), false);
+});
+
+test("column does not exist is not a missing table", function () {
+  const noteType = new Error('column "note_type" does not exist');
+  const promiseId = new Error('column "promise_id" does not exist');
+  const invoiceIds = new Error('column "invoice_ids" does not exist');
+  assert.equal(isCollectionsMissingColumn(noteType), true);
+  assert.equal(isCollectionsMissingColumn(promiseId), true);
+  assert.equal(isCollectionsMissingColumn(invoiceIds), true);
+  assert.equal(isCollectionsMissingRelation(noteType), false);
+  assert.equal(isCollectionsMissingRelation(promiseId), false);
+  assert.equal(isCollectionsMissingRelation(invoiceIds), false);
+  assert.equal(parseMissingColumnName(noteType), "note_type");
+  assert.equal(parseMissingColumnName(promiseId), "promise_id");
+  assert.equal(parseMissingColumnName(invoiceIds), "invoice_ids");
 });
 
 test("setup error keeps an existing TODO(backend) prefix", function () {
@@ -73,6 +91,26 @@ test("readable probe throws an honest GRANT error when SELECT is denied", async 
   );
 });
 
+test("readable probe throws ALTER setup error when a required column is missing", async function () {
+  await assert.rejects(
+    function () {
+      return collectionsTablesReadable(
+        async function () {
+          throw new Error('column "note_type" does not exist');
+        },
+        collectionsDbSetupError
+      );
+    },
+    function (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return (
+        msg.indexOf("TODO(backend): ALTER missing column note_type") === 0 &&
+        msg.toLowerCase().indexOf("create public.collection") < 0
+      );
+    }
+  );
+});
+
 test("wrapCollectionsDb maps permission denied onto the setup message", async function () {
   await assert.rejects(
     function () {
@@ -89,5 +127,22 @@ test("wrapCollectionsDb maps permission denied onto the setup message", async fu
       );
     },
     /TODO\(backend\).*permission denied/
+  );
+});
+
+test("wrapCollectionsDb maps missing column onto collectionsDbSetupError ALTER copy", async function () {
+  await assert.rejects(
+    function () {
+      return wrapCollectionsDb(async function () {
+        throw new Error('column "promise_id" does not exist');
+      }, collectionsDbSetupError);
+    },
+    function (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return (
+        msg.indexOf("TODO(backend): ALTER missing column promise_id") === 0 &&
+        msg.toLowerCase().indexOf("create public.collection") < 0
+      );
+    }
   );
 });
