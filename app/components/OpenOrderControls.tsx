@@ -5,9 +5,32 @@ import { useEffect, useRef, useState } from "react";
 import { overlayFilterOption } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 
+function optionValue(opt: unknown): string {
+  if (opt == null) return "";
+  if (typeof opt === "string" || typeof opt === "number") return String(opt);
+  if (typeof opt === "object") {
+    const rec = opt as { value?: unknown; id?: unknown; label?: unknown };
+    return String(rec.value || rec.id || "");
+  }
+  return "";
+}
+
+function optionIndex(options: unknown[], value: string): number {
+  for (let i = 0; i < options.length; i++) {
+    if (optionValue(options[i]) === value) return i;
+  }
+  return -1;
+}
+
 function useFilterOptionLabel(title: string) {
   const { enabled } = useDemoMode();
-  return function (value: string) {
+  return function (opt: unknown) {
+    if (opt && typeof opt === "object") {
+      const rec = opt as { label?: unknown; name?: unknown };
+      if (rec.label) return String(rec.label);
+      if (rec.name) return String(rec.name);
+    }
+    const value = optionValue(opt);
     if (!enabled) return value;
     return overlayFilterOption(title, value);
   };
@@ -40,14 +63,17 @@ export function FilterSelect({
       {title}
       <select value={value || "all"} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS} title={title}>
         <option value="all">{allLabel}</option>
-        {value && value !== "all" && options.indexOf(value) === -1 ? (
+        {value && value !== "all" && optionIndex(options, value) === -1 ? (
           <option value={value}>{optionLabel(value)}</option>
         ) : null}
-        {options.map((name) => (
-          <option key={name} value={name}>
-            {optionLabel(name)}
-          </option>
-        ))}
+        {options.map((opt) => {
+          const name = optionValue(opt);
+          return (
+            <option key={name} value={name}>
+              {optionLabel(opt)}
+            </option>
+          );
+        })}
       </select>
     </label>
   );
@@ -79,12 +105,12 @@ export function FilterSearchSelect({
   const shown: string[] = [];
   const needle = q.trim().toLowerCase();
   if (!needle || allLabel.toLowerCase().indexOf(needle) >= 0) shown.push("all");
-  if (value && value !== "all" && options.indexOf(value) === -1) {
+  if (value && value !== "all" && optionIndex(options, value) === -1) {
     if (optionMatchesNeedle(value, optionLabel(value), needle)) shown.push(value);
   }
   for (let i = 0; i < options.length; i++) {
-    const name = options[i];
-    if (optionMatchesNeedle(name, optionLabel(name), needle)) shown.push(name);
+    const name = optionValue(options[i]);
+    if (optionMatchesNeedle(name, optionLabel(options[i]), needle)) shown.push(name);
   }
   const active = shown.length ? (hi < shown.length ? hi : 0) : -1;
 
@@ -244,17 +270,18 @@ export function FilterMultiSelect({
   const shown: string[] = [];
   const needle = q.trim().toLowerCase();
   for (let i = 0; i < options.length; i++) {
-    const name = options[i];
-    if (optionMatchesNeedle(name, optionLabel(name), needle)) shown.push(name);
+    const name = optionValue(options[i]);
+    if (optionMatchesNeedle(name, optionLabel(options[i]), needle)) shown.push(name);
   }
   for (let i = 0; i < selected.length; i++) {
-    if (options.indexOf(selected[i]) < 0 && shown.indexOf(selected[i]) < 0) shown.push(selected[i]);
+    if (optionIndex(options, selected[i]) < 0 && shown.indexOf(selected[i]) < 0) shown.push(selected[i]);
   }
+  const singleIdx = values.length === 1 ? optionIndex(options, values[0]) : -1;
   const label =
     values.length === 0
       ? allLabel
       : values.length === 1
-        ? optionLabel(values[0])
+        ? optionLabel(singleIdx >= 0 ? options[singleIdx] : values[0])
         : values.length + " " + countNoun;
 
   useEffect(() => {
@@ -278,6 +305,11 @@ export function FilterMultiSelect({
   function emit(next: string[]) {
     if (options.length && next.length >= options.length) onChange([]);
     else onChange(next);
+  }
+
+  function displayForValue(name: string) {
+    const idx = optionIndex(options, name);
+    return optionLabel(idx >= 0 ? options[idx] : name);
   }
 
   function toggle(name: string) {
@@ -332,7 +364,7 @@ export function FilterMultiSelect({
         }
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={values.length ? values.map(optionLabel).join(", ") : allLabel}
+        title={values.length ? values.map(displayForValue).join(", ") : allLabel}
       >
         <span className="truncate">{label}</span>
         <span className="text-m-text-muted">{open ? "▴" : "▾"}</span>
@@ -367,7 +399,7 @@ export function FilterMultiSelect({
                       onChange={() => toggle(name)}
                       className="accent-m-accent"
                     />
-                    <span className="truncate">{optionLabel(name)}</span>
+                    <span className="truncate">{displayForValue(name)}</span>
                   </label>
                 </li>
               );

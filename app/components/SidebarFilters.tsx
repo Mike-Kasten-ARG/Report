@@ -10,7 +10,7 @@ import {
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
 import type { FilterTenant } from "../lib/auth/tenantFilter";
-import { DEMO_COMPANY_NAME, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
+import { DEMO_COMPANY_NAME, overlayProductLine, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 
 type SidebarFiltersProps = {
@@ -86,8 +86,8 @@ export default function SidebarFilters({
     month: selectedMonth,
     salesman: selectedSalesman,
     branch: selectedBranch,
-    productLines: selectedProductLines,
-    priceGroups: selectedPriceGroups,
+    productLines: demoMode ? selectedProductLines.map(overlayProductLine) : selectedProductLines,
+    priceGroups: demoMode ? selectedPriceGroups.map(overlayProductLine) : selectedPriceGroups,
   };
   const activeCount = countActiveSidebarFilters(snapshot);
   const summary = sidebarFilterSummary(snapshot);

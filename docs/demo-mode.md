@@ -15,7 +15,8 @@ User-facing demo company is **Mike's Supply House** (not Northline / Northline S
 - Applied at API JSON boundaries (`demoJson` / `demoPayload` / `applyDemoOverlay`), CRM server actions, table exports, SSR account/opportunity/quote/order pages, and UI formatters (tenant chrome, salesman filter **labels**, choosers).
 - Filter **values** stay real (`salesmen` option values, string `customers` chooser lists, `selectedSalesman`, book-scope `cust_num` / `slsman`) so CRM book roles and sidebar SQL filters keep working.
 - Opportunity / quote **titles** are rewritten to a stable fictional deal name (so ANY BREAKERS / NET POWER / EATON do not leak). Account, contact, salesman, vendor, product-line, email, phone, and company display fields are rewritten.
-- Vendor / product-line / SKU-prefix **filter values** stay real; dropdown **labels** are overlaid (`overlayFilterOption`).
+- Vendor / product-line / SKU-prefix **filter values** stay real; dropdown **labels** are overlaid (`overlayFilterOption` and, for product-line / price-group lists, `{ value, label }` from `applyDemoOverlay`).
+- Purchasing **Top vendors by open $** chart labels go through `overlayVendorName` (dollars stay real). Catalog vendor option values stay real so SQL / URL filters still match.
 - First paint: root layout reads `mcubed-demo-mode` and `useDemoMode` trusts that hint while the session is loading so chrome does not flash Y&B.
 - Letterhead GET/PDF sender shows Mike's Supply House while Demo is on; the real `collection_letterhead_settings` row is not overwritten.
 - The Demo toggle lives on its own sidebar rail under the product mark so the BI wordmark cannot cover it.
