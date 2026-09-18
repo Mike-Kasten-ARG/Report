@@ -242,7 +242,7 @@ export default function LetterTypeMasterClient() {
   return (
     <div>
       <div className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
+        <p className="chrome-product-label">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Letter type master</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Add, edit, or deactivate collection letter types. PDF print packs read this live template text. Reminder,

@@ -61,7 +61,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
         </div>
       ) : account ? (
         <>
-          <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Account</p>
+          <p className="chrome-product-label mt-4">Account</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">
             {account.name || "Untitled account"}
           </h1>

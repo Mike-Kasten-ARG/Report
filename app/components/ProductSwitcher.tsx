@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { PRODUCT_ICON_SRC, PRODUCT_LOGO_SRC } from "../lib/brand";
+import BrandMark from "./BrandMark";
 import { productFromPath, productsForSession, sessionIsMaster } from "../lib/products";
 
 type ProductSwitcherProps = {
@@ -60,16 +60,13 @@ export default function ProductSwitcher({
   }, [open]);
 
   const useWordmark = showName && current.id === "bi";
-  const markSrc = useWordmark ? PRODUCT_LOGO_SRC : PRODUCT_ICON_SRC;
-  const logoSize = useWordmark
+  const markSize = useWordmark
     ? variant === "inline"
-      ? "h-8 w-auto max-w-[9.5rem] sm:max-w-[11rem]"
-      : "h-9 w-auto max-w-[11.5rem]"
+      ? "sm"
+      : "md"
     : variant === "inline"
-      ? "h-8 w-8"
-      : "h-9 w-9";
-  const logoPx = useWordmark ? 180 : variant === "inline" ? 32 : 36;
-  const logoHeight = useWordmark ? (variant === "inline" ? 32 : 36) : logoPx;
+      ? "md"
+      : "lg";
 
   return (
     <div ref={rootRef} className={`relative min-w-0 ${className}`}>
@@ -103,13 +100,7 @@ export default function ProductSwitcher({
               : "inline-flex shrink-0 items-center justify-center"
           }
         >
-          <img
-            src={markSrc}
-            alt=""
-            width={logoPx}
-            height={logoHeight}
-            className={logoSize + " object-contain object-left"}
-          />
+          <BrandMark variant={useWordmark ? "wordmark" : "icon"} size={markSize} />
         </span>
         {showName ? (
           <span className="flex min-w-0 items-center gap-1">
@@ -119,14 +110,14 @@ export default function ProductSwitcher({
               <span
                 className={
                   variant === "inline"
-                    ? "truncate font-semibold tracking-tight text-white"
-                    : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
+                    ? "chrome-switcher-label truncate font-semibold tracking-tight"
+                    : "chrome-switcher-label truncate text-[16px] font-semibold leading-none tracking-tight"
                 }
               >
                 {current.label}
               </span>
             )}
-            <span aria-hidden="true" className="shrink-0 text-xs text-m-text-muted">
+            <span aria-hidden="true" className="chrome-switcher-label shrink-0 text-xs opacity-80">
               {open ? "▴" : "▾"}
             </span>
           </span>
@@ -137,7 +128,7 @@ export default function ProductSwitcher({
           id={menuId}
           role="menu"
           aria-label="Products"
-          className="absolute left-0 top-full z-[80] mt-1 w-56 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
+          className="absolute left-0 top-full z-[80] mt-1 w-64 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
           onPointerDown={function (event) {
             event.stopPropagation();
           }}
@@ -164,7 +155,7 @@ export default function ProductSwitcher({
                 }}
               >
                 <span className="min-w-0">
-                  <span className="block font-medium">{product.label}</span>
+                  <span className="chrome-switcher-label block font-semibold">{product.label}</span>
                   <span className="block text-xs text-m-text-muted">{product.description}</span>
                 </span>
                 {active ? (

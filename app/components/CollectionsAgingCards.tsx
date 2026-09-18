@@ -94,7 +94,7 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
   return (
     <section aria-label="AR aging buckets">
       <div className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
+        <p className="chrome-product-label">Ask Mike Collections</p>
         <TitleTag className="mt-2 text-2xl font-semibold tracking-tight text-white">Aging Dashboard</TitleTag>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Open AR by days past due. Click a bucket to open Letters with{" "}

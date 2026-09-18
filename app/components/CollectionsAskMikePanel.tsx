@@ -47,7 +47,7 @@ export default function CollectionsAskMikePanel() {
     >
       <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-m-accent">Ask Mike</p>
+          <p className="chrome-product-label text-[10px] tracking-wide">Ask Mike</p>
           <p className="text-sm font-semibold text-white">{collectionsAskContextNote(surface)}</p>
           <p className="text-[11px] text-m-text-muted">
             Saved prompts and run, same list as Ask Mike. Master-only Collections.

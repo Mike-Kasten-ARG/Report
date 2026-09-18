@@ -69,7 +69,7 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
         </div>
       ) : opportunity ? (
         <>
-          <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Opportunity</p>
+          <p className="chrome-product-label mt-4">Opportunity</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">{opportunity.name}</h1>
           <p className="mt-1 text-sm text-m-text-muted">
             {opportunity.quoteCount ? opportunity.quoteCount + (opportunity.quoteCount === 1 ? " quote" : " quotes") : "No quotes yet"}

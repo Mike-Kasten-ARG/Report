@@ -28,7 +28,7 @@ export default function AccountCollectionsBridge({
 
   return (
     <section className="ui-card mt-6 px-4 py-4" aria-labelledby="crm-collections-heading">
-      <p id="crm-collections-heading" className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">
+      <p id="crm-collections-heading" className="chrome-product-label">
         Collections
       </p>
       <p className="mt-2 text-sm text-m-text-muted">

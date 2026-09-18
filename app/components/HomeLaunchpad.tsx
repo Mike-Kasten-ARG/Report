@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { PRODUCT_LOGO_SRC, PRODUCT_NAME } from "../lib/brand";
+import { PRODUCT_NAME } from "../lib/brand";
 import type { HomeTile } from "../lib/nav/home";
+import BrandMark from "./BrandMark";
+import ChromeProductLabel from "./ChromeProductLabel";
 
 type HomeLaunchpadProps = {
   tiles: HomeTile[];
@@ -29,14 +31,13 @@ export default function HomeLaunchpad({
       </div>
 
       <header className="relative mb-8 sm:mb-10">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
+        <ChromeProductLabel>Command center</ChromeProductLabel>
         <div className="mt-3">
-          <img
-            src={PRODUCT_LOGO_SRC}
+          <BrandMark
+            variant="wordmark"
+            size="lg"
             alt={PRODUCT_NAME + " logo"}
-            width={320}
-            height={103}
-            className="mb-4 h-10 w-auto max-w-[16rem] object-contain object-left sm:h-12 sm:max-w-[20rem]"
+            className="mb-4"
           />
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">

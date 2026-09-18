@@ -1,4 +1,5 @@
 import {
+  CHROME_CONTRAST,
   COLOR_SCHEMES,
   cssHexVarName,
   cssVarName,
@@ -15,6 +16,11 @@ import {
 export const THEME_STORAGE_KEY = "mcubed-theme";
 export const THEME_COOKIE = "mcubed-theme";
 
+export function applyChromeContrastVars(root: HTMLElement) {
+  root.style.setProperty("--m-wordmark-plate", CHROME_CONTRAST.wordmarkPlate);
+  root.style.setProperty("--m-brand-label", CHROME_CONTRAST.brandLabel);
+}
+
 export function applyThemeTokens(tokens: ThemeTokens, root: HTMLElement) {
   for (let i = 0; i < THEME_TOKEN_KEYS.length; i++) {
     const key = THEME_TOKEN_KEYS[i];
@@ -30,6 +36,7 @@ export function applyThemeToDocument(themeId: unknown) {
   const root = document.documentElement;
   root.setAttribute("data-theme", scheme.id);
   applyThemeTokens(scheme.tokens, root);
+  applyChromeContrastVars(root);
   return scheme.id;
 }
 
@@ -93,6 +100,11 @@ function bootstrapScript(): string {
     "var t=gate?GATE:(THEMES[id]||THEMES[DEFAULT]);if(!t)return;" +
     "var r=document.documentElement;r.setAttribute('data-theme',gate?'login-gate':(THEMES[id]?id:DEFAULT));" +
     "for(var i=0;i<KEYS.length;i++){var k=KEYS[i];r.style.setProperty(v(k),ch(t[k]));r.style.setProperty(v(k)+'-hex',t[k])}" +
+    "if(!gate){r.style.setProperty('--m-wordmark-plate'," +
+    JSON.stringify(CHROME_CONTRAST.wordmarkPlate) +
+    ");r.style.setProperty('--m-brand-label'," +
+    JSON.stringify(CHROME_CONTRAST.brandLabel) +
+    ")}" +
     "}catch(e){}})();"
   );
 }

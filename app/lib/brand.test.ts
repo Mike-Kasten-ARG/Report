@@ -8,7 +8,13 @@ import {
   PRODUCT_NAME,
 } from "./brand";
 import { PRODUCTS } from "./products";
-import { DEFAULT_THEME_ID, LOGIN_GATE_TOKENS, getColorScheme } from "./theme/schemes";
+import {
+  CHROME_CONTRAST,
+  DEFAULT_THEME_ID,
+  LOGIN_GATE_TOKENS,
+  contrastRatio,
+  getColorScheme,
+} from "./theme/schemes";
 import { isLoginGatePath } from "./theme/apply";
 
 test("signed-in suite product names are Ask Mike BI / CRM / Collections", function () {
@@ -27,8 +33,24 @@ test("default theme uses the Ask Mike BI blue/cyan logo palette", function () {
   const tokens = getColorScheme(DEFAULT_THEME_ID).tokens;
   assert.equal(tokens.accent.toLowerCase(), "#1e90ff");
   assert.equal(tokens.accent2.toLowerCase(), "#00d4c8");
-  assert.equal(tokens.dark.toLowerCase(), "#0a1018");
+  assert.equal(tokens.dark.toLowerCase(), "#060c14");
+  assert.equal(tokens.sidebar.toLowerCase(), "#03070c");
+  assert.equal(tokens.card.toLowerCase(), "#162536");
+  assert.equal(tokens.border.toLowerCase(), "#2f5a7a");
+  assert.equal(tokens.muted.toLowerCase(), "#c9dced");
   assert.equal(getColorScheme("classic-magenta").tokens.accent.toLowerCase(), "#c2185b");
+});
+
+test("default theme chrome contrast meets WCAG AA for signed-in labels", function () {
+  const tokens = getColorScheme(DEFAULT_THEME_ID).tokens;
+  assert.ok(contrastRatio(tokens.text, tokens.dark) >= 12, "white on page fill");
+  assert.ok(contrastRatio(tokens.text, tokens.sidebar) >= 12, "white on sidebar");
+  assert.ok(contrastRatio(tokens.muted, tokens.dark) >= 10, "brighter muted on page");
+  assert.ok(contrastRatio(tokens.muted, tokens.card) >= 7, "muted on lifted cards");
+  assert.ok(contrastRatio(tokens.accent, tokens.dark) >= 4.5, "dodger blue still AA on dark");
+  assert.ok(contrastRatio(CHROME_CONTRAST.brandLabel, tokens.sidebar) >= 12, "ice product label on rail");
+  assert.ok(contrastRatio("#0a2d8c", CHROME_CONTRAST.wordmarkPlate) >= 7, "navy wordmark on ice plate");
+  assert.ok(contrastRatio(tokens.onAccent, tokens.accent) >= 3, "button label on accent");
 });
 
 test("login gate keeps the pre-rebrand plum/magenta palette", function () {

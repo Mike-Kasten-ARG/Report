@@ -5,6 +5,8 @@ import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF } from "../../../lib/crm/opportunityRoutes";
+import ChromeProductLabel from "../../../components/ChromeProductLabel";
+import { CRM_PRODUCT_NAME } from "../../../lib/brand";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpenOpportunitiesTable from "../OpenOpportunitiesTable";
 import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
@@ -29,7 +31,7 @@ export default async function CrmOpportunitiesDashPage() {
 
   return (
     <CrmOpportunitiesFrame>
-      <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike CRM</p>
+      <ChromeProductLabel>{CRM_PRODUCT_NAME}</ChromeProductLabel>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white">Open Opportunities Dash</h1>
