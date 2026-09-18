@@ -11,14 +11,14 @@
  */
 
 import { COLLECTIONS_PRODUCT_NAME, CRM_PRODUCT_NAME, PRODUCT_NAME } from "./brand";
-import { COLLECTIONS_HOME_HREF } from "./collections/routes";
+import { COLLECTIONS_HOME_HREF, COLLECTIONS_LANDING_HREF } from "./collections/routes";
 import {
   canAccessProduct,
   effectiveAllowedProducts,
   sessionAllowsMaster,
 } from "./auth/productAccess";
 
-export { COLLECTIONS_HOME_HREF };
+export { COLLECTIONS_HOME_HREF, COLLECTIONS_LANDING_HREF };
 
 export type ProductChrome = "app" | "bare";
 
@@ -68,7 +68,7 @@ export const PRODUCTS: Product[] = [
   {
     id: "collections",
     label: COLLECTIONS_PRODUCT_NAME,
-    href: COLLECTIONS_HOME_HREF,
+    href: COLLECTIONS_LANDING_HREF,
     description: "Collections",
     masterOnly: true,
     pathPrefixes: ["/collections"],

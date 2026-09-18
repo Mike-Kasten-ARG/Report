@@ -24,7 +24,7 @@ import {
   productsForSession,
   sessionCanAccessProductPath,
 } from "../products";
-import { COLLECTIONS_HOME_HREF } from "../collections/routes";
+import { COLLECTIONS_LANDING_HREF } from "../collections/routes";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -83,7 +83,7 @@ test("tenant flags hide CRM and Collections when unchecked", function () {
   assert.equal(firstAllowedProductHref({ isMaster: false, allowedProducts: ["crm"] }), "/crm");
   assert.equal(
     firstAllowedProductHref({ isMaster: false, allowedProducts: ["collections"] }),
-    COLLECTIONS_HOME_HREF
+    COLLECTIONS_LANDING_HREF
   );
 });
 
