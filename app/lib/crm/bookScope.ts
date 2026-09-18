@@ -1,37 +1,42 @@
 /**
  * CRM #4 book-of-business scope.
  *
+ * Authoritative map: public.crm_user_salesman (user_id, tenant_id, slsman, role).
+ * Not crm_user_slsman. Not a second roles/reps table.
+ *
+ * Roles are book visibility only:
+ *   salesperson → own book: nte_so_h.slsman → distinct cust_num
+ *   manager → all (same as unrestricted for list filters)
+ *   master / session.isMaster → unrestricted
+ *
  * Coder 2: copy resolveCrmBookScope(session) onto other CRM list APIs
  * (accounts, contacts, quotes, dash). This PR wires GET /api/crm/opportunities
- * only. Seed + role UI are intentionally out of scope.
+ * only. Seed + role UI are out of scope. Do not add pay-plan columns, Ask Mike
+ * tools, Help copy, or role names beyond these three.
  *
  * Tables live on CRM_DATABASE_URL (owner pack: schema.sql). No FK to BI
  * public.users. Never ALTER NTE_*. App probes and never CREATE.
  *
- * Fail-open until seed: missing tables or no crm_user_roles row → unrestricted
+ * Fail-open until seed: missing crm_user_salesman or no row → unrestricted
  * so LIVE lists do not go empty. session.isMaster is always unrestricted.
+ * Missing nte_so_h (GRANT only) also fails open — cannot resolve cust_num.
  */
 
 import { crmTenantMatchers } from "./accountsModel";
 import { getCrmSql } from "./db";
 import { isCrmSchemaSetupError, probeCrmTable } from "./schemaErrors";
 
-export const CRM_USER_ROLES_TABLE = "public.crm_user_roles";
-export const CRM_MANAGER_REPS_TABLE = "public.crm_manager_reps";
+export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
+export const CRM_SO_H_TABLE = "public.nte_so_h";
 
 export const CRM_BOOK_ROLES = ["salesperson", "manager", "master"] as const;
 export type CrmBookRole = (typeof CRM_BOOK_ROLES)[number];
-export type CrmBookMode = "unrestricted" | "self" | "team";
+export type CrmBookMode = "unrestricted" | "all" | "self";
 
 export type CrmBookSession = {
   userId?: string | null;
   tenantId?: string | null;
   isMaster?: boolean | null;
-};
-
-export type CrmBookPerson = {
-  userId: string;
-  salesmanCode: string;
 };
 
 export type CrmBookScope = {
@@ -45,15 +50,15 @@ function textField(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }
 
-function uniqueLower(values: string[]): string[] {
-  const seen: Record<string, string> = {};
+function uniquePreserving(values: string[]): string[] {
+  const seen: Record<string, boolean> = {};
   const out: string[] = [];
   for (let i = 0; i < values.length; i++) {
     const raw = textField(values[i]);
     if (!raw) continue;
     const key = raw.toLowerCase();
     if (seen[key]) continue;
-    seen[key] = raw;
+    seen[key] = true;
     out.push(raw);
   }
   return out;
@@ -69,17 +74,21 @@ export function unrestrictedCrmBookScope(role: CrmBookRole | null = null): CrmBo
   return { mode: "unrestricted", role: role, salesmanCodes: [], userIds: [] };
 }
 
-export function isCrmBookUnrestricted(scope: CrmBookScope | null | undefined): boolean {
-  return !scope || scope.mode === "unrestricted";
+export function allCrmBookScope(role: CrmBookRole | null = "manager"): CrmBookScope {
+  return { mode: "all", role: role, salesmanCodes: [], userIds: [] };
 }
 
-export function crmBookScopeTokens(scope: CrmBookScope | null | undefined): string[] {
+export function isCrmBookUnrestricted(scope: CrmBookScope | null | undefined): boolean {
+  return !scope || scope.mode === "unrestricted" || scope.mode === "all";
+}
+
+export function crmBookScopeSlsmanCodes(scope: CrmBookScope | null | undefined): string[] {
   if (!scope) return [];
-  const merged = scope.salesmanCodes.concat(scope.userIds);
   const out: string[] = [];
   const seen: Record<string, boolean> = {};
-  for (let i = 0; i < merged.length; i++) {
-    const token = textField(merged[i]).toLowerCase();
+  const raw = scope.salesmanCodes || [];
+  for (let i = 0; i < raw.length; i++) {
+    const token = textField(raw[i]).toLowerCase();
     if (!token || seen[token]) continue;
     seen[token] = true;
     out.push(token);
@@ -87,113 +96,36 @@ export function crmBookScopeTokens(scope: CrmBookScope | null | undefined): stri
   return out;
 }
 
-function pushPerson(people: CrmBookPerson[], userId: unknown, salesmanCode: unknown) {
-  const id = textField(userId);
-  if (!id) return;
-  for (let i = 0; i < people.length; i++) {
-    if (people[i].userId.toLowerCase() === id.toLowerCase()) {
-      if (!people[i].salesmanCode && textField(salesmanCode)) {
-        people[i].salesmanCode = textField(salesmanCode);
-      }
-      return;
-    }
-  }
-  people.push({ userId: id, salesmanCode: textField(salesmanCode) });
-}
-
 /** Pure resolver — unit-tested. resolveCrmBookScope loads rows then calls this. */
 export function crmBookScopeFromRows(opts: {
   session: CrmBookSession;
-  roleRow?: { role?: string | null; salesmanCode?: string | null } | null;
-  teamRows?: Array<{ userId?: string | null; salesmanCode?: string | null }> | null;
+  roleRows?: Array<{ role?: string | null; slsman?: string | null }> | null;
 }): CrmBookScope {
   if (opts.session && opts.session.isMaster) return unrestrictedCrmBookScope("master");
-  const role = parseCrmBookRole(opts.roleRow && opts.roleRow.role);
+  const rows = opts.roleRows || [];
+  let role: CrmBookRole | null = null;
+  const slsman: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const parsed = parseCrmBookRole(rows[i].role);
+    if (parsed && !role) role = parsed;
+    const code = textField(rows[i].slsman);
+    if (code) slsman.push(code);
+  }
   if (!role) return unrestrictedCrmBookScope(null);
   if (role === "master") return unrestrictedCrmBookScope("master");
-
-  const people: CrmBookPerson[] = [];
-  pushPerson(people, opts.session && opts.session.userId, opts.roleRow && opts.roleRow.salesmanCode);
   if (role === "manager") {
-    const team = opts.teamRows || [];
-    for (let i = 0; i < team.length; i++) {
-      pushPerson(people, team[i].userId, team[i].salesmanCode);
-    }
+    const all = allCrmBookScope("manager");
+    const userId = textField(opts.session && opts.session.userId);
+    if (userId) all.userIds = [userId];
+    return all;
   }
-
-  const salesmanCodes: string[] = [];
-  const userIds: string[] = [];
-  for (let i = 0; i < people.length; i++) {
-    userIds.push(people[i].userId);
-    if (people[i].salesmanCode) salesmanCodes.push(people[i].salesmanCode);
-  }
+  const userId = textField(opts.session && opts.session.userId);
   return {
-    mode: role === "manager" ? "team" : "self",
-    role: role,
-    salesmanCodes: uniqueLower(salesmanCodes),
-    userIds: uniqueLower(userIds),
+    mode: "self",
+    role: "salesperson",
+    salesmanCodes: uniquePreserving(slsman),
+    userIds: userId ? [userId] : [],
   };
-}
-
-/**
- * Copyable SQL stub. ownerSql must already be a safe identifier
- * (e.g. o."owner"). Mutates params. Unrestricted → TRUE; empty book → FALSE.
- */
-export function crmBookScopeOwnerWhere(
-  scope: CrmBookScope | null | undefined,
-  ownerSql: string,
-  params: unknown[]
-): string {
-  if (isCrmBookUnrestricted(scope)) return "TRUE";
-  const tokens = crmBookScopeTokens(scope);
-  if (!tokens.length) return "FALSE";
-  const placeholders: string[] = [];
-  for (let i = 0; i < tokens.length; i++) {
-    params.push(tokens[i]);
-    placeholders.push("$" + params.length);
-  }
-  return "LOWER(TRIM(" + ownerSql + "::text)) IN (" + placeholders.join(", ") + ")";
-}
-
-/** Same IN-list pattern for accounts: probe nte_customer slsman/slmn_* — never ALTER. */
-export function crmBookScopeSalesmanWhere(
-  scope: CrmBookScope | null | undefined,
-  salesmanSql: string,
-  params: unknown[]
-): string {
-  if (isCrmBookUnrestricted(scope)) return "TRUE";
-  const codes: string[] = [];
-  const raw = scope && scope.salesmanCodes ? scope.salesmanCodes : [];
-  for (let i = 0; i < raw.length; i++) {
-    const code = textField(raw[i]).toLowerCase();
-    if (code) codes.push(code);
-  }
-  if (!codes.length) return "FALSE";
-  const placeholders: string[] = [];
-  for (let i = 0; i < codes.length; i++) {
-    params.push(codes[i]);
-    placeholders.push("$" + params.length);
-  }
-  return "LOWER(TRIM(" + salesmanSql + "::text)) IN (" + placeholders.join(", ") + ")";
-}
-
-export function opportunityMatchesBookScope(
-  owner: string,
-  scope: CrmBookScope | null | undefined
-): boolean {
-  if (isCrmBookUnrestricted(scope)) return true;
-  const tokens = crmBookScopeTokens(scope);
-  if (!tokens.length) return false;
-  const needle = textField(owner).toLowerCase();
-  if (!needle) return false;
-  return tokens.indexOf(needle) >= 0;
-}
-
-async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
-  const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
-  if (Array.isArray(result)) return result as Record<string, unknown>[];
-  if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
-  return [];
 }
 
 function tenantInSql(columnSql: string, matchers: string[], params: unknown[]): string {
@@ -206,46 +138,99 @@ function tenantInSql(columnSql: string, matchers: string[], params: unknown[]): 
   return "TRIM(" + columnSql + "::text) IN (" + placeholders.join(", ") + ")";
 }
 
-async function loadRoleRow(
+/**
+ * Salesperson book: customer id/cust_num on the existing nte_so_h extract
+ * (slsman → distinct cust_num). Never ALTER nte_so_h. Mutates params.
+ * Manager/master/unrestricted → TRUE. Assigned salesperson with no slsman → FALSE.
+ */
+export function crmBookScopeCustNumWhere(
+  scope: CrmBookScope | null | undefined,
+  customerIdSql: string,
+  params: unknown[],
+  tenantMatchers: string[]
+): string {
+  if (isCrmBookUnrestricted(scope)) return "TRUE";
+  const codes = crmBookScopeSlsmanCodes(scope);
+  if (!codes.length) return "FALSE";
+  const slsmanPlaceholders: string[] = [];
+  for (let i = 0; i < codes.length; i++) {
+    params.push(codes[i]);
+    slsmanPlaceholders.push("$" + params.length);
+  }
+  const tenantSql = tenantInSql("h.tenant_id", tenantMatchers, params);
+  return (
+    "TRIM(" +
+    customerIdSql +
+    "::text) IN (" +
+    "SELECT DISTINCT TRIM(h.cust_num::text) FROM public.nte_so_h h" +
+    " WHERE LOWER(TRIM(h.slsman::text)) IN (" +
+    slsmanPlaceholders.join(", ") +
+    ") AND " +
+    tenantSql +
+    ")"
+  );
+}
+
+/** Copyable slsman IN-list for nte_so_h.slsman itself. */
+export function crmBookScopeSlsmanWhere(
+  scope: CrmBookScope | null | undefined,
+  slsmanSql: string,
+  params: unknown[]
+): string {
+  if (isCrmBookUnrestricted(scope)) return "TRUE";
+  const codes = crmBookScopeSlsmanCodes(scope);
+  if (!codes.length) return "FALSE";
+  const placeholders: string[] = [];
+  for (let i = 0; i < codes.length; i++) {
+    params.push(codes[i]);
+    placeholders.push("$" + params.length);
+  }
+  return "LOWER(TRIM(" + slsmanSql + "::text)) IN (" + placeholders.join(", ") + ")";
+}
+
+export function customerMatchesBookCustNums(
+  custNum: string,
+  scope: CrmBookScope | null | undefined,
+  custNums: string[]
+): boolean {
+  if (isCrmBookUnrestricted(scope)) return true;
+  if (!crmBookScopeSlsmanCodes(scope).length) return false;
+  const needle = textField(custNum).toLowerCase();
+  if (!needle) return false;
+  for (let i = 0; i < custNums.length; i++) {
+    if (textField(custNums[i]).toLowerCase() === needle) return true;
+  }
+  return false;
+}
+
+async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
+  return [];
+}
+
+async function loadSalesmanRows(
   sql: any,
   userId: string,
   matchers: string[]
-): Promise<{ role: string; salesmanCode: string } | null> {
+): Promise<Array<{ role: string; slsman: string }>> {
   const params: unknown[] = [userId];
   const tenantSql = tenantInSql("tenant_id", matchers, params);
   const rows = await queryRows(
     sql,
-    `SELECT role, salesman_code
-     FROM public.crm_user_roles
+    `SELECT role, slsman
+     FROM public.crm_user_salesman
      WHERE TRIM(user_id::text) = TRIM($1)
-       AND ${tenantSql}
-     LIMIT 1`,
-    params
-  );
-  if (!rows.length) return null;
-  return {
-    role: textField(rows[0].role),
-    salesmanCode: textField(rows[0].salesman_code),
-  };
-}
-
-async function loadManagerTeam(sql: any, managerUserId: string, matchers: string[]): Promise<CrmBookPerson[]> {
-  const params: unknown[] = [managerUserId];
-  const tenantSql = tenantInSql("r.tenant_id", matchers, params);
-  const rows = await queryRows(
-    sql,
-    `SELECT r.rep_user_id, ur.salesman_code
-     FROM public.crm_manager_reps r
-     LEFT JOIN public.crm_user_roles ur
-       ON TRIM(ur.user_id::text) = TRIM(r.rep_user_id::text)
-      AND TRIM(ur.tenant_id::text) = TRIM(r.tenant_id::text)
-     WHERE TRIM(r.manager_user_id::text) = TRIM($1)
        AND ${tenantSql}`,
     params
   );
-  const out: CrmBookPerson[] = [];
+  const out: Array<{ role: string; slsman: string }> = [];
   for (let i = 0; i < rows.length; i++) {
-    pushPerson(out, rows[i].rep_user_id, rows[i].salesman_code);
+    out.push({
+      role: textField(rows[i].role),
+      slsman: textField(rows[i].slsman),
+    });
   }
   return out;
 }
@@ -264,8 +249,7 @@ export async function resolveCrmBookScope(session: CrmBookSession): Promise<CrmB
   }
 
   try {
-    await probeCrmTable(sql, "crm_user_roles");
-    await probeCrmTable(sql, "crm_manager_reps");
+    await probeCrmTable(sql, "crm_user_salesman");
   } catch (e: unknown) {
     if (isCrmSchemaSetupError(e)) return unrestrictedCrmBookScope(null);
     throw e;
@@ -273,15 +257,10 @@ export async function resolveCrmBookScope(session: CrmBookSession): Promise<CrmB
 
   try {
     const matchers = crmTenantMatchers(tenantId);
-    const roleRow = await loadRoleRow(sql, userId, matchers);
-    let teamRows: CrmBookPerson[] = [];
-    if (parseCrmBookRole(roleRow && roleRow.role) === "manager") {
-      teamRows = await loadManagerTeam(sql, userId, matchers);
-    }
+    const roleRows = await loadSalesmanRows(sql, userId, matchers);
     return crmBookScopeFromRows({
       session: session,
-      roleRow: roleRow,
-      teamRows: teamRows,
+      roleRows: roleRows,
     });
   } catch (e: unknown) {
     if (isCrmSchemaSetupError(e)) return unrestrictedCrmBookScope(null);

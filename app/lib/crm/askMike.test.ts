@@ -109,6 +109,7 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_collections_aging") < 0);
   assert.ok(prompt.indexOf("YTD GP") < 0);
   assert.ok(/not Hermes/i.test(prompt));
+  assert.doesNotMatch(prompt, /commission/i);
   assert.ok(isCrmAskSurface("crm"));
   assert.equal(isCrmAskSurface("collections"), false);
   assert.equal(isCrmAskSurface("bi"), false);

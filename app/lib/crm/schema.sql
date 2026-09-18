@@ -15,6 +15,7 @@ GRANT USAGE ON SCHEMA public TO authenticator;
 -- Inform / NTE masters — GRANT only. Do not CREATE from this app.
 -- ---------------------------------------------------------------------------
 GRANT SELECT ON TABLE public.nte_customer TO authenticator;
+GRANT SELECT ON TABLE public.nte_so_h TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.nte_contacts TO authenticator;
 -- CIM: Hermes REVOKE SELECT (password_hash) after table GRANT. App must not SELECT */RETURNING *.
 
@@ -118,32 +119,25 @@ CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
   ON public.crm_geo_cache (contact_id)
   WHERE contact_id IS NOT NULL;
 
--- CRM #4 book of business. Owner pack only — app probes, never CREATE at request time.
--- Never ALTER NTE_*. salesman_code is the Inform slsman / opportunity.owner mapping.
+-- CRM #4 book visibility. Owner pack only — app probes, never CREATE at request time.
+-- Authoritative table: public.crm_user_salesman (user_id, tenant_id, slsman, role).
+-- Not crm_user_slsman. Roles: salesperson (own book) | manager (all) | master (unrestricted).
+-- Salesperson book: nte_so_h.slsman → distinct cust_num. Never ALTER NTE_*.
 -- tenant_id is text so seed can use the CRM tenant uuid or company tag.
-CREATE TABLE IF NOT EXISTS public.crm_user_roles (
+CREATE TABLE IF NOT EXISTS public.crm_user_salesman (
   user_id text NOT NULL,
   tenant_id text NOT NULL,
+  slsman text,
   role text NOT NULL CHECK (role IN ('salesperson', 'manager', 'master')),
-  salesman_code text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, tenant_id)
 );
-CREATE INDEX IF NOT EXISTS crm_user_roles_tenant_role_idx
-  ON public.crm_user_roles (tenant_id, role);
-
-CREATE TABLE IF NOT EXISTS public.crm_manager_reps (
-  manager_user_id text NOT NULL,
-  rep_user_id text NOT NULL,
-  tenant_id text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (manager_user_id, rep_user_id, tenant_id)
-);
-CREATE INDEX IF NOT EXISTS crm_manager_reps_manager_idx
-  ON public.crm_manager_reps (manager_user_id, tenant_id);
-CREATE INDEX IF NOT EXISTS crm_manager_reps_rep_idx
-  ON public.crm_manager_reps (rep_user_id, tenant_id);
+CREATE INDEX IF NOT EXISTS crm_user_salesman_tenant_role_idx
+  ON public.crm_user_salesman (tenant_id, role);
+CREATE INDEX IF NOT EXISTS crm_user_salesman_slsman_idx
+  ON public.crm_user_salesman (slsman)
+  WHERE slsman IS NOT NULL;
 
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_quotes TO authenticator;
@@ -151,5 +145,4 @@ GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_activities TO authenticator;
 GRANT SELECT, INSERT ON TABLE public.crm_audit_events TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_prospects TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_geo_cache TO authenticator;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_user_roles TO authenticator;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_manager_reps TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_user_salesman TO authenticator;

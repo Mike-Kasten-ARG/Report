@@ -1,11 +1,6 @@
 import { getCrmSql } from "./db";
 import { crmTenantMatchers } from "./accountsModel";
-import {
-  crmBookScopeOwnerWhere,
-  isCrmBookUnrestricted,
-  opportunityMatchesBookScope,
-  type CrmBookScope,
-} from "./bookScope";
+import { crmBookScopeCustNumWhere, isCrmBookUnrestricted, type CrmBookScope } from "./bookScope";
 import {
   buildOpportunityPipeline,
   isRetiredQualifiedStage,
@@ -478,9 +473,16 @@ export async function listCrmOpportunities(opts: {
   const params: unknown[] = [];
   const where = [tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o")];
   const scoped = !isCrmBookUnrestricted(opts.bookScope);
-  if (scoped && cols.owner) {
-    where.push(crmBookScopeOwnerWhere(opts.bookScope, "o." + ident(cols.owner), params));
-  } else if (scoped && !cols.owner) {
+  if (scoped && cols.nteCustomerId) {
+    where.push(
+      crmBookScopeCustNumWhere(
+        opts.bookScope,
+        "o." + ident(cols.nteCustomerId),
+        params,
+        crmTenantMatchers(opts.tenantId)
+      )
+    );
+  } else if (scoped && !cols.nteCustomerId) {
     where.push("FALSE");
   }
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
@@ -519,9 +521,7 @@ export async function listCrmOpportunities(opts: {
   let opportunities: CrmOpportunity[] = [];
   for (let i = 0; i < rows.length; i++) {
     const mapped = mapOpportunity(rows[i], countByOpp[textField(rows[i].id)] || 0);
-    if (!mapped) continue;
-    if (scoped && !opportunityMatchesBookScope(mapped.owner, opts.bookScope)) continue;
-    opportunities.push(mapped);
+    if (mapped) opportunities.push(mapped);
   }
   const q = textField(opts.q);
   if (q) {
