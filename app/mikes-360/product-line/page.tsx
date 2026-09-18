@@ -34,6 +34,8 @@ import {
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
+import { overlayProductLine } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -51,7 +53,9 @@ export default function ProductLine360Page() {
     },
     ASK_MIKE_TAB_ID
   );
+  const { enabled: demoMode } = useDemoMode();
   const productLine = query.productLines.length === 1 ? query.productLines[0] : "";
+  const productLineLabel = demoMode && productLine ? overlayProductLine(productLine) : productLine;
 
   const setProductLine = useCallback(
     function (next: string) {
@@ -97,7 +101,12 @@ export default function ProductLine360Page() {
     { name: "GP", thisSpan: (sales && sales.gp) || 0, priorSpan: (sales && sales.gpLy) || 0 },
   ];
   const chooserOptions = ((data && data.productLines) || []).map(function (row: any) {
-    if (row && typeof row === "object") return { id: row.id || row.name, name: row.name || row.id };
+    if (row && typeof row === "object") {
+      return {
+        id: row.id || row.value || row.name,
+        name: row.name || row.label || row.id || row.value,
+      };
+    }
     return { id: String(row), name: String(row) };
   });
   const filterLine =
@@ -105,8 +114,8 @@ export default function ProductLine360Page() {
     (query.month ? " · month " + query.month : "") +
     (query.salesman ? " · " + query.salesman : " · All salesmen") +
     (query.branch ? " · branch " + query.branch : " · All branches") +
-    (productLine ? " · " + productLine : " · Pick a product line") +
-    (query.priceGroup ? " · price group " + query.priceGroup : "");
+    (productLine ? " · " + productLineLabel : " · Pick a product line") +
+    (query.priceGroup ? " · price group " + (demoMode ? overlayProductLine(query.priceGroup) : query.priceGroup) : "");
 
   return (
     <div>
@@ -123,7 +132,7 @@ export default function ProductLine360Page() {
           emptyLabel="No matching product lines"
           noneLabel="Choose a product line to open the 360"
           options={chooserOptions}
-          value={(identity && identity.name) || productLine}
+          value={productLine || (identity && (identity.id || identity.name)) || ""}
           onChange={setProductLine}
         />
       </div>

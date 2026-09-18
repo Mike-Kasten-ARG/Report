@@ -266,6 +266,14 @@ test("Filters group summary overlays tenant name while Demo is on", function () 
   const filters = readFileSync(join(process.cwd(), "app/components/SidebarFilters.tsx"), "utf8");
   assert.match(filters, /tenantOptionLabel\(currentTenant, demoMode, selectedTenantId\)/);
   assert.match(filters, /demoMode\s*\?\s*DEMO_COMPANY_NAME/);
+  assert.match(filters, /demoMode \? selectedProductLines\.map\(overlayProductLine\)/);
+});
+
+test("filter controls prefer API display labels and keep option values", function () {
+  const controls = readFileSync(join(process.cwd(), "app/components/OpenOrderControls.tsx"), "utf8");
+  assert.match(controls, /function optionValue/);
+  assert.match(controls, /rec\.value \|\| rec\.id/);
+  assert.match(controls, /overlayFilterOption/);
 });
 
 test("emails, phones, vendors, SKU prefixes, and softness labels overlay", function () {
@@ -312,6 +320,71 @@ test("emails, phones, vendors, SKU prefixes, and softness labels overlay", funct
   assert.equal(payload.softness.topDownLine.productLine, overlayProductLine("EATON"));
   assert.equal(payload.softness.reason.indexOf("EATON"), -1);
   assert.match(payload.softness.reason, /\$12\.3K/);
+});
+
+test("product-line filter lists keep real values and overlay display labels", function () {
+  const payload = applyDemoOverlay({
+    productLines: ["3M", "ABB", "EATON REBA", "LITTELFUSE"],
+    priceGroups: ["APELIO"],
+    selectedProductLine: "3M",
+    vendors: ["EATONCORPORATION", "ELECTROCABLESUSA"],
+    selectedVendor: "EATONCORPORATION",
+  });
+  assert.equal(payload.selectedProductLine, "3M");
+  assert.equal(payload.selectedVendor, "EATONCORPORATION");
+  assert.deepEqual(payload.vendors, ["EATONCORPORATION", "ELECTROCABLESUSA"]);
+  assert.equal(payload.productLines.length, 4);
+  assert.equal(payload.productLines[0].value, "3M");
+  assert.equal(payload.productLines[0].label, overlayProductLine("3M"));
+  assert.notEqual(payload.productLines[0].label, "3M");
+  assert.equal(payload.productLines[2].value, "EATON REBA");
+  assert.equal(payload.productLines[2].label, overlayProductLine("EATON REBA"));
+  assert.equal(payload.productLines[2].label.indexOf("EATON"), -1);
+  assert.equal(payload.priceGroups[0].value, "APELIO");
+  assert.equal(payload.priceGroups[0].label, overlayProductLine("APELIO"));
+  assert.equal(payload.productLines[1].value, "ABB");
+  assert.notEqual(payload.productLines[1].label, "ABB");
+});
+
+test("purchasing top-vendor chart labels overlay; dollars stay real", function () {
+  const payload = applyDemoOverlay({
+    topVendors: [
+      { label: "EATONCORPORATION", value: 128400.5, count: 9 },
+      { label: "ELECTROCABLESUSA", value: 88000, count: 4 },
+      { label: "MERSEN / AD", value: 41000, count: 2 },
+    ],
+    catalogs: { vendors: ["EATONCORPORATION", "CHEMELEXLLC"], buyers: ["Pat"], warehouses: ["ATL"] },
+    kpis: { openPoValue: 257400.5 },
+  });
+  assert.equal(payload.topVendors[0].value, 128400.5);
+  assert.equal(payload.topVendors[0].count, 9);
+  assert.equal(payload.topVendors[0].label, overlayVendorName("EATONCORPORATION"));
+  assert.notEqual(payload.topVendors[0].label, "EATONCORPORATION");
+  assert.equal(payload.topVendors[0].label.indexOf("EATON"), -1);
+  assert.equal(payload.topVendors[1].label, overlayVendorName("ELECTROCABLESUSA"));
+  assert.equal(payload.topVendors[2].label, overlayVendorName("MERSEN / AD"));
+  assert.deepEqual(payload.catalogs.vendors, ["EATONCORPORATION", "CHEMELEXLLC"]);
+  assert.equal(payload.kpis.openPoValue, 257400.5);
+});
+
+test("product-line chooser and 360 identity overlay names and keep ids", function () {
+  const payload = applyDemoOverlay({
+    productLines: [
+      { id: "SIEMENS", name: "SIEMENS" },
+      { id: "HUBBELL", name: "HUBBELL" },
+    ],
+    selectedProductLine: "SIEMENS",
+    identity: { name: "SIEMENS", letter: "B", letterLabel: "Watch", score: 72, skus: 12, customers: 4 },
+  });
+  assert.equal(payload.selectedProductLine, "SIEMENS");
+  assert.equal(payload.productLines[0].id, "SIEMENS");
+  assert.equal(payload.productLines[0].name, overlayProductLine("SIEMENS"));
+  assert.notEqual(payload.productLines[0].name, "SIEMENS");
+  assert.equal(payload.productLines[1].id, "HUBBELL");
+  assert.equal(payload.productLines[1].name, overlayProductLine("HUBBELL"));
+  assert.equal(payload.identity.name, overlayProductLine("SIEMENS"));
+  assert.equal(payload.identity.letter, "B");
+  assert.equal(payload.identity.score, 72);
 });
 
 test("demo overlay never ALTERs warehouse tables", function () {

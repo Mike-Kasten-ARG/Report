@@ -3,8 +3,8 @@
  *
  * Real Y&B / NTE warehouse rows stay untouched. This mapper rewrites
  * identity/branding strings for display (company, customers, contacts,
- * salesmen). Dollars, dates, invoice numbers, account numbers, and book-scope
- * keys (cust_num, slsman used in SQL) stay real.
+ * salesmen, vendors, product lines). Dollars, dates, invoice numbers, account
+ * numbers, and book-scope keys (cust_num, slsman used in SQL) stay real.
  *
  * Mapping: stable key (real id / code / original string) → FNV-1a → word banks.
  * Same real id always yields the same fictional name. No second database.
@@ -362,6 +362,76 @@ function isVendorish(obj: Record<string, unknown>): boolean {
   return obj.vendor != null && (obj.name != null || obj.letter != null || obj.vendor_num != null);
 }
 
+/** Product-line chooser / 360 identity. Not customers, vendors, or variance accounts. */
+function isProductLineIdentity(obj: Record<string, unknown>): boolean {
+  if (isCustomerish(obj) || isContactish(obj) || isVendorish(obj) || isOpportunityOrQuote(obj) || isSalesmanIdentity(obj)) {
+    return false;
+  }
+  if (obj.productLine != null && obj.name != null && obj.cust == null && obj.salesman == null) return true;
+  if (obj.skus != null && obj.customers != null && obj.letter != null && obj.name != null && obj.salesman == null) {
+    return true;
+  }
+  if (obj.id != null && obj.name != null && obj.vendor == null && obj.salesman == null && obj.cust == null) {
+    const keys = Object.keys(obj);
+    return keys.length <= 3;
+  }
+  return false;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && typeof value[0] === "string";
+}
+
+function overlayVendorChartList(value: unknown[]): unknown[] {
+  const out: unknown[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (item && typeof item === "object") {
+      const rec = applyDemoOverlay(item) as Record<string, unknown>;
+      if (typeof rec.label === "string" && rec.label.trim()) {
+        rec.label = overlayVendorName(str(rec.vendor) || rec.label);
+      }
+      if (typeof rec.name === "string" && rec.name.trim() && !isVendorish(item as Record<string, unknown>)) {
+        rec.name = overlayVendorName(str(rec.vendor) || rec.name);
+      }
+      out.push(rec);
+      continue;
+    }
+    if (typeof item === "string") {
+      out.push(overlayVendorName(item));
+      continue;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+function overlayProductLineList(value: unknown[]): unknown[] {
+  const out: unknown[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (typeof item === "string") {
+      const raw = str(item);
+      out.push(raw ? { value: raw, label: overlayProductLine(raw) } : item);
+      continue;
+    }
+    if (item && typeof item === "object") {
+      const rec = applyDemoOverlay(item) as Record<string, unknown>;
+      const prior = item as Record<string, unknown>;
+      if (typeof rec.name === "string" && rec.name.trim() && rec.name === str(prior.name)) {
+        rec.name = overlayProductLine(str(rec.id) || rec.name);
+      }
+      if (typeof rec.label === "string" && rec.label.trim() && rec.value != null && rec.label === str(prior.label)) {
+        rec.label = overlayProductLine(str(rec.value) || rec.label);
+      }
+      out.push(rec);
+      continue;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
 const CUSTOMER_NAME_KEYS: Record<string, true> = {
   customerName: true,
   customer_name: true,
@@ -441,6 +511,9 @@ const SKIP_KEYS: Record<string, true> = {
   salesmen: true,
   selectedSalesman: true,
   selectedCustomer: true,
+  selectedVendor: true,
+  selectedProductLine: true,
+  selectedProductLines: true,
   allowedTabs: true,
   allowedProducts: true,
   allowedTenantIds: true,
@@ -466,13 +539,16 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
       out[key] = value;
       continue;
     }
-    if (
-      (key === "customers" || key === "vendors") &&
-      Array.isArray(value) &&
-      value.length > 0 &&
-      typeof value[0] === "string"
-    ) {
+    if ((key === "customers" || key === "vendors") && isStringArray(value)) {
       out[key] = value;
+      continue;
+    }
+    if ((key === "productLines" || key === "priceGroups") && Array.isArray(value)) {
+      out[key] = overlayProductLineList(value);
+      continue;
+    }
+    if (key === "topVendors" && Array.isArray(value)) {
+      out[key] = overlayVendorChartList(value);
       continue;
     }
     if (EMAIL_KEYS[key] && typeof value === "string" && value.trim()) {
@@ -576,6 +652,10 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
       }
       if (isSalesmanIdentity(obj)) {
         out[key] = overlaySalesmanName(str(obj.code) || value);
+        continue;
+      }
+      if (isProductLineIdentity(obj)) {
+        out[key] = overlayProductLine(str(obj.id) || str(obj.productLine) || value);
         continue;
       }
       if (obj.total != null && (obj.count != null || obj.invoiceCount != null || obj.invoice_count != null)) {
