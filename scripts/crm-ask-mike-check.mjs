@@ -112,8 +112,11 @@ check(
 );
 const talkTrackSrc = read("app/lib/crm/accountTalkTrack.ts");
 check(
-  "prep router is word-bounded and does not steal prepare/prepay",
-  /\\bprep\\b/.test(talkTrackSrc) && !/\/prep\|/.test(talkTrackSrc)
+  "prep router is not greedy and does not steal prepare/prepay/prep inventory",
+  !/\/prep\|/.test(talkTrackSrc) &&
+    /\\bprep this account\\b/.test(talkTrackSrc) &&
+    /talk\[-\\s\]\?track/.test(talkTrackSrc) &&
+    /\\bcall prep\\b/.test(talkTrackSrc)
 );
 check(
   "account activity list expands Inform cust_num aliases",

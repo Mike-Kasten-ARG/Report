@@ -259,6 +259,7 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   const prepareQuote = suggestCrmAskTools("prepare a quote for this account");
   assert.ok(prepareQuote.indexOf("get_crm_quotes") >= 0);
   assert.equal(prepareQuote.indexOf("get_crm_account_prep"), -1);
+  assert.equal(suggestCrmAskTools("prep inventory").indexOf("get_crm_account_prep"), -1);
   const predict = suggestCrmAskTools("Which opps are likely to slip and which quotes expire?");
   assert.ok(predict.indexOf("get_crm_predictions") >= 0);
   for (let i = 0; i < predict.length; i++) {

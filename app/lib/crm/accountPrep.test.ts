@@ -158,3 +158,28 @@ test("prep notes drop non-CRM kinds and leak copy; sanitize remounts talk-track"
   assert.equal(clean.talkTrack.lastNote, "Last email: Sent the revised quote.");
   assert.doesNotMatch(JSON.stringify(clean), /Collection letter|creditHold|"aging"/i);
 });
+
+test("prep notes map CRM activity body and list path expands Inform aliases", function () {
+  const notes = activitiesToTalkInput([
+    { type: "call", body: "Asked about APELIO availability", createdAt: "2026-09-17T12:00:00.000Z" },
+  ]);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].kind, "call");
+  assert.equal(notes[0].takeaway, "Asked about APELIO availability");
+  const track = mountAccountPrepTalkTrack(
+    buildAccountPrepInput({
+      accountId: "0000238",
+      account: { name: "NET POWER ELECTRIC CORP", informCustomerId: "0000238" },
+      lastActivities: notes,
+    })
+  );
+  assert.match(track.lastNote, /Asked about APELIO/);
+  const mvp = read("app/lib/crm/activitiesMvp.ts");
+  assert.match(mvp, /withExpandedAccountKeys/);
+  assert.match(mvp, /accountCustNums/);
+  assert.match(mvp, /informCustomerId/);
+  assert.match(mvp, /TRIM\(/);
+  const client = read("app/lib/crm/accountPrepClient.ts");
+  assert.match(client, /nteCustomerId/);
+  assert.match(client, /crmAccountVarianceApiHref/);
+});
