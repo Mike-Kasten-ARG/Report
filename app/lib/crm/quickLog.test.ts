@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import CrmMobileQuickLog from "../../components/crm/CrmMobileQuickLog";
 import { CRM_NAV } from "./nav";
 import { gatedProductIdForPath, isCrmPath, isMasterOnlyAppPath } from "../products";
 import {
@@ -147,4 +150,23 @@ test("postCrmQuickLog posts call|email|note to /api/crm/activities", async funct
   assert.equal(result.status, 200);
   assert.equal(result.note && result.note.noteType, "call");
   assert.equal(result.note && result.note.entityId, "a1");
+});
+
+test("CrmMobileQuickLog paints call|email|note chips for a prefilled account", function () {
+  const html = renderToStaticMarkup(
+    createElement(CrmMobileQuickLog, {
+      entityType: "account",
+      entityId: "a1",
+      entityName: "Acme",
+      noteType: "call",
+    })
+  );
+  assert.match(html, /data-crm-slot="mobile-quick-log"/);
+  assert.match(html, /Acme/);
+  assert.match(html, />Call</);
+  assert.match(html, />Email</);
+  assert.match(html, />Note</);
+  assert.match(html, /Log call/);
+  assert.doesNotMatch(html, /Meeting/);
+  assert.doesNotMatch(html, /commission/i);
 });

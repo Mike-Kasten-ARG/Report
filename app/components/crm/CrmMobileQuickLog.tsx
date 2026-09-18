@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import React, { useEffect, useState, type FormEvent } from "react";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import { fetchCrmContacts } from "../../lib/crm/contactsClient";
 import {
