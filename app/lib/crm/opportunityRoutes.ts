@@ -21,6 +21,7 @@ export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_OPPORTUNITIES_DASH_HREF = "/crm/opportunities/dash";
 export const CRM_OPPORTUNITIES_API_HREF = "/api/crm/opportunities";
 export const CRM_OPPORTUNITIES_DASH_API_HREF = "/api/crm/opportunities/dash";
+export const CRM_OPPORTUNITIES_VARIANCE_API_HREF = "/api/crm/opportunities/variance";
 export const CRM_QUOTES_HREF = "/crm/quotes";
 export const CRM_QUOTES_API_HREF = "/api/crm/quotes";
 export const CRM_ORDERS_HREF = "/crm/orders";
@@ -47,6 +48,31 @@ export function crmOpportunitiesHref(opts?: { q?: string | null; stage?: string 
   if (stage) params.set(CRM_OPPORTUNITIES_STAGE_PARAM, stage);
   const qs = params.toString();
   return qs ? CRM_OPPORTUNITIES_HREF + "?" + qs : CRM_OPPORTUNITIES_HREF;
+}
+
+export function crmOpportunityVarianceApiHref(ids?: string[] | null): string {
+  const list = Array.isArray(ids) ? ids : [];
+  const params = new URLSearchParams();
+  const kept: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < list.length; i++) {
+    const id = String(list[i] == null ? "" : list[i]).trim();
+    if (!id || seen[id]) continue;
+    seen[id] = true;
+    kept.push(id);
+  }
+  if (kept.length) {
+    return (
+      CRM_OPPORTUNITIES_VARIANCE_API_HREF +
+      "?ids=" +
+      kept
+        .map(function (id) {
+          return encodeURIComponent(id);
+        })
+        .join(",")
+    );
+  }
+  return CRM_OPPORTUNITIES_VARIANCE_API_HREF;
 }
 
 export function crmOpportunityApiHref(opportunityId?: string | null): string {

@@ -29,6 +29,8 @@ import {
   CRM_OPPORTUNITIES_DASH_API_HREF,
   CRM_OPPORTUNITIES_DASH_HREF,
   CRM_OPPORTUNITIES_HREF,
+  CRM_OPPORTUNITIES_VARIANCE_API_HREF,
+  crmOpportunityVarianceApiHref,
   CRM_OPPORTUNITIES_TABLE,
   CRM_QUOTES_API_HREF,
   CRM_QUOTES_HREF,
@@ -55,6 +57,9 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(CRM_OPPORTUNITIES_API_HREF, "/api/crm/opportunities");
   assert.equal(CRM_OPPORTUNITIES_DASH_HREF, "/crm/opportunities/dash");
   assert.equal(CRM_OPPORTUNITIES_DASH_API_HREF, "/api/crm/opportunities/dash");
+  assert.equal(CRM_OPPORTUNITIES_VARIANCE_API_HREF, "/api/crm/opportunities/variance");
+  assert.equal(crmOpportunityVarianceApiHref(["a1", "b2"]), "/api/crm/opportunities/variance?ids=a1,b2");
+  assert.equal(crmOpportunityVarianceApiHref([]), "/api/crm/opportunities/variance");
   assert.equal(CRM_QUOTES_HREF, "/crm/quotes");
   assert.equal(CRM_QUOTES_API_HREF, "/api/crm/quotes");
   assert.equal(CRM_OPPORTUNITIES_TABLE, "public.crm_opportunities");

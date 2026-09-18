@@ -5,9 +5,11 @@ import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF } from "../../../lib/crm/opportunityRoutes";
+import { OpportunityVarianceScope } from "../../../components/crm/OpportunityVarianceScope";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpenOpportunitiesTable from "../OpenOpportunitiesTable";
 import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
+import OpportunitiesSoftnessBar from "../OpportunitiesSoftnessBar";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,8 @@ export default async function CrmOpportunitiesDashPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white">Open Opportunities Dash</h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-            Sales Scorecard pattern: metrics above, open list below. Stages Lead → Quote → Won | Lost.
+            Sales Scorecard pattern: metrics above, open list below. Account YTD softness sits on each open row.
+            Stages Lead → Quote → Won | Lost.
           </p>
         </div>
         <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
@@ -46,16 +49,18 @@ export default async function CrmOpportunitiesDashPage() {
           <UiError error={error} />
         </div>
       ) : dash ? (
-        <>
+        <OpportunityVarianceScope opportunities={dash.openOpportunities}>
           <OpportunitiesKpiStrip dash={dash} />
+          <OpportunitiesSoftnessBar />
           <h2 className="mt-8 text-lg font-semibold text-white">Open opportunities</h2>
           <p className="mt-1 text-sm text-m-text-muted">
-            One-click Won / Lost on each row. Name still opens detail if you need it.
+            One-click Won / Lost on each row. Account YTD softness is why the account is soft — name still opens
+            detail.
           </p>
           <div className="ui-card mt-4 overflow-hidden">
             <OpenOpportunitiesTable opportunities={dash.openOpportunities} />
           </div>
-        </>
+        </OpportunityVarianceScope>
       ) : null}
     </CrmOpportunitiesFrame>
   );

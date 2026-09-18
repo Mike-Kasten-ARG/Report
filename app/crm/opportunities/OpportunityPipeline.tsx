@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import OpportunitySoftnessChip from "../../components/crm/OpportunitySoftnessChip";
+import { useDeskOpportunityVariance } from "../../components/crm/OpportunityVarianceScope";
 import { UiEmpty } from "../../components/UiStates";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../lib/crm/opportunityModel";
@@ -25,6 +27,7 @@ export default function OpportunityPipeline({
   const router = useRouter();
   const [pendingId, setPendingId] = useState("");
   const [error, setError] = useState("");
+  const variance = useDeskOpportunityVariance(opportunities);
 
   async function onStageChange(opportunity: CrmOpportunity, stage: string) {
     if (stage === opportunity.stage) return;
@@ -106,6 +109,13 @@ export default function OpportunityPipeline({
                           <p className="mt-1 truncate text-xs text-m-text-muted">{opp.accountName || "No account"}</p>
                         )}
                         <p className="mt-2 text-sm text-white">{formatCrmMoney(opp.amount)}</p>
+                        <div className="mt-2">
+                          <OpportunitySoftnessChip
+                            softness={opp.nteCustomerId ? variance.byId[opp.nteCustomerId] || null : null}
+                            loading={variance.loading}
+                            size="card"
+                          />
+                        </div>
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <p className="text-[11px] text-m-text-muted">{opp.closeDate || "No close date"}</p>
                           {opp.quoteCount ? (

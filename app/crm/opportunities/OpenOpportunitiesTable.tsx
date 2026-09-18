@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import OpportunitySoftnessChip from "../../components/crm/OpportunitySoftnessChip";
+import { useDeskOpportunityVariance } from "../../components/crm/OpportunityVarianceScope";
 import { UiEmpty } from "../../components/UiStates";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import { crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
 
 export default function OpenOpportunitiesTable({ opportunities }: { opportunities: CrmOpportunity[] }) {
+  const variance = useDeskOpportunityVariance(opportunities);
   const router = useRouter();
   const [pendingId, setPendingId] = useState("");
   const [error, setError] = useState("");
@@ -49,11 +52,12 @@ export default function OpenOpportunitiesTable({ opportunities }: { opportunitie
         </p>
       ) : null}
       <div className="overflow-x-auto table-scroll">
-        <table className="w-full min-w-[52rem] text-sm">
+        <table className="w-full min-w-[60rem] text-sm">
           <thead>
             <tr className="border-b border-m-border">
               <th className="px-4 py-3 text-left font-medium text-m-text-muted">Name</th>
               <th className="px-4 py-3 text-left font-medium text-m-text-muted">Account</th>
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Account YTD</th>
               <th className="px-4 py-3 text-left font-medium text-m-text-muted">Stage</th>
               <th className="px-4 py-3 text-left font-medium text-m-text-muted">Amount</th>
               <th className="px-4 py-3 text-left font-medium text-m-text-muted">Owner</th>
@@ -82,6 +86,13 @@ export default function OpenOpportunitiesTable({ opportunities }: { opportunitie
                     ) : (
                       <span className="text-white/90">{opp.accountName || "—"}</span>
                     )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <OpportunitySoftnessChip
+                      softness={opp.nteCustomerId ? variance.byId[opp.nteCustomerId] || null : null}
+                      loading={variance.loading}
+                      size="table"
+                    />
                   </td>
                   <td className="px-4 py-3 text-white/90">{opp.stage}</td>
                   <td className="px-4 py-3 tabular-nums text-white/90">{formatCrmMoney(opp.amount)}</td>

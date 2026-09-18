@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildCustomerVariancePayload,
+  buildVarianceSoftness,
   customer360VarianceApiHref,
   customerVariancePeriod,
   defaultVarianceSort,
   filterVarianceRows,
   rollupVarianceProductLines,
   shapeVarianceRow,
+  softnessFromVariancePayload,
   sortVarianceRows,
   varianceDelta,
   varianceDirection,
@@ -88,6 +90,33 @@ test("product-line rollup and tone filter stay local to customer variance", func
   assert.equal(lines[1].direction, "up");
   const byPct = sortVarianceRows(payload.products, "pct", "asc");
   assert.ok((byPct[0].pct || 0) <= (byPct[1].pct || 0));
+});
+
+test("softness summary keeps the worst-down product line next to the total", function () {
+  const payload = buildCustomerVariancePayload({
+    customer: "1001",
+    customerName: "Acme",
+    invoices: 3,
+    period: customerVariancePeriod(2026, null, new Date("2026-09-18T16:00:00Z")),
+    products: [
+      { product: "SKU-1", description: "Wire", productLine: "WIRE", ytd: 20, lytd: 100 },
+      { product: "SKU-2", description: "Pipe", productLine: "PIPE", ytd: 80, lytd: 50 },
+    ],
+  });
+  const softness = softnessFromVariancePayload(payload);
+  assert.equal(softness.direction, "down");
+  assert.equal(softness.topDownLine && softness.topDownLine.label, "WIRE");
+  assert.equal(softness.linesDown, 1);
+  const fromLines = buildVarianceSoftness({
+    customer: "1001",
+    period: payload.period,
+    lines: [
+      { productLine: "WIRE", ytd: 20, lytd: 100 },
+      { productLine: "PIPE", ytd: 80, lytd: 50 },
+    ],
+  });
+  assert.equal(fromLines.delta, softness.delta);
+  assert.equal(fromLines.topDownLine && fromLines.topDownLine.label, "WIRE");
 });
 
 test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance", function () {
