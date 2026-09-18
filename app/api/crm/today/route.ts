@@ -14,13 +14,15 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const data = await listCrmTodayFollowUps({
       tenantId: gated.tenantId,
-      asOf: searchParams.get("asOf") || searchParams.get("as_of"),
+      asOf: searchParams.get("date") || searchParams.get("asOf") || searchParams.get("as_of"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
     });
     return NextResponse.json(
       {
+        date: data.asOf,
         asOf: data.asOf,
         followUps: data.followUps,
+        follow_ups: data.followUps,
         tenantId: gated.tenantId,
         source: {
           env: "CRM_DATABASE_URL",

@@ -46,6 +46,7 @@ export {
   requireCrmActivityType,
   requireCrmFollowUpBody,
   todayEmptyCopy,
+  withLiveFollowUpAliases,
 } from "./activitiesMvpModel";
 export type { CrmActivityType, CrmFollowUp, CrmTodayItem } from "./activitiesMvpModel";
 
@@ -396,20 +397,24 @@ async function listDueOpportunityNextActions(opts: {
       const accountCustNum = text(row.account_cust_num);
       const due = isoStamp(row.next_action_due) || followUpDateKey(row.next_action_due);
       const body = text(row.next_action) || text(row.name) || "Next action";
-      out.push({
-        kind: "opportunity",
-        label: "Next action",
-        id: "opp-next:" + opportunityId,
-        tenantId: text(row.tenant_id),
-        accountCustNum: accountCustNum,
-        opportunityId: opportunityId,
-        type: "note",
-        body: body,
-        followUpAt: due,
-        createdBy: "",
-        createdAt: due,
-        href: crmOpportunityHref(opportunityId),
-      });
+      out.push(
+        withLiveFollowUpAliases({
+          kind: "next_action",
+          label: "Next action",
+          id: "opp-next:" + opportunityId,
+          tenantId: text(row.tenant_id),
+          accountCustNum: accountCustNum,
+          opportunityId: opportunityId,
+          type: "next_action",
+          body: body,
+          nextAction: text(row.next_action),
+          next_action: text(row.next_action),
+          followUpAt: due,
+          createdBy: "",
+          createdAt: due,
+          href: crmOpportunityHref(opportunityId),
+        })
+      );
     }
     return out;
   });
@@ -439,7 +444,7 @@ export async function listCrmTodayFollowUps(opts: {
     const row = activities[i];
     items.push({
       ...row,
-      kind: "activity",
+      kind: row.type,
       label: crmActivityTypeLabel(row.type),
     });
   }

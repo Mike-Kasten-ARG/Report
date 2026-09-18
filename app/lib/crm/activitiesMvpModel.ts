@@ -18,18 +18,27 @@ export type CrmFollowUp = {
   id: string;
   tenantId: string;
   accountCustNum: string;
+  accountId: string;
+  nteCustomerId: string;
+  account_id: string;
   opportunityId: string;
-  type: CrmActivityType;
+  type: CrmActivityType | "next_action";
   body: string;
   followUpAt: string;
+  follow_up_at: string;
+  date: string;
   createdBy: string;
   createdAt: string;
   href: string;
 };
 
+export type CrmTodayKind = CrmActivityType | "activity" | "opportunity" | "next_action";
+
 export type CrmTodayItem = CrmFollowUp & {
-  kind: "activity" | "opportunity";
+  kind: CrmTodayKind;
   label: string;
+  nextAction?: string;
+  next_action?: string;
 };
 
 const TYPE_ALIASES: Record<string, CrmActivityType> = {
@@ -159,17 +168,33 @@ export function mapCrmFollowUpRow(row: Record<string, unknown> | null | undefine
           : row.customerId
   );
   const opportunityId = text(row.opportunity_id != null ? row.opportunity_id : row.opportunityId);
-  return {
+  const followUpAt = isoStamp(row.follow_up_at != null ? row.follow_up_at : row.followUpAt);
+  return withLiveFollowUpAliases({
     id: id,
     tenantId: text(row.tenant_id != null ? row.tenant_id : row.tenantId),
     accountCustNum: accountCustNum,
     opportunityId: opportunityId,
     type: parseCrmActivityType(row.type != null ? row.type : row.note_type != null ? row.note_type : row.noteType),
     body: String(row.body == null ? (row.note == null ? "" : row.note) : row.body),
-    followUpAt: isoStamp(row.follow_up_at != null ? row.follow_up_at : row.followUpAt),
+    followUpAt: followUpAt,
     createdBy: text(row.created_by != null ? row.created_by : row.createdBy),
     createdAt: isoStamp(row.created_at != null ? row.created_at : row.createdAt),
     href: crmFollowUpHref({ accountCustNum: accountCustNum, opportunityId: opportunityId }),
+  });
+}
+
+/** LIVE /crm/today parser reads accountId / nteCustomerId / follow_up_at, not only accountCustNum. */
+export function withLiveFollowUpAliases<T extends { accountCustNum: string; followUpAt: string }>(
+  row: T
+): T & { accountId: string; nteCustomerId: string; account_id: string; follow_up_at: string; date: string } {
+  const accountId = text(row.accountCustNum);
+  return {
+    ...row,
+    accountId: accountId,
+    nteCustomerId: accountId,
+    account_id: accountId,
+    follow_up_at: row.followUpAt,
+    date: followUpDateKey(row.followUpAt),
   };
 }
 
@@ -261,7 +286,7 @@ export function splitTodayFollowUps(
 }
 
 export function todayItemEntityKind(row: Pick<CrmTodayItem, "kind" | "opportunityId">): "account" | "opportunity" {
-  if (row.kind === "opportunity" || text(row.opportunityId)) return "opportunity";
+  if (row.kind === "opportunity" || row.kind === "next_action" || text(row.opportunityId)) return "opportunity";
   return "account";
 }
 

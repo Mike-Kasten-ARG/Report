@@ -33,6 +33,7 @@ import {
   todayItemTitle,
   todaySummaryCopy,
 } from "./activitiesMvpModel";
+import { parseCrmFieldFollowUp } from "./fieldPath";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -79,8 +80,15 @@ test("follow-up rows map account_cust_num and opportunity hrefs", function () {
     created_at: "2026-09-17T12:00:00.000Z",
   });
   assert.equal(account && account.accountCustNum, "1001");
+  assert.equal(account && account.accountId, "1001");
+  assert.equal(account && account.nteCustomerId, "1001");
+  assert.equal(account && account.follow_up_at, "2026-09-18T12:00:00.000Z");
   assert.equal(account && account.type, "call");
   assert.equal(account && account.href, "/crm/accounts/1001");
+  const live = account && parseCrmFieldFollowUp(account);
+  assert.equal(live && live.accountId, "1001");
+  assert.equal(live && live.kind, "call");
+  assert.equal(live && live.followUpAt, "2026-09-18");
   const opp = mapCrmFollowUpRow({
     id: "a2",
     customer_id: "1001",
@@ -196,6 +204,17 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action /);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action_due/);
   assert.doesNotMatch(schema, /ALTER TABLE public\.nte_/i);
+  const todayRoute = readFileSync(join(here, "../../api/crm/today/route.ts"), "utf8");
+  assert.match(todayRoute, /searchParams.get\("date"\)/);
+  assert.match(todayRoute, /searchParams.get\("asOf"\)/);
+  const nextActionRoute = readFileSync(join(here, "../../api/crm/opportunities/[id]/next-action/route.ts"), "utf8");
+  assert.match(nextActionRoute, /export async function PATCH/);
+  assert.match(nextActionRoute, /nextActionAt|next_action_at/);
+  assert.match(nextActionRoute, /requireStageChangeNextAction/);
+  assert.doesNotMatch(nextActionRoute, /CREATE TABLE|ALTER TABLE/i);
+  assert.doesNotMatch(nextActionRoute, /NTE_/);
+  const mvp = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
+  assert.match(mvp, /kind: "next_action"/);
 });
 
 function stripCommissionBans(src: string): string {

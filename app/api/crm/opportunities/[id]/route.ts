@@ -6,6 +6,7 @@ import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/cr
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import {
   isWriteParseError,
+  opportunityPatchFields,
   parseOpportunityWrite,
   requireStageChangeNextAction,
 } from "../../../../lib/crm/opportunityModel";
@@ -14,34 +15,6 @@ import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function bodyFields(body: Record<string, unknown>): string[] {
-  const keys = Object.keys(body);
-  const out: string[] = [];
-  const seen: Record<string, boolean> = {};
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const mapped =
-      key === "nte_customer_id"
-        ? "nteCustomerId"
-        : key === "contact_id"
-          ? "contactId"
-          : key === "close_date"
-            ? "closeDate"
-            : key === "lost_reason"
-              ? "lostReason"
-              : key === "next_action"
-                ? "nextAction"
-                : key === "next_action_due"
-                  ? "nextActionDue"
-                  : key;
-    if (!seen[mapped]) {
-      seen[mapped] = true;
-      out.push(mapped);
-    }
-  }
-  return out;
-}
 
 export async function GET(_request: Request, context: { params: { id: string } }) {
   try {
@@ -90,7 +63,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (isWriteParseError(parsed)) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const fields = bodyFields(body as Record<string, unknown>);
+    const fields = opportunityPatchFields(body as Record<string, unknown>);
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }

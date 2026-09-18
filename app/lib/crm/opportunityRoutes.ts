@@ -89,6 +89,13 @@ export function crmOpportunityApiHref(opportunityId?: string | null): string {
   return CRM_OPPORTUNITIES_API_HREF + "/" + encodeURIComponent(id);
 }
 
+/** LIVE Today stage slot — PATCH next_action + due / nextActionAt aliases. */
+export function crmOpportunityNextActionApiHref(opportunityId?: string | null): string {
+  const href = crmOpportunityApiHref(opportunityId);
+  if (href === CRM_OPPORTUNITIES_API_HREF) return href;
+  return href + "/next-action";
+}
+
 export function crmQuotesHref(
   qOrOpts?: string | null | { q?: string | null; status?: string | null }
 ): string {
