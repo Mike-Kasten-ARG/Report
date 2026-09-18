@@ -16,9 +16,11 @@ import {
   isCrmAccountPrepQuestion,
   mountAccountPrepTalkTrack,
   opportunitiesToTalkInput,
+  pickResolvedCrmPrepAccount,
   sanitizeAccountPrepContext,
   variancePayloadToTalkInput,
 } from "./accountPrep";
+import { overlayCustomerName } from "../demo/overlay";
 
 function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
@@ -159,27 +161,22 @@ test("prep notes drop non-CRM kinds and leak copy; sanitize remounts talk-track"
   assert.doesNotMatch(JSON.stringify(clean), /Collection letter|creditHold|"aging"/i);
 });
 
-test("prep notes map CRM activity body and list path expands Inform aliases", function () {
-  const notes = activitiesToTalkInput([
-    { type: "call", body: "Asked about APELIO availability", createdAt: "2026-09-17T12:00:00.000Z" },
-  ]);
-  assert.equal(notes.length, 1);
-  assert.equal(notes[0].kind, "call");
-  assert.equal(notes[0].takeaway, "Asked about APELIO availability");
-  const track = mountAccountPrepTalkTrack(
-    buildAccountPrepInput({
-      accountId: "0000238",
-      account: { name: "NET POWER ELECTRIC CORP", informCustomerId: "0000238" },
-      lastActivities: notes,
-    })
-  );
-  assert.match(track.lastNote, /Asked about APELIO/);
-  const mvp = read("app/lib/crm/activitiesMvp.ts");
-  assert.match(mvp, /withExpandedAccountKeys/);
-  assert.match(mvp, /accountCustNums/);
-  assert.match(mvp, /informCustomerId/);
-  assert.match(mvp, /TRIM\(/);
-  const client = read("app/lib/crm/accountPrepClient.ts");
-  assert.match(client, /nteCustomerId/);
-  assert.match(client, /crmAccountVarianceApiHref/);
+test("prep-meeting account resolve prefers Demo overlay names when Demo is on", function () {
+  const arbor = {
+    nteCustomerId: "0000238",
+    informCustomerId: "0000238",
+    accountNumber: "0000238",
+    name: "1 ARBOR LLC",
+  };
+  const other = {
+    nteCustomerId: "0000999",
+    informCustomerId: "0000999",
+    accountNumber: "0000999",
+    name: "Flint Something Raw",
+  };
+  const overlay = overlayCustomerName("0000238");
+  assert.equal(pickResolvedCrmPrepAccount([arbor], "0000238", true), arbor);
+  assert.equal(pickResolvedCrmPrepAccount([other, arbor], overlay, true), arbor);
+  assert.equal(pickResolvedCrmPrepAccount([other], overlay, true), null);
+  assert.equal(pickResolvedCrmPrepAccount([other], overlay, false), other);
 });

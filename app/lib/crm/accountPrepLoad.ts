@@ -4,6 +4,8 @@
  * account_cust_num is Inform cust_num text — match aliases, never require uuid.
  */
 
+import { pickAccountByDemoOverlayName } from "../demo/overlay";
+import { sessionDemoEnabled } from "../demo/session";
 import { getCrmAccount, listCrmAccounts } from "./accounts";
 import type { CrmAccount } from "./accountsModel";
 import { crmCollectionsCustomerId } from "./collectionsBridge";
@@ -18,6 +20,7 @@ import {
   buildAccountPrepContext,
   crmAccountPrepMatchKeys,
   opportunitiesToTalkInput,
+  pickResolvedCrmPrepAccount,
   variancePayloadToTalkInput,
   type CrmAccountPrepAccount,
   type CrmAccountPrepContext,
@@ -41,22 +44,23 @@ function asAccount(row: CrmAccount | null): CrmAccountPrepAccount | null {
   };
 }
 
-export async function resolveCrmPrepAccount(opts: { tenantId: string; accountId: string }): Promise<CrmAccount | null> {
+export async function resolveCrmPrepAccount(opts: {
+  tenantId: string;
+  accountId: string;
+  demoMode?: boolean;
+}): Promise<CrmAccount | null> {
   const key = String(opts.accountId || "").trim();
   if (!key) return null;
   const direct = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: key });
   if (direct) return direct;
   const listed = await listCrmAccounts({ tenantId: opts.tenantId, q: key, limit: 40 });
-  for (let i = 0; i < listed.length; i++) {
-    const row = listed[i];
-    if (
-      row.nteCustomerId === key ||
-      row.informCustomerId === key ||
-      row.accountNumber === key ||
-      crmCollectionsCustomerId(row) === key
-    ) {
-      return row;
-    }
+  const demoMode = opts.demoMode == null ? await sessionDemoEnabled() : !!opts.demoMode;
+  const fromListed = pickResolvedCrmPrepAccount(listed, key, demoMode);
+  if (fromListed) return fromListed;
+  if (demoMode) {
+    const book = await listCrmAccounts({ tenantId: opts.tenantId, q: "", limit: 500 });
+    const fromOverlay = pickAccountByDemoOverlayName(book, key);
+    if (fromOverlay) return fromOverlay;
   }
   return listed[0] || null;
 }

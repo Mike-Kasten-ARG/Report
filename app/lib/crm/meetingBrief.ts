@@ -33,6 +33,22 @@ export function displayCrmPrepMeetingPrompt(question: string): string {
   return text === CRM_PREP_MEETING_QUESTION ? CRM_PREP_MEETING_CHIP_LABEL : text;
 }
 
+/** Trailing account name after “prep this meeting …”. Ignores the locked chip prompt. */
+export function namedAccountFromPrepMeetingQuestion(question: string): string {
+  const raw = String(question || "").trim();
+  if (!raw || raw === CRM_PREP_MEETING_QUESTION || raw === CRM_PREP_MEETING_CHIP_LABEL) return "";
+  const stripped = raw
+    .replace(
+      /^\s*(?:please\s+)?(?:prep this meeting|prep the meeting|prep meeting|meeting brief|prep(?: me)? for (?:this |the )?meeting)\b[\s,.:;-]*/i,
+      ""
+    )
+    .trim();
+  if (!stripped || stripped === raw) return "";
+  if (/^using only\b/i.test(stripped)) return "";
+  if (stripped.length > 80) return "";
+  return stripped.replace(/[.?!]+$/, "").trim();
+}
+
 export type MeetingBuyKind = "converted_quote" | "booked_so" | "ytd_invoices";
 
 export type MeetingBuySignal = {

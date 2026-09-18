@@ -4,6 +4,7 @@
  * account_cust_num match keys prefer Inform cust_num text, not uuid.
  */
 
+import { pickAccountByDemoOverlayName } from "../demo/overlay";
 import {
   CRM_PREP_ACCOUNT_CHIP_LABEL,
   CRM_PREP_ACCOUNT_GUIDANCE,
@@ -98,6 +99,36 @@ export function crmAccountPrepMatchKeys(account?: CrmAccountPrepAccount | null, 
 
 export function isCrmAccountPrepQuestion(question: string): boolean {
   return isPrepAccountQuestion(question);
+}
+
+function exactCrmPrepAccountIdMatch(
+  row: CrmAccountPrepAccount & { nteCustomerId?: string | null },
+  key: string
+): boolean {
+  const needle = text(key);
+  return (
+    text(row.nteCustomerId) === needle ||
+    text(row.informCustomerId) === needle ||
+    text(row.accountNumber) === needle
+  );
+}
+
+/** Id match first. When Demo is on, overlay/display names beat a raw Inform fuzzy hit. */
+export function pickResolvedCrmPrepAccount<T extends CrmAccountPrepAccount>(
+  listed: T[] | null | undefined,
+  key: string,
+  demoMode?: boolean
+): T | null {
+  const needle = text(key);
+  const rows = Array.isArray(listed) ? listed : [];
+  if (!needle) return null;
+  for (let i = 0; i < rows.length; i++) {
+    if (exactCrmPrepAccountIdMatch(rows[i], needle)) return rows[i];
+  }
+  if (demoMode) {
+    return pickAccountByDemoOverlayName(rows, needle);
+  }
+  return rows[0] || null;
 }
 
 export function crmAskStartersIncludePrep(accountId?: string | null): boolean {

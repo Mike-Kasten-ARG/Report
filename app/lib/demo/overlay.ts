@@ -164,6 +164,68 @@ export function overlayCustomerName(stableId: string): string {
   return suffix ? left + " " + right + " " + suffix : left + " " + right;
 }
 
+export type DemoOverlayAccountKeys = {
+  nteCustomerId?: string | null;
+  informCustomerId?: string | null;
+  accountNumber?: string | null;
+};
+
+/** Overlay/display names for one account's stable ids. Same mapper as the UI. */
+export function overlayCustomerNamesForAccount(account?: DemoOverlayAccountKeys | null): string[] {
+  const keys = [
+    str(account && account.nteCustomerId),
+    str(account && account.informCustomerId),
+    str(account && account.accountNumber),
+  ];
+  const seen: Record<string, true> = {};
+  const out: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (!key) continue;
+    const idNorm = key.toLowerCase();
+    if (seen["id:" + idNorm]) continue;
+    seen["id:" + idNorm] = true;
+    const name = overlayCustomerName(key);
+    const nameNorm = name.toLowerCase();
+    if (!name || seen["name:" + nameNorm]) continue;
+    seen["name:" + nameNorm] = true;
+    out.push(name);
+  }
+  return out;
+}
+
+export function accountMatchesDemoOverlayName(
+  account: DemoOverlayAccountKeys | null | undefined,
+  q?: string | null
+): "exact" | "partial" | "" {
+  const needle = str(q).toLowerCase();
+  if (!needle || !account) return "";
+  const names = overlayCustomerNamesForAccount(account);
+  for (let i = 0; i < names.length; i++) {
+    if (names[i].toLowerCase() === needle) return "exact";
+  }
+  if (needle.length < 4) return "";
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i].toLowerCase();
+    if (name.length >= 8 && (name.indexOf(needle) >= 0 || needle.indexOf(name) >= 0)) return "partial";
+  }
+  return "";
+}
+
+export function pickAccountByDemoOverlayName<T extends DemoOverlayAccountKeys>(
+  accounts: T[] | null | undefined,
+  q?: string | null
+): T | null {
+  const list = Array.isArray(accounts) ? accounts : [];
+  let partial: T | null = null;
+  for (let i = 0; i < list.length; i++) {
+    const hit = accountMatchesDemoOverlayName(list[i], q);
+    if (hit === "exact") return list[i];
+    if (hit === "partial" && !partial) partial = list[i];
+  }
+  return partial;
+}
+
 export function overlayContactParts(stableId: string): { firstName: string; lastName: string; name: string } {
   const h = demoHash("contact:" + normKey(str(stableId) || "unknown"));
   const firstName = FIRST_NAMES[h % FIRST_NAMES.length];
@@ -320,6 +382,9 @@ function customerStableId(obj: Record<string, unknown>): string {
     str(obj.inform_customer_id) ||
     str(obj.cust) ||
     str(obj.cust_num) ||
+    str(obj.accountCustNum) ||
+    str(obj.account_cust_num) ||
+    str(obj.accountId) ||
     str(obj.accountNumber) ||
     str(obj.account_number) ||
     str(obj.id)
@@ -499,6 +564,7 @@ const PROSE_KEYS: Record<string, true> = {
   text: true,
   message: true,
   headline: true,
+  opener: true,
 };
 
 const EMAIL_KEYS: Record<string, true> = {
@@ -541,10 +607,16 @@ const SKIP_KEYS: Record<string, true> = {
   actorUsername: true,
 };
 
-function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
+function overlayRecord(
+  obj: Record<string, unknown>,
+  parentCustId?: string,
+  parentAccountName?: string
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const keys = Object.keys(obj);
-  const custId = customerStableId(obj);
+  const custId = customerStableId(obj) || str(parentCustId);
+  const accountName =
+    str(obj.accountName) || str(obj.customerName) || str(obj.companyName) || str(parentAccountName);
   const contactId = str(obj.id) || str(obj.contactId) || custId;
   const contactParts = isContactish(obj) ? overlayContactParts(contactId || "contact") : null;
 
@@ -621,8 +693,7 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
       }
     }
     if (PROSE_KEYS[key] && typeof value === "string" && value.trim()) {
-      const account = str(obj.accountName) || str(obj.customerName) || str(obj.companyName);
-      out[key] = overlayCustomerMentions(value, custId, account);
+      out[key] = overlayCustomerMentions(value, custId, accountName);
       continue;
     }
     if (CONTACT_NAME_KEYS[key] && typeof value === "string") {
@@ -691,7 +762,7 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
         continue;
       }
     }
-    out[key] = applyDemoOverlay(value);
+    out[key] = applyDemoOverlay(value, custId, accountName);
   }
   return out;
 }
@@ -699,15 +770,17 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
 /**
  * Walk a JSON payload and rewrite identity fields. Safe to call only when
  * Demo Mode is on. Filter option arrays (`salesmen`) are left intact.
+ * Nested Brief / citation objects inherit the parent account id + raw name
+ * so opener/text replace Inform names even when the child has no accountName.
  */
-export function applyDemoOverlay<T>(data: T): T {
+export function applyDemoOverlay<T>(data: T, parentCustId?: string, parentAccountName?: string): T {
   if (data == null) return data;
   if (typeof data === "string") return overlayBrandText(data) as T;
   if (Array.isArray(data)) {
     const out: unknown[] = [];
-    for (let i = 0; i < data.length; i++) out.push(applyDemoOverlay(data[i]));
+    for (let i = 0; i < data.length; i++) out.push(applyDemoOverlay(data[i], parentCustId, parentAccountName));
     return out as T;
   }
   if (typeof data !== "object") return data;
-  return overlayRecord(data as Record<string, unknown>) as T;
+  return overlayRecord(data as Record<string, unknown>, parentCustId, parentAccountName) as T;
 }

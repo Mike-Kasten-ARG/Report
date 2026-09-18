@@ -1,6 +1,7 @@
 import { listCrmAccounts, getCrmAccount } from "./accounts";
 import { resolveCrmTenantId } from "./accountsModel";
 import { loadCrmAccountPrep } from "./accountPrepLoad";
+import { namedAccountFromPrepMeetingQuestion } from "./meetingBrief";
 import { loadCrmMeetingPrep } from "./meetingPrepLoad";
 import { listCrmAuditEvents } from "./audit";
 import { loadCrmContacts } from "./contacts";
@@ -34,6 +35,7 @@ type CrmAskCtx = {
   tenantId?: string | null;
   customer?: string;
   isMaster?: boolean;
+  question?: string;
 };
 
 type CrmAskToolResult = {
@@ -91,7 +93,12 @@ function step(label: string, href: string) {
 }
 
 function scopedAccount(ctx: CrmAskCtx, args: Record<string, unknown>) {
-  return argText(args, "nteCustomerId") || argText(args, "account") || String(ctx.customer || "").trim();
+  return (
+    argText(args, "nteCustomerId") ||
+    argText(args, "account") ||
+    String(ctx.customer || "").trim() ||
+    namedAccountFromPrepMeetingQuestion(String(ctx.question || "") || argText(args, "q"))
+  );
 }
 
 export const CRM_ASK_TOOLS: CrmAskToolDef[] = [

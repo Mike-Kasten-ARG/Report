@@ -20,6 +20,7 @@ import {
   CRM_PREP_MEETING_ROUTER,
   formatMeetingBrief,
   isPrepMeetingQuestion,
+  namedAccountFromPrepMeetingQuestion,
   type MeetingBrief,
   type MeetingBriefInput,
   type MeetingBuySignal,
@@ -33,6 +34,7 @@ export {
   CRM_PREP_MEETING_ROUTER,
   formatMeetingBrief,
   isPrepMeetingQuestion,
+  namedAccountFromPrepMeetingQuestion,
 };
 
 export const CRM_MEETING_PREP_CHIP_LABEL = CRM_PREP_MEETING_CHIP_LABEL;

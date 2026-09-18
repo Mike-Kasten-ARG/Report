@@ -58,6 +58,7 @@ export type AskContext = {
   product?: string;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
+  question?: string;
 };
 
 export type AskToolDef = {

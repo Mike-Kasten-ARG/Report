@@ -8,6 +8,7 @@ import {
   displayCrmPrepMeetingPrompt,
   formatMeetingBrief,
   isPrepMeetingQuestion,
+  namedAccountFromPrepMeetingQuestion,
   type MeetingBriefInput,
 } from "./meetingBrief";
 import { isPrepAccountQuestion } from "./accountTalkTrack";
@@ -128,4 +129,8 @@ test("prep-meeting router matches meeting phrases and not account talk-track", f
   assert.equal(isPrepAccountQuestion("Prep this account"), true);
   assert.equal(displayCrmPrepMeetingPrompt(CRM_PREP_MEETING_QUESTION), CRM_PREP_MEETING_CHIP_LABEL);
   assert.equal(displayCrmPrepMeetingPrompt("What quotes are open?"), "What quotes are open?");
+  assert.equal(namedAccountFromPrepMeetingQuestion("prep this meeting Flint Works Co"), "Flint Works Co");
+  assert.equal(namedAccountFromPrepMeetingQuestion("Prep this meeting. Flint Works Co"), "Flint Works Co");
+  assert.equal(namedAccountFromPrepMeetingQuestion(CRM_PREP_MEETING_QUESTION), "");
+  assert.equal(namedAccountFromPrepMeetingQuestion(CRM_PREP_MEETING_CHIP_LABEL), "");
 });
