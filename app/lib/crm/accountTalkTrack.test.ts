@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  CRM_PREP_ACCOUNT_CHIP_LABEL,
+  CRM_PREP_ACCOUNT_QUESTION,
+  CRM_PREP_ACCOUNT_ROUTER,
   formatAccountTalkTrack,
+  isPrepAccountQuestion,
   type AccountTalkTrackInput,
 } from "./accountTalkTrack";
 
@@ -127,12 +131,28 @@ test("formatted payload and source stay off pay metrics and sibling products", f
   const blob = JSON.stringify(track);
   assert.doesNotMatch(blob, COMMISSION_RE);
   assert.doesNotMatch(blob, FORBIDDEN_RE);
-  const src = read("app/lib/crm/accountTalkTrack.ts");
+  const src = read("app/lib/crm/accountTalkTrack.ts").replace(CRM_PREP_ACCOUNT_QUESTION, "");
   assert.doesNotMatch(src, COMMISSION_RE);
   assert.doesNotMatch(src, /ALTER\s+TABLE|ADD\s+COLUMN/i);
   assert.doesNotMatch(src, /collections|aging|promise-to-pay|\bPTP\b/i);
   assert.doesNotMatch(src, /Hermes/i);
   assert.match(src, /formatAccountTalkTrack/);
+});
+
+test("prep-account chip constants exist and router matches expected phrases", function () {
+  assert.equal(CRM_PREP_ACCOUNT_CHIP_LABEL, "Prep this account");
+  assert.equal(typeof CRM_PREP_ACCOUNT_QUESTION, "string");
+  assert.match(CRM_PREP_ACCOUNT_QUESTION, /no commissions/i);
+  assert.ok(CRM_PREP_ACCOUNT_QUESTION.indexOf("one-line opener") >= 0);
+  assert.ok(CRM_PREP_ACCOUNT_QUESTION.indexOf("variance flash") >= 0);
+  assert.ok(CRM_PREP_ACCOUNT_ROUTER instanceof RegExp);
+  assert.equal(isPrepAccountQuestion(CRM_PREP_ACCOUNT_CHIP_LABEL), true);
+  assert.equal(isPrepAccountQuestion(CRM_PREP_ACCOUNT_QUESTION), true);
+  assert.equal(isPrepAccountQuestion("talk-track for Acme"), true);
+  assert.equal(isPrepAccountQuestion("talk track please"), true);
+  assert.equal(isPrepAccountQuestion("call prep"), true);
+  assert.equal(isPrepAccountQuestion("What quotes are open?"), false);
+  assert.equal(isPrepAccountQuestion(""), false);
 });
 
 test("absent amounts and drivers are skipped, never zero-filled", function () {
