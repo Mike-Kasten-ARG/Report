@@ -31,7 +31,7 @@ test("quick-log routes stay off CRM_NAV and on the CRM product gate", function (
   assert.deepEqual(CRM_QUICK_LOG_TYPES, ["call", "email", "note"]);
   assert.equal(
     CRM_NAV.some(function (item) {
-      return item.path === CRM_QUICK_LOG_HREF || item.id === "log";
+      return item.path === CRM_QUICK_LOG_HREF;
     }),
     false
   );

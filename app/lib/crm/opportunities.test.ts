@@ -23,6 +23,10 @@ import {
   CRM_OPEN_OPPORTUNITY_STAGES,
   isOpenOpportunityStage,
   isRetiredQualifiedStage,
+  hasRequiredNextAction,
+  opportunityPatchFields,
+  requireNextActionForStage,
+  requireStageChangeNextAction,
 } from "./opportunityModel";
 import {
   CRM_OPPORTUNITIES_API_HREF,
@@ -41,6 +45,8 @@ import {
   crmOpportunityAccountHref,
   crmOpportunityApiHref,
   crmOpportunityHref,
+  crmOpportunityNextActionApiHref,
+  crmOpportunityStageHref,
   crmOrderHref,
   crmQuoteApiHref,
   crmQuoteHref,
@@ -67,7 +73,11 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(crmOpportunityHref("opp-1"), "/crm/opportunities/opp-1");
   assert.equal(crmOpportunityHref("a/b"), "/crm/opportunities/a%2Fb");
   assert.equal(crmOpportunityHref("  "), CRM_OPPORTUNITIES_HREF);
+  assert.equal(crmOpportunityStageHref("opp-1", "Won"), "/crm/opportunities/opp-1?stage=Won");
+  assert.equal(crmOpportunityStageHref("  ", "Won"), CRM_OPPORTUNITIES_HREF);
   assert.equal(crmOpportunityApiHref("opp-1"), "/api/crm/opportunities/opp-1");
+  assert.equal(crmOpportunityNextActionApiHref("opp-9"), "/api/crm/opportunities/opp-9/next-action");
+  assert.equal(crmOpportunityNextActionApiHref(""), CRM_OPPORTUNITIES_API_HREF);
   assert.equal(crmQuoteApiHref("q-1"), "/api/crm/quotes/q-1");
   assert.equal(crmQuoteApiHref(""), CRM_QUOTES_API_HREF);
   assert.equal(crmOpportunitiesHref({ q: "acme" }), "/crm/opportunities?q=acme");
@@ -123,6 +133,8 @@ test("pipeline grouping and totals", function () {
       owner: "Pat",
       notes: "",
       lostReason: "",
+      nextAction: "",
+      nextActionDue: "",
       quoteCount: 2,
       createdAt: "",
       updatedAt: "",
@@ -142,6 +154,8 @@ test("pipeline grouping and totals", function () {
       owner: "",
       notes: "",
       lostReason: "",
+      nextAction: "",
+      nextActionDue: "",
       quoteCount: 0,
       createdAt: "",
       updatedAt: "",
@@ -193,7 +207,75 @@ test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", func
     assert.equal(created.amount, 1200);
     assert.equal(created.closeDate, "2026-10-01");
     assert.equal(created.probability, 40);
+    assert.equal(created.nextAction, "");
+    assert.equal(created.nextActionDue, "");
   }
+  const nextAction = parseOpportunityWrite(
+    { name: "Forklift", next_action: "Call buyer", next_action_due: "2026-09-20" },
+    { requireName: false }
+  );
+  assert.equal(isWriteParseError(nextAction), false);
+  if (!isWriteParseError(nextAction)) {
+    assert.equal(nextAction.nextAction, "Call buyer");
+    assert.equal(nextAction.nextActionDue, "2026-09-20");
+  }
+  const liveAlias = parseOpportunityWrite(
+    { name: "Forklift", nextAction: "Send cut sheet", next_action_at: "2026-09-19" },
+    { requireName: false }
+  );
+  assert.equal(isWriteParseError(liveAlias), false);
+  if (!isWriteParseError(liveAlias)) {
+    assert.equal(liveAlias.nextAction, "Send cut sheet");
+    assert.equal(liveAlias.nextActionDue, "2026-09-19");
+  }
+  const camelAt = parseOpportunityWrite(
+    { name: "Forklift", next_action: "Ping buyer", nextActionAt: "2026-09-21" },
+    { requireName: false }
+  );
+  assert.equal(isWriteParseError(camelAt), false);
+  if (!isWriteParseError(camelAt)) {
+    assert.equal(camelAt.nextActionDue, "2026-09-21");
+  }
+  assert.equal(hasRequiredNextAction({ next_action: "Call", next_action_at: "2026-09-20" }), true);
+  assert.equal(
+    requireStageChangeNextAction({ from: "Lead", to: "Quote", nextAction: "Call", nextActionAt: "2026-09-20" }),
+    ""
+  );
+  assert.deepEqual(opportunityPatchFields({ next_action: "Call", next_action_at: "2026-09-20", stage: "Quote" }), [
+    "nextAction",
+    "nextActionDue",
+    "stage",
+  ]);
+  assert.deepEqual(opportunityPatchFields({ nextActionAt: "2026-09-19", nextActionDue: "2026-09-21" }), [
+    "nextActionDue",
+  ]);
+  assert.equal(requireNextActionForStage("Lead"), false);
+  assert.equal(requireNextActionForStage("Quote"), true);
+  assert.equal(requireNextActionForStage("Won"), true);
+  assert.equal(requireNextActionForStage("Lost"), true);
+  assert.equal(hasRequiredNextAction({ nextAction: "Call", nextActionDue: "2026-09-20" }), true);
+  assert.equal(hasRequiredNextAction({ nextAction: "Call", nextActionDue: "" }), false);
+  assert.match(
+    requireStageChangeNextAction({ from: "Lead", to: "Quote", nextAction: "", nextActionDue: "2026-09-20" }),
+    /Next action/
+  );
+  assert.match(
+    requireStageChangeNextAction({ from: "Lead", to: "Won", nextAction: "Kickoff", nextActionDue: "" }),
+    /due date/
+  );
+  assert.equal(
+    requireStageChangeNextAction({
+      from: "Lead",
+      to: "Lost",
+      nextAction: "Revisit Q1",
+      nextActionDue: "2026-10-01",
+    }),
+    ""
+  );
+  assert.equal(
+    requireStageChangeNextAction({ from: "Quote", to: "Quote", nextAction: "", nextActionDue: "" }),
+    ""
+  );
   const missing = parseOpportunityWrite({ stage: "Lead" });
   assert.equal(isWriteParseError(missing), true);
   const stageOnly = parseOpportunityWrite({ stage: "Won" }, { requireName: false });

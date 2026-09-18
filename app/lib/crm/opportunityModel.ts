@@ -42,6 +42,8 @@ export type CrmOpportunity = {
   owner: string;
   notes: string;
   lostReason: string;
+  nextAction: string;
+  nextActionDue: string;
   quoteCount: number;
   createdAt: string;
   updatedAt: string;
@@ -276,6 +278,8 @@ export type CrmOpportunityWrite = {
   owner: string;
   notes: string;
   lostReason: string;
+  nextAction: string;
+  nextActionDue: string;
 };
 
 export type CrmQuoteWrite = {
@@ -294,6 +298,56 @@ export type WriteParseError = { error: string };
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+}
+
+/** LIVE Today + opp editor aliases: nextActionDue ↔ nextActionAt. */
+export type CrmNextActionFields = {
+  nextAction?: unknown;
+  next_action?: unknown;
+  nextActionDue?: unknown;
+  next_action_due?: unknown;
+  nextActionAt?: unknown;
+  next_action_at?: unknown;
+};
+
+export function pickNextActionText(row: CrmNextActionFields | Record<string, unknown> | null | undefined): string {
+  if (!row) return "";
+  const rec = row as Record<string, unknown>;
+  return textField(rec.nextAction != null ? rec.nextAction : rec.next_action);
+}
+
+export function pickNextActionDue(row: CrmNextActionFields | Record<string, unknown> | null | undefined): string {
+  if (!row) return "";
+  const rec = row as Record<string, unknown>;
+  if (rec.nextActionDue != null && textField(rec.nextActionDue)) return parseDateField(rec.nextActionDue);
+  if (rec.next_action_due != null && textField(rec.next_action_due)) return parseDateField(rec.next_action_due);
+  if (rec.nextActionAt != null && textField(rec.nextActionAt)) return parseDateField(rec.nextActionAt);
+  if (rec.next_action_at != null && textField(rec.next_action_at)) return parseDateField(rec.next_action_at);
+  return "";
+}
+
+export function mapOpportunityPatchField(key: string): string {
+  if (key === "nte_customer_id") return "nteCustomerId";
+  if (key === "contact_id") return "contactId";
+  if (key === "close_date") return "closeDate";
+  if (key === "lost_reason") return "lostReason";
+  if (key === "next_action") return "nextAction";
+  if (key === "next_action_due" || key === "next_action_at" || key === "nextActionAt") return "nextActionDue";
+  return key;
+}
+
+export function opportunityPatchFields(body: Record<string, unknown>): string[] {
+  const keys = Object.keys(body);
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const mapped = mapOpportunityPatchField(keys[i]);
+    if (!seen[mapped]) {
+      seen[mapped] = true;
+      out.push(mapped);
+    }
+  }
+  return out;
 }
 
 export function parseOpportunityWrite(
@@ -319,7 +373,34 @@ export function parseOpportunityWrite(
     owner: textField(row.owner),
     notes: textField(row.notes),
     lostReason: textField(row.lostReason != null ? row.lostReason : row.lost_reason),
+    nextAction: pickNextActionText(row),
+    nextActionDue: pickNextActionDue(row),
   };
+}
+
+export function requireNextActionForStage(stage: unknown): boolean {
+  const raw = textField(stage).toLowerCase();
+  return raw === "quote" || raw === "won" || raw === "lost";
+}
+
+export function hasRequiredNextAction(opts: CrmNextActionFields): boolean {
+  return Boolean(pickNextActionText(opts) && pickNextActionDue(opts));
+}
+
+/** Quote / Won / Lost require next_action + due (nextActionDue or nextActionAt) before the stage change. */
+export function requireStageChangeNextAction(opts: {
+  from?: unknown;
+  to: unknown;
+} & CrmNextActionFields): string {
+  if (!requireNextActionForStage(opts.to)) return "";
+  if (textField(opts.from).toLowerCase() === textField(opts.to).toLowerCase()) return "";
+  if (!pickNextActionText(opts)) {
+    return "Next action is required before moving to Quote, Won, or Lost.";
+  }
+  if (!pickNextActionDue(opts)) {
+    return "Next action due date is required before moving to Quote, Won, or Lost.";
+  }
+  return "";
 }
 
 export function isWriteParseError(value: unknown): value is WriteParseError {

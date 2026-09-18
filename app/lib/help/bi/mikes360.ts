@@ -363,7 +363,8 @@ export const SALESMAN_360_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Change a commission plan or edit a CRM opportunity.",
+            "Change a commission plan.",
+            "Edit a CRM opportunity.",
             "Treat this letter as Salesperson Scorecard peer rank.",
           ],
         },

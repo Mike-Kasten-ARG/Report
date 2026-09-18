@@ -21,9 +21,7 @@ function truthy(value?: string | string[]): boolean {
 }
 
 /**
- * Mobile-first today list. Consumes Coder 4 activities + /crm/today follow-ups.
- *
- * WD query hooks (do not consume here for a polished sheet):
+ * Football Program #223 — Field Today feed + quick-log + stage persist.
  *   ?date=YYYY-MM-DD  — list day
  *   ?log=1            — open data-crm-slot="today-quick-log" / today-quick-log-fab
  *   ?account=         — preselect account on the log slot

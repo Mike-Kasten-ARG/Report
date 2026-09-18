@@ -6,9 +6,9 @@
  * Collections chrome (PTP, logo, Aging/Letters/Task List) stays on /collections/* only.
  * Create Prospect is on Accounts (+ Create) → public.crm_prospects. No Prospects nav item.
  * Activity nav is chrome after Opportunities (B6). B5 owns notes/last-touch on public.crm_activities.
- * Today is the mobile field list after Activity (Coder 4 follow-ups MVP). Do not insert it above Contacts.
+ * Today is CRM #2 follow-ups due (/crm/today) after Activity. /crm/field aliases Today. Do not fold into Collections.
  * Audit is tenant-facing create log at /crm/audit (crm_audit_events). Do not fold into Activity notes.
- * Do not insert above Contacts. Do not edit /crm/opportunities pages.
+ * Do not insert above Contacts.
  */
 
 export const CRM_HOME_HREF = "/crm";
@@ -17,7 +17,6 @@ export const CRM_ACCOUNTS_HREF = "/crm/accounts";
 export const CRM_CONTACTS_HREF = "/crm/contacts";
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_ACTIVITY_HREF = "/crm/activity";
-/** Coder 4 #2 follow-ups MVP. Mobile field path lives here. */
 export const CRM_TODAY_HREF = "/crm/today";
 /** Alias — /crm/field redirects to /crm/today. */
 export const CRM_FIELD_HREF = "/crm/field";

@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import OppActivitySlot from "../../../components/crm/OppActivitySlot";
 import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import { UiError } from "../../../components/UiStates";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
-import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../../lib/crm/opportunityModel";
+import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, parseOpportunityStage } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { crmContactDetailHref, crmContactsByAccountHref } from "../../../lib/crm/routes";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
@@ -34,9 +35,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default async function CrmOpportunityDetailPage({ params }: { params: { id: string } }) {
+export default async function CrmOpportunityDetailPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams?: { stage?: string | string[] };
+}) {
   const opportunityId = decodeURIComponent(String(params.id || "")).trim();
   if (!opportunityId) notFound();
+  const stageParam = searchParams && searchParams.stage;
+  const requestedStageRaw = Array.isArray(stageParam) ? stageParam[0] : stageParam;
 
   let error = "";
   let data = null;
@@ -80,7 +89,14 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
           </p>
           {opportunity.nteCustomerId ? <OpportunityDetailSoftness nteCustomerId={opportunity.nteCustomerId} /> : null}
           <div className="mt-5">
-            <OpportunityStageForm opportunityId={opportunity.id} stage={opportunity.stage} stages={CRM_OPPORTUNITY_STAGES} />
+            <OpportunityStageForm
+              opportunityId={opportunity.id}
+              stage={opportunity.stage}
+              requestedStage={requestedStageRaw ? parseOpportunityStage(requestedStageRaw) : ""}
+              nextAction={opportunity.nextAction}
+              nextActionDue={opportunity.nextActionDue}
+              stages={CRM_OPPORTUNITY_STAGES}
+            />
           </div>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Account">
@@ -113,6 +129,8 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
               )}
             </Field>
             <Field label="Lost reason">{opportunity.lostReason || "—"}</Field>
+            <Field label="Next action">{opportunity.nextAction || "—"}</Field>
+            <Field label="Next action due">{opportunity.nextActionDue || "—"}</Field>
             <Field label="Notes">{opportunity.notes || "—"}</Field>
           </dl>
           <div className="mt-6">
@@ -143,6 +161,11 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
               </p>
             </section>
           )}
+          <OppActivitySlot
+            opportunityId={opportunity.id}
+            opportunityName={opportunity.name}
+            nteCustomerId={opportunity.nteCustomerId}
+          />
           <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Pipeline notes on <code className="text-white/80">public.crm_quotes</code>. Warehouse quote → order truth

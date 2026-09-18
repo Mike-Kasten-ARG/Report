@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS public.crm_opportunities (
   owner text,
   notes text,
   lost_reason text,
+  next_action text,
+  next_action_due date,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -63,11 +65,13 @@ CREATE TABLE IF NOT EXISTS public.crm_activities (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id text NOT NULL,
   customer_id text,
+  account_cust_num text,
   contact_id text,
   opportunity_id text,
   type text NOT NULL,
   subject text,
   body text NOT NULL,
+  follow_up_at timestamptz,
   created_by text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz
@@ -124,6 +128,27 @@ CREATE INDEX IF NOT EXISTS crm_geo_cache_customer_idx
 CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
   ON public.crm_geo_cache (contact_id)
   WHERE contact_id IS NOT NULL;
+
+-- CRM #2 follow-ups / next action. Additive on crm_* only.
+-- Hard rule: do not add commission columns. Not a CRM object.
+-- CREATE TABLE IF NOT EXISTS does not add columns to an existing table.
+-- Never ALTER NTE_* / Inform masters.
+ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS account_cust_num text;
+ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS follow_up_at timestamptz;
+ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action text;
+ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action_due date;
+
+CREATE INDEX IF NOT EXISTS crm_activities_follow_up_idx
+  ON public.crm_activities (tenant_id, follow_up_at)
+  WHERE follow_up_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS crm_activities_account_idx
+  ON public.crm_activities (tenant_id, account_cust_num, created_at DESC);
+CREATE INDEX IF NOT EXISTS crm_activities_opportunity_idx
+  ON public.crm_activities (tenant_id, opportunity_id, created_at DESC)
+  WHERE opportunity_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS crm_opportunities_next_action_due_idx
+  ON public.crm_opportunities (tenant_id, next_action_due)
+  WHERE next_action_due IS NOT NULL;
 
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_quotes TO authenticator;

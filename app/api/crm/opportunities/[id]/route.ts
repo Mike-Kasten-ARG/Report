@@ -4,36 +4,17 @@ import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../../lib/auth/crmRoles";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
-import { isWriteParseError, parseOpportunityWrite } from "../../../../lib/crm/opportunityModel";
+import {
+  isWriteParseError,
+  opportunityPatchFields,
+  parseOpportunityWrite,
+  requireStageChangeNextAction,
+} from "../../../../lib/crm/opportunityModel";
 import { crmOpportunityHref } from "../../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function bodyFields(body: Record<string, unknown>): string[] {
-  const keys = Object.keys(body);
-  const out: string[] = [];
-  const seen: Record<string, boolean> = {};
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const mapped =
-      key === "nte_customer_id"
-        ? "nteCustomerId"
-        : key === "contact_id"
-          ? "contactId"
-          : key === "close_date"
-            ? "closeDate"
-            : key === "lost_reason"
-              ? "lostReason"
-              : key;
-    if (!seen[mapped]) {
-      seen[mapped] = true;
-      out.push(mapped);
-    }
-  }
-  return out;
-}
 
 export async function GET(_request: Request, context: { params: { id: string } }) {
   try {
@@ -82,7 +63,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (isWriteParseError(parsed)) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const fields = bodyFields(body as Record<string, unknown>);
+    const fields = opportunityPatchFields(body as Record<string, unknown>);
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
@@ -93,6 +74,24 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     });
     if (!existing) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });
+    }
+    if (fields.indexOf("stage") >= 0) {
+      const nextAction = parsed.nextAction || (existing.opportunity ? existing.opportunity.nextAction : "");
+      const nextActionDue =
+        parsed.nextActionDue || (existing.opportunity ? existing.opportunity.nextActionDue : "");
+      const gate = requireStageChangeNextAction({
+        from: existing.opportunity ? existing.opportunity.stage : "",
+        to: parsed.stage,
+        nextAction: nextAction,
+        nextActionDue: nextActionDue,
+      });
+      if (gate) {
+        return NextResponse.json({ error: gate }, { status: 400 });
+      }
+      if (nextAction && fields.indexOf("nextAction") < 0) fields.push("nextAction");
+      if (nextActionDue && fields.indexOf("nextActionDue") < 0) fields.push("nextActionDue");
+      parsed.nextAction = nextAction;
+      parsed.nextActionDue = nextActionDue;
     }
     if (fields.indexOf("nteCustomerId") >= 0 && !crmScopeSeesAll(gated.scope)) {
       const nextCustomerId = String(parsed.nteCustomerId || "").trim();

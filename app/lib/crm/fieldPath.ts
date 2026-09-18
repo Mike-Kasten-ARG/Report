@@ -206,7 +206,15 @@ export function parseCrmFieldFollowUpKind(value: unknown): CrmFieldFollowUpKind 
   if (raw === "call" || raw === "phone" || raw === "call_log") return "call";
   if (raw === "email" || raw === "mail") return "email";
   if (raw === "meeting" || raw === "meet") return "note";
-  if (raw === "next_action" || raw === "nextaction" || raw === "follow_up" || raw === "followup" || raw === "action") {
+  if (raw === "activity") return "note";
+  if (
+    raw === "next_action" ||
+    raw === "nextaction" ||
+    raw === "follow_up" ||
+    raw === "followup" ||
+    raw === "action" ||
+    raw === "opportunity"
+  ) {
     return "next_action";
   }
   if (raw === "note" || raw === "notes") return "note";
@@ -225,7 +233,16 @@ export function parseCrmFieldActivity(value: unknown): CrmFieldActivity | null {
   const row = asRecord(value);
   if (!row) return null;
   const id = firstText(row, ["id", "activityId", "activity_id"]);
-  const accountId = firstText(row, ["accountId", "account_id", "nteCustomerId", "nte_customer_id", "customerId", "customer_id"]);
+  const accountId = firstText(row, [
+    "accountId",
+    "account_id",
+    "accountCustNum",
+    "account_cust_num",
+    "nteCustomerId",
+    "nte_customer_id",
+    "customerId",
+    "customer_id",
+  ]);
   const opportunityId = firstText(row, ["opportunityId", "opportunity_id", "oppId", "opp_id"]);
   const contactId = firstText(row, ["contactId", "contact_id"]);
   let entityType = text(row.entityType || row.entity_type).toLowerCase();
@@ -294,12 +311,20 @@ export function parseCrmFieldActivityList(value: unknown): CrmFieldActivity[] {
 export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
   const row = asRecord(value);
   if (!row) return null;
-  const accountId = firstText(row, ["accountId", "account_id", "nteCustomerId", "nte_customer_id", "customerId"]);
+  const accountId = firstText(row, [
+    "accountId",
+    "account_id",
+    "accountCustNum",
+    "account_cust_num",
+    "nteCustomerId",
+    "nte_customer_id",
+    "customerId",
+  ]);
   const opportunityId = firstText(row, ["opportunityId", "opportunity_id", "oppId", "opp_id"]);
   const id = firstText(row, ["id", "followUpId", "follow_up_id"]) || opportunityId || accountId;
   if (!id) return null;
-  const followUpAt = parseFollowUpAt(row, parseIsoDateParam(row.date));
-  const date = parseIsoDateParam(row.date, followUpAt);
+  const followUpAt = parseFollowUpAt(row, parseIsoDateParam(row.date != null ? row.date : row.asOf));
+  const date = parseIsoDateParam(row.date != null ? row.date : row.asOf, followUpAt);
   const href = opportunityId
     ? crmOpportunityHref(opportunityId)
     : accountId
@@ -307,12 +332,29 @@ export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
       : CRM_TODAY_HREF;
   const milesRaw = row.distanceMiles != null ? row.distanceMiles : row.distance_miles;
   const miles = milesRaw == null || milesRaw === "" ? NaN : Number(milesRaw);
+  const rawKind = text(row.kind)
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const kindSource =
+    rawKind === "activity" || rawKind === ""
+      ? row.type != null
+        ? row.type
+        : row.noteType != null
+          ? row.noteType
+          : row.kind
+      : rawKind === "opportunity"
+        ? "next_action"
+        : row.kind != null
+          ? row.kind
+          : row.type != null
+            ? row.type
+            : row.noteType;
   const followUp: CrmFieldFollowUp = {
     id: id,
     date: date,
     followUpAt: followUpAt || date,
     dueAt: followUpAt || date,
-    kind: parseCrmFieldFollowUpKind(row.kind != null ? row.kind : row.type != null ? row.type : row.noteType),
+    kind: parseCrmFieldFollowUpKind(kindSource),
     title: firstText(row, ["title", "name", "subject", "accountName", "opportunityName"]) || id,
     body: firstText(row, ["body", "nextAction", "next_action", "notes"]),
     completed: boolish(row.completed != null ? row.completed : row.status),
@@ -353,7 +395,7 @@ export function parseCrmFieldFollowUpList(value: unknown): { date: string; follo
     if (mapped) followUps.push(mapped);
   }
   return {
-    date: parseIsoDateParam(row && (row.date != null ? row.date : row.forDate)),
+    date: parseIsoDateParam(row && (row.date != null ? row.date : row.asOf != null ? row.asOf : row.forDate)),
     followUps: followUps,
   };
 }
