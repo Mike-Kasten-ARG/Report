@@ -24,9 +24,10 @@ export default function CrmAccountsPage({
   return (
     <CrmAccountsFrame>
       <CrmPageHeader title="Accounts">
-        Search <code className="text-white/80">public.nte_customer</code> by name or account number. Detail
-        deep-links use <code className="text-white/80">nteCustomerId</code>. Use <strong>+ Create</strong> for a
-        prospect that is not an account yet.
+        Search <code className="text-white/80">public.nte_customer</code> by name or account number.{" "}
+        <strong>Near me</strong> uses the browser location and ship-to (else bill-to) ZIP to put the closest
+        account first. Detail deep-links use <code className="text-white/80">nteCustomerId</code>. Use{" "}
+        <strong>+ Create</strong> for a prospect that is not an account yet.
       </CrmPageHeader>
       <AccountsProspectsPanel initialProspectId={prospectId} />
       <AccountsSearchForm q={q} />

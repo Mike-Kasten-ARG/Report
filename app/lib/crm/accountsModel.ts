@@ -11,6 +11,13 @@ export type CrmAccount = {
   email: string;
   creditHold: boolean;
   informCustomerId: string;
+  addressLine?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  geoSource?: string;
+  geoLabel?: string;
+  distanceMiles?: number | null;
 };
 
 export function textField(value: unknown): string {
@@ -72,7 +79,7 @@ export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined
     row.nte_customer_id != null ? row.nte_customer_id : row.nteCustomerId != null ? row.nteCustomerId : row.id
   );
   if (!nteCustomerId) return null;
-  return {
+  const account: CrmAccount = {
     nteCustomerId: nteCustomerId,
     name: textField(row.name != null ? row.name : row.customer_name),
     accountNumber: textField(
@@ -90,6 +97,22 @@ export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined
           : row.cust_num
     ),
   };
+  const addressLine = textField(row.address_line != null ? row.address_line : row.addressLine);
+  const city = textField(row.city);
+  const state = textField(row.state);
+  const postalCode = textField(row.postal_code != null ? row.postal_code : row.postalCode);
+  const geoSource = textField(row.geo_source != null ? row.geo_source : row.geoSource);
+  const geoLabel = textField(row.geo_label != null ? row.geo_label : row.geoLabel);
+  const distanceRaw = row.distance_miles != null ? row.distance_miles : row.distanceMiles;
+  const distanceMiles = distanceRaw == null || distanceRaw === "" ? NaN : Number(distanceRaw);
+  if (addressLine) account.addressLine = addressLine;
+  if (city) account.city = city;
+  if (state) account.state = state;
+  if (postalCode) account.postalCode = postalCode;
+  if (geoSource) account.geoSource = geoSource;
+  if (geoLabel) account.geoLabel = geoLabel;
+  if (Number.isFinite(distanceMiles)) account.distanceMiles = distanceMiles;
+  return account;
 }
 
 export function mapCrmAccountRows(rows: unknown): CrmAccount[] {

@@ -223,6 +223,11 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
   assert.equal(wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, null), inner);
   const cte = wrapWithAccountName("UPDATE t SET x = 1 RETURNING *", { nteCustomerId: "nte_customer_id" }, join, "cte");
   assert.match(cte, /^WITH t AS \(/);
+  const geo = wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, join, "subquery", [
+    { column: "ship_to_city", alias: "account_ship_to_city" },
+  ]);
+  assert.match(geo, /account_ship_to_city/);
+  assert.match(geo, /ship_to_city/);
 });
 
 test("contact primary line puts account name beside contact name", function () {
@@ -239,9 +244,13 @@ test("normalizeCrmContact keeps joined accountName for the list client", functio
     accountName: "Acme Corp",
     accountHref: "/crm/accounts/YB-1001",
     dontSendMassMail: false,
+    geoLabel: "BROOKLYN, NY 11230",
+    distanceMiles: 4.1,
   });
   assert.equal(contact && contact.accountName, "Acme Corp");
   assert.equal(contact && contactPrimaryLine(contact), "Jane Doe · Acme Corp");
+  assert.equal(contact && contact.geoLabel, "BROOKLYN, NY 11230");
+  assert.equal(contact && contact.distanceMiles, 4.1);
 });
 
 test("parseContactCreate requires name and accepts B3 hygiene + account link", function () {
@@ -317,7 +326,17 @@ test("parseContactFilters reads party_type, name, email", function () {
   assert.equal(filters.pageSize, 25);
   assert.equal(filters.lite, false);
   assert.equal(filters.meta, false);
+  assert.equal(filters.near, false);
+  assert.equal(filters.origin, null);
   assert.equal(likePattern("a%b"), "%a\\%b%");
+});
+
+test("parseContactFilters reads Near me origin only with sort=near", function () {
+  const near = parseContactFilters(new URLSearchParams("sort=near&lat=40.7&lng=-74"));
+  assert.equal(near.near, true);
+  assert.deepEqual(near.origin, { lat: 40.7, lng: -74 });
+  const denied = parseContactFilters(new URLSearchParams("sort=near"));
+  assert.equal(denied.near, false);
 });
 
 test("parseContactFilters accepts nte_customer_id alias for Account deep-link", function () {

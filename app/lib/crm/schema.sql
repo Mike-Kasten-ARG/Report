@@ -98,8 +98,29 @@ CREATE TABLE IF NOT EXISTS public.crm_prospects (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Geocode cache for CRM Near me. Do not ALTER nte_customer / nte_contacts.
+-- App probes this table and skips writes when it is missing.
+CREATE TABLE IF NOT EXISTS public.crm_geo_cache (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  customer_id text,
+  contact_id text,
+  address_key text NOT NULL,
+  lat double precision,
+  lng double precision,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS crm_geo_cache_address_key_uidx
+  ON public.crm_geo_cache (address_key);
+CREATE INDEX IF NOT EXISTS crm_geo_cache_customer_idx
+  ON public.crm_geo_cache (customer_id)
+  WHERE customer_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
+  ON public.crm_geo_cache (contact_id)
+  WHERE contact_id IS NOT NULL;
+
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_quotes TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_activities TO authenticator;
 GRANT SELECT, INSERT ON TABLE public.crm_audit_events TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_prospects TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_geo_cache TO authenticator;

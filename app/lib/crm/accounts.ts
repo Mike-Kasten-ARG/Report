@@ -9,6 +9,16 @@ import {
   type CrmAccount,
 } from "./accountsModel";
 import { CRM_ACCOUNTS_FULL_LIMIT, CRM_ACCOUNTS_LITE_LIMIT, sliceLiteList } from "./chromeLoad";
+import {
+  CRM_GEO_ACCOUNT_SCAN,
+  composeCustomerAddress,
+  customerGeoHasAddress,
+  pickCustomerGeoColumns,
+  sortByDistance,
+  type CustomerGeoColumns,
+  type GeoPoint,
+} from "./geo";
+import { attachDistances } from "./geoLocate";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
 export type { CrmAccount } from "./accountsModel";
@@ -39,6 +49,7 @@ type AccountColumns = {
   creditHold: string | null;
   informCustomerId: string | null;
   tenantId: string | null;
+  geo: CustomerGeoColumns;
 };
 
 const ID_CANDIDATES = ["id", "nte_customer_id", "customer_id"];
@@ -110,11 +121,16 @@ async function loadAccountColumns(sql: any): Promise<AccountColumns> {
     creditHold: pickColumn(available, HOLD_CANDIDATES),
     informCustomerId: pickColumn(available, INFORM_CANDIDATES),
     tenantId: pickColumn(available, TENANT_CANDIDATES),
+    geo: pickCustomerGeoColumns(available),
   };
   return cachedColumns;
 }
 
-function selectList(cols: AccountColumns): string {
+function selectExpr(column: string | null, alias: string): string {
+  return (column ? ident(column) + "::text" : "NULL") + " AS " + ident(alias);
+}
+
+function selectList(cols: AccountColumns, withAddress: boolean): string {
   const parts = [
     ident(cols.id) + "::text AS nte_customer_id",
     ident(cols.name) + "::text AS name",
@@ -125,6 +141,20 @@ function selectList(cols: AccountColumns): string {
     (cols.creditHold ? ident(cols.creditHold) + "::text" : "NULL") + " AS credit_hold",
     (cols.informCustomerId ? ident(cols.informCustomerId) + "::text" : "NULL") + " AS inform_customer_id",
   ];
+  if (withAddress) {
+    parts.push(
+      selectExpr(cols.geo.shipAddress1, "ship_to_address1"),
+      selectExpr(cols.geo.shipCity, "ship_to_city"),
+      selectExpr(cols.geo.shipState, "ship_to_state"),
+      selectExpr(cols.geo.shipPostal, "ship_to_postal_code"),
+      selectExpr(cols.geo.shipCountry, "ship_to_country"),
+      selectExpr(cols.geo.billAddress1, "bill_to_address1"),
+      selectExpr(cols.geo.billCity, "bill_to_city"),
+      selectExpr(cols.geo.billState, "bill_to_state"),
+      selectExpr(cols.geo.billPostal, "bill_to_postal_code"),
+      selectExpr(cols.geo.billCountry, "bill_to_country")
+    );
+  }
   return parts.join(",\n        ");
 }
 
@@ -161,13 +191,23 @@ export async function listCrmAccountsPage(opts: {
   q?: string | null;
   limit?: number;
   lite?: boolean;
-}): Promise<{ accounts: CrmAccount[]; truncated: boolean; limit: number; lite: boolean }> {
+  origin?: GeoPoint | null;
+}): Promise<{
+  accounts: CrmAccount[];
+  truncated: boolean;
+  limit: number;
+  lite: boolean;
+  sort: "name" | "near";
+  located?: number;
+  missingGeo?: number;
+}> {
   return wrapCrmDb("public.nte_customer", "SELECT", async function () {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [];
   const where = [tenantWhere(cols, crmTenantMatchers(opts.tenantId), params), searchWhere(cols, textField(opts.q), params)];
   const lite = !!opts.lite;
+  const near = !!(opts.origin && customerGeoHasAddress(cols.geo));
   const requested =
     Number.isFinite(opts.limit) && (opts.limit as number) > 0
       ? Math.floor(opts.limit as number)
@@ -175,13 +215,17 @@ export async function listCrmAccountsPage(opts: {
         ? CRM_ACCOUNTS_LITE_LIMIT
         : CRM_ACCOUNTS_FULL_LIMIT;
   const limit = Math.min(requested, 500);
-  params.push(limit + 1);
+  const fetchLimit = near ? Math.max(limit, CRM_GEO_ACCOUNT_SCAN) : limit;
+  params.push(fetchLimit + 1);
+  const orderSql = near
+    ? ident(cols.id) + " ASC"
+    : ident(cols.name) + " ASC NULLS LAST, " + ident(cols.id) + " ASC";
   const rows = await queryRows(
     sql,
-    `SELECT ${selectList(cols)}
+    `SELECT ${selectList(cols, near)}
      FROM public.nte_customer
      WHERE ${where.join(" AND ")}
-     ORDER BY ${ident(cols.name)} ASC NULLS LAST, ${ident(cols.id)} ASC
+     ORDER BY ${orderSql}
      LIMIT $${params.length}`,
     params
   );
@@ -192,12 +236,60 @@ export async function listCrmAccountsPage(opts: {
       return accountMatchesQuery(account, q);
     });
   }
+  let located = 0;
+  let missingGeo = 0;
+  if (near && opts.origin) {
+    const ranked = await attachDistances(sql, rows, {
+      origin: opts.origin,
+      addressOf: function (row) {
+        return composeCustomerAddress(row, cols.geo);
+      },
+    });
+    const byId: Record<string, (typeof ranked)[number]> = {};
+    for (let i = 0; i < ranked.length; i++) {
+      const id = textField(ranked[i].row.nte_customer_id != null ? ranked[i].row.nte_customer_id : ranked[i].row.id);
+      if (id) byId[id] = ranked[i];
+      if (ranked[i].distanceMiles != null) located += 1;
+      else missingGeo += 1;
+    }
+    accounts = sortByDistance(accounts, function (account) {
+      const hit = byId[account.nteCustomerId];
+      return hit ? hit.distanceMiles : null;
+    }).map(function (account) {
+      const hit = byId[account.nteCustomerId];
+      if (!hit || !hit.address) return account;
+      return {
+        ...account,
+        addressLine: hit.address.line1,
+        city: hit.address.city,
+        state: hit.address.state,
+        postalCode: hit.address.postal,
+        geoSource: hit.address.source,
+        geoLabel: hit.address.label,
+        distanceMiles: hit.distanceMiles,
+      };
+    });
+  }
   const sliced = sliceLiteList(accounts, limit);
-  return { accounts: sliced.rows, truncated: sliced.truncated, limit: limit, lite: lite };
+  return {
+    accounts: sliced.rows,
+    truncated: sliced.truncated,
+    limit: limit,
+    lite: lite,
+    sort: near ? "near" : "name",
+    located: near ? located : undefined,
+    missingGeo: near ? missingGeo : undefined,
+  };
   }, { inform: true });
 }
 
-export async function listCrmAccounts(opts: { tenantId: string; q?: string | null; limit?: number; lite?: boolean }): Promise<CrmAccount[]> {
+export async function listCrmAccounts(opts: {
+  tenantId: string;
+  q?: string | null;
+  limit?: number;
+  lite?: boolean;
+  origin?: GeoPoint | null;
+}): Promise<CrmAccount[]> {
   return (await listCrmAccountsPage(opts)).accounts;
 }
 
@@ -211,7 +303,7 @@ export async function getCrmAccount(opts: { tenantId: string; nteCustomerId: str
   const where = [ident(cols.id) + "::text = $1", tenantWhere(cols, crmTenantMatchers(opts.tenantId), params)];
   const rows = await queryRows(
     sql,
-    `SELECT ${selectList(cols)}
+    `SELECT ${selectList(cols, false)}
      FROM public.nte_customer
      WHERE ${where.join(" AND ")}
      LIMIT 1`,

@@ -37,7 +37,8 @@ export default function CrmContactsPage({
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CrmPageHeader title="Contacts">
         <code className="text-white/80">public.nte_contacts</code> via{" "}
-        <code className="text-white/80">CRM_DATABASE_URL</code>
+        <code className="text-white/80">CRM_DATABASE_URL</code>. <strong>Near me</strong> sorts by contact
+        addr/city/state/zip, else the linked account ship-to.
       </CrmPageHeader>
       <div className="mt-6">
         <CrmContactsClient
