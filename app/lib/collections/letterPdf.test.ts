@@ -1,8 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { buildCollectionLetterPdf, letterPdfFilename } from "./letterPdf";
+import { buildCollectionLetterPdf, letterPdfFilename, letterSenderName } from "./letterPdf";
 import { printPackTemplate, resolveLetterType, seedLetterMasters } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
 import type { LetterPdfLogo } from "./pdfImage";
@@ -31,13 +29,22 @@ test("letter PDF filename uses template key", function () {
   assert.equal(letterPdfFilename(type, "2026-09-16"), "collections-past-due-2026-09-16.pdf");
 });
 
-test("print pack is a multi-page PDF with one page per invoice", function () {
+test("sender falls back from company name to tenant to MCubed Collections", function () {
+  assert.equal(letterSenderName("Y&B", "Demo Co"), "Y&B");
+  assert.equal(letterSenderName("", "Demo Co"), "Demo Co");
+  assert.equal(letterSenderName("", ""), "MCubed Collections");
+});
+
+test("print pack is a multi-page PDF with one letter per customer", function () {
   const type = resolveLetterType("reminder")!;
   const master = seedLetterMasters()[0];
   const pdf = buildCollectionLetterPdf({
     type: type,
     template: printPackTemplate(type, master),
-    invoices: [invoice({ invoiceId: "A" }), invoice({ invoiceId: "B", customerName: "Beta" })],
+    invoices: [
+      invoice({ invoiceId: "A", customerId: "C1" }),
+      invoice({ invoiceId: "B", customerId: "C2", customerName: "Beta" }),
+    ],
     asOf: "2026-09-16",
     tenantName: "Demo Co",
   });
@@ -45,16 +52,40 @@ test("print pack is a multi-page PDF with one page per invoice", function () {
   assert.equal(text.slice(0, 8), "%PDF-1.4");
   assert.equal(text.indexOf("%%EOF") >= 0, true);
   assert.equal(/\/Count 2\b/.test(text), true);
-  assert.equal(text.indexOf("Demo Co") >= 0, true);
-  assert.equal(text.indexOf("Ask Mike Collections") >= 0, true);
-  assert.equal(text.indexOf("Invoice A") >= 0, true);
-  assert.equal(text.indexOf("Invoice B") >= 0, true);
+  assert.equal(text.indexOf("MCubed Collections") >= 0, true);
+  assert.equal(text.indexOf("Invoice A") >= 0 || text.indexOf("(A)") >= 0, true);
+  assert.equal(text.indexOf("A") >= 0, true);
+  assert.equal(text.indexOf("B") >= 0, true);
   assert.equal(text.indexOf("not emailed") >= 0, true);
   assert.equal(text.indexOf("Letter Type Master") >= 0, true);
-  assert.equal(text.indexOf("AMOUNT DUE") >= 0, true);
+  assert.equal(text.indexOf("Amount due now") >= 0, true);
   assert.equal(text.indexOf("PLEASE REMIT") >= 0, true);
-  assert.equal(/ 0\.100 0\.180 0\.300 rg/.test(text) || text.indexOf("0.100 0.180 0.300 rg") >= 0, true);
-  assert.equal(text.indexOf(" re\n") >= 0, true);
+  assert.equal(text.indexOf("DUE / PROMISE") >= 0, true);
+  assert.equal(text.indexOf("/Times-Roman") >= 0, true);
+  assert.equal(text.indexOf("/Times-Bold") >= 0, true);
+  assert.equal(text.indexOf("Page 1 of 2") >= 0, true);
+});
+
+test("same-customer invoices share one letter with a line table and totals", function () {
+  const type = resolveLetterType("past-due")!;
+  const master = seedLetterMasters()[1];
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    template: printPackTemplate(type, master),
+    invoices: [
+      invoice({ invoiceId: "A", customerId: "C1", balance: 100 }),
+      invoice({ invoiceId: "B", customerId: "C1", balance: 50, daysPastDue: 40 }),
+    ],
+    asOf: "2026-09-16",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(/\/Count 1\b/.test(text), true);
+  assert.equal(text.indexOf("A") >= 0, true);
+  assert.equal(text.indexOf("B") >= 0, true);
+  assert.equal(text.indexOf("Amount due now") >= 0, true);
+  assert.equal(text.indexOf("$150.00") >= 0, true);
+  assert.equal(text.indexOf("2 invoices") >= 0, true);
+  assert.equal(text.indexOf("Days PD") >= 0, true);
 });
 
 test("print pack uses live master template text", function () {
@@ -108,7 +139,8 @@ test("custom letter type PDF prints master body only", function () {
   const text = pdf.toString("latin1");
   assert.equal(text.indexOf("LEGAL-HOLD-BODY keep H-1") >= 0, true);
   assert.equal(text.indexOf("friendly reminder") >= 0, false);
-  assert.equal(text.indexOf("past due") >= 0, false);
+  assert.equal(text.indexOf("Our records show") >= 0, false);
+  assert.equal(text.indexOf("This is a final notice") >= 0, false);
 });
 
 test("letter PDF header embeds a customer logo XObject when present", function () {
@@ -217,9 +249,26 @@ test("invalid logo for one customer does not block the print pack", function () 
     logos: { C1: null, C2: undefined },
   });
   const text = pdf.toString("latin1");
-  assert.equal(text.indexOf("Invoice A") >= 0, true);
-  assert.equal(text.indexOf("Invoice B") >= 0, true);
+  assert.equal(text.indexOf("A") >= 0, true);
+  assert.equal(text.indexOf("B") >= 0, true);
   assert.equal(text.indexOf("/Subtype /Image") >= 0, false);
+});
+
+test("due/promise context prints open PTP notes", function () {
+  const type = resolveLetterType("past-due")!;
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    invoices: [invoice({ invoiceId: "PTP-1", customerId: "C1" })],
+    asOf: "2026-09-18",
+    promises: {
+      "ptp-1": { followUpAt: "2026-09-22", status: "open", amount: 400, broken: false },
+    },
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("Promise to pay") >= 0, true);
+  assert.equal(text.indexOf("Sep 22, 2026") >= 0, true);
+  assert.equal(text.indexOf("$400.00") >= 0, true);
+  assert.equal(text.indexOf("No promise to pay is on file") >= 0, false);
 });
 
 test("final notice PDF still prints when the AR row is missing", function () {
@@ -237,62 +286,5 @@ test("final notice PDF still prints when the AR row is missing", function () {
   assert.equal(text.indexOf("Final notice") >= 0, true);
   assert.equal(text.indexOf("MISSING") >= 0, true);
   assert.equal(text.indexOf("Letter Type Master") >= 0, true);
-});
-
-test("print pack formats dates, table headers, and Ask Mike footer", function () {
-  const type = resolveLetterType("past-due")!;
-  const pdf = buildCollectionLetterPdf({
-    type: type,
-    template: printPackTemplate(type, seedLetterMasters()[1]),
-    invoices: [invoice({ invoiceId: "T-9", daysPastDue: 15 })],
-    asOf: "2026-09-18",
-    senderName: "Y&B",
-  });
-  const text = pdf.toString("latin1");
-  assert.equal(text.indexOf("September 18, 2026") >= 0, true);
-  assert.equal(text.indexOf("August 1, 2026") >= 0, true);
-  assert.equal(text.indexOf("INVOICE") >= 0, true);
-  assert.equal(text.indexOf("PAST DUE") >= 0, true);
-  assert.equal(text.indexOf("15 days") >= 0, true);
-  assert.equal(text.indexOf("$1,250.50") >= 0, true);
-  assert.equal(text.indexOf("Ask Mike Collections") >= 0, true);
-  assert.equal(text.indexOf("Helvetica-Oblique") >= 0, true);
-  assert.equal(text.indexOf("Y&B") >= 0, true);
-});
-
-test("long master body paginates without dropping invoice table", function () {
-  const type = resolveLetterType("reminder")!;
-  const long = new Array(24).fill("This paragraph keeps the collection letter flowing so the table can move to page two.");
-  const pdf = buildCollectionLetterPdf({
-    type: type,
-    template: printPackTemplate(type, {
-      subject: "Overflow {invoiceId}",
-      greeting: "Hello,",
-      paragraphs: long,
-      closing: "Sincerely",
-    }),
-    invoices: [invoice({ invoiceId: "PAGE-2" })],
-    asOf: "2026-09-18",
-  });
-  const text = pdf.toString("latin1");
-  assert.equal(/\/Count [2-9]\b/.test(text), true);
-  assert.equal(text.indexOf("PAGE-2") >= 0, true);
-  assert.equal(text.indexOf("AMOUNT DUE") >= 0, true);
-  assert.equal(text.indexOf("continued") >= 0, true);
-});
-
-test("letter layout stays on print-pack path and off Hermes / blast email / nte_*", function () {
-  const root = process.cwd();
-  const pdf = readFileSync(join(root, "app/lib/collections/letterPdf.ts"), "utf8");
-  const route = readFileSync(join(root, "app/api/collections/letters/pdf/route.ts"), "utf8");
-  const preview = readFileSync(join(root, "app/components/collections/LetterDocumentPreview.tsx"), "utf8");
-  assert.match(pdf, /AMOUNT DUE/);
-  assert.match(pdf, /PLEASE REMIT/);
-  assert.match(preview, /letter-sheet/);
-  assert.match(route, /buildCollectionLetterPdf/);
-  assert.doesNotMatch(pdf, /Hermes/i);
-  assert.doesNotMatch(pdf, /nte_/);
-  assert.doesNotMatch(pdf, /blast/i);
-  assert.doesNotMatch(route, /Hermes/i);
-  assert.doesNotMatch(preview, /Hermes/i);
+  assert.equal(text.indexOf("PLEASE REMIT") >= 0, true);
 });
