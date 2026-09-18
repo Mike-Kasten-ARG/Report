@@ -372,6 +372,21 @@ export function todayItemEntityKind(row: Pick<CrmTodayItem, "kind" | "opportunit
   return "account";
 }
 
+export function lookupLiveOpportunityStage(stages: Record<string, string>, opportunityId?: string | null): string {
+  const id = text(opportunityId);
+  if (!id) return "";
+  const direct = text(stages[id]);
+  if (direct) return direct;
+  const lower = id.toLowerCase();
+  const folded = text(stages[lower]);
+  if (folded) return folded;
+  const keys = Object.keys(stages);
+  for (let i = 0; i < keys.length; i++) {
+    if (keys[i].toLowerCase() === lower) return text(stages[keys[i]]);
+  }
+  return "";
+}
+
 /** Stamp current opportunity stage onto Today cards so chips do not default to Lead. */
 export function applyLiveOpportunityStages<T extends { opportunityId?: string | null; stage?: string }>(
   items: T[],
@@ -381,8 +396,7 @@ export function applyLiveOpportunityStages<T extends { opportunityId?: string | 
   const out: T[] = [];
   for (let i = 0; i < items.length; i++) {
     const row = items[i];
-    const opportunityId = text(row.opportunityId);
-    const stage = opportunityId ? text(stages[opportunityId]) : "";
+    const stage = lookupLiveOpportunityStage(stages, row.opportunityId);
     if (!stage) {
       out.push(row);
       continue;

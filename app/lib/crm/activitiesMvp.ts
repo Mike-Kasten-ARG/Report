@@ -34,7 +34,7 @@ import {
   type CrmTodayItem,
 } from "./activitiesMvpModel";
 import { getCrmSql } from "./db";
-import { getCrmOpportunity } from "./opportunities";
+import { getCrmOpportunity, listCrmOpportunityStages } from "./opportunities";
 import { parseOpportunityStage } from "./opportunityModel";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
@@ -105,6 +105,13 @@ function ident(name: string): string {
     throw new Error("Invalid crm_activities column");
   }
   return name;
+}
+
+function quoteIdent(name: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    throw new Error("Invalid CRM column");
+  }
+  return '"' + name.replace(/"/g, '""') + '"';
 }
 
 function text(value: unknown, fallback = ""): string {
@@ -481,53 +488,7 @@ async function loadOpportunityStages(opts: {
   tenantId: string;
   opportunityIds: string[];
 }): Promise<Record<string, string>> {
-  const unique: string[] = [];
-  const seen: Record<string, true> = {};
-  for (let i = 0; i < opts.opportunityIds.length; i++) {
-    const id = text(opts.opportunityIds[i]);
-    if (!id || seen[id]) continue;
-    seen[id] = true;
-    unique.push(id);
-  }
-  if (!unique.length) return {};
-  return wrapCrmDb("public.crm_opportunities", "SELECT, INSERT, UPDATE", async function () {
-    const sql = getCrmSql();
-    const cols = await loadTodayOpportunityColumns(sql);
-    if (!cols || !cols.stage) return {};
-    const params: unknown[] = [];
-    const placeholders: string[] = [];
-    for (let i = 0; i < unique.length; i++) {
-      params.push(unique[i]);
-      placeholders.push("$" + params.length);
-    }
-    const parts = [ident(cols.id) + "::text IN (" + placeholders.join(", ") + ")"];
-    if (cols.tenant) {
-      const matchers = crmTenantMatchers(opts.tenantId);
-      const tenantPlaceholders: string[] = [];
-      for (let i = 0; i < matchers.length; i++) {
-        params.push(matchers[i]);
-        tenantPlaceholders.push("$" + params.length);
-      }
-      if (tenantPlaceholders.length) {
-        parts.push("TRIM(" + ident(cols.tenant) + "::text) IN (" + tenantPlaceholders.join(", ") + ")");
-      }
-    }
-    const rows = await queryRows(
-      sql,
-      `SELECT ${ident(cols.id)}::text AS id,
-              ${ident(cols.stage)}::text AS stage
-       FROM public.crm_opportunities
-       WHERE ${parts.join(" AND ")}`,
-      params
-    );
-    const out: Record<string, string> = {};
-    for (let i = 0; i < rows.length; i++) {
-      const id = text(rows[i].id);
-      if (!id) continue;
-      out[id] = parseOpportunityStage(rows[i].stage);
-    }
-    return out;
-  });
+  return listCrmOpportunityStages(opts);
 }
 
 async function listDueOpportunityNextActions(opts: {
@@ -542,9 +503,9 @@ async function listDueOpportunityNextActions(opts: {
     if (!cols || !cols.nextActionDue) return [];
     const params: unknown[] = [];
     const due = opts.due == null ? "due_or_overdue" : opts.due;
-    const parts = [ident(cols.nextActionDue) + " IS NOT NULL"];
+    const parts = [quoteIdent(cols.nextActionDue) + " IS NOT NULL"];
     if (due !== "all") {
-      parts.push(dueFilterSql(ident(cols.nextActionDue) + "::date", due, opts.asOf, params));
+      parts.push(dueFilterSql(quoteIdent(cols.nextActionDue) + "::date", due, opts.asOf, params));
     }
     if (cols.tenant) {
       const matchers = crmTenantMatchers(opts.tenantId);
@@ -553,21 +514,22 @@ async function listDueOpportunityNextActions(opts: {
         params.push(matchers[i]);
         placeholders.push("$" + params.length);
       }
-      if (placeholders.length) parts.push("TRIM(" + ident(cols.tenant) + "::text) IN (" + placeholders.join(", ") + ")");
+      if (placeholders.length) parts.push("TRIM(" + quoteIdent(cols.tenant) + "::text) IN (" + placeholders.join(", ") + ")");
     }
     params.push(opts.limit);
     const rows = await queryRows(
       sql,
-      `SELECT ${ident(cols.id)}::text AS id,
-              ${cols.tenant ? ident(cols.tenant) + "::text" : "NULL"} AS tenant_id,
-              ${cols.customer ? ident(cols.customer) + "::text" : "NULL"} AS account_cust_num,
-              ${cols.name ? ident(cols.name) + "::text" : "NULL"} AS name,
-              ${cols.stage ? ident(cols.stage) + "::text" : "NULL"} AS stage,
-              ${cols.nextAction ? ident(cols.nextAction) + "::text" : "NULL"} AS next_action,
-              ${ident(cols.nextActionDue)} AS next_action_due
+      `SELECT ${quoteIdent(cols.id)}::text AS id,
+              ${cols.tenant ? quoteIdent(cols.tenant) + "::text" : "NULL"} AS tenant_id,
+              ${cols.customer ? quoteIdent(cols.customer) + "::text" : "NULL"} AS account_cust_num,
+              ${cols.name ? quoteIdent(cols.name) + "::text" : "NULL"} AS name,
+              ${cols.stage ? quoteIdent(cols.stage) + "::text" : "NULL"} AS stage,
+              ${cols.stage ? quoteIdent(cols.stage) + "::text" : "NULL"} AS opp_stage,
+              ${cols.nextAction ? quoteIdent(cols.nextAction) + "::text" : "NULL"} AS next_action,
+              ${quoteIdent(cols.nextActionDue)} AS next_action_due
        FROM public.crm_opportunities
        WHERE ${parts.join(" AND ")}
-       ORDER BY ${ident(cols.nextActionDue)} ASC, ${ident(cols.id)} ASC
+       ORDER BY ${quoteIdent(cols.nextActionDue)} ASC, ${quoteIdent(cols.id)} ASC
        LIMIT $${params.length}`,
       params
     );
@@ -579,7 +541,8 @@ async function listDueOpportunityNextActions(opts: {
       const accountCustNum = text(row.account_cust_num);
       const due = followUpDateKey(row.next_action_due) || isoStamp(row.next_action_due);
       const body = text(row.next_action) || text(row.name) || "Next action";
-      const stage = text(row.stage) ? parseOpportunityStage(row.stage) : "";
+      const rawStage = text(row.stage) || text(row.opp_stage);
+      const stage = rawStage ? parseOpportunityStage(rawStage) : "";
       out.push(
         withLiveFollowUpAliases({
           kind: "next_action",

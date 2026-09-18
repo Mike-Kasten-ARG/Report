@@ -7,6 +7,7 @@ import type { CrmActivityNote } from "./activityModel";
 import { crmActivityEntityHref } from "./activityModel";
 import {
   applyNearMeDistances,
+  todayStageChipValue,
   composeFallbackFollowUps,
   crmAccountActivitiesApi,
   crmActivityPatchApi,
@@ -295,6 +296,78 @@ test("field client prefers Coder 4 follow-up and activity routes", async functio
   );
 });
 
+test("Today chips take live opportunity.stage when the today payload is empty or stale Lead", async function () {
+  assert.equal(todayStageChipValue(""), "");
+  assert.equal(todayStageChipValue("Lead"), "Lead");
+  assert.equal(todayStageChipValue("Quote"), "Quote");
+  const oppId = "15f130a1-65a2-45c3-8368-7c6f2acca868";
+  const fetcher = async function (input: RequestInfo | URL, init?: RequestInit) {
+    const url = String(input);
+    const method = (init && init.method) || "GET";
+    if (url.indexOf("/api/crm/today") >= 0) {
+      return new Response(
+        JSON.stringify({
+          date: "2026-09-18",
+          followUps: [
+            {
+              id: "opp-next:" + oppId,
+              kind: "next_action",
+              title: "TEST",
+              opportunityId: oppId,
+              stage: "",
+              follow_up_at: "2026-09-18",
+              type: "next_action",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (url === "/api/crm/opportunities" && method === "GET") {
+      return new Response(
+        JSON.stringify({
+          opportunities: [opp({ id: oppId, name: "TEST", stage: "Quote", closeDate: "2026-09-18" })],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    throw new Error("unexpected " + method + " " + url);
+  };
+  const feed = await fetchFieldFollowUps("2026-09-18", fetcher as typeof fetch);
+  assert.equal(feed.source, "coder4");
+  assert.equal(feed.followUps[0].opportunityId, oppId);
+  assert.equal(feed.followUps[0].stage, "Quote");
+  assert.equal(todayStageChipValue(feed.followUps[0].stage), "Quote");
+
+  const staleLead = await fetchFieldFollowUps(
+    "2026-09-18",
+    async function (input: RequestInfo | URL, init?: RequestInit) {
+      const url = String(input);
+      const method = (init && init.method) || "GET";
+      if (url.indexOf("/api/crm/today") >= 0) {
+        return new Response(
+          JSON.stringify({
+            date: "2026-09-18",
+            followUps: [{ id: "opp-next:" + oppId, kind: "next_action", opportunityId: oppId, stage: "Lead", follow_up_at: "2026-09-18" }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.indexOf("/api/crm/opportunities/" + oppId) >= 0 && method === "GET") {
+        return new Response(JSON.stringify({ opportunity: { id: oppId, stage: "Quote" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.indexOf("/api/crm/opportunities") >= 0 && method === "GET") {
+        return new Response(JSON.stringify({ opportunities: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      throw new Error("unexpected " + method + " " + url);
+    } as typeof fetch
+  );
+  assert.equal(staleLead.followUps[0].stage, "Quote");
+});
+
 test("field client falls back to existing activity / opportunity APIs when Coder 4 routes 404", async function () {
   const fetcher = async function (input: RequestInfo | URL, init?: RequestInit) {
     const url = String(input);
@@ -402,6 +475,9 @@ test("field helpers format today and empty copy without inventing a second activ
   assert.match(logSlotSrc, /logFieldActivity/);
   assert.match(stageSlotSrc, /data-crm-slot="today-stage"/);
   assert.match(stageSlotSrc, /patchOpportunityNextAction/);
+  assert.match(stageSlotSrc, /todayStageChipValue/);
+  assert.match(stageSlotSrc, /fetchCrmOpportunity/);
+  assert.doesNotMatch(stageSlotSrc, /parseOpportunityStage\(stage\)/);
   assert.equal(existsSync(join(here, "../../components/crm/CrmFieldLogSheet.tsx")), false);
   assert.equal(existsSync(join(here, "../../components/crm/CrmFieldStagePad.tsx")), false);
   assert.equal(existsSync(join(here, "../../components/crm/CrmFieldVoiceButton.tsx")), false);

@@ -23,6 +23,8 @@ test("Today WD polish stays on Coder 5 slots and persist helpers", function () {
   assert.match(stageSlot, /data-crm-slot="today-stage"/);
   assert.match(stageSlot, /patchOpportunityNextAction/);
   assert.match(stageSlot, /nextActionAt/);
+  assert.match(stageSlot, /todayStageChipValue/);
+  assert.match(stageSlot, /fetchCrmOpportunity/);
   assert.doesNotMatch(stageSlot, /crmOpportunityHref/);
 
   assert.match(list, /data-crm-slot="today-quick-log-fab"/);
