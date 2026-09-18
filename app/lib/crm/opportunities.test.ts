@@ -196,6 +196,15 @@ test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", func
     assert.equal(nextAction.nextAction, "Call buyer");
     assert.equal(nextAction.nextActionDue, "2026-09-20");
   }
+  const fromTodaySlot = parseOpportunityWrite(
+    { stage: "Quote", nextAction: "Call buyer", nextActionAt: "2026-09-19" },
+    { requireName: false }
+  );
+  assert.equal(isWriteParseError(fromTodaySlot), false);
+  if (!isWriteParseError(fromTodaySlot)) {
+    assert.equal(fromTodaySlot.nextAction, "Call buyer");
+    assert.equal(fromTodaySlot.nextActionDue, "2026-09-19");
+  }
   assert.equal(requireNextActionForStage("Lead"), false);
   assert.equal(requireNextActionForStage("Quote"), true);
   assert.equal(requireNextActionForStage("Won"), true);

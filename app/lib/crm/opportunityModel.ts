@@ -295,8 +295,30 @@ export function parseOpportunityWrite(
     notes: textField(row.notes),
     lostReason: textField(row.lostReason != null ? row.lostReason : row.lost_reason),
     nextAction: textField(row.nextAction != null ? row.nextAction : row.next_action),
-    nextActionDue: parseDateField(row.nextActionDue != null ? row.nextActionDue : row.next_action_due),
+    nextActionDue: parseOpportunityNextActionDue(row),
   };
+}
+
+/** Today field slot sends nextActionAt; opp editor sends nextActionDue. */
+export function parseOpportunityNextActionDue(row: Record<string, unknown> | null | undefined): string {
+  if (!row) return "";
+  if (row.nextActionDue != null && textField(row.nextActionDue)) return parseDateField(row.nextActionDue);
+  if (row.next_action_due != null && textField(row.next_action_due)) return parseDateField(row.next_action_due);
+  if (row.nextActionAt != null && textField(row.nextActionAt)) return parseDateField(row.nextActionAt);
+  if (row.next_action_at != null && textField(row.next_action_at)) return parseDateField(row.next_action_at);
+  return "";
+}
+
+export function opportunityWriteFieldName(key: string): string {
+  if (key === "nte_customer_id") return "nteCustomerId";
+  if (key === "contact_id") return "contactId";
+  if (key === "close_date") return "closeDate";
+  if (key === "lost_reason") return "lostReason";
+  if (key === "next_action") return "nextAction";
+  if (key === "next_action_due" || key === "nextActionDue" || key === "nextActionAt" || key === "next_action_at") {
+    return "nextActionDue";
+  }
+  return key;
 }
 
 export function requireNextActionForStage(stage: unknown): boolean {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { listCrmTodayFollowUps } from "../../../lib/crm/activitiesMvp";
+import { asCrmTodayFeedItem } from "../../../lib/crm/activitiesMvpModel";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +15,14 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const data = await listCrmTodayFollowUps({
       tenantId: gated.tenantId,
-      asOf: searchParams.get("asOf") || searchParams.get("as_of"),
+      asOf: searchParams.get("date") || searchParams.get("asOf") || searchParams.get("as_of"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
     });
     return NextResponse.json(
       {
         asOf: data.asOf,
-        followUps: data.followUps,
+        date: data.asOf,
+        followUps: data.followUps.map(asCrmTodayFeedItem),
         tenantId: gated.tenantId,
         source: {
           env: "CRM_DATABASE_URL",

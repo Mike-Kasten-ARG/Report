@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import OppActivitySlot from "../../../components/crm/OppActivitySlot";
 import { UiError } from "../../../components/UiStates";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
@@ -40,9 +41,9 @@ export default async function CrmOpportunityDetailPage({
 }) {
   const opportunityId = decodeURIComponent(String(params.id || "")).trim();
   if (!opportunityId) notFound();
-  const requestedStageRaw = Array.isArray(searchParams && searchParams.stage)
+  const requestedStageRaw = Array.isArray(searchParams?.stage)
     ? searchParams.stage[0]
-    : searchParams && searchParams.stage;
+    : searchParams?.stage;
 
   let error = "";
   let data = null;
@@ -146,6 +147,11 @@ export default async function CrmOpportunityDetailPage({
               All quotes
             </Link>
           </div>
+          <OppActivitySlot
+            opportunityId={opportunity.id}
+            opportunityName={opportunity.name}
+            nteCustomerId={opportunity.nteCustomerId}
+          />
           <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             <code className="text-white/80">public.crm_quotes</code> for this opportunity.

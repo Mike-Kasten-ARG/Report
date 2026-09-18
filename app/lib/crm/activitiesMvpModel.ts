@@ -186,3 +186,119 @@ export function crmActivityTypeLabel(value: unknown): string {
   if (type === "email") return "Email";
   return "Note";
 }
+
+export function crmActivityComposePlaceholder(type: CrmActivityType): string {
+  if (type === "call") return "What did you discuss?";
+  if (type === "email") return "What did you send or receive?";
+  return "Add a note or next step";
+}
+
+export function crmActivityComposeSubmit(type: CrmActivityType): string {
+  if (type === "call") return "Log call";
+  if (type === "email") return "Log email";
+  return "Add note";
+}
+
+export function formatCrmDay(value: unknown): string {
+  const key = followUpDateKey(value);
+  if (!key) return "—";
+  const d = new Date(key + "T12:00:00.000Z");
+  if (isNaN(d.getTime())) return key;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(d);
+}
+
+export function formatCrmStamp(value: unknown): string {
+  const iso = isoStamp(value);
+  if (!iso) return "Never";
+  const day = formatCrmDay(iso);
+  const time = iso.length >= 16 ? iso.slice(11, 16) : "";
+  return time ? day + " · " + time : day;
+}
+
+export function latestTouchAt(rows: CrmFollowUp[]): string {
+  let latest = "";
+  for (let i = 0; i < rows.length; i++) {
+    const stamp = isoStamp(rows[i].createdAt);
+    if (stamp && stamp > latest) latest = stamp;
+  }
+  return latest;
+}
+
+export function nextOpenFollowUpAt(rows: CrmFollowUp[], asOf?: string): string {
+  const today = followUpDateKey(asOf) || crmLocalIsoDate();
+  let next = "";
+  for (let i = 0; i < rows.length; i++) {
+    const due = followUpDateKey(rows[i].followUpAt);
+    if (!due || due < today) continue;
+    if (!next || due < next) next = due;
+  }
+  return next;
+}
+
+export function sortFollowUpsNewestFirst(rows: CrmFollowUp[]): CrmFollowUp[] {
+  const out = rows.slice();
+  out.sort(function (a, b) {
+    if (a.createdAt < b.createdAt) return 1;
+    if (a.createdAt > b.createdAt) return -1;
+    return 0;
+  });
+  return out;
+}
+
+export function splitTodayFollowUps(
+  rows: CrmTodayItem[],
+  asOf?: string
+): { overdue: CrmTodayItem[]; dueToday: CrmTodayItem[] } {
+  const today = followUpDateKey(asOf) || crmLocalIsoDate();
+  const overdue: CrmTodayItem[] = [];
+  const dueToday: CrmTodayItem[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const due = followUpDateKey(rows[i].followUpAt);
+    if (due && due < today) overdue.push(rows[i]);
+    else dueToday.push(rows[i]);
+  }
+  return { overdue: overdue, dueToday: dueToday };
+}
+
+export function todayItemEntityKind(row: Pick<CrmTodayItem, "kind" | "opportunityId">): "account" | "opportunity" {
+  if (row.kind === "opportunity" || text(row.opportunityId)) return "opportunity";
+  return "account";
+}
+
+export function todayItemTitle(row: Pick<CrmTodayItem, "opportunityId" | "accountCustNum">): string {
+  return text(row.opportunityId) || text(row.accountCustNum) || "Open";
+}
+
+export function todaySummaryCopy(opts: { asOf?: string; overdue: number; dueToday: number }): string {
+  const parts: string[] = [];
+  if (opts.asOf) parts.push("Due " + formatCrmDay(opts.asOf));
+  if (opts.overdue) parts.push(opts.overdue === 1 ? "1 overdue" : String(opts.overdue) + " overdue");
+  if (opts.dueToday) parts.push(opts.dueToday === 1 ? "1 today" : String(opts.dueToday) + " today");
+  return parts.join(" · ");
+}
+
+export type CrmTodayFeedItem = Omit<CrmTodayItem, "kind" | "type"> & {
+  kind: "call" | "email" | "note" | "next_action";
+  type: CrmActivityType | "next_action";
+  accountId: string;
+  date: string;
+  nextAction: string;
+  title: string;
+};
+
+/** Shape /crm/today Field client already parses (accountId, kind=call|email|note|next_action). */
+export function asCrmTodayFeedItem(row: CrmTodayItem): CrmTodayFeedItem {
+  const isOpp = row.kind === "opportunity";
+  const date = followUpDateKey(row.followUpAt);
+  const kind = isOpp ? "next_action" : row.type;
+  return {
+    ...row,
+    kind: kind,
+    type: kind,
+    label: isOpp ? "Next action" : crmActivityTypeLabel(row.type),
+    accountId: row.accountCustNum,
+    date: date,
+    nextAction: isOpp ? row.body : "",
+    title: isOpp ? row.body || row.label || todayItemTitle(row) : row.label || crmActivityTypeLabel(row.type),
+  };
+}

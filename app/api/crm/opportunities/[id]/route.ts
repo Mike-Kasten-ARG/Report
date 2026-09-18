@@ -4,6 +4,7 @@ import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/cr
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import {
   isWriteParseError,
+  opportunityWriteFieldName,
   parseOpportunityWrite,
   requireStageChangeNextAction,
 } from "../../../../lib/crm/opportunityModel";
@@ -19,20 +20,7 @@ function bodyFields(body: Record<string, unknown>): string[] {
   const seen: Record<string, boolean> = {};
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    const mapped =
-      key === "nte_customer_id"
-        ? "nteCustomerId"
-        : key === "contact_id"
-          ? "contactId"
-          : key === "close_date"
-            ? "closeDate"
-            : key === "lost_reason"
-              ? "lostReason"
-              : key === "next_action"
-                ? "nextAction"
-                : key === "next_action_due"
-                  ? "nextActionDue"
-                  : key;
+    const mapped = opportunityWriteFieldName(key);
     if (!seen[mapped]) {
       seen[mapped] = true;
       out.push(mapped);

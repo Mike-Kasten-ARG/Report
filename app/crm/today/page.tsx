@@ -22,9 +22,8 @@ function truthy(value?: string | string[]): boolean {
 
 /**
  * Mobile-first today list. Consumes Coder 4 activities + /crm/today follow-ups.
- * Visual polish is Web Designer on this branch. Keep WD slots intact.
  *
- * WD query hooks:
+ * WD query hooks (do not consume here for a polished sheet):
  *   ?date=YYYY-MM-DD  — list day
  *   ?log=1            — open data-crm-slot="today-quick-log" / today-quick-log-fab
  *   ?account=         — preselect account on the log slot
@@ -44,8 +43,8 @@ export default function CrmTodayPage({
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-5 sm:max-w-3xl sm:px-6">
       <CrmPageHeader title="Today">
-        Calls and follow-ups due today. Open Activity to log a call, email, or note. Open the opportunity to change
-        stage. Near me puts the closest stop first.
+        Calls and follow-ups due today. Log a call, email, or note from a stop — or the Log button — in a few taps.
+        Near me puts the closest stop first.
       </CrmPageHeader>
       <div className="mt-5 pb-20">
         <CrmFieldClient

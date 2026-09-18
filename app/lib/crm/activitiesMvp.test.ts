@@ -10,19 +10,29 @@ import {
   CRM_TODAY_API,
   CRM_TODAY_HREF,
   accountActivitiesApiHref,
+  asCrmTodayFeedItem,
+  crmActivityComposePlaceholder,
+  crmActivityComposeSubmit,
   crmActivityTypeLabel,
   crmFollowUpHref,
   crmLocalIsoDate,
   crmMissingColumnError,
   followUpDateKey,
+  formatCrmDay,
+  latestTouchAt,
   mapCrmFollowUpRow,
+  nextOpenFollowUpAt,
   opportunityActivitiesApiHref,
   parseCrmActivityType,
   parseFollowUpAt,
   requireAccountCustNum,
   requireCrmActivityType,
   requireCrmFollowUpBody,
+  sortFollowUpsNewestFirst,
+  splitTodayFollowUps,
   todayEmptyCopy,
+  todayItemTitle,
+  todaySummaryCopy,
 } from "./activitiesMvpModel";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +47,8 @@ test("CRM #2 activity types are call | email | note", function () {
     requireCrmActivityType("meeting");
   }, /call, email, or note/);
   assert.equal(crmActivityTypeLabel("call"), "Call");
+  assert.match(crmActivityComposePlaceholder("call"), /discuss/i);
+  assert.equal(crmActivityComposeSubmit("email"), "Log email");
   assert.equal(requireCrmFollowUpBody("  hi  "), "hi");
   assert.throws(function () {
     requireCrmFollowUpBody("   ");
@@ -84,6 +96,69 @@ test("follow-up rows map account_cust_num and opportunity hrefs", function () {
   assert.equal(crmFollowUpHref({ accountCustNum: "1001" }), "/crm/accounts/1001");
   assert.equal(accountActivitiesApiHref("A 1"), "/api/crm/accounts/A%201/activities");
   assert.equal(opportunityActivitiesApiHref("o/1"), "/api/crm/opportunities/o%2F1/activities");
+});
+
+test("today list buckets overdue vs due and maps Field-client feed shape", function () {
+  const asOf = "2026-09-18";
+  const overdue = mapCrmFollowUpRow({
+    id: "late",
+    account_cust_num: "1001",
+    type: "call",
+    body: "Call back",
+    follow_up_at: "2026-09-16T12:00:00.000Z",
+    created_at: "2026-09-15T12:00:00.000Z",
+  });
+  const due = mapCrmFollowUpRow({
+    id: "now",
+    opportunity_id: "opp-9",
+    type: "email",
+    body: "Send quote",
+    follow_up_at: "2026-09-18T12:00:00.000Z",
+    created_at: "2026-09-17T12:00:00.000Z",
+  });
+  assert.ok(overdue && due);
+  const buckets = splitTodayFollowUps(
+    [
+      { ...overdue, kind: "activity", label: "Call" },
+      { ...due, kind: "opportunity", label: "Next action" },
+    ],
+    asOf
+  );
+  assert.equal(buckets.overdue.length, 1);
+  assert.equal(buckets.dueToday.length, 1);
+  assert.equal(todayItemTitle(due), "opp-9");
+  assert.equal(formatCrmDay("2026-09-18T12:00:00.000Z"), "Sep 18");
+  assert.match(todaySummaryCopy({ asOf: asOf, overdue: 1, dueToday: 2 }), /1 overdue/);
+  const newest = sortFollowUpsNewestFirst([overdue, due]);
+  assert.equal(newest[0].id, "now");
+  assert.equal(latestTouchAt([overdue, due]), due.createdAt);
+  assert.equal(nextOpenFollowUpAt([overdue, due], asOf), "2026-09-18");
+  const feedCall = asCrmTodayFeedItem({ ...overdue, kind: "activity", label: "Call" });
+  assert.equal(feedCall.kind, "call");
+  assert.equal(feedCall.accountId, "1001");
+  assert.equal(feedCall.date, "2026-09-16");
+  const feedOpp = asCrmTodayFeedItem({ ...due, kind: "opportunity", label: "Next action" });
+  assert.equal(feedOpp.kind, "next_action");
+  assert.equal(feedOpp.nextAction, "Send quote");
+  assert.equal(feedOpp.accountId, due.accountCustNum);
+});
+
+test("Account + Opp activity slots and Today persist paths stay on CRM #2 APIs", function () {
+  const accountSlot = readFileSync(join(here, "../../components/crm/AccountActivitySlot.tsx"), "utf8");
+  const oppSlot = readFileSync(join(here, "../../components/crm/OppActivitySlot.tsx"), "utf8");
+  const panel = readFileSync(join(here, "../../components/crm/CrmFollowUpPanel.tsx"), "utf8");
+  const oppPage = readFileSync(join(here, "../../crm/opportunities/[id]/page.tsx"), "utf8");
+  const todayRoute = readFileSync(join(here, "../../api/crm/today/route.ts"), "utf8");
+  const nextActionRoute = readFileSync(join(here, "../../api/crm/opportunities/[id]/next-action/route.ts"), "utf8");
+  assert.match(accountSlot, /CrmFollowUpPanel/);
+  assert.match(oppSlot, /CrmFollowUpPanel/);
+  assert.match(panel, /activitiesMvpClient/);
+  assert.doesNotMatch(panel, /from ["'].*activitiesMvp["']/);
+  assert.match(oppPage, /OppActivitySlot/);
+  assert.match(todayRoute, /searchParams\.get\("date"\)/);
+  assert.match(todayRoute, /asCrmTodayFeedItem/);
+  assert.match(nextActionRoute, /requireStageChangeNextAction/);
+  assert.match(nextActionRoute, /nextActionAt|parseOpportunityWrite/);
 });
 
 test("Today nav and APIs stay on crm_* follow-ups", function () {
