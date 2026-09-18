@@ -18,6 +18,8 @@ import {
 import ExportButtons from "../../components/ExportButtons";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
+import { WhyDownChip } from "../../components/WhyDownChip";
+import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { buildSalespersonDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 
 function formatRaw(id: SalespersonScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
@@ -262,6 +264,28 @@ export default function SalespersonScorecardPage() {
                 />
               </div>
               <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
+              <WhyDownChip
+                context={whyDownContextFromFilters(
+                  "scorecard",
+                  "scorecard",
+                  "mom",
+                  {
+                    year: query.year,
+                    month: query.month,
+                    salesman: selected && selected.salesman,
+                    branch: query.branch,
+                    productLine: query.productLine,
+                    priceGroup: query.priceGroup,
+                  },
+                  {
+                    label: (selected && selected.name ? selected.name + " score" : "Salesperson score"),
+                    delta: lookbackCopy(data, lookback).delta,
+                    entityKind: "salesman",
+                    entityId: selected && selected.salesman,
+                    entityName: selected && selected.name,
+                  }
+                )}
+              />
               <ScorecardDigIn
                 className="mt-4"
                 model={

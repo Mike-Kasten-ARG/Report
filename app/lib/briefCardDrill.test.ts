@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { WHY_DOWN_CHIP_LABEL, WHY_DOWN_QUESTION } from "./bi/whyDown";
 import {
   BRIEF_CARD_DRILL_DOCS,
   briefCardDrill,
   briefHealthFollowUps,
+  briefWhyDownContext,
   exceptionFamily,
   moneyLabel,
   pickBrief360,
@@ -70,6 +72,15 @@ test("week and YTD why questions stay on Morning Brief tools and include the liv
   assert.equal(ytd.mike360!.kind, "customer");
   assert.match(ytd.whyQuestion, /YTD invoice sales for customer 1001/);
   assert.match(ytd.whyQuestion, /\$2\.10M versus LYTD \$1\.90M/);
+  assert.equal(ytd.whyDownContext, null);
+
+  const mtdDown = briefCardDrill("mtd", LEE, { mtd: 80000, lmtd: 100000 });
+  assert.equal(mtdDown.whyLabel, WHY_DOWN_CHIP_LABEL);
+  assert.equal(mtdDown.whyQuestion, WHY_DOWN_QUESTION);
+  assert.ok(mtdDown.whyDownContext);
+  assert.equal(mtdDown.whyDownContext!.compare, "mom");
+  assert.equal(mtdDown.whyDownContext!.current, 80000);
+  assert.equal(briefWhyDownContext("this-week", LEE, { thisWeek: 1, lastWeek: 2 }), null);
 });
 
 test("exceptions keep their dash href and add a scoped Ask why plus 360 when possible", function () {

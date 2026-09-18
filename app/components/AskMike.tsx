@@ -7,6 +7,7 @@ import type { SavedPrompt } from "../lib/askSaved/types";
 import { polishAskAnswer, sanitizeAskHref } from "../lib/ask/display";
 import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
 import { displayCrmPrepMeetingPrompt, isPrepMeetingQuestion } from "../lib/crm/meetingBrief";
+import { displayWhyDownPrompt } from "../lib/bi/whyDown";
 import { openCrmMeetingPrep } from "../lib/crm/meetingPrepOpen";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import AskMikeSaved from "./AskMikeSaved";
@@ -83,6 +84,7 @@ export default function AskMike({
   pendingPredict,
   pendingSaved,
   pendingPrepContext,
+  pendingWhyDownContext,
   onPendingConsumed,
   starters,
   welcome,
@@ -104,6 +106,7 @@ export default function AskMike({
   pendingPredict?: boolean;
   pendingSaved?: boolean;
   pendingPrepContext?: unknown;
+  pendingWhyDownContext?: unknown;
   onPendingConsumed?: () => void;
   starters?: { label: string; question: string }[];
   welcome?: string;
@@ -119,6 +122,7 @@ export default function AskMike({
   const [predictGroups, setPredictGroups] = useState<PredictGroup[] | null>(null);
   const [predictDisclaimer, setPredictDisclaimer] = useState("");
   const prepContextRef = useRef<unknown>(null);
+  const whyDownContextRef = useRef<unknown>(null);
   const [prepSoftNote, setPrepSoftNote] = useState("");
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedDraftTick, setSavedDraftTick] = useState(0);
@@ -215,9 +219,12 @@ export default function AskMike({
       prepContextRef.current = pendingPrepContext;
       setPrepSoftNote(readPrepSoftNote(pendingPrepContext));
     }
+    if (pendingWhyDownContext) {
+      whyDownContextRef.current = pendingWhyDownContext;
+    }
     send(next, pendingPredict && !hidePredict ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
-  }, [open, pendingQuestion, pendingPredict, pendingPrepContext, hidePredict]);
+  }, [open, pendingQuestion, pendingPredict, pendingPrepContext, pendingWhyDownContext, hidePredict]);
 
   async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();
@@ -261,6 +268,7 @@ export default function AskMike({
           history,
           surface: surface || "",
           prepContext: prepContextRef.current || null,
+          whyDownContext: whyDownContextRef.current || null,
         }),
       });
       let data: any = {};
@@ -305,6 +313,7 @@ export default function AskMike({
       ]);
     } finally {
       prepContextRef.current = null;
+      whyDownContextRef.current = null;
       setLoading(false);
     }
   }
@@ -432,9 +441,11 @@ export default function AskMike({
                     : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
-                {crmSurface
-                  ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(polishAskAnswer(m.content)))
-                  : polishAskAnswer(m.content)}
+                {displayWhyDownPrompt(
+                  crmSurface
+                    ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(polishAskAnswer(m.content)))
+                    : polishAskAnswer(m.content)
+                )}
               </div>
               {m.role === "assistant" && m.error && m.retryQuestion ? (
                 <div className="mt-2">

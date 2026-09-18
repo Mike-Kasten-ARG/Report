@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       tenantId: scoped.tenant ? scoped.tenant.tenantId : "",
       surface: body && body.surface,
       prepContext: body && body.prepContext,
+      whyDownContext: body && body.whyDownContext,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
