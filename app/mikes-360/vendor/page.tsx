@@ -26,6 +26,8 @@ import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { overlaySalesmanName } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -110,6 +112,7 @@ export default function Vendor360Page() {
     },
     ASK_MIKE_TAB_ID
   );
+  const { enabled: demoMode } = useDemoMode();
   const vendor = searchParams.get("vendor") || "";
 
   const setVendor = useCallback(
@@ -166,7 +169,7 @@ export default function Vendor360Page() {
           <p className="text-xs text-m-text-muted mt-1">
             {(query.year ? query.year : "Last 3 years") +
               (query.month ? " · month " + query.month : "") +
-              (query.salesman ? " · " + query.salesman : " · All salesmen") +
+              (query.salesman ? " · " + (demoMode ? overlaySalesmanName(query.salesman) : query.salesman) : " · All salesmen") +
               (query.branch ? " · branch " + query.branch : " · All branches")}
           </p>
         </div>

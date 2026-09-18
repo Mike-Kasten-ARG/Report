@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson, maybeDemoOverlay } from "../../../lib/demo/session";
 import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
         filenameBase: "ar-open-invoices",
         sheetName: "Open AR",
         columns: Array.isArray(data.columns) ? data.columns : [],
-        rows: rows,
+        rows: await maybeDemoOverlay(rows),
         note: data.subtitle,
         truncated: truncated,
         totalRows: Number(data.totalRows || rows.length),
@@ -207,7 +208,7 @@ export async function GET(request: Request) {
     const overdueTop = overdueCust.slice(0, 12);
     const overdueTotal = overdueTop.reduce((sum, row) => sum + row.total, 0);
 
-    return NextResponse.json({
+    return demoJson({
       kpis: {
         ...kpi,
         overduePct: kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,

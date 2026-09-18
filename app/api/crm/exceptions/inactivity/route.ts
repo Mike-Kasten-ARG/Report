@@ -5,6 +5,7 @@ import {
 } from "../../../../lib/crm/inactivityExceptions";
 import { crmFollowUpHttpStatus } from "../../../../lib/crm/activitiesMvpModel";
 import { crmErrorText } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export async function GET() {
     const gated = await requireCrmManagerExceptionsApi();
     if (!gated.ok) return gated.response;
     const data = await loadCrmInactivityExceptions({ tenantId: gated.tenantId });
-    return NextResponse.json(
+    return demoJson(
       {
         ...data,
         tenantId: gated.tenantId,

@@ -141,6 +141,68 @@ test("360 identity overlays customer vs salesman without touching grades", funct
   assert.equal(salesman.identity.letter, "B");
 });
 
+test("AR / collections customer field overlays; account numbers stay", function () {
+  const ar = applyDemoOverlay({
+    rows: [{ customer: "Young Electric", custNum: "4401", salesman: "CT", balance: 88.2 }],
+  });
+  assert.equal(ar.rows[0].custNum, "4401");
+  assert.equal(ar.rows[0].balance, 88.2);
+  assert.equal(ar.rows[0].customer, overlayCustomerName("4401"));
+  assert.equal(ar.rows[0].salesman, overlaySalesmanName("CT"));
+  assert.notEqual(ar.rows[0].customer, "Young Electric");
+});
+
+test("scorecard keeps salesman filter key and overlays name/code", function () {
+  const payload = applyDemoOverlay({
+    salespeople: [{ salesman: "CT", name: "Dana Miles", code: "CT", sales: 12, score: 71 }],
+    selected: { salesman: "CT", name: "Dana Miles", code: "CT", score: 71, ytd: 900 },
+  });
+  assert.equal(payload.salespeople[0].salesman, "CT");
+  assert.equal(payload.salespeople[0].name, overlaySalesmanName("CT"));
+  assert.equal(payload.salespeople[0].code, overlaySalesmanCode("CT"));
+  assert.equal(payload.selected.salesman, "CT");
+  assert.equal(payload.selected.name, overlaySalesmanName("CT"));
+  assert.equal(payload.salespeople[0].sales, 12);
+});
+
+test("invoice variance parent by overlays row names and leaves ids", function () {
+  const customers = applyDemoOverlay({
+    by: "customer",
+    rows: [{ id: "1001", name: "Young Electric", current: 10, prior: 8, invoices: 2 }],
+  });
+  assert.equal(customers.rows[0].id, "1001");
+  assert.equal(customers.rows[0].name, overlayCustomerName("1001"));
+  assert.equal(customers.rows[0].current, 10);
+
+  const salesmen = applyDemoOverlay({
+    by: "salesman",
+    rows: [{ id: "Dana Miles", name: "Dana Miles", current: 10, prior: 8, invoices: 2 }],
+  });
+  assert.equal(salesmen.rows[0].id, "Dana Miles");
+  assert.equal(salesmen.rows[0].name, overlaySalesmanName("Dana Miles"));
+});
+
+test("inactivity exceptions hide username and slsman codes", function () {
+  const payload = applyDemoOverlay({
+    inactive: [{ userId: "u1", username: "dmiles", slsman: ["CT", "H"] }],
+  });
+  assert.equal(payload.inactive[0].userId, "u1");
+  assert.equal(payload.inactive[0].username, overlaySalesmanName("dmiles"));
+  assert.deepEqual(payload.inactive[0].slsman, [overlaySalesmanCode("CT"), overlaySalesmanCode("H")]);
+});
+
+test("sales chart keeps drill key when a display name is present", function () {
+  const payload = applyDemoOverlay({
+    salesman: "Dana Miles",
+    name: "Dana Miles",
+    total: 5000,
+    count: 3,
+  });
+  assert.equal(payload.salesman, "Dana Miles");
+  assert.equal(payload.name, overlaySalesmanName("Dana Miles"));
+  assert.equal(payload.total, 5000);
+});
+
 test("Master chrome ships Demo toggle and Mike's Supply House wordmark", function () {
   const root = process.cwd();
   const chrome = readFileSync(join(root, "app/components/CrmChrome.tsx"), "utf8");
@@ -166,6 +228,39 @@ test("Filters group summary overlays tenant name while Demo is on", function () 
   const filters = readFileSync(join(process.cwd(), "app/components/SidebarFilters.tsx"), "utf8");
   assert.match(filters, /tenantOptionLabel\(currentTenant, demoMode, selectedTenantId\)/);
   assert.match(filters, /demoMode\s*\?\s*DEMO_COMPANY_NAME/);
+  assert.match(filters, /demoMode \? overlaySalesmanName\(selectedSalesman\) : selectedSalesman/);
+});
+
+test("AR overdue grain overlays customer names", function () {
+  const payload = applyDemoOverlay({
+    overdue: [{ name: "Young Electric", total: 1200, count: 3, pct: 40 }],
+  });
+  assert.equal(payload.overdue[0].name, overlayCustomerName("Young Electric"));
+  assert.equal(payload.overdue[0].total, 1200);
+});
+
+test("identity-bearing list APIs use demoJson", function () {
+  const root = process.cwd();
+  const files = [
+    "app/api/sales/route.ts",
+    "app/api/customer-scorecard/route.ts",
+    "app/api/salesperson-scorecard/route.ts",
+    "app/api/invoice/variance/route.ts",
+    "app/api/quotes/customers/route.ts",
+    "app/api/ar/open/route.ts",
+    "app/api/drilldown/route.ts",
+    "app/api/returns/lines/route.ts",
+    "app/api/collections/tasks/route.ts",
+    "app/api/collections/over-promise/route.ts",
+    "app/lib/collections/agingApi.ts",
+    "app/api/crm/exceptions/inactivity/route.ts",
+    "app/api/crm/orders/[id]/route.ts",
+    "app/api/crm/opportunities/[id]/route.ts",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(join(root, files[i]), "utf8");
+    assert.match(src, /demoJson/, files[i] + " must return demoJson");
+  }
 });
 
 test("demo overlay never ALTERs warehouse tables", function () {

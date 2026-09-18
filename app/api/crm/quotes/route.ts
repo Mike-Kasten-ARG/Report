@@ -5,6 +5,7 @@ import { createCrmQuote, getCrmOpportunity, listCrmQuotes } from "../../../lib/c
 import { isWriteParseError, parseQuoteWrite } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, quoteStatusFromParams, searchQueryFromParams } from "../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
       opportunityId: opportunityId || null,
       scope: gated.scope,
     });
-    return NextResponse.json({
+    return demoJson({
       quotes: data.quotes,
       q: q,
       status: status,

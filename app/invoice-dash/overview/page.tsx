@@ -30,7 +30,7 @@ function SalesmanTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.salesman}</p>
+      <p className="text-white mb-1">{row.label || row.salesman}</p>
       <p className="text-m-accent">Sales: {compactMoney(Number(row.total) || 0)}</p>
       <p className="text-m-text-muted">Invoices: {Number(row.count || 0).toLocaleString("en-US")}</p>
       <p className="text-m-text-muted">Avg: {compactMoney(Number(row.avg) || 0)}</p>
@@ -124,7 +124,7 @@ export default function InvoiceOverview() {
             {sales.slice(0, 10).map((s: any, i: number) => (
               <Drillable key={i} className="flex-1 flex flex-col items-center" drilldown={{ metric: "invoices", salesman: s.salesman || s.label }}>
                 <div className="w-full bg-m-accent rounded-t" style={{ height: `${Math.min((s.total / (sales[0]?.total || 1)) * 200, 200)}px` }}></div>
-                <span className="text-xs text-m-text-muted mt-2 truncate w-full text-center">{s.salesman || s.label}</span>
+                <span className="text-xs text-m-text-muted mt-2 truncate w-full text-center">{s.name || s.salesman || s.label}</span>
                 <span className="text-xs text-white">{fmt(s.total)}</span>
               </Drillable>
             ))}
@@ -156,6 +156,7 @@ export default function InvoiceOverview() {
               <BarChart
                 data={sales.map((s: any) => ({
                   salesman: s.salesman || s.label || "Unknown",
+                  label: s.name || s.salesman || s.label || "Unknown",
                   total: Number(s.total) || 0,
                   count: Number(s.count) || 0,
                   avg: Number(s.avg) || 0,
@@ -172,7 +173,7 @@ export default function InvoiceOverview() {
               >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-                <YAxis type="category" dataKey="salesman" tick={TICK} width={148} interval={0} />
+                <YAxis type="category" dataKey="label" tick={TICK} width={148} interval={0} />
                 <Tooltip content={<SalesmanTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
                 <Bar dataKey="total" name="Sales" fill="#c2185b" radius={[0, 4, 4, 0]} cursor="pointer" />
               </BarChart>

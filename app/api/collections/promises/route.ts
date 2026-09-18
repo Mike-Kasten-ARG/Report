@@ -4,6 +4,7 @@ import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { createPromise, listPromises } from "../../../lib/collections/store";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
       to: searchParams.get("to"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 200,
     });
-    return NextResponse.json({
+    return demoJson({
       field: FOLLOW_UP_AT_FIELD,
       promises: promises,
     });

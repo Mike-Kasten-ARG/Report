@@ -12,6 +12,7 @@ import {
 } from "../../../../lib/crm/opportunityModel";
 import { crmOpportunityHref } from "../../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,7 +33,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!data) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });
     }
-    return NextResponse.json({
+    return demoJson({
       opportunity: data.opportunity,
       quotes: data.quotes,
       tenantId: gated.tenantId,
@@ -137,7 +138,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         },
       });
     }
-    return NextResponse.json({
+    return demoJson({
       opportunity: data.opportunity,
       quotes: data.quotes,
       tenantId: gated.tenantId,

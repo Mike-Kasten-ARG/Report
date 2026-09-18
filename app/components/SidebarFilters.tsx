@@ -84,7 +84,7 @@ export default function SidebarFilters({
         : "",
     year: selectedYear,
     month: selectedMonth,
-    salesman: selectedSalesman,
+    salesman: demoMode ? overlaySalesmanName(selectedSalesman) : selectedSalesman,
     branch: selectedBranch,
     productLines: selectedProductLines,
     priceGroups: selectedPriceGroups,

@@ -6,6 +6,7 @@ import { parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "../../../lib/collections/followUp";
 import { followUpDbSetupError, upsertFollowUp } from "../../../lib/collections/followUpStore";
 import { loadCollectionTasks } from "../../../lib/collections/loadTasks";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
       status: searchParams.get("status") || "",
     },
   });
-  return NextResponse.json({
+  return demoJson({
     ...data,
     field: FOLLOW_UP_AT_FIELD,
   });
@@ -130,7 +131,7 @@ export async function POST(request: Request) {
     } catch {
       // Follow-up is saved; audit is best-effort.
     }
-    return NextResponse.json({
+    return demoJson({
       ok: true,
       task: task,
       taskId: task.id,

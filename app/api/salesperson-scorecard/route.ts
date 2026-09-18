@@ -10,6 +10,7 @@ import {
 import { getSql, parseYearMonth } from "../../lib/db";
 import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { demoJson, maybeDemoOverlay } from "../../lib/demo/session";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 
@@ -335,7 +336,7 @@ export async function GET(request: Request) {
           { key: "growthPct", label: "Growth %", format: "number" },
           { key: "invoices", label: "Invoices", format: "number" },
         ],
-        rows: exportRows,
+        rows: await maybeDemoOverlay(exportRows),
       });
     }
 
@@ -438,7 +439,7 @@ export async function GET(request: Request) {
     const sixHint = "Last 6 months compares this calendar month to the score from 6 months ago.";
 
     if (!selectedKey || !peers[selectedKey]) {
-      return NextResponse.json({
+      return demoJson({
         weights: weights,
         vsLabel: ytd.vsLabel,
         peers: keys.length,
@@ -494,7 +495,7 @@ export async function GET(request: Request) {
         ? Math.round((lastScore - sixScore) * 10) / 10
         : null;
 
-    return NextResponse.json({
+    return demoJson({
       weights: weights,
       vsLabel: ytd.vsLabel,
       peers: keys.length,

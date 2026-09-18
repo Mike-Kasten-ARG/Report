@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 import { getSql, parseYearMonth } from "../../../lib/db";
 import {
   invoiceDashWindows,
@@ -133,7 +134,7 @@ export async function GET(request: Request) {
 
     const list = Array.isArray(raw) ? raw : [];
     const truncated = list.length > limit;
-    return NextResponse.json({
+    return demoJson({
       partial: "core",
       compare: windows.compare,
       by: by,

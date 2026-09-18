@@ -3,6 +3,7 @@ import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess
 import { listLetterHistory } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { parseLetterHistoryQuery } from "../../../../lib/collections/letterHistory";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
       tenantId: scoped.tenant.tenantId,
       filters: filters,
     });
-    return NextResponse.json(
+    return demoJson(
       {
         events: events,
         filters: filters,

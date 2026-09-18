@@ -16,6 +16,7 @@ import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { customerVariancePeriod } from "../../../../lib/mikes360/customerVariance";
 import { loadCustomerVarianceSoftnessBatch } from "../../../../lib/mikes360/loadCustomerVariance";
 import { parseYearMonth } from "../../../../lib/db";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
     const payload = emptyOpportunityVariancePayload(period.currentKind);
     payload.truncated = sliced.truncated;
     if (!sliced.ids.length) {
-      return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
+      return demoJson(payload, { headers: { "Cache-Control": "no-store" } });
     }
 
     const accounts = await Promise.all(
@@ -110,7 +111,7 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
+    return demoJson(payload, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load opportunity account variance");
     return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });

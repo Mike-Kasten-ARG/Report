@@ -3,6 +3,7 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/acco
 import { getCrmQuote, updateCrmQuote } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../../lib/crm/opportunityModel";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!data) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
-    return NextResponse.json({
+    return demoJson({
       quote: data.quote,
       lines: data.detail ? data.detail.lines : [],
       bookedSo: data.detail ? data.detail.bookedSo : null,

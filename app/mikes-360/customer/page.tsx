@@ -39,6 +39,8 @@ import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { overlaySalesmanName } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -55,6 +57,7 @@ export default function Customer360Page() {
     },
     ASK_MIKE_TAB_ID
   );
+  const { enabled: demoMode } = useDemoMode();
   const customer = searchParams.get("customer") || "";
 
   const setCustomer = useCallback(
@@ -108,7 +111,7 @@ export default function Customer360Page() {
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
-          (query.salesman ? " · " + query.salesman : " · All salesmen") +
+          (query.salesman ? " · " + (demoMode ? overlaySalesmanName(query.salesman) : query.salesman) : " · All salesmen") +
           (query.branch ? " · branch " + query.branch : " · All branches")
         }
         action={identity ? <ScorecardDigIn model={digIn} /> : null}

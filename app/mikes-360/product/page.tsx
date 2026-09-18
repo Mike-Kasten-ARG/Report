@@ -35,6 +35,8 @@ import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { overlaySalesmanName } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -57,6 +59,7 @@ export default function Product360Page() {
     },
     ASK_MIKE_TAB_ID
   );
+  const { enabled: demoMode } = useDemoMode();
   const product = searchParams.get("product") || searchParams.get("prod") || "";
 
   const setProduct = useCallback(
@@ -122,7 +125,7 @@ export default function Product360Page() {
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
-          (query.salesman ? " · " + query.salesman : " · All salesmen") +
+          (query.salesman ? " · " + (demoMode ? overlaySalesmanName(query.salesman) : query.salesman) : " · All salesmen") +
           (query.branch ? " · branch " + query.branch : " · All branches") +
           (query.productLine ? " · line " + query.productLine : " · All product lines") +
           (query.priceGroup ? " · price group " + query.priceGroup : " · All price groups")

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,7 +40,19 @@ export async function GET(request: Request) {
       ORDER BY total DESC NULLS LAST
       LIMIT 20
     `;
-    return NextResponse.json(result);
+    const rows = [];
+    for (let i = 0; i < result.length; i++) {
+      const row = result[i] as { salesman?: unknown; total?: unknown; count?: unknown; avg?: unknown };
+      const salesman = String(row.salesman || "Unknown");
+      rows.push({
+        salesman: salesman,
+        name: salesman,
+        total: row.total,
+        count: row.count,
+        avg: row.avg,
+      });
+    }
+    return demoJson(rows);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
