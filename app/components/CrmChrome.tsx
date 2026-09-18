@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { CRM_NAV, crmNavActive } from "../lib/crm/nav";
+import CrmAskMikeDesk, { CrmAskMikeButton } from "./CrmAskMikeDesk";
 import ProductSwitcher from "./ProductSwitcher";
 import TenantSwitcher from "./TenantSwitcher";
 
@@ -19,6 +20,7 @@ function CrmSessionControls() {
         {user.username}
       </p>
       <TenantSwitcher className="ui-input w-auto min-w-[7rem] max-w-[9rem] sm:max-w-[12rem]" />
+      <CrmAskMikeButton />
       <button
         type="button"
         onClick={function () {
@@ -66,6 +68,7 @@ export default function CrmChrome() {
           );
         })}
       </nav>
+      <CrmAskMikeDesk />
     </header>
   );
 }

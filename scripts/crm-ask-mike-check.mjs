@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const checks = [];
+
+function check(name, ok, detail) {
+  checks.push({ name: name, ok: !!ok, detail: detail || "" });
+}
+
+function read(rel) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+const layout = read("app/crm/layout.tsx");
+const chrome = read("app/components/CrmChrome.tsx");
+const host = read("app/components/CrmAskMikeHost.tsx");
+const desk = read("app/components/CrmAskMikeDesk.tsx");
+const askUi = read("app/components/AskMike.tsx");
+const savedUi = read("app/components/AskMikeSaved.tsx");
+const askOpen = read("app/lib/askMikeOpen.ts");
+const askTools = read("app/lib/askTools.ts");
+const crmAsk = read("app/lib/crm/askMike.ts");
+const crmAskTools = read("app/lib/crm/askTools.ts");
+const askRun = read("app/lib/ask/run.ts");
+const askRoute = read("app/api/ask/route.ts");
+const pkg = read("package.json");
+const accounts = read("app/lib/crm/accounts.ts");
+const contacts = read("app/lib/crm/contacts.ts");
+const schema = read("app/lib/crm/schema.sql");
+const collectionsAsk = read("app/lib/collections/askMike.ts");
+const collectionsTools = read("app/lib/collections/askTools.ts");
+const collectionsPanel = read("app/components/CollectionsAskMikePanel.tsx");
+
+check("layout still master-only", /requireMasterPage/.test(layout));
+check("layout mounts Ask Mike host", /CrmAskMikeHost/.test(layout));
+check("chrome mounts desk + button", /CrmAskMikeDesk/.test(chrome) && /CrmAskMikeButton/.test(chrome));
+check("host reuses AskMike drawer", /<AskMike/.test(host) && /surface="crm"/.test(host) && /mcubed:ask-mike/.test(host));
+check("desk reuses AskMikeSaved + Run", /AskMikeSaved/.test(desk) && /onRerun/.test(desk) && /openAskMike/.test(desk));
+check("CRM drawer hides Predict", /crmSurface/.test(askUi) && /Ask Mike · CRM/.test(askUi));
+check("saved open event still shared", /saved/.test(askOpen) && /pendingSaved/.test(askUi));
+check("AskMikeSaved still has Schedule", /AskMikeSchedules/.test(savedUi) && /Schedule/.test(savedUi));
+check("CRM tools master-gated", /CRM is master-only/.test(crmAskTools) && /get_crm_accounts/.test(crmAskTools));
+check(
+  "CRM tools cover accounts contacts prospects opps quotes dash audit",
+  /get_crm_accounts/.test(crmAskTools) &&
+    /get_crm_contacts/.test(crmAskTools) &&
+    /get_crm_prospects/.test(crmAskTools) &&
+    /get_crm_opportunities/.test(crmAskTools) &&
+    /get_crm_quotes/.test(crmAskTools) &&
+    /get_crm_open_opps_dash/.test(crmAskTools) &&
+    /get_crm_audit/.test(crmAskTools)
+);
+check("CRM tools read CRM_DATABASE_URL loaders", /listCrmAccounts/.test(crmAskTools) && /loadCrmContacts/.test(crmAskTools) && /listCrmProspects/.test(crmAskTools) && /listCrmOpportunities/.test(crmAskTools) && /listCrmQuotes/.test(crmAskTools) && /listCrmAuditEvents/.test(crmAskTools));
+check("accounts still nte_customer SELECT only", /FROM public.nte_customer/.test(accounts) && !/ALTER TABLE/.test(accounts) && !/ADD COLUMN/.test(accounts));
+check("contacts still nte_contacts", /nte_contacts/.test(contacts) && !/ALTER TABLE/.test(contacts) && !/ADD COLUMN/.test(contacts));
+check("no ADD COLUMN on NTE in CRM Ask Mike", !/ADD COLUMN/.test(crmAsk) && !/ADD COLUMN/.test(crmAskTools) && !/ALTER TABLE/.test(crmAskTools));
+check("schema pack still probe-before-CREATE", /GRANT only|Do not CREATE|CREATE TABLE IF NOT EXISTS/.test(schema));
+check("useful desk prompts", /Open pipeline/.test(crmAsk) && /Quotes out/.test(crmAsk) && /Credit hold/.test(crmAsk) && /Open prospects/.test(crmAsk) && /What changed/.test(crmAsk));
+check("CRM system prompt is not BI sales or Collections", /crmAskSystemPrompt/.test(askRun) && /not Ask Mike BI sales/.test(crmAsk) && /not Collections/.test(crmAsk) && /get_customer_360/.test(crmAsk) === false && /get_collections_aging/.test(crmAsk) === false);
+check("openaiAskTools can filter CRM", /crmOnly/.test(askTools) && /get_crm_/.test(askTools));
+check("ask tools register CRM", /CRM_ASK_TOOLS/.test(askTools));
+check("ask API still passes tenant + surface", /tenantId/.test(askRoute) && /surface/.test(askRoute));
+check("stays off Hermes B2B", !/hermes b2b/i.test(crmAskTools) && !/hermes b2b/i.test(desk) && /not Hermes/.test(crmAsk));
+check("did not rewrite Collections Ask Mike cores", /Ask Mike Collections/.test(collectionsAsk) && /get_collections_aging/.test(collectionsTools) && /CollectionsAskMikePanel/.test(collectionsPanel));
+check("npm check script", /crm-ask-mike-check/.test(pkg) && /crm\/askMike\.test\.ts/.test(pkg));
+
+let failed = 0;
+for (let i = 0; i < checks.length; i++) {
+  const row = checks[i];
+  console.log((row.ok ? "PASS" : "FAIL") + "  " + row.name + (row.detail ? "  " + row.detail : ""));
+  if (!row.ok) failed += 1;
+}
+console.log("CRM Ask Mike check: " + (checks.length - failed) + "/" + checks.length);
+process.exit(failed ? 1 : 0);

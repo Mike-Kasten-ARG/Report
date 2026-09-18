@@ -1,0 +1,329 @@
+import { listCrmAccounts, getCrmAccount } from "./accounts";
+import { resolveCrmTenantId } from "./accountsModel";
+import { listCrmAuditEvents } from "./audit";
+import { loadCrmContacts } from "./contacts";
+import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
+import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
+import { listCrmProspects } from "./prospects";
+import {
+  CRM_ASK_TOOL_NAMES,
+  compactAccountsForAsk,
+  compactAuditForAsk,
+  compactContactsForAsk,
+  compactOpenOppsDashForAsk,
+  compactOpportunitiesForAsk,
+  compactProspectsForAsk,
+  compactQuotesForAsk,
+} from "./askMike";
+import { CRM_ACCOUNTS_HREF, CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_CONTACTS_HREF } from "./nav";
+import {
+  CRM_OPPORTUNITIES_DASH_HREF,
+  CRM_OPPORTUNITIES_HREF,
+  CRM_QUOTES_HREF,
+  crmOpportunitiesHref,
+} from "./opportunityRoutes";
+import { crmAccountsHref } from "./accountsRoutes";
+import { crmContactsByAccountHref } from "./routes";
+
+type CrmAskCtx = {
+  companyTag: string | null;
+  tenantId?: string | null;
+  customer?: string;
+  isMaster?: boolean;
+};
+
+type CrmAskToolResult = {
+  ok: boolean;
+  error?: string;
+  data?: unknown;
+  sources?: Array<{ label: string; href: string; metric?: string }>;
+  nextSteps?: Array<{ label: string; href: string }>;
+};
+
+export type CrmAskToolDef = {
+  name: (typeof CRM_ASK_TOOL_NAMES)[number];
+  description: string;
+  parameters: {
+    type: "object";
+    properties: Record<string, { type: string; description?: string }>;
+    required?: string[];
+  };
+  run: (ctx: CrmAskCtx, args: Record<string, unknown>) => Promise<CrmAskToolResult>;
+};
+
+function masterGate(ctx: CrmAskCtx): CrmAskToolResult | null {
+  if (!ctx.isMaster) {
+    return { ok: false, error: "CRM is master-only." };
+  }
+  return null;
+}
+
+function requireTenant(ctx: CrmAskCtx): { ok: false; error: string } | { ok: true; tenantId: string } {
+  const denied = masterGate(ctx);
+  if (denied) return { ok: false, error: denied.error || "CRM is master-only." };
+  const tenantId = resolveCrmTenantId({
+    tenantId: ctx.tenantId,
+    tenantCompanyTag: ctx.companyTag,
+  });
+  if (!String(tenantId || "").trim()) {
+    return { ok: false, error: "Select a tenant" };
+  }
+  return { ok: true, tenantId: tenantId };
+}
+
+function argText(args: Record<string, unknown>, key: string) {
+  const text = String(args[key] == null ? "" : args[key]).trim();
+  return text && text !== "all" ? text : "";
+}
+
+function src(label: string, href: string, metric?: string): { label: string; href: string; metric?: string } {
+  const row: { label: string; href: string; metric?: string } = { label: label, href: href };
+  if (metric) row.metric = metric;
+  return row;
+}
+
+function step(label: string, href: string) {
+  return { label: label, href: href };
+}
+
+function scopedAccount(ctx: CrmAskCtx, args: Record<string, unknown>) {
+  return argText(args, "nteCustomerId") || argText(args, "account") || String(ctx.customer || "").trim();
+}
+
+export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
+  {
+    name: "get_crm_accounts",
+    description:
+      "Ask Mike CRM accounts from public.nte_customer: name, account number, status, credit hold. Master-only. CRM_DATABASE_URL.",
+    parameters: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Optional search across account name / number" },
+        nteCustomerId: { type: "string", description: "Optional single account id" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const nteCustomerId = scopedAccount(ctx, args);
+      if (nteCustomerId && !argText(args, "q")) {
+        const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId });
+        const data = compactAccountsForAsk(account ? [account] : []);
+        return {
+          ok: true,
+          data: data,
+          sources: [src("CRM Accounts", crmAccountsHref(nteCustomerId), "nte_customer")],
+          nextSteps: [
+            step("Open Accounts", CRM_ACCOUNTS_HREF),
+            step("Open contacts for this account", crmContactsByAccountHref(nteCustomerId)),
+            step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+          ],
+        };
+      }
+      const listed = await listCrmAccounts({
+        tenantId: gated.tenantId,
+        q: argText(args, "q") || nteCustomerId,
+        limit: 40,
+      });
+      const data = compactAccountsForAsk(listed);
+      return {
+        ok: true,
+        data: data,
+        sources: [src("CRM Accounts", CRM_ACCOUNTS_HREF, "nte_customer")],
+        nextSteps: [
+          step("Open Accounts", CRM_ACCOUNTS_HREF),
+          step("Open Contacts", CRM_CONTACTS_HREF),
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_crm_contacts",
+    description:
+      "Ask Mike CRM contacts from public.nte_contacts: name, email, phone, title, account. Master-only. CRM_DATABASE_URL.",
+    parameters: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Optional name / email search" },
+        nteCustomerId: { type: "string", description: "Optional account filter" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const nteCustomerId = scopedAccount(ctx, args);
+      const loaded = await loadCrmContacts({
+        partyType: "",
+        contactType: "",
+        name: "",
+        email: "",
+        q: argText(args, "q"),
+        nteCustomerId: nteCustomerId,
+        page: 1,
+        pageSize: 20,
+        lite: true,
+      });
+      return {
+        ok: true,
+        data: compactContactsForAsk(loaded.contacts, loaded.total),
+        sources: [src("CRM Contacts", CRM_CONTACTS_HREF, "nte_contacts")],
+        nextSteps: [
+          step("Open Contacts", nteCustomerId ? crmContactsByAccountHref(nteCustomerId) : CRM_CONTACTS_HREF),
+          step("Open Accounts", CRM_ACCOUNTS_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_crm_prospects",
+    description:
+      "Ask Mike CRM prospects from public.crm_prospects — companies that are not accounts yet. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Optional company / contact search" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const loaded = await listCrmProspects({
+        tenantId: gated.tenantId,
+        q: argText(args, "q"),
+        limit: 40,
+      });
+      return {
+        ok: true,
+        data: compactProspectsForAsk(loaded.prospects),
+        sources: [src("CRM Prospects", CRM_ACCOUNTS_HREF, "crm_prospects")],
+        nextSteps: [
+          step("Open Accounts (prospects live here)", CRM_ACCOUNTS_HREF),
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_crm_opportunities",
+    description:
+      "Ask Mike CRM opportunities from public.crm_opportunities: stage, amount, close date, owner, quotes. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Optional name / account search" },
+        stage: { type: "string", description: "Optional stage: Lead, Quote, Won, Lost" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const stage = argText(args, "stage");
+      const loaded = await listCrmOpportunities({
+        tenantId: gated.tenantId,
+        q: argText(args, "q") || scopedAccount(ctx, args),
+        stage: stage,
+        limit: 80,
+      });
+      return {
+        ok: true,
+        data: compactOpportunitiesForAsk(loaded.opportunities, loaded.pipeline),
+        sources: [src("CRM Opportunities", crmOpportunitiesHref({ stage: stage || null }), "crm_opportunities")],
+        nextSteps: [
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+          step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF),
+          step("Open Quotes", CRM_QUOTES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_crm_quotes",
+    description:
+      "Ask Mike CRM quotes from public.crm_quotes: number, amount, status, valid-until, opportunity. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Optional quote / opportunity / account search" },
+        opportunityId: { type: "string", description: "Optional opportunity filter" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const loaded = await listCrmQuotes({
+        tenantId: gated.tenantId,
+        q: argText(args, "q"),
+        opportunityId: argText(args, "opportunityId"),
+        limit: 40,
+      });
+      return {
+        ok: true,
+        data: compactQuotesForAsk(loaded.quotes),
+        sources: [src("CRM Quotes", CRM_QUOTES_HREF, "crm_quotes")],
+        nextSteps: [
+          step("Open Quotes", CRM_QUOTES_HREF),
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_crm_open_opps_dash",
+    description:
+      "Open Opportunities Dash: open $, weighted pipeline, aging buckets, conversion, won/lost MTD. Same numbers as /crm/opportunities/dash. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {},
+    },
+    run: async function (ctx) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400 });
+      const dash = buildOpenOpportunitiesDash(loaded.opportunities);
+      return {
+        ok: true,
+        data: compactOpenOppsDashForAsk(dash),
+        sources: [src("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
+        nextSteps: [
+          step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF),
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+          step("Open Quotes", CRM_QUOTES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_crm_audit",
+    description:
+      "CRM audit feed: who added a prospect, contact, opportunity, or quote, plus won/lost. Reads crm_audit_events. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        eventType: {
+          type: "string",
+          description: "Optional event type: prospect.created, contact.created, opportunity.created, quote.created, opportunity.won, opportunity.lost",
+        },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const loaded = await listCrmAuditEvents({
+        tenantId: gated.tenantId,
+        eventType: argText(args, "eventType") || argText(args, "type"),
+        limit: 20,
+      });
+      return {
+        ok: true,
+        data: compactAuditForAsk(loaded.events, loaded.total),
+        sources: [src("CRM Audit", CRM_AUDIT_HREF, "creates + won/lost")],
+        nextSteps: [
+          step("Open Audit", CRM_AUDIT_HREF),
+          step("Open Activity notes", CRM_ACTIVITY_HREF),
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+        ],
+      };
+    },
+  },
+];

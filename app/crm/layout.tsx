@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import CrmAskMikeHost from "../components/CrmAskMikeHost";
 import CrmChrome from "../components/CrmChrome";
 import { requireMasterPage } from "../lib/auth/requireMasterPage";
 
@@ -24,6 +25,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
     >
       <CrmChrome />
       <main className="relative z-0 flex-1">{children}</main>
+      <CrmAskMikeHost />
     </div>
   );
 }
