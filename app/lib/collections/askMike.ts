@@ -1,5 +1,5 @@
 /**
- * Ask Mike chrome for MCubed Collections.
+ * Ask Mike chrome for Ask Mike Collections.
  * Reuses the existing saved-prompt + schedule APIs (#95 / #117).
  * UI mounts in CollectionsShell + a light panel on Aging / Letters / Task List.
  * Do not fold this into Aging cards, Task List, or letter PDF.
@@ -93,7 +93,7 @@ export function collectionsAskStarters(surface: CollectionsAskSurface): Collecti
 }
 
 export function collectionsAskContextNote(surface: CollectionsAskSurface): string {
-  return "MCubed Collections · " + collectionsAskSurfaceLabel(surface);
+  return "Ask Mike Collections · " + collectionsAskSurfaceLabel(surface);
 }
 
 export function collectionsAskHref(surface: CollectionsAskSurface): string {

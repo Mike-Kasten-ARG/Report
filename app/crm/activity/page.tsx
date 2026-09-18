@@ -5,7 +5,7 @@ import CrmActivityClient from "./CrmActivityClient";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Activity · MCubed CRM",
+  title: "Activity · Ask Mike CRM",
   description: "CRM notes and last-touch on accounts and contacts.",
 };
 

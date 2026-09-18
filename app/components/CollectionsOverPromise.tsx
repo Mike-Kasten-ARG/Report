@@ -127,7 +127,7 @@ export default function CollectionsOverPromise() {
   return (
     <div>
       <div className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Over-promise worklist</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Invoices whose open AR exceeds related promise-to-pay, plus broken PTPs still carrying open dollars.

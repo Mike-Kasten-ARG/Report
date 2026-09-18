@@ -18,7 +18,7 @@ import OpportunityStageForm from "./OpportunityStageForm";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Opportunity · MCubed CRM",
+  title: "Opportunity · Ask Mike CRM",
   description: "CRM opportunity detail from public.crm_opportunities.",
 };
 

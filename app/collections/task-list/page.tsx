@@ -3,7 +3,7 @@ import CollectionsPageFrame from "../../components/CollectionsPageFrame";
 import CollectionsTaskList from "../../components/CollectionsTaskList";
 
 export const metadata: Metadata = {
-  title: "Task List · MCubed Collections",
+  title: "Task List · Ask Mike Collections",
   description: "Collections follow-up queue and calendar for aged open invoices.",
 };
 

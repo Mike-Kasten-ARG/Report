@@ -5,7 +5,7 @@ import { requireMasterPage } from "../lib/auth/requireMasterPage";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "MCubed Collections",
+  title: "Ask Mike Collections",
   description: "Collections aging, task list, over-promise worklist, and letters.",
 };
 

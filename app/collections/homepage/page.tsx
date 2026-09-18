@@ -3,7 +3,7 @@ import CollectionsAgingCards from "../../components/CollectionsAgingCards";
 import CollectionsPageFrame from "../../components/CollectionsPageFrame";
 
 export const metadata: Metadata = {
-  title: "Aging Dashboard · MCubed Collections",
+  title: "Aging Dashboard · Ask Mike Collections",
   description: "Open AR aging by days past due. Drill a bucket into Letters.",
 };
 

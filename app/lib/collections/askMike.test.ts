@@ -42,6 +42,7 @@ test("each Collections surface has saved-run starter prompts", function () {
   assert.equal(letters.length, 3);
   assert.notEqual(aging[0].question, tasks[0].question);
   assert.ok(collectionsAskContextNote("letters").indexOf("Letters") >= 0);
+  assert.equal(collectionsAskContextNote("aging"), "Ask Mike Collections · Aging");
 });
 
 test("compactAgingForAsk keeps bucket dollars without invoice rows", function () {

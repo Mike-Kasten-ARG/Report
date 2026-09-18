@@ -13,7 +13,7 @@ import {
 } from "./products";
 import { expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "./nav/tabs";
 
-test("product catalog is BI plus master-only CRM and MCubed Collections", function () {
+test("product catalog is Ask Mike BI plus master-only CRM and Collections", function () {
   assert.deepEqual(
     PRODUCTS.map(function (p) {
       return {
@@ -34,14 +34,14 @@ test("product catalog is BI plus master-only CRM and MCubed Collections", functi
       },
       {
         id: "crm",
-        label: "MCubed CRM",
+        label: "Ask Mike CRM",
         description: "CRM",
         href: "/crm",
         masterOnly: true,
       },
       {
         id: "collections",
-        label: "MCubed Collections",
+        label: "Ask Mike Collections",
         description: "Collections",
         href: COLLECTIONS_HOME_HREF,
         masterOnly: true,

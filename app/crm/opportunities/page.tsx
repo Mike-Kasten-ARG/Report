@@ -17,7 +17,7 @@ import OpportunitySearchForm from "./OpportunitySearchForm";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Opportunities · MCubed CRM",
+  title: "Opportunities · Ask Mike CRM",
   description: "Open opportunities dash and pipeline from public.crm_opportunities.",
 };
 
@@ -63,7 +63,7 @@ export default async function CrmOpportunitiesPage({
 
   return (
     <CrmOpportunitiesFrame>
-      <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed CRM</p>
+      <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike CRM</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white">Opportunities</h1>
