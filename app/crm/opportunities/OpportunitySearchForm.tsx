@@ -1,8 +1,26 @@
-import { CRM_OPPORTUNITIES_HREF, CRM_OPPORTUNITIES_SEARCH_PARAM } from "../../lib/crm/opportunityRoutes";
+import {
+  CRM_OPPORTUNITIES_HREF,
+  CRM_OPPORTUNITIES_SEARCH_PARAM,
+  CRM_STALE_DAYS_PARAM,
+  CRM_STALE_PARAM,
+  crmOpportunitiesHref,
+} from "../../lib/crm/opportunityRoutes";
+import { DEFAULT_STALE_DAYS } from "../../lib/crm/stalePipeline";
 
-export default function OpportunitySearchForm({ q }: { q: string }) {
+export default function OpportunitySearchForm({
+  q,
+  staleOnly,
+  staleDays,
+}: {
+  q: string;
+  staleOnly?: boolean;
+  staleDays?: number;
+}) {
+  const days = staleDays || DEFAULT_STALE_DAYS;
   return (
     <form action={CRM_OPPORTUNITIES_HREF} method="get" className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+      {staleOnly ? <input type="hidden" name={CRM_STALE_PARAM} value="1" /> : null}
+      {days !== DEFAULT_STALE_DAYS ? <input type="hidden" name={CRM_STALE_DAYS_PARAM} value={String(days)} /> : null}
       <div className="min-w-0 flex-1">
         <label htmlFor="crm-opp-q" className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
           Search
@@ -21,7 +39,7 @@ export default function OpportunitySearchForm({ q }: { q: string }) {
           Search
         </button>
         {q ? (
-          <a href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
+          <a href={crmOpportunitiesHref({ stale: staleOnly, staleDays: days })} className="ui-btn px-4">
             Clear
           </a>
         ) : null}

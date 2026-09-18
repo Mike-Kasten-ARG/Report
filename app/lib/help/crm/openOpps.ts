@@ -16,7 +16,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Home’s Open opportunities, Pipeline $, and Weighted pipeline cards use this dash. Opportunities in the CRM header opens the working page (KPI strip, account-softness strip, open list, create form, and board). Dash view is a focused KPI + list page. Account YTD softness is sales $ vs last year (why this account is buying less) on each open row and pipeline card — the same variance as the account page, not a separate BI tab.",
+          text: "Home’s Open opportunities, Pipeline $, and Weighted pipeline cards use this dash. Opportunities in the CRM header opens the working page (KPI strip, account-softness strip, open list, create form, and board). Dash view is a focused KPI + list page. Account YTD softness is sales $ vs last year (why this account is buying less) on each open row and pipeline card — the same variance as the account page, not a separate BI tab. A red Stale badge marks Lead/Quote deals with no logged call, email, or note in 14 days. Change Idle days on the list if your team uses a different window.",
         },
         {
           type: "callout",
@@ -37,6 +37,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "You need to mark a row Won or Lost in one click from the open list.",
             "You are creating a deal: name, account, stage, amount, close date, owner, probability, notes.",
             "You want aging — overdue close dates, 0–30 / 31–60 / 61–90 / 90+ days, or no date.",
+            "You want deals that have gone quiet — Stale only on the open list (no call, email, or note in N days).",
             "You want “why is this account soft?” next to the deal — Account YTD on the row or card, full product/line tables on opportunity detail.",
             "You want Mike’s “what is on the open opportunities dash?” without clicking through cards.",
           ],
@@ -56,7 +57,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
           items: [
             "From Home, use Work the pipeline, Open opportunities dash, or the Open Opportunities tile.",
             "From the header, click Opportunities. Use Dash view for the KPI page only; use the board lower on Opportunities to drag across stages.",
-            "Search by name or account. Stage filters (when offered) narrow the board.",
+            "Search by name or account. Stage filters (when offered) narrow the board. Use Stale only to hide deals that still have a recent logged call, email, or note.",
             "Create an opportunity with the form on Opportunities: pick an account from the book, set amount and close date.",
             "On a row, click the name for detail (stage control, fields, account variance, quotes). Use one-click Won / Lost on the open list when you do not need the full page.",
             "Read Account YTD after the list paints — Soft / Up / Flat is invoice-line dollars vs last year, not the opportunity amount. Click the chip to open the account.",
@@ -81,7 +82,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "Weighted pipeline — amount × (row probability, or the stage default).",
             "Won MTD / Lost MTD — closed this calendar month.",
             "Conversion — how many leads reached Quote, and how many reached Won.",
-            "Aging — buckets from close date (or created date when close is missing).",
+            "Aging — buckets from close date (or created date when close is missing). Stale is different: last logged call / email / note on the opportunity, not the close date.",
             "By owner — who is carrying open dollars.",
             "Account softness — how many open-deal accounts are down / up / flat vs prior-year YTD sales $. The chip’s second line is the worst-down product line when they are soft.",
           ],
@@ -101,6 +102,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
           items: [
             "Strong: “What is on the open opportunities dash — open $, weighted pipeline, aging, and conversion?”",
             "Strong: “Which open opps are overdue?”",
+            "Strong: “Which open opps are stale — no call, email, or note in 14 days?”",
             "Strong: “Show opportunities in Quote for Acme.”",
             "Weaker: “How’s sales?” — that is Ask Mike BI. Say pipeline or open opps here.",
           ],
@@ -119,7 +121,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Book an invoice or change GP%. That is Ask Mike BI.",
-            "Collect past-due AR. Aging here is close-date aging on deals, not Collections buckets.",
+            "Collect past-due AR. Aging here is close-date aging on deals, not Collections buckets. Stale is last logged activity, not AR.",
             "Create a customer. Pick an account that already exists, or capture a prospect first on Accounts.",
             "Replace Quotes. A deal can have zero quotes; a quote always points back to an opportunity.",
           ],
@@ -151,6 +153,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Set a close date. Aging and slip forecasts both need it.",
+            "Log a call, email, or note on the opportunity to clear Stale. Stage changes and next-action due dates do not count as last activity.",
             "Set probability on a row when 20% / 70% is wrong for that deal — weighted $ follows the row.",
             "Lost reason belongs on Lost deals. Fill it when you close lost.",
             "Ask Mike’s Open pipeline starter is this dash.",
@@ -168,6 +171,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Open $ looks low. — Won / Lost are excluded. Check stage and the month on won/lost MTD.",
+            "Everything looks stale. — There may be no logged call / email / note yet; the clock then starts from the deal’s created date. Log activity on the opportunity, not only the account.",
             "Weighted $ does not match open $. — Weighting is 20/70 or the row probability, not 100%.",
             "Create fails. — Name is required. Pick an account from the list when you have one.",
             "I cannot find Dash. — Opportunities → Dash view, or Home → Open opportunities.",

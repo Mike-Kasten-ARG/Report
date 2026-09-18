@@ -30,6 +30,9 @@ export const CRM_WAREHOUSE_QUOTES_TABLE = "public.nte_quotes_h";
 export const CRM_QUOTE_STATUS_PARAM = "status";
 export const CRM_OPPORTUNITIES_SEARCH_PARAM = "q";
 export const CRM_OPPORTUNITIES_STAGE_PARAM = "stage";
+export const CRM_STALE_PARAM = "stale";
+export const CRM_STALE_DAYS_PARAM = "staleDays";
+export const CRM_STALE_DAYS_DEFAULT = 14;
 
 export const CRM_OPPORTUNITIES_TABLE = "public.crm_opportunities";
 export const CRM_QUOTES_TABLE = "public.crm_quotes";
@@ -48,14 +51,56 @@ export function crmOpportunityStageHref(opportunityId?: string | null, stage?: s
   return href + "?" + CRM_OPPORTUNITIES_STAGE_PARAM + "=" + encodeURIComponent(next);
 }
 
-export function crmOpportunitiesHref(opts?: { q?: string | null; stage?: string | null }): string {
+export function crmOpportunitiesHref(opts?: {
+  q?: string | null;
+  stage?: string | null;
+  stale?: boolean | string | null;
+  staleDays?: number | string | null;
+}): string {
   const params = new URLSearchParams();
   const q = String(opts && opts.q != null ? opts.q : "").trim();
   const stage = String(opts && opts.stage != null ? opts.stage : "").trim();
   if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
   if (stage) params.set(CRM_OPPORTUNITIES_STAGE_PARAM, stage);
+  appendStaleParams(params, opts);
   const qs = params.toString();
   return qs ? CRM_OPPORTUNITIES_HREF + "?" + qs : CRM_OPPORTUNITIES_HREF;
+}
+
+export function crmOpportunitiesDashHref(opts?: {
+  stale?: boolean | string | null;
+  staleDays?: number | string | null;
+}): string {
+  const params = new URLSearchParams();
+  appendStaleParams(params, opts);
+  const qs = params.toString();
+  return qs ? CRM_OPPORTUNITIES_DASH_HREF + "?" + qs : CRM_OPPORTUNITIES_DASH_HREF;
+}
+
+function staleFlag(value: unknown): boolean {
+  if (value === true) return true;
+  const raw = String(value == null ? "" : value)
+    .trim()
+    .toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "stale" || raw === "only";
+}
+
+function staleDaysValue(value: unknown): number {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 1) return CRM_STALE_DAYS_DEFAULT;
+  return n > 365 ? 365 : n;
+}
+
+function appendStaleParams(
+  params: URLSearchParams,
+  opts?: { stale?: boolean | string | null; staleDays?: number | string | null } | null
+): void {
+  if (!opts) return;
+  if (staleFlag(opts.stale)) params.set(CRM_STALE_PARAM, "1");
+  if (opts.staleDays != null && String(opts.staleDays).trim() !== "") {
+    const days = staleDaysValue(opts.staleDays);
+    if (days !== CRM_STALE_DAYS_DEFAULT) params.set(CRM_STALE_DAYS_PARAM, String(days));
+  }
 }
 
 export function crmOpportunityVarianceApiHref(ids?: string[] | null): string {
