@@ -11,6 +11,8 @@ import {
   isPrepAccountQuestion,
 } from "../lib/crm/accountTalkTrack";
 import { fetchCrmAccountPrepContext } from "../lib/crm/accountPrepClient";
+import { CRM_PREP_MEETING_CHIP_LABEL, isPrepMeetingQuestion } from "../lib/crm/meetingBrief";
+import { openCrmMeetingPrep } from "../lib/crm/meetingPrepOpen";
 import { crmAccountIdFromPath, crmAskContextNote, crmAskStarters, crmAskSurface } from "../lib/crm/askMike";
 import AskMikeSaved from "./AskMikeSaved";
 
@@ -127,17 +129,29 @@ export default function CrmAskMikeDesk() {
         <div className="flex flex-wrap items-center gap-1.5 border-t border-m-border/60 px-3 py-2 sm:px-6">
           {starters.map(function (starter) {
             const isPrep = isPrepAccountQuestion(starter.question);
-            const disabled = isPrep && (!accountId || prepping);
+            const isMeeting = isPrepMeetingQuestion(starter.question);
+            const disabled = ((isPrep || isMeeting) && !accountId) || (isPrep && prepping);
             return (
               <Fragment key={starter.label}>
                 <button
                   type="button"
                   data-crm-prep-chip={isPrep ? "true" : undefined}
+                  data-crm-meeting-prep={isMeeting ? "true" : undefined}
                   disabled={disabled}
                   aria-busy={isPrep && prepping ? true : undefined}
-                  aria-label={isPrep ? CRM_PREP_ACCOUNT_CHIP_LABEL : starter.label}
-                  title={isPrep ? "5-beat talk track for this account" : starter.label}
+                  aria-label={isMeeting ? CRM_PREP_MEETING_CHIP_LABEL : isPrep ? CRM_PREP_ACCOUNT_CHIP_LABEL : starter.label}
+                  title={
+                    isMeeting
+                      ? "60-second meeting Brief"
+                      : isPrep
+                        ? "5-beat talk track for this account"
+                        : starter.label
+                  }
                   onClick={function () {
+                    if (isMeeting) {
+                      if (accountId) openCrmMeetingPrep({ accountId: accountId });
+                      return;
+                    }
                     if (isPrep) {
                       void runPrepAccount();
                       return;
@@ -146,7 +160,7 @@ export default function CrmAskMikeDesk() {
                   }}
                   className={
                     "min-h-8 px-2.5 py-1 rounded-full border text-[11px] " +
-                    (isPrep
+                    (isPrep || isMeeting
                       ? "border-m-accent/70 bg-m-accent/15 text-white hover:border-m-accent"
                       : "border-m-border bg-m-dark/50 text-m-text hover:text-white hover:border-m-accent/60") +
                     (disabled ? " opacity-60 cursor-not-allowed" : "")
@@ -154,7 +168,7 @@ export default function CrmAskMikeDesk() {
                 >
                   {isPrep && prepping ? "Prepping…" : starter.label}
                 </button>
-                {isPrep ? (
+                {isPrep || isMeeting ? (
                   <span aria-hidden="true" className="hidden h-5 w-px self-center bg-m-border/80 sm:inline-block" />
                 ) : null}
               </Fragment>

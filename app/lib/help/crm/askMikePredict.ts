@@ -145,6 +145,7 @@ export const CRM_ASK_MIKE_PREDICT_ARTICLE: HelpArticle = {
             "Audit — who added what, and won / lost.",
             "Predict — the five CRM forecast types above, with a next-step link.",
             "Account prep talk-track — opener, YTD vs prior, open opps, last CRM note, one ask. Missing facts are skipped. On an account record, use the Prep this account chip.",
+            "Meeting Brief — ~60 seconds: recent buy, variance, open opps, last touch. On an account record or a Today stop, use Prep this meeting. Missing facts are skipped.",
           ],
         },
       ],

@@ -92,7 +92,20 @@ check(
     /get_crm_open_opps_dash/.test(crmAskTools) &&
     /get_crm_audit/.test(crmAskTools) &&
     /get_crm_predictions/.test(crmAskTools) &&
-    /get_crm_account_prep/.test(crmAskTools)
+    /get_crm_account_prep/.test(crmAskTools) &&
+    /get_crm_meeting_prep/.test(crmAskTools)
+);
+check(
+  "Prep this meeting uses Brief exports and account-prep loaders",
+  /CRM_PREP_MEETING_CHIP_LABEL/.test(crmAsk) &&
+    /get_crm_meeting_prep/.test(crmAsk) &&
+    /formatMeetingBrief/.test(read("app/lib/crm/meetingPrep.ts")) &&
+    /loadCrmAccountPrep/.test(read("app/lib/crm/meetingPrepLoad.ts")) &&
+    /listCrmQuotes/.test(read("app/lib/crm/meetingPrepLoad.ts")) &&
+    /PrepThisMeetingButton/.test(read("app/crm/accounts/[id]/page.tsx")) &&
+    /PrepThisMeetingButton/.test(read("app/crm/today/CrmFieldClient.tsx")) &&
+    /CrmMeetingPrepHost/.test(read("app/crm/layout.tsx")) &&
+    /demoJson/.test(read("app/api/crm/accounts/[id]/meeting-prep/route.ts"))
 );
 check(
   "Prep this account uses GTown talk-track exports",

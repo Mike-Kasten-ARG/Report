@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import Customer360Link from "../../../components/Customer360Link";
 import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import AccountActivitySlot from "../../../components/crm/AccountActivitySlot";
+import PrepThisMeetingButton from "../../../components/crm/PrepThisMeetingButton";
 import { UiError } from "../../../components/UiStates";
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
@@ -91,6 +92,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
             <Link href={crmContactsHref(account.nteCustomerId)} className="ui-btn px-4">
               Contacts
             </Link>
+            <PrepThisMeetingButton accountId={account.nteCustomerId} accountName={account.name} className="ui-btn-primary px-4" />
           </div>
           {collectionsCustomerId ? (
             <CustomerVarianceSection chrome="crm" apiHref={crmAccountVarianceApiHref(account.nteCustomerId)} />

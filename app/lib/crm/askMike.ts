@@ -12,6 +12,12 @@ import {
   CRM_PREP_ACCOUNT_QUESTION,
   isPrepAccountQuestion,
 } from "./accountTalkTrack";
+import {
+  CRM_PREP_MEETING_CHIP_LABEL,
+  CRM_PREP_MEETING_GUIDANCE,
+  CRM_PREP_MEETING_QUESTION,
+  isPrepMeetingQuestion,
+} from "./meetingBrief";
 import { crmAccountHref } from "./accountsRoutes";
 import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_FIELD_HREF, CRM_HOME_HREF, CRM_TODAY_HREF, isCrmHomePath } from "./nav";
 import {
@@ -117,6 +123,10 @@ export function crmAskStarters(
       label: CRM_PREP_ACCOUNT_CHIP_LABEL,
       question: CRM_PREP_ACCOUNT_QUESTION,
     });
+    starters.unshift({
+      label: CRM_PREP_MEETING_CHIP_LABEL,
+      question: CRM_PREP_MEETING_QUESTION,
+    });
   }
   return starters;
 }
@@ -181,9 +191,11 @@ Rules:
 - Ask Mike CRM has no commissions. Never discuss commission, commission %, GP %, or pay. Quotes are status and $ only.
 - Forecasts come only from get_crm_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact.
 - Keep answers short and action-oriented: who to call, which opps are aging, which quotes expire, what just changed.
+- If the user asks to prep this meeting or wants a meeting Brief, call get_crm_meeting_prep only (account-scoped). Lead with the tool's brief.text. ${CRM_PREP_MEETING_GUIDANCE} This is not the account talk-track. Point next steps at the account href from the tool. CRM notes only — never Collections notes, aging, or PTP.
 - If the user asks to prep this account or wants a talk track, call get_crm_account_prep only (account-scoped). Lead with the tool's talkTrack. ${CRM_PREP_ACCOUNT_GUIDANCE} Point next steps at the account / opportunity hrefs from the tool. CRM notes only — never Collections notes, aging, or PTP.
 
 Tools:
+- get_crm_meeting_prep: one-account 60-second meeting Brief from recent buy (converted quote / booked SO / YTD invoices), variance, open opportunities, and last CRM touch. Use when the user says prep this meeting / meeting brief.
 - get_crm_account_prep: one-account talk track from existing variance, open opportunities, and last CRM notes/activities. Use when the user says prep this account / talk track / call prep.
 - get_crm_accounts: accounts from public.nte_customer (credit hold, status, account number).
 - get_crm_contacts: customer contacts from public.nte_contacts (vendors excluded; name, email, phone, account).
@@ -207,6 +219,10 @@ function addCrmTool(hits: string[], name: string) {
 export function suggestCrmAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
+  if (isPrepMeetingQuestion(question)) {
+    addCrmTool(hits, "get_crm_meeting_prep");
+    return hits;
+  }
   if (isPrepAccountQuestion(question)) {
     addCrmTool(hits, "get_crm_account_prep");
     return hits;
@@ -717,4 +733,5 @@ export const CRM_ASK_TOOL_NAMES = [
   "get_crm_audit",
   "get_crm_predictions",
   "get_crm_account_prep",
+  "get_crm_meeting_prep",
 ] as const;

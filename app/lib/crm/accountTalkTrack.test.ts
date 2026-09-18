@@ -164,6 +164,8 @@ test("prep-account chip constants exist and router matches expected phrases", fu
   assert.equal(isPrepAccountQuestion("prepay this invoice"), false);
   assert.equal(isPrepAccountQuestion("prep inventory"), false);
   assert.equal(isPrepAccountQuestion("prep"), false);
+  assert.equal(isPrepAccountQuestion("Prep this meeting"), false);
+  assert.equal(isPrepAccountQuestion("prep me for this meeting"), false);
   assert.equal(isPrepAccountQuestion(""), false);
   assert.doesNotMatch(String(CRM_PREP_ACCOUNT_ROUTER), /^\/prep\|/);
   assert.equal(displayCrmPrepAccountPrompt(CRM_PREP_ACCOUNT_QUESTION), CRM_PREP_ACCOUNT_CHIP_LABEL);
