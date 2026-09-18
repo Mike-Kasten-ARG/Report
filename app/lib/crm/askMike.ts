@@ -171,7 +171,7 @@ Tools:
 - get_crm_contacts: contacts from public.nte_contacts (name, email, phone, account).
 - get_crm_prospects: open prospects that are not accounts yet (public.crm_prospects).
 - get_crm_opportunities: pipeline rows and stage totals from public.crm_opportunities.
-- get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only — no commissions).
+- get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only).
 - get_crm_open_opps_dash: Open Opportunities Dash — open $, weighted pipeline, aging, conversion, won/lost MTD.
 - get_crm_audit: who added what, and when — creates plus won/lost.
 - get_crm_predictions: CRM-scoped labeled forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps).

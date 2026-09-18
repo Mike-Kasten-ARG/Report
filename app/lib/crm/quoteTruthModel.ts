@@ -146,7 +146,7 @@ export function emptyQuoteDollars(): CrmQuoteDollars {
   };
 }
 
-/** Dollars only. Never map gp_2 / gp_pct — Ask Mike CRM has no commissions. */
+/** Dollars only. Never map gp_2 / gp_pct. */
 export function mapQuoteDollars(row: Record<string, unknown>): CrmQuoteDollars {
   return {
     ordVal: parseInformMoney(first(row, ["ord_val", "ordVal"])),

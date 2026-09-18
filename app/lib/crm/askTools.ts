@@ -242,7 +242,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_quotes",
     description:
-      "Ask Mike CRM quotes from public.nte_quotes_h: open/expired/converted and $ only. No commissions. Master-only.",
+      "Ask Mike CRM quotes from public.nte_quotes_h: open/expired/converted and $ only. Master-only.",
     parameters: {
       type: "object",
       properties: {
