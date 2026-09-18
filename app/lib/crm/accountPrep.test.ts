@@ -8,6 +8,7 @@ import {
   formatAccountTalkTrack,
 } from "./accountTalkTrack";
 import {
+  activitiesToTalkInput,
   buildAccountPrepInput,
   crmAccountPrepMatchKeys,
   isCrmAccountPrepQuestion,
@@ -78,4 +79,29 @@ test("open opps stay on Lead/Quote and prep question uses GTown exports", functi
   assert.match(src, /CRM_PREP_ACCOUNT_CHIP_LABEL/);
   assert.match(src, /formatAccountTalkTrack/);
   assert.doesNotMatch(src, /commission|NTE_\*|ALTER TABLE/i);
+});
+
+test("prep notes map CRM activity body and list path expands Inform aliases", function () {
+  const notes = activitiesToTalkInput([
+    { type: "call", body: "Asked about APELIO availability", createdAt: "2026-09-17T12:00:00.000Z" },
+  ]);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].kind, "call");
+  assert.equal(notes[0].takeaway, "Asked about APELIO availability");
+  const track = mountAccountPrepTalkTrack(
+    buildAccountPrepInput({
+      accountId: "0000238",
+      account: { name: "NET POWER ELECTRIC CORP", informCustomerId: "0000238" },
+      lastActivities: notes,
+    })
+  );
+  assert.match(track.lastNote, /Asked about APELIO/);
+  const mvp = read("app/lib/crm/activitiesMvp.ts");
+  assert.match(mvp, /withExpandedAccountKeys/);
+  assert.match(mvp, /accountCustNums/);
+  assert.match(mvp, /informCustomerId/);
+  assert.match(mvp, /TRIM\(/);
+  const client = read("app/lib/crm/accountPrepClient.ts");
+  assert.match(client, /nteCustomerId/);
+  assert.match(client, /crmAccountVarianceApiHref/);
 });
