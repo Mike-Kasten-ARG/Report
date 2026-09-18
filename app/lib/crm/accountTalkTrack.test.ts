@@ -4,9 +4,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CRM_PREP_ACCOUNT_CHIP_LABEL,
+  CRM_PREP_ACCOUNT_GUIDANCE,
   CRM_PREP_ACCOUNT_QUESTION,
   CRM_PREP_ACCOUNT_ROUTER,
+  displayCrmPrepAccountPrompt,
   formatAccountTalkTrack,
+  isAccountTalkTrackActivityKind,
   isPrepAccountQuestion,
   type AccountTalkTrackInput,
 } from "./accountTalkTrack";
@@ -131,7 +134,9 @@ test("formatted payload and source stay off pay metrics and sibling products", f
   const blob = JSON.stringify(track);
   assert.doesNotMatch(blob, COMMISSION_RE);
   assert.doesNotMatch(blob, FORBIDDEN_RE);
-  const src = read("app/lib/crm/accountTalkTrack.ts").replace(CRM_PREP_ACCOUNT_QUESTION, "");
+  const src = read("app/lib/crm/accountTalkTrack.ts")
+    .replace(CRM_PREP_ACCOUNT_QUESTION, "")
+    .replace(CRM_PREP_ACCOUNT_GUIDANCE, "");
   assert.doesNotMatch(src, COMMISSION_RE);
   assert.doesNotMatch(src, /ALTER\s+TABLE|ADD\s+COLUMN/i);
   assert.doesNotMatch(src, /collections|aging|promise-to-pay|\bPTP\b/i);
@@ -145,6 +150,9 @@ test("prep-account chip constants exist and router matches expected phrases", fu
   assert.match(CRM_PREP_ACCOUNT_QUESTION, /no commissions/i);
   assert.ok(CRM_PREP_ACCOUNT_QUESTION.indexOf("one-line opener") >= 0);
   assert.ok(CRM_PREP_ACCOUNT_QUESTION.indexOf("variance flash") >= 0);
+  assert.ok(CRM_PREP_ACCOUNT_QUESTION.indexOf("~120 words") >= 0);
+  assert.ok(CRM_PREP_ACCOUNT_QUESTION.indexOf(CRM_PREP_ACCOUNT_GUIDANCE) >= 0);
+  assert.ok(CRM_PREP_ACCOUNT_GUIDANCE.indexOf("If a section has no data, say so and skip it.") >= 0);
   assert.ok(CRM_PREP_ACCOUNT_ROUTER instanceof RegExp);
   assert.equal(isPrepAccountQuestion(CRM_PREP_ACCOUNT_CHIP_LABEL), true);
   assert.equal(isPrepAccountQuestion(CRM_PREP_ACCOUNT_QUESTION), true);
@@ -152,7 +160,28 @@ test("prep-account chip constants exist and router matches expected phrases", fu
   assert.equal(isPrepAccountQuestion("talk track please"), true);
   assert.equal(isPrepAccountQuestion("call prep"), true);
   assert.equal(isPrepAccountQuestion("What quotes are open?"), false);
+  assert.equal(isPrepAccountQuestion("prepare a quote for this account"), false);
+  assert.equal(isPrepAccountQuestion("prepay this invoice"), false);
+  assert.equal(isPrepAccountQuestion("prep inventory"), false);
+  assert.equal(isPrepAccountQuestion("prep"), false);
   assert.equal(isPrepAccountQuestion(""), false);
+  assert.doesNotMatch(String(CRM_PREP_ACCOUNT_ROUTER), /^\/prep\|/);
+  assert.equal(displayCrmPrepAccountPrompt(CRM_PREP_ACCOUNT_QUESTION), CRM_PREP_ACCOUNT_CHIP_LABEL);
+  assert.equal(displayCrmPrepAccountPrompt("What quotes are open?"), "What quotes are open?");
+  assert.equal(isAccountTalkTrackActivityKind("call"), true);
+  assert.equal(isAccountTalkTrackActivityKind("letter"), false);
+});
+
+test("unknown activity kinds are skipped so only call email note land", function () {
+  const track = formatAccountTalkTrack({
+    accountLabel: "Acme",
+    lastActivities: [
+      { kind: "letter", takeaway: "Sent a dunning packet", at: "2026-09-18T12:00:00.000Z" },
+      { kind: "call", takeaway: "Confirmed the quote window", at: "2026-09-17T12:00:00.000Z" },
+    ],
+  });
+  assert.equal(track.lastNote, "Last call: Confirmed the quote window.");
+  assert.ok(track.prose.indexOf("dunning") < 0);
 });
 
 test("absent amounts and drivers are skipped, never zero-filled", function () {

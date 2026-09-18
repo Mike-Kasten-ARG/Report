@@ -125,6 +125,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
           talkTrack: context.talkTrack,
           input: context.input,
           sources: context.sources,
+          sourceNote: context.sourceNote,
           hrefs: context.hrefs,
         },
         sources: [

@@ -306,12 +306,43 @@ function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: un
   return parts.join(" AND ");
 }
 
+/** Inform cust_num + account number + nteCustomerId so seed notes match uuid list calls. */
+async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<ListCrmFollowUpsOpts> {
+  const keys: string[] = [];
+  const seen: Record<string, boolean> = {};
+  function add(raw: unknown) {
+    const value = text(raw);
+    if (!value || seen[value]) return;
+    seen[value] = true;
+    keys.push(value);
+  }
+  if (Array.isArray(opts.accountCustNums)) {
+    for (let i = 0; i < opts.accountCustNums.length; i++) add(opts.accountCustNums[i]);
+  }
+  add(opts.accountCustNum);
+  if (!keys.length) return opts;
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: keys[i] });
+      if (!account) continue;
+      add(account.informCustomerId);
+      add(account.accountNumber);
+      add(account.nteCustomerId);
+      break;
+    } catch {
+      break;
+    }
+  }
+  return { ...opts, accountCustNum: keys[0] || opts.accountCustNum, accountCustNums: keys };
+}
+
 export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmFollowUp[]> {
+  const expanded = await withExpandedAccountKeys(opts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
     const params: unknown[] = [];
-    const where = listWhere(cols, opts, params);
+    const where = listWhere(cols, expanded, params);
     const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 200) : 100;
     params.push(limit);
     const order = cols.followUpAt

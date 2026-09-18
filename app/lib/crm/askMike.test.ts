@@ -113,6 +113,10 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_crm_predictions") >= 0);
   assert.ok(prompt.indexOf("get_crm_account_prep") >= 0);
   assert.ok(prompt.indexOf("talk track") >= 0);
+  assert.ok(prompt.indexOf("~120 words") >= 0);
+  assert.ok(prompt.indexOf("one-line opener") >= 0);
+  assert.ok(prompt.indexOf("If a section has no data, say so and skip it.") >= 0);
+  assert.ok(prompt.indexOf("never Collections notes, aging, or PTP") >= 0);
   assert.ok(prompt.indexOf("A1") >= 0);
   const predictPrompt = crmAskSystemPrompt({ account: "A1", predict: true });
   assert.ok(predictPrompt.indexOf("Predict mode") >= 0);
@@ -252,6 +256,10 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.deepEqual(prep, ["get_crm_account_prep"]);
   assert.ok(isPrepAccountQuestion(CRM_PREP_ACCOUNT_QUESTION));
   assert.deepEqual(suggestCrmAskTools("Give me a talk track for this account"), ["get_crm_account_prep"]);
+  const prepareQuote = suggestCrmAskTools("prepare a quote for this account");
+  assert.ok(prepareQuote.indexOf("get_crm_quotes") >= 0);
+  assert.equal(prepareQuote.indexOf("get_crm_account_prep"), -1);
+  assert.equal(suggestCrmAskTools("prep inventory").indexOf("get_crm_account_prep"), -1);
   const predict = suggestCrmAskTools("Which opps are likely to slip and which quotes expire?");
   assert.ok(predict.indexOf("get_crm_predictions") >= 0);
   for (let i = 0; i < predict.length; i++) {

@@ -6,9 +6,11 @@
 
 import {
   CRM_PREP_ACCOUNT_CHIP_LABEL,
+  CRM_PREP_ACCOUNT_GUIDANCE,
   CRM_PREP_ACCOUNT_QUESTION,
   CRM_PREP_ACCOUNT_ROUTER,
   formatAccountTalkTrack,
+  isAccountTalkTrackActivityKind,
   isPrepAccountQuestion,
   type AccountTalkTrack,
   type AccountTalkTrackActivity,
@@ -22,11 +24,15 @@ import { CRM_OPPORTUNITIES_API_HREF, crmOpportunityHref } from "./opportunityRou
 
 export {
   CRM_PREP_ACCOUNT_CHIP_LABEL,
+  CRM_PREP_ACCOUNT_GUIDANCE,
   CRM_PREP_ACCOUNT_QUESTION,
   CRM_PREP_ACCOUNT_ROUTER,
   formatAccountTalkTrack,
   isPrepAccountQuestion,
 };
+
+const PREP_NOTE_LEAK_RE =
+  /\bPTP\b|promise[- ]to[- ]pay|aging bucket|collection letter|dunning|past[- ]due invoice/i;
 
 export const CRM_ACCOUNT_PREP_CHIP_LABEL = CRM_PREP_ACCOUNT_CHIP_LABEL;
 export const CRM_ACCOUNT_PREP_QUESTION = CRM_PREP_ACCOUNT_QUESTION;
@@ -43,15 +49,18 @@ export type CrmAccountPrepAccount = {
   creditHold?: boolean | null;
 };
 
+export type CrmAccountPrepSources = {
+  variance: CrmAccountPrepSourceStatus;
+  opportunities: CrmAccountPrepSourceStatus;
+  activities: CrmAccountPrepSourceStatus;
+};
+
 export type CrmAccountPrepContext = {
   accountId: string;
   input: AccountTalkTrackInput;
   talkTrack: AccountTalkTrack;
-  sources: {
-    variance: CrmAccountPrepSourceStatus;
-    opportunities: CrmAccountPrepSourceStatus;
-    activities: CrmAccountPrepSourceStatus;
-  };
+  sources: CrmAccountPrepSources;
+  sourceNote: string;
   hrefs: {
     account: string;
     variance: string;
@@ -183,6 +192,30 @@ export function opportunitiesToTalkInput(
   return open;
 }
 
+export function isPrepActivityLeak(value: unknown): boolean {
+  return PREP_NOTE_LEAK_RE.test(text(value));
+}
+
+export function filterPrepActivities(rows?: AccountTalkTrackActivity[] | null): AccountTalkTrackActivity[] {
+  const list = Array.isArray(rows) ? rows : [];
+  const out: AccountTalkTrackActivity[] = [];
+  for (let i = 0; i < list.length && out.length < 5; i++) {
+    const row = list[i];
+    const kind = text(row && row.kind) || "note";
+    if (!isAccountTalkTrackActivityKind(kind)) continue;
+    const takeaway = text(row && row.takeaway) || text(row && row.subject) || text(row && row.body);
+    if (!takeaway || isPrepActivityLeak(takeaway)) continue;
+    out.push({
+      kind: kind,
+      takeaway: takeaway,
+      subject: text(row && row.subject) || null,
+      body: text(row && row.body) || null,
+      at: text(row && row.at) || null,
+    });
+  }
+  return out;
+}
+
 export function activitiesToTalkInput(
   rows: Array<{
     type?: string | null;
@@ -195,10 +228,10 @@ export function activitiesToTalkInput(
   }> | null
 ): AccountTalkTrackActivity[] {
   const list = Array.isArray(rows) ? rows : [];
-  const out: AccountTalkTrackActivity[] = [];
-  for (let i = 0; i < list.length && out.length < 5; i++) {
+  const mapped: AccountTalkTrackActivity[] = [];
+  for (let i = 0; i < list.length; i++) {
     const row = list[i];
-    out.push({
+    mapped.push({
       kind: text(row.kind) || text(row.type) || "note",
       takeaway: text(row.body) || text(row.subject) || null,
       subject: text(row.subject) || null,
@@ -206,7 +239,46 @@ export function activitiesToTalkInput(
       at: text(row.at) || text(row.createdAt) || text(row.followUpAt) || null,
     });
   }
-  return out;
+  return filterPrepActivities(mapped);
+}
+
+export function accountPrepSourceNote(sources?: CrmAccountPrepSources | null): string {
+  const src = sources || { variance: "empty", opportunities: "empty", activities: "empty" };
+  const bits: string[] = [];
+  if (src.variance === "error") bits.push("Variance unavailable");
+  else if (src.variance === "empty" || src.variance === "skipped") bits.push("No variance");
+  if (src.opportunities === "error") bits.push("Open opps unavailable");
+  else if (src.opportunities === "empty") bits.push("No open opps");
+  if (src.activities === "error") bits.push("CRM notes unavailable");
+  else if (src.activities === "empty") bits.push("No CRM notes");
+  if (!bits.length) return "";
+  return bits.join(" · ") + ". Skip those beats.";
+}
+
+export function sanitizeAccountPrepContext(raw: unknown): CrmAccountPrepContext | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Partial<CrmAccountPrepContext> & {
+    input?: AccountTalkTrackInput | null;
+    sources?: CrmAccountPrepSources | null;
+  };
+  const accountId = text(row.accountId) || text(row.input && row.input.accountId);
+  if (!accountId) return null;
+  const sources: CrmAccountPrepSources = {
+    variance: row.sources && row.sources.variance ? row.sources.variance : "empty",
+    opportunities: row.sources && row.sources.opportunities ? row.sources.opportunities : "empty",
+    activities: row.sources && row.sources.activities ? row.sources.activities : "empty",
+  };
+  return buildAccountPrepContext({
+    accountId: accountId,
+    account: {
+      nteCustomerId: accountId,
+      name: row.input && row.input.accountLabel,
+    },
+    variance: row.input && row.input.variance ? row.input.variance : null,
+    openOpps: row.input && row.input.openOpps ? row.input.openOpps : [],
+    lastActivities: row.input && (row.input.lastActivities || row.input.lastNotes) ? row.input.lastActivities || row.input.lastNotes : [],
+    sources: sources,
+  });
 }
 
 export function buildAccountPrepInput(opts: {
@@ -223,7 +295,7 @@ export function buildAccountPrepInput(opts: {
     accountLabel: text(account.name) || accountId || null,
     variance: opts.variance || null,
     openOpps: Array.isArray(opts.openOpps) ? opts.openOpps : [],
-    lastActivities: Array.isArray(opts.lastActivities) ? opts.lastActivities : [],
+    lastActivities: filterPrepActivities(opts.lastActivities),
   };
 }
 
@@ -242,11 +314,13 @@ export function buildAccountPrepContext(opts: {
   const input = buildAccountPrepInput(opts);
   const talkTrack = mountAccountPrepTalkTrack(input);
   const id = text(opts.accountId) || text(input.accountId);
+  const sources = opts.sources || { variance: "empty", opportunities: "empty", activities: "empty" };
   return {
     accountId: id,
     input: input,
     talkTrack: talkTrack,
-    sources: opts.sources || { variance: "empty", opportunities: "empty", activities: "empty" },
+    sources: sources,
+    sourceNote: accountPrepSourceNote(sources),
     hrefs: {
       account: crmAccountHref(id),
       variance: crmAccountVarianceApiHref(id),
