@@ -29,7 +29,7 @@ test("CRM roles parse salesperson/manager/master", function () {
   assert.equal(isMasterSlsmanWildcard("CT"), false);
 });
 
-test("isMaster login and slsman=* see all", function () {
+test("isMaster login and role=master see all — slsman=* is not a role", function () {
   assert.deepEqual(resolveCrmBookScope({ isMaster: true, rows: [{ slsman: "CT", role: "salesperson" }] }), {
     role: "master",
     salesmanKeys: null,
@@ -53,20 +53,41 @@ test("manager sees ALL codes / full tenant — no reps map", function () {
   assert.equal(canViewCrmManagerExceptions({ role: "salesperson" }), false);
 });
 
-test("manager slsman=* is Manager / full book — not Master", function () {
-  const scope = resolveCrmBookScope({
+test("manager role wins over slsman=* — Master only when is_master / role=master", function () {
+  const managerStar = resolveCrmBookScope({
     isMaster: false,
     rows: [{ slsman: "*", role: "manager" }],
   });
-  assert.deepEqual(scope, { role: "manager", salesmanKeys: null, customerNums: null });
-  assert.equal(crmScopeSeesAll(scope), true);
-  assert.equal(canViewCrmManagerExceptions(scope), true);
-  assert.deepEqual(crmBookModeBadge(scope), {
+  assert.deepEqual(managerStar, { role: "manager", salesmanKeys: null, customerNums: null });
+  assert.equal(crmScopeSeesAll(managerStar), true);
+  assert.equal(canViewCrmManagerExceptions(managerStar), true);
+  assert.deepEqual(crmBookModeBadge(managerStar), {
     role: "manager",
     label: "Manager · full book",
     title: "Manager book — full tenant book",
   });
-  assert.notEqual(crmBookModeBadge(scope).label, "Master · all");
+  assert.notEqual(crmBookModeBadge(managerStar).label, "Master · all");
+
+  const salesStar = resolveCrmBookScope({
+    isMaster: false,
+    rows: [{ slsman: "*", role: "salesperson" }],
+  });
+  assert.equal(salesStar.role, "salesperson");
+  assert.deepEqual(salesStar.salesmanKeys, []);
+  assert.equal(crmBookModeBadge(salesStar).label, "Salesperson");
+
+  const salesCodes = resolveCrmBookScope({
+    isMaster: false,
+    rows: [
+      { slsman: "*", role: "salesperson" },
+      { slsman: "CT", role: "salesperson" },
+      { slsman: "H", role: "salesperson" },
+    ],
+  });
+  assert.equal(salesCodes.role, "salesperson");
+  assert.deepEqual(salesCodes.salesmanKeys, ["CT", "H"]);
+  assert.equal(crmBookModeBadge(salesCodes).label, "Salesperson · CT+H");
+
   const masterLogin = resolveCrmBookScope({
     isMaster: true,
     rows: [{ slsman: "*", role: "manager" }],

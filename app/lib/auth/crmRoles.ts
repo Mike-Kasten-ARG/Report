@@ -1,13 +1,10 @@
 /**
  * CRM book roles from public.crm_user_salesman (already LIVE on BI DATABASE_URL).
  *
- * Book (unrestricted / sees all):
- *   isMaster login, role=master, slsman='*', or role=manager
- * Badge / role label:
- *   master only when isMaster or role=master
- *   manager when role=manager (even if slsman='*' / full book)
- *   salesperson when scoped Inform codes
- * Salesperson book = DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user’s codes)
+ * - isMaster login or role=master → Master · all
+ * - role=manager → Manager · full book (even when slsman='*')
+ * - salesperson → DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user’s codes)
+ * slsman='*' is a book key, not a role. Master only when is_master / role=master.
  * users / nte_customer have no slsman. No NTE_* ALTER.
  */
 
@@ -130,7 +127,6 @@ export function resolveCrmBookScope(opts: {
   }
   const rows = Array.isArray(opts.rows) ? opts.rows : [];
   let role: CrmUserRole = DEFAULT_CRM_USER_ROLE;
-  let unrestricted = false;
   const codes: unknown[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -139,15 +135,12 @@ export function resolveCrmBookScope(opts: {
       return { role: "master", salesmanKeys: null, customerNums: null };
     }
     if (rowRole === "manager") role = "manager";
-    if (isMasterSlsmanWildcard(row.slsman)) {
-      unrestricted = true;
-      continue;
-    }
     const slsman = textKey(row.slsman);
-    if (slsman) codes.push(slsman);
+    // Wildcard is a book marker, not a Master promotion and not an Inform code.
+    if (slsman && !isMasterSlsmanWildcard(slsman)) codes.push(slsman);
   }
-  if (role === "manager" || unrestricted) {
-    return { role: role, salesmanKeys: null, customerNums: null };
+  if (role === "manager") {
+    return { role: "manager", salesmanKeys: null, customerNums: null };
   }
   return {
     role: "salesperson",
