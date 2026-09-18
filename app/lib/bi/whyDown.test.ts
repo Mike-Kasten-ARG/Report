@@ -297,6 +297,9 @@ test("why-down wiring stays on Invoice Dash variance SQL and Ask Mike chips", fu
   assert.equal(tools.indexOf("your-dashboard-url"), -1);
   const askMike = read("app/components/AskMike.tsx");
   assert.equal(askMike.indexOf("formatAskMikeScopeNote") >= 0, true);
+  assert.equal(askMike.indexOf("askMikeDemoEnabled") >= 0, true);
   assert.equal(askMike.indexOf("salesman \" +") >= 0 || askMike.indexOf("salesman \"+") >= 0, false);
   assert.equal(askMike.indexOf("Tenant data · year ") === -1, true);
+  const salesman360 = read("app/lib/mikes360/salesman360.ts");
+  assert.equal(salesman360.indexOf("resolveInformSalesman") >= 0, true);
 });

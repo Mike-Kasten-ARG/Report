@@ -8,6 +8,7 @@ import { GET as getQuotes } from "../../api/quotes/route";
 import { GET as getArOpen } from "../../api/ar/open/route";
 import { GET as getFilters } from "../../api/filters/route";
 import { dashHref } from "../dashHref";
+import { isDemoSalesmanDisplayName, resolveInformSalesman } from "../demo/overlay";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "../loadOpenOrderDrilldown";
 import { buildSalesDigIn } from "../scorecardDigIn";
@@ -57,7 +58,7 @@ async function polishBrief(request: Request, snap: Salesman360Snap, brief: Sales
 }
 
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
-  const selected = text(opts.salesman);
+  let selected = text(opts.salesman);
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const listFilters: Mikes360Filters = {
     year: opts.year,
@@ -65,6 +66,11 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     salesman: "",
     branch: opts.branch,
   };
+  if (selected && selected !== "all" && isDemoSalesmanDisplayName(selected)) {
+    const filterList = await callGet(getFilters, opts.request, "/api/filters", listFilters);
+    const listed = Array.isArray(filterList.data && filterList.data.salesmen) ? filterList.data.salesmen : [];
+    selected = resolveInformSalesman(selected, listed) || selected;
+  }
   const filters: Mikes360Filters = {
     year: opts.year,
     month: opts.month,

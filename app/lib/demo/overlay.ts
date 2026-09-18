@@ -265,6 +265,29 @@ export function overlaySalesmanQueryValue(codeOrName: string): string {
   return overlaySalesmanName(key);
 }
 
+/**
+ * Map a Demo display name (or already-real Inform value) back to the warehouse
+ * salesman string so SQL / sidebar filters stay real.
+ */
+export function resolveInformSalesman(query: string, candidates?: string[] | null): string {
+  const key = str(query);
+  if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
+  const list = Array.isArray(candidates) ? candidates : [];
+  for (let i = 0; i < list.length; i++) {
+    if (str(list[i]) === key) return list[i];
+  }
+  const lower = key.toLowerCase();
+  for (let i = 0; i < list.length; i++) {
+    if (str(list[i]).toLowerCase() === lower) return list[i];
+  }
+  for (let i = 0; i < list.length; i++) {
+    const raw = str(list[i]);
+    if (!raw) continue;
+    if (overlaySalesmanQueryValue(raw) === key || overlaySalesmanName(raw) === key) return raw;
+  }
+  return key;
+}
+
 export function overlaySalesmanCode(code: string): string {
   const key = str(code);
   if (!key || key.toLowerCase() === "unknown" || key.toLowerCase() === "all" || key === "*") return key;

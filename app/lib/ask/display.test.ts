@@ -59,6 +59,9 @@ test("Demo Ask Mike links overlay Inform salesman query params", function () {
   assert.equal(href.indexOf("NATHAN"), -1);
   assert.equal(href.indexOf("WEISS"), -1);
   assert.ok(href.indexOf("salesman=" + plus) >= 0 || href.indexOf("salesman=" + encodeURIComponent(demo)) >= 0);
+  const threeSixty = overlayAskSalesmanHref("/mikes-360/salesman?salesman=NATHAN+WEISS");
+  assert.equal(threeSixty.indexOf("NATHAN"), -1);
+  assert.ok(threeSixty.indexOf("salesman=" + plus) >= 0 || threeSixty.indexOf("salesman=" + encodeURIComponent(demo)) >= 0);
   const md = overlayAskVisibleSalesmanLinks(
     "See [Open Invoice Variance](/invoice-dash/variance?salesman=NATHAN+WEISS&compare=mom) or [Invoice Overview](/invoice-dash/overview?salesman=NATHAN+WEISS)."
   );

@@ -37,23 +37,47 @@ export function readStoredDemoMode(): boolean {
   return false;
 }
 
-export function readCookieDemoMode(): boolean {
-  if (typeof document === "undefined") return false;
+function rawStoredDemoValue(): string | undefined {
+  try {
+    const raw = localStorage.getItem(DEMO_STORAGE_KEY);
+    if (raw == null) return undefined;
+    const text = String(raw).trim();
+    return text || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rawCookieDemoValue(): string | undefined {
+  if (typeof document === "undefined") return undefined;
   try {
     const parts = String(document.cookie || "").split(";");
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i].trim();
       if (part.indexOf(DEMO_COOKIE + "=") === 0) {
-        return parseDemoFlag(decodeURIComponent(part.slice(DEMO_COOKIE.length + 1)));
+        const raw = decodeURIComponent(part.slice(DEMO_COOKIE.length + 1)).trim();
+        return raw || undefined;
       }
     }
   } catch {
     /* ignore */
   }
-  return false;
+  return undefined;
+}
+
+export function readCookieDemoMode(): boolean {
+  return parseDemoFlag(rawCookieDemoValue());
+}
+
+/**
+ * Raw cookie/storage value (`1` / `0`). Undefined when neither is set.
+ * Cookie wins so the client matches server resolveMasterDemoMode.
+ */
+export function readRawClientDemoValue(): string | undefined {
+  return rawCookieDemoValue() ?? rawStoredDemoValue();
 }
 
 /** Client first-paint hint so chrome does not flash Y&B before the session hydrates. */
 export function readClientDemoMode(): boolean {
-  return readStoredDemoMode() || readCookieDemoMode();
+  return parseDemoFlag(readRawClientDemoValue());
 }

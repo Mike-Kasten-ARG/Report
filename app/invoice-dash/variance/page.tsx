@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
+import { overlayAskSalesmanHref } from "../../lib/ask/display";
 import { dashHref } from "../../lib/dashHref";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import {
   filterVarianceRows,
   formatVariancePct,
@@ -125,6 +127,7 @@ function MiniRows({
 
 export default function InvoiceVariancePage() {
   const query = useInvoiceQuery();
+  const { enabled: demoMode } = useDemoMode();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -300,14 +303,16 @@ export default function InvoiceVariancePage() {
     if (by === "customer") {
       return dashHref("/mikes-360/customer", filters, { customer: row.id });
     }
-    return dashHref("/mikes-360/salesman", { ...filters, salesman: row.id }, undefined);
+    const href = dashHref("/mikes-360/salesman", { ...filters, salesman: row.id }, undefined);
+    return demoMode ? overlayAskSalesmanHref(href) : href;
   }
 
   function invoiceHref(row: InvoiceVarianceRow) {
     if (by === "customer") {
       return dashHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: row.id });
     }
-    return dashHref("/invoice-dash/drilldown", { ...filters, salesman: row.id }, { metric: "invoices" });
+    const href = dashHref("/invoice-dash/drilldown", { ...filters, salesman: row.id }, { metric: "invoices" });
+    return demoMode ? overlayAskSalesmanHref(href) : href;
   }
 
   return (

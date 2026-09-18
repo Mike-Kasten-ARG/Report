@@ -10,13 +10,16 @@ import {
   polishAskAnswer,
   sanitizeAskHref,
 } from "../lib/ask/display";
-import { formatAskMikeScopeNote } from "../lib/ask/scopeNote";
+import { askMikeDemoEnabled, formatAskMikeScopeNote } from "../lib/ask/scopeNote";
 import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
 import { displayCrmPrepMeetingPrompt, isPrepMeetingQuestion } from "../lib/crm/meetingBrief";
 import { displayWhyDownPrompt } from "../lib/bi/whyDown";
 import { openCrmMeetingPrep } from "../lib/crm/meetingPrepOpen";
+import { useDemoModeHint } from "../lib/demo/DemoModeHint";
+import { readRawClientDemoValue } from "../lib/demo/persist";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { useSelectedTenantId } from "../lib/useTenantScope";
+import { useSession } from "next-auth/react";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
@@ -121,7 +124,17 @@ export default function AskMike({
   surface?: string;
 }) {
   const tenantId = useSelectedTenantId();
+  const { data: session, status: sessionStatus } = useSession();
   const demo = useDemoMode();
+  const demoHint = useDemoModeHint();
+  const sessionUser = session && session.user;
+  const demoOn = askMikeDemoEnabled({
+    isMaster: !!(sessionUser && sessionUser.isMaster),
+    sessionDemoMode: !!(sessionUser && sessionUser.demoMode) || demo.enabled,
+    hint: demoHint || demo.enabled,
+    cookieValue: typeof document !== "undefined" ? readRawClientDemoValue() : undefined,
+    pending: sessionStatus === "loading" && !sessionUser,
+  });
   const [scopeWhy, setScopeWhy] = useState<unknown>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -220,6 +233,12 @@ export default function AskMike({
   }, [open]);
 
   useEffect(() => {
+    if (!open || !pendingWhyDownContext) return;
+    whyDownContextRef.current = pendingWhyDownContext;
+    setScopeWhy(pendingWhyDownContext);
+  }, [open, pendingWhyDownContext]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, open]);
 
@@ -304,7 +323,7 @@ export default function AskMike({
         return;
       }
       const rawAnswer = polishAskAnswer(String(data.answer || "").trim());
-      const answer = demo.enabled ? overlayAskVisibleSalesmanLinks(rawAnswer) : rawAnswer;
+      const answer = demoOn ? overlayAskVisibleSalesmanLinks(rawAnswer) : rawAnswer;
       const sources = Array.isArray(data.sources) ? data.sources : [];
       const nextSteps = Array.isArray(data.nextSteps) ? data.nextSteps : [];
       setMessages([
@@ -313,8 +332,8 @@ export default function AskMike({
           role: "assistant",
           content: answer || "I do not have that number from the dashboards. Try one of the dashes below.",
           chart: data.chart || null,
-          sources: demo.enabled ? overlayAskLinkList(sources) : sources,
-          nextSteps: demo.enabled ? overlayAskLinkList(nextSteps) : nextSteps,
+          sources: demoOn ? overlayAskLinkList(sources) : sources,
+          nextSteps: demoOn ? overlayAskLinkList(nextSteps) : nextSteps,
           error: !answer,
         },
       ]);
@@ -394,11 +413,11 @@ export default function AskMike({
               </button>
             </div>
             )}
-            <p className="text-xs text-m-text-muted mt-1">
+            <p className="text-xs text-m-text-muted mt-1" data-testid="ask-mike-scope">
               {formatAskMikeScopeNote({
                 surface: surface,
                 contextNote: contextNote,
-                demoMode: demo.enabled,
+                demoMode: demoOn,
                 year: year,
                 month: month,
                 salesman: salesman,
@@ -408,7 +427,7 @@ export default function AskMike({
                 customer: customer,
                 vendor: vendor,
                 product: product,
-                whyDownContext: scopeWhy,
+                whyDownContext: scopeWhy || pendingWhyDownContext,
               })}
             </p>
           </div>
@@ -458,7 +477,7 @@ export default function AskMike({
                 {displayWhyDownPrompt(
                   crmSurface
                     ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(polishAskAnswer(m.content)))
-                    : demo.enabled
+                    : demoOn
                     ? overlayAskVisibleSalesmanLinks(polishAskAnswer(m.content))
                     : polishAskAnswer(m.content)
                 )}
@@ -480,7 +499,7 @@ export default function AskMike({
                   {m.sources.slice(0, 6).map((src, j) => (
                     <a
                       key={j}
-                      href={sanitizeAskHref(demo.enabled ? overlayAskVisibleSalesmanLinks(src.href) : src.href)}
+                      href={sanitizeAskHref(demoOn ? overlayAskVisibleSalesmanLinks(src.href) : src.href)}
                       title={src.metric || src.label}
                       className="text-[10px] px-2 py-0.5 rounded-full border border-m-border bg-m-card text-m-text-muted hover:text-white hover:border-m-accent/50"
                     >
@@ -495,7 +514,7 @@ export default function AskMike({
                   {m.nextSteps.slice(0, 3).map((item, j) => (
                     <a
                       key={j}
-                      href={sanitizeAskHref(demo.enabled ? overlayAskVisibleSalesmanLinks(item.href) : item.href)}
+                      href={sanitizeAskHref(demoOn ? overlayAskVisibleSalesmanLinks(item.href) : item.href)}
                       className="block text-xs px-2 py-1.5 rounded border border-m-border bg-m-dark text-m-text hover:text-white hover:border-m-accent/60"
                     >
                       {item.label}

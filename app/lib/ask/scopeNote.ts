@@ -3,7 +3,25 @@
  */
 
 import { DEMO_COMPANY_NAME, overlaySalesmanQueryValue } from "../demo/overlay";
+import { resolveClientDemoMode } from "../demo/sessionFlag";
 import { isWhyDownContext, type WhyDownContext } from "../bi/whyDown";
+
+/** Cookie/session gate used by the Ask Mike header. Cookie `1`/`0` wins over a stale JWT. */
+export function askMikeDemoEnabled(input: {
+  isMaster?: boolean;
+  sessionDemoMode?: boolean;
+  hint?: boolean;
+  cookieValue?: string | null;
+  pending?: boolean;
+}): boolean {
+  return resolveClientDemoMode({
+    isMaster: !!input.isMaster,
+    sessionDemoMode: !!input.sessionDemoMode,
+    hint: !!input.hint,
+    cookieValue: input.cookieValue,
+    pending: !!input.pending,
+  });
+}
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

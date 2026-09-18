@@ -4,6 +4,7 @@ import { parseDemoFlag } from "./persist";
 import {
   demoCookieStoreValue,
   demoFlagFromUpdatePayload,
+  resolveClientDemoMode,
   resolveMasterDemoMode,
 } from "./sessionFlag";
 
@@ -82,6 +83,23 @@ test("missing cookie falls back to JWT; non-master is always off", function () {
     }).demoMode,
     false
   );
+});
+
+test("client Demo Mode keeps cookie 1 after session hydrates false", function () {
+  assert.equal(
+    resolveClientDemoMode({ isMaster: true, sessionDemoMode: false, cookieValue: "1" }),
+    true
+  );
+  assert.equal(
+    resolveClientDemoMode({ isMaster: true, sessionDemoMode: true, cookieValue: "0" }),
+    false
+  );
+  assert.equal(
+    resolveClientDemoMode({ isMaster: true, sessionDemoMode: false, hint: true }),
+    true
+  );
+  assert.equal(resolveClientDemoMode({ isMaster: false, sessionDemoMode: true, cookieValue: "1" }), false);
+  assert.equal(resolveClientDemoMode({ isMaster: false, pending: true, hint: true }), true);
 });
 
 test("nested update payload false is not ignored", function () {

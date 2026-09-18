@@ -25,6 +25,7 @@ import {
   overlaySalesmanCode,
   overlaySalesmanName,
   overlaySalesmanQueryValue,
+  resolveInformSalesman,
   overlaySisterCompany,
   overlaySku,
   overlayTenantLabel,
@@ -81,6 +82,9 @@ test("contact and salesman overlays are deterministic and distinct", function ()
   assert.equal(overlaySalesmanQueryValue("NATHAN WEISS"), avery);
   assert.equal(overlaySalesmanQueryValue(avery), avery);
   assert.equal(overlaySalesmanQueryValue("all"), "all");
+  assert.equal(resolveInformSalesman(avery, ["LEE", "NATHAN WEISS"]), "NATHAN WEISS");
+  assert.equal(resolveInformSalesman("NATHAN WEISS", ["NATHAN WEISS"]), "NATHAN WEISS");
+  assert.equal(resolveInformSalesman("all", ["NATHAN WEISS"]), "all");
 });
 
 test("hash is stable for the same key", function () {
@@ -301,7 +305,8 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
   const shell = readFileSync(join(root, "app/components/AppShell.tsx"), "utf8");
   assert.match(hint, /useDemoModeHint/);
-  assert.match(hint, /readClientDemoMode/);
+  assert.match(hint, /readRawClientDemoValue/);
+  assert.match(hint, /resolveClientDemoMode/);
   assert.match(layout, /initialDemoMode/);
   assert.match(layout, /DEMO_COOKIE/);
   assert.match(shell, /DemoModeHintProvider/);

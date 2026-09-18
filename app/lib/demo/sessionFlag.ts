@@ -68,3 +68,33 @@ export function resolveMasterDemoMode(input: ResolveDemoModeInput): ResolveDemoM
 export function demoCookieStoreValue(enabled: boolean): "1" | "0" {
   return enabled ? "1" : "0";
 }
+
+/**
+ * Client Demo Mode — same order as the JWT callback.
+ * Cookie/storage `1`/`0` wins over a stale session.user.demoMode.
+ * Hint covers first paint when the cookie has not been read yet.
+ */
+export function resolveClientDemoMode(input: {
+  isMaster: boolean;
+  sessionDemoMode?: boolean;
+  hint?: boolean;
+  cookieValue?: string | null;
+  pending?: boolean;
+}): boolean {
+  if (input.pending) {
+    if (input.cookieValue != null && String(input.cookieValue).trim() !== "") {
+      return parseDemoFlag(input.cookieValue);
+    }
+    return !!input.hint || parseDemoFlag(input.sessionDemoMode);
+  }
+  if (!input.isMaster) return false;
+  const resolved = resolveMasterDemoMode({
+    isMaster: true,
+    tokenDemoMode: input.sessionDemoMode,
+    cookieValue: input.cookieValue,
+  });
+  if (input.cookieValue != null && String(input.cookieValue).trim() !== "") {
+    return resolved.demoMode;
+  }
+  return resolved.demoMode || !!input.hint;
+}
