@@ -105,6 +105,18 @@ check(
     /fetchCrmAccountPrepContext/.test(desk) &&
     /Prepping/.test(desk)
 );
+const talkTrackSrc = read("app/lib/crm/accountTalkTrack.ts");
+check(
+  "prep router is word-bounded and does not steal prepare/prepay",
+  /\\bprep\\b/.test(talkTrackSrc) && !/\/prep\|/.test(talkTrackSrc)
+);
+check(
+  "account activity list expands Inform cust_num aliases",
+  /withExpandedAccountKeys/.test(read("app/lib/crm/activitiesMvp.ts")) &&
+    /informCustomerId/.test(read("app/lib/crm/activitiesMvp.ts")) &&
+    /accountCustNums/.test(read("app/lib/crm/activitiesMvp.ts"))
+);
+check("desk prep attaches prepContext", /prepContext/.test(desk) && /prepContext/.test(askOpen) && /pendingPrepContext/.test(askUi));
 check("CRM tools read CRM_DATABASE_URL loaders", /listCrmAccounts/.test(crmAskTools) && /loadCrmContacts/.test(crmAskTools) && /listCrmProspects/.test(crmAskTools) && /listCrmOpportunities/.test(crmAskTools) && /listCrmQuotes/.test(crmAskTools) && /listCrmAuditEvents/.test(crmAskTools));
 check("accounts still nte_customer SELECT only", /FROM public.nte_customer/.test(accounts) && !/ALTER TABLE/.test(accounts) && !/ADD COLUMN/.test(accounts));
 check("contacts still nte_contacts", /nte_contacts/.test(contacts) && !/ALTER TABLE/.test(contacts) && !/ADD COLUMN/.test(contacts));

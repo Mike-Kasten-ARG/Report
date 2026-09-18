@@ -152,6 +152,8 @@ test("prep-account chip constants exist and router matches expected phrases", fu
   assert.equal(isPrepAccountQuestion("talk track please"), true);
   assert.equal(isPrepAccountQuestion("call prep"), true);
   assert.equal(isPrepAccountQuestion("What quotes are open?"), false);
+  assert.equal(isPrepAccountQuestion("prepare a quote for this account"), false);
+  assert.equal(isPrepAccountQuestion("prepay this invoice"), false);
   assert.equal(isPrepAccountQuestion(""), false);
 });
 
