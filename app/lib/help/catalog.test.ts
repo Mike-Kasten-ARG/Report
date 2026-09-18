@@ -9,6 +9,7 @@ import { CRM_NAV } from "../crm/nav";
 import { NAV_SECTIONS, SETTINGS_TAB_ID, tabIdForPagePath } from "../nav/tabs";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
 import { COLLECTIONS_HELP_ARTICLES, COLLECTIONS_HELP_SLUGS } from "./collectionsArticles";
+import { CRM_HELP_ARTICLE_SLUGS, CRM_HELP_ARTICLES } from "./crm";
 import {
   HELP_ASK_MIKE_FIRST_SLUG,
   HELP_ASK_MIKE_MODULE_ID,
@@ -188,6 +189,37 @@ test("Collections Help is end-user copy and stays off Hermes / NTE / BI-CRM rewr
   assert.doesNotMatch(catalog, /Hermes/i);
   assert.match(askMikeFirst, /Ask Mike First/);
   assert.equal(helpModuleById("crm")?.id, "crm");
+});
+
+test("CRM Help catalog is the planned /settings/help/crm/… articles", function () {
+  const crm = helpModuleById("crm");
+  assert.ok(crm);
+  assert.deepEqual(
+    crm.articles.map(function (article) {
+      return article.slug;
+    }),
+    CRM_HELP_ARTICLE_SLUGS.slice()
+  );
+  assert.equal(crm.articles.length, 10);
+  assert.equal(crm.articles[0].slug, "overview");
+  assert.equal(crm.articles[0].featured, true);
+  assert.equal(resolveHelpLocation("crm")?.article.slug, "overview");
+  assert.equal(helpArticleHref("crm", "accounts"), "/settings/help/crm/accounts");
+  assert.equal(helpArticleHref("crm", "contacts"), "/settings/help/crm/contacts");
+  assert.equal(helpArticleHref("crm", "prospects"), "/settings/help/crm/prospects");
+  assert.equal(helpArticleHref("crm", "open-opps"), "/settings/help/crm/open-opps");
+  assert.equal(helpArticleHref("crm", "quotes"), "/settings/help/crm/quotes");
+  assert.equal(helpArticleHref("crm", "audit"), "/settings/help/crm/audit");
+  assert.equal(helpArticleHref("crm", "near-me"), "/settings/help/crm/near-me");
+  assert.equal(helpArticleHref("crm", "variance"), "/settings/help/crm/variance");
+  assert.equal(helpArticleHref("crm", "ask-mike-predict"), "/settings/help/crm/ask-mike-predict");
+  for (let i = 0; i < CRM_HELP_ARTICLES.length; i++) {
+    const article = CRM_HELP_ARTICLES[i];
+    assert.ok(article.sections.length >= 6, article.slug + " needs full Ask Mike First-style sections");
+    assert.ok(resolveHelpLocation("crm", article.slug));
+  }
+  assert.equal(helpModuleById("bi")?.articles.length, 1);
+  assert.equal(helpModuleById("collections")?.articles[0].slug, "landing");
 });
 
 test("Ask Mike First is end-user copy and Help stays off product-auth / Hermes", function () {

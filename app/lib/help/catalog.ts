@@ -11,6 +11,7 @@ import { CRM_HOME_HREF, CRM_NAV } from "../crm/nav";
 import { MASTER_SETTINGS_TAB_ID, NAV_SECTIONS } from "../nav/tabs";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
 import { COLLECTIONS_HELP_ARTICLES } from "./collectionsArticles";
+import { CRM_HELP_ARTICLES } from "./crm";
 import type { HelpArticle, HelpLocation, HelpModule, HelpScreen, HelpSection } from "./types";
 
 export const HELP_BASE_PATH = "/settings/help";
@@ -93,21 +94,7 @@ const CRM_MODULE: HelpModule = {
   openKind: "page",
   productId: "crm",
   screens: screensFrom(CRM_NAV),
-  articles: [
-    overviewArticle({
-      title: "Ask Mike CRM",
-      summary: "Accounts, contacts, prospects, pipeline, quotes, and audit.",
-      paragraphs: [
-        "Ask Mike CRM is a separate product in the logo menu — not a row in the Ask Mike BI sidebar.",
-        "Use Accounts, Contacts, Opportunities, Activity, and Audit in the CRM header. Create Prospect lives on Accounts.",
-        "Ask Mike inside CRM answers pipeline, quotes, credit hold, and what just changed. He will not quote BI sales, inventory, or Collections aging — switch products for those.",
-      ],
-      tips: [
-        "Open Ask Mike from the CRM header. Starters include open pipeline, quotes out, credit hold, open prospects, and what changed.",
-        "Predict in CRM is for slip / expire / stall forecasts, not booked pipeline.",
-      ],
-    }),
-  ],
+  articles: CRM_HELP_ARTICLES,
 };
 
 const COLLECTIONS_MODULE: HelpModule = {
