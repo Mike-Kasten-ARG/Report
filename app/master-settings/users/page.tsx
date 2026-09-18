@@ -331,7 +331,11 @@ export default function UserMasterPage() {
         <Link href="/master-settings/tenants" className="text-m-accent hover:underline">
           Tenants
         </Link>{" "}
-        first.
+        first. Assign Inform salesman codes for Ask Mike CRM under{" "}
+        <Link href="/master-settings/crm-salesman" className="text-m-accent hover:underline">
+          CRM salesman
+        </Link>
+        .
       </p>
       {error ? (
         <p className="mb-4 text-sm text-red-300" role="alert">

@@ -17,3 +17,7 @@
 -- Seed salesperson:
 --   INSERT INTO public.crm_user_salesman (user_id, tenant_id, slsman, role)
 --   VALUES ('<users.id>', '<tenants.id>', 'CT', 'salesperson');
+--
+-- Admin UI: Master Settings → CRM salesman (probe + INSERT/UPDATE/DELETE only).
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON public.crm_user_salesman TO authenticator;
+-- Do not CREATE. Do not ALTER nte_*.

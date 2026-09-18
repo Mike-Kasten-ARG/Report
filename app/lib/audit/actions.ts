@@ -69,6 +69,7 @@ export const AUDIT_ACTIONS = {
   COLLECTIONS_LETTERHEAD_SAVE: "collections.letterhead.save",
   COLLECTIONS_LETTERHEAD_DELETE: "collections.letterhead.delete",
   CRM_ACTIVITY_NOTE_CREATE: "crm.activity.note.create",
+  CRM_USER_SALESMAN_CHANGE: "crm.user_salesman.change",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
@@ -137,6 +138,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "collections.letterhead.save": "Collections document letterhead saved",
   "collections.letterhead.delete": "Collections document letterhead logo removed",
   "crm.activity.note.create": "CRM activity note",
+  "crm.user_salesman.change": "CRM salesman mapping",
 };
 
 export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
@@ -203,6 +205,7 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_SAVE] },
   { value: AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_DELETE] },
   { value: AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE] },
+  { value: AUDIT_ACTIONS.CRM_USER_SALESMAN_CHANGE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_USER_SALESMAN_CHANGE] },
 ];
 
 export function auditActionLabel(action: string) {
