@@ -30,3 +30,19 @@ test("Ask Mike rewrites yourcrm.com placeholders to in-app CRM paths", function 
   assert.equal(steps[1].href, "/crm/opportunities");
   assert.doesNotMatch(JSON.stringify(steps), /yourcrm\.com/);
 });
+
+test("Ask Mike rewrites example.com and your-dashboard-url to in-app paths", function () {
+  assert.equal(sanitizeAskHref("https://example.com/invoice-dash/variance"), "/invoice-dash/variance");
+  assert.equal(sanitizeAskHref("https://example.com/executive-scorecards/sales"), "/executive-scorecards/sales");
+  assert.equal(sanitizeAskHref("https://your-dashboard-url/sales-scorecard"), "/executive-scorecards/sales");
+  assert.equal(
+    rewriteAskPlaceholderUrls("Open https://example.com/invoice-dash/variance next."),
+    "Open /invoice-dash/variance next."
+  );
+  assert.equal(
+    rewriteAskPlaceholderUrls("See https://your-dashboard-url/executive-overview"),
+    "See /executive-overview"
+  );
+  assert.doesNotMatch(polishAskAnswer("Drivers at https://example.com/dashboard"), /example\.com/);
+  assert.doesNotMatch(polishAskAnswer("Open your-dashboard-url for the grade."), /your-dashboard-url/);
+});

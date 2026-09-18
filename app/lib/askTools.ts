@@ -35,7 +35,12 @@ import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { applyDemoOverlay } from "./demo/overlay";
 import { sessionDemoEnabled } from "./demo/session";
-import { formatWhyDownNarrative, parseWhyDownCompare } from "./bi/whyDown";
+import {
+  applyScorecardWhyDownHouse,
+  formatWhyDownNarrative,
+  isScorecardWhyDownMetric,
+  parseWhyDownCompare,
+} from "./bi/whyDown";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -1224,7 +1229,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_kpi_why_down",
     description:
-      "Why is this down?: house invoice $ current vs prior, plus ranked customers, product lines, and invoices causing the MoM or YoY move. Fail-soft when the mix is sparse.",
+      "Why is this down?: for invoice $ KPIs, house merchandise current vs prior plus ranked customers, product lines, invoices, and salesmen. For sales score / sales grade chips, explain the pts / grade delta (not invoice $ up). Fail-soft when the mix is sparse.",
     parameters: schema({
       compare: { type: "string", description: "mom or yoy. Defaults to mom." },
       customer: { type: "string", description: "Optional customer number to scope drivers." },
@@ -1244,22 +1249,39 @@ const ASK_TOOLS: AskToolDef[] = [
           whyDownContext: scoped.whyDownContext as any,
         });
         if (args.compare != null) input.compare = parseWhyDownCompare(args.compare);
-        const data = await loadWhyDownDrivers(input);
+        let data = await loadWhyDownDrivers(input);
+        const whyCtx = (scoped.whyDownContext || null) as any;
+        if (isScorecardWhyDownMetric(input.metric || (whyCtx && whyCtx.metric))) {
+          const scorecard = await callGet(getSalesScorecard, scoped, "/api/sales-scorecard");
+          data = applyScorecardWhyDownHouse(data, scorecard.ok ? scorecard.data : null, whyCtx);
+        }
         const overlayOn = await sessionDemoEnabled();
         const shown = overlayOn ? applyDemoOverlay(data) : data;
         if (overlayOn) shown.summary = formatWhyDownNarrative(shown);
+        const scorecardMetric = isScorecardWhyDownMetric(shown.metric);
         return {
           ok: true,
           data: shown,
-          sources: [
-            source("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare }), "MoM / YoY drivers"),
-            source("Invoice Overview", href(scoped, "/invoice-dash/overview"), "house invoice $"),
-          ],
-          nextSteps: [
-            step("Open Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare })),
-            step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
-            step("Morning Brief", href(scoped, "/executive-overview")),
-          ],
+          sources: scorecardMetric
+            ? [
+                source("Sales Scorecard", href(scoped, "/executive-scorecards/sales"), "MoM pts / grade"),
+                source("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare }), "supporting $ drivers"),
+              ]
+            : [
+                source("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare }), "MoM / YoY drivers"),
+                source("Invoice Overview", href(scoped, "/invoice-dash/overview"), "house invoice $"),
+              ],
+          nextSteps: scorecardMetric
+            ? [
+                step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
+                step("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare })),
+                step("Morning Brief", href(scoped, "/executive-overview")),
+              ]
+            : [
+                step("Open Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare })),
+                step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+                step("Morning Brief", href(scoped, "/executive-overview")),
+              ],
         };
       } catch (e: any) {
         return failed(e && e.message ? String(e.message) : "Why-down drivers failed");

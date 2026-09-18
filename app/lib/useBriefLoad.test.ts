@@ -113,6 +113,17 @@ test("mergeBrief drops a core leftover sales-grade when slices has no sales-grad
   assert.equal(String(merged.mikeSays).indexOf("C+") >= 0, true);
 });
 
+test("mergeBrief lets slices fill MoM pts onto core n/a", function () {
+  const merged = mergeBrief(
+    { ytd: 100, momDelta: null, partial: "core" },
+    { partial: "slices", lytd: 90, momDelta: -1.1, monthScore: 62.1, priorMonthScore: 63.2 }
+  );
+  assert.equal(merged.momDelta, -1.1);
+  assert.equal(merged.monthScore, 62.1);
+  assert.equal(merged.priorMonthScore, 63.2);
+  assert.equal(merged.ytd, 100);
+});
+
 test("mergeBrief lets slices fill LMTD/LYTD onto core without wiping week sales", function () {
   const merged = mergeBrief(
     { ytd: 100, mtd: 20, thisWeek: 8, lastWeek: 7, partial: "core" },

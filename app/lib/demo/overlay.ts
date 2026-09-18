@@ -432,6 +432,7 @@ function isContactish(obj: Record<string, unknown>): boolean {
 
 function isSalesmanIdentity(obj: Record<string, unknown>): boolean {
   if (isCustomerish(obj) || isContactish(obj) || isOpportunityOrQuote(obj) || isVendorish(obj)) return false;
+  if (str(obj.kind) === "salesman") return true;
   if (obj.code != null && (obj.letter != null || obj.letterLabel != null || obj.letter_label != null || obj.salesman != null)) {
     return true;
   }
@@ -480,6 +481,32 @@ function overlayVendorChartList(value: unknown[]): unknown[] {
     }
     if (typeof item === "string") {
       out.push(overlayVendorName(item));
+      continue;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+function overlaySalesmanDriverList(value: unknown[]): unknown[] {
+  const out: unknown[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (item && typeof item === "object") {
+      const prior = item as Record<string, unknown>;
+      const rec = applyDemoOverlay(item) as Record<string, unknown>;
+      const key = str(prior.code) || str(prior.salesman) || str(prior.id) || str(prior.name);
+      if (typeof rec.name === "string" && rec.name.trim()) {
+        rec.name = overlaySalesmanName(key || rec.name);
+      }
+      if (typeof rec.salesman === "string" && rec.salesman.trim()) {
+        rec.salesman = overlaySalesmanName(str(prior.salesman) || key);
+      }
+      out.push(rec);
+      continue;
+    }
+    if (typeof item === "string") {
+      out.push(item);
       continue;
     }
     out.push(item);
@@ -588,9 +615,9 @@ const PRODUCT_LINE_KEYS: Record<string, true> = {
   price_group: true,
 };
 
-/** Filter / selection keys must stay real so URL params and SQL still match. */
+/** Filter / selection keys must stay real so URL params and SQL still match.
+ *  `salesmen` string arrays stay real; object arrays (Why-down drivers) overlay. */
 const SKIP_KEYS: Record<string, true> = {
-  salesmen: true,
   selectedSalesman: true,
   selectedCustomer: true,
   selectedVendor: true,
@@ -628,6 +655,38 @@ function overlayRecord(
     const value = obj[key];
     if (SKIP_KEYS[key]) {
       out[key] = value;
+      continue;
+    }
+    if (key === "salesmen") {
+      if (isStringArray(value)) {
+        out[key] = value;
+        continue;
+      }
+      if (Array.isArray(value)) {
+        out[key] = overlaySalesmanDriverList(value);
+        continue;
+      }
+    }
+    if (key === "rows" && Array.isArray(value) && str(obj.by) === "salesman") {
+      out[key] = overlaySalesmanDriverList(value);
+      continue;
+    }
+    if (key === "rows" && Array.isArray(value) && str(obj.by) === "customer") {
+      const rows: unknown[] = [];
+      for (let r = 0; r < value.length; r++) {
+        const item = value[r];
+        if (item && typeof item === "object") {
+          const rec = applyDemoOverlay(item) as Record<string, unknown>;
+          const prior = item as Record<string, unknown>;
+          if (typeof rec.name === "string" && rec.name.trim()) {
+            rec.name = overlayCustomerName(str(prior.id) || rec.name);
+          }
+          rows.push(rec);
+          continue;
+        }
+        rows.push(item);
+      }
+      out[key] = rows;
       continue;
     }
     if ((key === "customers" || key === "vendors") && isStringArray(value)) {
@@ -784,7 +843,8 @@ function overlayRecord(
 
 /**
  * Walk a JSON payload and rewrite identity fields. Safe to call only when
- * Demo Mode is on. Filter option arrays (`salesmen`) are left intact.
+ * Demo Mode is on. Filter option string arrays (`salesmen`) are left intact;
+ * Why-down / variance salesman driver objects are overlaid.
  * Nested Brief / citation objects inherit the parent account id + raw name
  * so opener/text replace Inform names even when the child has no accountName.
  */

@@ -16,6 +16,13 @@ function moneyLabel(n: number | null | undefined) {
   return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
+function ptsLabel(n: number | null | undefined) {
+  if (n == null || !Number.isFinite(Number(n))) return "";
+  const v = Number(n);
+  const sign = v > 0 ? "+" : "";
+  return sign + v.toFixed(1) + " pts";
+}
+
 export const WHY_DOWN_CHIP_LABEL = "Why is this down?";
 
 export const WHY_DOWN_GUIDANCE =
@@ -77,6 +84,8 @@ export type WhyDownDriver = {
   invDate?: string;
 };
 
+export type WhyDownUnit = "money" | "pts";
+
 export type WhyDownHouse = {
   current: number;
   prior: number;
@@ -92,8 +101,10 @@ export type WhyDownPayload = {
   compare: VarianceCompare;
   metric: WhyDownMetric;
   label: string;
+  unit: WhyDownUnit;
   windows: InvoiceVarianceWindows | null;
   house: WhyDownHouse | null;
+  dollarHouse?: WhyDownHouse | null;
   customers: WhyDownDriver[];
   lines: WhyDownDriver[];
   invoices: WhyDownDriver[];
@@ -104,6 +115,10 @@ export type WhyDownPayload = {
 };
 
 export const WHY_DOWN_DRIVER_LIMIT = 8;
+
+export function isScorecardWhyDownMetric(metric?: WhyDownMetric | string | null) {
+  return metric === "scorecard" || metric === "sales_grade";
+}
 
 function clean(value: unknown) {
   const text = String(value == null ? "" : value).trim();
@@ -310,11 +325,18 @@ function driverLine(row: WhyDownDriver) {
   return bits.join(" · ");
 }
 
+function isPtsWhyDown(payload: { unit?: WhyDownUnit; metric?: WhyDownMetric | string | null }) {
+  return payload.unit === "pts";
+}
+
 export function formatWhyDownNarrative(payload: {
   label?: string;
+  metric?: WhyDownMetric | string | null;
+  unit?: WhyDownUnit;
   compare?: VarianceCompare;
   windows?: InvoiceVarianceWindows | null;
   house?: WhyDownHouse | null;
+  dollarHouse?: WhyDownHouse | null;
   customers?: WhyDownDriver[];
   lines?: WhyDownDriver[];
   invoices?: WhyDownDriver[];
@@ -325,41 +347,74 @@ export function formatWhyDownNarrative(payload: {
   const house = payload.house || null;
   const windows = payload.windows || null;
   const label = String(payload.label || "This KPI").trim();
-  const currentLabel = windows ? windows.currentLabel : "current";
-  const priorLabel = windows ? windows.priorLabel : "prior";
+  const pts = isPtsWhyDown(payload);
+  const currentLabel = windows ? windows.currentLabel : pts ? "this month" : "current";
+  const priorLabel = windows ? windows.priorLabel : pts ? "last month" : "prior";
   const parts: string[] = [];
 
   if (house) {
-    const curr = moneyLabel(house.current) || "$0";
-    const prior = moneyLabel(house.prior) || "$0";
-    const delta = moneyLabel(house.delta);
-    const pct = formatVariancePct(house.pct);
     const direction = house.down ? "down" : house.delta > 0 ? "up" : "flat";
-    parts.push(
-      label +
-        " is " +
-        direction +
-        " " +
-        curr +
-        " (" +
-        currentLabel +
-        ") versus " +
-        prior +
-        " (" +
-        priorLabel +
-        ")" +
-        (delta ? ", " + delta : "") +
-        (pct !== "N/A" ? " / " + pct : "") +
-        "."
-    );
-    if (house.invoices || house.priorInvoices) {
+    if (pts) {
+      const curr = house.current.toFixed(1);
+      const prior = house.prior.toFixed(1);
+      const delta = ptsLabel(house.delta);
       parts.push(
-        "Invoice count " +
-          (house.invoices || 0).toLocaleString("en-US") +
-          " vs " +
-          (house.priorInvoices || 0).toLocaleString("en-US") +
-          " prior."
+        label +
+          " is " +
+          direction +
+          " " +
+          curr +
+          " pts (" +
+          currentLabel +
+          ") versus " +
+          prior +
+          " pts (" +
+          priorLabel +
+          ")" +
+          (delta ? ", " + delta : "") +
+          "."
       );
+      const dollars = payload.dollarHouse || null;
+      if (dollars && !dollars.down && house.down) {
+        const dollarPct = formatVariancePct(dollars.pct);
+        parts.push(
+          "Invoice merchandise is " +
+            (dollars.delta > 0 ? "up" : "flat") +
+            (dollarPct !== "N/A" ? " " + dollarPct : "") +
+            " in the same window — the grade drop is mix versus last year, not house dollars."
+        );
+      }
+    } else {
+      const curr = moneyLabel(house.current) || "$0";
+      const prior = moneyLabel(house.prior) || "$0";
+      const delta = moneyLabel(house.delta);
+      const pct = formatVariancePct(house.pct);
+      parts.push(
+        label +
+          " is " +
+          direction +
+          " " +
+          curr +
+          " (" +
+          currentLabel +
+          ") versus " +
+          prior +
+          " (" +
+          priorLabel +
+          ")" +
+          (delta ? ", " + delta : "") +
+          (pct !== "N/A" ? " / " + pct : "") +
+          "."
+      );
+      if (house.invoices || house.priorInvoices) {
+        parts.push(
+          "Invoice count " +
+            (house.invoices || 0).toLocaleString("en-US") +
+            " vs " +
+            (house.priorInvoices || 0).toLocaleString("en-US") +
+            " prior."
+        );
+      }
     }
   } else {
     parts.push(label + " does not have a house total in this window.");
@@ -433,8 +488,10 @@ export function assembleWhyDownPayload(input: {
   compare: VarianceCompare;
   metric?: WhyDownMetric;
   label?: string;
+  unit?: WhyDownUnit;
   windows?: InvoiceVarianceWindows | null;
   house?: WhyDownHouse | null;
+  dollarHouse?: WhyDownHouse | null;
   customers?: WhyDownDriver[];
   lines?: WhyDownDriver[];
   invoices?: WhyDownDriver[];
@@ -447,13 +504,17 @@ export function assembleWhyDownPayload(input: {
   const salesmen = downWhyDownDrivers(input.salesmen || []);
   const missing = (input.missing || []).slice();
   const sparse = !customers.length && !lines.length && !invoices.length;
+  const metric = input.metric || "invoice_sales";
   const payload: WhyDownPayload = {
     kind: "bi-why-down",
     compare: input.compare,
-    metric: input.metric || "invoice_sales",
-    label: String(input.label || "Invoice sales").trim() || "Invoice sales",
+    metric: metric,
+    label: String(input.label || (isScorecardWhyDownMetric(metric) ? "Sales score" : "Invoice sales")).trim() ||
+      (isScorecardWhyDownMetric(metric) ? "Sales score" : "Invoice sales"),
+    unit: input.unit || "money",
     windows: input.windows || null,
     house: input.house || null,
+    dollarHouse: input.dollarHouse || null,
     customers: customers,
     lines: lines,
     invoices: invoices,
@@ -464,6 +525,54 @@ export function assembleWhyDownPayload(input: {
   };
   payload.summary = formatWhyDownNarrative(payload);
   return payload;
+}
+
+export function applyScorecardWhyDownHouse(
+  payload: WhyDownPayload,
+  scorecard?: {
+    score?: unknown;
+    grade?: unknown;
+    mom?: { delta?: unknown; priorScore?: unknown; priorLabel?: unknown } | null;
+  } | null,
+  ctx?: WhyDownContext | null
+): WhyDownPayload {
+  if (!isScorecardWhyDownMetric(payload.metric)) return payload;
+  const score = asNumber(scorecard && scorecard.score);
+  const mom = scorecard && scorecard.mom ? scorecard.mom : null;
+  const current = asNumber(ctx && ctx.current != null ? ctx.current : score);
+  const prior = asNumber(ctx && ctx.prior != null ? ctx.prior : mom && mom.priorScore);
+  let delta = asNumber(ctx && ctx.delta != null ? ctx.delta : mom && mom.delta);
+  if (delta == null && current != null && prior != null) {
+    delta = Math.round((current - prior) * 10) / 10;
+  }
+  if (current == null && prior == null && delta == null) return payload;
+  const currN = current != null ? current : prior != null && delta != null ? Math.round((prior + delta) * 10) / 10 : 0;
+  const priorN = prior != null ? prior : current != null && delta != null ? Math.round((current - delta) * 10) / 10 : 0;
+  const deltaN = delta != null ? delta : Math.round((currN - priorN) * 10) / 10;
+  const house: WhyDownHouse = {
+    current: currN,
+    prior: priorN,
+    delta: deltaN,
+    pct: priorN !== 0 ? Math.round((deltaN / Math.abs(priorN)) * 1000) / 10 : null,
+    invoices: 0,
+    priorInvoices: 0,
+    down: deltaN < 0,
+  };
+  const next: WhyDownPayload = Object.assign({}, payload, {
+    unit: "pts" as WhyDownUnit,
+    label: String((ctx && ctx.label) || payload.label || "Sales score").trim() || "Sales score",
+    house: house,
+    dollarHouse: payload.house,
+  });
+  const priorLabel = mom && mom.priorLabel ? String(mom.priorLabel).trim() : "";
+  if (priorLabel && next.windows) {
+    next.windows = Object.assign({}, next.windows, {
+      currentLabel: "this month",
+      priorLabel: priorLabel,
+    });
+  }
+  next.summary = formatWhyDownNarrative(next);
+  return next;
 }
 
 export function whyDownLoadInputFromContext(

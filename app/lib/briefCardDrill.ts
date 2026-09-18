@@ -110,6 +110,9 @@ export type BriefCardSnapshot = {
   workingCapital?: number | null;
   exception?: { id?: string; title?: string; metric?: string; why?: string; href?: string } | null;
   prediction?: { forecast?: string; action?: string; href?: string; typeLabel?: string } | null;
+  momDelta?: number | null;
+  monthScore?: number | null;
+  priorMonthScore?: number | null;
 };
 
 /** Static map for PR / docs. Runtime hrefs still apply live sidebar filters. */
@@ -479,9 +482,31 @@ export function briefWhyDownContext(
   if (id === "exception" && src.exception) {
     const exId = String(src.exception.id || "");
     if (exId !== "sales-mom" && exId !== "sales-grade") return null;
+    const delta =
+      src.momDelta != null && Number.isFinite(Number(src.momDelta)) ? Number(src.momDelta) : -1;
+    if (!whyDownIsDown({ current: src.monthScore, prior: src.priorMonthScore, delta: delta })) return null;
     return whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {
       label: String(src.exception.title || "Sales grade").trim() || "Sales grade",
-      delta: -1,
+      current: src.monthScore,
+      prior: src.priorMonthScore,
+      delta: delta,
+    });
+  }
+  if (id === "mike-says") {
+    if (
+      !whyDownIsDown({
+        current: src.monthScore,
+        prior: src.priorMonthScore,
+        delta: src.momDelta,
+      })
+    ) {
+      return null;
+    }
+    return whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {
+      label: "Sales grade",
+      current: src.monthScore,
+      prior: src.priorMonthScore,
+      delta: src.momDelta,
     });
   }
   return null;
