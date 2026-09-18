@@ -9,10 +9,10 @@
 import { CRM_TODAY_TZ, crmLocalIsoDate, crmNyDateKey, formatCrmDay } from "./activitiesMvpModel";
 import { isOpenOpportunityStage, parseOpportunityStage } from "./opportunityModel";
 import type { CrmOpportunity } from "./opportunityModel";
+import { CRM_STALE_DAYS_DEFAULT, CRM_STALE_DAYS_PARAM, CRM_STALE_PARAM } from "./opportunityRoutes";
 
-export const DEFAULT_STALE_DAYS = 14;
-export const CRM_STALE_PARAM = "stale";
-export const CRM_STALE_DAYS_PARAM = "staleDays";
+export const DEFAULT_STALE_DAYS = CRM_STALE_DAYS_DEFAULT;
+export { CRM_STALE_PARAM, CRM_STALE_DAYS_PARAM };
 export const CRM_STALE_DAYS_MIN = 1;
 export const CRM_STALE_DAYS_MAX = 365;
 
@@ -136,11 +136,11 @@ export function markStaleOpportunities<T extends { id: string; stage: string; cr
   return out;
 }
 
-export function filterStaleOpportunities<T extends { stale?: boolean }>(rows: T[], staleOnly: boolean): T[] {
+export function filterStaleOpportunities<T>(rows: T[], staleOnly: boolean): T[] {
   if (!staleOnly) return rows;
   const out: T[] = [];
   for (let i = 0; i < rows.length; i++) {
-    if (rows[i].stale) out.push(rows[i]);
+    if ((rows[i] as { stale?: boolean }).stale) out.push(rows[i]);
   }
   return out;
 }

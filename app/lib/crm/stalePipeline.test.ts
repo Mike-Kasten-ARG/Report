@@ -232,6 +232,8 @@ test("stale pipeline reuses crm_activities last-touch and never invents a second
   const help = readFileSync(join(here, "../help/crm/openOpps.ts"), "utf8");
 
   const cleanedModel = model.replace(/hard rule: no commission[^\n]*/gi, "");
+  const routes = readFileSync(join(here, "opportunityRoutes.ts"), "utf8");
+  assert.doesNotMatch(routes, /from ["']\.\/stalePipeline["']/);
   assert.match(model, /crm_activities\.created_at/);
   assert.match(model, /call \/ email \/ note/);
   assert.doesNotMatch(model, /from ["']@neondatabase|getCrmSql\(|process\.env\.CRM_DATABASE_URL/);

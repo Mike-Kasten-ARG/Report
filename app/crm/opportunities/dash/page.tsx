@@ -3,6 +3,7 @@ import Link from "next/link";
 import { UiError } from "../../../components/UiStates";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
+import type { CrmOpportunity } from "../../../lib/crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
@@ -30,7 +31,7 @@ export default async function CrmOpportunitiesDashPage({
   const staleDays = staleDaysFromParams(searchParams);
   let error = "";
   let dash = null;
-  let openRows: ReturnType<typeof buildOpenOpportunitiesDash>["openOpportunities"] = [];
+  let openRows: CrmOpportunity[] = [];
   let staleCount = 0;
   try {
     const ctx = await resolveCrmPageContext();
@@ -40,8 +41,8 @@ export default async function CrmOpportunitiesDashPage({
       days: staleDays,
     });
     dash = buildOpenOpportunitiesDash(opportunities);
-    staleCount = dash.openOpportunities.filter(function (row) {
-      return "stale" in row && row.stale;
+    staleCount = opportunities.filter(function (row) {
+      return row.stale;
     }).length;
     openRows = filterStaleOpportunities(dash.openOpportunities, staleOnly);
   } catch (e: any) {

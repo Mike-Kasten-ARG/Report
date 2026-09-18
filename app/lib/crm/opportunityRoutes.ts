@@ -16,7 +16,6 @@
  */
 
 import { crmAccountHref } from "./accountsRoutes";
-import { CRM_STALE_DAYS_PARAM, CRM_STALE_PARAM, DEFAULT_STALE_DAYS, parseStaleDays, parseStaleOnly } from "./stalePipeline";
 
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_OPPORTUNITIES_DASH_HREF = "/crm/opportunities/dash";
@@ -31,7 +30,9 @@ export const CRM_WAREHOUSE_QUOTES_TABLE = "public.nte_quotes_h";
 export const CRM_QUOTE_STATUS_PARAM = "status";
 export const CRM_OPPORTUNITIES_SEARCH_PARAM = "q";
 export const CRM_OPPORTUNITIES_STAGE_PARAM = "stage";
-export { CRM_STALE_DAYS_PARAM, CRM_STALE_PARAM };
+export const CRM_STALE_PARAM = "stale";
+export const CRM_STALE_DAYS_PARAM = "staleDays";
+export const CRM_STALE_DAYS_DEFAULT = 14;
 
 export const CRM_OPPORTUNITIES_TABLE = "public.crm_opportunities";
 export const CRM_QUOTES_TABLE = "public.crm_quotes";
@@ -76,15 +77,29 @@ export function crmOpportunitiesDashHref(opts?: {
   return qs ? CRM_OPPORTUNITIES_DASH_HREF + "?" + qs : CRM_OPPORTUNITIES_DASH_HREF;
 }
 
+function staleFlag(value: unknown): boolean {
+  if (value === true) return true;
+  const raw = String(value == null ? "" : value)
+    .trim()
+    .toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "stale" || raw === "only";
+}
+
+function staleDaysValue(value: unknown): number {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 1) return CRM_STALE_DAYS_DEFAULT;
+  return n > 365 ? 365 : n;
+}
+
 function appendStaleParams(
   params: URLSearchParams,
   opts?: { stale?: boolean | string | null; staleDays?: number | string | null } | null
 ): void {
   if (!opts) return;
-  if (opts.stale === true || parseStaleOnly(opts.stale)) params.set(CRM_STALE_PARAM, "1");
+  if (staleFlag(opts.stale)) params.set(CRM_STALE_PARAM, "1");
   if (opts.staleDays != null && String(opts.staleDays).trim() !== "") {
-    const days = parseStaleDays(opts.staleDays);
-    if (days !== DEFAULT_STALE_DAYS) params.set(CRM_STALE_DAYS_PARAM, String(days));
+    const days = staleDaysValue(opts.staleDays);
+    if (days !== CRM_STALE_DAYS_DEFAULT) params.set(CRM_STALE_DAYS_PARAM, String(days));
   }
 }
 
