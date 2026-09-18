@@ -9,6 +9,7 @@ import { COLLECTIONS_PRODUCT_NAME, CRM_PRODUCT_NAME, PRODUCT_NAME } from "../bra
 import { COLLECTIONS_LANDING_HREF, COLLECTIONS_NAV } from "../collections/routes";
 import { CRM_HOME_HREF, CRM_NAV } from "../crm/nav";
 import { MASTER_SETTINGS_TAB_ID, NAV_SECTIONS } from "../nav/tabs";
+import { BI_HELP_ARTICLES } from "./bi";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
 import { COLLECTIONS_HELP_ARTICLES } from "./collectionsArticles";
 import type { HelpArticle, HelpLocation, HelpModule, HelpScreen, HelpSection } from "./types";
@@ -82,7 +83,7 @@ const BI_MODULE: HelpModule = {
   openKind: "ask-mike",
   productId: "bi",
   screens: biScreens(),
-  articles: [ASK_MIKE_FIRST_ARTICLE],
+  articles: BI_HELP_ARTICLES,
 };
 
 const CRM_MODULE: HelpModule = {

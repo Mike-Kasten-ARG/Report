@@ -1,0 +1,120 @@
+import type { HelpArticle } from "../types";
+
+export const GL_DASH_ARTICLE: HelpArticle = {
+  slug: "gl-dash",
+  title: "GL Dash",
+  summary:
+    "General-ledger overview, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year and month apply. This is not a salesman book.",
+  sections: [
+    {
+      id: "what-it-is",
+      heading: "What GL Dash is",
+      blocks: [
+        {
+          type: "p",
+          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. On-page filters include Report (Income Statement / Balance Sheet) and GROUP. Salesman does not cut the GL.",
+        },
+        {
+          type: "ul",
+          items: [
+            "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
+            "Cash Flow — Cash Flow Statement, indirect method, YTD through the as-of date. Badge: Ties to cash, or Off by {amount}. Bridge from beginning cash through Operations, Investing, and Financing.",
+            "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, draft/active/archived), Import CSV, compare to GL actuals. Not an ERP post.",
+            "Raw Data — monthly GL rows with Report / GROUP / Item and export.",
+            "Financial Ratios — wholesale distribution metrics from GL group balances, featured cards, 24-month trend, cash conversion days, and Why it matters for distribution.",
+          ],
+        },
+        {
+          type: "callout",
+          tone: "note",
+          title: "Two different GMROIs",
+          text: "GL Financial Ratios can show a company-level GMROI from the ledger. Inventory Dash GMROI / Turns is SKU and stock based. Do not mix the two in one sentence to Mike.",
+        },
+      ],
+    },
+    {
+      id: "when-to-use",
+      heading: "When to use GL Dash",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "You need net sales, cash flow, a ratio, or budget versus actual — not invoice merchandise mix.",
+            "You want to see whether the cash-flow bridge Ties to cash.",
+            "Ask Mike for a ratio or cash-flow read; open Raw Data to export the monthly rows.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "how-to-use",
+      heading: "How to use it",
+      blocks: [
+        {
+          type: "ol",
+          items: [
+            "Set Year and Month, then pick Report and GROUP on the page.",
+            "On Cash Flow, read Brought in versus Used (green in, red out) and the Ties to cash badge.",
+            "On Budgets, create or import, then open a budget to compare to actuals.",
+            "On Financial Ratios, use the detail table’s Why it matters column before you escalate a ratio that looks “off.”",
+          ],
+        },
+      ],
+    },
+    {
+      id: "what-you-cannot",
+      heading: "What you cannot do here",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Post a journal entry or change the ERP GL.",
+            "Filter GL by salesman the way Invoice Dash does.",
+            "Treat an imported budget as a posted ledger.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "examples",
+      heading: "Questions that work",
+      blocks: [
+        {
+          type: "examples",
+          items: [
+            {
+              title: "Net sales and margin",
+              prompt: "What is net sales YTD and gross margin percent on the GL?",
+              why: "GL Overview KPIs.",
+            },
+            {
+              title: "Cash flow",
+              prompt: "Does this year's cash flow statement tie to cash, and what drove operations?",
+              why: "Cash Flow Statement badge and bridge.",
+            },
+            {
+              title: "Ratios",
+              prompt: "What are the key financial ratios for wholesale distribution as of this GL date?",
+              why: "Financial Ratios page.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "troubleshooting",
+      heading: "Troubleshooting",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "No groups for this filter. — Widen GROUP or change Report.",
+            "Off by {amount} on Cash Flow. — The bridge does not tie; open Raw Data and the as-of date before you escalate.",
+            "Budget import fails. — Use GL account or group/dimension columns the page expects. This is not an ERP import.",
+            "Tab missing. — GL Dash is a User Master grant.",
+          ],
+        },
+      ],
+    },
+  ],
+};

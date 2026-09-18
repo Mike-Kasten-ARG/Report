@@ -29,7 +29,8 @@ export default function HelpDesk({ location }: { location?: HelpLocation | null 
       <h1 className="text-2xl font-bold text-white mb-1">Help</h1>
       <p className="text-sm text-m-text-muted mb-6">
         How to use Ask Mike BI, Ask Mike CRM, and Ask Mike Collections. Pick a product,
-        then an article. More articles can be added under each product later.
+        then an article. Ask Mike BI has the full end-user catalog; CRM and Collections
+        tabs stay on their own articles.
       </p>
 
       <nav

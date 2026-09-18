@@ -1,0 +1,180 @@
+import type { HelpArticle } from "../types";
+
+export const INVOICE_DASH_ARTICLE: HelpArticle = {
+  slug: "invoice-dash",
+  title: "Invoice Dash",
+  summary:
+    "Merchandise dollars, invoice count, GP%, mix, trends, and variance for the sidebar window. Drill any KPI or chart to Raw Data. Mike quotes the same booked numbers.",
+  sections: [
+    {
+      id: "what-it-is",
+      heading: "What Invoice Dash is",
+      blocks: [
+        {
+          type: "p",
+          text: "Invoice Dash is the shipped-invoice book in Ask Mike BI. Open it from Home or Invoice Dash in the sidebar. Landing page is Invoice Overview. You can scan, sort, drill, and export. You cannot edit an invoice.",
+        },
+        {
+          type: "ul",
+          items: [
+            "Overview — Total Revenue, Invoice Count, Avg Invoice Value, Active Customers, Gross Profit %, plus salesman and monthly charts.",
+            "Detail — Revenue, Invoices, Avg Value, GP %, monthly “Invoice Forecast” (actual monthly merchandise, not Predict), and month-to-month by year.",
+            "Margin Report — Sales $ YTD, Margin $ / % YTD and MTD, monthly margin, top and bottom customers and products, Biggest GP$ drops.",
+            "Trends — On Fire, Soft Spot, 3-Month Pace, Ticket Size, this year vs last year, Heating Up / Cooling Off salesmen, Customer Whales, invoice-size mix.",
+            "Variance — merchandise $ by Salesman or Customer, MoM or YoY. Downs sort first and expand into product and product-line mix.",
+            "Top / Bottom Products/Customers — rank SKUs or accounts by Sales, Units, Hits, GP$, GP%, or YoY.",
+            "State Breakdown — ship-to heat map and Sales by State.",
+            "Ship Via — Ship Via Distribution and Ship Via Summary.",
+          ],
+        },
+        {
+          type: "callout",
+          tone: "note",
+          title: "Raw Data is a drill, not a tab",
+          text: "Click a KPI, bar, state, or table row for Raw Data. Right-click opens it in a new tab. Export CSV and Excel live there (capped). The subtab bar does not list Drilldown.",
+        },
+      ],
+    },
+    {
+      id: "when-to-use",
+      heading: "When to use Invoice Dash",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "You need merchandise $, invoice count, or GP% for the sidebar window — or the table behind a Mike number.",
+            "You want salesman or customer variance, margin drops, or who is heating up versus last year.",
+            "You need to export invoice headers or lines.",
+            "Ask Mike first when you only need one KPI. Open the dash when you need to scan, sort, or export.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "the-numbers",
+      heading: "How the numbers work",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Total Revenue / Sales / Merchandise Amount — merchandise dollars on the invoice header for the filtered window.",
+            "Invoice Count — invoice headers, not lines.",
+            "Avg Invoice Value — merchandise $ ÷ invoice count.",
+            "Active Customers — distinct customers with at least one invoice.",
+            "Gross Profit % — GP dollars ÷ merchandise dollars.",
+            "Hits on product ranks — unique invoices that contain the SKU.",
+            "GP% ranks require at least $1,000 in sales so tiny tickets do not win the list.",
+          ],
+        },
+        {
+          type: "p",
+          text: "Comparisons: a single month uses LMTD (same calendar days last year). A full year or YTD uses LYTD (same span last year, stopping at as-of today in America/New_York when the year is still open). Variance MoM is MTD versus last-month-to-date.",
+        },
+      ],
+    },
+    {
+      id: "how-to-use",
+      heading: "How to use the subtabs",
+      blocks: [
+        {
+          type: "ol",
+          items: [
+            "Set Year, Month, Salesman, Branch, Product Line, and Price Group in Filters. Product Line and Price Group keep invoices that have at least one matching line.",
+            "Start on Overview. Salesman & customer variance in the header jumps to Variance with filters kept.",
+            "On Margin Report, read YTD/MTD cards, then Needs attention for the biggest GP$ drops versus LYTD or LMTD.",
+            "On Trends, On Fire / Soft Spot need a comparable month last year. Customer Whales only show material swings.",
+            "On Variance, pick MoM or YoY and Salesman or Customer. Expand a Down row for product-line and product downs. Names open Mike's 360; Invoices opens Raw Data.",
+            "On Top or Bottom Products/Customers, use the local Product Line / Price Group / Vendor or Category / State filters, then the rank toggles.",
+            "Click a state or ship-via row for invoices in that slice.",
+          ],
+        },
+        {
+          type: "callout",
+          tone: "tip",
+          title: "Tap for raw data",
+          text: "KPI cards say Tap for raw data. Charts say Click for raw data · right-click to open in a new tab. From an invoice row you can drill to lines; from a customer rollup you can drill to that account’s invoices.",
+        },
+      ],
+    },
+    {
+      id: "what-you-cannot",
+      heading: "What you cannot do here",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Edit, void, or reprice an invoice.",
+            "Pick an arbitrary date range beyond Year + Month.",
+            "Export from the Overview charts — export is on Raw Data.",
+            "See Invoice Dash without the Invoice Dash grant. Ask Mike is a separate grant.",
+            "Treat the Detail chart titled Invoice Forecast as Predict. That chart is booked monthly merchandise.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "examples",
+      heading: "Questions that work",
+      blocks: [
+        {
+          type: "examples",
+          items: [
+            {
+              title: "YTD GP%",
+              prompt: "What is YTD GP% on invoices?",
+              why: "Invoice Overview KPIs for the current sidebar window.",
+            },
+            {
+              title: "Merchandise and count",
+              prompt: "What are merchandise dollars and invoice count for this window?",
+              why: "Same cards as Total Revenue and Invoice Count.",
+            },
+            {
+              title: "Margin drops",
+              prompt: "Which customers and products have the biggest GP dollar drops versus last year?",
+              why: "Margin Report → Needs attention.",
+            },
+            {
+              title: "Variance",
+              prompt: "Which salesmen are down month over month on merchandise dollars?",
+              why: "Invoice Variance, MoM, group by Salesman.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "tips",
+      heading: "Tips that save time",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Set the sidebar window before you ask Mike or download Raw Data. He uses the same filters.",
+            "Variance lists downs first. If you see “Showing the worst downs first…”, narrow Filters — the list is truncated.",
+            "A Down badge is red. Mix is still available on up or flat rows; downs stay highlighted.",
+            "State color is log-scaled so smaller states stay visible next to a large one. Unknown ship-to can appear under the map.",
+            "Source chips under a Mike answer that say Invoice Overview, Invoice Variance, or Margin Report open those subtabs.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "troubleshooting",
+      heading: "Troubleshooting",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "API Error — retry. If it repeats, clear Filters or pick a tighter year.",
+            "No salesman sales / No monthly invoice data / No rows for this filter. — The window is empty, not broken. Widen year or clear product line.",
+            "Need a comparable month last year / Not enough months. — Trends headline cards need prior-year months to compare.",
+            "Variance mix says Loading product mix… then errors. — Retry the expand. You can still open Invoices for that row.",
+            "Export stops early. — Raw Data caps at a large row limit. Narrow the filter and export again.",
+            "Tab missing. — Invoice Dash is a User Master grant. Ask a master user, then sign out and back in.",
+          ],
+        },
+      ],
+    },
+  ],
+};
