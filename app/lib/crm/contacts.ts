@@ -16,6 +16,12 @@ import {
   type CrmContactHygienePatch,
   type CrmContactType,
 } from "./contactHygiene";
+import {
+  applyContactOverrides,
+  findOverrideContactIds,
+  upsertContactOverride,
+  type CrmContactProfilePatch,
+} from "./contactOverrides";
 import { type CrmContactCreate } from "./contactCreate";
 import { writeCrmAuditEvent } from "./audit";
 import { getContactsSql } from "./contactsDb";
@@ -65,6 +71,9 @@ export type CrmContact = {
   email: string;
   phone: string;
   title: string;
+  emailSource?: "override" | "inform";
+  phoneSource?: "override" | "inform";
+  titleSource?: "override" | "inform";
   nteCustomerId: string;
   accountName: string;
   informCustomerId: string;
@@ -189,6 +198,9 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
     email: email,
     phone: pick(row, map.phone),
     title: pick(row, map.title),
+    emailSource: "inform",
+    phoneSource: "inform",
+    titleSource: "inform",
     nteCustomerId: nteCustomerId,
     accountName: pick(row, "account_name") || pick(row, "accountName"),
     informCustomerId: pick(row, map.informCustomerId),
@@ -413,6 +425,20 @@ function orIlike(columns: string[], paramIndex: number): string {
   return parts.length ? "(" + parts.join(" OR ") + ")" : "TRUE";
 }
 
+function orIdInSql(idCol: string, ids: string[], startIndex: number): { sql: string; params: unknown[] } {
+  if (!ids.length) return { sql: "", params: [] };
+  const params: unknown[] = [];
+  const placeholders: string[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    params.push(ids[i]);
+    placeholders.push("$" + (startIndex + params.length));
+  }
+  return {
+    sql: "TRIM(" + quoteIdent(idCol) + "::text) IN (" + placeholders.join(", ") + ")",
+    params: params,
+  };
+}
+
 function buildFilterSql(
   map: ContactColumnMap,
   filters: {
@@ -422,10 +448,12 @@ function buildFilterSql(
     email: string;
     q: string;
     nteCustomerId: string;
-  }
+  },
+  extraContactIds?: string[]
 ): { sql: string; params: unknown[] } {
   const clauses: string[] = [];
   const params: unknown[] = [];
+  const extraIds = extraContactIds || [];
 
   clauses.push(contactCustomerOnlySql(map));
 
@@ -444,9 +472,18 @@ function buildFilterSql(
     }
   }
 
-  if (filters.email && map.email) {
-    params.push(likePattern(filters.email));
-    clauses.push(orIlike([map.email], params.length));
+  if (filters.email) {
+    const parts: string[] = [];
+    if (map.email) {
+      params.push(likePattern(filters.email));
+      parts.push(orIlike([map.email], params.length));
+    }
+    if (extraIds.length && map.id) {
+      const extra = orIdInSql(map.id, extraIds, params.length);
+      params.push.apply(params, extra.params);
+      parts.push(extra.sql);
+    }
+    if (parts.length) clauses.push("(" + parts.join(" OR ") + ")");
   }
 
   if (filters.nteCustomerId && map.nteCustomerId) {
@@ -460,10 +497,17 @@ function buildFilterSql(
     const qCols = [map.name, map.firstName, map.lastName, map.email, map.phone, map.nteCustomerId].filter(
       Boolean
     ) as string[];
+    const parts: string[] = [];
     if (qCols.length) {
       params.push(likePattern(filters.q));
-      clauses.push(orIlike(qCols, params.length));
+      parts.push(orIlike(qCols, params.length));
     }
+    if (extraIds.length && map.id && !filters.email) {
+      const extra = orIdInSql(map.id, extraIds, params.length);
+      params.push.apply(params, extra.params);
+      parts.push(extra.sql);
+    }
+    if (parts.length) clauses.push("(" + parts.join(" OR ") + ")");
   }
 
   return {
@@ -515,13 +559,19 @@ export async function loadCrmContacts(filters: {
   meta?: boolean;
   near?: boolean;
   origin?: GeoPoint | null;
+  tenantId?: string | null;
 }): Promise<CrmContactsPage> {
   return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
   const sql = asSql(getContactsSql());
   const resolved = await resolveContactsTable(sql);
   const map = mapContactColumns(resolved.columns);
   const rel = quoteRelation(resolved.schema, resolved.table);
-  const where = buildFilterSql(map, filters);
+  const tenantId = String(filters.tenantId || "").trim();
+  const extraIds =
+    tenantId && (filters.email || filters.q)
+      ? await findOverrideContactIds(tenantId, { email: filters.email, q: filters.q })
+      : [];
+  const where = buildFilterSql(map, filters, extraIds);
   const lite = !!filters.lite;
   const meta = !!filters.meta && !lite;
   const near = !!(filters.near && filters.origin);
@@ -677,7 +727,7 @@ export async function loadCrmContacts(filters: {
   }
 
   return {
-    contacts: contacts,
+    contacts: tenantId ? await applyContactOverrides(tenantId, contacts) : contacts,
     total: total,
     page: filters.page,
     pageSize: pageSize,
@@ -691,7 +741,20 @@ export async function loadCrmContacts(filters: {
   }, { inform: true });
 }
 
-export async function loadCrmContact(id: string): Promise<{ contact: CrmContact; source: CrmContactsSource } | null> {
+async function withOverrides(
+  tenantId: string | null | undefined,
+  contact: CrmContact
+): Promise<CrmContact> {
+  const tenant = String(tenantId || "").trim();
+  if (!tenant) return contact;
+  const rows = await applyContactOverrides(tenant, [contact]);
+  return rows[0] || contact;
+}
+
+export async function loadCrmContact(
+  id: string,
+  opts?: { tenantId?: string | null }
+): Promise<{ contact: CrmContact; source: CrmContactsSource } | null> {
   const wanted = String(id || "").trim();
   if (!wanted) return null;
   return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
@@ -726,7 +789,10 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
       [wanted]
     );
     if (rows[0]) {
-      return { contact: shapeContact(rows[0], map), source: source };
+      return {
+        contact: await withOverrides(opts && opts.tenantId, shapeContact(rows[0], map)),
+        source: source,
+      };
     }
   }
 
@@ -755,7 +821,12 @@ export async function loadCrmContact(id: string): Promise<{ contact: CrmContact;
         ),
         params
       );
-      if (rows[0]) return { contact: shapeContact(rows[0], map), source: source };
+      if (rows[0]) {
+        return {
+          contact: await withOverrides(opts && opts.tenantId, shapeContact(rows[0], map)),
+          source: source,
+        };
+      }
     }
   }
 
@@ -800,7 +871,8 @@ function contactWhereSql(
  */
 export async function updateCrmContactHygiene(
   id: string,
-  patch: CrmContactHygienePatch
+  patch: CrmContactHygienePatch,
+  opts?: { tenantId?: string | null }
 ): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
   const wanted = String(id || "").trim();
   if (!wanted) {
@@ -893,8 +965,63 @@ export async function updateCrmContactHygiene(
   if (!rows[0]) {
     throw new ContactHygieneWriteError("Contact not found", 404);
   }
-  return { contact: shapeContact(rows[0], map), source: source };
+  return {
+    contact: await withOverrides(opts && opts.tenantId, shapeContact(rows[0], map)),
+    source: source,
+  };
   }, { inform: true });
+}
+
+export async function updateCrmContact(
+  id: string,
+  patch: { hygiene?: CrmContactHygienePatch; profile?: CrmContactProfilePatch },
+  opts: { tenantId: string; actorId?: string | null }
+): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
+  const wanted = String(id || "").trim();
+  if (!wanted) {
+    throw new ContactHygieneWriteError("Contact id is required", 400);
+  }
+  const tenantId = String(opts.tenantId || "").trim();
+  if (!tenantId) {
+    throw new ContactHygieneWriteError("tenant is required", 400);
+  }
+  if (!patch.hygiene && !patch.profile) {
+    throw new ContactHygieneWriteError(
+      "No contact fields to update (email, phone, title, contactType, isPrimaryEmail, dontSendMassMail)",
+      400
+    );
+  }
+
+  let result: { contact: CrmContact; source: CrmContactsSource } | null = null;
+  if (patch.hygiene) {
+    result = await updateCrmContactHygiene(wanted, patch.hygiene, { tenantId: tenantId });
+  } else {
+    result = await loadCrmContact(wanted, { tenantId: tenantId });
+  }
+  if (!result) {
+    throw new ContactHygieneWriteError("Contact not found", 404);
+  }
+
+  if (patch.profile) {
+    try {
+      await upsertContactOverride({
+        tenantId: tenantId,
+        contactId: result.contact.id,
+        patch: patch.profile,
+        actorId: opts.actorId,
+      });
+    } catch (e: unknown) {
+      const msg = e && typeof e === "object" && "message" in e ? String((e as Error).message) : String(e || "");
+      throw new ContactHygieneWriteError(
+        msg || "Failed to save contact details",
+        /TODO\(backend\)/.test(msg) ? 503 : 500
+      );
+    }
+    const reloaded = await loadCrmContact(result.contact.id, { tenantId: tenantId });
+    if (reloaded) result = reloaded;
+  }
+
+  return result;
 }
 
 function idDefaultSql(dataType: string, hasDefault: boolean): string | null {
@@ -1015,7 +1142,7 @@ export async function createCrmContact(opts: {
   if (!rows[0]) {
     throw new ContactHygieneWriteError("Failed to create contact", 500);
   }
-  const contact = shapeContact(rows[0], map);
+  const contact = await withOverrides(opts.tenantId, shapeContact(rows[0], map));
   await writeCrmAuditEvent({
     tenantId: String(opts.tenantId || ""),
     actorId: opts.actorId,

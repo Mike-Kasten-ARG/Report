@@ -216,6 +216,28 @@ test("applyDemoOverlay rewrites identity fields and leaves dollars and ids", fun
   assert.equal(payload.kpis.sales, 128000.25);
 });
 
+test("contact field overrides keep real email/phone/title under Demo overlay", function () {
+  const payload = applyDemoOverlay({
+    contact: {
+      id: "p1",
+      firstName: "Pat",
+      lastName: "Lee",
+      name: "Pat Lee",
+      email: "buyer@acme.test",
+      phone: "404-555-0199",
+      title: "Buyer",
+      emailSource: "override",
+      phoneSource: "override",
+      titleSource: "override",
+    },
+  });
+  assert.equal(payload.contact.email, "buyer@acme.test");
+  assert.equal(payload.contact.phone, "404-555-0199");
+  assert.equal(payload.contact.title, "Buyer");
+  assert.equal(payload.contact.name, overlayContactParts("p1").name);
+  assert.equal(payload.contact.emailSource, "override");
+});
+
 test("filter customer string arrays stay real; overdue display names overlay", function () {
   const payload = applyDemoOverlay({
     customers: ["Acme Lighting", "Beta Co"],

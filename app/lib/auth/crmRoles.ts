@@ -108,6 +108,16 @@ export function canViewCrmManagerExceptions(scope?: Pick<CrmBookScope, "role"> |
   return !!scope && (scope.role === "manager" || scope.role === "master");
 }
 
+/** Master, manager, and salesperson may edit CRM contact email / phone / job title. */
+export function canEditCrmContactDetails(opts?: {
+  isMaster?: boolean;
+  role?: string | null;
+}): boolean {
+  if (opts && opts.isMaster) return true;
+  const role = parseCrmUserRole(opts && opts.role);
+  return role === "master" || role === "manager" || role === "salesperson";
+}
+
 export function crmScopeAllowsCustomer(scope: CrmBookScope | null | undefined, custNum: unknown): boolean {
   if (crmScopeSeesAll(scope)) return true;
   return customerNumsMatch(custNum, scope && scope.customerNums);

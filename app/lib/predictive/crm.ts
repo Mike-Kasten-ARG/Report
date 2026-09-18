@@ -93,6 +93,7 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
       page: 1,
       pageSize: 80,
       lite: true,
+      tenantId: tenantId,
     }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "contacts failed", contacts: [] as any[] };
     }),

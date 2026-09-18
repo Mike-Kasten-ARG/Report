@@ -5,6 +5,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
   CRM_USER_SALESMAN_TABLE,
+  canEditCrmContactDetails,
   canViewCrmManagerExceptions,
   crmBookModeBadge,
   crmScopeAllowsCustomer,
@@ -19,6 +20,13 @@ import {
 } from "./crmRoles";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+test("Master, manager, and salesperson can edit contact email/phone/job", function () {
+  assert.equal(canEditCrmContactDetails({ isMaster: true }), true);
+  assert.equal(canEditCrmContactDetails({ role: "master" }), true);
+  assert.equal(canEditCrmContactDetails({ role: "manager" }), true);
+  assert.equal(canEditCrmContactDetails({ role: "salesperson" }), true);
+});
 
 test("CRM roles parse salesperson/manager/master", function () {
   assert.equal(parseCrmUserRole("Manager"), "manager");

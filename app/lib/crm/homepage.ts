@@ -219,7 +219,7 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       name: "Contacts",
       href: CRM_CONTACTS_HREF,
       icon: "👤",
-      blurb: "People on accounts — email, phone, and hygiene.",
+      blurb: "People on accounts — email, phone, job title, and hygiene.",
     },
     {
       id: "prospects",

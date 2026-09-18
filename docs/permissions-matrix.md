@@ -111,6 +111,7 @@ Owner DML for the 2026-09-16 pack is done. Durable app rule: **probe catalog, sk
 | Collections `collection_*` | Probe first; skip CREATE when present | **#163 LIVE** |
 | CRM `crm_*` / `nte_*` | Never CREATE; probe + 503 | **#164 LIVE** |
 | CRM book `crm_user_salesman` | Never CREATE; probe only | **LIVE** |
+| CRM contact overrides `crm_contact_overrides` | Probe first; CREATE IF NOT EXISTS on **BI** | App-owned email / phone / job title |
 
 No further owner DDL is required for the 2026-09-16 pack unless `CRM_DATABASE_URL` is not `authenticator`. Post-pack owner SQL (product access, Collections logos/letterhead, CRM geo / quotes / SO GRANTs, `crm_user_salesman` GRANT) is in the app `*.sql` files above — **GRANT / CREATE IF NOT EXISTS only. No `NTE_*` ALTER. No Hermes product changes.**
 
@@ -277,6 +278,7 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 | `app/lib/collections/letterhead.sql` | letterhead settings | Collections | BI | post-pack |
 | `app/lib/nteReadIndexes.sql` | indexes on NTE extracts | BI | BI | **owner only** — not GET path; **never ADD COLUMN** |
 | `app/lib/crm/schema.sql` | crm_* + nte GRANT | CRM | CRM | **#164 canonical Pack B — applied** (pack adds `password_hash` REVOKE). Post-pack: quotes/SO SELECT, `crm_geo_cache`, crm_* follow-up columns. **No commission columns. No NTE_* ALTER.** |
+| `app/lib/crm/contactOverrides.sql` | `crm_contact_overrides` | CRM contacts | BI | App-owned email / phone / job-title overrides. Probe then CREATE IF NOT EXISTS on **BI** `DATABASE_URL`. Never ALTER `NTE_*`. |
 | `app/lib/crm/activity.sql` | `crm_activities` | CRM | CRM | Schema lock |
 | `app/lib/crm/audit.sql` | `crm_audit_events` | CRM | CRM | Schema lock |
 

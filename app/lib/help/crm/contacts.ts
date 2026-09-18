@@ -4,7 +4,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
   slug: "contacts",
   title: "Contacts",
   summary:
-    "People on accounts — name, email, phone, title, and email hygiene. Filter the list, open a drawer, or add a contact.",
+    "People on accounts — name, email, phone, job title, and email hygiene. Filter the list, open a drawer, or add a contact.",
   sections: [
     {
       id: "what-it-is",
@@ -12,7 +12,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Contacts is the people list for this tenant’s customer accounts. Each row is a person: name (with the account beside it), email, phone, title, and hygiene flags you can edit in the drawer. Vendor contacts are not on this list.",
+          text: "Contacts is the people list for this tenant’s customer accounts. Each row is a person: name (with the account beside it), email, phone, job title, and hygiene flags you can edit in the drawer. Vendor contacts are not on this list.",
         },
         {
           type: "p",
@@ -41,7 +41,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Ask Mike when you need “who is the buyer at Acme?” Open the list when you need to filter, page, or edit hygiene.",
+          text: "Ask Mike when you need “who is the buyer at Acme?” Open the list when you need to filter, page, or edit email, phone, job title, or hygiene.",
         },
       ],
     },
@@ -55,7 +55,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
             "In Ask Mike CRM, click Contacts in the header — or open Contacts from an account.",
             "Filter by name, email, or contact type (AP, Buyer, Remit, Other). Apply, then page through the list. This book is customers only.",
             "Click a name to open the drawer. Escape or Close dismisses it.",
-            "Use + Contact to add a person. Pick the account, then name, email, phone, title, and hygiene.",
+            "Use + Contact to add a person. Pick the account, then name, email, phone, job title, and hygiene.",
             "Use Near me for closest first. Name sort returns the default order.",
           ],
         },
@@ -64,6 +64,28 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
           tone: "tip",
           title: "Coming from an account",
           text: "The account page’s Contacts button already scopes the list. Clear the account filter (or open Contacts from the header) when you need the whole book.",
+        },
+      ],
+    },
+    {
+      id: "edit-details",
+      heading: "Email, phone, and job title",
+      blocks: [
+        {
+          type: "p",
+          text: "In the drawer, Contact details lets you change this person’s email, phone, and job title. Save in the drawer. The change stays after you reload.",
+        },
+        {
+          type: "ul",
+          items: [
+            "Type the new email, phone, or job title, then Save details.",
+            "Leave a field unchanged to keep what is already there.",
+            "A “Saved in CRM” hint means this app is showing the value you saved, not the warehouse extract.",
+          ],
+        },
+        {
+          type: "p",
+          text: "Master, managers, and salespeople with CRM access can edit. Demo Mode still hides real names; your edits use the real contact and stay on that person.",
         },
       ],
     },
@@ -130,7 +152,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Stay on Contacts — you need a phone, email, or hygiene edit.",
+            "Stay on Contacts — you need a phone, email, job title, or hygiene edit.",
             "Open the account — you need credit hold or YTD variance.",
             "Open Activity — you need last-touch notes, not the people table.",
             "Ask a master user — you cannot create a contact, or CRM Contacts never loads.",
@@ -163,7 +185,8 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
           items: [
             "List looks too small. — You may still be filtered to one account or a name/email. Clear filters.",
             "Create fails. — Name and an account are required. Fix the form error and retry.",
-            "Hygiene did not stick. — Save in the drawer, then reopen. If it fails again, ask a master user.",
+            "Email, phone, or job title did not stick. — Save details in the drawer, then reload. If it fails again, ask a master user.",
+            "Hygiene did not stick. — Save hygiene in the drawer, then reopen. If it fails again, ask a master user.",
             "Near me does nothing. — Allow location, or see the Near me article.",
             "Empty state. — Confirm the tenant. An empty filtered list is not the same as an empty book.",
           ],

@@ -8,6 +8,7 @@ import { contactAccountHref } from "../../lib/crm/routes";
 import ContactActivitySlot from "./ContactActivitySlot";
 import ContactHygieneEditor from "./ContactHygieneEditor";
 import ContactNameWithAccount from "./ContactNameWithAccount";
+import ContactProfileEditor from "./ContactProfileEditor";
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -102,6 +103,12 @@ export default function ContactDetailDrawer({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <dl className="grid grid-cols-1 gap-3 text-sm">
+            <ContactProfileEditor
+              contact={contact}
+              onSaved={function (next) {
+                if (onSaved) onSaved(next);
+              }}
+            />
             <ContactHygieneEditor
               contact={contact}
               onSaved={function (next) {
@@ -112,9 +119,6 @@ export default function ContactDetailDrawer({
             <Field label="Name" value={contact.name} />
             <Field label="First name" value={contact.firstName} />
             <Field label="Last name" value={contact.lastName} />
-            <Field label="Email" value={contact.email} />
-            <Field label="Phone" value={contact.phone} />
-            <Field label="Title" value={contact.title} />
             <div className="ui-card px-3 py-2">
               <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Account</dt>
               <dd className="mt-1 text-sm">

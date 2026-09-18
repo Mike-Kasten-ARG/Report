@@ -605,6 +605,9 @@ const SKIP_KEYS: Record<string, true> = {
   updated_by: true,
   assignedBy: true,
   actorUsername: true,
+  emailSource: true,
+  phoneSource: true,
+  titleSource: true,
 };
 
 function overlayRecord(
@@ -640,10 +643,18 @@ function overlayRecord(
       continue;
     }
     if (EMAIL_KEYS[key] && typeof value === "string" && value.trim()) {
+      if (str(obj.emailSource) === "override") {
+        out[key] = value;
+        continue;
+      }
       out[key] = overlayEmail(contactId || custId || value);
       continue;
     }
     if (PHONE_KEYS[key] && typeof value === "string" && /\d/.test(value)) {
+      if (str(obj.phoneSource) === "override") {
+        out[key] = value;
+        continue;
+      }
       out[key] = overlayPhone(contactId || custId || value);
       continue;
     }
@@ -693,6 +704,10 @@ function overlayRecord(
       }
     }
     if (PROSE_KEYS[key] && typeof value === "string" && value.trim()) {
+      if (key === "title" && str(obj.titleSource) === "override") {
+        out[key] = value;
+        continue;
+      }
       out[key] = overlayCustomerMentions(value, custId, accountName);
       continue;
     }

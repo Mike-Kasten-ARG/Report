@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
+import { canEditCrmContactDetails } from "../../../../lib/auth/crmRoles";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
-import {
-  isContactHygieneParseError,
-  parseContactHygienePatch,
-} from "../../../../lib/crm/contactHygiene";
+import { isContactWriteParseError, parseContactWritePatch } from "../../../../lib/crm/contactOverrides";
 import {
   ContactHygieneWriteError,
   ContactsSourceError,
   loadCrmContact,
-  updateCrmContactHygiene,
+  updateCrmContact,
 } from "../../../../lib/crm/contacts";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
@@ -34,7 +32,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     if (!id) {
       return NextResponse.json({ error: "Contact id is required" }, { status: 400 });
     }
-    const data = await loadCrmContact(decodeURIComponent(id));
+    const data = await loadCrmContact(decodeURIComponent(id), { tenantId: gated.tenantId });
     if (!data) {
       return NextResponse.json({ error: "Contact not found" }, { status: 404 });
     }
@@ -44,11 +42,14 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   }
 }
 
-/** Master: PATCH contactType, isPrimaryEmail, dontSendMassMail on public.nte_contacts. */
+/** PATCH hygiene on nte_contacts and/or email, phone, job title on crm_contact_overrides. */
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
     const gated = await requireCrmAccountsApi();
     if (!gated.ok) return gated.response;
+    if (!canEditCrmContactDetails({ isMaster: gated.isMaster, role: gated.scope.role })) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const id = decodeURIComponent(String((params && params.id) || "")).trim();
     if (!id) {
       return NextResponse.json({ error: "Contact id is required" }, { status: 400 });
@@ -56,12 +57,15 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const body = await request.json().catch(function () {
       return null;
     });
-    const parsed = parseContactHygienePatch(body);
-    if (isContactHygieneParseError(parsed)) {
+    const parsed = parseContactWritePatch(body);
+    if (isContactWriteParseError(parsed)) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const data = await updateCrmContactHygiene(id, parsed);
-    return NextResponse.json(data);
+    const data = await updateCrmContact(id, parsed, {
+      tenantId: gated.tenantId,
+      actorId: gated.userId,
+    });
+    return demoJson(data);
   } catch (e: any) {
     return hygieneErrorResponse(e);
   }
