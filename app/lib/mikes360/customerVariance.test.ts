@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  buildCustomerVariancePayload,
+  customer360VarianceApiHref,
+  customerVariancePeriod,
+  defaultVarianceSort,
+  filterVarianceRows,
+  rollupVarianceProductLines,
+  shapeVarianceRow,
+  sortVarianceRows,
+  varianceDelta,
+  varianceDirection,
+  variancePct,
+} from "./customerVariance";
+import { crmAccountVarianceApiHref } from "../crm/accountsRoutes";
+
+test("variance math matches scorecard: pct null when prior is 0", function () {
+  assert.equal(varianceDelta(120, 100), 20);
+  assert.equal(varianceDelta(80, 100), -20);
+  assert.equal(variancePct(120, 100), 20);
+  assert.equal(variancePct(80, 100), -20);
+  assert.equal(variancePct(50, 0), null);
+  assert.equal(variancePct(0, 0), null);
+  assert.equal(varianceDirection(-12), "down");
+  assert.equal(varianceDirection(12), "up");
+  assert.equal(varianceDirection(0), "flat");
+});
+
+test("period labels are YTD vs prior-year YTD with calendar dates", function () {
+  const ytd = customerVariancePeriod(null, null, new Date("2026-09-18T16:00:00Z"));
+  assert.equal(ytd.vsLabel, "LYTD");
+  assert.equal(ytd.currentKind, "YTD");
+  assert.equal(ytd.ytdStart, "2026-01-01");
+  assert.equal(ytd.ytdEnd, "2026-09-18");
+  assert.equal(ytd.lytdStart, "2025-01-01");
+  assert.equal(ytd.lytdEnd, "2025-09-18");
+  assert.equal(ytd.currentLabel, "YTD Jan 1, 2026 – Sep 18, 2026");
+  assert.equal(ytd.priorLabel, "Prior-year YTD Jan 1, 2025 – Sep 18, 2025");
+});
+
+test("sidebar month uses MTD vs prior-year MTD labels", function () {
+  const mtd = customerVariancePeriod(2026, 9, new Date("2026-09-18T16:00:00Z"));
+  assert.equal(mtd.vsLabel, "LMTD");
+  assert.equal(mtd.currentKind, "MTD");
+  assert.equal(mtd.currentLabel, "MTD Sep 1, 2026 – Sep 18, 2026");
+  assert.equal(mtd.priorLabel, "Prior-year MTD Sep 1, 2025 – Sep 18, 2025");
+});
+
+test("default sort puts the biggest dollar downs first", function () {
+  const rows = [
+    shapeVarianceRow({ key: "up", label: "Up", ytd: 150, lytd: 100, productLine: "A" }),
+    shapeVarianceRow({ key: "down-big", label: "Big down", ytd: 10, lytd: 100, productLine: "B" }),
+    shapeVarianceRow({ key: "down-small", label: "Small down", ytd: 90, lytd: 100, productLine: "A" }),
+  ].sort(defaultVarianceSort);
+  assert.equal(rows[0].key, "down-big");
+  assert.equal(rows[1].key, "down-small");
+  assert.equal(rows[2].key, "up");
+});
+
+test("product-line rollup and tone filter stay local to customer variance", function () {
+  const payload = buildCustomerVariancePayload({
+    customer: "1001",
+    customerName: "Acme",
+    invoices: 4,
+    period: customerVariancePeriod(2026, null, new Date("2026-09-18T16:00:00Z")),
+    products: [
+      { product: "SKU-1", description: "Wire", productLine: "WIRE", ytd: 20, lytd: 100 },
+      { product: "SKU-2", description: "More wire", productLine: "WIRE", ytd: 10, lytd: 40 },
+      { product: "SKU-3", description: "Pipe", productLine: "PIPE", ytd: 80, lytd: 50 },
+    ],
+  });
+  assert.equal(payload.source, "invoice-line-ext");
+  assert.equal(payload.customerTotal.ytd, 110);
+  assert.equal(payload.customerTotal.lytd, 190);
+  assert.equal(payload.customerTotal.delta, -80);
+  assert.equal(payload.customerTotal.pct, -42.1);
+  assert.equal(payload.customerTotal.direction, "down");
+  assert.equal(payload.customerTotal.invoices, 4);
+  assert.equal(payload.products[0].sku, "SKU-1");
+  assert.equal(payload.products[0].direction, "down");
+  const downs = filterVarianceRows(payload.products, "down");
+  assert.equal(downs.length, 2);
+  const lines = rollupVarianceProductLines(payload.products);
+  assert.equal(lines[0].productLine, "WIRE");
+  assert.equal(lines[0].delta, -110);
+  assert.equal(lines[1].productLine, "PIPE");
+  assert.equal(lines[1].direction, "up");
+  const byPct = sortVarianceRows(payload.products, "pct", "asc");
+  assert.ok((byPct[0].pct || 0) <= (byPct[1].pct || 0));
+});
+
+test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance", function () {
+  assert.equal(customer360VarianceApiHref("1001"), "/api/mikes-360/customers/1001/variance");
+  assert.equal(customer360VarianceApiHref("Acme / East"), "/api/mikes-360/customers/Acme%20%2F%20East/variance");
+  assert.equal(crmAccountVarianceApiHref("a1b2"), "/api/crm/accounts/a1b2/variance");
+  assert.ok(customer360VarianceApiHref("1001").indexOf("/api/invoice/") < 0);
+  assert.ok(crmAccountVarianceApiHref("a1").indexOf("/api/invoice/") < 0);
+});

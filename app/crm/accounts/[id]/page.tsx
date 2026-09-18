@@ -2,11 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Customer360Link from "../../../components/Customer360Link";
+import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import AccountActivitySlot from "../../../components/crm/AccountActivitySlot";
 import { UiError } from "../../../components/UiStates";
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
-import { CRM_ACCOUNTS_HREF, crmAccount360Href, crmContactsHref } from "../../../lib/crm/accountsRoutes";
+import {
+  CRM_ACCOUNTS_HREF,
+  crmAccount360Href,
+  crmAccountVarianceApiHref,
+  crmContactsHref,
+} from "../../../lib/crm/accountsRoutes";
 import { crmCollectionsCustomerId } from "../../../lib/crm/collectionsBridge";
 import { loadCrmCollectionsPtpCounts } from "../../../lib/crm/loadCollectionsPtp";
 import AccountCollectionsBridge from "./AccountCollectionsBridge";
@@ -90,6 +96,17 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
               Contacts
             </Link>
           </div>
+          {collectionsCustomerId ? (
+            <CustomerVarianceSection chrome="crm" apiHref={crmAccountVarianceApiHref(account.nteCustomerId)} />
+          ) : (
+            <section className="ui-card mt-6 px-4 py-4">
+              <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Variance</p>
+              <p className="mt-2 text-sm text-m-text-muted">
+                YTD vs prior-year YTD needs <code className="text-white/80">inform_customer_id</code> /{" "}
+                <code className="text-white/80">cust_num</code> so we can read invoice lines.
+              </p>
+            </section>
+          )}
           <AccountCollectionsBridge
             customerId={collectionsCustomerId}
             customerName={account.name}

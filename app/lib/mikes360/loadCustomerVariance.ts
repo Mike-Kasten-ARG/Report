@@ -1,0 +1,125 @@
+/**
+ * Customer variance SQL — one-customer invoice line scan (nte_invoice_h / nte_invoice_d).
+ * Stays on Mike's 360 / CRM Account. Not Invoice Dash rollup.
+ */
+
+import { getSql, parseYearMonth } from "../db";
+import {
+  buildCustomerVariancePayload,
+  customerVariancePeriod,
+  emptyCustomerVariancePayload,
+  type CustomerVariancePayload,
+} from "./customerVariance";
+
+export type LoadCustomerVarianceOpts = {
+  request: Request;
+  companyTag: string | null;
+  customer: string;
+};
+
+function emptyToNull(value: string | null | undefined) {
+  const text = String(value == null ? "" : value).trim();
+  return text && text !== "all" ? text : null;
+}
+
+export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Promise<CustomerVariancePayload> {
+  const customer = String(opts.customer || "").trim();
+  const parsed = parseYearMonth(opts.request);
+  const period = customerVariancePeriod(parsed.year, parsed.month);
+  if (!customer) {
+    return emptyCustomerVariancePayload("", period, "Customer is required");
+  }
+
+  const companyTag = emptyToNull(opts.companyTag);
+  const salesman = parsed.salesman;
+  const branch = parsed.branch;
+  const productLine = parsed.productLine;
+  const priceGroup = parsed.priceGroup;
+  const ytdStart = period.ytdStart;
+  const ytdEnd = period.ytdEnd;
+  const lytdStart = period.lytdStart;
+  const lytdEnd = period.lytdEnd;
+  const sql = getSql();
+
+  const rows = await sql`
+    WITH line AS (
+      SELECT
+        h.inv_date::date as inv_date,
+        NULLIF(TRIM(h.invoice_num), '') as invoice_num,
+        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), ${customer}) as customer_name,
+        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
+        COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
+        COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as product_line,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales
+      FROM public.nte_invoice_d d
+      INNER JOIN public.nte_invoice_h h
+        ON h.invoice_num = d."INVOICE#"
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND (
+          h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
+          OR h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
+        )
+        AND LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${customer})
+        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+        AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+    ),
+    totals AS (
+      SELECT
+        MAX(customer_name) as customer_name,
+        COUNT(DISTINCT CASE WHEN inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN invoice_num END)::numeric as invoices
+      FROM line
+    )
+    SELECT
+      line.product,
+      MAX(line.description) as description,
+      MAX(line.product_line) as product_line,
+      MAX(totals.customer_name) as customer_name,
+      COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as ytd,
+      COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) as lytd,
+      MAX(totals.invoices) as invoices
+    FROM line
+    CROSS JOIN totals
+    GROUP BY line.product
+    HAVING
+      COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) <> 0
+      OR COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) <> 0
+    ORDER BY
+      (
+        COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0)
+        - COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0)
+      ) ASC
+    LIMIT 1500
+  `;
+
+  const products = Array.isArray(rows) ? rows : [];
+  let invoices = 0;
+  let customerName = customer;
+  const mapped = [];
+  for (let i = 0; i < products.length; i++) {
+    const row = products[i] as any;
+    if (i === 0) {
+      invoices = Number(row.invoices) || 0;
+      if (String(row.customer_name || "").trim()) customerName = String(row.customer_name).trim();
+    }
+    mapped.push({
+      product: String(row.product || "Unknown"),
+      description: String(row.description || ""),
+      productLine: String(row.product_line || "Unknown"),
+      ytd: row.ytd,
+      lytd: row.lytd,
+    });
+  }
+
+  return buildCustomerVariancePayload({
+    customer: customer,
+    customerName: customerName,
+    invoices: invoices,
+    period: period,
+    products: mapped,
+  });
+}

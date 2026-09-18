@@ -1,0 +1,309 @@
+/**
+ * Customer-level YTD vs prior-year YTD variance math + row shaping.
+ *
+ * Namespace lock (Coder 2 owns Invoice Dash rollup MoM/YoY):
+ *   Keep this under Mike's 360 / CRM Account only.
+ *   Do not move to app/lib/invoice* or /api/invoice/variance.
+ */
+
+import { ytdLytdWindow } from "../years";
+
+export const CUSTOMER_360_VARIANCE_API_PREFIX = "/api/mikes-360/customers";
+export const CRM_ACCOUNT_VARIANCE_API_SUFFIX = "/variance";
+
+export type CustomerVarianceDirection = "up" | "down" | "flat";
+export type CustomerVarianceTone = "all" | "down" | "up";
+export type CustomerVarianceSortKey = "label" | "sku" | "productLine" | "ytd" | "lytd" | "delta" | "pct";
+
+export type CustomerVariancePeriod = {
+  vsLabel: string;
+  currentKind: "YTD" | "MTD";
+  currentLabel: string;
+  priorLabel: string;
+  ytdStart: string;
+  ytdEnd: string;
+  lytdStart: string;
+  lytdEnd: string;
+  compareYear: number;
+  priorYear: number;
+};
+
+export type CustomerVarianceRow = {
+  key: string;
+  label: string;
+  sku: string;
+  description: string;
+  productLine: string;
+  ytd: number;
+  lytd: number;
+  delta: number;
+  pct: number | null;
+  direction: CustomerVarianceDirection;
+};
+
+export type CustomerVarianceTotal = {
+  ytd: number;
+  lytd: number;
+  delta: number;
+  pct: number | null;
+  direction: CustomerVarianceDirection;
+  invoices: number;
+  products: number;
+  productLines: number;
+};
+
+export type CustomerVariancePayload = {
+  customer: string;
+  customerName: string;
+  source: "invoice-line-ext";
+  period: CustomerVariancePeriod;
+  customerTotal: CustomerVarianceTotal;
+  products: CustomerVarianceRow[];
+  productLines: CustomerVarianceRow[];
+};
+
+export type RawCustomerVarianceProduct = {
+  product?: string | null;
+  description?: string | null;
+  productLine?: string | null;
+  ytd?: unknown;
+  lytd?: unknown;
+};
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function asNumber(value: unknown) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function asText(value: unknown) {
+  return String(value == null ? "" : value).trim();
+}
+
+function prettyDate(iso: string) {
+  const parts = String(iso || "").split("-");
+  if (parts.length < 3) return iso;
+  const year = parts[0];
+  const month = parseInt(parts[1], 10);
+  const day = parseInt(parts[2], 10);
+  if (!year || !month || !day || month < 1 || month > 12) return iso;
+  return MONTH_SHORT[month - 1] + " " + day + ", " + year;
+}
+
+export function varianceDelta(current: unknown, prior: unknown) {
+  return asNumber(current) - asNumber(prior);
+}
+
+/** Percent change vs prior. Null when prior is 0 (same rule as customer scorecard). */
+export function variancePct(current: unknown, prior: unknown): number | null {
+  const lytd = asNumber(prior);
+  if (lytd === 0) return null;
+  return Math.round(((asNumber(current) - lytd) / lytd) * 1000) / 10;
+}
+
+export function varianceDirection(delta: unknown): CustomerVarianceDirection {
+  const n = asNumber(delta);
+  if (n < -0.005) return "down";
+  if (n > 0.005) return "up";
+  return "flat";
+}
+
+export function customerVariancePeriod(
+  year: number | null,
+  month: number | null,
+  now?: Date
+): CustomerVariancePeriod {
+  const window = ytdLytdWindow(year, month, now || new Date());
+  const currentKind: "YTD" | "MTD" = window.vsLabel === "LMTD" ? "MTD" : "YTD";
+  return {
+    vsLabel: window.vsLabel || "LYTD",
+    currentKind: currentKind,
+    currentLabel: currentKind + " " + prettyDate(window.ytdStart) + " – " + prettyDate(window.ytdEnd),
+    priorLabel:
+      "Prior-year " + currentKind + " " + prettyDate(window.lytdStart) + " – " + prettyDate(window.lytdEnd),
+    ytdStart: window.ytdStart,
+    ytdEnd: window.ytdEnd,
+    lytdStart: window.lytdStart,
+    lytdEnd: window.lytdEnd,
+    compareYear: window.compareYear,
+    priorYear: window.priorYear,
+  };
+}
+
+export function shapeVarianceRow(opts: {
+  key: string;
+  label: string;
+  sku?: string;
+  description?: string;
+  productLine?: string;
+  ytd: unknown;
+  lytd: unknown;
+}): CustomerVarianceRow {
+  const ytd = asNumber(opts.ytd);
+  const lytd = asNumber(opts.lytd);
+  const delta = varianceDelta(ytd, lytd);
+  return {
+    key: opts.key,
+    label: opts.label,
+    sku: opts.sku || "",
+    description: opts.description || "",
+    productLine: opts.productLine || "",
+    ytd: ytd,
+    lytd: lytd,
+    delta: delta,
+    pct: variancePct(ytd, lytd),
+    direction: varianceDirection(delta),
+  };
+}
+
+export function defaultVarianceSort(a: CustomerVarianceRow, b: CustomerVarianceRow) {
+  if (a.delta !== b.delta) return a.delta - b.delta;
+  const ap = a.pct == null ? 0 : a.pct;
+  const bp = b.pct == null ? 0 : b.pct;
+  if (ap !== bp) return ap - bp;
+  return b.lytd - a.lytd;
+}
+
+export function sortVarianceRows(
+  rows: CustomerVarianceRow[],
+  key?: CustomerVarianceSortKey | null,
+  dir?: "asc" | "desc"
+) {
+  const list = rows.slice();
+  if (!key) {
+    list.sort(defaultVarianceSort);
+    return list;
+  }
+  const sign = dir === "asc" ? 1 : -1;
+  list.sort(function (a, b) {
+    const va = a[key];
+    const vb = b[key];
+    if (va == null && vb == null) return defaultVarianceSort(a, b);
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    if (typeof va === "number" && typeof vb === "number") {
+      if (va === vb) return defaultVarianceSort(a, b);
+      return (va - vb) * sign;
+    }
+    const cmp = String(va).localeCompare(String(vb));
+    if (cmp !== 0) return cmp * sign;
+    return defaultVarianceSort(a, b);
+  });
+  return list;
+}
+
+export function filterVarianceRows(rows: CustomerVarianceRow[], tone: CustomerVarianceTone) {
+  if (tone === "down") {
+    return rows.filter(function (row) {
+      return row.direction === "down";
+    });
+  }
+  if (tone === "up") {
+    return rows.filter(function (row) {
+      return row.direction === "up";
+    });
+  }
+  return rows;
+}
+
+export function rollupVarianceProductLines(products: CustomerVarianceRow[]) {
+  const byLine: Record<string, { ytd: number; lytd: number }> = {};
+  for (let i = 0; i < products.length; i++) {
+    const line = products[i].productLine || "Unknown";
+    if (!byLine[line]) byLine[line] = { ytd: 0, lytd: 0 };
+    byLine[line].ytd += products[i].ytd;
+    byLine[line].lytd += products[i].lytd;
+  }
+  const keys = Object.keys(byLine);
+  const out: CustomerVarianceRow[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    out.push(
+      shapeVarianceRow({
+        key: key,
+        label: key,
+        productLine: key,
+        ytd: byLine[key].ytd,
+        lytd: byLine[key].lytd,
+      })
+    );
+  }
+  return sortVarianceRows(out);
+}
+
+export function buildCustomerVariancePayload(opts: {
+  customer: string;
+  customerName?: string;
+  invoices?: number;
+  period: CustomerVariancePeriod;
+  products: RawCustomerVarianceProduct[];
+  productLimit?: number;
+}): CustomerVariancePayload {
+  const customer = asText(opts.customer);
+  const shaped: CustomerVarianceRow[] = [];
+  let ytd = 0;
+  let lytd = 0;
+  for (let i = 0; i < opts.products.length; i++) {
+    const raw = opts.products[i] || {};
+    const sku = asText(raw.product) || "Unknown";
+    const description = asText(raw.description);
+    const productLine = asText(raw.productLine) || "Unknown";
+    const row = shapeVarianceRow({
+      key: sku,
+      label: description && description !== sku ? sku + " · " + description : sku,
+      sku: sku,
+      description: description,
+      productLine: productLine,
+      ytd: raw.ytd,
+      lytd: raw.lytd,
+    });
+    if (row.ytd === 0 && row.lytd === 0) continue;
+    ytd += row.ytd;
+    lytd += row.lytd;
+    shaped.push(row);
+  }
+  const products = sortVarianceRows(shaped);
+  const productLines = rollupVarianceProductLines(products);
+  const limit = opts.productLimit != null ? opts.productLimit : 400;
+  const shown = products.length > limit ? products.slice(0, limit) : products;
+  const delta = varianceDelta(ytd, lytd);
+  return {
+    customer: customer,
+    customerName: asText(opts.customerName) || customer,
+    source: "invoice-line-ext",
+    period: opts.period,
+    customerTotal: {
+      ytd: ytd,
+      lytd: lytd,
+      delta: delta,
+      pct: variancePct(ytd, lytd),
+      direction: varianceDirection(delta),
+      invoices: Math.max(0, Math.round(asNumber(opts.invoices))),
+      products: products.length,
+      productLines: productLines.length,
+    },
+    products: shown,
+    productLines: productLines,
+  };
+}
+
+export function customer360VarianceApiHref(customer?: string | null) {
+  const id = asText(customer);
+  if (!id) return CUSTOMER_360_VARIANCE_API_PREFIX;
+  return CUSTOMER_360_VARIANCE_API_PREFIX + "/" + encodeURIComponent(id) + CRM_ACCOUNT_VARIANCE_API_SUFFIX;
+}
+
+export function emptyCustomerVariancePayload(
+  customer: string,
+  period: CustomerVariancePeriod,
+  error?: string
+): CustomerVariancePayload & { error?: string } {
+  const payload = buildCustomerVariancePayload({
+    customer: customer,
+    period: period,
+    products: [],
+  });
+  if (error) return Object.assign({}, payload, { error: error });
+  return payload;
+}
