@@ -4,7 +4,6 @@ import Link from "next/link";
 import { PRODUCT_NAME } from "../lib/brand";
 import type { HomeTile } from "../lib/nav/home";
 import BrandMark from "./BrandMark";
-import ChromeProductLabel from "./ChromeProductLabel";
 
 type HomeLaunchpadProps = {
   tiles: HomeTile[];
@@ -31,7 +30,7 @@ export default function HomeLaunchpad({
       </div>
 
       <header className="relative mb-8 sm:mb-10">
-        <ChromeProductLabel>Command center</ChromeProductLabel>
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
         <div className="mt-3">
           <BrandMark
             variant="wordmark"

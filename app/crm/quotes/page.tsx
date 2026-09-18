@@ -4,8 +4,6 @@ import { UiError } from "../../components/UiStates";
 import { crmAccountsTenantId } from "../../lib/crm/accountsAuth";
 import { listCrmQuotes, type CrmQuote } from "../../lib/crm/opportunities";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
-import ChromeProductLabel from "../../components/ChromeProductLabel";
-import { CRM_PRODUCT_NAME } from "../../lib/brand";
 import CrmOpportunitiesFrame from "../opportunities/CrmOpportunitiesFrame";
 import QuotesTable from "./QuotesTable";
 
@@ -34,7 +32,7 @@ export default async function CrmQuotesPage({
 
   return (
     <CrmOpportunitiesFrame>
-      <ChromeProductLabel>{CRM_PRODUCT_NAME}</ChromeProductLabel>
+      <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike CRM</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Quotes</h1>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
         <code className="text-white/80">public.crm_quotes</code> via{" "}

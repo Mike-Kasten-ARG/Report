@@ -60,29 +60,19 @@ export const THEME_TOKEN_KEYS: (keyof ThemeTokens)[] = [
   "accent2",
 ];
 
-/**
- * Signed-in chrome extras — ice plate for the navy wordmark, ice label for
- * small product eyebrows. Applied on authenticated themes only, never /login.
- */
-export const CHROME_CONTRAST = {
-  wordmarkPlate: "#eef6ff",
-  brandLabel: "#e8f4ff",
-};
-
 /** Current production shell — default for existing users. */
 export const COLOR_SCHEMES: ColorScheme[] = [
   {
     id: "classic-teal",
     name: "Ask Mike",
-    description:
-      "Default Ask Mike BI shell — deeper near-black chrome, brighter secondary text, and the logo's electric blue and cyan.",
+    description: "Default Ask Mike BI shell — near-black chrome with the logo's electric blue and cyan.",
     tokens: {
-      dark: "#060c14",
-      sidebar: "#03070c",
-      card: "#162536",
-      border: "#2f5a7a",
+      dark: "#0a1018",
+      sidebar: "#070c12",
+      card: "#121a28",
+      border: "#1e3348",
       text: "#ffffff",
-      muted: "#c9dced",
+      muted: "#8aa8c4",
       accent: "#1E90FF",
       onAccent: "#ffffff",
       accent2: "#00D4C8",
@@ -270,28 +260,6 @@ export function hexToRgbChannels(hex: string): string {
   const g = (n >> 8) & 255;
   const b = n & 255;
   return r + " " + g + " " + b;
-}
-
-function srgbChannelLuminance(channel: number): number {
-  const s = channel / 255;
-  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-}
-
-export function relativeLuminance(hex: string): number {
-  const parts = hexToRgbChannels(hex).split(" ");
-  const r = srgbChannelLuminance(Number(parts[0]));
-  const g = srgbChannelLuminance(Number(parts[1]));
-  const b = srgbChannelLuminance(Number(parts[2]));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** WCAG contrast ratio between two hex colors. */
-export function contrastRatio(foreground: string, background: string): number {
-  const a = relativeLuminance(foreground);
-  const b = relativeLuminance(background);
-  const lighter = Math.max(a, b);
-  const darker = Math.min(a, b);
-  return (lighter + 0.05) / (darker + 0.05);
 }
 
 export function cssVarName(token: keyof ThemeTokens): string {

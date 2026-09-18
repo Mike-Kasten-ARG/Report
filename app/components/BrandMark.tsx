@@ -1,4 +1,4 @@
-import { PRODUCT_ICON_SRC, PRODUCT_LOGO_SRC } from "../lib/brand";
+import { PRODUCT_ICON_SRC, PRODUCT_LOGO_SRC, PRODUCT_MARK_PLATE } from "../lib/brand";
 
 type BrandMarkVariant = "wordmark" | "icon";
 type BrandMarkSize = "sm" | "md" | "lg";
@@ -23,12 +23,15 @@ const SIZES: Record<BrandMarkVariant, Record<BrandMarkSize, { className: string;
   },
 };
 
-/** Navy neon mark on an ice plate so it stays readable on near-black chrome. */
+/** Navy neon wordmark/icon on an ice plate with a brighter outline for dark chrome. */
 export default function BrandMark({ variant, size = "md", alt = "", className = "" }: BrandMarkProps) {
   const src = variant === "wordmark" ? PRODUCT_LOGO_SRC : PRODUCT_ICON_SRC;
   const dim = SIZES[variant][size];
   return (
-    <span className={"brand-mark brand-mark-" + variant + (className ? " " + className : "")}>
+    <span
+      className={"brand-mark brand-mark-" + variant + (className ? " " + className : "")}
+      style={{ background: PRODUCT_MARK_PLATE }}
+    >
       <img
         src={src}
         alt={alt}

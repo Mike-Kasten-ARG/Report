@@ -182,7 +182,7 @@ export default function CollectionsTaskList() {
   return (
     <div>
       <div className="mb-6">
-        <p className="chrome-product-label">Ask Mike Collections</p>
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collections Task List</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Follow-up queue for aged accounts receivable. Set a follow-up date on a customer to place them on the

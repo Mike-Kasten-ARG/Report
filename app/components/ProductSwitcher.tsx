@@ -110,14 +110,14 @@ export default function ProductSwitcher({
               <span
                 className={
                   variant === "inline"
-                    ? "chrome-switcher-label truncate font-semibold tracking-tight"
-                    : "chrome-switcher-label truncate text-[16px] font-semibold leading-none tracking-tight"
+                    ? "truncate font-semibold tracking-tight text-white"
+                    : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
                 }
               >
                 {current.label}
               </span>
             )}
-            <span aria-hidden="true" className="chrome-switcher-label shrink-0 text-xs opacity-80">
+            <span aria-hidden="true" className="shrink-0 text-xs text-m-text-muted">
               {open ? "▴" : "▾"}
             </span>
           </span>
@@ -128,7 +128,7 @@ export default function ProductSwitcher({
           id={menuId}
           role="menu"
           aria-label="Products"
-          className="absolute left-0 top-full z-[80] mt-1 w-64 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
+          className="absolute left-0 top-full z-[80] mt-1 w-56 rounded-xl border border-m-border bg-m-card py-1 shadow-lg shadow-black/30"
           onPointerDown={function (event) {
             event.stopPropagation();
           }}
@@ -155,7 +155,7 @@ export default function ProductSwitcher({
                 }}
               >
                 <span className="min-w-0">
-                  <span className="chrome-switcher-label block font-semibold">{product.label}</span>
+                  <span className="block font-medium">{product.label}</span>
                   <span className="block text-xs text-m-text-muted">{product.description}</span>
                 </span>
                 {active ? (
