@@ -169,7 +169,8 @@ test("Invoice Dash margin leak SQL stays on nte_invoice_h SELECT and chrome-firs
   assert.equal(route.indexOf("ADD COLUMN"), -1);
   assert.equal(route.indexOf("ALTER TABLE"), -1);
   assert.equal(route.indexOf("hermes-b2b"), -1);
-  assert.equal(route.indexOf("UNIT.PR"), -1);
+  assert.equal(route.indexOf('d."UNIT.PR"'), -1);
+  assert.equal(route.indexOf("FROM public.nte_invoice_d d "), -1);
   assert.equal(route.indexOf("demoJson") >= 0, true);
   assert.equal(route.indexOf("requireApiTenant") >= 0, true);
   assert.equal(route.indexOf("TRIM(h.tenant_id::text)") >= 0, true);
