@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useCallback, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { overlaySalesmanName } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import {
   Bar,
   BarChart,
@@ -53,7 +55,9 @@ export default function Salesman360Page() {
     },
     ASK_MIKE_TAB_ID
   );
+  const { enabled: demoMode } = useDemoMode();
   const salesman = searchParams.get("salesman") || "";
+  const salesmanLabel = demoMode && salesman ? overlaySalesmanName(salesman) : salesman;
 
   const setSalesman = useCallback(
     function (next: string) {
@@ -100,7 +104,7 @@ export default function Salesman360Page() {
     { name: "GP", thisSpan: (sales && sales.gp) || 0, priorSpan: (sales && sales.gpLy) || 0 },
   ];
   const chooserOptions = ((data && data.salesmen) || []).map(function (name: string) {
-    return { id: name, name: name };
+    return { id: name, name: demoMode ? overlaySalesmanName(name) : name };
   });
 
   return (
@@ -111,7 +115,7 @@ export default function Salesman360Page() {
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
-          (salesman ? " · " + salesman : " · Pick a salesman") +
+          (salesman ? " · " + salesmanLabel : " · Pick a salesman") +
           (query.branch ? " · branch " + query.branch : " · All branches")
         }
         action={identity ? <ScorecardDigIn model={digIn} /> : null}
@@ -124,7 +128,7 @@ export default function Salesman360Page() {
           emptyLabel="No matching salesmen"
           noneLabel="Choose a salesman to open the 360"
           options={chooserOptions}
-          value={(identity && identity.name) || salesman}
+          value={salesman}
           onChange={setSalesman}
         />
       </div>

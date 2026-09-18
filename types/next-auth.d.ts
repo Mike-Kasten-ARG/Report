@@ -6,6 +6,8 @@ declare module "next-auth" {
       userId: string;
       username: string;
       isMaster: boolean;
+      /** Master-only Demo Mode. Always false for non-master sessions. */
+      demoMode: boolean;
       tenantId: string | null;
       tenantCompanyTag: string | null;
       tenantName: string | null;
@@ -22,6 +24,7 @@ declare module "next-auth" {
     userId: string;
     username: string;
     isMaster: boolean;
+    demoMode: boolean;
     tenantId: string | null;
     tenantCompanyTag: string | null;
     tenantName: string | null;
@@ -37,6 +40,7 @@ declare module "next-auth/jwt" {
     userId: string;
     username: string;
     isMaster: boolean;
+    demoMode: boolean;
     tenantId: string | null;
     tenantCompanyTag: string | null;
     tenantName: string | null;

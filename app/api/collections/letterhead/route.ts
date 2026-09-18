@@ -10,6 +10,7 @@ import {
   upsertLetterheadSettings,
 } from "../../../lib/collections/letterhead";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
+import { demoJson } from "../../../lib/demo/session";
 import { deleteStoredLogoBlob, prepareHttpsLogoUrl, prepareUploadedLogo } from "../../../lib/collections/logoUpload";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
     const scoped = await requireCollectionsTenant(request);
     if (!scoped.ok) return scoped.response;
     const settings = await getLetterheadSettings({ tenantId: scoped.tenant.tenantId });
-    return NextResponse.json(
+    return demoJson(
       { settings: letterheadPublicJson(settings) },
       { headers: { "Cache-Control": "no-store" } }
     );

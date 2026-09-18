@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { getCrmProspect } from "../../../../lib/crm/prospects";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!data) {
       return NextResponse.json({ error: "Prospect not found" }, { status: 404 });
     }
-    return NextResponse.json({
+    return demoJson({
       prospect: data.prospect,
       storage: data.storage,
       tenantId: gated.tenantId,

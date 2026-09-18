@@ -4,6 +4,7 @@ import { isProspectWriteParseError, parseProspectWrite } from "../../../lib/crm/
 import { createCrmProspect, listCrmProspects } from "../../../lib/crm/prospects";
 import { searchQueryFromParams } from "../../../lib/crm/prospectRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const data = await listCrmProspects({ tenantId: gated.tenantId, q: q });
-    return NextResponse.json({
+    return demoJson({
       prospects: data.prospects,
       q: q,
       storage: data.storage,

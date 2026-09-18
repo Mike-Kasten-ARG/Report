@@ -1,5 +1,7 @@
+import { auth } from "../../../auth";
 import { crmBookModeBadge, type CrmBookModeBadge as CrmBookModeBadgeModel } from "../../lib/auth/crmRoles";
 import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import { demoEnabledFromUser, overlayBookModeLabel } from "../../lib/demo/overlay";
 
 function toneClass(role: CrmBookModeBadgeModel["role"] | null, pending?: boolean) {
   if (pending || !role) return "border-m-border bg-m-card/70 text-m-text-muted";
@@ -42,5 +44,13 @@ export function CrmBookModeBadgeFallback() {
 /** Server badge: same resolveCrmPageContext / crm_user_salesman scope as live lists. */
 export default async function CrmBookModeBadge() {
   const ctx = await resolveCrmPageContext();
-  return <CrmBookModeBadgeView {...crmBookModeBadge(ctx.scope)} />;
+  const session = await auth();
+  const badge = crmBookModeBadge(ctx.scope);
+  const demo = demoEnabledFromUser(session && session.user);
+  return (
+    <CrmBookModeBadgeView
+      {...badge}
+      label={demo ? overlayBookModeLabel(badge.label) : badge.label}
+    />
+  );
 }

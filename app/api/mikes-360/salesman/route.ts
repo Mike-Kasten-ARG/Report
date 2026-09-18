@@ -3,6 +3,7 @@ import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { mikes360LoadMode } from "../../../lib/mikes360/assemble";
 import { loadSalesman360 } from "../../../lib/mikes360/salesman360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
       skipNarrative: searchParams.get("skipNarrative") !== "0",
       mode: mikes360LoadMode(searchParams),
     });
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? String(e.message) : "Salesman 360 failed" }, { status: 500 });
   }

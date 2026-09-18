@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { auth } from "../../auth";
 import CrmHomepage from "../components/crm/CrmHomepage";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import { demoEnabledFromUser, overlayTenantLabel } from "../lib/demo/overlay";
 import {
   crmHomepageActions,
   crmHomepageKpiCards,
@@ -32,7 +33,7 @@ export default async function CrmIndexPage() {
     allowedProducts: readAllowedProducts(user),
   });
   const username = user && user.username ? String(user.username) : "";
-  const tenantName = tenantLabelFromSession(user);
+  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), tenantLabelFromSession(user));
 
   let kpis = emptyCrmHomepageKpis();
   let warnings: string[] = [];

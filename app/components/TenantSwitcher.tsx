@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { tenantUiLabel } from "../lib/auth/tenantFilter";
+import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 
 type TenantOpt = { id: string; name: string; companyTag: string; displayLabel?: string };
 
@@ -15,6 +17,7 @@ export default function TenantSwitcher({
   showWhenSingleForMaster?: boolean;
 }) {
   const { data, status, update } = useSession();
+  const { enabled: demoMode } = useDemoMode();
   const router = useRouter();
   const [tenants, setTenants] = useState<TenantOpt[]>([]);
   const user = data && data.user;
@@ -61,9 +64,14 @@ export default function TenantSwitcher({
       title="Switch tenant"
     >
       {tenants.map(function (t) {
+        const label = demoMode
+          ? t.id === currentTenantId
+            ? DEMO_COMPANY_NAME
+            : overlaySisterCompany(t.id)
+          : tenantUiLabel(t);
         return (
           <option key={t.id} value={t.id}>
-            {tenantUiLabel(t)}
+            {label}
           </option>
         );
       })}

@@ -7,6 +7,7 @@ import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opp
 import { isWriteParseError, parseOpportunityWrite, requireStageChangeNextAction } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
       stage: stage,
       scope: gated.scope,
     });
-    return NextResponse.json({
+    return demoJson({
       opportunities: data.opportunities,
       pipeline: data.pipeline,
       q: q,

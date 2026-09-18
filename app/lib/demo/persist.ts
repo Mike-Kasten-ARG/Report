@@ -1,0 +1,34 @@
+/** Cookie + localStorage for Master Demo Mode preference. Not a warehouse table. */
+
+export const DEMO_COOKIE = "mcubed-demo-mode";
+export const DEMO_STORAGE_KEY = "mcubed-demo-mode";
+
+export function parseDemoFlag(raw: unknown): boolean {
+  const v = String(raw == null ? "" : raw)
+    .trim()
+    .toLowerCase();
+  return v === "1" || v === "true" || v === "on" || v === "yes";
+}
+
+export function persistDemoMode(enabled: boolean) {
+  const v = enabled ? "1" : "0";
+  try {
+    localStorage.setItem(DEMO_STORAGE_KEY, v);
+  } catch {
+    /* ignore quota / private mode */
+  }
+  try {
+    document.cookie = DEMO_COOKIE + "=" + v + "; Path=/; Max-Age=31536000; SameSite=Lax";
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readStoredDemoMode(): boolean {
+  try {
+    if (parseDemoFlag(localStorage.getItem(DEMO_STORAGE_KEY))) return true;
+  } catch {
+    /* ignore */
+  }
+  return false;
+}

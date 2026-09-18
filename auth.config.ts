@@ -9,6 +9,7 @@ function copyAuthFields(
   if (source.userId != null) target.userId = source.userId;
   if (source.username != null) target.username = source.username;
   if (source.isMaster != null) target.isMaster = source.isMaster;
+  if (source.demoMode != null) target.demoMode = source.demoMode;
   if ("tenantId" in source) target.tenantId = source.tenantId;
   if ("tenantCompanyTag" in source) target.tenantCompanyTag = source.tenantCompanyTag;
   if ("tenantName" in source) target.tenantName = source.tenantName;
@@ -34,6 +35,7 @@ export const authConfig = {
         session.user.userId = String(token.userId || "");
         session.user.username = String(token.username || "");
         session.user.isMaster = !!token.isMaster;
+        session.user.demoMode = !!token.isMaster && !!token.demoMode;
         session.user.tenantId = token.tenantId ? String(token.tenantId) : null;
         session.user.tenantCompanyTag = token.tenantCompanyTag ? String(token.tenantCompanyTag) : null;
         session.user.tenantName = token.tenantName ? String(token.tenantName) : null;

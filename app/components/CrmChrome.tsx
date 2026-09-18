@@ -7,6 +7,7 @@ import { signOut, useSession } from "next-auth/react";
 import { CRM_NAV, crmNavActive } from "../lib/crm/nav";
 import CrmAskMikeDesk, { CrmAskMikeButton } from "./CrmAskMikeDesk";
 import ProductSwitcher from "./ProductSwitcher";
+import { DemoChromeCluster } from "./DemoModeControls";
 import TenantSwitcher from "./TenantSwitcher";
 
 function CrmSessionControls() {
@@ -47,6 +48,7 @@ export default function CrmChrome({ bookModeBadge }: { bookModeBadge?: ReactNode
       <div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-6">
         <ProductSwitcher variant="inline" className="min-w-0 shrink" />
         {bookModeBadge}
+        <DemoChromeCluster />
         <div className="ml-auto min-w-0">
           <CrmSessionControls />
         </div>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { demoJson } from "../../../../lib/demo/session";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import {
   agingLiteFromSearch,
@@ -89,7 +90,7 @@ export async function GET(request: Request) {
         invoiceCount: detail.totals.invoiceCount,
         balance: detail.totals.balance,
       };
-      return NextResponse.json({
+      return demoJson({
         ...payload,
         lite: lite,
         truncated: detail.truncated,
@@ -119,7 +120,7 @@ export async function GET(request: Request) {
       })
     );
     const rolled = buildAgingSummary(loaded.invoices);
-    return NextResponse.json({
+    return demoJson({
       bucket: null,
       source: "aging-invoices",
       customers: customers,

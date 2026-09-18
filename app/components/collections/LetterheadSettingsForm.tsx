@@ -11,6 +11,8 @@ import {
   type LetterheadPayload,
 } from "../../lib/collections/letterheadClient";
 import { LETTERHEAD_SENDER_MAX } from "../../lib/collections/letterhead";
+import { DEMO_COMPANY_NAME } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 
 export default function LetterheadSettingsForm() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,6 +28,7 @@ export default function LetterheadSettingsForm() {
   const [busy, setBusy] = useState<"save" | "upload" | "url" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const { enabled: demoMode } = useDemoMode();
 
   useEffect(function () {
     let cancelled = false;
@@ -52,6 +55,7 @@ export default function LetterheadSettingsForm() {
 
   async function onSaveSender(event: FormEvent) {
     event.preventDefault();
+    if (demoMode) return;
     setBusy("save");
     setFlash(null);
     const result = await saveLetterheadSender(sender);
@@ -113,6 +117,11 @@ export default function LetterheadSettingsForm() {
               This is the document letterhead — who is sending the collection letter. Distinct from per-customer logos
               on the customer drawer.
             </p>
+            {demoMode ? (
+              <p className="mt-2 text-sm text-amber-200" data-testid="demo-letterhead-lock">
+                Demo Mode shows {DEMO_COMPANY_NAME}. Turn Demo off to edit the real sender.
+              </p>
+            ) : null}
           </div>
 
           <label className="block">
@@ -121,11 +130,12 @@ export default function LetterheadSettingsForm() {
             </span>
             <input
               className="doc-input"
-              value={sender}
               required
               maxLength={LETTERHEAD_SENDER_MAX}
               placeholder="Y&B"
               autoComplete="organization"
+              disabled={demoMode}
+              value={demoMode ? DEMO_COMPANY_NAME : sender}
               onChange={function (event) {
                 setSender(event.target.value);
               }}
@@ -136,7 +146,7 @@ export default function LetterheadSettingsForm() {
           </label>
 
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="ui-btn-primary" disabled={!!busy || loading}>
+            <button type="submit" className="ui-btn-primary" disabled={!!busy || loading || demoMode}>
               {busy === "save" ? "Saving…" : "Save sender"}
             </button>
             <input
@@ -153,7 +163,7 @@ export default function LetterheadSettingsForm() {
             <button
               type="button"
               className="ui-btn px-3"
-              disabled={!!busy || loading || !sender.trim()}
+              disabled={!!busy || loading || demoMode || !sender.trim()}
               onClick={function () {
                 if (inputRef.current) inputRef.current.click();
               }}
@@ -161,7 +171,7 @@ export default function LetterheadSettingsForm() {
               {busy === "upload" ? "Uploading…" : settings.logoUrl ? "Replace logo" : "Upload logo"}
             </button>
             {settings.logoUrl ? (
-              <button type="button" className="ui-btn px-3" disabled={!!busy} onClick={onRemove}>
+              <button type="button" className="ui-btn px-3" disabled={!!busy || demoMode} onClick={onRemove}>
                 {busy === "remove" ? "Removing…" : "Remove logo"}
               </button>
             ) : null}
@@ -183,7 +193,7 @@ export default function LetterheadSettingsForm() {
               <button
                 type="button"
                 className="ui-btn shrink-0 px-3"
-                disabled={!!busy || !url.trim() || !sender.trim()}
+                disabled={!!busy || demoMode || !url.trim() || !sender.trim()}
                 onClick={onSaveUrl}
               >
                 {busy === "url" ? "Saving…" : "Save URL"}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { loadContextCustomers, parseContextBucket } from "../../../../lib/collections/contextCustomers";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
       bucket: parseContextBucket(searchParams.get("bucket")),
       q: searchParams.get("q"),
     });
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to load customers" }, { status: 500 });
   }

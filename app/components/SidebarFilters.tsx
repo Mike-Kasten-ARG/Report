@@ -10,6 +10,8 @@ import {
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
 import type { FilterTenant } from "../lib/auth/tenantFilter";
+import { DEMO_COMPANY_NAME, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 
 type SidebarFiltersProps = {
   tenants: FilterTenant[];
@@ -31,6 +33,12 @@ type SidebarFiltersProps = {
   clearFilters: () => void;
 };
 
+function tenantOptionLabel(tenant: FilterTenant, demo: boolean, activeId: string) {
+  if (!demo) return tenant.displayLabel;
+  if (tenant.id === activeId) return DEMO_COMPANY_NAME;
+  return overlaySisterCompany(tenant.id);
+}
+
 export default function SidebarFilters({
   tenants,
   selectedTenantId,
@@ -50,6 +58,7 @@ export default function SidebarFilters({
   updateList,
   clearFilters,
 }: SidebarFiltersProps) {
+  const { enabled: demoMode } = useDemoMode();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -160,11 +169,13 @@ export default function SidebarFilters({
           >
             <option value="all">All Salesmen</option>
             {selectedSalesman !== "all" && !salesmen.includes(selectedSalesman) && (
-              <option value={selectedSalesman}>{selectedSalesman}</option>
+              <option value={selectedSalesman}>
+                {demoMode ? overlaySalesmanName(selectedSalesman) : selectedSalesman}
+              </option>
             )}
             {salesmen.map((name) => (
               <option key={name} value={name}>
-                {name}
+                {demoMode ? overlaySalesmanName(name) : name}
               </option>
             ))}
           </select>
@@ -176,12 +187,16 @@ export default function SidebarFilters({
           >
             {selectedTenantId && !tenantIds.includes(selectedTenantId) && (
               <option value={selectedTenantId}>
-                {currentTenant ? currentTenant.displayLabel : selectedTenantId}
+                {currentTenant
+                  ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
+                  : demoMode
+                    ? DEMO_COMPANY_NAME
+                    : selectedTenantId}
               </option>
             )}
             {tenants.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.displayLabel}
+                {tenantOptionLabel(t, demoMode, selectedTenantId)}
               </option>
             ))}
           </select>

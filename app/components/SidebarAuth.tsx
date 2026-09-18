@@ -2,14 +2,17 @@
 
 import { signOut, useSession } from "next-auth/react";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import { overlayTenantLabel } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 
 export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
   const { data, status } = useSession();
+  const { enabled: demoMode } = useDemoMode();
   const user = data && data.user;
 
   if (status !== "authenticated" || !user) return null;
 
-  const tenantLabel = tenantLabelFromSession(user);
+  const tenantLabel = overlayTenantLabel(demoMode, tenantLabelFromSession(user));
 
   return (
     <div className="p-4 border-t border-m-border shrink-0 space-y-2.5">

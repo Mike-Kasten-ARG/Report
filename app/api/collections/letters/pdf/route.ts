@@ -15,6 +15,8 @@ import {
   printPackTemplate,
 } from "../../../../lib/collections/letterTypes";
 import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
+import { applyDemoOverlay, DEMO_COMPANY_NAME } from "../../../../lib/demo/overlay";
+import { sessionDemoEnabled } from "../../../../lib/demo/session";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
 
 export const runtime = "nodejs";
@@ -65,16 +67,19 @@ export async function POST(request: Request) {
     }).catch(function () {
       return {};
     });
+    const demo = await sessionDemoEnabled();
     const buffer = buildCollectionLetterPdf({
       type: parsed.letterType,
       template: template,
-      invoices: invoices,
+      invoices: demo ? applyDemoOverlay(invoices) : invoices,
       asOf: asOf,
-      tenantName: tenantUiLabel({
-        name: scoped.tenant.tenantName,
-        companyTag: scoped.tenant.tenantCompanyTag,
-      }),
-      senderName: letterhead.senderName,
+      tenantName: demo
+        ? DEMO_COMPANY_NAME
+        : tenantUiLabel({
+            name: scoped.tenant.tenantName,
+            companyTag: scoped.tenant.tenantCompanyTag,
+          }),
+      senderName: demo ? DEMO_COMPANY_NAME : letterhead.senderName,
       letterhead: letterhead.logo,
       logos: logos,
       promises: promises,

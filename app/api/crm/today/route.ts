@@ -3,6 +3,7 @@ import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { crmFollowUpHttpStatus, listCrmTodayFollowUps } from "../../../lib/crm/activitiesMvp";
 import type { CrmTodayItem } from "../../../lib/crm/activitiesMvpModel";
 import { crmErrorText } from "../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
       due: searchParams.get("due") || searchParams.get("bucket"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
     });
-    return NextResponse.json(
+    return demoJson(
       {
         date: data.asOf,
         asOf: data.asOf,

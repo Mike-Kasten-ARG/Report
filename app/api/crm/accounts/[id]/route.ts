@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!account) {
       return NextResponse.json({ error: "Account not found" }, { status: 404 });
     }
-    return NextResponse.json({ account: account, tenantId: gated.tenantId, crmScope: crmScopePayload(gated.scope) });
+    return demoJson({ account: account, tenantId: gated.tenantId, crmScope: crmScopePayload(gated.scope) });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM account");
     return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
