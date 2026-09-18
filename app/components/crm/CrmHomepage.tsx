@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CRM_PRODUCT_NAME } from "../../lib/brand";
 import { openAskMike } from "../../lib/askMikeOpen";
 import type { CrmHomepageAction, CrmHomepageKpiCard, CrmHomepageTile } from "../../lib/crm/homepage";
+import BrandMark from "../BrandMark";
 
 type CrmHomepageProps = {
   username: string;
@@ -31,8 +32,9 @@ export default function CrmHomepage({
   if (!canAccess) {
     return (
       <div className="relative mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{CRM_PRODUCT_NAME}</p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">CRM is not on this tenant</h1>
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
+        <BrandMark variant="wordmark" size="lg" alt={CRM_PRODUCT_NAME + " logo"} className="mb-4 mt-3" />
+        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">CRM is not on this tenant</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-m-text-muted">
           Ask Mike CRM stays hidden until this tenant has the CRM product flag. Master access is unchanged.
         </p>
@@ -48,14 +50,17 @@ export default function CrmHomepage({
       </div>
 
       <header className="relative mb-8 sm:mb-10">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{CRM_PRODUCT_NAME}</p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-          {username ? "Welcome back, " + username : "Welcome back"}
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-m-text-muted">
-          {tenantName ? tenantName + ". " : ""}
-          Pipeline, book, and next actions — same command-center shape as Ask Mike BI.
-        </p>
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
+        <div className="mt-3">
+          <BrandMark variant="wordmark" size="lg" alt={CRM_PRODUCT_NAME + " logo"} className="mb-4" />
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+            {username ? "Welcome back, " + username : "Welcome back"}
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-m-text-muted">
+            {tenantName ? tenantName + ". " : ""}
+            Pipeline, book, and next actions — only desks this tenant can use.
+          </p>
+        </div>
       </header>
 
       {warnings.length ? (

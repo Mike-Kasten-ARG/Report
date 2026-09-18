@@ -9,7 +9,7 @@ import {
   emptyCrmHomepageKpis,
 } from "../lib/crm/homepage";
 import { loadCrmHomepage } from "../lib/crm/loadHomepage";
-import { canAccessCrmProduct, readTenantProductFlags } from "../lib/crm/productAccess";
+import { canAccessCrmProduct, readAllowedProducts, readTenantProductFlags } from "../lib/crm/productAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +25,7 @@ export default async function CrmIndexPage() {
   const canAccess = canAccessCrmProduct({
     isMaster: !!(user && user.isMaster),
     tenantFlags: tenantFlags,
+    allowedProducts: readAllowedProducts(user),
   });
   const username = user && user.username ? String(user.username) : "";
   const tenantName = tenantLabelFromSession(user);

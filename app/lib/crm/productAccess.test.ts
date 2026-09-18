@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canAccessCrmProduct, readTenantProductFlags } from "./productAccess";
+import { canAccessCrmProduct, readAllowedProducts, readTenantProductFlags } from "./productAccess";
 
 test("master CRM access matches current LIVE gate", function () {
   assert.equal(canAccessCrmProduct({ isMaster: true }), true);
@@ -30,4 +30,19 @@ test("readTenantProductFlags stays null until tenant auth lands a field", functi
     collections: true,
   });
   assert.deepEqual(readTenantProductFlags({ crmEnabled: true }), { crm: true, collections: null });
+});
+
+test("allowedProducts from tenant-auth #201 unlocks CRM for non-master", function () {
+  assert.deepEqual(readAllowedProducts({ allowedProducts: ["bi", "crm"] }), ["bi", "crm"]);
+  assert.deepEqual(readTenantProductFlags({ allowedProducts: ["bi", "crm"] }), {
+    crm: true,
+    collections: false,
+  });
+  assert.deepEqual(readTenantProductFlags({ allowedProducts: ["bi"] }), {
+    crm: false,
+    collections: false,
+  });
+  assert.equal(canAccessCrmProduct({ isMaster: false, allowedProducts: ["bi", "crm"] }), true);
+  assert.equal(canAccessCrmProduct({ isMaster: false, allowedProducts: ["bi"] }), false);
+  assert.equal(canAccessCrmProduct({ isMaster: true, allowedProducts: ["bi"] }), true);
 });
