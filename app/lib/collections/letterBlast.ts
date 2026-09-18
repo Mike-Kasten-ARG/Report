@@ -41,6 +41,7 @@ export type LetterBlastParse = {
   letterType: CollectionLetterType;
   invoiceIds: string[];
   overrides: Record<string, string>;
+  hints: Record<string, string>;
   preview: boolean;
 };
 
@@ -222,6 +223,71 @@ export function selectedBlastPacksFromWorklist(
   return packs;
 }
 
+/** Worklist hint only fills invoices that AR did not identify. Never overrides a loaded customerId. */
+export function applyCustomerHints(
+  invoices: LoadedLetterInvoice[],
+  hints: Record<string, string>
+): LoadedLetterInvoice[] {
+  const out: LoadedLetterInvoice[] = [];
+  const list = Array.isArray(invoices) ? invoices : [];
+  for (let i = 0; i < list.length; i++) {
+    const invoice = list[i];
+    if (text(invoice.customerId)) {
+      out.push(invoice);
+      continue;
+    }
+    const hinted =
+      hints[invoice.invoiceId] ||
+      hints[invoice.invoiceId.toLowerCase()] ||
+      "";
+    const customerId = text(hinted);
+    if (!customerId) {
+      out.push(invoice);
+      continue;
+    }
+    out.push({
+      ...invoice,
+      customerId: customerId,
+      customerName: text(invoice.customerName) || customerId,
+    });
+  }
+  return out;
+}
+
+export function customerHintsFromPacks(packs: BlastCustomerPack[]): Record<string, string> {
+  const hints: Record<string, string> = {};
+  for (let i = 0; i < packs.length; i++) {
+    const pack = packs[i];
+    for (let j = 0; j < pack.invoiceIds.length; j++) {
+      hints[pack.invoiceIds[j]] = pack.customerId;
+    }
+  }
+  return hints;
+}
+
+export function parseCustomerHints(raw: unknown): Record<string, string> {
+  const hints: Record<string, string> = {};
+  if (!raw) return hints;
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length; i++) {
+      const rec = asRecord(raw[i]);
+      const customerId = text(rec.customerId != null ? rec.customerId : rec.customer_id);
+      const ids = uniqueInvoiceIds(rec.invoiceIds != null ? rec.invoiceIds : rec.invoice_ids);
+      if (!customerId) continue;
+      for (let j = 0; j < ids.length; j++) hints[ids[j]] = customerId;
+    }
+    return hints;
+  }
+  const rec = asRecord(raw);
+  const keys = Object.keys(rec);
+  for (let i = 0; i < keys.length; i++) {
+    const invoiceId = text(keys[i]);
+    const customerId = text(rec[keys[i]]);
+    if (invoiceId && customerId) hints[invoiceId] = customerId;
+  }
+  return hints;
+}
+
 export function parseEmailOverrides(raw: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!raw) return out;
@@ -266,6 +332,7 @@ export function parseLetterBlastBody(
     letterType: selected.letterType,
     invoiceIds: selected.invoiceIds,
     overrides: parseEmailOverrides(rec.overrides != null ? rec.overrides : rec.overrideEmails),
+    hints: parseCustomerHints(rec.customers != null ? rec.customers : rec.hints),
     preview: rec.preview === true || rec.preview === "true" || rec.preview === 1,
   };
 }

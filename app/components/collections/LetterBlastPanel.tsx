@@ -65,7 +65,7 @@ export default function LetterBlastPanel({
       }
       setLoadingPreview(true);
       setPreviewError(null);
-      postCollectionLetterBlast(buildLetterBlastBody(letterType, invoiceIds, overrides, true)).then(function (result) {
+      postCollectionLetterBlast(buildLetterBlastBody(letterType, invoiceIds, overrides, true, packs)).then(function (result) {
         if (cancelled) return;
         setLoadingPreview(false);
         if (!result.ok || !result.result) {
@@ -126,7 +126,7 @@ export default function LetterBlastPanel({
     }
     onBusy(true);
     onError("");
-    const result = await postCollectionLetterBlast(buildLetterBlastBody(letterType, invoiceIds, overrides, false));
+    const result = await postCollectionLetterBlast(buildLetterBlastBody(letterType, invoiceIds, overrides, false, packs));
     onBusy(false);
     if (!result.ok || !result.result) {
       onError(result.status === 401 ? "Unauthorized" : result.error || "Blast email failed.");

@@ -295,17 +295,24 @@ export async function printCollectionLettersPdf(
 export type LetterBlastBody = LetterActionBody & {
   preview?: boolean;
   overrides?: Record<string, string>;
+  customers?: { customerId: string; invoiceIds: string[] }[];
 };
 
 export function buildLetterBlastBody(
   type: LetterType,
   invoiceIds: string[],
   overrides?: Record<string, string> | null,
-  preview?: boolean
+  preview?: boolean,
+  packs?: { customerId: string; invoiceIds: string[] }[] | null
 ): LetterBlastBody {
   const body: LetterBlastBody = buildLetterActionBody(type, invoiceIds);
   if (preview) body.preview = true;
   if (overrides && Object.keys(overrides).length) body.overrides = overrides;
+  if (packs && packs.length) {
+    body.customers = packs.map(function (pack) {
+      return { customerId: pack.customerId, invoiceIds: pack.invoiceIds.slice() };
+    });
+  }
   return body;
 }
 

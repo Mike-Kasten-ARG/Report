@@ -7,6 +7,7 @@ import { printPackTemplate, resolveLetterType } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
 import {
   BLAST_CUSTOMER_MAX,
+  applyCustomerHints,
   composeLetterBlastMail,
   groupBlastInvoicesByCustomer,
   groupLoadedInvoicesForBlast,
@@ -138,6 +139,22 @@ test("composeLetterBlastMail throws when a pack is mixed", function () {
   }, /mixed customers/i);
 });
 
+test("applyCustomerHints fills missing AR customer ids but never reassigns a loaded row", function () {
+  const mixed = applyCustomerHints(
+    [
+      loaded({ invoiceId: "A", customerId: "C1", customerName: "Acme" }),
+      loaded({ invoiceId: "B", customerId: "", customerName: "" }),
+    ],
+    { A: "HACKED", B: "C2" }
+  );
+  assert.equal(mixed[0].customerId, "C1");
+  assert.equal(mixed[1].customerId, "C2");
+  const packs = groupLoadedInvoicesForBlast(mixed);
+  assert.equal(packs.length, 2);
+  assert.deepEqual(packs[0].invoiceIds, ["A"]);
+  assert.deepEqual(packs[1].invoiceIds, ["B"]);
+});
+
 test("parseLetterBlastBody ignores top-level to/recipients so blast cannot become one mixed email", function () {
   const parsed = parseLetterBlastBody({
     letterTypeId: "reminder",
@@ -145,12 +162,14 @@ test("parseLetterBlastBody ignores top-level to/recipients so blast cannot becom
     to: "everyone@example.com",
     recipients: ["all@example.com"],
     overrides: { C1: "ap@acme.com", C2: "not-an-email" },
+    customers: [{ customerId: "C1", invoiceIds: ["INV-1"] }],
     preview: true,
   });
   assert.equal(isLetterBlastParseError(parsed), false);
   if (isLetterBlastParseError(parsed)) throw new Error("expected parse");
   assert.equal(parsed.preview, true);
   assert.deepEqual(parsed.overrides, { C1: "ap@acme.com" });
+  assert.deepEqual(parsed.hints, { "INV-1": "C1" });
   assert.equal("to" in parsed, false);
   assert.equal(overrideForCustomer(parsed.overrides, "c1"), "ap@acme.com");
   assert.equal(overrideForCustomer(parsed.overrides, "C9"), null);

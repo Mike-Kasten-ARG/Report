@@ -109,12 +109,17 @@ test("buildLetterBlastBody is one invoice list plus optional this-send overrides
     { id: "reminder", name: "Reminder", key: "reminder" },
     ["INV-1", "INV-2"],
     { C1: "ap@acme.com" },
-    true
+    true,
+    [{ customerId: "C1", invoiceIds: ["INV-1"] }, { customerId: "C2", invoiceIds: ["INV-2"] }]
   );
   assert.equal(LETTERS_BLAST_EMAIL_PATH, "/api/collections/letters/blast-email");
   assert.deepEqual(body.invoiceIds, ["INV-1", "INV-2"]);
   assert.equal(body.preview, true);
   assert.deepEqual(body.overrides, { C1: "ap@acme.com" });
+  assert.deepEqual(body.customers, [
+    { customerId: "C1", invoiceIds: ["INV-1"] },
+    { customerId: "C2", invoiceIds: ["INV-2"] },
+  ]);
   assert.equal("customerId" in body, false);
 });
 

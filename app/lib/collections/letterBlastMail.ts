@@ -19,6 +19,7 @@ import {
 import { saveLetterAssignment } from "./letterAssign";
 import {
   BLAST_CUSTOMER_MAX,
+  applyCustomerHints,
   blastInvoiceFromLoaded,
   composeLetterBlastMail,
   groupLoadedInvoicesForBlast,
@@ -127,7 +128,8 @@ export async function previewOrSendLetterBlast(opts: {
   userId: string;
 }): Promise<LetterBlastResult> {
   const template = printPackTemplate(opts.parsed.letterType, opts.master);
-  const packs = groupLoadedInvoicesForBlast(opts.invoices);
+  const invoices = applyCustomerHints(opts.invoices, opts.parsed.hints);
+  const packs = groupLoadedInvoicesForBlast(invoices);
   const capped = packs.slice(0, BLAST_CUSTOMER_MAX);
   const customerIds: string[] = [];
   for (let i = 0; i < capped.length; i++) customerIds.push(capped[i].customerId);
@@ -167,7 +169,7 @@ export async function previewOrSendLetterBlast(opts: {
     }
 
     const pack = capped[i];
-    const isolatedLoaded = isolateLoadedInvoices(opts.invoices, pack.customerId);
+    const isolatedLoaded = isolateLoadedInvoices(invoices, pack.customerId);
     const isolatedPack: BlastCustomerPack = {
       customerId: pack.customerId,
       customerName: pack.customerName,
