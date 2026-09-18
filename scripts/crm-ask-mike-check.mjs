@@ -41,6 +41,9 @@ const predictCrmItems = read("app/lib/predictive/crmPredict.ts");
 const predictRules = read("app/lib/predictive/rules.ts");
 const accountsList = read("app/crm/accounts/AccountsListClient.tsx");
 const contactsClient = read("app/crm/contacts/CrmContactsClient.tsx");
+const homepageUi = read("app/components/crm/CrmHomepage.tsx");
+const homepageLib = read("app/lib/crm/homepage.ts");
+const homepagePage = read("app/crm/page.tsx");
 
 check("layout gates CRM product", /requireProductPage/.test(layout) && /"crm"/.test(layout));
 check("layout mounts Ask Mike host", /CrmAskMikeHost/.test(layout));
@@ -95,6 +98,21 @@ check("ask tools register CRM", /CRM_ASK_TOOLS/.test(askTools));
 check("ask API still passes tenant + surface", /tenantId/.test(askRoute) && /surface/.test(askRoute));
 check("stays off Hermes B2B", !/hermes b2b/i.test(crmAskTools) && !/hermes b2b/i.test(desk) && /not Hermes/.test(crmAsk));
 check("did not rewrite Collections Ask Mike cores", /Ask Mike Collections/.test(collectionsAsk) && /get_collections_aging/.test(collectionsTools) && /CollectionsAskMikePanel/.test(collectionsPanel));
+check(
+  "CRM homepage leads with Ask your book / Predict wedge",
+  /Ask your book/.test(homepageUi) &&
+    /aria-label="Ask your book"/.test(homepageUi) &&
+    /crmHomepageWedge/.test(homepagePage) &&
+    /predict: true/.test(homepageLib) &&
+    /openAskMike/.test(homepageUi)
+);
+check(
+  "CRM homepage wedge is not Collections chrome",
+  !/CollectionsAskMike/.test(homepageUi) &&
+    !/CollectionsHomepage/.test(homepageUi) &&
+    !/manager-strip/.test(homepageUi) &&
+    !/CollectionsAskMikePanel/.test(homepageUi)
+);
 check("npm check script", /crm-ask-mike-check/.test(pkg) && /crm\/askMike\.test\.ts/.test(pkg) && /predictive\/crm\.test\.ts/.test(pkg));
 
 let failed = 0;
