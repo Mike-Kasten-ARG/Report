@@ -74,6 +74,7 @@ test("document settings UI and PDF route are wired, distinct from customer logos
   const uploader = readFileSync(join(root, "app/components/collections/CustomerLogoUploader.tsx"), "utf8");
   assert.match(page, /Document settings/);
   assert.match(form, /Company sending the letter/);
+  assert.match(form, /demoMode\s*\?\s*"Legal or trading name printed with the logo\. Required to save\."/);
   assert.match(form, /Upload logo/);
   assert.match(form, /Replace logo/);
   assert.match(form, /Remove logo/);
