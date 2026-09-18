@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireApiTenantTab } from "../../../../../../lib/auth/sessionTenant";
-import { customer360Id } from "../../../../../../lib/mikes360/customerHref";
-import { loadCustomerVariance } from "../../../../../../lib/mikes360/loadCustomerVariance";
-import { MIKES_360_TAB_ID } from "../../../../../../lib/nav/tabs";
+import { requireApiTenantTab } from "../../../../../lib/auth/sessionTenant";
+import { customer360Id } from "../../../../../lib/mikes360/customerHref";
+import { loadCustomerVariance } from "../../../../../lib/mikes360/loadCustomerVariance";
+import { MIKES_360_TAB_ID } from "../../../../../lib/nav/tabs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { auth } from "../../../../../../auth";
-import { getCrmAccount } from "../../../../../../lib/crm/accounts";
-import { requireCrmAccountsApi } from "../../../../../../lib/crm/accountsAuth";
-import { CRM_YB_COMPANY_TAG } from "../../../../../../lib/crm/accountsRoutes";
-import { crmCollectionsCustomerId } from "../../../../../../lib/crm/collectionsBridge";
-import { crmErrorText, crmRouteStatus } from "../../../../../../lib/crm/schemaErrors";
-import { loadCustomerVariance } from "../../../../../../lib/mikes360/loadCustomerVariance";
+import { requireMasterAdmin } from "../../../../../lib/auth/sessionTenant";
+import { getCrmAccount } from "../../../../../lib/crm/accounts";
+import { requireCrmAccountsApi } from "../../../../../lib/crm/accountsAuth";
+import { CRM_YB_COMPANY_TAG } from "../../../../../lib/crm/accountsRoutes";
+import { crmCollectionsCustomerId } from "../../../../../lib/crm/collectionsBridge";
+import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
+import { loadCustomerVariance } from "../../../../../lib/mikes360/loadCustomerVariance";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,8 +37,9 @@ export async function GET(request: Request, context: { params: { id: string } })
         { status: 400 }
       );
     }
-    const session = await auth();
-    const companyTag = String((session && session.user && session.user.tenantCompanyTag) || "").trim() || CRM_YB_COMPANY_TAG;
+    const admin = await requireMasterAdmin();
+    const companyTag =
+      (admin.ok && admin.tenant && String(admin.tenant.tenantCompanyTag || "").trim()) || CRM_YB_COMPANY_TAG;
     const data = await loadCustomerVariance({
       request: request,
       companyTag: companyTag,
