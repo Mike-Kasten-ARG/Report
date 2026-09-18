@@ -1,7 +1,13 @@
 -- Read-path indexes for Morning Brief / Fill & Rates / invoice aggregates.
--- Run this in Neon as the table owner (Hermes). Do not CREATE INDEX from the app GET
--- path: IF NOT EXISTS still takes ACCESS EXCLUSIVE, and the app role's grant
--- failures were previously swallowed so the indexes never existed.
+-- Run this in Neon as the table owner (Hermes). Do not CREATE INDEX from the app.
+--
+-- HARD RULE: NTE_* must remain exactly as imported. NEVER ADD COLUMN to existing
+-- nte_* / warehouse tables. Indexes only — no ALTER TABLE ... ADD COLUMN.
+-- New app tables (collections, briefing, …) are fine; they are not this pack.
+--
+-- Do not CREATE INDEX from the app GET path: IF NOT EXISTS still takes ACCESS
+-- EXCLUSIVE, and the app role's grant failures were previously swallowed so the
+-- indexes never existed.
 --
 -- Fill & Rates / Returns / Ops Warehouse first paint drives nte_invoice_h by
 -- (TRIM(tenant_id), inv_date::date) then nested-loops into nte_invoice_d on
