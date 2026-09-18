@@ -73,7 +73,7 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   assert.match(schemaSql, /GRANT SELECT, INSERT ON TABLE public\.crm_audit_events/);
   assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_geo_cache/);
   assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_user_salesman/);
-  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_so_h/);
+  assert.doesNotMatch(schemaSql, /nte_so_h/);
   assert.match(schemaSql, /Do NOT run against BI DATABASE_URL/);
   assert.doesNotMatch(schemaSql, /ALTER TABLE public\.nte_/i);
 

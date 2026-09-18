@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
-import { resolveCrmBookScope } from "../../../lib/crm/bookScope";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseOpportunityWrite } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
@@ -17,24 +16,13 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const stage = stageQueryFromParams({ stage: searchParams.get("stage") || "" });
-    const bookScope = await resolveCrmBookScope({
-      userId: gated.userId,
-      tenantId: gated.tenantId,
-      isMaster: gated.isMaster,
-    });
-    const data = await listCrmOpportunities({
-      tenantId: gated.tenantId,
-      q: q,
-      stage: stage,
-      bookScope: bookScope,
-    });
+    const data = await listCrmOpportunities({ tenantId: gated.tenantId, q: q, stage: stage });
     return NextResponse.json({
       opportunities: data.opportunities,
       pipeline: data.pipeline,
       q: q,
       stage: stage,
       tenantId: gated.tenantId,
-      bookScope: bookScope,
       source: data.source,
     });
   } catch (e: any) {

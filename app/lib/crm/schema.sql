@@ -15,7 +15,6 @@ GRANT USAGE ON SCHEMA public TO authenticator;
 -- Inform / NTE masters — GRANT only. Do not CREATE from this app.
 -- ---------------------------------------------------------------------------
 GRANT SELECT ON TABLE public.nte_customer TO authenticator;
-GRANT SELECT ON TABLE public.nte_so_h TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.nte_contacts TO authenticator;
 -- CIM: Hermes REVOKE SELECT (password_hash) after table GRANT. App must not SELECT */RETURNING *.
 
@@ -120,10 +119,9 @@ CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
   WHERE contact_id IS NOT NULL;
 
 -- CRM #4 book visibility. Owner pack only — app probes, never CREATE at request time.
--- Authoritative table: public.crm_user_salesman (user_id, tenant_id, slsman, role).
--- Not crm_user_slsman. Roles: salesperson (own book) | manager (all) | master (unrestricted).
--- Salesperson book: nte_so_h.slsman → distinct cust_num. Never ALTER NTE_*.
--- tenant_id is text so seed can use the CRM tenant uuid or company tag.
+-- public.crm_user_salesman (user_id, tenant_id, slsman, role). Not crm_user_slsman.
+-- Roles: salesperson (nte_customer salesman field) | manager (all) | master (unrestricted).
+-- User↔slsman only. Do not create crm_manager_reps. Never ALTER NTE_*.
 CREATE TABLE IF NOT EXISTS public.crm_user_salesman (
   user_id text NOT NULL,
   tenant_id text NOT NULL,

@@ -1,25 +1,19 @@
 /**
  * CRM #4 book-of-business scope.
  *
- * Authoritative map: public.crm_user_salesman (user_id, tenant_id, slsman, role).
- * Not crm_user_slsman. Not a second roles/reps table.
+ * Map: public.crm_user_salesman (user_id, tenant_id, slsman, role).
+ * User↔slsman only. Manager sees the entire tenant book — no reps map.
  *
- * Roles are book visibility only:
- *   salesperson → own book: nte_so_h.slsman → distinct cust_num
- *   manager → all (same as unrestricted for list filters)
+ *   salesperson → customers on nte_customer whose existing salesman field
+ *                 matches crm_user_salesman.slsman (probe, never ALTER)
+ *   manager     → all (entire tenant CRM book)
  *   master / session.isMaster → unrestricted
  *
- * Coder 2: copy resolveCrmBookScope(session) onto other CRM list APIs
- * (accounts, contacts, quotes, dash). This PR wires GET /api/crm/opportunities
- * only. Seed + role UI are out of scope. Do not add pay-plan columns, Ask Mike
- * tools, Help copy, or role names beyond these three.
+ * Coder 2: copy GET /api/crm/accounts onto contacts / opps / quotes / dash.
+ * Seed + role UI are out of scope.
  *
- * Tables live on CRM_DATABASE_URL (owner pack: schema.sql). No FK to BI
- * public.users. Never ALTER NTE_*. App probes and never CREATE.
- *
- * Fail-open until seed: missing crm_user_salesman or no row → unrestricted
- * so LIVE lists do not go empty. session.isMaster is always unrestricted.
- * Missing nte_so_h (GRANT only) also fails open — cannot resolve cust_num.
+ * CRM_DATABASE_URL owner pack: schema.sql. App probes, never CREATE.
+ * Missing crm_user_salesman or no row → unrestricted (fail-open until seed).
  */
 
 import { crmTenantMatchers } from "./accountsModel";
@@ -27,7 +21,17 @@ import { getCrmSql } from "./db";
 import { isCrmSchemaSetupError, probeCrmTable } from "./schemaErrors";
 
 export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
-export const CRM_SO_H_TABLE = "public.nte_so_h";
+
+/** Existing nte_customer salesman fields. Probe only — never ADD COLUMN. */
+export const NTE_CUSTOMER_SALESMAN_CANDIDATES = [
+  "slsman",
+  "slsmn",
+  "salesman",
+  "slmn",
+  "slsman_code",
+  "salesman_code",
+  "slmn_code",
+];
 
 export const CRM_BOOK_ROLES = ["salesperson", "manager", "master"] as const;
 export type CrmBookRole = (typeof CRM_BOOK_ROLES)[number];
@@ -82,6 +86,20 @@ export function isCrmBookUnrestricted(scope: CrmBookScope | null | undefined): b
   return !scope || scope.mode === "unrestricted" || scope.mode === "all";
 }
 
+export function pickCustomerSalesmanColumn(available: Iterable<string>): string | null {
+  const have: Record<string, string> = {};
+  const iter = Array.from(available);
+  for (let i = 0; i < iter.length; i++) {
+    const name = textField(iter[i]);
+    if (name) have[name.toLowerCase()] = name;
+  }
+  for (let i = 0; i < NTE_CUSTOMER_SALESMAN_CANDIDATES.length; i++) {
+    const hit = have[NTE_CUSTOMER_SALESMAN_CANDIDATES[i]];
+    if (hit) return hit;
+  }
+  return null;
+}
+
 export function crmBookScopeSlsmanCodes(scope: CrmBookScope | null | undefined): string[] {
   if (!scope) return [];
   const out: string[] = [];
@@ -128,50 +146,11 @@ export function crmBookScopeFromRows(opts: {
   };
 }
 
-function tenantInSql(columnSql: string, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "FALSE";
-  const placeholders: string[] = [];
-  for (let i = 0; i < matchers.length; i++) {
-    params.push(matchers[i]);
-    placeholders.push("$" + params.length);
-  }
-  return "TRIM(" + columnSql + "::text) IN (" + placeholders.join(", ") + ")";
-}
-
 /**
- * Salesperson book: customer id/cust_num on the existing nte_so_h extract
- * (slsman → distinct cust_num). Never ALTER nte_so_h. Mutates params.
- * Manager/master/unrestricted → TRUE. Assigned salesperson with no slsman → FALSE.
+ * Salesperson book: existing nte_customer salesman field IN slsman codes.
+ * slsmanSql must already be a safe identifier. Mutates params.
+ * Manager / master / unrestricted → TRUE. Assigned salesperson with no slsman → FALSE.
  */
-export function crmBookScopeCustNumWhere(
-  scope: CrmBookScope | null | undefined,
-  customerIdSql: string,
-  params: unknown[],
-  tenantMatchers: string[]
-): string {
-  if (isCrmBookUnrestricted(scope)) return "TRUE";
-  const codes = crmBookScopeSlsmanCodes(scope);
-  if (!codes.length) return "FALSE";
-  const slsmanPlaceholders: string[] = [];
-  for (let i = 0; i < codes.length; i++) {
-    params.push(codes[i]);
-    slsmanPlaceholders.push("$" + params.length);
-  }
-  const tenantSql = tenantInSql("h.tenant_id", tenantMatchers, params);
-  return (
-    "TRIM(" +
-    customerIdSql +
-    "::text) IN (" +
-    "SELECT DISTINCT TRIM(h.cust_num::text) FROM public.nte_so_h h" +
-    " WHERE LOWER(TRIM(h.slsman::text)) IN (" +
-    slsmanPlaceholders.join(", ") +
-    ") AND " +
-    tenantSql +
-    ")"
-  );
-}
-
-/** Copyable slsman IN-list for nte_so_h.slsman itself. */
 export function crmBookScopeSlsmanWhere(
   scope: CrmBookScope | null | undefined,
   slsmanSql: string,
@@ -188,19 +167,26 @@ export function crmBookScopeSlsmanWhere(
   return "LOWER(TRIM(" + slsmanSql + "::text)) IN (" + placeholders.join(", ") + ")";
 }
 
-export function customerMatchesBookCustNums(
-  custNum: string,
-  scope: CrmBookScope | null | undefined,
-  custNums: string[]
+export function customerMatchesBookSlsman(
+  customerSlsman: string,
+  scope: CrmBookScope | null | undefined
 ): boolean {
   if (isCrmBookUnrestricted(scope)) return true;
-  if (!crmBookScopeSlsmanCodes(scope).length) return false;
-  const needle = textField(custNum).toLowerCase();
+  const codes = crmBookScopeSlsmanCodes(scope);
+  if (!codes.length) return false;
+  const needle = textField(customerSlsman).toLowerCase();
   if (!needle) return false;
-  for (let i = 0; i < custNums.length; i++) {
-    if (textField(custNums[i]).toLowerCase() === needle) return true;
+  return codes.indexOf(needle) >= 0;
+}
+
+function tenantInSql(columnSql: string, matchers: string[], params: unknown[]): string {
+  if (!matchers.length) return "FALSE";
+  const placeholders: string[] = [];
+  for (let i = 0; i < matchers.length; i++) {
+    params.push(matchers[i]);
+    placeholders.push("$" + params.length);
   }
-  return false;
+  return "TRIM(" + columnSql + "::text) IN (" + placeholders.join(", ") + ")";
 }
 
 async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {

@@ -19,6 +19,12 @@ import {
   type GeoPoint,
 } from "./geo";
 import { attachDistances } from "./geoLocate";
+import {
+  crmBookScopeSlsmanWhere,
+  isCrmBookUnrestricted,
+  pickCustomerSalesmanColumn,
+  type CrmBookScope,
+} from "./bookScope";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
 export type { CrmAccount } from "./accountsModel";
@@ -49,6 +55,7 @@ type AccountColumns = {
   creditHold: string | null;
   informCustomerId: string | null;
   tenantId: string | null;
+  salesman: string | null;
   geo: CustomerGeoColumns;
 };
 
@@ -121,6 +128,7 @@ async function loadAccountColumns(sql: any): Promise<AccountColumns> {
     creditHold: pickColumn(available, HOLD_CANDIDATES),
     informCustomerId: pickColumn(available, INFORM_CANDIDATES),
     tenantId: pickColumn(available, TENANT_CANDIDATES),
+    salesman: pickCustomerSalesmanColumn(available),
     geo: pickCustomerGeoColumns(available),
   };
   return cachedColumns;
@@ -192,6 +200,7 @@ export async function listCrmAccountsPage(opts: {
   limit?: number;
   lite?: boolean;
   origin?: GeoPoint | null;
+  bookScope?: CrmBookScope | null;
 }): Promise<{
   accounts: CrmAccount[];
   truncated: boolean;
@@ -206,6 +215,12 @@ export async function listCrmAccountsPage(opts: {
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [];
   const where = [tenantWhere(cols, crmTenantMatchers(opts.tenantId), params), searchWhere(cols, textField(opts.q), params)];
+  const scoped = !isCrmBookUnrestricted(opts.bookScope);
+  if (scoped && cols.salesman) {
+    where.push(crmBookScopeSlsmanWhere(opts.bookScope, ident(cols.salesman), params));
+  } else if (scoped && !cols.salesman) {
+    where.push("FALSE");
+  }
   const lite = !!opts.lite;
   const near = !!(opts.origin && customerGeoHasAddress(cols.geo));
   const requested =
@@ -289,6 +304,7 @@ export async function listCrmAccounts(opts: {
   limit?: number;
   lite?: boolean;
   origin?: GeoPoint | null;
+  bookScope?: CrmBookScope | null;
 }): Promise<CrmAccount[]> {
   return (await listCrmAccountsPage(opts)).accounts;
 }
