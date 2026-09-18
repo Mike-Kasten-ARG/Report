@@ -1,7 +1,7 @@
 /**
  * Pure planning for Master Settings CRM salesman admin.
  * DB reads/writes live in crmSalesmanAdminStore.ts — do not rewrite book-scope APIs.
- * Manager = full tenant (no manager→reps map). Master = slsman='*'.
+ * Manager = full tenant (no manager→reps map). Master = is_master / role=master (stores slsman='*').
  */
 
 import {

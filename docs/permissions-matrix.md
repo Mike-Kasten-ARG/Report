@@ -56,7 +56,7 @@ Table is **LIVE**. App **never CREATE/ALTER**. Probe `SELECT 1 FROM public.crm_u
 
 | Role | Who | Book |
 |------|-----|------|
-| **master** | Auth.js `isMaster` **or** `slsman='*'` **or** `role=master` | All accounts / opps / variance |
+| **master** | Auth.js `isMaster` **or** `role=master` | All accounts / opps / variance |
 | **manager** | `role=manager` | All codes / full tenant (no manager→reps map) |
 | **salesperson** | `role=salesperson` + Inform codes | `DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user codes)` |
 

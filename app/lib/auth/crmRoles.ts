@@ -1,9 +1,10 @@
 /**
  * CRM book roles from public.crm_user_salesman (already LIVE on BI DATABASE_URL).
  *
- * - isMaster login or slsman='*' or role=master → all
- * - role=manager → all codes / full tenant
+ * - isMaster login or role=master → Master · all
+ * - role=manager → Manager · full book (even when slsman='*')
  * - salesperson → DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user’s codes)
+ * slsman='*' is a book key, not a role. Master only when is_master / role=master.
  * users / nte_customer have no slsman. No NTE_* ALTER.
  */
 
@@ -129,16 +130,14 @@ export function resolveCrmBookScope(opts: {
   const codes: unknown[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    if (isMasterSlsmanWildcard(row.slsman)) {
-      return { role: "master", salesmanKeys: null, customerNums: null };
-    }
     const rowRole = parseCrmUserRole(row.role);
     if (rowRole === "master") {
       return { role: "master", salesmanKeys: null, customerNums: null };
     }
     if (rowRole === "manager") role = "manager";
     const slsman = textKey(row.slsman);
-    if (slsman) codes.push(slsman);
+    // Wildcard is a book marker, not a Master promotion and not an Inform code.
+    if (slsman && !isMasterSlsmanWildcard(slsman)) codes.push(slsman);
   }
   if (role === "manager") {
     return { role: "manager", salesmanKeys: null, customerNums: null };
