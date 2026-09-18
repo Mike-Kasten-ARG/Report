@@ -2,6 +2,7 @@
  * CRM #2 follow-up activities on public.crm_activities (CRM_DATABASE_URL).
  * Scaffold for Coder 4: list/create on Account + Opp, Today due list.
  * Probe columns. Never CREATE/ALTER at request time. Never touch NTE_*.
+ * Hard rule: no commission fields or copy. Not a CRM object.
  * Client UI must import activitiesMvpModel.ts — do not import this file from "use client".
  */
 

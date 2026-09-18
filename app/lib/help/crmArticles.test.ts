@@ -28,6 +28,7 @@ test("CRM Help articles stay end-user and off Hermes / NTE_ / product-auth", fun
   assert.doesNotMatch(blob, /OPENAI_API_KEY/);
   assert.doesNotMatch(blob, /productAccess|canAccessProduct|gatedProductId/);
   assert.doesNotMatch(blob, /CRM_DATABASE_URL/);
+  assert.doesNotMatch(blob, /commission/i);
   assert.match(blob, /Ask Mike CRM/);
   assert.match(blob, /When to escalate/);
   assert.match(blob, /Predict/);
