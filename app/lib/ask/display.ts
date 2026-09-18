@@ -4,6 +4,8 @@
  * yourcrm.com, example.com, or your-dashboard-url.
  */
 
+import { overlaySalesmanQueryValue } from "../demo/overlay";
+
 export function stripAskMarkdownBold(text: string): string {
   return String(text == null ? "" : text).replace(/\*\*/g, "");
 }
@@ -110,6 +112,80 @@ export function sanitizeAskLinkList<T extends { href?: string | null; label?: st
     const row = list[i];
     if (!row) continue;
     out.push(Object.assign({}, row, { href: sanitizeAskHref(String(row.href || ""), fallback) }));
+  }
+  return out;
+}
+
+function decodeSalesmanQueryValue(raw: string) {
+  const text = String(raw == null ? "" : raw);
+  try {
+    return decodeURIComponent(text.replace(/\+/g, " ")).trim();
+  } catch {
+    return text.replace(/\+/g, " ").trim();
+  }
+}
+
+function encodeSalesmanQueryValue(raw: string) {
+  return encodeURIComponent(raw).replace(/%20/g, "+");
+}
+
+/** Rewrite salesman= query params to Demo overlay names/codes. */
+export function overlayAskSalesmanHref(href: string): string {
+  const raw = String(href == null ? "" : href);
+  if (!raw) return raw;
+  const q = raw.indexOf("?");
+  if (q < 0) return raw;
+  const path = raw.slice(0, q);
+  const hashAt = raw.indexOf("#", q + 1);
+  const search = hashAt >= 0 ? raw.slice(q + 1, hashAt) : raw.slice(q + 1);
+  const hash = hashAt >= 0 ? raw.slice(hashAt) : "";
+  const params = new URLSearchParams(search);
+  const salesman = params.get("salesman");
+  if (!salesman || salesman.trim().toLowerCase() === "all") return raw;
+  const next = overlaySalesmanQueryValue(salesman);
+  if (!next || next === salesman) return raw;
+  params.set("salesman", next);
+  return path + "?" + params.toString() + hash;
+}
+
+/** Rewrite salesman= in visible markdown / prose so Inform codes never render. */
+export function overlayAskVisibleSalesmanLinks(text: string): string {
+  return String(text == null ? "" : text).replace(
+    /([?&]salesman=)([^&#\s)\]\"']+)/gi,
+    function (_full, prefix: string, value: string) {
+      const decoded = decodeSalesmanQueryValue(value);
+      if (!decoded || decoded.toLowerCase() === "all") return prefix + value;
+      const next = overlaySalesmanQueryValue(decoded);
+      if (!next || next === decoded) return prefix + value;
+      return prefix + encodeSalesmanQueryValue(next);
+    }
+  );
+}
+
+export function overlayAskSalesmanMentions(text: string, rawNames?: string[] | null): string {
+  let next = overlayAskVisibleSalesmanLinks(text);
+  const list = Array.isArray(rawNames) ? rawNames : [];
+  for (let i = 0; i < list.length; i++) {
+    const raw = String(list[i] || "").trim();
+    if (!raw || raw.toLowerCase() === "all" || raw.length < 2) continue;
+    const demo = overlaySalesmanQueryValue(raw);
+    if (!demo || demo === raw) continue;
+    if (next.indexOf(raw) >= 0) next = next.split(raw).join(demo);
+    const plus = raw.replace(/ /g, "+");
+    if (plus !== raw && next.indexOf(plus) >= 0) next = next.split(plus).join(demo.replace(/ /g, "+"));
+    const enc = encodeURIComponent(raw);
+    if (enc !== raw && next.indexOf(enc) >= 0) next = next.split(enc).join(encodeURIComponent(demo));
+  }
+  return next;
+}
+
+export function overlayAskLinkList<T extends { href?: string | null }>(rows?: T[] | null): T[] {
+  const list = Array.isArray(rows) ? rows : [];
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row) continue;
+    out.push(Object.assign({}, row, { href: overlayAskSalesmanHref(String(row.href || "")) }));
   }
   return out;
 }

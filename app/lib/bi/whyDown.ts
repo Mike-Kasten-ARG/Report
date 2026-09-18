@@ -5,6 +5,7 @@
  */
 
 import { formatVariancePct, variancePct, type InvoiceVarianceWindows, type VarianceCompare } from "../invoiceDashVariance";
+import { applyDemoOverlay, isDemoSalesmanDisplayName, overlaySalesmanCode, overlaySalesmanName, overlaySalesmanQueryValue } from "../demo/overlay";
 
 function moneyLabel(n: number | null | undefined) {
   if (n == null || !Number.isFinite(Number(n))) return "";
@@ -14,13 +15,6 @@ function moneyLabel(n: number | null | undefined) {
   if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
   if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
   return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
-
-function ptsLabel(n: number | null | undefined) {
-  if (n == null || !Number.isFinite(Number(n))) return "";
-  const v = Number(n);
-  const sign = v > 0 ? "+" : "";
-  return sign + v.toFixed(1) + " pts";
 }
 
 export const WHY_DOWN_CHIP_LABEL = "Why is this down?";
@@ -357,12 +351,10 @@ export function formatWhyDownNarrative(payload: {
     if (pts) {
       const curr = house.current.toFixed(1);
       const prior = house.prior.toFixed(1);
-      const delta = ptsLabel(house.delta);
+      const deltaAbs = Number.isFinite(house.delta) ? Math.abs(house.delta).toFixed(1) : "";
       parts.push(
         label +
           " is " +
-          direction +
-          " " +
           curr +
           " pts (" +
           currentLabel +
@@ -371,7 +363,7 @@ export function formatWhyDownNarrative(payload: {
           " pts (" +
           priorLabel +
           ")" +
-          (delta ? ", " + delta : "") +
+          (deltaAbs ? ", " + direction + " " + deltaAbs + " pts" : "") +
           "."
       );
       const dollars = payload.dollarHouse || null;
@@ -648,4 +640,63 @@ export function whyDownContextFromFilters(
       extra || {}
     )
   ) as WhyDownContext;
+}
+
+function overlayAskSalesmanIdentity(raw: unknown, preferCode?: boolean) {
+  const key = clean(raw);
+  if (!key) return key;
+  if (isDemoSalesmanDisplayName(key)) return key;
+  if (preferCode && key.indexOf(" ") < 0 && key.length <= 6) return overlaySalesmanCode(key);
+  return overlaySalesmanName(key);
+}
+
+/** LLM / drawer copy only. SQL still uses the unsanitized context. */
+export function overlayWhyDownContextForDisplay(value: WhyDownContext | null | undefined): WhyDownContext | null {
+  if (!value) return null;
+  const next: WhyDownContext = Object.assign({}, value);
+  if (next.salesman) next.salesman = overlaySalesmanQueryValue(next.salesman);
+  if (next.entityKind === "salesman") {
+    if (next.entityId) next.entityId = overlaySalesmanQueryValue(next.entityId);
+    if (next.entityName && !isDemoSalesmanDisplayName(next.entityName)) {
+      next.entityName = overlaySalesmanName(next.entityName);
+    }
+  }
+  const rawId = clean(value.entityId);
+  const shownName = clean(next.entityName) || clean(next.entityId);
+  if (next.label && rawId && shownName && rawId !== shownName && next.label.indexOf(rawId) >= 0) {
+    next.label = next.label.split(rawId).join(shownName);
+  }
+  return next;
+}
+
+/** Ask Mike tool JSON: overlay salesman identity keys the generic mapper leaves real. */
+export function overlayWhyDownAskPayload<T extends WhyDownPayload | Record<string, unknown>>(payload: T): T {
+  const shown = applyDemoOverlay(payload) as WhyDownPayload & Record<string, unknown>;
+  const priorList = Array.isArray((payload as WhyDownPayload).salesmen) ? (payload as WhyDownPayload).salesmen : [];
+  const salesmen = Array.isArray(shown.salesmen) ? shown.salesmen : [];
+  shown.salesmen = salesmen.map(function (row) {
+    if (!row || typeof row !== "object") return row;
+    const prior = row as WhyDownDriver;
+    const next: WhyDownDriver = Object.assign({}, prior);
+    const key = clean(prior.id) || clean(prior.salesman) || clean(prior.code) || clean(prior.name);
+    if (next.id) next.id = overlayAskSalesmanIdentity(next.id);
+    if (next.code) next.code = overlayAskSalesmanIdentity(next.code, true);
+    if (next.salesman) next.salesman = overlayAskSalesmanIdentity(prior.salesman || key);
+    if (next.name && key && !isDemoSalesmanDisplayName(next.name)) {
+      next.name = overlaySalesmanName(key);
+    }
+    return next;
+  });
+  if (typeof shown.label === "string" && shown.label.trim()) {
+    let label = shown.label;
+    for (let i = 0; i < priorList.length; i++) {
+      const raw = clean(priorList[i] && (priorList[i].id || priorList[i].salesman || priorList[i].name));
+      if (!raw || isDemoSalesmanDisplayName(raw)) continue;
+      const demo = overlaySalesmanName(raw);
+      if (demo && label.indexOf(raw) >= 0) label = label.split(raw).join(demo);
+    }
+    shown.label = label;
+  }
+  shown.summary = formatWhyDownNarrative(shown);
+  return shown as T;
 }

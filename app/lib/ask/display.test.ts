@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { overlaySalesmanName } from "../demo/overlay";
 import {
+  overlayAskLinkList,
+  overlayAskSalesmanHref,
+  overlayAskSalesmanMentions,
+  overlayAskVisibleSalesmanLinks,
   polishAskAnswer,
   rewriteAskPlaceholderUrls,
   sanitizeAskHref,
@@ -45,4 +50,31 @@ test("Ask Mike rewrites example.com and your-dashboard-url to in-app paths", fun
   );
   assert.doesNotMatch(polishAskAnswer("Drivers at https://example.com/dashboard"), /example\.com/);
   assert.doesNotMatch(polishAskAnswer("Open your-dashboard-url for the grade."), /your-dashboard-url/);
+});
+
+test("Demo Ask Mike links overlay Inform salesman query params", function () {
+  const demo = overlaySalesmanName("NATHAN WEISS");
+  const plus = encodeURIComponent(demo).replace(/%20/g, "+");
+  const href = overlayAskSalesmanHref("/invoice-dash/variance?salesman=NATHAN+WEISS&compare=mom");
+  assert.equal(href.indexOf("NATHAN"), -1);
+  assert.equal(href.indexOf("WEISS"), -1);
+  assert.ok(href.indexOf("salesman=" + plus) >= 0 || href.indexOf("salesman=" + encodeURIComponent(demo)) >= 0);
+  const md = overlayAskVisibleSalesmanLinks(
+    "See [Open Invoice Variance](/invoice-dash/variance?salesman=NATHAN+WEISS&compare=mom) or [Invoice Overview](/invoice-dash/overview?salesman=NATHAN+WEISS)."
+  );
+  assert.equal(md.indexOf("NATHAN"), -1);
+  assert.equal(md.indexOf("WEISS"), -1);
+  assert.ok(md.indexOf(demo.replace(/ /g, "+")) >= 0 || md.indexOf(demo) >= 0);
+  const again = overlayAskVisibleSalesmanLinks(md);
+  assert.equal(again, md);
+  const mentioned = overlayAskSalesmanMentions(
+    "Open Invoice Variance for NATHAN WEISS.",
+    ["NATHAN WEISS"]
+  );
+  assert.equal(mentioned.indexOf("NATHAN WEISS"), -1);
+  assert.match(mentioned, new RegExp(demo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  const steps = overlayAskLinkList([
+    { label: "Open Invoice Variance", href: "/invoice-dash/variance?salesman=NATHAN+WEISS&compare=mom" },
+  ]);
+  assert.equal(String(steps[0].href).indexOf("NATHAN"), -1);
 });
