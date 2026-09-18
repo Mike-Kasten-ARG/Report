@@ -125,7 +125,7 @@ CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
 -- public.crm_user_slsman (user_id, tenant_id, slsman, role). User↔slsman only.
 -- Roles: salesperson (latest/dominant invoice or SO/quote slsman → cust_num)
 --        | manager (full tenant book) | master (all).
--- nte_customer has no slsman column. Never ALTER NTE_*.
+-- nte_customer and users have no slsman. Never ALTER NTE_*. Never ALTER users.
 -- Do not create crm_manager_reps.
 CREATE TABLE IF NOT EXISTS public.crm_user_slsman (
   user_id text NOT NULL,

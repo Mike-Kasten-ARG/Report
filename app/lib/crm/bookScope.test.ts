@@ -194,6 +194,8 @@ test("owner pack is crm_user_slsman; no customer slsman, no manager_reps, no NTE
   assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_user_salesman/);
   assert.doesNotMatch(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_manager_reps/);
   assert.doesNotMatch(schemaSql, /manager_user_id/);
+  assert.doesNotMatch(schemaSql, /ALTER TABLE public\.users/i);
+  assert.doesNotMatch(schemaSql, /users\.slsman/);
   assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_invoice_h/);
   assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_so_h/);
   assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_quotes_h/);
@@ -210,6 +212,9 @@ test("owner pack is crm_user_slsman; no customer slsman, no manager_reps, no NTE
   assert.doesNotMatch(helper, /CREATE TABLE IF NOT EXISTS public\.crm_manager_reps/);
   assert.doesNotMatch(helper, /pickCustomerSalesmanColumn/);
   assert.doesNotMatch(helper, /NTE_CUSTOMER_SALESMAN/);
+  assert.doesNotMatch(helper, /FROM public\.users/);
+  assert.doesNotMatch(helper, /users\.slsman/);
+  assert.doesNotMatch(helper, /nte_customer\.\w*sls/);
   assert.match(helper, /nte_invoice_h/);
   assert.match(helper, /nte_so_h/);
   assert.match(helper, /nte_quotes_h/);
@@ -219,7 +224,7 @@ test("owner pack is crm_user_slsman; no customer slsman, no manager_reps, no NTE
   assert.match(helper, /probeCrmTable/);
   assert.match(helper, /export async function resolveCrmBookScope/);
   assert.match(helper, /User↔slsman only/);
-  assert.match(helper, /has no slsman column/);
+  assert.match(helper, /have no slsman/);
 
   const accountsRoute = readFileSync(join(here, "../../api/crm/accounts/route.ts"), "utf8");
   assert.match(accountsRoute, /resolveCrmBookScope/);
@@ -232,6 +237,8 @@ test("owner pack is crm_user_slsman; no customer slsman, no manager_reps, no NTE
   assert.doesNotMatch(accountsSrc, /pickCustomerSalesmanColumn/);
   assert.doesNotMatch(accountsSrc, /cols\.salesman/);
   assert.doesNotMatch(accountsSrc, /crmBookScopeSlsmanWhere/);
+  assert.doesNotMatch(accountsSrc, /users\.slsman/);
+  assert.doesNotMatch(accountsSrc, /FROM public\.users/);
   assert.doesNotMatch(accountsSrc, /CREATE TABLE/i);
 
   const oppRoute = readFileSync(join(here, "../../api/crm/opportunities/route.ts"), "utf8");

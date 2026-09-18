@@ -8,7 +8,7 @@
  *                 (nte_invoice_h; fallback nte_so_h / nte_quotes_h)
  *                 matches crm_user_slsman.slsman. Match fact.cust_num to
  *                 nte_customer id / account_number / informCustomerId.
- *                 nte_customer has no slsman column — do not probe one.
+ *                 nte_customer and users have no slsman — do not probe either.
  *   manager     → all (entire tenant CRM book)
  *   master / session.isMaster → all / unrestricted
  *
