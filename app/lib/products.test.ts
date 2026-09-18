@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  COLLECTIONS_HOME_HREF,
+  COLLECTIONS_LANDING_HREF,
   isBareProductPath,
   isCollectionsPath,
   isCrmPath,
@@ -43,7 +43,7 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
         id: "collections",
         label: "Ask Mike Collections",
         description: "Collections",
-        href: COLLECTIONS_HOME_HREF,
+        href: COLLECTIONS_LANDING_HREF,
         masterOnly: true,
       },
     ]
