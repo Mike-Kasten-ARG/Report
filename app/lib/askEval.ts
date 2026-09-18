@@ -22,6 +22,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "YTD GP%",
   },
   {
+    id: "invoice-freight",
+    question: "Where is freight eating GP this month?",
+    domain: "Invoice",
+    expectedTools: ["get_invoice_freight"],
+    chip: "Freight eaters",
+  },
+  {
     id: "returns-customers",
     question: "Which customers have the most return dollars?",
     domain: "Returns",
@@ -195,6 +202,9 @@ export function suggestAskTools(question: string): string[] {
 
   if (/margin report|margin drop|bottom customer|bottom product/.test(q)) {
     addTool(hits, "get_invoice_margin");
+  }
+  if (/freight eater|freight cost|under-?recover|freight (eating|gp)|gp (by |from )?freight/.test(q)) {
+    addTool(hits, "get_invoice_freight");
   }
   if (/ytd gp|gp%|gross profit|invoice/.test(q)) addTool(hits, "get_invoice_kpis");
 

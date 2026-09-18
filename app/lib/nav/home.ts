@@ -18,7 +18,7 @@ const HOME_BLURBS: Record<string, string> = {
   settings: "Themes, Inform NTE data freshness, the workspace audit trail, and Help.",
   "mikes-360": "Customer, vendor, and salesman 360 views.",
   "mikes-report-builder": "Report Builder and Dashboard Builder in one studio.",
-  "invoice-dash": "Revenue, margin, trends, variance, and customer mix.",
+  "invoice-dash": "Revenue, margin, freight eaters, trends, variance, and customer mix.",
   "returns-dash": "Returns by customer, product, and line.",
   "gl-dash": "P&L, cash flow, budgets, and ratios.",
   "ar-ap-dash": "Open and paid AR/AP, plus month-over-month.",
