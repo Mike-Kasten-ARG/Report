@@ -11,6 +11,8 @@ import {
 } from "./app/lib/auth/users";
 import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
+import { masterProductIds } from "./app/lib/auth/productAccess";
+import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
 
 function jwtTenantsFromRows(rows: { id: string; name?: string | null; company_tag?: string | null }[]) {
   const raw: { id: string; name: string | null; companyTag: string | null }[] = [];
@@ -42,6 +44,11 @@ function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
   const ids: string[] = [];
   for (let i = 0; i < memberships.length; i++) ids.push(memberships[i].tenantId);
   return ids;
+}
+
+async function productsForActiveTenant(opts: { isMaster: boolean; tenantId: string | null }) {
+  if (opts.isMaster) return masterProductIds();
+  return loadAllowedProductIds(opts.tenantId);
 }
 
 function tabsForActiveTenant(opts: {
@@ -114,6 +121,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               tenantId: tenantId,
               memberships: memberships,
             }),
+            allowedProducts: await productsForActiveTenant({
+              isMaster: user.is_master,
+              tenantId: tenantId,
+            }),
             tenants: jwtTenantsFromRows(pickable),
           };
         } catch (err: unknown) {
@@ -143,6 +154,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.tenantName = user.tenantName;
         token.allowedTenantIds = user.allowedTenantIds || [];
         token.allowedTabs = user.allowedTabs || [];
+        token.allowedProducts = user.allowedProducts || [];
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
       if (trigger === "update" && session && typeof session === "object" && "tenantId" in session) {
@@ -164,6 +176,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           isMaster: isMaster,
           tenantId: tenant.id,
           memberships: memberships,
+        });
+        token.allowedProducts = await productsForActiveTenant({
+          isMaster: isMaster,
+          tenantId: tenant.id,
         });
         const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });
         token.tenants = jwtTenantsFromRows(pickable);

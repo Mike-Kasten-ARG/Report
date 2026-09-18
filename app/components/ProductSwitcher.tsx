@@ -29,7 +29,13 @@ export default function ProductSwitcher({
       ? isMasterProp
       : sessionIsMaster(session && session.user);
   const current = productFromPath(pathname);
-  const items = productsForSession({ isMaster });
+  const items = productsForSession({
+    isMaster: isMaster,
+    allowedProducts:
+      session && session.user && Array.isArray(session.user.allowedProducts)
+        ? session.user.allowedProducts
+        : null,
+  });
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();

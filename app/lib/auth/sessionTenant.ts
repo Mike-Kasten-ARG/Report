@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
+import { canAccessProduct, masterProductIds, type ProductAccessId } from "./productAccess";
+import { gatedProductIdForPath } from "../products";
 import { canAccessTab } from "../nav/tabs";
 
 /**
@@ -18,6 +20,7 @@ export type SessionTenant = {
   // TODO(v2): later IN (selected ids/tags) for combined reporting. Do not implement IN lists in v1.
   allowedTenantIds: string[];
   allowedTabs: string[] | null;
+  allowedProducts: string[] | null;
 };
 
 export class TenantAuthError extends Error {
@@ -61,6 +64,11 @@ function allowedIds(value: unknown): string[] {
 }
 
 function sessionAllowedTabs(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return allowedIds(value);
+}
+
+function sessionAllowedProducts(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
   return allowedIds(value);
 }
@@ -110,6 +118,7 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     tenantName: String(user.tenantName || "").trim(),
     allowedTenantIds: allowedIds(user.allowedTenantIds),
     allowedTabs: sessionAllowedTabs(user.allowedTabs),
+    allowedProducts: sessionAllowedProducts(user.allowedProducts),
   };
 }
 
@@ -129,6 +138,19 @@ export async function requireApiTenant(request: Request): Promise<
     const companyTag = String(tenant.tenantCompanyTag || "").trim();
     if (!companyTag) {
       return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+    }
+    let productPath = "";
+    try {
+      productPath = new URL(request.url).pathname;
+    } catch {
+      productPath = "";
+    }
+    const productId = productPath ? gatedProductIdForPath(productPath) : null;
+    if (
+      productId &&
+      !canAccessProduct({ isMaster: tenant.isMaster, allowedProducts: tenant.allowedProducts }, productId)
+    ) {
+      return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
     }
     return { ok: true, tenant: tenant, companyTag: companyTag };
   } catch (e) {
@@ -230,8 +252,31 @@ export async function requireMasterAdmin(): Promise<
       tenantName: String((user && user.tenantName) || "").trim(),
       allowedTenantIds: allowedIds(user && user.allowedTenantIds),
       allowedTabs: sessionAllowedTabs(user && user.allowedTabs),
+      allowedProducts: masterProductIds(),
     },
   };
+}
+
+/**
+ * Product entitlement gate. Master always passes.
+ * Use for CRM / Collections APIs that previously called requireMasterSession().
+ */
+export async function requireProductSession(
+  productId: ProductAccessId
+): Promise<{ ok: true; userId: string; username: string; isMaster: boolean } | { ok: false; response: NextResponse }> {
+  const session = await auth();
+  const user = session && session.user;
+  if (!user || !user.userId) {
+    return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  const access = {
+    isMaster: !!user.isMaster,
+    allowedProducts: sessionAllowedProducts(user.allowedProducts),
+  };
+  if (!canAccessProduct(access, productId)) {
+    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { ok: true, userId: user.userId, username: user.username, isMaster: !!user.isMaster };
 }
 
 /** nte_* tenant_id stores company_tag text (e.g. 'yb'), not tenants.id uuid. */

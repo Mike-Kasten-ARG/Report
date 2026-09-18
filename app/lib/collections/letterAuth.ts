@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import {
   requireApiTenant,
   requireMasterSession,
+  requireProductSession,
   type SessionTenant,
 } from "../auth/sessionTenant";
 
-/** Master-only. Tenant is not required (letter type catalog is global). */
+/** Letter type catalog writes stay master-only (global templates). */
 export async function requireCollectionsMaster(): Promise<
   { ok: true; userId: string; username: string } | { ok: false; response: NextResponse }
 > {
@@ -13,15 +14,15 @@ export async function requireCollectionsMaster(): Promise<
 }
 
 /**
- * Master-only + selected tenant. Assign/PDF need company_tag to look up open AR invoices.
- * Middleware already blocks non-master on /api/collections; this keeps the routes self-gated.
+ * Collections product + selected tenant. Assign/PDF need company_tag to look up open AR invoices.
+ * Middleware + requireProductSession enforce tenant_product_access (master always allowed).
  */
 export async function requireCollectionsTenant(request: Request): Promise<
   | { ok: true; userId: string; username: string; tenant: SessionTenant; companyTag: string }
   | { ok: false; response: NextResponse }
 > {
-  const master = await requireMasterSession();
-  if (!master.ok) return master;
+  const gated = await requireProductSession("collections");
+  if (!gated.ok) return gated;
   const scoped = await requireApiTenant(request);
   if (!scoped.ok) return scoped;
   if (!scoped.tenant || !String(scoped.companyTag || "").trim()) {
@@ -29,8 +30,8 @@ export async function requireCollectionsTenant(request: Request): Promise<
   }
   return {
     ok: true,
-    userId: master.userId,
-    username: master.username,
+    userId: gated.userId,
+    username: gated.username,
     tenant: scoped.tenant,
     companyTag: String(scoped.companyTag),
   };

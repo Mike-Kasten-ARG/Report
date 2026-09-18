@@ -3,6 +3,13 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
+import {
+  MASTER_PRODUCT_FLAGS,
+  PRODUCT_ACCESS_IDS,
+  PRODUCT_ACCESS_LABELS,
+  type ProductAccessId,
+  type TenantProductFlags,
+} from "../../lib/auth/productAccess";
 
 type TenantRow = {
   id: string;
@@ -11,6 +18,7 @@ type TenantRow = {
   companyTag: string;
   active: boolean;
   displayLabel: string;
+  products: TenantProductFlags;
 };
 
 type UnmappedTag = {
@@ -19,10 +27,58 @@ type UnmappedTag = {
   tables: string[];
 };
 
+function ProductChecks(props: {
+  idPrefix: string;
+  value: TenantProductFlags;
+  locked?: boolean;
+  disabled?: boolean;
+  onChange?: (next: TenantProductFlags) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1">
+      {PRODUCT_ACCESS_IDS.map(function (id: ProductAccessId) {
+        const inputId = props.idPrefix + "-" + id;
+        return (
+          <label
+            key={id}
+            htmlFor={inputId}
+            className={`flex items-center gap-2 text-sm py-0.5 ${
+              props.locked ? "text-m-text-muted" : "text-white"
+            }`}
+          >
+            <input
+              id={inputId}
+              type="checkbox"
+              checked={!!props.value[id]}
+              disabled={props.locked || props.disabled}
+              onChange={function () {
+                if (props.locked || !props.onChange) return;
+                const next = {
+                  bi: props.value.bi,
+                  crm: props.value.crm,
+                  collections: props.value.collections,
+                };
+                next[id] = !props.value[id];
+                props.onChange(next);
+              }}
+            />
+            <span>
+              {PRODUCT_ACCESS_LABELS[id]}
+              {id === "bi" ? <span className="text-xs text-m-text-muted"> · Ask Mike BI</span> : null}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function TenantMasterPage() {
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [unmapped, setUnmapped] = useState<UnmappedTag[]>([]);
   const [canWrite, setCanWrite] = useState(true);
+  const [canWriteProducts, setCanWriteProducts] = useState(true);
+  const [productSetupError, setProductSetupError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -37,6 +93,8 @@ export default function TenantMasterPage() {
     setTenants(Array.isArray(data.tenants) ? data.tenants : []);
     setUnmapped(Array.isArray(data.unmappedNteTags) ? data.unmappedNteTags : []);
     setCanWrite(data.canWrite !== false);
+    setCanWriteProducts(data.canWriteProducts !== false);
+    setProductSetupError(data.productAccessSetupError ? String(data.productAccessSetupError) : "");
   }
 
   useEffect(function () {
@@ -96,6 +154,26 @@ export default function TenantMasterPage() {
     setPending(false);
   }
 
+  async function onProducts(tenant: TenantRow, products: TenantProductFlags) {
+    setError("");
+    setNotice("");
+    setPending(true);
+    try {
+      const res = await fetch("/api/master-settings/tenants", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenantId: tenant.id, products: products }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Update failed");
+      setNotice("Product access saved for " + tenantUiLabel(tenant) + ".");
+      await reload();
+    } catch (err: any) {
+      setError(err && err.message ? String(err.message) : "Update failed");
+    }
+    setPending(false);
+  }
+
   return (
     <div className="max-w-5xl">
       <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Master Settings</p>
@@ -122,6 +200,27 @@ export default function TenantMasterPage() {
           <span className="text-white">app/lib/tenants/schema.sql</span>, then reload this page.
         </p>
       ) : null}
+      {productSetupError ? (
+        <p className="mb-4 text-sm text-amber-200" role="status">
+          Product access table is not writable yet. As the database owner run{" "}
+          <span className="text-white">app/lib/auth/productAccess.sql</span>, then reload this page.
+        </p>
+      ) : null}
+
+      <div className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
+        <h2 className="text-sm font-semibold text-white mb-1">Authentication / product access</h2>
+        <p className="text-xs text-m-text-muted mb-3">
+          Checked products appear in the logo switcher and are allowed on routes for users in that tenant.
+          Unchecked hides the menu and blocks those paths.
+        </p>
+        <div className="border border-m-border rounded-md p-3 mb-1">
+          <p className="text-xs uppercase tracking-wide text-m-text-muted mb-2">Master login / access</p>
+          <ProductChecks idPrefix="master-access" value={MASTER_PRODUCT_FLAGS} locked />
+          <p className="mt-2 text-xs text-m-text-muted">
+            Master always has BI + CRM + Collections. These boxes cannot be unchecked.
+          </p>
+        </div>
+      </div>
 
       {unmapped.length ? (
         <div className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
@@ -207,26 +306,40 @@ export default function TenantMasterPage() {
       {!loading && tenants.length === 0 ? <p className="text-sm text-m-text-muted">No tenants yet.</p> : null}
       <ul className="space-y-3">
         {tenants.map(function (t) {
+          const products = t.products || { bi: true, crm: false, collections: false };
           return (
-            <li key={t.id} className="bg-m-card border border-m-border rounded-lg p-4 flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-white">{tenantUiLabel(t)}</p>
-                <p className="text-xs text-m-text-muted font-mono">
-                  {t.companyTag}
-                  {t.slug ? " · slug " + t.slug : ""}
-                  {t.active ? "" : " · inactive"}
-                </p>
+            <li key={t.id} className="bg-m-card border border-m-border rounded-lg p-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-white">{tenantUiLabel(t)}</p>
+                  <p className="text-xs text-m-text-muted font-mono">
+                    {t.companyTag}
+                    {t.slug ? " · slug " + t.slug : ""}
+                    {t.active ? "" : " · inactive"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={pending || !canWrite}
+                  onClick={function () {
+                    onToggle(t);
+                  }}
+                  className="px-3 py-2 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+                >
+                  {t.active ? "Deactivate" : "Reactivate"}
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={pending || !canWrite}
-                onClick={function () {
-                  onToggle(t);
-                }}
-                className="px-3 py-2 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
-              >
-                {t.active ? "Deactivate" : "Reactivate"}
-              </button>
+              <div className="mt-3 pt-3 border-t border-m-border">
+                <p className="text-xs uppercase tracking-wide text-m-text-muted mb-2">Authentication / product access</p>
+                <ProductChecks
+                  idPrefix={"tenant-" + t.id}
+                  value={products}
+                  disabled={pending || !canWriteProducts}
+                  onChange={function (next) {
+                    onProducts(t, next);
+                  }}
+                />
+              </div>
             </li>
           );
         })}
