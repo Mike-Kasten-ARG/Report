@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { CRM_PRODUCT_NAME } from "../../lib/brand";
 import { openAskMike } from "../../lib/askMikeOpen";
-import type { CrmHomepageAction, CrmHomepageKpiCard, CrmHomepageTile } from "../../lib/crm/homepage";
+import {
+  CRM_HOMEPAGE_HERO,
+  type CrmHomepageAction,
+  type CrmHomepageKpiCard,
+  type CrmHomepageTile,
+  type CrmHomepageWedge,
+} from "../../lib/crm/homepage";
 import BrandMark from "../BrandMark";
 
 type CrmHomepageProps = {
@@ -13,11 +19,12 @@ type CrmHomepageProps = {
   kpiCards: CrmHomepageKpiCard[];
   tiles: CrmHomepageTile[];
   actions: CrmHomepageAction[];
+  wedge: CrmHomepageWedge;
   warnings: string[];
 };
 
-function launchAskMike(question?: string) {
-  openAskMike(question || "");
+function launchAskMike(question?: string, predict?: boolean) {
+  openAskMike(question || "", predict ? { predict: true } : undefined);
 }
 
 export default function CrmHomepage({
@@ -27,6 +34,7 @@ export default function CrmHomepage({
   kpiCards,
   tiles,
   actions,
+  wedge,
   warnings,
 }: CrmHomepageProps) {
   if (!canAccess) {
@@ -58,10 +66,47 @@ export default function CrmHomepage({
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-m-text-muted">
             {tenantName ? tenantName + ". " : ""}
-            Pipeline, book, and next actions — only desks this tenant can use.
+            {CRM_HOMEPAGE_HERO}
           </p>
         </div>
       </header>
+
+      <section
+        aria-label="Ask your book"
+        className="relative mb-6 overflow-hidden rounded-2xl border border-m-accent/50 bg-gradient-to-r from-m-card via-m-card/90 to-m-dark p-4 shadow-[0_0_28px_rgba(56,189,248,0.12)] sm:p-5"
+      >
+        <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-m-accent">{wedge.kicker}</p>
+        <h2 className="mt-1 text-lg font-semibold tracking-tight text-white sm:text-xl">{wedge.title}</h2>
+        <p className="mt-1 max-w-2xl text-sm leading-relaxed text-m-text-muted">{wedge.blurb}</p>
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={function () {
+              launchAskMike(wedge.ask.question);
+            }}
+            className="inline-flex min-h-12 items-center justify-between gap-3 rounded-xl border border-m-accent bg-m-accent px-4 py-3 text-left text-m-on-accent hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{wedge.ask.label}</span>
+              <span className="mt-0.5 block text-xs opacity-80">{wedge.ask.hint}</span>
+            </span>
+            <span className="shrink-0 text-sm font-medium">Ask</span>
+          </button>
+          <button
+            type="button"
+            onClick={function () {
+              launchAskMike(wedge.predict.question, true);
+            }}
+            className="inline-flex min-h-12 items-center justify-between gap-3 rounded-xl border border-m-accent/50 bg-m-dark/50 px-4 py-3 text-left text-white hover:border-m-accent hover:bg-m-card focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{wedge.predict.label}</span>
+              <span className="mt-0.5 block text-xs text-m-text-muted">{wedge.predict.hint}</span>
+            </span>
+            <span className="shrink-0 text-sm font-medium text-m-accent">Predict</span>
+          </button>
+        </div>
+      </section>
 
       {warnings.length ? (
         <p className="relative mb-5 text-sm text-amber-200" role="status">
@@ -91,14 +136,19 @@ export default function CrmHomepage({
       <div className="relative mb-6 flex flex-wrap gap-2" aria-label="Next actions">
         {actions.map(function (action) {
           if (action.askMike) {
+            const predict = !!action.predict;
             return (
               <button
                 key={action.id}
                 type="button"
                 onClick={function () {
-                  launchAskMike(action.question);
+                  launchAskMike(action.question, predict);
                 }}
-                className="inline-flex min-h-10 items-center rounded-full border border-m-accent bg-m-accent px-3.5 text-sm font-semibold text-m-on-accent hover:opacity-90"
+                className={
+                  predict
+                    ? "inline-flex min-h-10 items-center rounded-full border border-m-accent/40 bg-m-dark/60 px-3.5 text-sm font-medium text-white hover:border-m-accent hover:bg-m-card"
+                    : "inline-flex min-h-10 items-center rounded-full border border-m-accent bg-m-accent px-3.5 text-sm font-semibold text-m-on-accent hover:opacity-90"
+                }
               >
                 {action.label}
               </button>
@@ -115,25 +165,6 @@ export default function CrmHomepage({
           );
         })}
       </div>
-
-      <button
-        type="button"
-        onClick={function () {
-          launchAskMike("");
-        }}
-        className="group relative mb-6 flex w-full min-h-[4.5rem] items-center gap-4 rounded-2xl border border-m-accent/50 bg-gradient-to-r from-m-card via-m-card/90 to-m-dark px-5 py-4 text-left shadow-[0_0_28px_rgba(56,189,248,0.12)] transition-colors hover:border-m-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
-      >
-        <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-m-accent text-lg font-semibold text-m-on-accent">
-          AI
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-white">Ask Mike</span>
-          <span className="mt-0.5 block text-sm text-m-text-muted">
-            Ask about open opps, quotes, prospects, credit hold, or what just changed.
-          </span>
-        </span>
-        <span className="hidden text-sm font-medium text-m-accent sm:inline">Open</span>
-      </button>
 
       <nav aria-label="CRM modules" className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
         {tiles.map(function (tile) {

@@ -6,6 +6,7 @@ import {
   crmHomepageActions,
   crmHomepageKpiCards,
   crmHomepageTiles,
+  crmHomepageWedge,
   emptyCrmHomepageKpis,
 } from "../lib/crm/homepage";
 import { loadCrmHomepage } from "../lib/crm/loadHomepage";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Home · Ask Mike CRM",
-  description: "Ask Mike CRM command center — pipeline KPIs, launch cards, and next actions.",
+  description: "Ask Mike CRM command center — Ask your book, Predict, pipeline KPIs, and next actions.",
 };
 
 export default async function CrmIndexPage() {
@@ -46,6 +47,7 @@ export default async function CrmIndexPage() {
       kpiCards={crmHomepageKpiCards(kpis)}
       tiles={crmHomepageTiles(kpis)}
       actions={crmHomepageActions()}
+      wedge={crmHomepageWedge()}
       warnings={warnings}
     />
   );

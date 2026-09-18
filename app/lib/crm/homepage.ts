@@ -1,6 +1,7 @@
 /**
- * Ask Mike CRM homepage catalog — KPI strip, launch cards, next actions.
+ * Ask Mike CRM homepage catalog — Ask/Predict wedge, KPI strip, launch cards, next actions.
  * Pure / client-safe. Server load lives in loadHomepage.ts.
+ * Sellability polish only: reuse Ask Mike CRM + Predict. No Collections chrome. No Hermes.
  */
 
 import { CRM_ACCOUNTS_HREF } from "./accountsRoutes";
@@ -11,6 +12,51 @@ import { CRM_PROSPECT_STATUS_OPEN } from "./prospectModel";
 import { CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF } from "./nav";
 
 export const CRM_NEW_PROSPECT_DAYS = 30;
+
+/** Grounded book question — opens Ask Mike CRM (not Predict, not Collections). */
+export const CRM_HOMEPAGE_ASK_BOOK_QUESTION =
+  "What should I know about this book — credit hold, open prospects, pipeline, and quotes?";
+
+export const CRM_HOMEPAGE_HERO =
+  "Ask your book or Predict the pipeline — then work the desks this tenant can use.";
+
+export type CrmHomepageWedgeCta = {
+  id: string;
+  label: string;
+  hint: string;
+  question: string;
+  predict?: boolean;
+};
+
+export type CrmHomepageWedge = {
+  kicker: string;
+  title: string;
+  blurb: string;
+  ask: CrmHomepageWedgeCta;
+  predict: CrmHomepageWedgeCta;
+};
+
+export function crmHomepageWedge(): CrmHomepageWedge {
+  return {
+    kicker: "Ask your book",
+    title: "Ask Mike + Predict",
+    blurb:
+      "Ask the live tenant book, or Predict slip, expiry, and stalls. Pipeline KPIs and desks sit underneath.",
+    ask: {
+      id: "ask-your-book",
+      label: "Ask your book",
+      hint: "Accounts, pipeline, quotes, prospects, and what just changed.",
+      question: CRM_HOMEPAGE_ASK_BOOK_QUESTION,
+    },
+    predict: {
+      id: "predict",
+      label: "Predict",
+      hint: "Pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps.",
+      question: "",
+      predict: true,
+    },
+  };
+}
 
 export type CrmHomepageKpis = {
   openOpportunities: number | null;
@@ -45,6 +91,7 @@ export type CrmHomepageAction = {
   label: string;
   href?: string;
   askMike?: boolean;
+  predict?: boolean;
   question?: string;
 };
 
@@ -208,20 +255,22 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       name: "Ask Mike",
       href: CRM_HOME_HREF,
       icon: "AI",
-      blurb: "Ask about pipeline, quotes, prospects, or what just changed.",
+      blurb: "Ask your book, or Predict slip, expiry, and stalls.",
       askMike: true,
     },
   ];
 }
 
 export function crmHomepageActions(): CrmHomepageAction[] {
+  const wedge = crmHomepageWedge();
   return [
+    { id: "ask", label: wedge.ask.label, askMike: true, question: wedge.ask.question },
+    { id: "predict", label: wedge.predict.label, askMike: true, predict: true, question: wedge.predict.question },
     { id: "pipeline", label: "Work the pipeline", href: CRM_OPPORTUNITIES_HREF },
     { id: "dash", label: "Open opportunities dash", href: CRM_OPPORTUNITIES_DASH_HREF },
     { id: "quotes", label: "Review quotes", href: CRM_QUOTES_HREF },
     { id: "prospect", label: "Add a prospect", href: CRM_ACCOUNTS_HREF },
     { id: "audit", label: "What changed", href: CRM_AUDIT_HREF },
-    { id: "ask", label: "Ask Mike", askMike: true, question: "" },
   ];
 }
 
