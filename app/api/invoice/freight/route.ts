@@ -20,7 +20,7 @@ export const maxDuration = 30;
 /**
  * Invoice Dash freight pack: header-only nte_invoice_h.
  * frt = billed, freight_cost = cost (often blank). Damage = GREATEST(0, cost − billed).
- * No NTE_* ALTER / ADD COLUMN.
+ * Warehouse tables stay read-only.
  */
 export async function GET(request: Request) {
   try {

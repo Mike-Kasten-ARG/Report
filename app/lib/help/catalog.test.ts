@@ -220,7 +220,7 @@ test("CRM Help catalog is the planned /settings/help/crm/… articles", function
     assert.ok(article.sections.length >= 6, article.slug + " needs full Ask Mike First-style sections");
     assert.ok(resolveHelpLocation("crm", article.slug));
   }
-  assert.equal(helpModuleById("bi")?.articles.length, 1);
+  assert.equal(helpModuleById("bi")?.articles.length, EXPECTED_BI_SLUGS.length);
   assert.equal(helpModuleById("collections")?.articles[0].slug, "landing");
 });
 
@@ -371,7 +371,7 @@ test("Ask Mike BI articles cover live nav surfaces and do not invent modules", f
   const crm = helpModuleById("crm");
   const collections = helpModuleById("collections");
   assert.ok(crm && collections);
-  assert.equal(crm.articles.length, 1);
+  assert.equal(crm.articles.length, CRM_HELP_ARTICLE_SLUGS.length);
   assert.equal(crm.articles[0].slug, "overview");
   assert.deepEqual(
     collections.articles.map(function (article) {
