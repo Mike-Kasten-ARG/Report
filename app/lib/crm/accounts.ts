@@ -1,8 +1,11 @@
 import { neon } from "@neondatabase/serverless";
 import {
   accountMatchesQuery,
+  accountTouchKeys,
+  applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
   crmTenantMatchers,
+  lastTouchesByAccountKey,
   mapCrmAccountRow,
   mapCrmAccountRows,
   textField,
@@ -19,13 +22,17 @@ import {
   type GeoPoint,
 } from "./geo";
 import { attachDistances } from "./geoLocate";
-import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import { probeCrmTable, requireCrmTable, wrapCrmDb } from "./schemaErrors";
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 
 export type { CrmAccount } from "./accountsModel";
 export {
   accountMatchesQuery,
+  accountTouchKeys,
+  applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
+  formatAccountLastTouch,
+  lastTouchesByAccountKey,
   mapCrmAccountRow,
   mapCrmAccountRows,
   resolveCrmTenantId,
@@ -213,6 +220,131 @@ function customerBookWhere(cols: AccountColumns, scope: CrmBookScope | null | un
   return "(" + parts.join(" OR ") + ")";
 }
 
+const ACTIVITY_TENANT_CANDIDATES = ["tenant_id", "tenant"];
+const ACTIVITY_CREATED_AT_CANDIDATES = ["created_at", "createdat", "inserted_at"];
+const ACTIVITY_ACCOUNT_KEY_CANDIDATES = ["account_cust_num", "customer_id", "nte_customer_id", "account_id"];
+
+type ActivityTouchColumns = {
+  tenant: string;
+  createdAt: string;
+  accountKeys: string[];
+};
+
+let cachedActivityTouchColumns: ActivityTouchColumns | null = null;
+
+async function loadActivityTouchColumns(sql: any): Promise<ActivityTouchColumns | null> {
+  if (cachedActivityTouchColumns) return cachedActivityTouchColumns;
+  try {
+    await probeCrmTable(sql, "crm_activities");
+  } catch {
+    return null;
+  }
+  const rows = await queryRows(
+    sql,
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'crm_activities'
+     ORDER BY ordinal_position`
+  );
+  const available = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const name = textField(rows[i].column_name).toLowerCase();
+    if (name) available.add(name);
+  }
+  const tenant = pickColumn(available, ACTIVITY_TENANT_CANDIDATES);
+  const createdAt = pickColumn(available, ACTIVITY_CREATED_AT_CANDIDATES);
+  const accountKeys: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < ACTIVITY_ACCOUNT_KEY_CANDIDATES.length; i++) {
+    const col = ACTIVITY_ACCOUNT_KEY_CANDIDATES[i];
+    if (!available.has(col) || seen[col]) continue;
+    seen[col] = true;
+    accountKeys.push(col);
+  }
+  if (!tenant || !createdAt || !accountKeys.length) return null;
+  cachedActivityTouchColumns = { tenant: tenant, createdAt: createdAt, accountKeys: accountKeys };
+  return cachedActivityTouchColumns;
+}
+
+function activityTenantWhere(cols: ActivityTouchColumns, matchers: string[], params: unknown[]): string {
+  if (!matchers.length) return "TRUE";
+  const placeholders: string[] = [];
+  for (let i = 0; i < matchers.length; i++) {
+    params.push(matchers[i]);
+    placeholders.push("$" + params.length);
+  }
+  return "TRIM(" + ident(cols.tenant) + "::text) IN (" + placeholders.join(", ") + ")";
+}
+
+function activityKeyInList(keys: string[], params: unknown[]): string {
+  params.push(keys.join("\u001f"));
+  return (
+    "(SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
+    params.length +
+    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)"
+  );
+}
+
+/**
+ * Last touch = MAX(created_at) on public.crm_activities.
+ * Matches account_cust_num and/or customer_id / nte_customer_id to the listed
+ * account keys. follow_up_at is a due date — not last touch.
+ * Probe-only: missing table or columns leaves lastTouchAt empty.
+ */
+export async function attachAccountLastTouches(opts: {
+  sql: any;
+  tenantId: string;
+  accounts: CrmAccount[];
+}): Promise<CrmAccount[]> {
+  const accounts = opts.accounts;
+  if (!accounts.length) return accounts;
+  try {
+    const cols = await loadActivityTouchColumns(opts.sql);
+    if (!cols) return accounts;
+    const keys: string[] = [];
+    const seen: Record<string, boolean> = {};
+    for (let i = 0; i < accounts.length; i++) {
+      const accountKeys = accountTouchKeys(accounts[i]);
+      for (let k = 0; k < accountKeys.length; k++) {
+        if (seen[accountKeys[k]]) continue;
+        seen[accountKeys[k]] = true;
+        keys.push(accountKeys[k]);
+      }
+    }
+    if (!keys.length) return accounts;
+    const params: unknown[] = [];
+    const tenantSql = activityTenantWhere(cols, crmTenantMatchers(opts.tenantId), params);
+    const inList = activityKeyInList(keys, params);
+    const unions: string[] = [];
+    for (let i = 0; i < cols.accountKeys.length; i++) {
+      const col = ident(cols.accountKeys[i]);
+      unions.push(
+        "SELECT LOWER(TRIM(" +
+          col +
+          "::text)) AS account_key, MAX(" +
+          ident(cols.createdAt) +
+          ") AS last_touch_at FROM public.crm_activities WHERE " +
+          tenantSql +
+          " AND LOWER(TRIM(COALESCE(" +
+          col +
+          "::text, ''))) IN " +
+          inList +
+          " GROUP BY 1"
+      );
+    }
+    const rows = await queryRows(
+      opts.sql,
+      "SELECT account_key, MAX(last_touch_at) AS last_touch_at FROM (" +
+        unions.join(" UNION ALL ") +
+        ") last_touch WHERE NULLIF(account_key, '') IS NOT NULL GROUP BY 1",
+      params
+    );
+    return applyAccountLastTouches(accounts, lastTouchesByAccountKey(rows));
+  } catch {
+    return accounts;
+  }
+}
+
 function searchWhere(cols: AccountColumns, q: string, params: unknown[]): string {
   const needle = textField(q).toLowerCase();
   if (!needle) return "TRUE";
@@ -321,8 +453,13 @@ export async function listCrmAccountsPage(opts: {
     });
   }
   const sliced = sliceLiteList(accounts, limit);
-  return {
+  const withTouch = await attachAccountLastTouches({
+    sql: sql,
+    tenantId: opts.tenantId,
     accounts: sliced.rows,
+  });
+  return {
+    accounts: withTouch,
     truncated: sliced.truncated,
     limit: limit,
     lite: lite,

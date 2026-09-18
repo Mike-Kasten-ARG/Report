@@ -19,6 +19,8 @@ export type CrmAccount = {
   geoSource?: string;
   geoLabel?: string;
   distanceMiles?: number | null;
+  /** Most recent crm_activities.created_at for this account. Empty when none. */
+  lastTouchAt?: string;
 };
 
 export function textField(value: unknown): string {
@@ -117,7 +119,116 @@ export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined
   if (geoSource) account.geoSource = geoSource;
   if (geoLabel) account.geoLabel = geoLabel;
   if (Number.isFinite(distanceMiles)) account.distanceMiles = distanceMiles;
+  const lastTouchAt = isoStamp(row.last_touch_at != null ? row.last_touch_at : row.lastTouchAt);
+  if (lastTouchAt) account.lastTouchAt = lastTouchAt;
   return account;
+}
+
+function isoStamp(value: unknown): string {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+  const raw = textField(value);
+  if (!raw) return "";
+  const d = new Date(raw);
+  if (!isNaN(d.getTime())) return d.toISOString();
+  return "";
+}
+
+export function lastTouchKey(value: unknown): string {
+  return textField(value).toLowerCase();
+}
+
+/** Keys that can match crm_activities.account_cust_num / customer_id / nte_customer_id. */
+export function accountTouchKeys(
+  account: Pick<CrmAccount, "nteCustomerId" | "accountNumber" | "informCustomerId">
+): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const raw = [account.nteCustomerId, account.accountNumber, account.informCustomerId];
+  for (let i = 0; i < raw.length; i++) {
+    const key = lastTouchKey(raw[i]);
+    if (!key || seen[key]) continue;
+    seen[key] = true;
+    out.push(key);
+  }
+  return out;
+}
+
+export function activityRowTouchKeys(row: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const raw = [
+    row.account_key,
+    row.accountKey,
+    row.account_cust_num,
+    row.accountCustNum,
+    row.customer_id,
+    row.customerId,
+    row.nte_customer_id,
+    row.nteCustomerId,
+    row.account_id,
+    row.accountId,
+  ];
+  for (let i = 0; i < raw.length; i++) {
+    const key = lastTouchKey(raw[i]);
+    if (!key || seen[key]) continue;
+    seen[key] = true;
+    out.push(key);
+  }
+  return out;
+}
+
+/** MAX(created_at) per activity key. Ignores follow_up_at (that is a due date, not last touch). */
+export function lastTouchesByAccountKey(rows: unknown): Record<string, string> {
+  const byKey: Record<string, string> = {};
+  if (!Array.isArray(rows)) return byKey;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || typeof row !== "object") continue;
+    const rec = row as Record<string, unknown>;
+    const stamp = isoStamp(
+      rec.last_touch_at != null ? rec.last_touch_at : rec.lastTouchAt != null ? rec.lastTouchAt : rec.created_at
+    );
+    if (!stamp) continue;
+    const keys = activityRowTouchKeys(rec);
+    for (let k = 0; k < keys.length; k++) {
+      const existing = byKey[keys[k]] || "";
+      if (stamp > existing) byKey[keys[k]] = stamp;
+    }
+  }
+  return byKey;
+}
+
+export function applyAccountLastTouches(accounts: CrmAccount[], byKey: Record<string, string>): CrmAccount[] {
+  const out: CrmAccount[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    const account = accounts[i];
+    const keys = accountTouchKeys(account);
+    let latest = "";
+    for (let k = 0; k < keys.length; k++) {
+      const stamp = isoStamp(byKey[keys[k]]);
+      if (stamp && stamp > latest) latest = stamp;
+    }
+    if (!latest) {
+      out.push(account);
+      continue;
+    }
+    out.push({ ...account, lastTouchAt: latest });
+  }
+  return out;
+}
+
+/** Date-only last-touch for the accounts list. Empty string when none. */
+export function formatAccountLastTouch(value: unknown): string {
+  const iso = isoStamp(value);
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "America/New_York",
+  }).format(d);
 }
 
 export function mapCrmAccountRows(rows: unknown): CrmAccount[] {
