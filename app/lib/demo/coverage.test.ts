@@ -27,6 +27,7 @@ const IDENTITY_ROUTES = [
   "app/api/salesperson-scorecard/route.ts",
   "app/api/invoice/variance/route.ts",
   "app/api/invoice/freight/route.ts",
+  "app/api/invoice/margin-leak/route.ts",
   "app/api/ar/open/route.ts",
   "app/api/ar/paid/route.ts",
   "app/api/trends/route.ts",

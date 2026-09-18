@@ -13,6 +13,7 @@ import { GET as getGlRatios } from "../api/gl/ratios/route";
 import { GET as getGlCashFlow } from "../api/gl/cash-flow/route";
 import { GET as getInvoiceMargin } from "../api/invoice/margin/route";
 import { GET as getInvoiceFreight } from "../api/invoice/freight/route";
+import { GET as getInvoiceMarginLeak } from "../api/invoice/margin-leak/route";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
@@ -811,6 +812,7 @@ const ASK_TOOLS: AskToolDef[] = [
           step("Invoice Variance", href(scoped, "/invoice-dash/variance")),
           step("Margin Report", href(scoped, "/invoice-dash/margin")),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
+          step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
         ],
       };
     },
@@ -1115,6 +1117,7 @@ const ASK_TOOLS: AskToolDef[] = [
         nextSteps: [
           step("Open Margin Report", href(scoped, "/invoice-dash/margin")),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
+          step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
         ],
       };
@@ -1154,6 +1157,66 @@ const ASK_TOOLS: AskToolDef[] = [
           step("Open Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Customer freight eaters", href(scoped, "/invoice-dash/freight", { view: "customers" })),
           step("House GP by freight", href(scoped, "/invoice-dash/freight", { view: "house" })),
+          step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_invoice_margin_leak",
+    description:
+      "Invoice Margin Leak: dollars lost to freight under-recovery, header misc credits, and GP$ shortfall versus house merchandise GP%. Ranked invoices and customers, plus house MoM/YoY.",
+    parameters: schema({
+      compare: { type: "string", description: "mom or yoy. Defaults to mom." },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const compare = String(args.compare || "mom").trim().toLowerCase() === "yoy" ? "yoy" : "mom";
+      const result = await callGet(getInvoiceMarginLeak, scoped, "/api/invoice/margin-leak", { compare: compare });
+      if (!result.ok) return result;
+      const d = result.data || {};
+      return {
+        ok: true,
+        data: {
+          compare: d.compare,
+          windows: d.windows,
+          formulas: d.formulas,
+          house: d.house,
+          invoices: firstN(d.invoices, 8).map(function (row: any) {
+            return pick(row, [
+              "invoice",
+              "name",
+              "cust",
+              "freightLeak",
+              "discountLeak",
+              "costLeak",
+              "totalDamage",
+              "gp",
+              "sales",
+            ]);
+          }),
+          customers: firstN(d.customers, 8).map(function (row: any) {
+            return pick(row, [
+              "cust",
+              "name",
+              "invoices",
+              "freightLeak",
+              "discountLeak",
+              "costLeak",
+              "totalDamage",
+              "gp",
+              "sales",
+            ]);
+          }),
+        },
+        sources: [
+          source("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak"), "freight / discount / cost damage"),
+        ],
+        nextSteps: [
+          step("Open Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
+          step("Customer leaks", href(scoped, "/invoice-dash/margin-leak", { view: "customers" })),
+          step("House rollup", href(scoped, "/invoice-dash/margin-leak", { view: "house" })),
+          step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
         ],
       };
     },
