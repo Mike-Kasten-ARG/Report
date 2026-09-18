@@ -22,6 +22,13 @@
  * | Yesterday / this week / last week / MTD / LMTD / YTD / LYTD | Invoice Overview, or Invoice drilldown when customer/product is set | Customer → Product → Salesman → Product Line 360 | Why are {window} invoice sales …? |
  */
 
+import {
+  WHY_DOWN_CHIP_LABEL,
+  WHY_DOWN_QUESTION,
+  whyDownContextFromFilters,
+  whyDownIsDown,
+  type WhyDownContext,
+} from "./bi/whyDown";
 import { dashHref } from "./dashHref";
 import { customer360Id } from "./mikes360/customerHref";
 import {
@@ -81,6 +88,7 @@ export type BriefCardDrill = {
   mike360: Brief360Link | null;
   whyQuestion: string;
   whyLabel: string;
+  whyDownContext?: WhyDownContext | null;
   predict?: boolean;
 };
 
@@ -442,6 +450,43 @@ function whyFor(id: BriefCardId, filters?: BriefDrillFilters | null, snap?: Brie
   return "Why is this Morning Brief number what it is?";
 }
 
+export function briefWhyDownContext(
+  id: BriefCardId,
+  filters?: BriefDrillFilters | null,
+  snap?: BriefCardSnapshot | null
+): WhyDownContext | null {
+  const src = snap || {};
+  if (id === "mtd") {
+    if (!whyDownIsDown({ current: src.mtd, prior: src.lmtd })) return null;
+    return whyDownContextFromFilters("brief", "invoice_sales", "mom", filters, {
+      label: "MTD invoice sales",
+      current: src.mtd,
+      prior: src.lmtd,
+      currentLabel: "MTD",
+      priorLabel: "LMTD",
+    });
+  }
+  if (id === "ytd") {
+    if (!whyDownIsDown({ current: src.ytd, prior: src.lytd })) return null;
+    return whyDownContextFromFilters("brief", "invoice_sales", "yoy", filters, {
+      label: "YTD invoice sales",
+      current: src.ytd,
+      prior: src.lytd,
+      currentLabel: "YTD",
+      priorLabel: "LYTD",
+    });
+  }
+  if (id === "exception" && src.exception) {
+    const exId = String(src.exception.id || "");
+    if (exId !== "sales-mom" && exId !== "sales-grade") return null;
+    return whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {
+      label: String(src.exception.title || "Sales grade").trim() || "Sales grade",
+      delta: -1,
+    });
+  }
+  return null;
+}
+
 export function briefCardDrill(
   id: BriefCardId,
   filters?: BriefDrillFilters | null,
@@ -449,14 +494,16 @@ export function briefCardDrill(
 ): BriefCardDrill {
   const family = familyFor(id, snap);
   const dash = defaultDash(id, filters, snap);
+  const whyDown = briefWhyDownContext(id, filters, snap);
   return {
     id: id,
     family: family,
     dashHref: dash.href,
     dashLabel: dash.label,
     mike360: pickBrief360(filters, family),
-    whyQuestion: whyFor(id, filters, snap),
-    whyLabel: "Ask why",
+    whyQuestion: whyDown ? WHY_DOWN_QUESTION : whyFor(id, filters, snap),
+    whyLabel: whyDown ? WHY_DOWN_CHIP_LABEL : "Ask why",
+    whyDownContext: whyDown,
     predict: id === "prediction",
   };
 }

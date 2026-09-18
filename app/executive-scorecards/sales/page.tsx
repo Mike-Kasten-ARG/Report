@@ -16,6 +16,8 @@ import {
 import ExportButtons from "../../components/ExportButtons";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
+import { WhyDownChip } from "../../components/WhyDownChip";
+import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { buildSalesDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 
 function formatValue(id: SalesScoreMetricId, value: number | null) {
@@ -228,6 +230,15 @@ export default function SalesScorecardPage() {
             />
           </div>
           <MomDelta delta={lookbackCopy(data, lookback).delta} label={lookbackCopy(data, lookback).label} />
+          <WhyDownChip
+            context={whyDownContextFromFilters(
+              "scorecard",
+              "scorecard",
+              "mom",
+              { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch },
+              { label: "Sales score", delta: lookbackCopy(data, lookback).delta }
+            )}
+          />
           <ScorecardDigIn
             className="mt-4"
             model={

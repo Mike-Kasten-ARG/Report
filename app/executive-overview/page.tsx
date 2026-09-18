@@ -10,7 +10,9 @@ import KPICard from "../components/KPICard";
 import MorningBriefSubnav from "../components/MorningBriefSubnav";
 import { compactMoney } from "../components/OpenOrderControls";
 import { UiError } from "../components/UiStates";
+import { WhyDownChip } from "../components/WhyDownChip";
 import { openAskMike } from "../lib/askMikeOpen";
+import { whyDownContextFromFilters } from "../lib/bi/whyDown";
 import { briefCardDrill, briefHealthFollowUps, filtersFromBriefQuery } from "../lib/briefCardDrill";
 import { fmtPct } from "../lib/glFormat";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
@@ -255,6 +257,12 @@ export default function ExecutiveOverviewPage() {
               {data?.gradeScore != null ? " · " + Number(data.gradeScore).toFixed(1) : ""}
             </Link>
             <span className={momClass}>{momLabel(mom)}</span>
+            <WhyDownChip
+              context={whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {
+                label: "Sales grade",
+                delta: mom,
+              })}
+            />
             {canAskMike ? (
               <button
                 type="button"

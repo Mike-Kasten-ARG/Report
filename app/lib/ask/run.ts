@@ -16,6 +16,7 @@ import {
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
+import { isWhyDownQuestion, sanitizeWhyDownContext } from "../bi/whyDown";
 import { polishAskAnswer, sanitizeAskLinkList } from "./display";
 import { applyDemoOverlay } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
@@ -43,6 +44,7 @@ export type AskQuestionInput = {
   tenantId?: string | null;
   surface?: unknown;
   prepContext?: unknown;
+  whyDownContext?: unknown;
 };
 
 export type AskQuestionOk = {
@@ -152,6 +154,7 @@ Rules:
 - If no tool covers the question (payroll, HR, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
 - Forecasts come only from get_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact. If a type was skipped (including multi-location with no warehouse data), say so.
 - Cross-domain questions should call more than one tool.
+- “Why is this down?” / sales grade slipping: call get_kpi_why_down. Quote its summary and ranked customers / lines / invoices. If sparse, say so and point at Invoice Variance. Never invent names or amounts.
 - Keep answers short. Do not mention sync gaps or extract freshness.
 - Customer 360 health: ${CUSTOMER_360_HEALTH_PROMPT_RULES} Quote brief.headline / risks.why. Do not infer Healthy from an empty risk list.
 
@@ -173,7 +176,8 @@ function fallbackArgs(
   vendor: string,
   product?: string,
   productLine?: string,
-  question?: string
+  question?: string,
+  whyDownContext?: unknown
 ) {
   const args: Record<string, string> = {};
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
@@ -185,6 +189,14 @@ function fallbackArgs(
     const named = namedAccountFromPrepMeetingQuestion(String(question || ""));
     if (named) args.nteCustomerId = named;
   }
+  const why = sanitizeWhyDownContext(whyDownContext);
+  if (name === "get_kpi_why_down" && why) {
+    if (why.compare) args.compare = why.compare;
+    if (why.entityKind === "customer" && why.entityId) args.customer = why.entityId;
+    else if (why.customer) args.customer = why.customer;
+    if (why.entityKind === "salesman" && why.entityId) args.salesman = why.entityId;
+    else if (why.salesman) args.salesman = why.salesman;
+  }
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
 
@@ -195,7 +207,8 @@ function fallbackToolCalls(
   predictMode?: boolean,
   product?: string,
   productLine?: string,
-  surface?: string
+  surface?: string,
+  whyDownContext?: unknown
 ) {
   const names = isCrmAskSurface(surface)
     ? suggestCrmAskTools(question)
@@ -218,7 +231,7 @@ function fallbackToolCalls(
     calls.push({
       id: "ask-fallback-" + names[i],
       type: "function",
-      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine, question) },
+      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine, question, whyDownContext) },
     });
   }
   return calls;
@@ -289,8 +302,10 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     allowedTabs: input.allowedTabs != null ? input.allowedTabs : null,
     isMaster: !!input.isMaster,
     question: question,
+    whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
   };
-  const overlayCrmTools = isCrmAskSurface(surface) && (await sessionDemoEnabled());
+  const overlayDemo = await sessionDemoEnabled();
+  const overlayCrmTools = isCrmAskSurface(surface) && overlayDemo;
 
   const messages: any[] = [
     {
@@ -332,6 +347,14 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         JSON.stringify(prep),
     });
   }
+  if (ctx.whyDownContext || isWhyDownQuestion(question)) {
+    messages.push({
+      role: "user",
+      content:
+        "Attached Why is this down? context (use get_kpi_why_down and these on-screen facts; do not invent numbers).\n" +
+        JSON.stringify(ctx.whyDownContext || { kind: "bi-why-down", compare: "mom" }),
+    });
+  }
 
   const tools = openaiAskTools({ surface: surface });
   let answer = "";
@@ -367,7 +390,16 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
     if (!toolCalls && !usedFallback && needsGrounding(question)) {
       usedFallback = true;
-      toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, product, productLine, surface);
+      toolCalls = fallbackToolCalls(
+        question,
+        customer,
+        vendor,
+        predictMode,
+        product,
+        productLine,
+        surface,
+        ctx.whyDownContext
+      );
       messages.push({
         role: "assistant",
         content: "",
