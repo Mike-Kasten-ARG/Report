@@ -37,6 +37,8 @@ export type CrmSalespersonException = {
   slsman: string[];
   /** Inform cust_num book from nte_so_h. Used for inactivity, not created_by. */
   bookCustNums?: string[];
+  /** DISTINCT nte_so_h.cust_num on this slsman. Hermes smoke (YB): CT≈1, H≈97; master * is silent. */
+  bookCustomerCount?: number;
 };
 
 export type CrmTenantWeek = {
@@ -292,7 +294,15 @@ export function buildInactivityPayload(opts: {
   salespeople: CrmSalespersonException[];
   weekCustNums: Iterable<unknown>;
 }): CrmInactivityPayload {
-  const inactive = inactiveSalespeople(opts.salespeople, opts.weekCustNums);
+  const inactive = inactiveSalespeople(opts.salespeople, opts.weekCustNums).map(function (row) {
+    const book = Array.isArray(row.bookCustNums) ? row.bookCustNums : [];
+    return {
+      userId: row.userId,
+      username: row.username,
+      slsman: row.slsman,
+      bookCustomerCount: book.length,
+    };
+  });
   const salespersonCount = opts.salespeople.length;
   const empty = inactive.length === 0;
   let emptyCopy: CrmInactivityEmptyCopy | null = null;

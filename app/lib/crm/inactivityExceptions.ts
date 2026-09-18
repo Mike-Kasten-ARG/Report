@@ -5,6 +5,8 @@
  * Week notes: public.crm_activities.account_cust_num on CRM_DATABASE_URL
  * (skip UUID leftovers). Inactive when book ∩ week cust_nums is empty.
  * Tenant week = date_trunc('week', now() AT TIME ZONE America/New_York).
+ * Hermes smoke (do not hardcode): master slsman=* is silent; YB H≈97 / CT≈1
+ * with 0 week notes → both inactive. BI + CRM DBs cannot SQL-join in one query.
  * Probe only. Never CREATE/ALTER. Never touch NTE_*. Not a pay object.
  */
 

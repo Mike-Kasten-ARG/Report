@@ -120,6 +120,8 @@ test("payload empty states: everyone logged vs no salespeople", function () {
   assert.equal(quiet.empty, false);
   assert.equal(quiet.emptyCopy, null);
   assert.equal(quiet.inactive[0].username, "lee");
+  assert.equal(quiet.inactive[0].bookCustomerCount, 1);
+  assert.equal(quiet.inactive[0].bookCustNums, undefined);
 });
 
 test("manager and master can view exceptions; salesperson cannot", function () {
@@ -150,6 +152,7 @@ test("API and UI stay additive crm_* reads — no NTE ALTER, no commissions, sal
   assert.match(store, /America\/New_York|CRM_TODAY_TZ/);
   assert.match(store, /AT TIME ZONE/);
   assert.match(store, /date_trunc|isUuidText/);
+  assert.match(store, /Hermes smoke|bookCustomerCount|loadSoCustomerNums/);
   assert.doesNotMatch(store, /created_by/);
   assert.match(panel, /data-testid="crm-manager-exceptions"/);
   assert.match(panel, /userId \+ ":" \+ \(row\.slsman\[0\]/);
