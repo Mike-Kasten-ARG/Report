@@ -1,16 +1,12 @@
-import { getSql } from "./db";
-
 /**
- * Functional indexes matching TRIM(tenant_id::text) filters used on NTE extracts.
- * Fill & Rates / Warehouse core uses nte_invoice_h_tenant_inv_date_idx then
- * nte_invoice_d_tenant_invoice_idx. Warehouse also uses
- * nte_inventory_status_tenant_idx and nte_so_h_tenant_idx — apply
- * app/lib/nteReadIndexes.sql as owner.
+ * Owner-only index pack for Inform NTE extracts.
  *
- * Do NOT run these from a user-facing GET. CREATE INDEX IF NOT EXISTS takes an
- * ACCESS EXCLUSIVE lock, and after shared-DB grant changes the app role is not
- * the table owner — failures were ignored so the seq-scans never went away.
- * Apply app/lib/nteReadIndexes.sql in Neon as the table owner instead.
+ * NTE_* tables must remain exactly as imported. NEVER ADD COLUMN to existing
+ * nte_* / warehouse tables. New app tables are fine; this file is not that.
+ *
+ * These strings are documentation for app/lib/nteReadIndexes.sql (run as the
+ * table owner in Neon). The app must not execute them — CREATE/DROP INDEX is
+ * still warehouse DDL. Request paths SELECT only.
  */
 export const NTE_READ_INDEX_SQL = [
   `DROP INDEX IF EXISTS public.nte_invoice_h_tenant_inv_date_idx`,
@@ -43,37 +39,6 @@ export const NTE_READ_INDEX_SQL = [
   `CREATE INDEX IF NOT EXISTS nte_gl_group_code_idx
      ON public.nte_gl_group ((LOWER(TRIM(group_code))))`,
 ];
-
-let indexPromise: Promise<void> | null = null;
-
-function isPermissionError(error: unknown) {
-  const message = error && typeof error === "object" && "message" in error ? String((error as { message?: string }).message || "") : String(error || "");
-  return /permission denied|must be owner|must be member of role|42501/i.test(message);
-}
-
-async function createNteReadIndexes(): Promise<void> {
-  const sql = getSql() as any;
-  for (let i = 0; i < NTE_READ_INDEX_SQL.length; i++) {
-    try {
-      if (typeof sql.query === "function") await sql.query(NTE_READ_INDEX_SQL[i]);
-      else await sql(NTE_READ_INDEX_SQL[i]);
-    } catch (error) {
-      if (isPermissionError(error)) continue;
-      const message = error && typeof error === "object" && "message" in error ? String((error as { message?: string }).message || "") : "";
-      if (/already exists|duplicate|does not exist|undefined column|42703|42P01/i.test(message)) continue;
-    }
-  }
-}
-
-/** Admin/ops helper only. Morning Brief request paths must not call this. */
-export function ensureNteReadIndexes(): Promise<void> {
-  if (!indexPromise) {
-    indexPromise = createNteReadIndexes().catch(function () {
-      /* shared-DB grants may block DDL; queries still run */
-    });
-  }
-  return indexPromise;
-}
 
 export function nteInvoiceHHasTenantDateIndexSql() {
   const joined = NTE_READ_INDEX_SQL.join("\n");
