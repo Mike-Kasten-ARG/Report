@@ -19,6 +19,10 @@ VALUES ('<users.id>', '<tenants.id>', 'CT', 'salesperson');
 
 Master is already seeded `slsman='*'` for tenants yb + mg.
 
+## Admin UI
+
+Master Settings → **CRM salesman** (`/master-settings/crm-salesman`) lists users and their `crm_user_salesman` rows, then add / edit / remove mappings. Available Inform codes come from `nte_so_h.slsman` (book source), falling back to `nte_invoice_h.slsman` — never invented. If a tenant has zero rows, **Seed master mappings** writes `slsman='*'` / `role=master` for existing master users only.
+
 ## What is scoped
 
 - Accounts (`/crm/accounts`, `/api/crm/accounts`) — `inform_customer_id` / `cust_num` / `account_number` in the SO book

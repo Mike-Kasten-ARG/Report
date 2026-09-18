@@ -20,10 +20,17 @@ function probeBeforeCreate(src: string, table: string) {
 
 test("crm_user_salesman is probed on BI and never CREATE-ed", function () {
   const store = read("app/lib/auth/crmRolesStore.ts");
+  const admin = read("app/lib/auth/crmSalesmanAdmin.ts");
+  const adminStore = read("app/lib/auth/crmSalesmanAdminStore.ts");
   assert.match(store, /SELECT 1 FROM public\.crm_user_salesman LIMIT 0/);
   assert.doesNotMatch(store, /CREATE TABLE/i);
   assert.doesNotMatch(store, /crm_user_slsman/);
   assert.doesNotMatch(store, /crm_manager_reps/);
+  assert.doesNotMatch(admin, /CREATE TABLE/i);
+  assert.doesNotMatch(admin, /ALTER TABLE/i);
+  assert.doesNotMatch(adminStore, /CREATE TABLE/i);
+  assert.doesNotMatch(adminStore, /ALTER TABLE/i);
+  assert.match(admin, /GRANT INSERT, UPDATE, DELETE ON public\.crm_user_salesman/);
 });
 
 test("BI core stores probe tables before CREATE on public", function () {
