@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -207,7 +208,7 @@ export async function GET(request: Request) {
           ? (converted / total) * 100
           : 0;
 
-    return NextResponse.json({
+    return demoJson({
       kpis: {
         quoted: sales,
         gp: gp,

@@ -3,6 +3,7 @@ import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { loadCustomerContext } from "../../../lib/collections/store";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "customerId is required" }, { status: 400 });
     }
     const data = await loadCustomerContext(scoped.tenant.tenantId, customerId);
-    return NextResponse.json({
+    return demoJson({
       field: FOLLOW_UP_AT_FIELD,
       customerId: data.customerId,
       promises: data.promises,

@@ -8,6 +8,7 @@ import {
   summarizeExceedingPromise,
   summarizeOverPromise,
 } from "../../../lib/collections/overPromise";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
     const q = String(searchParams.get("q") || searchParams.get("customer") || "").trim();
     const customers = q ? filterExceedingPromiseCustomers(data.customers, q) : data.customers;
     const rows = q ? filterOverPromiseRows(data.rows, q) : data.rows;
-    return NextResponse.json({
+    return demoJson({
       customers: customers,
       rows: rows,
       summary: q

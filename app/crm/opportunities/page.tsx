@@ -18,6 +18,7 @@ import OpportunityEditor, { type AccountOption } from "./OpportunityEditor";
 import OpportunityPipeline from "./OpportunityPipeline";
 import OpportunitySearchForm from "./OpportunitySearchForm";
 import StalePipelineFilter from "./StalePipelineFilter";
+import { demoPayload } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -42,13 +43,14 @@ export default async function CrmOpportunitiesPage({
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
     const listed = await listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope });
-    const data = { ...listed, opportunities: await attachStalePipeline(listed.opportunities, { tenantId: tenantId, days: staleDays }) };
-    dash = buildOpenOpportunitiesDash(data.opportunities);
+    const marked = await attachStalePipeline(listed.opportunities, { tenantId: tenantId, days: staleDays });
+    const opportunities = await demoPayload(marked);
+    dash = buildOpenOpportunitiesDash(opportunities);
     const filtered = q
-      ? data.opportunities.filter(function (row) {
+      ? opportunities.filter(function (row) {
           return opportunityMatchesQuery(row, q);
         })
-      : data.opportunities;
+      : opportunities;
     pipeline = buildOpportunityPipeline(filtered);
     try {
       const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope });
@@ -58,6 +60,7 @@ export default async function CrmOpportunitiesPage({
     } catch {
       accounts = [];
     }
+    accounts = await demoPayload(accounts);
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM opportunities";
   }

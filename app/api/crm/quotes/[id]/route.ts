@@ -3,6 +3,7 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/acco
 import { getCrmQuote, updateCrmQuote } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../../lib/crm/opportunityModel";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!data) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
-    return NextResponse.json({
+    return demoJson({
       quote: data.quote,
       lines: data.detail ? data.detail.lines : [],
       bookedSo: data.detail ? data.detail.bookedSo : null,
@@ -93,7 +94,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (!quote) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
-    return NextResponse.json({ quote: quote, tenantId: gated.tenantId });
+    return demoJson({ quote: quote, tenantId: gated.tenantId });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to update CRM quote");
     return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });

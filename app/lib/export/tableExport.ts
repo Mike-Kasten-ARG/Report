@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auditActorFromTenant, writeAuditEvent } from "../audit";
+import { demoPayload } from "../demo/session";
 import { buildXlsxBuffer } from "../writeXlsx";
 import type { ExportFormat } from "./href";
 
@@ -85,13 +86,14 @@ export async function respondTableExport(
   const stamp = fileStamp();
   const base = safeFileBase(input.filenameBase);
   const filename = input.format === "csv" ? base + "-" + stamp + ".csv" : base + "-" + stamp + ".xlsx";
+  const rows = await demoPayload(input.rows);
   const body =
     input.format === "csv"
-      ? Buffer.from(buildCsvText({ columns: input.columns, rows: input.rows, note: input.note }), "utf8")
+      ? Buffer.from(buildCsvText({ columns: input.columns, rows: rows, note: input.note }), "utf8")
       : buildXlsxBuffer({
           sheetName: input.sheetName,
           columns: input.columns,
-          rows: input.rows,
+          rows: rows,
           note: input.note,
         });
   const contentType =

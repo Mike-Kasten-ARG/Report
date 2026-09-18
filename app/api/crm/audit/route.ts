@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { CRM_AUDIT_EVENT_OPTIONS, listCrmAuditEvents, toCrmAuditApiEvent } from "../../../lib/crm/audit";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
       limit: searchParams.get("limit"),
       offset: searchParams.get("offset"),
     });
-    return NextResponse.json(
+    return demoJson(
       {
         events: listed.events.map(function (event) {
           return { ...toCrmAuditApiEvent(event), derived: event.derived };

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
-import { DemoChromeCluster } from "./DemoModeControls";
+import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
@@ -257,7 +257,7 @@ export default function Sidebar() {
           <span className="sr-only">Open navigation</span>
           <span aria-hidden="true" className="text-xl leading-none">☰</span>
         </button>
-        <ProductSwitcher variant="inline" className="min-w-0 flex-1 overflow-hidden" isMaster={isMaster} />
+        <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1 overflow-hidden" isMaster={isMaster} />
         <DemoChromeCluster compact />
         {canAskMike ? (
           <button
@@ -292,14 +292,13 @@ export default function Sidebar() {
       }}
     >
       <div className={`${showLabels ? "p-4" : "px-2 py-3"} relative z-10 overflow-visible border-b border-m-border`}>
-        <div className={`flex mb-3 ${showLabels ? "items-start gap-2.5" : "flex-col items-center gap-2"}`}>
+        <div className={`flex mb-3 ${showLabels ? "items-center gap-2" : "flex-col items-center gap-2"}`}>
           <ProductSwitcher
             variant="stacked"
             collapsed={!showLabels}
             className={showLabels ? "min-w-0 flex-1 overflow-hidden" : ""}
             isMaster={isMaster}
           />
-          {showLabels ? <DemoChromeCluster compact /> : null}
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
@@ -316,6 +315,7 @@ export default function Sidebar() {
             Close
           </button>
         </div>
+        <DemoSidebarSlot collapsed={!showLabels} />
         {canAskMike ? (
         <button
           onClick={() => {

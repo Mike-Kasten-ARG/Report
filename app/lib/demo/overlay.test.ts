@@ -78,6 +78,70 @@ test("salesperson book-mode badge overlays Inform codes only", function () {
   assert.equal(overlaid.indexOf("CT"), -1);
 });
 
+test("applyDemoOverlay covers aging, scorecard, AR, and opportunity titles", function () {
+  const aging = applyDemoOverlay({
+    customers: [
+      {
+        customerKey: "C100",
+        customerName: "Young & Bros Electric",
+        salesman: "Dana Miles",
+        balance: 880.25,
+        invoiceCount: 3,
+        invoices: [],
+      },
+    ],
+  });
+  assert.equal(aging.customers[0].customerKey, "C100");
+  assert.equal(aging.customers[0].balance, 880.25);
+  assert.equal(aging.customers[0].customerName, overlayCustomerName("C100"));
+  assert.equal(aging.customers[0].salesman, overlaySalesmanName("Dana Miles"));
+  assert.equal(aging.customers[0].customerName.indexOf("Young"), -1);
+
+  const scorecard = applyDemoOverlay({
+    customers: [{ cust: "4401", name: "Real Supply", sales: 12000 }],
+    selected: { salesman: "Pat Lee", name: "Pat Lee", code: "CT", sales: 9900 },
+  });
+  assert.equal(scorecard.customers[0].cust, "4401");
+  assert.equal(scorecard.customers[0].name, overlayCustomerName("4401"));
+  assert.equal(scorecard.selected.name, overlaySalesmanName("CT"));
+  assert.equal(scorecard.selected.salesman, overlaySalesmanName("Pat Lee"));
+  assert.equal(scorecard.selected.code, overlaySalesmanCode("CT"));
+  assert.equal(scorecard.selected.sales, 9900);
+
+  const ar = applyDemoOverlay({
+    invoices: [{ customer: "Acme Lighting", customerId: "A1", balance: 40, invoiceNum: "INV-9" }],
+  });
+  assert.equal(ar.invoices[0].customer, overlayCustomerName("A1"));
+  assert.equal(ar.invoices[0].invoiceNum, "INV-9");
+
+  const opp = applyDemoOverlay({
+    opportunity: {
+      id: "opp-1",
+      name: "Acme Lighting lighting upgrade",
+      accountName: "Acme Lighting",
+      nteCustomerId: "n9",
+      stage: "Quote",
+      amount: 2500,
+    },
+  });
+  assert.equal(opp.opportunity.nteCustomerId, "n9");
+  assert.equal(opp.opportunity.accountName, overlayCustomerName("n9"));
+  assert.equal(opp.opportunity.name.indexOf("Acme Lighting"), -1);
+  assert.match(opp.opportunity.name, /lighting upgrade$/);
+  assert.equal(opp.opportunity.amount, 2500);
+  assert.equal(opp.opportunity.stage, "Quote");
+});
+
+test("applyDemoOverlay strips Y&B brand tokens from prose", function () {
+  const ask = applyDemoOverlay({
+    answer: "Y&B YTD sales are $12.8M versus last year.",
+    sources: ["Warehouse invoice header"],
+  });
+  assert.equal(ask.answer.indexOf("Y&B"), -1);
+  assert.match(ask.answer, /Mike's Supply House/);
+  assert.match(ask.answer, /\$12\.8M/);
+});
+
 test("applyDemoOverlay rewrites identity fields and leaves dollars and ids", function () {
   const payload = applyDemoOverlay({
     accounts: [
@@ -124,6 +188,18 @@ test("applyDemoOverlay rewrites identity fields and leaves dollars and ids", fun
   assert.equal(payload.kpis.sales, 128000.25);
 });
 
+test("filter customer string arrays stay real; overdue display names overlay", function () {
+  const payload = applyDemoOverlay({
+    customers: ["Acme Lighting", "Beta Co"],
+    selectedCustomer: "Acme Lighting",
+    overdue: [{ name: "Acme Lighting", total: 88.5, count: 2, pct: 40 }],
+  });
+  assert.deepEqual(payload.customers, ["Acme Lighting", "Beta Co"]);
+  assert.equal(payload.selectedCustomer, "Acme Lighting");
+  assert.equal(payload.overdue[0].name, overlayCustomerName("Acme Lighting"));
+  assert.equal(payload.overdue[0].total, 88.5);
+});
+
 test("360 identity overlays customer vs salesman without touching grades", function () {
   const customer = applyDemoOverlay({
     identity: { cust: "1001", name: "Real Co", salesman: "Dana Miles", branch: "ATL", letter: "A", letterLabel: "Strong" },
@@ -151,15 +227,20 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(controls, /Mike(?:'s|&apos;s) Supply House/);
   assert.match(controls, /demo-mode-badge/);
   assert.match(controls, /demo-mode-toggle/);
+  assert.match(controls, /demo-mode-rail/);
+  assert.match(controls, /DemoSidebarSlot/);
   assert.match(chrome, /DemoChromeCluster/);
-  assert.match(sidebar, /DemoChromeCluster/);
-  assert.match(collections, /DemoChromeCluster/);
+  assert.match(sidebar, /DemoSidebarSlot/);
+  assert.match(sidebar, /compactMark/);
+  assert.match(collections, /DemoSidebarSlot/);
+  assert.doesNotMatch(sidebar, /showLabels \? <DemoChromeCluster/);
+  assert.doesNotMatch(collections, /showLabels \? <DemoChromeCluster/);
   assert.match(auth, /resolveMasterDemoMode/);
   assert.match(auth, /writeDemoCookie/);
   assert.doesNotMatch(controls + chrome + sidebar + collections, /Northline/);
   assert.doesNotMatch(controls, /Y&B/);
   assert.doesNotMatch(controls, /commission/i);
-  assert.match(controls, /z-20/);
+  assert.match(controls, /z-30/);
 });
 
 test("Filters group summary overlays tenant name while Demo is on", function () {

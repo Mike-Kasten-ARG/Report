@@ -3,6 +3,7 @@ import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth
 import { parseCollectionsBucket } from "../../../../lib/collections/buckets";
 import { agingLiteFromSearch } from "../../../../lib/collections/aging";
 import { loadLetterCustomersByBucket } from "../../../../lib/collections/invoices";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
       bucket: bucket,
       lite: agingLiteFromSearch(searchParams),
     });
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to load invoices" }, { status: 500 });
   }

@@ -8,6 +8,7 @@ import { getCrmQuote } from "../../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import CrmOpportunitiesFrame from "../../opportunities/CrmOpportunitiesFrame";
+import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
   let data = null;
   try {
     const tenantId = await crmAccountsTenantId();
-    data = await getCrmQuote({ tenantId: tenantId, quoteId: quoteId });
+    data = await demoPayload(await getCrmQuote({ tenantId: tenantId, quoteId: quoteId }));
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM quote";
   }

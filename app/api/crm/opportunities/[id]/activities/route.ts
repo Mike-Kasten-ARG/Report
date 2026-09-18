@@ -8,6 +8,7 @@ import {
   requireCrmFollowUpOpportunity,
 } from "../../../../../lib/crm/activitiesMvp";
 import { crmErrorText } from "../../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,7 +29,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       accountCustNum: parent.accountCustNum || undefined,
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
     });
-    return NextResponse.json(
+    return demoJson(
       {
         activities: activities,
         opportunityId: parent.opportunityId,
@@ -70,7 +71,7 @@ export async function POST(request: Request, context: { params: { id: string } }
       body: body && (body.body || body.text || body.note),
       followUpAt: body && (body.followUpAt || body.follow_up_at),
     });
-    return NextResponse.json({ activity: saved, tenantId: gated.tenantId }, { status: 201 });
+    return demoJson({ activity: saved, tenantId: gated.tenantId }, { status: 201 });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to create opportunity activity");
     return NextResponse.json({ error: msg }, { status: crmFollowUpHttpStatus(msg) });

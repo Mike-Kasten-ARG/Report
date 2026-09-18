@@ -194,6 +194,24 @@ export function overlayBookModeLabel(label: string): string {
   return role + sep + mapped.join("+");
 }
 
+/** Hide tenant brand tokens that leak into prose (Ask Mike, titles, notes). */
+export function overlayBrandText(value: string): string {
+  let out = String(value == null ? "" : value);
+  if (!out) return out;
+  out = out.replace(/Y&B/g, DEMO_COMPANY_NAME);
+  out = out.replace(/\bHermes\b/g, DEMO_COMPANY_NAME);
+  return out;
+}
+
+function overlayCustomerMentions(text: string, custId: string, accountName: string): string {
+  let next = overlayBrandText(text);
+  const account = str(accountName);
+  if (account && account.length >= 3 && next.indexOf(account) >= 0) {
+    next = next.split(account).join(overlayCustomerName(custId || account));
+  }
+  return next;
+}
+
 function customerStableId(obj: Record<string, unknown>): string {
   return (
     str(obj.nteCustomerId) ||
@@ -201,6 +219,7 @@ function customerStableId(obj: Record<string, unknown>): string {
     str(obj.customerId) ||
     str(obj.customer_id) ||
     str(obj.customerKey) ||
+    str(obj.customer_key) ||
     str(obj.informCustomerId) ||
     str(obj.inform_customer_id) ||
     str(obj.cust) ||
@@ -218,8 +237,11 @@ function isCustomerish(obj: Record<string, unknown>): boolean {
     obj.customerId != null ||
     obj.customer_id != null ||
     obj.customerKey != null ||
+    obj.customer_key != null ||
     obj.informCustomerId != null ||
-    obj.cust != null
+    obj.inform_customer_id != null ||
+    obj.cust != null ||
+    obj.cust_num != null
   ) {
     return true;
   }
@@ -232,13 +254,27 @@ function isCustomerish(obj: Record<string, unknown>): boolean {
   return false;
 }
 
+/** Deal / quote titles live in `name` next to an account — do not treat as the customer. */
+function isOpportunityOrQuote(obj: Record<string, unknown>): boolean {
+  return (
+    obj.stage != null ||
+    obj.quoteNumber != null ||
+    obj.quote_number != null ||
+    obj.opportunityId != null ||
+    obj.opportunity_id != null
+  );
+}
+
 function isContactish(obj: Record<string, unknown>): boolean {
   return obj.firstName != null || obj.lastName != null || obj.contactName != null || obj.contact_name != null;
 }
 
 function isSalesmanIdentity(obj: Record<string, unknown>): boolean {
-  if (obj.cust != null || obj.nteCustomerId != null || obj.customerId != null) return false;
-  return obj.code != null && (obj.letter != null || obj.letterLabel != null || obj.letter_label != null);
+  if (isCustomerish(obj) || isContactish(obj) || isOpportunityOrQuote(obj)) return false;
+  if (obj.code != null && (obj.letter != null || obj.letterLabel != null || obj.letter_label != null || obj.salesman != null)) {
+    return true;
+  }
+  return obj.salesman != null && obj.name != null;
 }
 
 const CUSTOMER_NAME_KEYS: Record<string, true> = {
@@ -250,6 +286,7 @@ const CUSTOMER_NAME_KEYS: Record<string, true> = {
   account_name: true,
   companyName: true,
   company_name: true,
+  entityName: true,
 };
 
 const CONTACT_NAME_KEYS: Record<string, true> = {
@@ -279,6 +316,17 @@ const TENANT_DISPLAY_KEYS: Record<string, true> = {
   displayLabel: true,
   tenantName: true,
   tenant_name: true,
+  tenantLabel: true,
+};
+
+const PROSE_KEYS: Record<string, true> = {
+  answer: true,
+  summary: true,
+  title: true,
+  body: true,
+  note: true,
+  text: true,
+  message: true,
 };
 
 /** Filter / selection keys must stay real so URL params and SQL still match. */
@@ -311,6 +359,10 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
       out[key] = value;
       continue;
     }
+    if (key === "customers" && Array.isArray(value) && value.length > 0 && typeof value[0] === "string") {
+      out[key] = value;
+      continue;
+    }
     if (SENDER_KEYS[key] && typeof value === "string") {
       out[key] = value.trim() ? DEMO_COMPANY_NAME : value;
       continue;
@@ -323,6 +375,21 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
     }
     if (CUSTOMER_NAME_KEYS[key] && typeof value === "string" && value.trim()) {
       out[key] = overlayCustomerName(custId || value);
+      continue;
+    }
+    if ((key === "customer" || key === "company") && typeof value === "string" && value.trim()) {
+      if (custId && custId !== value) {
+        out[key] = overlayCustomerName(custId);
+        continue;
+      }
+      if (isCustomerish(obj) || obj.balance != null || obj.invoiceNum != null || obj.invoice_num != null) {
+        out[key] = overlayCustomerName(custId || value);
+        continue;
+      }
+    }
+    if (PROSE_KEYS[key] && typeof value === "string" && value.trim()) {
+      const account = str(obj.accountName) || str(obj.customerName) || str(obj.companyName);
+      out[key] = overlayCustomerMentions(value, custId, account);
       continue;
     }
     if (CONTACT_NAME_KEYS[key] && typeof value === "string") {
@@ -354,12 +421,21 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
         out[key] = contactParts.name;
         continue;
       }
+      if (isOpportunityOrQuote(obj)) {
+        const account = str(obj.accountName) || str(obj.customerName);
+        out[key] = overlayCustomerMentions(value, custId, account);
+        continue;
+      }
       if (isCustomerish(obj)) {
         out[key] = overlayCustomerName(custId || value);
         continue;
       }
       if (isSalesmanIdentity(obj)) {
         out[key] = overlaySalesmanName(str(obj.code) || value);
+        continue;
+      }
+      if (obj.total != null && (obj.count != null || obj.invoiceCount != null || obj.invoice_count != null)) {
+        out[key] = overlayCustomerName(custId || value);
         continue;
       }
     }
@@ -374,6 +450,7 @@ function overlayRecord(obj: Record<string, unknown>): Record<string, unknown> {
  */
 export function applyDemoOverlay<T>(data: T): T {
   if (data == null) return data;
+  if (typeof data === "string") return overlayBrandText(data) as T;
   if (Array.isArray(data)) {
     const out: unknown[] = [];
     for (let i = 0; i < data.length; i++) out.push(applyDemoOverlay(data[i]));

@@ -3,6 +3,7 @@ import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { loadPromiseSummaries } from "../../../../lib/collections/store";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
       customerId: searchParams.get("customerId") || searchParams.get("customer"),
       customerIds: parseCustomerIds(searchParams.get("customerIds") || searchParams.get("customers")),
     });
-    return NextResponse.json({
+    return demoJson({
       field: FOLLOW_UP_AT_FIELD,
       customers: data.customers,
       byCustomerId: data.byCustomerId,

@@ -4,6 +4,7 @@ import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { noteTypeAuditLabel } from "../../../lib/collections/noteModel";
 import { createNote, listNotes } from "../../../lib/collections/store";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
       promiseId: searchParams.get("promiseId") || searchParams.get("promise_id") || searchParams.get("ptp"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 200,
     });
-    return NextResponse.json({ notes: notes });
+    return demoJson({ notes: notes });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load notes";
     if (msg === "Select a tenant") {
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
         promiseId: saved.promiseId,
       },
     });
-    return NextResponse.json({ note: saved });
+    return demoJson({ note: saved });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to add note";
     if (clientError(msg)) {

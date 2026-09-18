@@ -8,7 +8,7 @@ import CollectionsAskMikeHost, {
   CollectionsAskMikeButton,
   CollectionsAskMikeMobileButton,
 } from "./CollectionsAskMikeHost";
-import { DemoChromeCluster } from "./DemoModeControls";
+import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 
@@ -58,7 +58,7 @@ export default function CollectionsShell() {
               ☰
             </span>
           </button>
-          <ProductSwitcher variant="inline" className="min-w-0 flex-1" />
+          <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1 overflow-hidden" />
           <DemoChromeCluster compact />
           <CollectionsAskMikeMobileButton />
         </div>
@@ -84,13 +84,12 @@ export default function CollectionsShell() {
         }}
       >
         <div className={`${showLabels ? "p-4" : "px-2 py-3"} relative z-10 overflow-visible border-b border-m-border`}>
-          <div className={`flex mb-1 ${showLabels ? "items-start gap-2.5" : "flex-col items-center gap-2"}`}>
+          <div className={`flex mb-1 ${showLabels ? "items-center gap-2" : "flex-col items-center gap-2"}`}>
             <ProductSwitcher
               variant="stacked"
               collapsed={!showLabels}
-              className={showLabels ? "min-w-0 flex-1" : ""}
+              className={showLabels ? "min-w-0 flex-1 overflow-hidden" : ""}
             />
-            {showLabels ? <DemoChromeCluster compact /> : null}
             <button
               type="button"
               onClick={function () {
@@ -111,6 +110,7 @@ export default function CollectionsShell() {
               Close
             </button>
           </div>
+          <DemoSidebarSlot collapsed={!showLabels} />
           <div className="mt-3">
             <CollectionsAskMikeButton showLabels={showLabels} />
           </div>
