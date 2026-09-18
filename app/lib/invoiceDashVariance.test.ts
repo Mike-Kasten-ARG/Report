@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   formatVariancePct,
-  invoiceVarianceWindows,
+  invoiceDashWindows,
   parseVarianceBy,
   parseVarianceCompare,
   shapeVarianceRow,
@@ -12,16 +12,15 @@ import {
   sortVarianceRowsDefault,
   variancePct,
   varianceToneClass,
-} from "./invoiceVariance";
-import { INVOICE_VARIANCE_CORE_QUERY_CONTRACT } from "./invoiceVarianceLoad";
+} from "./invoiceDashVariance";
 
 function read(rel: string) {
   return readFileSync(path.join(process.cwd(), rel), "utf8");
 }
 
-test("MoM and YoY windows honor sidebar year/month", function () {
+test("MoM and YoY windows honor sidebar year/month via years.ts helpers", function () {
   const now = new Date("2026-09-16T16:00:00Z");
-  const mom = invoiceVarianceWindows("mom", 2026, 9, now);
+  const mom = invoiceDashWindows("mom", 2026, 9, now);
   assert.equal(mom.compare, "mom");
   assert.equal(mom.currentStart, "2026-09-01");
   assert.equal(mom.currentEnd, "2026-09-16");
@@ -29,14 +28,14 @@ test("MoM and YoY windows honor sidebar year/month", function () {
   assert.equal(mom.priorEnd, "2026-08-16");
   assert.equal(mom.vsLabel, "MoM");
 
-  const yoyMonth = invoiceVarianceWindows("yoy", 2026, 9, now);
+  const yoyMonth = invoiceDashWindows("yoy", 2026, 9, now);
   assert.equal(yoyMonth.currentStart, "2026-09-01");
   assert.equal(yoyMonth.currentEnd, "2026-09-16");
   assert.equal(yoyMonth.priorStart, "2025-09-01");
   assert.equal(yoyMonth.priorEnd, "2025-09-16");
   assert.equal(yoyMonth.vsLabel, "LMTD");
 
-  const yoyYear = invoiceVarianceWindows("yoy", 2026, null, now);
+  const yoyYear = invoiceDashWindows("yoy", 2026, null, now);
   assert.equal(yoyYear.currentStart, "2026-01-01");
   assert.equal(yoyYear.currentEnd, "2026-09-16");
   assert.equal(yoyYear.priorStart, "2025-01-01");
@@ -44,7 +43,7 @@ test("MoM and YoY windows honor sidebar year/month", function () {
   assert.equal(yoyYear.vsLabel, "LYTD");
 });
 
-test("pct, tone, and default sort put downs first", function () {
+test("pct matches 360 sales math and default sort puts downs first", function () {
   assert.equal(variancePct(120, 100), 20);
   assert.equal(variancePct(80, 100), -20);
   assert.equal(variancePct(50, 0), null);
@@ -76,36 +75,42 @@ test("query parsers default to MoM salesman", function () {
   assert.equal(parseVarianceBy(""), "salesman");
 });
 
-test("invoice variance core stays chrome-first and cheap", function () {
-  assert.equal(INVOICE_VARIANCE_CORE_QUERY_CONTRACT.usesRegexpReplace, false);
-  assert.equal(INVOICE_VARIANCE_CORE_QUERY_CONTRACT.usesSelectStar, false);
-  assert.equal(INVOICE_VARIANCE_CORE_QUERY_CONTRACT.usesCreateIndex, false);
-  assert.equal(INVOICE_VARIANCE_CORE_QUERY_CONTRACT.driveFromInvoiceHeader, true);
-  assert.equal(INVOICE_VARIANCE_CORE_QUERY_CONTRACT.deferLineBreakdowns, true);
-  assert.equal(INVOICE_VARIANCE_CORE_QUERY_CONTRACT.invDatePredicate, "h.inv_date::date");
-
-  const load = read("app/lib/invoiceVarianceLoad.ts");
-  const page = read("app/invoice-dash/variance/page.tsx");
+test("Invoice Dash variance SQL stays on nte_invoice_* patterns and is chrome-first", function () {
   const rollup = read("app/api/invoice/variance/route.ts");
   const breakdown = read("app/api/invoice/variance/breakdown/route.ts");
-  assert.equal(load.indexOf("REGEXP_REPLACE("), -1);
-  assert.equal(load.indexOf("CREATE INDEX"), -1);
-  assert.equal(load.indexOf("COUNT(DISTINCT"), -1);
-  assert.equal(/SELECT\s+\*\s+FROM\s+public\.nte_/i.test(load), false);
-  assert.equal(load.indexOf("FROM public.nte_invoice_h h") >= 0, true);
-  assert.equal(load.indexOf("loadInvoiceVarianceBreakdown") >= 0, true);
-  assert.equal(rollup.indexOf("loadInvoiceVarianceRollup") >= 0, true);
-  assert.equal(rollup.indexOf("FROM public.nte_invoice_d"), -1);
-  assert.equal(breakdown.indexOf("loadInvoiceVarianceBreakdown") >= 0, true);
+  const page = read("app/invoice-dash/variance/page.tsx");
+  assert.equal(rollup.indexOf("REGEXP_REPLACE("), -1);
+  assert.equal(rollup.indexOf("CREATE INDEX"), -1);
+  assert.equal(/SELECT\s+\*\s+FROM\s+public\.nte_/i.test(rollup), false);
+  assert.equal(rollup.indexOf("FROM public.nte_invoice_h h") >= 0, true);
+  assert.equal(rollup.indexOf("REPLACE(REPLACE(TRIM(h.mdse_amt)") >= 0, true);
+  assert.equal(rollup.indexOf("FROM public.nte_invoice_d d"), -1);
+  assert.equal(breakdown.indexOf("FROM public.nte_invoice_d d") >= 0, true);
+  assert.equal(breakdown.indexOf('TRIM(d."LINE.EXT")') >= 0, true);
+  assert.equal(breakdown.indexOf("COUNT(DISTINCT"), -1);
   assert.equal(page.indexOf("/api/invoice/variance/breakdown") >= 0, true);
-  assert.equal(page.indexOf("SELECT *"), -1);
 });
 
-test("Invoice Dash exposes Variance without touching Customer 360 files", function () {
-  const tabs = read("app/lib/nav/tabs.ts");
-  assert.equal(tabs.indexOf('{ name: "Variance", path: "/invoice-dash/variance" }') >= 0, true);
+test("Invoice Dash variance stays off Coder 5 customer-360 / CRM Account files", function () {
+  const owned = [
+    "app/api/invoice/variance/route.ts",
+    "app/api/invoice/variance/breakdown/route.ts",
+    "app/invoice-dash/variance/page.tsx",
+    "app/lib/invoiceDashVariance.ts",
+  ];
+  for (let i = 0; i < owned.length; i++) {
+    const src = read(owned[i]);
+    assert.equal(src.indexOf("mikes360/customerVariance"), -1);
+    assert.equal(src.indexOf("loadCustomerVariance"), -1);
+    assert.equal(src.indexOf("CustomerVarianceSection"), -1);
+    assert.equal(src.indexOf("/api/mikes-360/customers/"), -1);
+    assert.equal(src.indexOf("/api/crm/accounts/"), -1);
+    assert.equal(src.indexOf("hermes-b2b"), -1);
+  }
   const customer360 = read("app/lib/mikes360/customer360.ts");
   const customerPage = read("app/mikes-360/customer/page.tsx");
-  assert.equal(customer360.indexOf("invoiceVariance"), -1);
-  assert.equal(customerPage.indexOf("invoiceVariance"), -1);
+  assert.equal(customer360.indexOf("invoiceDashVariance"), -1);
+  assert.equal(customerPage.indexOf("invoiceDashVariance"), -1);
+  const tabs = read("app/lib/nav/tabs.ts");
+  assert.equal(tabs.indexOf('{ name: "Variance", path: "/invoice-dash/variance" }') >= 0, true);
 });

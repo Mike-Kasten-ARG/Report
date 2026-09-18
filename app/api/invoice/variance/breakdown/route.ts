@@ -1,12 +1,21 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
-import { parseYearMonth } from "../../../../lib/db";
-import { parseVarianceBy, parseVarianceCompare } from "../../../../lib/invoiceVariance";
-import { loadInvoiceVarianceBreakdown } from "../../../../lib/invoiceVarianceLoad";
+import { getSql, parseYearMonth } from "../../../../lib/db";
+import {
+  INVOICE_VARIANCE_BREAKDOWN_LIMIT,
+  invoiceDashWindows,
+  parseVarianceBy,
+  parseVarianceCompare,
+  shapeVarianceRows,
+} from "../../../../lib/invoiceDashVariance";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 
+/**
+ * Invoice Dash down-row mix. LINE.EXT + PROD / PROD.LINE match /api/top-products
+ * and productLine360 on main. Scoped to one salesman or customer.
+ */
 export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenant(request);
@@ -17,26 +26,115 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
     }
     const parsed = parseYearMonth(request);
-    const data = await loadInvoiceVarianceBreakdown({
-      companyTag: scoped.companyTag,
-      compare: parseVarianceCompare(searchParams.get("compare")),
-      by: parseVarianceBy(searchParams.get("by")),
-      year: parsed.year,
-      month: parsed.month,
-      salesman: parsed.salesman,
-      branch: parsed.branch,
-      productLine: parsed.productLine,
-      priceGroup: parsed.priceGroup,
-      entityId: entityId,
-    });
+    const compare = parseVarianceCompare(searchParams.get("compare"));
+    const by = parseVarianceBy(searchParams.get("by"));
+    const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
+    const sql = getSql() as any;
+    const companyTag = scoped.companyTag;
+    const salesman = by === "salesman" ? entityId : parsed.salesman;
+    const customer = by === "customer" ? entityId : null;
+    const branch = parsed.branch;
+    const productLine = parsed.productLine;
+    const priceGroup = parsed.priceGroup;
+    const currentStart = windows.currentStart;
+    const currentEnd = windows.currentEnd;
+    const priorStart = windows.priorStart;
+    const priorEnd = windows.priorEnd;
+    const limit = INVOICE_VARIANCE_BREAKDOWN_LIMIT;
+
+    const [products, productLines] = await Promise.all([
+      sql`
+        SELECT
+          x.id,
+          x.name,
+          x.current,
+          x.prior,
+          x.invoices,
+          x.prior_invoices
+        FROM (
+          SELECT
+            COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as id,
+            MAX(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown'))) as name,
+            COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as current,
+            COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as prior,
+            COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date) as invoices,
+            COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date) as prior_invoices
+          FROM public.nte_invoice_d d
+          INNER JOIN public.nte_invoice_h h
+            ON h.invoice_num = d."INVOICE#"
+            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          WHERE 1=1
+            AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+            AND h.inv_date IS NOT NULL
+            AND (
+              h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
+              OR h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date
+            )
+            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${customer})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+          GROUP BY COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')
+        ) x
+        WHERE x.current <> 0 OR x.prior <> 0
+        ORDER BY
+          CASE WHEN (x.current - x.prior) < 0 THEN 0 ELSE 1 END,
+          CASE WHEN x.prior > 0 THEN (x.current - x.prior) / x.prior ELSE 1 END ASC,
+          (x.current - x.prior) ASC
+        LIMIT ${limit}
+      `,
+      sql`
+        SELECT
+          x.id,
+          x.name,
+          x.current,
+          x.prior,
+          x.invoices,
+          x.prior_invoices
+        FROM (
+          SELECT
+            COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as id,
+            COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as name,
+            COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as current,
+            COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as prior,
+            COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date) as invoices,
+            COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date) as prior_invoices
+          FROM public.nte_invoice_d d
+          INNER JOIN public.nte_invoice_h h
+            ON h.invoice_num = d."INVOICE#"
+            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          WHERE 1=1
+            AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+            AND h.inv_date IS NOT NULL
+            AND (
+              h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
+              OR h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date
+            )
+            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${customer})
+            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+          GROUP BY COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')
+        ) x
+        WHERE x.current <> 0 OR x.prior <> 0
+        ORDER BY
+          CASE WHEN (x.current - x.prior) < 0 THEN 0 ELSE 1 END,
+          CASE WHEN x.prior > 0 THEN (x.current - x.prior) / x.prior ELSE 1 END ASC,
+          (x.current - x.prior) ASC
+        LIMIT ${limit}
+      `,
+    ]);
+
     return NextResponse.json({
       partial: "breakdown",
-      compare: data.windows.compare,
-      by: data.by,
-      entityId: data.entityId,
-      windows: data.windows,
-      products: data.breakdown.products,
-      productLines: data.breakdown.productLines,
+      compare: windows.compare,
+      by: by,
+      entityId: entityId,
+      windows: windows,
+      products: shapeVarianceRows(Array.isArray(products) ? products : []),
+      productLines: shapeVarianceRows(Array.isArray(productLines) ? productLines : []),
     });
   } catch (error: any) {
     return NextResponse.json({ error: error && error.message ? error.message : "Variance breakdown failed" }, { status: 500 });

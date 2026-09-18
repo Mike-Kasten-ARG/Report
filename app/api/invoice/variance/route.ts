@@ -1,36 +1,141 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { parseYearMonth } from "../../../lib/db";
-import { parseVarianceBy, parseVarianceCompare } from "../../../lib/invoiceVariance";
-import { loadInvoiceVarianceRollup } from "../../../lib/invoiceVarianceLoad";
+import { getSql, parseYearMonth } from "../../../lib/db";
+import {
+  invoiceDashWindows,
+  invoiceVarianceLimit,
+  parseVarianceBy,
+  parseVarianceCompare,
+  shapeVarianceRows,
+} from "../../../lib/invoiceDashVariance";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
+/**
+ * Invoice Dash rollup: header-only nte_invoice_h (same mdse_amt / salesman /
+ * customer expressions as /api/kpis, /api/sales, /api/top-customers).
+ * Line grain is /api/invoice/variance/breakdown.
+ */
 export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
     const parsed = parseYearMonth(request);
-    const data = await loadInvoiceVarianceRollup({
-      companyTag: scoped.companyTag,
-      compare: parseVarianceCompare(searchParams.get("compare")),
-      by: parseVarianceBy(searchParams.get("by")),
-      year: parsed.year,
-      month: parsed.month,
-      salesman: parsed.salesman,
-      branch: parsed.branch,
-      productLine: parsed.productLine,
-      priceGroup: parsed.priceGroup,
-    });
+    const compare = parseVarianceCompare(searchParams.get("compare"));
+    const by = parseVarianceBy(searchParams.get("by"));
+    const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
+    const limit = Math.max(1, Math.min(invoiceVarianceLimit(by), 150));
+    const sql = getSql() as any;
+    const companyTag = scoped.companyTag;
+    const salesman = parsed.salesman;
+    const branch = parsed.branch;
+    const productLine = parsed.productLine;
+    const priceGroup = parsed.priceGroup;
+    const currentStart = windows.currentStart;
+    const currentEnd = windows.currentEnd;
+    const priorStart = windows.priorStart;
+    const priorEnd = windows.priorEnd;
+
+    const raw =
+      by === "customer"
+        ? await sql`
+            SELECT
+              x.id,
+              x.name,
+              x.current,
+              x.prior,
+              x.invoices,
+              x.prior_invoices
+            FROM (
+              SELECT
+                COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as id,
+                MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown'))) as name,
+                COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as current,
+                COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as prior,
+                COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date) as invoices,
+                COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date) as prior_invoices
+              FROM public.nte_invoice_h h
+              WHERE 1=1
+                AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+                AND h.inv_date IS NOT NULL
+                AND (
+                  h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
+                  OR h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date
+                )
+                AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+                AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+                AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+                  SELECT 1 FROM public.nte_invoice_d ddim
+                  WHERE ddim."INVOICE#" = h.invoice_num
+                    AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                    AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+                    AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+                ))
+              GROUP BY COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
+            ) x
+            WHERE x.current <> 0 OR x.prior <> 0
+            ORDER BY
+              CASE WHEN (x.current - x.prior) < 0 THEN 0 ELSE 1 END,
+              CASE WHEN x.prior > 0 THEN (x.current - x.prior) / x.prior ELSE 1 END ASC,
+              (x.current - x.prior) ASC,
+              x.name ASC
+            LIMIT ${limit + 1}
+          `
+        : await sql`
+            SELECT
+              x.id,
+              x.name,
+              x.current,
+              x.prior,
+              x.invoices,
+              x.prior_invoices
+            FROM (
+              SELECT
+                COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as id,
+                COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as name,
+                COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as current,
+                COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as prior,
+                COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date) as invoices,
+                COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date) as prior_invoices
+              FROM public.nte_invoice_h h
+              WHERE 1=1
+                AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+                AND h.inv_date IS NOT NULL
+                AND (
+                  h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
+                  OR h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date
+                )
+                AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+                AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+                AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+                  SELECT 1 FROM public.nte_invoice_d ddim
+                  WHERE ddim."INVOICE#" = h.invoice_num
+                    AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                    AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+                    AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+                ))
+              GROUP BY COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')
+            ) x
+            WHERE x.current <> 0 OR x.prior <> 0
+            ORDER BY
+              CASE WHEN (x.current - x.prior) < 0 THEN 0 ELSE 1 END,
+              CASE WHEN x.prior > 0 THEN (x.current - x.prior) / x.prior ELSE 1 END ASC,
+              (x.current - x.prior) ASC,
+              x.name ASC
+            LIMIT ${limit + 1}
+          `;
+
+    const list = Array.isArray(raw) ? raw : [];
+    const truncated = list.length > limit;
     return NextResponse.json({
       partial: "core",
-      compare: data.windows.compare,
-      by: data.by,
-      windows: data.windows,
-      rows: data.rows,
-      truncated: data.truncated,
+      compare: windows.compare,
+      by: by,
+      windows: windows,
+      rows: shapeVarianceRows(truncated ? list.slice(0, limit) : list),
+      truncated: truncated,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error && error.message ? error.message : "Variance failed" }, { status: 500 });

@@ -1,3 +1,9 @@
+/**
+ * Invoice Dash rollup only (MoM / YoY by salesman and customer).
+ * Do not import from Mike's 360 / CRM Account variance — that is Coder 5's lane.
+ * Windows reuse years.ts (ytdLytdWindow / executiveWindows). Pct math matches
+ * productLine360 / salesman360 on main: ((curr - prior) / prior) * 100, 1 decimal.
+ */
 import { executiveWindows, monthShortLabel, ytdLytdWindow } from "./years";
 
 export type VarianceCompare = "mom" | "yoy";
@@ -45,18 +51,6 @@ export function parseVarianceBy(raw: string | null | undefined): VarianceBy {
   return String(raw || "").trim().toLowerCase() === "customer" ? "customer" : "salesman";
 }
 
-export function parseVarianceSortKey(raw: string | null | undefined): VarianceSortKey | "default" {
-  const key = String(raw || "").trim().toLowerCase();
-  if (key === "name" || key === "current" || key === "prior" || key === "delta" || key === "pct" || key === "invoices") {
-    return key;
-  }
-  return "default";
-}
-
-export function parseVarianceSortDir(raw: string | null | undefined): VarianceSortDir {
-  return String(raw || "").trim().toLowerCase() === "desc" ? "desc" : "asc";
-}
-
 function isoMonthParts(iso: string) {
   return {
     year: parseInt(iso.slice(0, 4), 10) || 0,
@@ -65,7 +59,7 @@ function isoMonthParts(iso: string) {
 }
 
 /** MoM = MTD vs last-month-to-date. YoY = YTD/LMTD vs the same span last year. */
-export function invoiceVarianceWindows(
+export function invoiceDashWindows(
   compare: VarianceCompare,
   year: number | null,
   month: number | null,
@@ -110,6 +104,7 @@ export function invoiceVarianceWindows(
   };
 }
 
+/** Same 1-decimal YoY math as productLine360 / salesman360 on main. */
 export function variancePct(current: number, prior: number): number | null {
   if (prior > 0) return Math.round(((current - prior) / prior) * 1000) / 10;
   return null;
@@ -140,6 +135,22 @@ export function shapeVarianceRow(input: {
     priorInvoices: Number(input.priorInvoices) || 0,
     down: delta < 0,
   };
+}
+
+export function shapeVarianceRows(raw: any[]): InvoiceVarianceRow[] {
+  const out: InvoiceVarianceRow[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const row = shapeVarianceRow({
+      id: raw[i].id,
+      name: raw[i].name,
+      current: raw[i].current,
+      prior: raw[i].prior,
+      invoices: raw[i].invoices,
+      priorInvoices: raw[i].prior_invoices,
+    });
+    if (row) out.push(row);
+  }
+  return sortVarianceRowsDefault(out);
 }
 
 function pctSortValue(row: InvoiceVarianceRow, downs: boolean) {

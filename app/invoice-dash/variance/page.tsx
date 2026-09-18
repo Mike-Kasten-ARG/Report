@@ -17,7 +17,7 @@ import {
   type VarianceCompare,
   type VarianceSortDir,
   type VarianceSortKey,
-} from "../../lib/invoiceVariance";
+} from "../../lib/invoiceDashVariance";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 function compactMoney(n: number) {
