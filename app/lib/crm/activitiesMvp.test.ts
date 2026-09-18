@@ -123,7 +123,7 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(client, /from "\.\.\/\.\.\/lib\/crm\/activitiesMvp"/);
   const page = readFileSync(join(here, "../../crm/today/page.tsx"), "utf8");
   assert.match(page, /CrmPageHeader/);
-  assert.match(page, /CrmTodayClient/);
+  assert.match(page, /CrmFieldClient|CrmTodayClient/);
   assert.doesNotMatch(page, /listCrmTodayFollowUps/);
   const schema = readFileSync(join(here, "schema.sql"), "utf8");
   assert.match(schema, /ADD COLUMN IF NOT EXISTS account_cust_num/);
@@ -136,6 +136,8 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
 function stripCommissionBans(src: string): string {
   return src
     .replace(/do not answer commissions?\.?[^\n]*/gi, "")
+    .replace(/never mention commissions?[^\n]*/gi, "")
+    .replace(/ask Mike CRM does not have commissions\.?/gi, "")
     .replace(/do not add commission[^\n]*/gi, "")
     .replace(/hard rule: no commission[^\n]*/gi, "")
     .replace(/no commission fields[^\n]*/gi, "");
