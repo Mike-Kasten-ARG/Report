@@ -122,7 +122,7 @@ test("letter PDF header embeds a customer logo XObject when present", function (
   const text = pdf.toString("latin1");
   assert.equal(text.slice(0, 8), "%PDF-1.4");
   assert.equal(text.indexOf("/XObject") >= 0, true);
-  assert.equal(text.indexOf("/Im1") >= 0, true);
+  assert.equal(text.indexOf("/ImC") >= 0, true);
   assert.equal(text.indexOf("/Subtype /Image") >= 0, true);
   assert.equal(text.indexOf("/DCTDecode") >= 0, true);
   assert.equal(text.indexOf("FAKEJPEGDATA") >= 0, true);
@@ -143,6 +143,62 @@ test("letter PDF still prints when the customer has no logo", function () {
   assert.equal(text.indexOf("MCubed Collections") >= 0, true);
   assert.equal(text.indexOf("/Subtype /Image") >= 0, false);
   assert.equal(text.indexOf("/XObject") >= 0, false);
+});
+
+test("letter PDF header uses company sender and letterhead XObject", function () {
+  const type = resolveLetterType("reminder")!;
+  const letterhead: LetterPdfLogo = {
+    width: 24,
+    height: 12,
+    bytes: Buffer.from("LETTERHEADJPEG"),
+    filter: "DCTDecode",
+    colorSpace: "DeviceRGB",
+  };
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    invoices: [invoice({ invoiceId: "HEAD-1", customerId: "C1" })],
+    asOf: "2026-09-18",
+    senderName: "Y&B",
+    letterhead: letterhead,
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("Y&B") >= 0, true);
+  assert.equal(text.indexOf("MCubed Collections") >= 0, false);
+  assert.equal(text.indexOf("/ImL") >= 0, true);
+  assert.equal(text.indexOf("LETTERHEADJPEG") >= 0, true);
+  assert.equal(text.indexOf("HEAD-1") >= 0, true);
+});
+
+test("company letterhead and customer logo can both embed on a page", function () {
+  const type = resolveLetterType("reminder")!;
+  const letterhead: LetterPdfLogo = {
+    width: 24,
+    height: 12,
+    bytes: Buffer.from("COMPANYJPEG"),
+    filter: "DCTDecode",
+    colorSpace: "DeviceRGB",
+  };
+  const customer: LetterPdfLogo = {
+    width: 20,
+    height: 10,
+    bytes: Buffer.from("CUSTOMERJPEG"),
+    filter: "DCTDecode",
+    colorSpace: "DeviceRGB",
+  };
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    invoices: [invoice({ invoiceId: "BOTH-1", customerId: "C1" })],
+    asOf: "2026-09-18",
+    senderName: "Y&B Electric",
+    letterhead: letterhead,
+    logos: { C1: customer },
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("/ImL") >= 0, true);
+  assert.equal(text.indexOf("/ImC") >= 0, true);
+  assert.equal(text.indexOf("COMPANYJPEG") >= 0, true);
+  assert.equal(text.indexOf("CUSTOMERJPEG") >= 0, true);
+  assert.equal(text.indexOf("Y&B Electric") >= 0, true);
 });
 
 test("invalid logo for one customer does not block the print pack", function () {

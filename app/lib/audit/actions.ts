@@ -64,6 +64,8 @@ export const AUDIT_ACTIONS = {
   COLLECTIONS_TASK_CREATE: "collections.task.create",
   COLLECTIONS_CUSTOMER_LOGO_SAVE: "collections.customer-logo.save",
   COLLECTIONS_CUSTOMER_LOGO_DELETE: "collections.customer-logo.delete",
+  COLLECTIONS_LETTERHEAD_SAVE: "collections.letterhead.save",
+  COLLECTIONS_LETTERHEAD_DELETE: "collections.letterhead.delete",
   CRM_ACTIVITY_NOTE_CREATE: "crm.activity.note.create",
 } as const;
 
@@ -128,6 +130,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "collections.task.create": "Collections follow-up task created",
   "collections.customer-logo.save": "Collections customer letter logo saved",
   "collections.customer-logo.delete": "Collections customer letter logo removed",
+  "collections.letterhead.save": "Collections document letterhead saved",
+  "collections.letterhead.delete": "Collections document letterhead logo removed",
   "crm.activity.note.create": "CRM activity note",
 };
 
@@ -190,6 +194,8 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: AUDIT_ACTIONS.COLLECTIONS_TASK_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_TASK_CREATE] },
   { value: AUDIT_ACTIONS.COLLECTIONS_CUSTOMER_LOGO_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_CUSTOMER_LOGO_SAVE] },
   { value: AUDIT_ACTIONS.COLLECTIONS_CUSTOMER_LOGO_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_CUSTOMER_LOGO_DELETE] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_SAVE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_SAVE] },
+  { value: AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_DELETE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.COLLECTIONS_LETTERHEAD_DELETE] },
   { value: AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.CRM_ACTIVITY_NOTE_CREATE] },
 ];
 

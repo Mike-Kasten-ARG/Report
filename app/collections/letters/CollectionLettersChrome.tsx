@@ -4,7 +4,7 @@ import {
   parseCollectionsBucket,
   type CollectionsBucket,
 } from "../../lib/collections/buckets";
-import { collectionsLettersWorkHref } from "../../lib/collections/routes";
+import { COLLECTIONS_LETTERHEAD_HREF, COLLECTIONS_LETTER_TYPES_HREF, collectionsLettersWorkHref } from "../../lib/collections/routes";
 
 function tabClass(active: boolean) {
   return active ? "ui-btn-primary px-3 text-xs" : "ui-btn px-3 text-xs";
@@ -22,7 +22,15 @@ export default function CollectionLettersChrome({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collection letters</h1>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-        Select open invoices by aging bucket, assign a letter type, and print the PDF pack. Homepage drills use
+        Select open invoices by aging bucket, assign a letter type, and print the PDF pack. Company letterhead lives on{" "}
+        <Link href={COLLECTIONS_LETTERHEAD_HREF} className="text-m-accent-2 underline-offset-2 hover:underline">
+          Document settings
+        </Link>
+        . Template copy is on{" "}
+        <Link href={COLLECTIONS_LETTER_TYPES_HREF} className="text-m-accent-2 underline-offset-2 hover:underline">
+          Letter types
+        </Link>
+        . Homepage drills use
         <code className="mx-1 text-white/80">?bucket=0-30|30-60|60-90|90-120|120+</code>
         (omit or <code className="text-white/80">all</code> for unfiltered).
       </p>

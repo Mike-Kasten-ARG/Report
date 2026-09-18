@@ -4,6 +4,7 @@ import {
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERS_HREF,
   COLLECTIONS_LETTER_TYPES_HREF,
+  COLLECTIONS_LETTERHEAD_HREF,
   COLLECTIONS_MANAGER_STRIP_HREF,
   COLLECTIONS_NAV,
   COLLECTIONS_NOTES_HREF,
@@ -26,7 +27,7 @@ test("manager strip mounts on Homepage and Task List routes", function () {
   assert.equal(COLLECTIONS_MANAGER_STRIP_HREF, "/api/collections/manager-strip");
 });
 
-test("Collections nav is Homepage (Aging), Task List, Over-promise, Letters, Letter types, and Notes", function () {
+test("Collections nav is Homepage (Aging), Task List, Over-promise, Letters, Letter types, Document settings, and Notes", function () {
   assert.deepEqual(
     COLLECTIONS_NAV.map(function (item) {
       return { id: item.id, name: item.name, path: item.path };
@@ -37,6 +38,7 @@ test("Collections nav is Homepage (Aging), Task List, Over-promise, Letters, Let
       { id: "over-promise", name: "Over-promise", path: "/collections/over-promise" },
       { id: "letters", name: "Letters", path: "/collections/letters" },
       { id: "letter-types", name: "Letter types", path: "/collections/letter-types" },
+      { id: "letterhead", name: "Document settings", path: "/collections/letterhead" },
       { id: "notes", name: "Notes", path: "/collections/notes" },
     ]
   );
@@ -46,6 +48,7 @@ test("Collections nav is Homepage (Aging), Task List, Over-promise, Letters, Let
   assert.equal(COLLECTIONS_TASK_LIST_HREF, "/collections/task-list");
   assert.equal(COLLECTIONS_LETTERS_HREF, "/collections/letters");
   assert.equal(COLLECTIONS_LETTER_TYPES_HREF, "/collections/letter-types");
+  assert.equal(COLLECTIONS_LETTERHEAD_HREF, "/collections/letterhead");
   assert.equal(COLLECTIONS_NOTES_HREF, "/collections/notes");
   assert.equal(collectionsNotesHref({ customer: "C1", name: "Acme", type: "call_log" }), "/collections/notes?customer=C1&name=Acme&type=call_log");
   assert.equal(collectionsNotesHref(), "/collections/notes");
@@ -84,6 +87,9 @@ test("Collections nav active matching does not bleed across sibling routes", fun
   assert.equal(collectionsNavActive("/collections/letter-types", COLLECTIONS_LETTERS_HREF), false);
   assert.equal(collectionsNavActive("/collections/letter-types", COLLECTIONS_LETTER_TYPES_HREF), true);
   assert.equal(collectionsNavActive("/collections/letters", COLLECTIONS_LETTER_TYPES_HREF), false);
+  assert.equal(collectionsNavActive("/collections/letterhead", COLLECTIONS_LETTERHEAD_HREF), true);
+  assert.equal(collectionsNavActive("/collections/letterhead", COLLECTIONS_LETTER_TYPES_HREF), false);
+  assert.equal(collectionsNavActive("/collections/letter-types", COLLECTIONS_LETTERHEAD_HREF), false);
   assert.equal(collectionsNavActive("/collections/notes", COLLECTIONS_NOTES_HREF), true);
   assert.equal(collectionsNavActive("/collections/notes", COLLECTIONS_LETTERS_HREF), false);
   assert.equal(collectionsNavActive("/collections/letters", COLLECTIONS_NOTES_HREF), false);

@@ -3,6 +3,7 @@
  * Homepage is the Aging Dashboard mount (Coder 1 owns UI + GET /api/collections/aging).
  * Task List keeps the existing queue. Letters is Coder 2 — pass ?bucket= for drills.
  * Letter types is the master catalog (templates PDF generation reads).
+ * Document settings is company letterhead + sender name for the print pack.
  *
  * Customer 360 deep links (Task List + Letters): import customer360Href from
  * `../mikes360/customerHref`. Query param is `customer` on `/mikes-360/customer`.
@@ -25,6 +26,7 @@ export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";
 export const COLLECTIONS_OVER_PROMISE_HREF = "/collections/over-promise";
 export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
 export const COLLECTIONS_LETTER_TYPES_HREF = "/collections/letter-types";
+export const COLLECTIONS_LETTERHEAD_HREF = "/collections/letterhead";
 export const COLLECTIONS_NOTES_HREF = "/collections/notes";
 
 /** Over-promise worklist API (join via promise.invoiceIds[], not summary counts). */
@@ -38,7 +40,7 @@ export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
 
 export type CollectionsNavItem = {
-  id: "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "notes";
+  id: "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "letterhead" | "notes";
   name: string;
   path: string;
   icon: string;
@@ -74,6 +76,12 @@ export const COLLECTIONS_NAV: CollectionsNavItem[] = [
     name: "Letter types",
     path: COLLECTIONS_LETTER_TYPES_HREF,
     icon: "📝",
+  },
+  {
+    id: "letterhead",
+    name: "Document settings",
+    path: COLLECTIONS_LETTERHEAD_HREF,
+    icon: "🖼",
   },
   {
     id: "notes",

@@ -418,12 +418,12 @@ export default function CollectionLettersClient({
         </div>
       </div>
 
-      <div className="ui-card mb-5 flex flex-col gap-3 p-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="doc-form mb-5 flex flex-col gap-3 p-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-end">
           <label className="sm:w-64">
-            <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Letter type</span>
+            <span className="doc-label">Letter type</span>
             <select
-              className="ui-input"
+              className="doc-input"
               value={typeId}
               onChange={function (event) {
                 setTypeId(event.target.value);
