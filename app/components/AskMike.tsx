@@ -4,11 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { ASK_EVAL_CASES } from "../lib/askEval";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
-import { polishAskAnswer, sanitizeAskHref } from "../lib/ask/display";
+import {
+  overlayAskLinkList,
+  overlayAskVisibleSalesmanLinks,
+  polishAskAnswer,
+  sanitizeAskHref,
+} from "../lib/ask/display";
+import { formatAskMikeScopeNote } from "../lib/ask/scopeNote";
 import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
 import { displayCrmPrepMeetingPrompt, isPrepMeetingQuestion } from "../lib/crm/meetingBrief";
 import { displayWhyDownPrompt } from "../lib/bi/whyDown";
 import { openCrmMeetingPrep } from "../lib/crm/meetingPrepOpen";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
@@ -114,6 +121,8 @@ export default function AskMike({
   surface?: string;
 }) {
   const tenantId = useSelectedTenantId();
+  const demo = useDemoMode();
+  const [scopeWhy, setScopeWhy] = useState<unknown>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"ask" | "predict">("ask");
@@ -207,6 +216,10 @@ export default function AskMike({
   }, [hidePredict, crmSurface, open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
 
   useEffect(() => {
+    if (!open) setScopeWhy(null);
+  }, [open]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, open]);
 
@@ -221,6 +234,7 @@ export default function AskMike({
     }
     if (pendingWhyDownContext) {
       whyDownContextRef.current = pendingWhyDownContext;
+      setScopeWhy(pendingWhyDownContext);
     }
     send(next, pendingPredict && !hidePredict ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
@@ -289,15 +303,18 @@ export default function AskMike({
         ]);
         return;
       }
-      const answer = polishAskAnswer(String(data.answer || "").trim());
+      const rawAnswer = polishAskAnswer(String(data.answer || "").trim());
+      const answer = demo.enabled ? overlayAskVisibleSalesmanLinks(rawAnswer) : rawAnswer;
+      const sources = Array.isArray(data.sources) ? data.sources : [];
+      const nextSteps = Array.isArray(data.nextSteps) ? data.nextSteps : [];
       setMessages([
         ...next,
         {
           role: "assistant",
           content: answer || "I do not have that number from the dashboards. Try one of the dashes below.",
           chart: data.chart || null,
-          sources: Array.isArray(data.sources) ? data.sources : [],
-          nextSteps: Array.isArray(data.nextSteps) ? data.nextSteps : [],
+          sources: demo.enabled ? overlayAskLinkList(sources) : sources,
+          nextSteps: demo.enabled ? overlayAskLinkList(nextSteps) : nextSteps,
           error: !answer,
         },
       ]);
@@ -378,24 +395,21 @@ export default function AskMike({
             </div>
             )}
             <p className="text-xs text-m-text-muted mt-1">
-              {collectionsSurface
-                ? (contextNote || "Ask Mike Collections") + " · live tenant AR, letters, PTP, and follow-ups"
-                : crmSurface
-                ? (contextNote || "Ask Mike CRM") + " · live tenant accounts, pipeline, quotes, and audit"
-                : (contextNote ? contextNote + " · " : "") +
-                  "Tenant data · year " +
-                  year +
-                  " · month " +
-                  month +
-                  " · salesman " +
-                  salesman +
-                  " · branch " +
-                  branch +
-                  (productLine && productLine !== "all" ? " · product line " + productLine : "") +
-                  (priceGroup && priceGroup !== "all" ? " · price group " + priceGroup : "") +
-                  (customer ? " · customer " + customer : "") +
-                  (vendor ? " · vendor " + vendor : "") +
-                  (product ? " · product " + product : "")}
+              {formatAskMikeScopeNote({
+                surface: surface,
+                contextNote: contextNote,
+                demoMode: demo.enabled,
+                year: year,
+                month: month,
+                salesman: salesman,
+                branch: branch,
+                productLine: productLine,
+                priceGroup: priceGroup,
+                customer: customer,
+                vendor: vendor,
+                product: product,
+                whyDownContext: scopeWhy,
+              })}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -444,6 +458,8 @@ export default function AskMike({
                 {displayWhyDownPrompt(
                   crmSurface
                     ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(polishAskAnswer(m.content)))
+                    : demo.enabled
+                    ? overlayAskVisibleSalesmanLinks(polishAskAnswer(m.content))
                     : polishAskAnswer(m.content)
                 )}
               </div>
@@ -464,7 +480,7 @@ export default function AskMike({
                   {m.sources.slice(0, 6).map((src, j) => (
                     <a
                       key={j}
-                      href={sanitizeAskHref(src.href)}
+                      href={sanitizeAskHref(demo.enabled ? overlayAskVisibleSalesmanLinks(src.href) : src.href)}
                       title={src.metric || src.label}
                       className="text-[10px] px-2 py-0.5 rounded-full border border-m-border bg-m-card text-m-text-muted hover:text-white hover:border-m-accent/50"
                     >
@@ -479,7 +495,7 @@ export default function AskMike({
                   {m.nextSteps.slice(0, 3).map((item, j) => (
                     <a
                       key={j}
-                      href={sanitizeAskHref(item.href)}
+                      href={sanitizeAskHref(demo.enabled ? overlayAskVisibleSalesmanLinks(item.href) : item.href)}
                       className="block text-xs px-2 py-1.5 rounded border border-m-border bg-m-dark text-m-text hover:text-white hover:border-m-accent/60"
                     >
                       {item.label}

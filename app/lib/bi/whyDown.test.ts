@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { suggestAskTools } from "../askEval";
+import { overlaySalesmanName } from "../demo/overlay";
 import {
   applyScorecardWhyDownHouse,
   assembleWhyDownPayload,
@@ -10,6 +11,8 @@ import {
   downWhyDownDrivers,
   formatWhyDownNarrative,
   isWhyDownQuestion,
+  overlayWhyDownAskPayload,
+  overlayWhyDownContextForDisplay,
   parseWhyDownCompare,
   rankWhyDownDrivers,
   sanitizeWhyDownContext,
@@ -213,12 +216,57 @@ test("scorecard why targets pts delta, not invoice $ up", function () {
   assert.equal(scored.house && scored.house.down, true);
   assert.equal(scored.house && scored.house.delta, -1.1);
   assert.match(scored.summary, /62\.1 pts/);
-  assert.match(scored.summary, /-1\.1 pts/);
-  assert.match(scored.summary, /down/);
+  assert.match(scored.summary, /down 1\.1 pts/);
+  assert.doesNotMatch(scored.summary, /is down 62\.1 pts/);
+  assert.doesNotMatch(scored.summary, /decreased by 62\.1/);
   assert.match(scored.summary, /mix versus last year, not house dollars/);
   assert.doesNotMatch(scored.summary, /is up \$/);
   assert.doesNotMatch(scored.summary, /example\.com/);
   assert.doesNotMatch(scored.summary, /your-dashboard-url/);
+});
+
+test("Demo Why-down ask payload and context hide Inform salesman codes", function () {
+  const packed = assembleWhyDownPayload({
+    compare: "mom",
+    label: "NATHAN WEISS invoice sales",
+    salesmen: [
+      shapeWhyDownDriver({
+        kind: "salesman",
+        id: "NATHAN WEISS",
+        name: "NATHAN WEISS",
+        salesman: "NATHAN WEISS",
+        current: 90,
+        prior: 28000,
+      })!,
+    ],
+    house: {
+      current: 90,
+      prior: 28000,
+      delta: -27910,
+      pct: -99.7,
+      invoices: 1,
+      priorInvoices: 26,
+      down: true,
+    },
+  });
+  const shown = overlayWhyDownAskPayload(packed);
+  const demo = overlaySalesmanName("NATHAN WEISS");
+  assert.equal(shown.salesmen[0].id, demo);
+  assert.equal(shown.salesmen[0].name, demo);
+  assert.equal(shown.summary.indexOf("NATHAN WEISS"), -1);
+  const ctx = overlayWhyDownContextForDisplay(
+    whyDownContextFromFilters(
+      "invoice-variance",
+      "invoice_sales",
+      "mom",
+      { salesman: "NATHAN WEISS" },
+      { entityKind: "salesman", entityId: "NATHAN WEISS", entityName: "NATHAN WEISS" }
+    )
+  );
+  assert.ok(ctx);
+  assert.equal(ctx.salesman, demo);
+  assert.equal(ctx.entityId, demo);
+  assert.equal(ctx.entityName, demo);
 });
 
 test("why-down wiring stays on Invoice Dash variance SQL and Ask Mike chips", function () {
@@ -242,7 +290,13 @@ test("why-down wiring stays on Invoice Dash variance SQL and Ask Mike chips", fu
   assert.equal(brief.indexOf("WhyDownChip") >= 0, true);
   assert.equal(sales.indexOf("WhyDownChip") >= 0, true);
   assert.equal(tools.indexOf("applyScorecardWhyDownHouse") >= 0, true);
+  assert.equal(tools.indexOf("overlayWhyDownAskPayload") >= 0, true);
+  assert.equal(tools.indexOf("visibleHref") >= 0, true);
   assert.equal(tools.indexOf("/executive-scorecards/sales") >= 0, true);
   assert.equal(tools.indexOf("example.com"), -1);
   assert.equal(tools.indexOf("your-dashboard-url"), -1);
+  const askMike = read("app/components/AskMike.tsx");
+  assert.equal(askMike.indexOf("formatAskMikeScopeNote") >= 0, true);
+  assert.equal(askMike.indexOf("salesman \" +") >= 0 || askMike.indexOf("salesman \"+") >= 0, false);
+  assert.equal(askMike.indexOf("Tenant data · year ") === -1, true);
 });

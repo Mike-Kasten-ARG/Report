@@ -21,8 +21,10 @@ import {
   overlayFilterOption,
   overlayPhone,
   overlayProductLine,
+  isDemoSalesmanDisplayName,
   overlaySalesmanCode,
   overlaySalesmanName,
+  overlaySalesmanQueryValue,
   overlaySisterCompany,
   overlaySku,
   overlayTenantLabel,
@@ -73,6 +75,12 @@ test("contact and salesman overlays are deterministic and distinct", function ()
   assert.equal(overlaySalesmanCode("CT").slice(0, 3), "MSH");
   assert.equal(overlaySalesmanCode("*"), "*");
   assert.equal(overlaySalesmanName("all"), "all");
+  const avery = overlaySalesmanName("NATHAN WEISS");
+  assert.equal(isDemoSalesmanDisplayName(avery), true);
+  assert.equal(isDemoSalesmanDisplayName("NATHAN WEISS"), false);
+  assert.equal(overlaySalesmanQueryValue("NATHAN WEISS"), avery);
+  assert.equal(overlaySalesmanQueryValue(avery), avery);
+  assert.equal(overlaySalesmanQueryValue("all"), "all");
 });
 
 test("hash is stable for the same key", function () {

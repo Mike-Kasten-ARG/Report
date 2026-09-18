@@ -16,9 +16,19 @@ import {
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
-import { isWhyDownQuestion, sanitizeWhyDownContext } from "../bi/whyDown";
-import { polishAskAnswer, sanitizeAskLinkList } from "./display";
-import { applyDemoOverlay } from "../demo/overlay";
+import {
+  isWhyDownQuestion,
+  overlayWhyDownContextForDisplay,
+  sanitizeWhyDownContext,
+  type WhyDownContext,
+} from "../bi/whyDown";
+import {
+  overlayAskLinkList,
+  overlayAskSalesmanMentions,
+  polishAskAnswer,
+  sanitizeAskLinkList,
+} from "./display";
+import { applyDemoOverlay, overlaySalesmanQueryValue } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 
@@ -98,7 +108,8 @@ function systemPrompt(
   productLine?: string,
   priceGroup?: string,
   product?: string,
-  surface?: string
+  surface?: string,
+  demoMode?: boolean
 ) {
   if (isCrmAskSurface(surface)) {
     return crmAskSystemPrompt({ account: customer, predict: predictMode });
@@ -120,13 +131,19 @@ function systemPrompt(
       vendor +
       " unless the user names a different supplier."
     : "If the user names a vendor, pass that vendor argument on vendor-aware tools.";
+  const shownSalesman =
+    demoMode && salesman && salesman !== "all" ? overlaySalesmanQueryValue(salesman) : salesman;
   const salesmanLine =
-    !customer && salesman && salesman !== "all"
-      ? "A salesman is already selected: " +
-        salesman +
-        ". Prefer get_salesman_360 / get_sales_scorecard for book-level questions and pass salesman=" +
-        salesman +
-        " unless the user names a different rep."
+    !customer && shownSalesman && shownSalesman !== "all"
+      ? demoMode
+        ? "A salesman is already selected: " +
+          shownSalesman +
+          ". Prefer get_salesman_360 / get_sales_scorecard for book-level questions. Leave the salesman tool argument unset so the sidebar filter stays applied. Use this Demo name in visible markdown links."
+        : "A salesman is already selected: " +
+          shownSalesman +
+          ". Prefer get_salesman_360 / get_sales_scorecard for book-level questions and pass salesman=" +
+          shownSalesman +
+          " unless the user names a different rep."
       : "If the user names a salesman or asks about a rep's book, prefer get_salesman_360.";
   const productAskLine = product
     ? "A product/SKU is already selected: " +
@@ -154,11 +171,15 @@ Rules:
 - If no tool covers the question (payroll, HR, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
 - Forecasts come only from get_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact. If a type was skipped (including multi-location with no warehouse data), say so.
 - Cross-domain questions should call more than one tool.
-- “Why is this down?” / sales grade slipping: call get_kpi_why_down. Quote its summary and ranked customers / lines / invoices / salesmen. If metric is scorecard or sales_grade, explain the pts / grade move — never say house sales are up when the chip is a pts drop. If sparse, say so and point at Invoice Variance or Sales Scorecard. Use only in-app paths from tool nextSteps/sources (/executive-scorecards/sales, /invoice-dash/variance, /executive-overview). Never example.com, your-dashboard-url, or other placeholder hosts. Never invent names or amounts.
+- “Why is this down?” / sales grade slipping: call get_kpi_why_down. Quote its summary and ranked customers / lines / invoices / salesmen. If metric is scorecard or sales_grade, explain the pts / grade move — never say house sales are up when the chip is a pts drop. Quote the pts delta, not the current score, as the amount it dropped. If sparse, say so and point at Invoice Variance or Sales Scorecard. Use only in-app paths from tool nextSteps/sources (/executive-scorecards/sales, /invoice-dash/variance, /executive-overview). Never example.com, your-dashboard-url, or other placeholder hosts. Never invent names or amounts.${
+    demoMode
+      ? " Demo Mode: in-app markdown links must use Demo salesman names from the tool JSON (or omit salesman=). Never write warehouse Inform salesman codes into query strings or link labels."
+      : ""
+  }
 - Keep answers short. Do not mention sync gaps or extract freshness.
 - Customer 360 health: ${CUSTOMER_360_HEALTH_PROMPT_RULES} Quote brief.headline / risks.why. Do not infer Healthy from an empty risk list.
 
-Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${salesman || "all"}, branch=${branch || "all"}, productLine=${productLine || "all"}, priceGroup=${priceGroup || "all"}.
+Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${shownSalesman || "all"}, branch=${branch || "all"}, productLine=${productLine || "all"}, priceGroup=${priceGroup || "all"}.
 ${customerLine}
 ${vendorLine}
 ${salesmanLine}
@@ -242,6 +263,25 @@ function strOrAll(value: unknown) {
   return text || "all";
 }
 
+function rawSalesmanTokens(ctx: AskContext): string[] {
+  const out: string[] = [];
+  function add(value: unknown) {
+    const text = String(value == null ? "" : value).trim();
+    if (!text || text.toLowerCase() === "all" || out.indexOf(text) >= 0) return;
+    out.push(text);
+  }
+  add(ctx.salesman);
+  const why = ctx.whyDownContext as { salesman?: unknown; entityKind?: unknown; entityId?: unknown; entityName?: unknown } | null;
+  if (why) {
+    add(why.salesman);
+    if (why.entityKind === "salesman") {
+      add(why.entityId);
+      add(why.entityName);
+    }
+  }
+  return out;
+}
+
 function historyFromBody(value: unknown): AskChatMsg[] {
   if (!Array.isArray(value)) return [];
   const out: AskChatMsg[] = [];
@@ -304,6 +344,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     question: question,
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
   };
+  const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
   const overlayCrmTools = isCrmAskSurface(surface) && overlayDemo;
 
@@ -321,7 +362,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         productLine,
         priceGroup,
         product,
-        surface
+        surface,
+        overlayDemo
       ),
     },
     ...history.map(function (m) {
@@ -347,12 +389,13 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         JSON.stringify(prep),
     });
   }
-  if (ctx.whyDownContext || isWhyDownQuestion(question)) {
+  if (whyCtx || isWhyDownQuestion(question)) {
+    const whyShown = overlayDemo ? overlayWhyDownContextForDisplay(whyCtx) : whyCtx;
     messages.push({
       role: "user",
       content:
         "Attached Why is this down? context (use get_kpi_why_down and these on-screen facts; do not invent numbers).\n" +
-        JSON.stringify(ctx.whyDownContext || { kind: "bi-why-down", compare: "mom" }),
+        JSON.stringify(whyShown || { kind: "bi-why-down", compare: "mom" }),
     });
   }
 
@@ -416,8 +459,14 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
         const args = parseArgs(call.function && call.function.arguments);
         const rawResult = await runAskTool(name, ctx, args);
-        const result =
+        let result =
           overlayCrmTools && name.indexOf("get_crm_") === 0 ? applyDemoOverlay(rawResult) : rawResult;
+        if (overlayDemo) {
+          result = Object.assign({}, result, {
+            sources: overlayAskLinkList(result.sources),
+            nextSteps: overlayAskLinkList(result.nextSteps),
+          });
+        }
         sources = mergeAskSources(sources, result.sources);
         nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
         messages.push({
@@ -438,11 +487,20 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
   }
 
+  let outAnswer = polishAskAnswer(answer);
+  let outSources = sanitizeAskLinkList(sources.slice(0, 6));
+  let outSteps = sanitizeAskLinkList(nextSteps.slice(0, 3));
+  if (overlayDemo) {
+    outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
+    outSources = overlayAskLinkList(outSources);
+    outSteps = overlayAskLinkList(outSteps);
+  }
+
   return {
     ok: true,
-    answer: polishAskAnswer(answer),
-    sources: sanitizeAskLinkList(sources.slice(0, 6)),
-    nextSteps: sanitizeAskLinkList(nextSteps.slice(0, 3)),
+    answer: outAnswer,
+    sources: outSources,
+    nextSteps: outSteps,
     tools: toolsCalled,
     chart: null,
   };

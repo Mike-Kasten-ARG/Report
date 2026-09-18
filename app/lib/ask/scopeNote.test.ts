@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { overlaySalesmanName } from "../demo/overlay";
+import { whyDownContextFromFilters } from "../bi/whyDown";
+import { formatAskMikeScopeNote } from "./scopeNote";
+
+test("Ask Mike Demo scope note skips all-filters and overlays Why salesman", function () {
+  const broken = "Tenant data · year all · month all · salesman all · branch all";
+  const house = formatAskMikeScopeNote({
+    demoMode: true,
+    year: "all",
+    month: "all",
+    salesman: "all",
+    branch: "all",
+  });
+  assert.equal(house, "Mike's Supply House");
+  assert.notEqual(house, broken);
+  assert.equal(house.indexOf("salesman all"), -1);
+
+  const liveHouse = formatAskMikeScopeNote({
+    demoMode: false,
+    year: "all",
+    month: "all",
+    salesman: "all",
+    branch: "all",
+  });
+  assert.equal(liveHouse, "Tenant data");
+  assert.equal(liveHouse.indexOf("salesman all"), -1);
+
+  const why = whyDownContextFromFilters(
+    "invoice-variance",
+    "invoice_sales",
+    "mom",
+    { year: "all", month: "all", salesman: "all" },
+    { entityKind: "salesman", entityId: "NATHAN WEISS", entityName: overlaySalesmanName("NATHAN WEISS") }
+  );
+  const scoped = formatAskMikeScopeNote({
+    demoMode: true,
+    year: "all",
+    month: "all",
+    salesman: "all",
+    branch: "all",
+    whyDownContext: why,
+  });
+  assert.equal(scoped, "Mike's Supply House · " + overlaySalesmanName("NATHAN WEISS"));
+  assert.equal(scoped.indexOf("NATHAN"), -1);
+  assert.equal(scoped.indexOf("salesman all"), -1);
+
+  const sidebar = formatAskMikeScopeNote({
+    demoMode: true,
+    year: "2026",
+    month: "9",
+    salesman: "NATHAN WEISS",
+    branch: "all",
+  });
+  assert.equal(sidebar, "Mike's Supply House · 2026 · Sep · " + overlaySalesmanName("NATHAN WEISS"));
+  assert.equal(sidebar.indexOf("NATHAN"), -1);
+});
+
+test("Ask Mike CRM and Collections keep their existing subtitles", function () {
+  assert.match(
+    formatAskMikeScopeNote({ surface: "crm", contextNote: "Acme" }),
+    /Ask Mike CRM|Acme · live tenant accounts/
+  );
+  assert.match(
+    formatAskMikeScopeNote({ surface: "collections" }),
+    /Ask Mike Collections · live tenant AR/
+  );
+});

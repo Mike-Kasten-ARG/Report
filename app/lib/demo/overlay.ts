@@ -246,6 +246,25 @@ export function overlaySalesmanName(codeOrName: string): string {
   return first + " " + last;
 }
 
+/** True when the string is already a Demo First+Last salesman label. */
+export function isDemoSalesmanDisplayName(value: string): boolean {
+  const parts = str(value).split(/\s+/).filter(Boolean);
+  if (parts.length !== 2) return false;
+  return FIRST_NAMES.indexOf(parts[0]) >= 0 && LAST_NAMES.indexOf(parts[1]) >= 0;
+}
+
+/**
+ * Visible salesman query / label under Demo Mode.
+ * Inform names and short codes become Demo names; already-overlaid labels stay put.
+ */
+export function overlaySalesmanQueryValue(codeOrName: string): string {
+  const key = str(codeOrName);
+  if (!key || key.toLowerCase() === "unknown" || key.toLowerCase() === "all") return key;
+  if (isDemoSalesmanDisplayName(key)) return key;
+  if (/^MSH[A-Z]{2}$/.test(key)) return key;
+  return overlaySalesmanName(key);
+}
+
 export function overlaySalesmanCode(code: string): string {
   const key = str(code);
   if (!key || key.toLowerCase() === "unknown" || key.toLowerCase() === "all" || key === "*") return key;

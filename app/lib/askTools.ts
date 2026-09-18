@@ -33,14 +33,14 @@ import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
-import { applyDemoOverlay } from "./demo/overlay";
 import { sessionDemoEnabled } from "./demo/session";
 import {
   applyScorecardWhyDownHouse,
-  formatWhyDownNarrative,
   isScorecardWhyDownMetric,
+  overlayWhyDownAskPayload,
   parseWhyDownCompare,
 } from "./bi/whyDown";
+import { overlayAskSalesmanHref } from "./ask/display";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -187,6 +187,16 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
     { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch, productLine: ctx.productLine, priceGroup: ctx.priceGroup },
     extra
   );
+}
+
+function visibleHref(
+  ctx: AskContext,
+  path: string,
+  extra?: Record<string, string | undefined>,
+  overlayOn?: boolean
+) {
+  const link = href(ctx, path, extra);
+  return overlayOn ? overlayAskSalesmanHref(link) : link;
 }
 
 function firstN(rows: unknown, n: number) {
@@ -1256,31 +1266,30 @@ const ASK_TOOLS: AskToolDef[] = [
           data = applyScorecardWhyDownHouse(data, scorecard.ok ? scorecard.data : null, whyCtx);
         }
         const overlayOn = await sessionDemoEnabled();
-        const shown = overlayOn ? applyDemoOverlay(data) : data;
-        if (overlayOn) shown.summary = formatWhyDownNarrative(shown);
+        const shown = overlayOn ? overlayWhyDownAskPayload(data) : data;
         const scorecardMetric = isScorecardWhyDownMetric(shown.metric);
         return {
           ok: true,
           data: shown,
           sources: scorecardMetric
             ? [
-                source("Sales Scorecard", href(scoped, "/executive-scorecards/sales"), "MoM pts / grade"),
-                source("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare }), "supporting $ drivers"),
+                source("Sales Scorecard", visibleHref(scoped, "/executive-scorecards/sales", undefined, overlayOn), "MoM pts / grade"),
+                source("Invoice Variance", visibleHref(scoped, "/invoice-dash/variance", { compare: shown.compare }, overlayOn), "supporting $ drivers"),
               ]
             : [
-                source("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare }), "MoM / YoY drivers"),
-                source("Invoice Overview", href(scoped, "/invoice-dash/overview"), "house invoice $"),
+                source("Invoice Variance", visibleHref(scoped, "/invoice-dash/variance", { compare: shown.compare }, overlayOn), "MoM / YoY drivers"),
+                source("Invoice Overview", visibleHref(scoped, "/invoice-dash/overview", undefined, overlayOn), "house invoice $"),
               ],
           nextSteps: scorecardMetric
             ? [
-                step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
-                step("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare })),
-                step("Morning Brief", href(scoped, "/executive-overview")),
+                step("Open Sales Scorecard", visibleHref(scoped, "/executive-scorecards/sales", undefined, overlayOn)),
+                step("Invoice Variance", visibleHref(scoped, "/invoice-dash/variance", { compare: shown.compare }, overlayOn)),
+                step("Morning Brief", visibleHref(scoped, "/executive-overview", undefined, overlayOn)),
               ]
             : [
-                step("Open Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare })),
-                step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
-                step("Morning Brief", href(scoped, "/executive-overview")),
+                step("Open Invoice Variance", visibleHref(scoped, "/invoice-dash/variance", { compare: shown.compare }, overlayOn)),
+                step("Invoice Overview", visibleHref(scoped, "/invoice-dash/overview", undefined, overlayOn)),
+                step("Morning Brief", visibleHref(scoped, "/executive-overview", undefined, overlayOn)),
               ],
         };
       } catch (e: any) {
