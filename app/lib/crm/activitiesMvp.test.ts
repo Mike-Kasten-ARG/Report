@@ -42,8 +42,9 @@ import {
   todayItemTitle,
   todaySummaryCopy,
   applyLiveOpportunityStages,
+  lookupLiveOpportunityStage,
 } from "./activitiesMvpModel";
-import { parseCrmFieldFollowUp } from "./fieldPath";
+import { parseCrmFieldFollowUp, todayStageChipValue } from "./fieldPath";
 import { parseOpportunityStage } from "./opportunityModel";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -210,12 +211,14 @@ test("today list buckets overdue vs due and formats days", function () {
 
 test("Today cards take live opportunity stage, not a missing-stage Lead default", function () {
   assert.equal(parseOpportunityStage(""), "Lead");
+  assert.equal(todayStageChipValue(""), "");
+  assert.equal(todayStageChipValue("Quote"), "Quote");
   const activity = parseCrmFieldFollowUp({
     id: "act-1",
     kind: "activity",
     type: "call",
     body: "Left voicemail",
-    opportunityId: "opp-9",
+    opportunityId: "15f130a1-65a2-45c3-8368-7c6f2acca868",
     accountCustNum: "1001",
     follow_up_at: "2026-09-18",
   });
@@ -224,26 +227,33 @@ test("Today cards take live opportunity stage, not a missing-stage Lead default"
     kind: "next_action",
     type: "next_action",
     body: "Send revised quote",
-    opportunityId: "opp-9",
+    opportunityId: "15F130A1-65A2-45C3-8368-7C6F2ACCA868",
     accountCustNum: "1001",
     follow_up_at: "2026-09-18",
   });
   assert.ok(activity && nextAction);
   assert.equal(activity.stage, "");
   assert.equal(nextAction.stage, "");
-  const stamped = applyLiveOpportunityStages([activity, nextAction], { "opp-9": "Quote" });
+  const stamped = applyLiveOpportunityStages([activity, nextAction], {
+    "15f130a1-65a2-45c3-8368-7c6f2acca868": "Quote",
+  });
   assert.equal(stamped[0].stage, "Quote");
   assert.equal(stamped[1].stage, "Quote");
+  assert.equal(lookupLiveOpportunityStage({ "15f130a1-65a2-45c3-8368-7c6f2acca868": "Quote" }, "15F130A1-65A2-45C3-8368-7C6F2ACCA868"), "Quote");
+  const kept = applyLiveOpportunityStages([nextAction], {});
+  assert.equal(kept[0].stage, "");
   const quoted = parseCrmFieldFollowUp({
     id: "opp-next:9",
     kind: "next_action",
     opportunityId: "opp-9",
     stage: "Quote",
+    opp_stage: "Quote",
     follow_up_at: "2026-09-18",
   });
   assert.ok(quoted);
   assert.equal(quoted.stage, "Quote");
   assert.equal(parseOpportunityStage(quoted.stage), "Quote");
+  assert.equal(todayStageChipValue(quoted.stage), "Quote");
 });
 
 test("Today nav and APIs stay on crm_* follow-ups", function () {
@@ -341,10 +351,14 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   const mvp = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
   assert.match(mvp, /kind: "next_action"/);
   assert.match(mvp, /AS stage/);
+  assert.match(mvp, /AS opp_stage/);
   assert.match(mvp, /loadOpportunityStages/);
+  assert.match(mvp, /listCrmOpportunityStages/);
+  assert.match(mvp, /quoteIdent/);
   assert.match(mvp, /applyLiveOpportunityStages/);
   assert.match(mvp, /parseOpportunityStage/);
   assert.match(todayRoute, /stage: row\.stage/);
+  assert.match(todayRoute, /opp_stage: row\.stage/);
   const hermes = readFileSync(join(here, "../../..", "docs/crm-hermes-sql.md"), "utf8");
   assert.match(hermes, /crm_activities_account_idx/);
   assert.match(hermes, /America\/New_York/);

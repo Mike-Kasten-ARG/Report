@@ -305,6 +305,8 @@ test("opportunity book scope matches nte_customer cust_num, not opportunity.owne
   assert.match(src, /customerBookWhere/);
   assert.match(src, /customerNums/);
   assert.match(src, /scope: opts\.scope/);
+  assert.match(src, /listCrmOpportunityStages/);
+  assert.match(src, /o\.\$\{ident\(cols\.stage\)\}::text AS stage/);
   assert.doesNotMatch(src, /customerSalesmanWhere/);
   assert.doesNotMatch(src, /CUST_SALESMAN/);
 });

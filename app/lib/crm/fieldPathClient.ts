@@ -4,6 +4,7 @@
  *   logFieldActivity({ accountId, opportunityId, type: "call"|"email"|"note", body, followUpAt })
  *   patchOpportunityNextAction(opportunityId, { stage, nextAction, nextActionAt })
  */
+import { applyLiveOpportunityStages } from "./activitiesMvpModel";
 import { fetchCrmActivity, postCrmActivity } from "./activityClient";
 import type { CrmActivityNote, CrmActivityNoteType } from "./activityModel";
 import { mapCrmActivityRow } from "./activityModel";
@@ -22,6 +23,7 @@ import {
   parseCrmFieldFollowUpList,
   parseCrmFieldActivityType,
   parseIsoDateParam,
+  todayStageChipValue,
   type CrmFieldActivity,
   type CrmFieldActivityWrite,
   type CrmFieldFollowUp,
@@ -29,6 +31,7 @@ import {
   type CrmFieldSource,
 } from "./fieldPath";
 import type { CrmOpportunity, CrmOpportunityStage } from "./opportunityModel";
+import { parseOpportunityStage } from "./opportunityModel";
 import { crmOpportunityApiHref, CRM_OPPORTUNITIES_API_HREF } from "./opportunityRoutes";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -68,9 +71,15 @@ export async function fetchFieldFollowUps(
     const record = await readBody(res);
     if (res.ok) {
       const parsed = parseCrmFieldFollowUpList(record);
+      let followUps = parsed.followUps;
+      try {
+        followUps = await stampFollowUpsWithLiveOpportunityStages(parsed.followUps, fetcher);
+      } catch {
+        followUps = parsed.followUps;
+      }
       return {
         date: parsed.date || day,
-        followUps: parsed.followUps,
+        followUps: followUps,
         source: "coder4",
         error: "",
         status: res.status,
@@ -347,6 +356,69 @@ export async function patchOpportunityNextAction(
     error: fallbackRes.ok ? "" : failMessage(fallbackBody, "Failed to update stage", false),
     status: fallbackRes.status,
   };
+}
+
+export async function fetchCrmOpportunity(
+  opportunityId: string,
+  fetcher: typeof fetch = fetch
+): Promise<{ id: string; stage: string; error: string; status: number }> {
+  const id = text(opportunityId);
+  if (!id) return { id: "", stage: "", error: "opportunity id is required", status: 400 };
+  const res = await fetcher(crmOpportunityApiHref(id), { cache: "no-store" });
+  const record = await readBody(res);
+  const opp = asRecord(record.opportunity) || record;
+  return {
+    id: text(opp.id) || id,
+    stage: todayStageChipValue(opp.stage) || text(opp.stage),
+    error: failMessage(record, "Failed to load opportunity", res.ok),
+    status: res.status,
+  };
+}
+
+async function stampFollowUpsWithLiveOpportunityStages(
+  followUps: CrmFieldFollowUp[],
+  fetcher: typeof fetch
+): Promise<CrmFieldFollowUp[]> {
+  const opportunityIds: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < followUps.length; i++) {
+    const id = text(followUps[i].opportunityId);
+    if (!id) continue;
+    const key = id.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    opportunityIds.push(id);
+  }
+  if (!opportunityIds.length) return followUps;
+  const stages: Record<string, string> = {};
+  let listed: { opportunities: CrmOpportunity[] } = { opportunities: [] };
+  try {
+    listed = await fetchOpenOpportunities(fetcher);
+  } catch {
+    listed = { opportunities: [] };
+  }
+  for (let i = 0; i < listed.opportunities.length; i++) {
+    const opp = listed.opportunities[i];
+    const id = text(opp.id);
+    const stage = todayStageChipValue(opp.stage) || text(opp.stage);
+    if (!id || !stage) continue;
+    stages[id] = parseOpportunityStage(stage);
+    stages[id.toLowerCase()] = parseOpportunityStage(stage);
+  }
+  for (let i = 0; i < opportunityIds.length && i < 12; i++) {
+    const id = opportunityIds[i];
+    if (todayStageChipValue(stages[id]) || todayStageChipValue(stages[id.toLowerCase()])) continue;
+    let one: { stage: string };
+    try {
+      one = await fetchCrmOpportunity(id, fetcher);
+    } catch {
+      continue;
+    }
+    if (!one.stage) continue;
+    stages[id] = parseOpportunityStage(one.stage);
+    stages[id.toLowerCase()] = parseOpportunityStage(one.stage);
+  }
+  return applyLiveOpportunityStages(followUps, stages);
 }
 
 export async function fetchOpenOpportunities(

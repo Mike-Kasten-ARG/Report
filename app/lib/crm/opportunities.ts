@@ -641,6 +641,54 @@ export async function getCrmOpportunity(opts: {
   };
 }
 
+/** Live crm_opportunities.stage for Today cards — same column probe as getCrmOpportunity. */
+export async function listCrmOpportunityStages(opts: {
+  tenantId: string;
+  opportunityIds: string[];
+}): Promise<Record<string, string>> {
+  const unique: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < opts.opportunityIds.length; i++) {
+    const id = textField(opts.opportunityIds[i]);
+    if (!id) continue;
+    const key = id.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    unique.push(id);
+  }
+  if (!unique.length) return {};
+  const sql = getCrmSql() as any;
+  const cols = await loadOpportunityColumns(sql);
+  const params: unknown[] = [];
+  const placeholders: string[] = [];
+  for (let i = 0; i < unique.length; i++) {
+    params.push(unique[i]);
+    placeholders.push("LOWER(TRIM($" + params.length + "::text))");
+  }
+  const where = [
+    "LOWER(TRIM(o." + ident(cols.id) + "::text)) IN (" + placeholders.join(", ") + ")",
+    tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o"),
+  ];
+  const rows = await queryRows(
+    sql,
+    `SELECT o.${ident(cols.id)}::text AS id,
+            o.${ident(cols.stage)}::text AS stage
+     FROM public.crm_opportunities o
+     WHERE ${where.join(" AND ")}`,
+    params
+  );
+  const out: Record<string, string> = {};
+  for (let i = 0; i < rows.length; i++) {
+    const id = textField(rows[i].id);
+    const raw = textField(rows[i].stage);
+    if (!id || !raw) continue;
+    const stage = parseOpportunityStage(raw);
+    out[id] = stage;
+    out[id.toLowerCase()] = stage;
+  }
+  return out;
+}
+
 async function listQuotesForOpportunity(opts: {
   tenantId: string;
   opportunityId: string;

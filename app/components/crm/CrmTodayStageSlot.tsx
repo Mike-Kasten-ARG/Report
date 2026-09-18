@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CRM_OPPORTUNITY_STAGES, localIsoDate } from "../../lib/crm/fieldPath";
-import { patchOpportunityNextAction } from "../../lib/crm/fieldPathClient";
-import { parseOpportunityStage, type CrmOpportunityStage } from "../../lib/crm/opportunityModel";
+import { CRM_OPPORTUNITY_STAGES, localIsoDate, todayStageChipValue } from "../../lib/crm/fieldPath";
+import { fetchCrmOpportunity, patchOpportunityNextAction } from "../../lib/crm/fieldPathClient";
+import { type CrmOpportunityStage } from "../../lib/crm/opportunityModel";
 
 /**
  * Web Designer slot — mobile opportunity stage picker.
@@ -32,15 +32,32 @@ export default function CrmTodayStageSlot({
   nextActionAt,
   onChanged,
 }: CrmTodayStageSlotProps) {
-  const [value, setValue] = useState<CrmOpportunityStage>(parseOpportunityStage(stage));
+  const stamped = todayStageChipValue(stage);
+  const [value, setValue] = useState<CrmOpportunityStage | "">(stamped);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(
     function () {
-      setValue(parseOpportunityStage(stage));
+      setValue(todayStageChipValue(stage));
     },
     [stage]
+  );
+
+  useEffect(
+    function () {
+      if (todayStageChipValue(stage) || !opportunityId) return;
+      let cancelled = false;
+      fetchCrmOpportunity(opportunityId).then(function (data) {
+        if (cancelled || data.error) return;
+        const live = todayStageChipValue(data.stage);
+        if (live) setValue(live);
+      });
+      return function () {
+        cancelled = true;
+      };
+    },
+    [opportunityId, stage]
   );
 
   if (!opportunityId) return null;
@@ -62,7 +79,7 @@ export default function CrmTodayStageSlot({
       setError(result.error);
       return;
     }
-    if (result.stage) setValue(parseOpportunityStage(result.stage));
+    if (result.stage) setValue(todayStageChipValue(result.stage) || next);
     if (onChanged) onChanged();
   }
 
@@ -70,13 +87,13 @@ export default function CrmTodayStageSlot({
     <div
       data-crm-slot="today-stage"
       data-opportunity-id={opportunityId}
-      data-stage={stage || ""}
+      data-stage={value || stage || ""}
       data-next-action={nextAction || ""}
       className="w-full"
     >
       <div role="radiogroup" aria-label="Opportunity stage" className="grid grid-cols-4 gap-1">
         {CRM_OPPORTUNITY_STAGES.map(function (option) {
-          const selected = option === value;
+          const selected = !!value && option === value;
           return (
             <button
               key={option}

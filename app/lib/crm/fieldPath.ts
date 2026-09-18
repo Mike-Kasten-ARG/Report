@@ -221,6 +221,13 @@ export function parseCrmFieldFollowUpKind(value: unknown): CrmFieldFollowUpKind 
   return "next_action";
 }
 
+/** Chip value for Today stage radios. Empty must not become Lead. */
+export function todayStageChipValue(stage: unknown): CrmOpportunityStage | "" {
+  const raw = text(stage);
+  if (!raw) return "";
+  return parseOpportunityStage(raw);
+}
+
 export function crmFieldFollowUpKindLabel(value: unknown): string {
   const kind = parseCrmFieldFollowUpKind(value);
   if (kind === "call") return "Call";
@@ -362,7 +369,7 @@ export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
     accountName: firstText(row, ["accountName", "account_name"]),
     opportunityId: opportunityId,
     opportunityName: firstText(row, ["opportunityName", "opportunity_name", "name"]),
-    stage: firstText(row, ["stage"]),
+    stage: firstText(row, ["stage", "opp_stage", "oppStage", "pipeline_stage"]),
     nextAction: firstText(row, ["nextAction", "next_action"]),
     contactId: firstText(row, ["contactId", "contact_id"]),
     contactName: firstText(row, ["contactName", "contact_name"]),
