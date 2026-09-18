@@ -44,8 +44,14 @@ export default async function CrmOpportunityDetailPage({
 }) {
   const opportunityId = decodeURIComponent(String(params.id || "")).trim();
   if (!opportunityId) notFound();
+<<<<<<< HEAD
   const stageParam = searchParams && searchParams.stage;
   const requestedStageRaw = Array.isArray(stageParam) ? stageParam[0] : stageParam;
+=======
+  const requestedStageRaw = Array.isArray(searchParams?.stage)
+    ? searchParams.stage[0]
+    : searchParams?.stage;
+>>>>>>> ffe1701 (Fix TypeScript so Vercel can build CRM #2.)
 
   let error = "";
   let data = null;

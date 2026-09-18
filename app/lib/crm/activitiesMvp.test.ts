@@ -190,8 +190,8 @@ test("today list buckets overdue vs due and formats days", function () {
   assert.ok(overdue && due);
   const buckets = splitTodayFollowUps(
     [
-      { ...overdue, kind: "activity", label: "Call" },
-      { ...due, kind: "opportunity", label: "Next action" },
+      { ...overdue, kind: "activity", label: "Call", due: "overdue" },
+      { ...due, kind: "opportunity", label: "Next action", due: "today" },
     ],
     asOf
   );

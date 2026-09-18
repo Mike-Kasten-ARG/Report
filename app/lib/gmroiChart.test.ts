@@ -37,7 +37,7 @@ test("negative SKUs stay red; high vs low tones stay distinct", function () {
   assert.equal(neg.fill, "#ef4444");
   assert.equal(high.fill, "#22c55e");
   assert.equal(low.fill, "#f97316");
-  assert.ok(high.fill !== low.fill);
+  assert.notEqual(String(high.fill), String(low.fill));
 });
 
 test("rank chart maps Infinity to a null bar but keeps the Infinity label", function () {
