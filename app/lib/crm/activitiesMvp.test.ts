@@ -10,19 +10,28 @@ import {
   CRM_TODAY_API,
   CRM_TODAY_HREF,
   accountActivitiesApiHref,
+  crmActivityComposePlaceholder,
+  crmActivityComposeSubmit,
   crmActivityTypeLabel,
   crmFollowUpHref,
   crmLocalIsoDate,
   crmMissingColumnError,
   followUpDateKey,
+  formatCrmDay,
+  latestTouchAt,
   mapCrmFollowUpRow,
+  nextOpenFollowUpAt,
   opportunityActivitiesApiHref,
   parseCrmActivityType,
   parseFollowUpAt,
   requireAccountCustNum,
   requireCrmActivityType,
   requireCrmFollowUpBody,
+  sortFollowUpsNewestFirst,
+  splitTodayFollowUps,
   todayEmptyCopy,
+  todayItemTitle,
+  todaySummaryCopy,
 } from "./activitiesMvpModel";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +46,8 @@ test("CRM #2 activity types are call | email | note", function () {
     requireCrmActivityType("meeting");
   }, /call, email, or note/);
   assert.equal(crmActivityTypeLabel("call"), "Call");
+  assert.match(crmActivityComposePlaceholder("call"), /discuss/i);
+  assert.equal(crmActivityComposeSubmit("email"), "Log email");
   assert.equal(requireCrmFollowUpBody("  hi  "), "hi");
   assert.throws(function () {
     requireCrmFollowUpBody("   ");
@@ -86,6 +97,43 @@ test("follow-up rows map account_cust_num and opportunity hrefs", function () {
   assert.equal(opportunityActivitiesApiHref("o/1"), "/api/crm/opportunities/o%2F1/activities");
 });
 
+test("today list buckets overdue vs due and formats days", function () {
+  const asOf = "2026-09-18";
+  const overdue = mapCrmFollowUpRow({
+    id: "late",
+    account_cust_num: "1001",
+    type: "call",
+    body: "Call back",
+    follow_up_at: "2026-09-16T12:00:00.000Z",
+    created_at: "2026-09-15T12:00:00.000Z",
+  });
+  const due = mapCrmFollowUpRow({
+    id: "now",
+    opportunity_id: "opp-9",
+    type: "email",
+    body: "Send quote",
+    follow_up_at: "2026-09-18T12:00:00.000Z",
+    created_at: "2026-09-17T12:00:00.000Z",
+  });
+  assert.ok(overdue && due);
+  const buckets = splitTodayFollowUps(
+    [
+      { ...overdue, kind: "activity", label: "Call" },
+      { ...due, kind: "opportunity", label: "Next action" },
+    ],
+    asOf
+  );
+  assert.equal(buckets.overdue.length, 1);
+  assert.equal(buckets.dueToday.length, 1);
+  assert.equal(todayItemTitle(due), "opp-9");
+  assert.equal(formatCrmDay("2026-09-18T12:00:00.000Z"), "Sep 18");
+  assert.match(todaySummaryCopy({ asOf: asOf, overdue: 1, dueToday: 2 }), /1 overdue/);
+  const newest = sortFollowUpsNewestFirst([overdue, due]);
+  assert.equal(newest[0].id, "now");
+  assert.equal(latestTouchAt([overdue, due]), due.createdAt);
+  assert.equal(nextOpenFollowUpAt([overdue, due], asOf), "2026-09-18");
+});
+
 test("Today nav and APIs stay on crm_* follow-ups", function () {
   assert.equal(CRM_TODAY_HREF, "/crm/today");
   assert.equal(CRM_TODAY_API, "/api/crm/today");
@@ -120,11 +168,28 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(model, /from ["']@neondatabase|getCrmSql\(|process\.env\.CRM_DATABASE_URL/);
   const client = readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8");
   assert.match(client, /activitiesMvpModel/);
+  assert.match(client, /splitTodayFollowUps/);
+  assert.doesNotMatch(client, /<table/);
   assert.doesNotMatch(client, /from "\.\.\/\.\.\/lib\/crm\/activitiesMvp"/);
   const page = readFileSync(join(here, "../../crm/today/page.tsx"), "utf8");
   assert.match(page, /CrmPageHeader/);
   assert.match(page, /CrmTodayClient/);
   assert.doesNotMatch(page, /listCrmTodayFollowUps/);
+  const panel = readFileSync(join(here, "../../components/crm/CrmFollowUpPanel.tsx"), "utf8");
+  assert.match(panel, /activitiesMvpModel/);
+  assert.match(panel, /activitiesMvpClient/);
+  assert.doesNotMatch(panel, /from ["'].*\/activitiesMvp["']/);
+  assert.doesNotMatch(panel, /getCrmSql|CRM_DATABASE_URL/);
+  const mvpClient = readFileSync(join(here, "activitiesMvpClient.ts"), "utf8");
+  assert.match(mvpClient, /accountActivitiesApiHref/);
+  assert.match(mvpClient, /opportunityActivitiesApiHref/);
+  assert.doesNotMatch(mvpClient, /from ["'].*\/activitiesMvp["']/);
+  const accountSlot = readFileSync(join(here, "../../components/crm/AccountActivitySlot.tsx"), "utf8");
+  assert.match(accountSlot, /CrmFollowUpPanel/);
+  const oppSlot = readFileSync(join(here, "../../components/crm/OppActivitySlot.tsx"), "utf8");
+  assert.match(oppSlot, /CrmFollowUpPanel/);
+  const oppPage = readFileSync(join(here, "../../crm/opportunities/[id]/page.tsx"), "utf8");
+  assert.match(oppPage, /OppActivitySlot/);
   const schema = readFileSync(join(here, "schema.sql"), "utf8");
   assert.match(schema, /ADD COLUMN IF NOT EXISTS account_cust_num/);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS follow_up_at/);

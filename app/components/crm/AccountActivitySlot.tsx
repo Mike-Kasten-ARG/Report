@@ -1,8 +1,8 @@
 "use client";
 
-import CrmActivityPanel from "./CrmActivityPanel";
+import CrmFollowUpPanel from "./CrmFollowUpPanel";
 
-/** Additive Account detail slot. Collections chrome stays on /collections/* only. */
+/** Account detail follow-up log on GET/POST /api/crm/accounts/[id]/activities. */
 export default function AccountActivitySlot({
   nteCustomerId,
   accountName,
@@ -11,12 +11,5 @@ export default function AccountActivitySlot({
   accountName?: string;
 }) {
   if (!nteCustomerId) return null;
-  return (
-    <CrmActivityPanel
-      entityType="account"
-      entityId={nteCustomerId}
-      entityName={accountName}
-      nteCustomerId={nteCustomerId}
-    />
-  );
+  return <CrmFollowUpPanel accountCustNum={nteCustomerId} entityName={accountName} />;
 }
