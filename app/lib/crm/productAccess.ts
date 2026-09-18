@@ -1,13 +1,14 @@
 /**
- * CRM product-access helper.
+ * CRM homepage product-access adapter.
  *
- * LIVE today: CRM is master-gated (layout + middleware + productsForSession).
- * Tenant product auth (#201) is still open — this module soft-gates on the
- * session fields that PR will add (`allowedProducts`, productFlags) without
- * importing that branch.
+ * LIVE gate is app/lib/auth/productAccess.ts (tenant_product_access + master override).
+ * Layout already calls requireProductPage("crm"). This adapter keeps the homepage
+ * in sync and still accepts explicit tenantFlags if a caller has them.
  *
- * Do not tighten middleware here. Do not invent a flag table. Do not read NTE_*.
+ * Do not invent a flag table. Do not read NTE_*.
  */
+
+import { canAccessProduct } from "../auth/productAccess";
 
 export type TenantProductFlags = {
   crm?: boolean | null;
@@ -55,11 +56,7 @@ function normalizeFlags(value: unknown): TenantProductFlags | null {
   return { crm: crm, collections: collections };
 }
 
-/**
- * Hook for tenant product flags. Returns null until tenant auth lands a field.
- * Accepts session.user from #201 (`allowedProducts`) plus productFlags /
- * tenantProductFlags / crmEnabled so the homepage does not need that branch.
- */
+/** Reads session.user.allowedProducts from tenant product auth, plus older flag shapes. */
 export function readTenantProductFlags(source?: unknown): TenantProductFlags | null {
   const row = asRecord(source);
   if (!row) return null;
@@ -81,9 +78,19 @@ export function readAllowedProducts(source?: unknown): string[] | null {
   return productIds(row.allowedProducts);
 }
 
-/** Master always has CRM. Tenant users need allowedProducts/crm flag once #201 lands. */
+/** Master always has CRM. Tenant users follow allowedProducts / explicit crm flag. */
 export function canAccessCrmProduct(opts: CrmProductAccessInput): boolean {
-  if (opts.isMaster || opts.is_master) return true;
-  if (opts.allowedProducts) return hasProduct(productIds(opts.allowedProducts), "crm");
+  if (
+    canAccessProduct(
+      {
+        isMaster: opts.isMaster,
+        is_master: opts.is_master,
+        allowedProducts: opts.allowedProducts,
+      },
+      "crm"
+    )
+  ) {
+    return true;
+  }
   return !!(opts.tenantFlags && opts.tenantFlags.crm === true);
 }

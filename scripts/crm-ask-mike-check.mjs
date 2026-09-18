@@ -42,7 +42,7 @@ const predictRules = read("app/lib/predictive/rules.ts");
 const accountsList = read("app/crm/accounts/AccountsListClient.tsx");
 const contactsClient = read("app/crm/contacts/CrmContactsClient.tsx");
 
-check("layout still master-only", /requireMasterPage/.test(layout));
+check("layout gates CRM product", /requireProductPage/.test(layout) && /"crm"/.test(layout));
 check("layout mounts Ask Mike host", /CrmAskMikeHost/.test(layout));
 check("chrome mounts desk + button", /CrmAskMikeDesk/.test(chrome) && /CrmAskMikeButton/.test(chrome));
 check("host reuses AskMike drawer", /<AskMike/.test(host) && /surface="crm"/.test(host) && /mcubed:ask-mike/.test(host));
