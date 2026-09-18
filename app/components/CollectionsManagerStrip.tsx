@@ -10,7 +10,7 @@ import {
   type StripAgingBucket,
   type StripCountMetric,
 } from "../lib/collections/managerStrip";
-import { COLLECTIONS_LETTERS_HREF, COLLECTIONS_TASK_LIST_HREF } from "../lib/collections/routes";
+import { COLLECTIONS_LETTERS_HREF, COLLECTIONS_OVER_PROMISE_HREF, COLLECTIONS_TASK_LIST_HREF } from "../lib/collections/routes";
 
 function moneyOrEmpty(metric: StripCountMetric, useAmount: boolean) {
   if (!metric.available) return "—";
@@ -94,6 +94,8 @@ export default function CollectionsManagerStrip() {
   const ptpEmpty = !data.openPtp.available;
   const lettersEmpty = !data.lettersSent.available;
   const followEmpty = !data.overdueFollowUps.available;
+  const exceeding = data.exceedingPromise || { available: false, count: 0, amount: 0, note: null };
+  const exceedingEmpty = !exceeding.available;
 
   return (
     <section
@@ -140,6 +142,19 @@ export default function CollectionsManagerStrip() {
                 : null
           }
           empty={followEmpty}
+        />
+        <MetricCell
+          label="Exceeding promise"
+          value={moneyOrEmpty(exceeding, false)}
+          href={COLLECTIONS_OVER_PROMISE_HREF}
+          note={
+            exceedingEmpty
+              ? exceeding.note
+              : exceeding.amount
+                ? compactMoney(exceeding.amount) + " excess"
+                : exceeding.note
+          }
+          empty={exceedingEmpty}
         />
       </div>
       {loading ? <p className="sr-only">Loading collections KPIs</p> : null}

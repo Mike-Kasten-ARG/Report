@@ -29,7 +29,7 @@ export const COLLECTIONS_LETTER_TYPES_HREF = "/collections/letter-types";
 export const COLLECTIONS_LETTERHEAD_HREF = "/collections/letterhead";
 export const COLLECTIONS_NOTES_HREF = "/collections/notes";
 
-/** Over-promise worklist API (join via promise.invoiceIds[], not summary counts). */
+/** Exceeding-promise worklist API (customer open AR vs collection_promises). */
 export const COLLECTIONS_OVER_PROMISE_API = "/api/collections/over-promise";
 
 /** Manager strip API consumed by Homepage + Task List (not Letters). */
@@ -61,7 +61,7 @@ export const COLLECTIONS_NAV: CollectionsNavItem[] = [
   },
   {
     id: "over-promise",
-    name: "Over-promise",
+    name: "Exceeding promise",
     path: COLLECTIONS_OVER_PROMISE_HREF,
     icon: "⚠️",
   },

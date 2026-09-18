@@ -1,9 +1,13 @@
+import { getSql } from "../db";
 import { loadLetterInvoices } from "./loadLetterInvoices";
 import {
+  buildExceedingPromiseCustomers,
   buildOverPromiseRows,
   emptyOverPromiseSummary,
+  summarizeExceedingPromise,
+  uniqueCustomerIdsFromPromises,
   uniqueInvoiceIdsFromPromises,
-  summarizeOverPromise,
+  type ExceedingPromiseCustomer,
   type OverPromiseInvoiceInput,
   type OverPromiseRow,
   type OverPromiseSummary,
@@ -12,8 +16,11 @@ import { listPromises } from "./store";
 import type { CollectionPromise } from "./types";
 
 const INVOICE_ID_MAX = 2000;
+const CUSTOMER_ID_MAX = 2000;
+const CUSTOMER_AR_INVOICE_MAX = 20000;
 
 export type OverPromisePayload = {
+  customers: ExceedingPromiseCustomer[];
   rows: OverPromiseRow[];
   summary: OverPromiseSummary;
   source: string;
@@ -50,37 +57,167 @@ function invoicesFromLetterLoad(
   return out;
 }
 
+function asRecord(row: unknown): Record<string, unknown> {
+  if (row && typeof row === "object") return row as Record<string, unknown>;
+  return {};
+}
+
+function text(value: unknown, fallback = "") {
+  const out = String(value == null ? "" : value).trim();
+  return out || fallback;
+}
+
+function money(value: unknown) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function int(value: unknown) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+function dateText(value: unknown) {
+  const out = String(value == null ? "" : value).trim().slice(0, 10);
+  return out || null;
+}
+
 /**
- * Tenant-scoped worklist from Coder 5 collection_promises + open AR.
- * Uses listPromises (same store as GET /api/collections/promises) and
- * GET /api/collections/context shape (promises[].invoiceIds). Does not
- * read GET /api/collections/promises/summary (counts only, no invoice join).
+ * Open AR invoices for promise customers — same nte_accounting_open_ar
+ * aging source as Collections homepage / letters. Read-only; no NTE DDL.
+ */
+export async function loadOpenArForCustomers(opts: {
+  companyTag: string;
+  customerIds: string[];
+}): Promise<OverPromiseInvoiceInput[]> {
+  const ids = Array.isArray(opts.customerIds) ? opts.customerIds.slice(0, CUSTOMER_ID_MAX) : [];
+  if (!ids.length) return [];
+  try {
+    const sql = getSql();
+    const companyTag = String(opts.companyTag || "").trim() || null;
+    const customerJson = JSON.stringify(ids);
+    const limit = CUSTOMER_AR_INVOICE_MAX;
+    const rows = await sql`
+      SELECT
+        NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
+        COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name,
+        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
+        CASE
+          WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN NULL
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.due_date)::timestamp::date
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
+          ELSE NULL
+        END as due_date,
+        CASE
+          WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN 0
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}'
+            THEN GREATEST(0, CURRENT_DATE - TRIM(ar.due_date)::timestamp::date)
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'
+            THEN GREATEST(0, CURRENT_DATE - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY'))
+          WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)'
+            THEN GREATEST(0, CURRENT_DATE - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY'))
+          ELSE 0
+        END as days_past_due
+      FROM public.nte_accounting_open_ar ar
+      LEFT JOIN public.nte_invoice_h h
+        ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND LOWER(NULLIF(TRIM(ar.cust_num), '')) IN (
+          SELECT LOWER(TRIM(value)) FROM jsonb_array_elements_text(${customerJson}::jsonb) AS value
+        )
+      ORDER BY COALESCE(NULLIF(TRIM(ar.invoice_num), ''), '')
+      LIMIT ${limit}
+    `;
+    const out: OverPromiseInvoiceInput[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const rec = asRecord(rows[i]);
+      const invoiceId = text(rec.invoice_num);
+      const openAmount = money(rec.balance);
+      if (!invoiceId || openAmount <= 0) continue;
+      const dueDate = dateText(rec.due_date);
+      const daysPastDue = Math.max(0, int(rec.days_past_due));
+      out.push({
+        invoiceId: invoiceId,
+        invoiceNum: invoiceId,
+        customerId: text(rec.cust_num),
+        customerName: text(rec.customer_name, text(rec.cust_num)),
+        openAmount: openAmount,
+        dueDate: dueDate,
+        daysPastDue: daysPastDue,
+        found: true,
+        status: daysPastDue > 0 ? "Overdue" : "Open",
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function mergeInvoices(primary: OverPromiseInvoiceInput[], extra: OverPromiseInvoiceInput[]): OverPromiseInvoiceInput[] {
+  const out: OverPromiseInvoiceInput[] = [];
+  const seen: Record<string, boolean> = {};
+  function add(row: OverPromiseInvoiceInput) {
+    const key = String(row.invoiceId || row.invoiceNum || "")
+      .trim()
+      .toLowerCase();
+    if (!key || seen[key]) return;
+    seen[key] = true;
+    out.push(row);
+  }
+  for (let i = 0; i < primary.length; i++) add(primary[i]);
+  for (let j = 0; j < extra.length; j++) add(extra[j]);
+  return out;
+}
+
+/**
+ * Tenant-scoped worklist from collection_promises + open AR aging.
+ * Customer grain: open AR > sum of that customer's non-kept PTP.
+ * Invoice grain (rows) still joins via promise.invoiceIds[] for tagged PTPs.
+ * Uses listPromises (same store as GET /api/collections/promises).
  */
 export async function loadOverPromiseWorklist(opts: {
   tenantId: string;
   companyTag: string;
 }): Promise<OverPromisePayload> {
   const promises: CollectionPromise[] = await listPromises(opts.tenantId, { limit: 5000 });
+  const customerIds = uniqueCustomerIdsFromPromises(promises).slice(0, CUSTOMER_ID_MAX);
   const invoiceIds = uniqueInvoiceIdsFromPromises(promises).slice(0, INVOICE_ID_MAX);
-  if (!invoiceIds.length) {
+  if (!customerIds.length && !invoiceIds.length) {
     return {
+      customers: [],
       rows: [],
       summary: emptyOverPromiseSummary(),
       source: "collection-promises+open-ar",
       promiseCount: promises.length,
     };
   }
-  const loaded = await loadLetterInvoices({
-    companyTag: opts.companyTag,
-    invoiceIds: invoiceIds,
+
+  const [customerAr, tagged] = await Promise.all([
+    loadOpenArForCustomers({ companyTag: opts.companyTag, customerIds: customerIds }),
+    invoiceIds.length
+      ? loadLetterInvoices({ companyTag: opts.companyTag, invoiceIds: invoiceIds })
+      : Promise.resolve([]),
+  ]);
+
+  const invoices = mergeInvoices(customerAr, invoicesFromLetterLoad(tagged));
+  const customers = buildExceedingPromiseCustomers({
+    invoices: invoices,
+    promises: promises,
   });
   const rows = buildOverPromiseRows({
-    invoices: invoicesFromLetterLoad(loaded),
+    invoices: invoices,
     promises: promises,
   });
   return {
+    customers: customers,
     rows: rows,
-    summary: summarizeOverPromise(rows),
+    summary: customers.length ? summarizeExceedingPromise(customers) : emptyOverPromiseSummary(),
     source: "collection-promises+open-ar",
     promiseCount: promises.length,
   };

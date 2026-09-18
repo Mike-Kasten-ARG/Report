@@ -38,7 +38,7 @@ test("each Collections surface has saved-run starter prompts", function () {
   const tasks = collectionsAskStarters("task-list");
   const letters = collectionsAskStarters("letters");
   assert.equal(aging.length, 3);
-  assert.equal(tasks.length, 3);
+  assert.equal(tasks.length, 4);
   assert.equal(letters.length, 3);
   assert.notEqual(aging[0].question, tasks[0].question);
   assert.ok(collectionsAskContextNote("letters").indexOf("Letters") >= 0);
@@ -88,6 +88,8 @@ test("suggestAskTools routes Collections questions to master-only collections to
   assert.ok(tasks.indexOf("get_collections_tasks") >= 0);
   const letters = suggestAskTools("Which aging buckets should we send collection letters for?");
   assert.ok(letters.indexOf("get_collections_aging") >= 0);
+  const exceeding = suggestAskTools("How many invoices exceed the customer's promise-to-pay, and what is the excess?");
+  assert.ok(exceeding.indexOf("get_collections_kpis") >= 0);
   for (let i = 0; i < collectionsAskStarters("aging").length; i++) {
     const tools = suggestAskTools(collectionsAskStarters("aging")[i].question);
     assert.ok(tools.indexOf("get_collections_kpis") >= 0 || tools.indexOf("get_collections_aging") >= 0, collectionsAskStarters("aging")[i].label);
@@ -105,12 +107,15 @@ test("compactKpisForAsk is the manager-strip numbers Mike can quote", function (
     openPtp: { available: true, count: 2, amount: 300, note: null },
     lettersSent: { available: false, count: 0, amount: 0, note: "not yet" },
     overdueFollowUps: { available: true, count: 5, amount: 0, note: null },
+    exceedingPromise: { available: true, count: 7, amount: 420, note: "3 customers" },
   });
   assert.equal(compact.agingTotal, 1200);
   assert.equal(compact.buckets[0].id, "90-120");
   assert.equal(compact.openPtp.amount, 300);
   assert.equal(compact.lettersSent.available, false);
   assert.equal(compact.overdueFollowUps.count, 5);
+  assert.equal(compact.exceedingPromise.count, 7);
+  assert.equal(compact.exceedingPromise.amount, 420);
   assert.deepEqual(COLLECTIONS_ASK_TOOL_NAMES.slice(), [
     "get_collections_aging",
     "get_collections_tasks",

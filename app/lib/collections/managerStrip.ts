@@ -52,6 +52,8 @@ export type CollectionsManagerStripPayload = {
   openPtp: StripCountMetric;
   lettersSent: StripCountMetric;
   overdueFollowUps: StripCountMetric;
+  /** Invoices on customers whose open AR exceeds non-kept PTP. Drills to /collections/over-promise. */
+  exceedingPromise: StripCountMetric;
 };
 
 function money(value: unknown): number {
@@ -109,6 +111,7 @@ export function emptyManagerStrip(opts?: {
   ptpNote?: string | null;
   lettersNote?: string | null;
   followUpNote?: string | null;
+  exceedingNote?: string | null;
 }): CollectionsManagerStripPayload {
   return {
     aging: emptyStripAging(opts && opts.agingNote),
@@ -116,6 +119,9 @@ export function emptyManagerStrip(opts?: {
     lettersSent: emptyCountMetric(opts && opts.lettersNote ? opts.lettersNote : "Letter history is not available yet."),
     overdueFollowUps: emptyCountMetric(
       opts && opts.followUpNote ? opts.followUpNote : "Follow-up dates are not available yet."
+    ),
+    exceedingPromise: emptyCountMetric(
+      opts && opts.exceedingNote ? opts.exceedingNote : "Exceeding-promise is not available yet."
     ),
   };
 }

@@ -96,6 +96,8 @@ test("honest empty strip uses dashes-ready zeros and availability flags", functi
   assert.equal(empty.openPtp.amount, 0);
   assert.equal(empty.lettersSent.available, false);
   assert.equal(empty.overdueFollowUps.available, false);
+  assert.equal(empty.exceedingPromise.available, false);
+  assert.equal(empty.exceedingPromise.count, 0);
   assert.equal(emptyStripAging().source, "empty");
 });
 

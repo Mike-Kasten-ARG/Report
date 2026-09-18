@@ -10,6 +10,7 @@ import {
 import {
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERS_HREF,
+  COLLECTIONS_OVER_PROMISE_HREF,
   COLLECTIONS_TASK_LIST_HREF,
   collectionsLettersHref,
 } from "./routes";
@@ -139,7 +140,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_kpis",
     description:
-      "Collections manager strip: aging $ by bucket, open promise-to-pay, letters sent, overdue follow-ups. Master-only.",
+      "Collections manager strip: aging $ by bucket, open promise-to-pay, letters sent, overdue follow-ups, invoices exceeding promise. Master-only.",
     parameters: {
       type: "object",
       properties: {},
@@ -159,11 +160,13 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
         sources: [
           src("Collections KPIs", COLLECTIONS_HOME_HREF, "manager strip"),
           src("Collection Letters", letterHref, "letters sent"),
+          src("Invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF, "open AR exceeds PTP"),
         ],
         nextSteps: [
           step("Open Aging Dashboard", COLLECTIONS_HOME_HREF),
           step("Open Letters", COLLECTIONS_LETTERS_HREF),
           step("Open Task List", COLLECTIONS_TASK_LIST_HREF),
+          step("Open invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF),
         ],
       };
     },

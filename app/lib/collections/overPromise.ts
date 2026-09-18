@@ -1,13 +1,16 @@
 /**
- * Over-promise invoice worklist join.
+ * Invoices exceeding promise.
  *
- * Join is invoiceIds[] on each Coder 5 promise row — not the summary API
- * (counts only) and not a second invoiceId↔promise table.
+ * Customer grain (KPI + page list):
+ *   open AR for the customer (aging) > sum of that customer's non-kept PTP.
  *
- * Promised $ for an invoice = sum of open / non-kept (open or broken, not
- * kept/cancelled) promises whose invoiceIds include that invoice id.
- * Include when open $ > promised $, or the invoice is on a broken PTP with
- * remaining open AR.
+ * Invoice grain (API `rows`, tagged PTPs):
+ *   join is invoiceIds[] on each Coder 5 promise row — not the summary API
+ *   (counts only) and not a second invoiceId↔promise table.
+ *   Promised $ for an invoice = sum of open / non-kept (open or broken, not
+ *   kept/cancelled) promises whose invoiceIds include that invoice id.
+ *   Include when open $ > promised $, or the invoice is on a broken PTP with
+ *   remaining open AR.
  */
 
 import { customer360Href } from "../mikes360/customerHref";
@@ -53,12 +56,41 @@ export type OverPromiseRow = {
   promisedAmount: number;
   openAmount: number;
   delta: number;
+  excess: number;
   dueDate: string | null;
+  followUpAt: string | null;
   status: string;
   reason: OverPromiseReason;
   broken: boolean;
   overPromise: boolean;
   bucket: string;
+  customer360Href: string;
+  lettersHref: string;
+  promiseIds: string[];
+};
+
+export type ExceedingPromiseInvoice = {
+  invoiceId: string;
+  invoiceNum: string;
+  openAmount: number;
+  promisedAmount: number;
+  excess: number;
+  dueDate: string | null;
+  followUpAt: string | null;
+  bucket: string;
+  status: string;
+};
+
+export type ExceedingPromiseCustomer = {
+  customerId: string;
+  customerName: string;
+  promisedAmount: number;
+  openAmount: number;
+  excess: number;
+  followUpAt: string | null;
+  invoiceCount: number;
+  invoices: ExceedingPromiseInvoice[];
+  broken: boolean;
   customer360Href: string;
   lettersHref: string;
   promiseIds: string[];
@@ -70,6 +102,7 @@ export type OverPromiseSummary = {
   openAmount: number;
   promisedAmount: number;
   deltaAmount: number;
+  excessAmount: number;
   brokenCount: number;
   overPromiseCount: number;
 };
@@ -126,16 +159,47 @@ export function uniqueInvoiceIdsFromPromises(promises: OverPromisePromiseInput[]
   return out;
 }
 
+export function customerIdKey(value: unknown): string {
+  return text(value).toLowerCase();
+}
+
+/** Customers with an open/broken PTP — used to pull their open AR aging rows. */
+export function uniqueCustomerIdsFromPromises(promises: OverPromisePromiseInput[], today?: string): string[] {
+  const list = Array.isArray(promises) ? promises : [];
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < list.length; i++) {
+    if (!isNonKeptPromise(list[i], today)) continue;
+    const id = text(list[i].customerId);
+    const key = customerIdKey(id);
+    if (!id || seen[key]) continue;
+    seen[key] = true;
+    out.push(id);
+  }
+  return out;
+}
+
+function minIsoDate(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  return a < b ? a : b;
+}
+
+function promiseFollowUpAt(row: OverPromisePromiseInput): string | null {
+  return parseFollowUpAt(row.followUpAt) || text(row.followUpAt).slice(0, 10) || null;
+}
+
 type PromiseCover = {
   promisedAmount: number;
   broken: boolean;
   promiseIds: string[];
   customerId: string;
   customerName: string;
+  followUpAt: string | null;
 };
 
 function emptyCover(): PromiseCover {
-  return { promisedAmount: 0, broken: false, promiseIds: [], customerId: "", customerName: "" };
+  return { promisedAmount: 0, broken: false, promiseIds: [], customerId: "", customerName: "", followUpAt: null };
 }
 
 /** Sum non-kept promise amounts onto every invoiceId they list (no split table). */
@@ -155,6 +219,7 @@ export function promisedCoverByInvoice(
     const promiseId = text(row.id);
     const customerId = text(row.customerId);
     const customerName = text(row.customerName, customerId);
+    const followUpAt = promiseFollowUpAt(row);
     for (let j = 0; j < ids.length; j++) {
       const key = invoiceIdKey(ids[j]);
       if (!key) continue;
@@ -170,7 +235,43 @@ export function promisedCoverByInvoice(
       if (customerName && (!cover.customerName || cover.customerName === cover.customerId)) {
         cover.customerName = customerName;
       }
+      cover.followUpAt = minIsoDate(cover.followUpAt, followUpAt);
     }
+  }
+  return byKey;
+}
+
+/**
+ * Customer-grain cover: sum every non-kept PTP for that customer
+ * (invoice-tagged and customer-level / empty invoiceIds).
+ */
+export function promisedCoverByCustomer(
+  promises: OverPromisePromiseInput[],
+  today?: string
+): Record<string, PromiseCover> {
+  const list = Array.isArray(promises) ? promises : [];
+  const byKey: Record<string, PromiseCover> = {};
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!isNonKeptPromise(row, today)) continue;
+    const customerId = text(row.customerId);
+    const key = customerIdKey(customerId);
+    if (!key) continue;
+    let cover = byKey[key];
+    if (!cover) {
+      cover = emptyCover();
+      byKey[key] = cover;
+    }
+    cover.promisedAmount = money(cover.promisedAmount + money(row.amount));
+    if (promiseIsBroken(row, today)) cover.broken = true;
+    const promiseId = text(row.id);
+    if (promiseId && cover.promiseIds.indexOf(promiseId) < 0) cover.promiseIds.push(promiseId);
+    if (customerId && !cover.customerId) cover.customerId = customerId;
+    const customerName = text(row.customerName, customerId);
+    if (customerName && (!cover.customerName || cover.customerName === cover.customerId)) {
+      cover.customerName = customerName;
+    }
+    cover.followUpAt = minIsoDate(cover.followUpAt, promiseFollowUpAt(row));
   }
   return byKey;
 }
@@ -241,6 +342,7 @@ export function buildOverPromiseRows(opts: {
     const customerId = text(invoice.customerId, cover.customerId);
     const customerName = text(invoice.customerName, cover.customerName || customerId);
     const bucket = bucketFromInvoice(invoice);
+    const excess = money(openAmount - promisedAmount);
     out.push({
       invoiceId: invoiceId,
       invoiceNum: invoiceNum || invoiceId,
@@ -248,8 +350,10 @@ export function buildOverPromiseRows(opts: {
       customerName: customerName || customerId,
       promisedAmount: promisedAmount,
       openAmount: openAmount,
-      delta: money(openAmount - promisedAmount),
+      delta: excess,
+      excess: excess,
       dueDate: invoice.dueDate ? text(invoice.dueDate).slice(0, 10) || null : null,
+      followUpAt: cover.followUpAt,
       status: invoiceStatus(invoice),
       reason: reasonFor(overPromise, broken),
       broken: broken,
@@ -286,12 +390,14 @@ export function summarizeOverPromise(rows: OverPromiseRow[]): OverPromiseSummary
     if (row.broken) brokenCount += 1;
     if (row.overPromise) overPromiseCount += 1;
   }
+  const excessAmount = money(deltaAmount);
   return {
     invoiceCount: list.length,
     customerCount: Object.keys(customers).length,
     openAmount: money(openAmount),
     promisedAmount: money(promisedAmount),
-    deltaAmount: money(deltaAmount),
+    deltaAmount: excessAmount,
+    excessAmount: excessAmount,
     brokenCount: brokenCount,
     overPromiseCount: overPromiseCount,
   };
@@ -304,6 +410,7 @@ export function emptyOverPromiseSummary(): OverPromiseSummary {
     openAmount: 0,
     promisedAmount: 0,
     deltaAmount: 0,
+    excessAmount: 0,
     brokenCount: 0,
     overPromiseCount: 0,
   };
@@ -323,5 +430,188 @@ export function filterOverPromiseRows(
     if (hay.indexOf(needle) >= 0) out.push(row);
   }
   return out;
+}
+
+function agingRank(bucket: string): number {
+  if (bucket === "120+") return 4;
+  if (bucket === "90-120") return 3;
+  if (bucket === "60-90") return 2;
+  if (bucket === "30-60") return 1;
+  return 0;
+}
+
+/**
+ * Customer grain: open AR (all open invoices for that customer) exceeds
+ * the sum of that customer's non-kept promise-to-pay amounts.
+ * Nested invoices are the open AR rows used in the open $ total.
+ */
+export function buildExceedingPromiseCustomers(opts: {
+  invoices: OverPromiseInvoiceInput[];
+  promises: OverPromisePromiseInput[];
+  today?: string;
+}): ExceedingPromiseCustomer[] {
+  const invoices = Array.isArray(opts.invoices) ? opts.invoices : [];
+  const covers = promisedCoverByCustomer(opts.promises, opts.today);
+  const invoiceCovers = promisedCoverByInvoice(opts.promises, opts.today);
+  const byCustomer: Record<
+    string,
+    {
+      customerId: string;
+      customerName: string;
+      invoices: ExceedingPromiseInvoice[];
+      openAmount: number;
+    }
+  > = {};
+
+  for (let i = 0; i < invoices.length; i++) {
+    const invoice = invoices[i];
+    const openAmount = money(invoice.openAmount);
+    if (openAmount <= 0) continue;
+    const invoiceNum = text(invoice.invoiceNum || invoice.invoiceId);
+    const invoiceId = text(invoice.invoiceId) || invoiceNum;
+    if (!invoiceId) continue;
+    const customerId = text(invoice.customerId);
+    const key = customerIdKey(customerId);
+    if (!key || !covers[key]) continue;
+    let bucket = byCustomer[key];
+    if (!bucket) {
+      bucket = {
+        customerId: customerId || covers[key].customerId,
+        customerName: text(invoice.customerName, covers[key].customerName || customerId),
+        invoices: [],
+        openAmount: 0,
+      };
+      byCustomer[key] = bucket;
+    }
+    if (customerId && !bucket.customerId) bucket.customerId = customerId;
+    const customerName = text(invoice.customerName);
+    if (customerName && (!bucket.customerName || bucket.customerName === bucket.customerId)) {
+      bucket.customerName = customerName;
+    }
+    const invoiceCover = invoiceCovers[invoiceIdKey(invoiceId)] || invoiceCovers[invoiceIdKey(invoiceNum)];
+    const promisedAmount = invoiceCover ? money(invoiceCover.promisedAmount) : 0;
+    bucket.openAmount = money(bucket.openAmount + openAmount);
+    bucket.invoices.push({
+      invoiceId: invoiceId,
+      invoiceNum: invoiceNum || invoiceId,
+      openAmount: openAmount,
+      promisedAmount: promisedAmount,
+      excess: money(openAmount - promisedAmount),
+      dueDate: invoice.dueDate ? text(invoice.dueDate).slice(0, 10) || null : null,
+      followUpAt: invoiceCover ? invoiceCover.followUpAt : covers[key].followUpAt,
+      bucket: bucketFromInvoice(invoice),
+      status: invoiceStatus(invoice),
+    });
+  }
+
+  const out: ExceedingPromiseCustomer[] = [];
+  const keys = Object.keys(covers);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const cover = covers[key];
+    const group = byCustomer[key];
+    const openAmount = group ? money(group.openAmount) : 0;
+    const promisedAmount = money(cover.promisedAmount);
+    const excess = money(openAmount - promisedAmount);
+    if (excess <= 0) continue;
+    const customerId = (group && group.customerId) || cover.customerId;
+    const customerName = (group && group.customerName) || cover.customerName || customerId;
+    const invoiceList = group ? group.invoices.slice() : [];
+    invoiceList.sort(function (a, b) {
+      if (b.openAmount !== a.openAmount) return b.openAmount - a.openAmount;
+      return a.invoiceNum.localeCompare(b.invoiceNum);
+    });
+    let oldestBucket = invoiceList.length ? invoiceList[0].bucket : "";
+    for (let j = 0; j < invoiceList.length; j++) {
+      if (agingRank(invoiceList[j].bucket) > agingRank(oldestBucket)) oldestBucket = invoiceList[j].bucket;
+    }
+    out.push({
+      customerId: customerId,
+      customerName: customerName || customerId,
+      promisedAmount: promisedAmount,
+      openAmount: openAmount,
+      excess: excess,
+      followUpAt: cover.followUpAt,
+      invoiceCount: invoiceList.length,
+      invoices: invoiceList,
+      broken: cover.broken === true,
+      customer360Href: customer360Href({ customerId: customerId }),
+      lettersHref: collectionsLettersWorkHref({ bucket: oldestBucket, customerId: customerId }),
+      promiseIds: cover.promiseIds.slice(),
+    });
+  }
+
+  out.sort(function (a, b) {
+    if (b.excess !== a.excess) return b.excess - a.excess;
+    if (b.openAmount !== a.openAmount) return b.openAmount - a.openAmount;
+    return a.customerName.localeCompare(b.customerName);
+  });
+  return out;
+}
+
+export function summarizeExceedingPromise(customers: ExceedingPromiseCustomer[]): OverPromiseSummary {
+  const list = Array.isArray(customers) ? customers : [];
+  let invoiceCount = 0;
+  let openAmount = 0;
+  let promisedAmount = 0;
+  let excessAmount = 0;
+  let brokenCount = 0;
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    invoiceCount += row.invoiceCount;
+    openAmount += row.openAmount;
+    promisedAmount += row.promisedAmount;
+    excessAmount += row.excess;
+    if (row.broken) brokenCount += 1;
+  }
+  const excess = money(excessAmount);
+  return {
+    invoiceCount: invoiceCount,
+    customerCount: list.length,
+    openAmount: money(openAmount),
+    promisedAmount: money(promisedAmount),
+    deltaAmount: excess,
+    excessAmount: excess,
+    brokenCount: brokenCount,
+    overPromiseCount: invoiceCount,
+  };
+}
+
+export function filterExceedingPromiseCustomers(
+  customers: ExceedingPromiseCustomer[],
+  q?: string | null
+): ExceedingPromiseCustomer[] {
+  const needle = text(q).toLowerCase();
+  if (!needle) return customers;
+  const out: ExceedingPromiseCustomer[] = [];
+  for (let i = 0; i < customers.length; i++) {
+    const row = customers[i];
+    let hay = (row.customerId + " " + row.customerName).toLowerCase();
+    for (let j = 0; j < row.invoices.length; j++) {
+      hay += " " + row.invoices[j].invoiceNum + " " + row.invoices[j].invoiceId;
+    }
+    if (hay.indexOf(needle) >= 0) out.push(row);
+  }
+  return out;
+}
+
+/** Manager-strip KPI: invoice count + excess $ on customers whose open AR exceeds PTP. */
+export function exceedingPromiseMetric(summary: OverPromiseSummary): {
+  available: boolean;
+  count: number;
+  amount: number;
+  note: string | null;
+} {
+  const invoiceCount = summary && Number.isFinite(Number(summary.invoiceCount)) ? Number(summary.invoiceCount) : 0;
+  const customerCount = summary && Number.isFinite(Number(summary.customerCount)) ? Number(summary.customerCount) : 0;
+  const excess = summary && Number.isFinite(Number(summary.excessAmount != null ? summary.excessAmount : summary.deltaAmount))
+    ? Number(summary.excessAmount != null ? summary.excessAmount : summary.deltaAmount)
+    : 0;
+  return {
+    available: true,
+    count: invoiceCount,
+    amount: money(excess),
+    note: customerCount ? customerCount + " customer" + (customerCount === 1 ? "" : "s") : null,
+  };
 }
 
