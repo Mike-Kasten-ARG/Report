@@ -5,15 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { overlayFilterOption } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 
-function useFilterOptionLabel(title) {
+function useFilterOptionLabel(title: string) {
   const { enabled } = useDemoMode();
-  return function (value) {
+  return function (value: string) {
     if (!enabled) return value;
     return overlayFilterOption(title, value);
   };
 }
 
-function optionMatchesNeedle(name, display, needle) {
+function optionMatchesNeedle(name: string, display: string, needle: string) {
   if (!needle) return true;
   return name.toLowerCase().indexOf(needle) >= 0 || String(display || "").toLowerCase().indexOf(needle) >= 0;
 }
