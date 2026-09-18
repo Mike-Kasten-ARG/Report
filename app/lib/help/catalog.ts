@@ -9,6 +9,7 @@ import { COLLECTIONS_PRODUCT_NAME, CRM_PRODUCT_NAME, PRODUCT_NAME } from "../bra
 import { COLLECTIONS_LANDING_HREF, COLLECTIONS_NAV } from "../collections/routes";
 import { CRM_HOME_HREF, CRM_NAV } from "../crm/nav";
 import { MASTER_SETTINGS_TAB_ID, NAV_SECTIONS } from "../nav/tabs";
+import { BI_HELP_ARTICLES } from "./bi";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
 import { COLLECTIONS_HELP_ARTICLES } from "./collectionsArticles";
 import { CRM_HELP_ARTICLES } from "./crm";
@@ -26,6 +27,18 @@ const HELP_MODULE_ALIASES: Record<string, string> = {
   "ask-mike": HELP_ASK_MIKE_MODULE_ID,
   "ask-mike-bi": HELP_ASK_MIKE_MODULE_ID,
 };
+
+/** Older BI article slugs from the first catalog revision. CRM/Collections unchanged. */
+const HELP_BI_ARTICLE_ALIASES: Record<string, string> = {
+  "mikes-360": "customer-360",
+  "filters-and-tenants": "filters-tenants",
+};
+
+export function canonicalHelpArticleSlug(moduleId: string, slug: string): string {
+  const key = String(slug || "").trim();
+  if (canonicalHelpModuleId(moduleId) !== HELP_ASK_MIKE_MODULE_ID) return key;
+  return HELP_BI_ARTICLE_ALIASES[key] || key;
+}
 
 function overviewArticle(opts: {
   title: string;
@@ -83,7 +96,7 @@ const BI_MODULE: HelpModule = {
   openKind: "ask-mike",
   productId: "bi",
   screens: biScreens(),
-  articles: [ASK_MIKE_FIRST_ARTICLE],
+  articles: BI_HELP_ARTICLES,
 };
 
 const CRM_MODULE: HelpModule = {
@@ -115,7 +128,8 @@ export function helpModuleHref(moduleId: string): string {
 }
 
 export function helpArticleHref(moduleId: string, slug: string): string {
-  return HELP_BASE_PATH + "/" + canonicalHelpModuleId(moduleId) + "/" + slug;
+  const module = canonicalHelpModuleId(moduleId);
+  return HELP_BASE_PATH + "/" + module + "/" + canonicalHelpArticleSlug(module, slug);
 }
 
 export function canonicalHelpModuleId(moduleId: string): string {
@@ -139,7 +153,7 @@ export function featuredArticle(module: HelpModule): HelpArticle {
 }
 
 export function helpArticle(module: HelpModule, slug: string): HelpArticle | null {
-  const key = String(slug || "").trim();
+  const key = canonicalHelpArticleSlug(module.id, slug);
   for (let i = 0; i < module.articles.length; i++) {
     if (module.articles[i].slug === key) return module.articles[i];
   }

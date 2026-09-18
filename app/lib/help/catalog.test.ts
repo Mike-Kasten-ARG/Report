@@ -8,6 +8,7 @@ import { COLLECTIONS_NAV } from "../collections/routes";
 import { CRM_NAV } from "../crm/nav";
 import { NAV_SECTIONS, SETTINGS_TAB_ID, tabIdForPagePath } from "../nav/tabs";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
+import { BI_HELP_ARTICLE_SLUGS, BI_HELP_ARTICLES, BI_HELP_LOCKED_SLUGS } from "./bi";
 import { COLLECTIONS_HELP_ARTICLES, COLLECTIONS_HELP_SLUGS } from "./collectionsArticles";
 import { CRM_HELP_ARTICLE_SLUGS, CRM_HELP_ARTICLES } from "./crm";
 import {
@@ -243,4 +244,171 @@ test("Ask Mike First is end-user copy and Help stays off product-auth / Hermes",
   assert.match(desk, /Help modules/);
   assert.match(page, /HelpDesk/);
   assert.doesNotMatch(desk + page + article, /Hermes/i);
+});
+
+const EXPECTED_BI_SLUGS = [
+  "ask-mike-first",
+  "morning-brief",
+  "invoice-dash",
+  "scorecards",
+  "customer-360",
+  "vendor-360",
+  "salesman-360",
+  "product-360",
+  "product-line-360",
+  "ask-mike-predict-voice",
+  "workspace",
+  "filters-tenants",
+  "returns-dash",
+  "gl-dash",
+  "ar-ap-dash",
+  "open-order-dash",
+  "inventory-dash",
+  "operations-dash",
+  "purchasing-dash",
+  "mikes-builder",
+];
+
+test("Ask Mike BI Help is a full catalog on /settings/help/bi/…", function () {
+  const bi = helpModuleById("bi");
+  assert.ok(bi);
+  assert.deepEqual(
+    bi.articles.map(function (article) {
+      return article.slug;
+    }),
+    EXPECTED_BI_SLUGS
+  );
+  assert.deepEqual(BI_HELP_ARTICLE_SLUGS, EXPECTED_BI_SLUGS);
+  assert.deepEqual(BI_HELP_LOCKED_SLUGS, EXPECTED_BI_SLUGS.slice(0, 12));
+  assert.equal(bi.articles[0].featured, true);
+  assert.equal(bi.articles[0].slug, HELP_ASK_MIKE_FIRST_SLUG);
+
+  for (let i = 0; i < EXPECTED_BI_SLUGS.length; i++) {
+    const slug = EXPECTED_BI_SLUGS[i];
+    const location = resolveHelpLocation("bi", slug);
+    assert.ok(location, slug + " should resolve");
+    assert.equal(location.module.id, "bi");
+    assert.equal(location.article.slug, slug);
+    assert.equal(helpArticleHref("bi", slug), HELP_BASE_PATH + "/bi/" + slug);
+    assert.ok(location.article.sections.length >= 6, slug + " needs Ask Mike First-quality sections");
+    assert.ok(location.article.title);
+    assert.ok(location.article.summary);
+  }
+
+  assert.equal(resolveHelpLocation("ask-mike", "morning-brief")?.article.slug, "morning-brief");
+  assert.equal(resolveHelpLocation("bi", "mikes-360")?.article.slug, "customer-360");
+  assert.equal(helpArticleHref("bi", "mikes-360"), HELP_BASE_PATH + "/bi/customer-360");
+  assert.equal(helpArticleHref("bi", "filters-and-tenants"), HELP_BASE_PATH + "/bi/filters-tenants");
+  assert.equal(resolveHelpLocation("bi", "not-a-real-article"), null);
+  assert.equal(helpArticleHref("crm", "overview"), HELP_BASE_PATH + "/crm/overview");
+});
+
+test("Ask Mike BI articles cover live nav surfaces and do not invent modules", function () {
+  const catalogText = BI_HELP_ARTICLES.map(function (article) {
+    return article.title + " " + article.summary;
+  }).join("\n");
+  assert.match(catalogText, /Morning Brief/);
+  assert.match(catalogText, /Invoice Dash/);
+  assert.match(catalogText, /Returns Dash/);
+  assert.match(catalogText, /GL Dash/);
+  assert.match(catalogText, /AR \/ AP Dash/);
+  assert.match(catalogText, /Open Order Dash/);
+  assert.match(catalogText, /Inventory Dash/);
+  assert.match(catalogText, /Operations Dash/);
+  assert.match(catalogText, /Purchasing Dash/);
+  assert.match(catalogText, /Executive Scorecards/);
+  assert.match(catalogText, /Customer 360/);
+  assert.match(catalogText, /Vendor 360/);
+  assert.match(catalogText, /Salesman 360/);
+  assert.match(catalogText, /Product 360/);
+  assert.match(catalogText, /Product Line 360/);
+  assert.match(catalogText, /Ask Mike, Predict, and Voice/);
+  assert.match(catalogText, /Mike's Builder/);
+  assert.match(catalogText, /Workspace/);
+  assert.match(catalogText, /Filters and tenants/);
+
+  const morning = resolveHelpLocation("bi", "morning-brief")?.article;
+  assert.ok(morning);
+  assert.ok(
+    morning.sections.some(function (section) {
+      return section.id === "custom-brief" || section.id === "briefing-settings";
+    })
+  );
+
+  const scorecards = resolveHelpLocation("bi", "scorecards")?.article;
+  assert.ok(scorecards);
+  const scorecardBlob = JSON.stringify(scorecards.sections);
+  assert.match(scorecardBlob, /Customer Scorecard/);
+  assert.match(scorecardBlob, /Vendor Scorecard/);
+  assert.match(scorecardBlob, /Sales Scorecard/);
+  assert.match(scorecardBlob, /Salesperson Scorecard/);
+
+  const customer360 = resolveHelpLocation("bi", "customer-360")?.article;
+  assert.ok(customer360);
+  assert.match(JSON.stringify(customer360.sections), /Customer Scorecard/);
+  assert.match(JSON.stringify(resolveHelpLocation("bi", "vendor-360")?.article.sections), /Vendor Scorecard/);
+  assert.match(JSON.stringify(resolveHelpLocation("bi", "salesman-360")?.article.sections), /Sales Scorecard/);
+  assert.match(JSON.stringify(resolveHelpLocation("bi", "product-360")?.article.sections), /Inventory Dash/);
+  assert.match(JSON.stringify(resolveHelpLocation("bi", "product-line-360")?.article.sections), /product-line scorecard/);
+
+  const predictVoice = resolveHelpLocation("bi", "ask-mike-predict-voice")?.article;
+  assert.ok(predictVoice);
+  assert.ok(
+    predictVoice.sections.some(function (section) {
+      return section.id === "how-to-predict" || section.id === "how-to-voice";
+    })
+  );
+
+  const askFirst = resolveHelpLocation("bi", "ask-mike-first")?.article;
+  assert.ok(askFirst);
+  assert.ok(
+    askFirst.sections.some(function (section) {
+      return section.id === "ask-vs-predict";
+    })
+  );
+
+  const crm = helpModuleById("crm");
+  const collections = helpModuleById("collections");
+  assert.ok(crm && collections);
+  assert.equal(crm.articles.length, 1);
+  assert.equal(crm.articles[0].slug, "overview");
+  assert.deepEqual(
+    collections.articles.map(function (article) {
+      return article.slug;
+    }),
+    COLLECTIONS_HELP_SLUGS.slice()
+  );
+});
+
+test("Ask Mike BI Help copy stays end-user and off Hermes / secrets", function () {
+  const files = [
+    "app/lib/help/bi/index.ts",
+    "app/lib/help/bi/morningBrief.ts",
+    "app/lib/help/bi/invoiceDash.ts",
+    "app/lib/help/bi/returnsDash.ts",
+    "app/lib/help/bi/glDash.ts",
+    "app/lib/help/bi/arApDash.ts",
+    "app/lib/help/bi/openOrderDash.ts",
+    "app/lib/help/bi/inventoryDash.ts",
+    "app/lib/help/bi/operationsDash.ts",
+    "app/lib/help/bi/purchasingDash.ts",
+    "app/lib/help/bi/scorecards.ts",
+    "app/lib/help/bi/mikes360.ts",
+    "app/lib/help/bi/askMikePredictVoice.ts",
+    "app/lib/help/bi/mikesBuilder.ts",
+    "app/lib/help/bi/workspace.ts",
+    "app/lib/help/bi/filtersAndTenants.ts",
+  ];
+  let blob = "";
+  for (let i = 0; i < files.length; i++) {
+    blob += read(files[i]);
+  }
+  assert.doesNotMatch(blob, /Hermes/i);
+  assert.doesNotMatch(blob, /GTown/i);
+  assert.doesNotMatch(blob, /OPENAI_API_KEY/);
+  assert.doesNotMatch(blob, /NTE_/);
+  assert.doesNotMatch(blob, /productAccess|canAccessProduct|gatedProductId/);
+  assert.match(blob, /Inform NTE/);
+  assert.match(blob, /Troubleshooting/);
+  assert.match(blob, /Predict/);
 });
