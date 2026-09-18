@@ -4,7 +4,8 @@
  * Skip nte_customer / nte_contacts COUNT — those stay lite on their own pages.
  */
 
-import { crmAccountsTenantId } from "./accountsAuth";
+import { type CrmBookScope } from "../auth/crmRoles";
+import { crmAccountsTenantId, resolveSessionCrmScope } from "./accountsAuth";
 import {
   buildCrmHomepageKpis,
   emptyCrmHomepageKpis,
@@ -20,16 +21,17 @@ function warningText(reason: unknown, label: string): string {
   return message ? label + ": " + message : "Could not load " + label + ".";
 }
 
-export async function loadCrmHomepage(opts?: { tenantId?: string }): Promise<{
+export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBookScope | null }): Promise<{
   kpis: CrmHomepageKpis;
   warnings: string[];
 }> {
   const tenantId = opts && opts.tenantId ? String(opts.tenantId) : await crmAccountsTenantId();
+  const scope = opts && "scope" in opts ? opts.scope : await resolveSessionCrmScope({ tenantId: tenantId });
   const warnings: string[] = [];
   const settled = await Promise.allSettled([
-    listCrmOpportunities({ tenantId: tenantId, limit: 400 }),
+    listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: scope }),
     listCrmProspects({ tenantId: tenantId, limit: 200 }),
-    summarizeWarehouseQuotes({ tenantId: tenantId }),
+    summarizeWarehouseQuotes({ tenantId: tenantId, scope: scope }),
   ]);
 
   let dash = null;

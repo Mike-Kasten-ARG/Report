@@ -1,0 +1,162 @@
+/**
+ * CRM book roles from public.crm_user_salesman (already LIVE on BI DATABASE_URL).
+ *
+ * - isMaster login or slsman='*' or role=master → all
+ * - role=manager → all codes / full tenant
+ * - salesperson → DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user’s codes)
+ * users / nte_customer have no slsman. No commissions. No NTE_* ALTER.
+ */
+
+export const CRM_USER_ROLES = ["salesperson", "manager", "master"] as const;
+
+export type CrmUserRole = (typeof CRM_USER_ROLES)[number];
+
+export const DEFAULT_CRM_USER_ROLE: CrmUserRole = "salesperson";
+
+export const MASTER_SLSMAN_WILDCARD = "*";
+
+export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
+
+const YB_TENANT_ID = "57baba9b-11f3-4fb2-af43-a0354a48421b";
+const YB_COMPANY_TAG = "yb";
+
+export function nteCompanyTagForBook(opts: { companyTag?: string | null; tenantId?: string | null }): string | null {
+  const tag = textKey(opts.companyTag).toLowerCase();
+  if (tag) return tag;
+  const tenantId = textKey(opts.tenantId);
+  if (tenantId === YB_TENANT_ID || tenantId.toLowerCase() === YB_COMPANY_TAG) return YB_COMPANY_TAG;
+  return null;
+}
+
+export type CrmUserSalesmanRow = {
+  slsman: string;
+  role: CrmUserRole;
+};
+
+export type CrmBookScope = {
+  role: CrmUserRole;
+  /** null = unrestricted. Empty = no codes. */
+  salesmanKeys: string[] | null;
+  /** null = unrestricted. Empty = no book. Distinct Inform cust_num. */
+  customerNums: string[] | null;
+};
+
+export function textKey(value: unknown): string {
+  return String(value == null ? "" : value).trim();
+}
+
+export function normalizeSalesmanKey(value: unknown): string {
+  return textKey(value).toLowerCase();
+}
+
+export function isCrmUserRole(value: string): value is CrmUserRole {
+  for (let i = 0; i < CRM_USER_ROLES.length; i++) {
+    if (CRM_USER_ROLES[i] === value) return true;
+  }
+  return false;
+}
+
+export function parseCrmUserRole(value: unknown, fallback: CrmUserRole = DEFAULT_CRM_USER_ROLE): CrmUserRole {
+  const role = normalizeSalesmanKey(value);
+  if (isCrmUserRole(role)) return role;
+  return fallback;
+}
+
+export function uniqueSalesmanKeys(values: unknown): string[] {
+  const raw = Array.isArray(values) ? values : values == null || values === "" ? [] : [values];
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < raw.length; i++) {
+    const key = textKey(raw[i]);
+    const norm = normalizeSalesmanKey(key);
+    if (!norm || seen[norm]) continue;
+    seen[norm] = true;
+    out.push(key);
+  }
+  return out;
+}
+
+export function salesmanKeysMatch(value: unknown, keys: string[] | null | undefined): boolean {
+  if (keys == null) return true;
+  const needle = normalizeSalesmanKey(value);
+  if (!needle) return false;
+  for (let i = 0; i < keys.length; i++) {
+    if (normalizeSalesmanKey(keys[i]) === needle) return true;
+  }
+  return false;
+}
+
+export function customerNumsMatch(value: unknown, nums: string[] | null | undefined): boolean {
+  if (nums == null) return true;
+  const needle = normalizeSalesmanKey(value);
+  if (!needle) return false;
+  for (let i = 0; i < nums.length; i++) {
+    if (normalizeSalesmanKey(nums[i]) === needle) return true;
+  }
+  return false;
+}
+
+export function crmScopeSeesAll(scope?: CrmBookScope | null): boolean {
+  if (!scope) return true;
+  if (scope.role === "master" || scope.role === "manager") return true;
+  return scope.customerNums == null && scope.salesmanKeys == null;
+}
+
+export function crmScopeAllowsCustomer(scope: CrmBookScope | null | undefined, custNum: unknown): boolean {
+  if (crmScopeSeesAll(scope)) return true;
+  return customerNumsMatch(custNum, scope && scope.customerNums);
+}
+
+export function isMasterSlsmanWildcard(value: unknown): boolean {
+  return textKey(value) === MASTER_SLSMAN_WILDCARD;
+}
+
+/** Pure resolver from crm_user_salesman rows. customerNums filled by the store via nte_so_h. */
+export function resolveCrmBookScope(opts: {
+  isMaster?: boolean;
+  rows?: Array<{ slsman?: unknown; role?: unknown }> | null;
+}): Omit<CrmBookScope, "customerNums"> & { customerNums?: string[] | null } {
+  if (opts.isMaster) {
+    return { role: "master", salesmanKeys: null, customerNums: null };
+  }
+  const rows = Array.isArray(opts.rows) ? opts.rows : [];
+  let role: CrmUserRole = DEFAULT_CRM_USER_ROLE;
+  const codes: unknown[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (isMasterSlsmanWildcard(row.slsman)) {
+      return { role: "master", salesmanKeys: null, customerNums: null };
+    }
+    const rowRole = parseCrmUserRole(row.role);
+    if (rowRole === "master") {
+      return { role: "master", salesmanKeys: null, customerNums: null };
+    }
+    if (rowRole === "manager") role = "manager";
+    const slsman = textKey(row.slsman);
+    if (slsman) codes.push(slsman);
+  }
+  if (role === "manager") {
+    return { role: "manager", salesmanKeys: null, customerNums: null };
+  }
+  return {
+    role: "salesperson",
+    salesmanKeys: uniqueSalesmanKeys(codes),
+  };
+}
+
+export function serializeCrmBookScope(scope: CrmBookScope) {
+  const all = crmScopeSeesAll(scope);
+  return {
+    role: scope.role,
+    salesmanKeys: all ? null : scope.salesmanKeys,
+    customerCount: all ? null : (scope.customerNums ? scope.customerNums.length : 0),
+    mode: all ? "all" : "own",
+  };
+}
+
+/** Unit-separator list for SQL IN (...). null = no restriction. */
+export function salesmanKeysSqlList(keys: string[] | null | undefined): string | null {
+  if (keys == null) return null;
+  if (!keys.length) return "\u001f";
+  return keys.join("\u001f");
+}

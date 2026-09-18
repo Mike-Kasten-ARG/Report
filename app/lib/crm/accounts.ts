@@ -20,6 +20,7 @@ import {
 } from "./geo";
 import { attachDistances } from "./geoLocate";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 
 export type { CrmAccount } from "./accountsModel";
 export {
@@ -49,6 +50,7 @@ type AccountColumns = {
   creditHold: string | null;
   informCustomerId: string | null;
   tenantId: string | null;
+  salesman: string | null;
   geo: CustomerGeoColumns;
 };
 
@@ -61,6 +63,15 @@ const EMAIL_CANDIDATES = ["email", "email_address"];
 const HOLD_CANDIDATES = ["credit_hold", "credithold", "on_hold"];
 const INFORM_CANDIDATES = ["inform_customer_id", "inform_cust_id", "cust_num"];
 const TENANT_CANDIDATES = ["tenant_id"];
+const SALESMAN_CANDIDATES = [
+  "slmn_name_full",
+  "salesman",
+  "slsman",
+  "slsmn",
+  "slmn_name",
+  "sales_rep",
+  "slsman_name",
+];
 
 let cachedColumns: AccountColumns | null = null;
 
@@ -121,6 +132,7 @@ async function loadAccountColumns(sql: any): Promise<AccountColumns> {
     creditHold: pickColumn(available, HOLD_CANDIDATES),
     informCustomerId: pickColumn(available, INFORM_CANDIDATES),
     tenantId: pickColumn(available, TENANT_CANDIDATES),
+    salesman: pickColumn(available, SALESMAN_CANDIDATES),
     geo: pickCustomerGeoColumns(available),
   };
   return cachedColumns;
@@ -140,6 +152,7 @@ function selectList(cols: AccountColumns, withAddress: boolean): string {
     (cols.email ? ident(cols.email) + "::text" : "NULL") + " AS email",
     (cols.creditHold ? ident(cols.creditHold) + "::text" : "NULL") + " AS credit_hold",
     (cols.informCustomerId ? ident(cols.informCustomerId) + "::text" : "NULL") + " AS inform_customer_id",
+    (cols.salesman ? ident(cols.salesman) + "::text" : "NULL") + " AS salesman",
   ];
   if (withAddress) {
     parts.push(
@@ -168,6 +181,38 @@ function tenantWhere(cols: AccountColumns, matchers: string[], params: unknown[]
   return "TRIM(" + ident(cols.tenantId) + "::text) IN (" + placeholders.join(", ") + ")";
 }
 
+function customerBookCols(cols: AccountColumns): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const candidates = [cols.informCustomerId, cols.accountNumber];
+  for (let i = 0; i < candidates.length; i++) {
+    const col = candidates[i];
+    if (!col || seen[col]) continue;
+    seen[col] = true;
+    out.push(col);
+  }
+  return out;
+}
+
+/** Salesperson book = Inform cust_num from nte_so_h, not nte_customer.slsman. */
+function customerBookWhere(cols: AccountColumns, scope: CrmBookScope | null | undefined, params: unknown[]): string {
+  if (crmScopeSeesAll(scope)) return "TRUE";
+  const nums = scope && scope.customerNums ? scope.customerNums : [];
+  if (!nums.length) return "FALSE";
+  const fields = customerBookCols(cols);
+  if (!fields.length) return "FALSE";
+  params.push(nums.join("\u001f"));
+  const inList =
+    "(SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
+    params.length +
+    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)";
+  const parts: string[] = [];
+  for (let i = 0; i < fields.length; i++) {
+    parts.push("LOWER(TRIM(COALESCE(" + ident(fields[i]) + "::text, ''))) IN " + inList);
+  }
+  return "(" + parts.join(" OR ") + ")";
+}
+
 function searchWhere(cols: AccountColumns, q: string, params: unknown[]): string {
   const needle = textField(q).toLowerCase();
   if (!needle) return "TRUE";
@@ -192,6 +237,7 @@ export async function listCrmAccountsPage(opts: {
   limit?: number;
   lite?: boolean;
   origin?: GeoPoint | null;
+  scope?: CrmBookScope | null;
 }): Promise<{
   accounts: CrmAccount[];
   truncated: boolean;
@@ -205,7 +251,11 @@ export async function listCrmAccountsPage(opts: {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [];
-  const where = [tenantWhere(cols, crmTenantMatchers(opts.tenantId), params), searchWhere(cols, textField(opts.q), params)];
+  const where = [
+    tenantWhere(cols, crmTenantMatchers(opts.tenantId), params),
+    searchWhere(cols, textField(opts.q), params),
+    customerBookWhere(cols, opts.scope, params),
+  ];
   const lite = !!opts.lite;
   const near = !!(opts.origin && customerGeoHasAddress(cols.geo));
   const requested =
@@ -289,18 +339,27 @@ export async function listCrmAccounts(opts: {
   limit?: number;
   lite?: boolean;
   origin?: GeoPoint | null;
+  scope?: CrmBookScope | null;
 }): Promise<CrmAccount[]> {
   return (await listCrmAccountsPage(opts)).accounts;
 }
 
-export async function getCrmAccount(opts: { tenantId: string; nteCustomerId: string }): Promise<CrmAccount | null> {
+export async function getCrmAccount(opts: {
+  tenantId: string;
+  nteCustomerId: string;
+  scope?: CrmBookScope | null;
+}): Promise<CrmAccount | null> {
   const nteCustomerId = textField(opts.nteCustomerId);
   if (!nteCustomerId) return null;
   return wrapCrmDb("public.nte_customer", "SELECT", async function () {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [nteCustomerId];
-  const where = [ident(cols.id) + "::text = $1", tenantWhere(cols, crmTenantMatchers(opts.tenantId), params)];
+  const where = [
+    ident(cols.id) + "::text = $1",
+    tenantWhere(cols, crmTenantMatchers(opts.tenantId), params),
+    customerBookWhere(cols, opts.scope, params),
+  ];
   const rows = await queryRows(
     sql,
     `SELECT ${selectList(cols, false)}

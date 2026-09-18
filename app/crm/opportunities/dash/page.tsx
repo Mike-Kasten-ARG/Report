@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { UiError } from "../../../components/UiStates";
-import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
+import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF } from "../../../lib/crm/opportunityRoutes";
@@ -20,8 +20,8 @@ export default async function CrmOpportunitiesDashPage() {
   let error = "";
   let dash = null;
   try {
-    const tenantId = await crmAccountsTenantId();
-    const data = await listCrmOpportunities({ tenantId: tenantId });
+    const ctx = await resolveCrmPageContext();
+    const data = await listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope });
     dash = buildOpenOpportunitiesDash(data.opportunities);
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load open opportunities dash";

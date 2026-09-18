@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { UiError } from "../../../components/UiStates";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
-import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
+import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
@@ -39,10 +39,11 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
   let data = null;
   let accounts: AccountOption[] = [];
   try {
-    const tenantId = await crmAccountsTenantId();
-    data = await getCrmOpportunity({ tenantId: tenantId, opportunityId: opportunityId });
+    const ctx = await resolveCrmPageContext();
+    const tenantId = ctx.tenantId;
+    data = await getCrmOpportunity({ tenantId: tenantId, opportunityId: opportunityId, scope: ctx.scope });
     try {
-      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400 });
+      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope });
       accounts = listed.map(function (account) {
         return { nteCustomerId: account.nteCustomerId, name: account.name };
       });

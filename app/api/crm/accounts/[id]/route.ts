@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCrmAccount } from "../../../../lib/crm/accounts";
-import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
@@ -13,11 +13,15 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!nteCustomerId) {
       return NextResponse.json({ error: "nteCustomerId is required" }, { status: 400 });
     }
-    const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId });
+    const account = await getCrmAccount({
+      tenantId: gated.tenantId,
+      nteCustomerId: nteCustomerId,
+      scope: gated.scope,
+    });
     if (!account) {
       return NextResponse.json({ error: "Account not found" }, { status: 404 });
     }
-    return NextResponse.json({ account: account, tenantId: gated.tenantId });
+    return NextResponse.json({ account: account, tenantId: gated.tenantId, crmScope: crmScopePayload(gated.scope) });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM account");
     return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });

@@ -11,6 +11,7 @@ export type CrmAccount = {
   email: string;
   creditHold: boolean;
   informCustomerId: string;
+  salesman?: string;
   addressLine?: string;
   city?: string;
   state?: string;
@@ -97,6 +98,10 @@ export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined
           : row.cust_num
     ),
   };
+  const salesman = textField(
+    row.salesman != null ? row.salesman : row.slsman != null ? row.slsman : row.slsmn != null ? row.slsmn : row.slmn_name_full
+  );
+  if (salesman) account.salesman = salesman;
   const addressLine = textField(row.address_line != null ? row.address_line : row.addressLine);
   const city = textField(row.city);
   const state = textField(row.state);

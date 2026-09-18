@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   accountMatchesQuery,
   crmDatabaseUrlFromEnv,
@@ -108,6 +111,13 @@ test("mapCrmAccountRow uses nteCustomerId and normalizes credit_hold", function 
   assert.equal(near && near.distanceMiles, 2.4);
   assert.equal(near && near.geoLabel, "BROOKLYN, NY 11230");
   assert.equal(near && near.geoSource, "ship_to");
+});
+
+test("account book scope uses Inform cust_num, not nte_customer slsman", function () {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "accounts.ts"), "utf8");
+  assert.match(src, /customerBookWhere/);
+  assert.match(src, /customerNums/);
+  assert.doesNotMatch(src, /salesmanWhere/);
 });
 
 test("CRM_DATABASE_URL must not fall back to DATABASE_URL", function () {

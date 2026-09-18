@@ -3,7 +3,7 @@ import Link from "next/link";
 import { UiError } from "../../components/UiStates";
 import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
-import { crmAccountsTenantId } from "../../lib/crm/accountsAuth";
+import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { formatCrmMoney, opportunityMatchesQuery, buildOpportunityPipeline } from "../../lib/crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, CRM_QUOTES_HREF, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
@@ -32,8 +32,9 @@ export default async function CrmOpportunitiesPage({
   let pipeline = null;
   let accounts: AccountOption[] = [];
   try {
-    const tenantId = await crmAccountsTenantId();
-    const data = await listCrmOpportunities({ tenantId: tenantId });
+    const ctx = await resolveCrmPageContext();
+    const tenantId = ctx.tenantId;
+    const data = await listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope });
     dash = buildOpenOpportunitiesDash(data.opportunities);
     const filtered = q
       ? data.opportunities.filter(function (row) {
@@ -42,7 +43,7 @@ export default async function CrmOpportunitiesPage({
       : data.opportunities;
     pipeline = buildOpportunityPipeline(filtered);
     try {
-      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400 });
+      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope });
       accounts = listed.map(function (account) {
         return { nteCustomerId: account.nteCustomerId, name: account.name };
       });

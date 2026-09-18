@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { getCrmAccount } from "../../../lib/crm/accounts";
+import { crmScopeSeesAll } from "../../../lib/auth/crmRoles";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseOpportunityWrite } from "../../../lib/crm/opportunityModel";
@@ -16,7 +18,12 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const stage = stageQueryFromParams({ stage: searchParams.get("stage") || "" });
-    const data = await listCrmOpportunities({ tenantId: gated.tenantId, q: q, stage: stage });
+    const data = await listCrmOpportunities({
+      tenantId: gated.tenantId,
+      q: q,
+      stage: stage,
+      scope: gated.scope,
+    });
     return NextResponse.json({
       opportunities: data.opportunities,
       pipeline: data.pipeline,
@@ -24,6 +31,7 @@ export async function GET(request: Request) {
       stage: stage,
       tenantId: gated.tenantId,
       source: data.source,
+      crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM opportunities");
@@ -45,7 +53,21 @@ export async function POST(request: Request) {
     if (!parsed.name) {
       return NextResponse.json({ error: "name is required" }, { status: 400 });
     }
-    const data = await createCrmOpportunity({ tenantId: gated.tenantId, write: parsed });
+    if (!crmScopeSeesAll(gated.scope)) {
+      const nteCustomerId = String(parsed.nteCustomerId || "").trim();
+      if (!nteCustomerId) {
+        return NextResponse.json({ error: "Account is required for your book" }, { status: 400 });
+      }
+      const account = await getCrmAccount({
+        tenantId: gated.tenantId,
+        nteCustomerId: nteCustomerId,
+        scope: gated.scope,
+      });
+      if (!account) {
+        return NextResponse.json({ error: "Account not in your book" }, { status: 404 });
+      }
+    }
+    const data = await createCrmOpportunity({ tenantId: gated.tenantId, write: parsed, scope: gated.scope });
     await writeCrmAuditEvent({
       tenantId: gated.tenantId,
       actorId: gated.userId,

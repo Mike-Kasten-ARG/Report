@@ -6,7 +6,7 @@ import CustomerVarianceSection from "../../../components/mikes360/CustomerVarian
 import AccountActivitySlot from "../../../components/crm/AccountActivitySlot";
 import { UiError } from "../../../components/UiStates";
 import { getCrmAccount } from "../../../lib/crm/accounts";
-import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
+import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import {
   CRM_ACCOUNTS_HREF,
   crmAccount360Href,
@@ -40,8 +40,9 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   let account = null;
   let tenantId = "";
   try {
-    tenantId = await crmAccountsTenantId();
-    account = await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId });
+    const ctx = await resolveCrmPageContext();
+    tenantId = ctx.tenantId;
+    account = await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope });
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM account";
   }

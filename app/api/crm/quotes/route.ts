@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { createCrmQuote, getCrmOpportunity, listCrmQuotes } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../lib/crm/opportunityModel";
@@ -22,6 +22,7 @@ export async function GET(request: Request) {
       q: q,
       status: status || null,
       opportunityId: opportunityId || null,
+      scope: gated.scope,
     });
     return NextResponse.json({
       quotes: data.quotes,
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
       opportunityId: opportunityId,
       tenantId: gated.tenantId,
       source: data.source,
+      crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM quotes");
@@ -51,7 +53,11 @@ export async function POST(request: Request) {
     if (!parsed.opportunityId) {
       return NextResponse.json({ error: "opportunityId is required" }, { status: 400 });
     }
-    const parent = await getCrmOpportunity({ tenantId: gated.tenantId, opportunityId: parsed.opportunityId });
+    const parent = await getCrmOpportunity({
+      tenantId: gated.tenantId,
+      opportunityId: parsed.opportunityId,
+      scope: gated.scope,
+    });
     if (!parent) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 400 });
     }

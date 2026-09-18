@@ -26,7 +26,11 @@ export async function GET(request: Request, context: { params: { id: string } })
     if (!nteCustomerId) {
       return NextResponse.json({ error: "nteCustomerId is required" }, { status: 400 });
     }
-    const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId });
+    const account = await getCrmAccount({
+      tenantId: gated.tenantId,
+      nteCustomerId: nteCustomerId,
+      scope: gated.scope,
+    });
     if (!account) {
       return NextResponse.json({ error: "Account not found" }, { status: 404 });
     }
