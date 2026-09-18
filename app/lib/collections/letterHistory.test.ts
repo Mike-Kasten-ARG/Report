@@ -46,7 +46,9 @@ test("history date and action parsers reject junk", function () {
   assert.equal(parseHistoryDate("2026-09-16"), "2026-09-16");
   assert.equal(parseLetterHistoryAction("assign"), "assign");
   assert.equal(parseLetterHistoryAction("print"), "pdf");
-  assert.equal(parseLetterHistoryAction("email"), null);
+  assert.equal(parseLetterHistoryAction("email"), "email");
+  assert.equal(parseLetterHistoryAction("blast"), "email");
+  assert.equal(parseLetterHistoryAction("fax"), null);
 });
 
 test("mapLetterHistoryRow exposes who, when, template, and invoice IDs", function () {
