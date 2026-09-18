@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
 import { dashHref } from "../../lib/dashHref";
@@ -130,6 +130,7 @@ export default function InvoiceVariancePage() {
   const by = parseVarianceBy(searchParams.get("by"));
   const q = parseVarianceSearch(searchParams.get("q") || searchParams.get("customer"));
   const [qDraft, setQDraft] = useState(q);
+  const lastWrittenQ = useRef(q);
   const [rows, setRows] = useState<InvoiceVarianceRow[]>([]);
   const [windows, setWindows] = useState<{ currentLabel?: string; priorLabel?: string; vsLabel?: string } | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -152,6 +153,8 @@ export default function InvoiceVariancePage() {
 
   useEffect(
     function () {
+      if (q === lastWrittenQ.current) return;
+      lastWrittenQ.current = q;
       setQDraft(q);
     },
     [q]
@@ -161,7 +164,8 @@ export default function InvoiceVariancePage() {
     function () {
       const handle = window.setTimeout(function () {
         const next = parseVarianceSearch(qDraft);
-        if (next === q) return;
+        if (next === lastWrittenQ.current) return;
+        lastWrittenQ.current = next;
         const params = new URLSearchParams(searchParams.toString());
         if (next) {
           params.set("q", next);
@@ -177,7 +181,7 @@ export default function InvoiceVariancePage() {
         window.clearTimeout(handle);
       };
     },
-    [pathname, q, qDraft, router, searchParams]
+    [pathname, qDraft, router, searchParams]
   );
 
   useEffect(
@@ -312,7 +316,7 @@ export default function InvoiceVariancePage() {
         expand into product and product-line mix. Downs sort first.
       </p>
 
-      <div className="flex flex-wrap items-center gap-4 mb-4">
+      <div className="flex flex-wrap items-end gap-4 mb-4">
         <div className="flex flex-wrap gap-2">
           <Pill active={compare === "mom"} label="MoM" onClick={() => setParam("compare", "mom")} />
           <Pill active={compare === "yoy"} label="YoY" onClick={() => setParam("compare", "yoy")} />
