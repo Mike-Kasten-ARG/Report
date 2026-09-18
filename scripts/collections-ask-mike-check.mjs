@@ -33,6 +33,7 @@ const letterTypesPage = read("app/collections/letter-types/page.tsx");
 const letterTypesClient = read("app/collections/letter-types/LetterTypeMasterClient.tsx");
 const layout = read("app/collections/layout.tsx");
 const askUi = read("app/components/AskMike.tsx");
+const voiceUi = read("app/components/AskMikeVoiceTalk.tsx");
 const savedUi = read("app/components/AskMikeSaved.tsx");
 const askOpen = read("app/lib/askMikeOpen.ts");
 const askTools = read("app/lib/askTools.ts");
@@ -60,6 +61,11 @@ check("did not rewrite notes / letterhead / letter-type cores", !/AskMike/.test(
 check("saved open event", /saved/.test(askOpen) && /pendingSaved/.test(askUi));
 check("AskMikeSaved still has Schedule", /AskMikeSchedules/.test(savedUi) && /Schedule/.test(savedUi));
 check("collections drawer hides Predict", /collectionsSurface/.test(askUi) && /Ask Mike · Collections/.test(askUi));
+check(
+  "Collections reuses shared mobile voice-to-talk",
+  /useAskMikeVoiceTalk/.test(askUi) && /AskMikeVoiceButton/.test(askUi) && /sm:hidden/.test(voiceUi)
+);
+check("Collections panel is not a second voice impl", !/SpeechRecognition/.test(panel) && !/AskMikeVoice/.test(panel));
 check("collections tools master-gated", /Collections is master-only/.test(collectionsAskTools) && /get_collections_aging/.test(collectionsAskTools));
 check("collections tools cover PTP letters calendar letterhead", /get_collections_letters/.test(collectionsAskTools) && /get_collections_promises/.test(collectionsAskTools) && /get_collections_over_promise/.test(collectionsAskTools) && /get_collections_letterhead/.test(collectionsAskTools) && /get_collections_calendar/.test(collectionsAskTools));
 check("letter tool reads history only", /does not send/.test(collectionsAskTools) && /listLetterHistory/.test(collectionsAskTools));

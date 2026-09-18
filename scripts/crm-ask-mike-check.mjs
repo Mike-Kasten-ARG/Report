@@ -19,6 +19,7 @@ const chrome = read("app/components/CrmChrome.tsx");
 const host = read("app/components/CrmAskMikeHost.tsx");
 const desk = read("app/components/CrmAskMikeDesk.tsx");
 const askUi = read("app/components/AskMike.tsx");
+const voiceUi = read("app/components/AskMikeVoiceTalk.tsx");
 const savedUi = read("app/components/AskMikeSaved.tsx");
 const askOpen = read("app/lib/askMikeOpen.ts");
 const askTools = read("app/lib/askTools.ts");
@@ -62,6 +63,11 @@ check(
 check("CRM predict uses makePrediction + existing loaders", /makePrediction/.test(predictCrmItems) && /listCrmOpportunities/.test(predictCrm) && /listCrmQuotes/.test(predictCrm) && /listCrmAccounts/.test(predictCrm) && /listCrmProspects/.test(predictCrm) && /loadCrmContacts/.test(predictCrm));
 check("CRM predict scores live with BI rules", /pipelineSlipScore/.test(predictRules) && /quoteExpiryScore/.test(predictRules));
 check("did not rewrite Near me list-page cores", /CrmNearMeControl/.test(accountsList) && /CrmNearMeControl/.test(contactsClient) && !/runCrmPredictions/.test(accountsList) && !/runCrmPredictions/.test(contactsClient));
+check(
+  "CRM reuses shared mobile voice-to-talk",
+  /useAskMikeVoiceTalk/.test(askUi) && /AskMikeVoiceButton/.test(askUi) && /sm:hidden/.test(voiceUi)
+);
+check("CRM desk is not a second voice impl", !/SpeechRecognition/.test(desk) && !/AskMikeVoice/.test(desk));
 check("saved open event still shared", /saved/.test(askOpen) && /pendingSaved/.test(askUi));
 check("AskMikeSaved still has Schedule", /AskMikeSchedules/.test(savedUi) && /Schedule/.test(savedUi));
 check("CRM tools master-gated", /CRM is master-only/.test(crmAskTools) && /get_crm_accounts/.test(crmAskTools));

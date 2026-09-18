@@ -21,6 +21,8 @@ const types = read("app/lib/askSaved/types.ts");
 const listApi = read("app/api/ask/saved/route.ts");
 const itemApi = read("app/api/ask/saved/[id]/route.ts");
 const askUi = read("app/components/AskMike.tsx");
+const voiceUi = read("app/components/AskMikeVoiceTalk.tsx");
+const voiceLib = read("app/lib/askMikeVoice.ts");
 const savedUi = read("app/components/AskMikeSaved.tsx");
 const actions = read("app/lib/audit/actions.ts");
 const tabs = read("app/lib/nav/tabs.ts");
@@ -39,6 +41,14 @@ check("list API ask-mike gate", /requireApiSessionTab\(ASK_MIKE_TAB_ID\)/.test(l
 check("item API tenant+user", /scoped\.tenant\.tenantId/.test(itemApi) && /scoped\.tenant\.userId/.test(itemApi));
 check("item API pin/edit/delete", /pinned/.test(itemApi) && /DELETE/.test(itemApi) && /lastUsed/.test(itemApi));
 check("ask chrome Saved + Save", /Saved/.test(askUi) && /setSavedOpen/.test(askUi) && /AskMikeSaved/.test(askUi));
+check(
+  "mobile voice-to-talk is shared on Ask Mike composer",
+  /useAskMikeVoiceTalk/.test(askUi) &&
+    /AskMikeVoiceButton/.test(askUi) &&
+    /AskMikeVoiceStatus/.test(askUi) &&
+    /sm:hidden/.test(voiceUi) &&
+    /webkitSpeechRecognition/.test(voiceLib)
+);
 check("rerun honors Predict", /askUiFromMode\(item\.mode\)/.test(askUi) && /predict: nextMode === "predict"/.test(askUi));
 check("saved UI pin rename delete run", /Unpin/.test(savedUi) && /Save changes/.test(savedUi) && /Confirm/.test(savedUi) && /onRerun/.test(savedUi));
 check("audit actions", /ASK_SAVED_CREATE/.test(actions) && /ask\.saved\.create/.test(actions));
