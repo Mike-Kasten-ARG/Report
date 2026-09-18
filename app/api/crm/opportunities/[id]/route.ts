@@ -24,7 +24,11 @@ function bodyFields(body: Record<string, unknown>): string[] {
             ? "closeDate"
             : key === "lost_reason"
               ? "lostReason"
-              : key;
+              : key === "next_action"
+                ? "nextAction"
+                : key === "next_action_due"
+                  ? "nextActionDue"
+                  : key;
     if (!seen[mapped]) {
       seen[mapped] = true;
       out.push(mapped);

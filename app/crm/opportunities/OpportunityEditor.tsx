@@ -29,6 +29,8 @@ export default function OpportunityEditor({
   );
   const [notes, setNotes] = useState(opportunity ? opportunity.notes : "");
   const [lostReason, setLostReason] = useState(opportunity ? opportunity.lostReason : "");
+  const [nextAction, setNextAction] = useState(opportunity ? opportunity.nextAction : "");
+  const [nextActionDue, setNextActionDue] = useState(opportunity ? opportunity.nextActionDue : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -66,6 +68,8 @@ export default function OpportunityEditor({
       probability: probability === "" ? null : probability,
       notes: notes,
       lostReason: lostReason,
+      nextAction: nextAction,
+      nextActionDue: nextActionDue,
     };
     try {
       const url = mode === "create" ? CRM_OPPORTUNITIES_API_HREF : crmOpportunityApiHref(opportunity && opportunity.id);
@@ -164,6 +168,14 @@ export default function OpportunityEditor({
         <label className="block">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Probability %</span>
           <input className="ui-input" inputMode="numeric" value={probability} onChange={function (e) { setProbability(e.target.value); }} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Next action</span>
+          <input className="ui-input" value={nextAction} onChange={function (e) { setNextAction(e.target.value); }} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Next action due</span>
+          <input className="ui-input" type="date" value={nextActionDue} onChange={function (e) { setNextActionDue(e.target.value); }} />
         </label>
         <label className="block sm:col-span-2">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Notes</span>

@@ -41,6 +41,8 @@ type OpportunityColumns = {
   owner: string | null;
   notes: string | null;
   lostReason: string | null;
+  nextAction: string | null;
+  nextActionDue: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   available: string[];
@@ -80,6 +82,8 @@ const OPP_PROB = ["probability", "win_probability", "win_pct"];
 const OPP_OWNER = ["owner", "owner_name", "assigned_to", "salesperson", "salesman"];
 const OPP_NOTES = ["notes", "description", "comments"];
 const OPP_LOST = ["lost_reason", "loss_reason"];
+const OPP_NEXT_ACTION = ["next_action", "nextaction"];
+const OPP_NEXT_ACTION_DUE = ["next_action_due", "nextactiondue"];
 const OPP_CREATED = ["created_at", "createdon", "insert_date"];
 const OPP_UPDATED = ["updated_at", "modified_at", "updatedon"];
 
@@ -190,6 +194,8 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
     owner: pickColumn(available, OPP_OWNER),
     notes: pickColumn(available, OPP_NOTES),
     lostReason: pickColumn(available, OPP_LOST),
+    nextAction: pickColumn(available, OPP_NEXT_ACTION),
+    nextActionDue: pickColumn(available, OPP_NEXT_ACTION_DUE),
     createdAt: pickColumn(available, OPP_CREATED),
     updatedAt: pickColumn(available, OPP_UPDATED),
     available: Array.from(available),
@@ -298,6 +304,8 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     owner: textField(row.owner),
     notes: textField(row.notes),
     lostReason: textField(row.lost_reason),
+    nextAction: textField(row.next_action),
+    nextActionDue: parseDateField(row.next_action_due),
     quoteCount: quoteCount,
     createdAt: textField(row.created_at),
     updatedAt: textField(row.updated_at),
@@ -340,6 +348,8 @@ function opportunitySelect(cols: OpportunityColumns, cust: CustomerColumns | nul
     sqlOrNull(cols.owner, "o", "owner"),
     sqlOrNull(cols.notes, "o", "notes"),
     sqlOrNull(cols.lostReason, "o", "lost_reason"),
+    sqlOrNull(cols.nextAction, "o", "next_action"),
+    sqlOrNull(cols.nextActionDue, "o", "next_action_due"),
     sqlOrNull(cols.createdAt, "o", "created_at"),
     sqlOrNull(cols.updatedAt, "o", "updated_at"),
   ];
@@ -731,6 +741,8 @@ export async function updateCrmOpportunity(opts: {
   if (has("owner") && cols.owner) pushAssign(setParts, params, cols.owner, opts.patch.owner || "");
   if (has("notes") && cols.notes) pushAssign(setParts, params, cols.notes, opts.patch.notes || "");
   if (has("lostReason") && cols.lostReason) pushAssign(setParts, params, cols.lostReason, opts.patch.lostReason || "");
+  if (has("nextAction") && cols.nextAction) pushAssign(setParts, params, cols.nextAction, opts.patch.nextAction || "");
+  if (has("nextActionDue") && cols.nextActionDue) pushAssign(setParts, params, cols.nextActionDue, opts.patch.nextActionDue || null);
   if (!setParts.length) {
     return getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
   }
@@ -813,6 +825,16 @@ export async function createCrmOpportunity(opts: {
   if (cols.lostReason && opts.write.lostReason) {
     insertCols.push(ident(cols.lostReason));
     params.push(opts.write.lostReason);
+    values.push("$" + params.length);
+  }
+  if (cols.nextAction && opts.write.nextAction) {
+    insertCols.push(ident(cols.nextAction));
+    params.push(opts.write.nextAction);
+    values.push("$" + params.length);
+  }
+  if (cols.nextActionDue && opts.write.nextActionDue) {
+    insertCols.push(ident(cols.nextActionDue));
+    params.push(opts.write.nextActionDue);
     values.push("$" + params.length);
   }
   if (cols.createdAt) {

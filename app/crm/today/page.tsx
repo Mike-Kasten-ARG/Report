@@ -22,8 +22,9 @@ function truthy(value?: string | string[]): boolean {
 
 /**
  * Mobile-first today list. Consumes Coder 4 activities + /crm/today follow-ups.
+ * Visual polish is Web Designer on this branch. Keep WD slots intact.
  *
- * WD query hooks (do not consume here for a polished sheet):
+ * WD query hooks:
  *   ?date=YYYY-MM-DD  — list day
  *   ?log=1            — open data-crm-slot="today-quick-log" / today-quick-log-fab
  *   ?account=         — preselect account on the log slot

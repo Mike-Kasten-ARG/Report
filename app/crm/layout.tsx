@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Ask Mike CRM",
-  description: "Ask Mike CRM home, accounts, contacts, opportunities, activity, today, and audit.",
+  description: "Ask Mike CRM home, accounts, contacts, opportunities, activity, today follow-ups, and audit.",
 };
 
-/** Shared chrome: tenant CRM product gate + Home | Accounts | Contacts | Opportunities | Activity | Audit nav. */
+/** Shared chrome: tenant CRM product gate + Home | Accounts | Contacts | Opportunities | Activity | Today | Audit nav. */
 export default async function CrmLayout({ children }: { children: ReactNode }) {
   await requireProductPage("crm");
   return (
