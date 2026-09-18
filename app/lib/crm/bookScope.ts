@@ -1,22 +1,23 @@
 /**
  * CRM #4 book-of-business scope.
  *
- * Map: public.crm_user_salesman (user_id, tenant_id, slsman, role).
- * user_id is users.id (identity). users and nte_customer have no slsman.
- * User↔Inform slsman only. Manager sees the entire tenant book — no reps map.
+ * LIVE map: public.crm_user_salesman
+ *   user_id → users.id, tenant_id → tenants.id, slsman, role
+ *   PK (user_id, tenant_id, slsman) — one row per Inform code.
+ *   Sentinel slsman='*' is master (unrestricted).
+ * users and nte_customer have no slsman. Do not re-CREATE this table.
  *
  *   salesperson → customers whose latest or dominant SO slsman
  *                 (nte_so_h.slsman → cust_num; fallback invoice / quote)
  *                 matches crm_user_salesman.slsman. Match fact.cust_num to
  *                 nte_customer id / account_number / informCustomerId.
  *   manager     → all (entire tenant CRM book)
- *   master / session.isMaster → all / unrestricted
+ *   master / session.isMaster / slsman='*' → all / unrestricted
  *
  * Coder 2: copy GET /api/crm/accounts onto contacts / opps / quotes / dash.
  * Seed + role UI are out of scope.
  *
- * CRM_DATABASE_URL owner pack: schema.sql. App probes, never CREATE.
- * Missing crm_user_salesman or no row → unrestricted (fail-open until seed).
+ * App probes, never CREATE. Missing map / no row → unrestricted (fail-open).
  * Missing SO/invoice/quote extracts → FALSE for a scoped salesperson.
  */
 
@@ -25,6 +26,7 @@ import { getCrmSql } from "./db";
 import { isCrmSchemaSetupError, probeCrmTable } from "./schemaErrors";
 
 export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
+export const CRM_BOOK_MASTER_SLSMAN = "*";
 export const CRM_INVOICE_H_TABLE = "public.nte_invoice_h";
 export const CRM_SO_H_TABLE = "public.nte_so_h";
 export const CRM_QUOTES_H_TABLE = "public.nte_quotes_h";
@@ -88,6 +90,10 @@ export function parseCrmBookRole(value: unknown): CrmBookRole | null {
   return null;
 }
 
+export function isCrmBookMasterSlsman(value: unknown): boolean {
+  return textField(value) === CRM_BOOK_MASTER_SLSMAN;
+}
+
 export function unrestrictedCrmBookScope(role: CrmBookRole | null = null): CrmBookScope {
   return { mode: "unrestricted", role: role, salesmanCodes: [], userIds: [] };
 }
@@ -107,7 +113,7 @@ export function crmBookScopeSlsmanCodes(scope: CrmBookScope | null | undefined):
   const raw = scope.salesmanCodes || [];
   for (let i = 0; i < raw.length; i++) {
     const token = textField(raw[i]).toLowerCase();
-    if (!token || seen[token]) continue;
+    if (!token || token === CRM_BOOK_MASTER_SLSMAN || seen[token]) continue;
     seen[token] = true;
     out.push(token);
   }
@@ -123,14 +129,18 @@ export function crmBookScopeFromRows(opts: {
   const rows = opts.roleRows || [];
   let role: CrmBookRole | null = null;
   const slsman: string[] = [];
+  let starMaster = false;
   for (let i = 0; i < rows.length; i++) {
     const parsed = parseCrmBookRole(rows[i].role);
-    if (parsed && !role) role = parsed;
+    if (parsed === "master") role = "master";
+    else if (parsed === "manager" && role !== "master") role = "manager";
+    else if (parsed === "salesperson" && !role) role = "salesperson";
     const code = textField(rows[i].slsman);
-    if (code) slsman.push(code);
+    if (isCrmBookMasterSlsman(code)) starMaster = true;
+    else if (code) slsman.push(code);
   }
+  if (starMaster || role === "master") return unrestrictedCrmBookScope("master");
   if (!role) return unrestrictedCrmBookScope(null);
-  if (role === "master") return unrestrictedCrmBookScope("master");
   if (role === "manager") {
     const all = allCrmBookScope("manager");
     const userId = textField(opts.session && opts.session.userId);
