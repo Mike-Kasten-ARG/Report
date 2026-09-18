@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { applyMergedBriefSalesGrade, briefWeightsFromSuffix, scoredSalesGrade } from "./briefSalesGrade";
 
 export const BRIEF_SLICES_START_DELAY_MS = 250;
 
@@ -27,6 +28,13 @@ export const BRIEF_CORE_KPI_KEYS = [
   "syncGapMonth",
 ];
 
+/** Overlaying these from an unscored core pins "— · 0.0/100" after slices arrive. */
+export const BRIEF_NARRATIVE_KEYS = ["mikeBrief", "mikeSays", "mikeSource", "health", "question"];
+
+function isNarrativeKey(key: string) {
+  return BRIEF_NARRATIVE_KEYS.indexOf(key) >= 0;
+}
+
 export function withSkipNarrative(suffix: string) {
   if (!suffix) return "?skipNarrative=1";
   return suffix + (suffix.indexOf("skipNarrative=") >= 0 ? "" : "&skipNarrative=1");
@@ -41,22 +49,6 @@ export function progressiveBriefUrls(suffix: string) {
   };
 }
 
-function unionExceptions(left: any, right: any) {
-  const map: Record<string, boolean> = {};
-  const out: any[] = [];
-  const lists = [left, right];
-  for (let L = 0; L < lists.length; L++) {
-    const rows = Array.isArray(lists[L]) ? lists[L] : [];
-    for (let i = 0; i < rows.length; i++) {
-      const id = rows[i] && rows[i].id;
-      if (!id || map[id]) continue;
-      map[id] = true;
-      out.push(rows[i]);
-    }
-  }
-  return out;
-}
-
 function coreLayer(a: any, b: any) {
   if (a && a.partial === "core") return a;
   if (b && b.partial === "core") return b;
@@ -69,7 +61,7 @@ function slicesLayer(a: any, b: any) {
   return null;
 }
 
-export function mergeBrief(prev: any, next: any) {
+export function mergeBrief(prev: any, next: any, suffix?: string) {
   if (!next) return prev;
   if (!prev) return next;
   if (prev.partial === "full" && next.partial === "slices") return prev;
@@ -77,12 +69,18 @@ export function mergeBrief(prev: any, next: any) {
   const slices = slicesLayer(next, prev);
   if (core && slices) {
     const merged = Object.assign({}, core, slices, { partial: "full" });
+    const coreScored = !!scoredSalesGrade(core);
     for (let i = 0; i < BRIEF_CORE_KPI_KEYS.length; i++) {
       const key = BRIEF_CORE_KPI_KEYS[i];
-      if (core[key] !== undefined) merged[key] = core[key];
+      if (core[key] === undefined) continue;
+      // Null-grade chrome-first must not pin Strained / 0.0/100 over slices.
+      if (!coreScored && isNarrativeKey(key)) continue;
+      merged[key] = core[key];
     }
-    merged.exceptions = unionExceptions(core.exceptions, slices.exceptions);
-    return merged;
+    // Replace, do not union. Core leftovers (sales-grade — · 0.0/100) stay
+    // if slices correctly omitted them because the live grade is ~C+.
+    merged.exceptions = Array.isArray(slices.exceptions) ? slices.exceptions.slice() : [];
+    return applyMergedBriefSalesGrade(merged, briefWeightsFromSuffix(suffix || ""));
   }
   return next;
 }
@@ -110,7 +108,7 @@ export function useBriefLoad(suffix: string) {
         else {
           setError(null);
           setData(function (prev: any) {
-            return mergeBrief(prev, d);
+            return mergeBrief(prev, d, suffix);
           });
         }
       }

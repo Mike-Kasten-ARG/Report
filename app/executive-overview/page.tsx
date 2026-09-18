@@ -14,6 +14,7 @@ import { openAskMike } from "../lib/askMikeOpen";
 import { briefCardDrill, briefHealthFollowUps, filtersFromBriefQuery } from "../lib/briefCardDrill";
 import { fmtPct } from "../lib/glFormat";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
+import { briefYtdVsLytdPct, filterBriefExceptions } from "../lib/briefSalesGrade";
 import { useBriefLoad } from "../lib/useBriefLoad";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
@@ -26,19 +27,21 @@ const BriefCompareChart = dynamic(function () {
   },
 });
 
-function trendText(pct: number, vs: string) {
+function trendText(pct: number | null | undefined, vs: string) {
   if (pct == null || !Number.isFinite(pct)) return undefined;
   const rounded = Math.round(pct * 1000) / 10;
   return (rounded >= 0 ? "+" : "") + rounded + "% vs " + vs;
 }
 
 function gradeChipClass(letter: string) {
+  if (letter === "—" || letter === "-" || !letter) return "bg-white/5 text-m-text-muted border-m-border";
   if (letter === "A" || letter === "B+" || letter === "B") return "bg-green-500/20 text-green-300 border-green-500/40";
   if (letter === "C+" || letter === "C") return "bg-yellow-500/20 text-yellow-200 border-yellow-500/40";
   return "bg-red-500/20 text-red-300 border-red-500/40";
 }
 
 function healthChipClass(health: string) {
+  if (health === "Unscored") return "bg-white/5 text-m-text-muted border-m-border";
   if (health === "Healthy") return "bg-green-500/20 text-green-300 border-green-500/40";
   if (health === "Mixed") return "bg-yellow-500/20 text-yellow-200 border-yellow-500/40";
   return "bg-red-500/20 text-red-300 border-red-500/40";
@@ -100,7 +103,14 @@ export default function ExecutiveOverviewPage() {
 
   const w = data?.windows || {};
   const hrefs = data?.hrefs || {};
-  const exceptions = data?.exceptions || [];
+  const ytdVsLytdPct = briefYtdVsLytdPct(data);
+  const exceptions = filterBriefExceptions(data?.exceptions, {
+    gradeLetter: data?.gradeLetter,
+    gradeScore: data?.gradeScore,
+    ytd: data?.ytd,
+    lytd: data?.lytd,
+    ytdVsLytdPct: ytdVsLytdPct,
+  });
   const gradeLetter = data?.gradeLetter || "—";
   const mom = data?.momDelta;
   const momUp = Number(mom) >= 0;
@@ -117,7 +127,6 @@ export default function ExecutiveOverviewPage() {
   const thisWeekVsLastWeekPct =
     data?.thisWeekVsLastWeekPct != null ? data.thisWeekVsLastWeekPct : vsPct(data?.thisWeek, data?.lastWeek);
   const mtdVsLmtdPct = data?.mtdVsLmtdPct != null ? data.mtdVsLmtdPct : vsPct(data?.mtd, data?.lmtd);
-  const ytdVsLytdPct = data?.ytdVsLytdPct != null ? data.ytdVsLytdPct : vsPct(data?.ytd, data?.lytd);
   const compare = [
     { name: "MTD", thisSpan: data?.mtd || 0, priorSpan: data?.lmtd || 0 },
     { name: "YTD", thisSpan: data?.ytd || 0, priorSpan: data?.lytd || 0 },

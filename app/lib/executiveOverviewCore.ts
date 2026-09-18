@@ -80,7 +80,8 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
   const rows = await sql`
     SELECT
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lmtdStart}::date AND h.inv_date::date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lmtd,
-      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lytd
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lytd,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lytd_gp
     FROM public.nte_invoice_h h
     WHERE 1=1
       AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -100,6 +101,7 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
   return {
     lmtd: num(rows[0] && rows[0].lmtd),
     lytd: num(rows[0] && rows[0].lytd),
+    lytdGp: num(rows[0] && rows[0].lytd_gp),
   };
 }
 

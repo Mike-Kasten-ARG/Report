@@ -21,6 +21,7 @@ test("isolated core module does not import heavy Brief slices", function () {
   assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
   assert.equal(/\bh\.inv_date\s*>=/.test(src), false);
   assert.equal(src.indexOf("lytdStart") >= 0, true);
+  assert.equal(src.indexOf("as lytd_gp") >= 0, true);
   assert.equal(src.indexOf("thisWeekStart") >= 0, true);
   assert.equal(src.indexOf("lastWeekStart") >= 0, true);
   assert.equal(src.indexOf("as this_week") >= 0, true);
@@ -56,5 +57,7 @@ test("Morning Brief sales row includes this week and last week cards", function 
   assert.equal(src.indexOf("data?.lastWeek") >= 0, true);
   assert.equal(src.indexOf("briefCardDrill") >= 0, true);
   assert.equal(src.indexOf("BriefKpiDrill") >= 0, true);
+  assert.equal(src.indexOf("filterBriefExceptions") >= 0, true);
+  assert.equal(src.indexOf("briefYtdVsLytdPct") >= 0, true);
   assert.equal(src.indexOf("/api/mikes-360") >= 0, false);
 });

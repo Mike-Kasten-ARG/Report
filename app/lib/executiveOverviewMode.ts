@@ -49,5 +49,6 @@ export function pickBriefSlicePayload(payload: Record<string, unknown>) {
   };
   if ("lmtd" in payload) out.lmtd = payload.lmtd;
   if ("lytd" in payload) out.lytd = payload.lytd;
+  if ("lytdGp" in payload) out.lytdGp = payload.lytdGp;
   return out;
 }
