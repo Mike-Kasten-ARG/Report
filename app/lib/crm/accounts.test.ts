@@ -10,6 +10,8 @@ import {
   crmDatabaseUrlFromEnv,
   crmTenantMatchers,
   formatAccountLastTouch,
+  informCustNumText,
+  isUuidText,
   lastTouchesByAccountKey,
   mapCrmAccountRow,
   mapCrmAccountRows,
@@ -172,6 +174,43 @@ test("account book scope uses Inform cust_num, not nte_customer slsman", functio
   assert.match(table, /Last touch/);
   assert.match(table, /formatAccountLastTouch/);
   assert.doesNotMatch(table, /commission/i);
+});
+
+test("informCustNumText stores Inform cust_num text and never a UUID", function () {
+  assert.equal(isUuidText("57baba9b-11f3-4fb2-af43-a0354a48421b"), true);
+  assert.equal(isUuidText("0000238"), false);
+  assert.equal(
+    informCustNumText({
+      informCustomerId: "0000238",
+      accountNumber: "A-1",
+      nteCustomerId: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    }),
+    "0000238"
+  );
+  assert.equal(
+    informCustNumText({
+      informCustomerId: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+      accountNumber: "0004764",
+      nteCustomerId: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    }),
+    "0004764"
+  );
+  assert.equal(
+    informCustNumText({
+      informCustomerId: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb",
+      accountNumber: "cccccccc-1111-4111-8111-cccccccccccc",
+      nteCustomerId: "0000137",
+    }),
+    "0000137"
+  );
+  assert.equal(
+    informCustNumText({
+      informCustomerId: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+      accountNumber: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb",
+      nteCustomerId: "cccccccc-1111-4111-8111-cccccccccccc",
+    }),
+    ""
+  );
 });
 
 test("CRM_DATABASE_URL must not fall back to DATABASE_URL", function () {

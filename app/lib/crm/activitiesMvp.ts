@@ -8,7 +8,7 @@
  */
 
 import { getCrmAccount } from "./accounts";
-import { crmTenantMatchers } from "./accountsModel";
+import { crmTenantMatchers, informCustNumText, isUuidText } from "./accountsModel";
 import {
   CRM_ACTIVITIES_TABLE,
   CRM_TODAY_TZ,
@@ -396,7 +396,9 @@ export async function requireCrmFollowUpAccount(opts: {
   const accountCustNum = requireAccountCustNum(opts.accountCustNum);
   const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountCustNum });
   if (!account) throw new Error("Account not found");
-  return account.nteCustomerId || accountCustNum;
+  const inform = informCustNumText(account);
+  if (!inform || isUuidText(inform)) throw new Error("accountCustNum must be Inform cust_num text");
+  return inform;
 }
 
 export async function loadCrmFollowUpOpportunity(opts: {
@@ -406,9 +408,17 @@ export async function loadCrmFollowUpOpportunity(opts: {
   const opportunityId = requireOpportunityId(opts.opportunityId);
   const existing = await getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
   if (!existing || !existing.opportunity) throw new Error("Opportunity not found");
+  const rawAccount = text(existing.opportunity.nteCustomerId);
+  const account = rawAccount
+    ? await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: rawAccount })
+    : null;
+  const accountCustNum = account ? informCustNumText(account) : rawAccount;
+  if (accountCustNum && isUuidText(accountCustNum)) {
+    throw new Error("accountCustNum must be Inform cust_num text");
+  }
   return {
     opportunityId: existing.opportunity.id || opportunityId,
-    accountCustNum: text(existing.opportunity.nteCustomerId),
+    accountCustNum: accountCustNum,
   };
 }
 

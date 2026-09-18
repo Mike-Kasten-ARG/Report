@@ -62,7 +62,7 @@ Table is **LIVE**. App **never CREATE/ALTER**. Probe `SELECT 1 FROM public.crm_u
 
 Identity is `users.id`. Codes live on `nte_so_h.slsman`. `users` and `nte_customer` have **no** slsman. Admin: Master Settings → CRM salesman (`/master-settings/crm-salesman`) — INSERT/UPDATE/DELETE only. Needed DML: `SELECT, INSERT, UPDATE, DELETE`. **Do not CREATE** `crm_user_slsman` / `crm_manager_reps`. **No NTE_* ALTER.**
 
-Manager inactivity exceptions (`GET /api/crm/exceptions/inactivity`, Home + Today panel) are a **read-only** query: `crm_user_salesman` + `crm_activities`. Manager/master only. No new table.
+Manager inactivity exceptions (`GET /api/crm/exceptions/inactivity`, Home + Today panel) are a **read-only** query: `crm_user_salesman` + `nte_so_h` book (`slsman` → `cust_num`) + `crm_activities.account_cust_num` (Inform text). Manager **and master**. One row per slsman. Tenant week is Monday–Sunday `America/New_York` (`date_trunc('week', …)`). No new table. No `NTE_*` ALTER.
 
 ### CRM — no commissions
 

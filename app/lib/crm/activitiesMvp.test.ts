@@ -293,6 +293,8 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(src, /getCrmAccount/);
   assert.match(src, /getCrmOpportunity/);
   assert.match(src, /requireCrmFollowUpParents/);
+  assert.match(src, /informCustNumText/);
+  assert.match(src, /accountCustNum must be Inform cust_num text/);
   assert.match(src, /opportunity does not belong to this account/);
   assert.doesNotMatch(model, /from ["']@neondatabase|getCrmSql\(|process\.env\.CRM_DATABASE_URL/);
   assert.match(actions, /^"use server";/);

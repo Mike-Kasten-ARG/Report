@@ -38,6 +38,27 @@ export function isCrmTenantUuid(value: unknown): boolean {
   return UUID_RE.test(textField(value));
 }
 
+/** True when a stored account key is a UUID, not an Inform cust_num. */
+export function isUuidText(value: unknown): boolean {
+  return UUID_RE.test(textField(value));
+}
+
+/**
+ * Inform cust_num for crm_activities.account_cust_num.
+ * Prefer inform_customer_id / account_number. Never persist a UUID.
+ */
+export function informCustNumText(
+  account: Pick<CrmAccount, "informCustomerId" | "accountNumber" | "nteCustomerId">
+): string {
+  const inform = textField(account.informCustomerId);
+  if (inform && !isUuidText(inform)) return inform;
+  const acct = textField(account.accountNumber);
+  if (acct && !isUuidText(acct)) return acct;
+  const id = textField(account.nteCustomerId);
+  if (id && !isUuidText(id)) return id;
+  return "";
+}
+
 /**
  * Resolve the nte_customer tenant_id to query.
  * Session UUID wins. YB company tag maps to the locked YB tenant.

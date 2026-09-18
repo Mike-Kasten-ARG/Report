@@ -33,11 +33,21 @@ Not shown on Ask Mike BI or Collections chrome.
 
 ## Manager exceptions (inactivity)
 
-Manager and master only (`role=manager` / master). Salespeople never see the whole-team list.
+Manager and **master** (`role=manager` / master / Auth.js `isMaster`). Master must work even when no manager-role user is signed in. Salespeople never see the whole-team list.
 
-`GET /api/crm/exceptions/inactivity` reads `crm_user_salesman` (BI) plus `crm_activities` (CRM_DATABASE_URL) and lists mapped **salespeople** with zero activity rows in the current tenant week. The same panel renders on `/crm` (after KPIs) and `/crm/today`.
+`GET /api/crm/exceptions/inactivity` lists mapped **salesperson slsman rows** with zero `crm_activities` on their Inform book this tenant week. CT and H can share a `user_id` and still list separately because books differ.
 
-**Tenant week:** Sunday–Saturday in `America/New_York` — the same timezone CRM Today already uses for due buckets, and the same Sunday start as BI “this week” (`weekSalesWindows`). An activity counts when `created_at` is in `[Sunday 00:00 NY, next Sunday 00:00 NY)`. Authors match `crm_activities.created_by` to `users.username` or `users.id`.
+**Join (primary):** `nte_so_h.slsman` → `DISTINCT cust_num` → `crm_activities.account_cust_num` (Inform **text**, never UUID). Do not use `created_by` as the primary join.
+
+**Tenant week:** Monday–Sunday in `America/New_York` — Postgres `date_trunc('week', now() AT TIME ZONE 'America/New_York')`. An activity counts when `created_at` is in `[Monday 00:00 NY, next Monday 00:00 NY)` and `account_cust_num` is Inform text (UUID leftovers are skipped). Same timezone as CRM Today due buckets; BI “this week” remains Sunday-start and is not this list.
+
+YB acceptance smoke (do not hardcode in the app): CT book ≈ 1 cust / 0 week activities → inactive; H book ≈ 97 custs / 0 week activities → inactive.
+
+**`account_cust_num`:** writers persist Inform `cust_num` via `informCustNumText` (prefer `inform_customer_id` / `account_number`). Heal leftover UUID rows with `scripts/crm-normalize-account-cust-num.sql` on **CRM_DATABASE_URL** only (UPDATE `crm_*`, never ALTER `NTE_*`).
+
+**Seed hook:** `scripts/crm-yb-inactivity-seed.sql` inserts a handful of opps + notes on real YB Inform cust_nums (`0000238`, `0000189`, `0004764`, `0000137`, `0004399`, optional `0002628` / `0007222`). Notes are dated 14 days back so they do not clear this week’s inactivity list. UI empty-state works if the seed has not been applied.
+
+YB manager demo (when present): username `manager` / `8db4f441-2717-4dc6-b979-3797e41ad5e2` / `role=manager` / `slsman=*`. Gate is manager **or** master.
 
 No new `crm_*` table. No `NTE_*` ALTER. No commissions.
 
@@ -61,5 +71,5 @@ No `crm_account_slsman` cache in this MVP. No Hermes product changes.
 3. Salesperson `CT`: only customers that appear on `nte_so_h` with `slsman = CT`.
 4. Direct URL to another rep’s account → 404.
 5. Variance on an in-book account loads; out-of-book does not.
-6. Manager / master: Home and Today show **Manager exceptions** (salespeople with zero `crm_activities` this Sunday–Saturday NY week). Empty copy when everyone logged.
+6. Manager / master: Home and Today show **Manager exceptions** (per-slsman books with zero Inform `account_cust_num` activity this Monday–Sunday NY week). Empty copy when every book logged.
 7. Salesperson: no whole-team inactivity list on Home, Today, or `GET /api/crm/exceptions/inactivity` (403).

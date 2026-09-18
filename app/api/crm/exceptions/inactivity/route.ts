@@ -21,7 +21,8 @@ export async function GET() {
         tenantId: gated.tenantId,
         source: {
           env: ["DATABASE_URL", "CRM_DATABASE_URL"],
-          tables: ["public.crm_user_salesman", "public.crm_activities"],
+          tables: ["public.crm_user_salesman", "public.nte_so_h", "public.crm_activities"],
+          join: "nte_so_h.slsman → cust_num → crm_activities.account_cust_num (Inform text)",
         },
       },
       { headers: { "Cache-Control": "no-store" } }

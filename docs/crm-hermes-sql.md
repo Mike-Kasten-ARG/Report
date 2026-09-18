@@ -47,3 +47,5 @@ Owner pack already includes:
 - `crm_opportunities_next_action_due_idx` on `(tenant_id, next_action_due)` where `next_action_due IS NOT NULL`
 
 Follow-ups only (`call` / `email` / `note`). Do not add pay-split columns.
+
+`crm_activities.account_cust_num` is Inform `cust_num` **text**, not `nte_customer.id` UUID. Writers use `informCustNumText`. Heal leftover UUID rows with `scripts/crm-normalize-account-cust-num.sql` (UPDATE `crm_*` only — never ALTER `NTE_*`). YB Ask Mike seed: `scripts/crm-yb-inactivity-seed.sql`.

@@ -53,7 +53,7 @@ export default function CrmManagerExceptionsPanel({
             const codes = row.slsman && row.slsman.length ? row.slsman.join(" · ") : "";
             return (
               <li
-                key={row.userId}
+                key={row.userId + ":" + (row.slsman[0] || "")}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-m-border bg-m-dark/40 px-3 py-2.5"
               >
                 <span className="text-sm font-medium text-white">{row.username}</span>

@@ -1,16 +1,20 @@
 /**
  * CRM #6 manager inactivity exceptions.
- * Salespeople: public.crm_user_salesman on BI DATABASE_URL.
- * Activities this week: public.crm_activities on CRM_DATABASE_URL.
+ * Salespeople: public.crm_user_salesman on BI DATABASE_URL (one row per slsman).
+ * Book: nte_so_h.slsman → DISTINCT cust_num (Inform text).
+ * Week notes: public.crm_activities.account_cust_num on CRM_DATABASE_URL
+ * (skip UUID leftovers). Inactive when book ∩ week cust_nums is empty.
+ * Tenant week = date_trunc('week', now() AT TIME ZONE America/New_York).
  * Probe only. Never CREATE/ALTER. Never touch NTE_*. Not a pay object.
  */
 
 import { NextResponse } from "next/server";
-import { canViewCrmManagerExceptions } from "../auth/crmRoles";
+import { canViewCrmManagerExceptions, nteCompanyTagForBook, uniqueSalesmanKeys } from "../auth/crmRoles";
+import { loadSoCustomerNums } from "../auth/crmRolesStore";
 import { loadTenantCrmSalesmanRows } from "../auth/crmSalesmanAdminStore";
 import { getSql } from "../db";
 import { requireCrmAccountsApi } from "./accountsAuth";
-import { crmTenantMatchers } from "./accountsModel";
+import { crmTenantMatchers, isUuidText } from "./accountsModel";
 import { CRM_ACTIVITIES_TABLE, CRM_TODAY_TZ } from "./activitiesMvpModel";
 import { getCrmSql } from "./db";
 import {
@@ -34,7 +38,7 @@ export {
 export type { CrmInactivityPayload, CrmSalespersonException, CrmTenantWeek } from "./inactivityExceptionsModel";
 
 const TENANT_CANDIDATES = ["tenant_id", "tenant"];
-const CREATED_BY_CANDIDATES = ["created_by", "createdby", "author"];
+const ACCOUNT_CANDIDATES = ["account_cust_num", "customer_id", "nte_customer_id", "account_id"];
 const CREATED_AT_CANDIDATES = ["created_at", "createdat", "inserted_at"];
 
 function ident(name: string): string {
@@ -70,7 +74,9 @@ async function queryRows(sql: any, query: string, params: unknown[] = []): Promi
   return [];
 }
 
-async function loadActivityWeekColumns(sql: any): Promise<{ tenant: string; createdBy: string | null; createdAt: string }> {
+async function loadActivityWeekColumns(
+  sql: any
+): Promise<{ tenant: string; accountCustNum: string | null; createdAt: string }> {
   await requireCrmTable(sql, CRM_ACTIVITIES_TABLE, "SELECT");
   const rows = await queryRows(
     sql,
@@ -85,7 +91,7 @@ async function loadActivityWeekColumns(sql: any): Promise<{ tenant: string; crea
   }
   return {
     tenant: requireColumn(available, TENANT_CANDIDATES, "tenant_id"),
-    createdBy: pickColumn(available, CREATED_BY_CANDIDATES),
+    accountCustNum: pickColumn(available, ACCOUNT_CANDIDATES),
     createdAt: requireColumn(available, CREATED_AT_CANDIDATES, "created_at"),
   };
 }
@@ -100,11 +106,11 @@ function tenantInSql(tenantCol: string, matchers: string[], params: unknown[]): 
   return "TRIM(" + ident(tenantCol) + "::text) IN (" + placeholders.join(", ") + ")";
 }
 
-async function listActivityAuthorsThisWeek(opts: { tenantId: string; weekStart: string }): Promise<string[]> {
+async function listWeekActivityCustNums(opts: { tenantId: string; weekStart: string }): Promise<string[]> {
   return wrapCrmDb(CRM_ACTIVITIES_TABLE, "SELECT", async function () {
     const sql = getCrmSql();
     const cols = await loadActivityWeekColumns(sql);
-    if (!cols.createdBy) return [];
+    if (!cols.accountCustNum) return [];
     const params: unknown[] = [];
     const tenantSql = tenantInSql(cols.tenant, crmTenantMatchers(opts.tenantId), params);
     params.push(opts.weekStart);
@@ -113,22 +119,39 @@ async function listActivityAuthorsThisWeek(opts: { tenantId: string; weekStart: 
       tenantSql,
       ident(cols.createdAt) + " >= (" + startPlaceholder + " AT TIME ZONE '" + CRM_TODAY_TZ + "')",
       ident(cols.createdAt) + " < ((" + startPlaceholder + " + 7) AT TIME ZONE '" + CRM_TODAY_TZ + "')",
-      "NULLIF(TRIM(" + ident(cols.createdBy) + "::text), '') IS NOT NULL",
+      "NULLIF(TRIM(" + ident(cols.accountCustNum) + "::text), '') IS NOT NULL",
     ];
     const rows = await queryRows(
       sql,
-      `SELECT DISTINCT TRIM(${ident(cols.createdBy)}::text) AS created_by
+      `SELECT DISTINCT TRIM(${ident(cols.accountCustNum)}::text) AS account_cust_num
          FROM ${CRM_ACTIVITIES_TABLE}
         WHERE ${where.join(" AND ")}`,
       params
     );
     const out: string[] = [];
     for (let i = 0; i < rows.length; i++) {
-      const author = text(rows[i].created_by);
-      if (author) out.push(author);
+      const num = text(rows[i].account_cust_num);
+      if (!num || isUuidText(num)) continue;
+      out.push(num);
     }
     return out;
   });
+}
+
+async function loadBooksBySlsman(opts: { salesmanKeys: string[]; companyTag: string | null }): Promise<Record<string, string[]>> {
+  const codes = uniqueSalesmanKeys(opts.salesmanKeys);
+  const out: Record<string, string[]> = {};
+  for (let i = 0; i < codes.length; i++) out[codes[i].toLowerCase()] = [];
+  if (!codes.length || !opts.companyTag) return out;
+  const settled = await Promise.all(
+    codes.map(function (code) {
+      return loadSoCustomerNums({ salesmanKeys: [code], companyTag: opts.companyTag });
+    })
+  );
+  for (let i = 0; i < codes.length; i++) {
+    out[codes[i].toLowerCase()] = settled[i];
+  }
+  return out;
 }
 
 function boolish(value: unknown): boolean {
@@ -189,8 +212,29 @@ export async function loadCrmInactivityExceptions(opts: { tenantId: string; now?
     })
   );
   const salespeople = listTenantSalespeople(mappings, users);
-  const authors = await listActivityAuthorsThisWeek({ tenantId: opts.tenantId, weekStart: week.weekStart });
-  return buildInactivityPayload({ week: week, salespeople: salespeople, authors: authors });
+  const companyTag = nteCompanyTagForBook({ tenantId: opts.tenantId });
+  const codes: string[] = [];
+  for (let i = 0; i < salespeople.length; i++) {
+    const sls = salespeople[i].slsman;
+    for (let j = 0; j < sls.length; j++) codes.push(sls[j]);
+  }
+  const books = await loadBooksBySlsman({ salesmanKeys: codes, companyTag: companyTag });
+  const withBooks = salespeople.map(function (person) {
+    const book: string[] = [];
+    const seen: Record<string, boolean> = {};
+    for (let i = 0; i < person.slsman.length; i++) {
+      const rows = books[person.slsman[i].toLowerCase()] || [];
+      for (let j = 0; j < rows.length; j++) {
+        const key = rows[j].toLowerCase();
+        if (!key || seen[key]) continue;
+        seen[key] = true;
+        book.push(rows[j]);
+      }
+    }
+    return { ...person, bookCustNums: book };
+  });
+  const weekCustNums = await listWeekActivityCustNums({ tenantId: opts.tenantId, weekStart: week.weekStart });
+  return buildInactivityPayload({ week: week, salespeople: withBooks, weekCustNums: weekCustNums });
 }
 
 export async function loadCrmInactivityExceptionsSafe(tenantId: string): Promise<{

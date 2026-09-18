@@ -32,6 +32,8 @@ export {
   applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
   formatAccountLastTouch,
+  informCustNumText,
+  isUuidText,
   lastTouchesByAccountKey,
   mapCrmAccountRow,
   mapCrmAccountRows,
@@ -492,8 +494,13 @@ export async function getCrmAccount(opts: {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [nteCustomerId];
+  const idMatch = [ident(cols.id) + "::text = $1"];
+  if (cols.informCustomerId) idMatch.push("TRIM(" + ident(cols.informCustomerId) + "::text) = $1");
+  if (cols.accountNumber && cols.accountNumber !== cols.informCustomerId) {
+    idMatch.push("TRIM(" + ident(cols.accountNumber) + "::text) = $1");
+  }
   const where = [
-    ident(cols.id) + "::text = $1",
+    "(" + idMatch.join(" OR ") + ")",
     tenantWhere(cols, crmTenantMatchers(opts.tenantId), params),
     customerBookWhere(cols, opts.scope, params),
   ];

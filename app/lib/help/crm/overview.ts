@@ -38,7 +38,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "You are capturing a company that is not in the book yet — that is a prospect, created on Accounts.",
             "You are working Lead → Quote → Won or Lost, or reviewing quotes that are still out.",
             "You want today’s calls on the phone (Today), closest-first on Accounts or Contacts (Near me), or YTD vs last year on one account (Variance).",
-            "You manage the book and need to see who has not logged a CRM activity this week — that list is on Home and Today for managers and masters only.",
+            "You manage the book and need to see which salesperson books have no CRM activity this week — that list is on Home and Today for managers and masters only.",
             "You want Mike to quote the book or Predict slip / expiry / stall — start on Home (Ask your book / Predict), or open Ask Mike from the CRM header, not the BI sidebar.",
           ],
         },

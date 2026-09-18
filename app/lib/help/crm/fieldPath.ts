@@ -36,7 +36,7 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
             "You just hung up and want the note saved before the next driveway.",
             "The buyer moved — you need to change Quote, Won, or Lost on the phone.",
             "You want closest-first on today’s list, then work the top cards.",
-            "You are a manager or master checking who on the team has not logged a CRM activity this week — the Manager exceptions panel sits above today’s stops.",
+            "You are a manager or master checking which salesperson books have no CRM activity this week — the Manager exceptions panel sits above today’s stops.",
           ],
         },
         {

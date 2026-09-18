@@ -1,6 +1,7 @@
 /**
  * CRM #6 manager inactivity exceptions — client-safe model.
- * Tenant week matches CRM Today + BI “this week”: Sunday–Saturday in America/New_York.
+ * Tenant week = Monday–Sunday in America/New_York
+ * (Postgres: date_trunc('week', now() AT TIME ZONE 'America/New_York')).
  * Persistence / SQL lives in inactivityExceptions.ts. Not a pay object.
  */
 
@@ -12,11 +13,10 @@ import {
   type CrmUserRole,
 } from "../auth/crmRoles";
 import { CRM_TODAY_TZ, crmLocalIsoDate, formatCrmDay } from "./activitiesMvpModel";
-import { sundayOnOrBefore } from "../years";
 
 export const CRM_INACTIVITY_API = "/api/crm/exceptions/inactivity";
 export const CRM_TENANT_WEEK_TZ = CRM_TODAY_TZ;
-export const CRM_TENANT_WEEK_STARTS_ON = "sunday" as const;
+export const CRM_TENANT_WEEK_STARTS_ON = "monday" as const;
 
 export type CrmMappedSalesmanUser = {
   userId: string;
@@ -35,6 +35,8 @@ export type CrmSalespersonException = {
   userId: string;
   username: string;
   slsman: string[];
+  /** Inform cust_num book from nte_so_h. Used for inactivity, not created_by. */
+  bookCustNums?: string[];
 };
 
 export type CrmTenantWeek = {
@@ -93,10 +95,25 @@ export function crmTenantWeekLabel(weekStart: string, weekEnd: string): string {
   return start + " – " + end;
 }
 
-/** Sunday–Saturday containing as-of, in America/New_York (CRM Today / BI this week). */
+/**
+ * Monday on or before an America/New_York calendar ISO date.
+ * Same start as Postgres date_trunc('week', ts AT TIME ZONE 'America/New_York').
+ */
+export function mondayOnOrBefore(iso: string): string {
+  const raw = text(iso);
+  const y = parseInt(raw.slice(0, 4), 10);
+  const m = parseInt(raw.slice(5, 7), 10);
+  const d = parseInt(raw.slice(8, 10), 10);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return raw;
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const daysBack = dow === 0 ? 6 : dow - 1;
+  return addCrmIsoDays(raw, -daysBack);
+}
+
+/** Monday–Sunday containing as-of, in America/New_York (date_trunc week). */
 export function crmTenantWeek(now?: Date): CrmTenantWeek {
   const asOf = crmLocalIsoDate(now);
-  const weekStart = sundayOnOrBefore(asOf);
+  const weekStart = mondayOnOrBefore(asOf);
   const weekEnd = addCrmIsoDays(weekStart, 6);
   return {
     timezone: CRM_TENANT_WEEK_TZ,
@@ -171,19 +188,27 @@ export function listTenantSalespeople(
     const user = byId[mapped.userId];
     if (user && user.isMaster) continue;
     if (user && user.active === false) continue;
-    out.push({
-      userId: mapped.userId,
-      username: text(user && user.username) || mapped.userId,
-      slsman: mapped.slsman.filter(function (code) {
-        return code !== "*";
-      }),
+    const codes = mapped.slsman.filter(function (code) {
+      return code && code !== "*";
     });
+    if (!codes.length) continue;
+    for (let j = 0; j < codes.length; j++) {
+      out.push({
+        userId: mapped.userId,
+        username: text(user && user.username) || mapped.userId,
+        slsman: [codes[j]],
+      });
+    }
   }
   out.sort(function (a, b) {
     const left = a.username.toLowerCase();
     const right = b.username.toLowerCase();
     if (left < right) return -1;
     if (left > right) return 1;
+    const leftCode = (a.slsman[0] || "").toLowerCase();
+    const rightCode = (b.slsman[0] || "").toLowerCase();
+    if (leftCode < rightCode) return -1;
+    if (leftCode > rightCode) return 1;
     return a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0;
   });
   return out;
@@ -224,13 +249,27 @@ export function salespersonLoggedActivity(
   return false;
 }
 
+/** Primary join: Inform cust_num on the slsman book vs crm_activities.account_cust_num. */
+export function salespersonBookHasActivity(
+  bookCustNums: Iterable<unknown> | null | undefined,
+  weekCustNums: Iterable<unknown>
+): boolean {
+  const week = authorKeySet(weekCustNums);
+  const book = bookCustNums == null ? [] : Array.from(bookCustNums);
+  for (let i = 0; i < book.length; i++) {
+    const key = authorKey(book[i]);
+    if (key && week[key]) return true;
+  }
+  return false;
+}
+
 export function inactiveSalespeople(
   people: CrmSalespersonException[],
-  authors: Iterable<unknown>
+  weekCustNums: Iterable<unknown>
 ): CrmSalespersonException[] {
   const out: CrmSalespersonException[] = [];
   for (let i = 0; i < people.length; i++) {
-    if (!salespersonLoggedActivity(people[i], authors)) out.push(people[i]);
+    if (!salespersonBookHasActivity(people[i].bookCustNums, weekCustNums)) out.push(people[i]);
   }
   return out;
 }
@@ -244,16 +283,16 @@ export function inactivityEmptyCopy(kind: "all-logged" | "no-salespeople"): CrmI
   }
   return {
     title: "Everyone logged activity this week",
-    body: "All mapped salespeople have at least one CRM activity in this tenant week.",
+    body: "All mapped salespeople have at least one CRM activity on their book in this tenant week.",
   };
 }
 
 export function buildInactivityPayload(opts: {
   week: CrmTenantWeek;
   salespeople: CrmSalespersonException[];
-  authors: Iterable<unknown>;
+  weekCustNums: Iterable<unknown>;
 }): CrmInactivityPayload {
-  const inactive = inactiveSalespeople(opts.salespeople, opts.authors);
+  const inactive = inactiveSalespeople(opts.salespeople, opts.weekCustNums);
   const salespersonCount = opts.salespeople.length;
   const empty = inactive.length === 0;
   let emptyCopy: CrmInactivityEmptyCopy | null = null;

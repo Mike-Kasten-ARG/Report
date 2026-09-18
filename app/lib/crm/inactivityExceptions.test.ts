@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canViewCrmManagerExceptions, resolveCrmBookScope } from "../auth/crmRoles";
-import { weekSalesWindows } from "../years";
 import {
   CRM_INACTIVITY_API,
   CRM_TENANT_WEEK_STARTS_ON,
@@ -17,6 +16,7 @@ import {
   inactivityEmptyCopy,
   inactiveSalespeople,
   listTenantSalespeople,
+  mondayOnOrBefore,
   salespersonLoggedActivity,
 } from "./inactivityExceptionsModel";
 
@@ -27,21 +27,22 @@ function read(rel: string) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-test("tenant week is Sunday–Saturday in America/New_York, same as BI this week", function () {
+test("tenant week is Monday–Sunday in America/New_York (date_trunc week)", function () {
   const friday = new Date("2026-09-18T16:00:00.000Z");
   const week = crmTenantWeek(friday);
-  const sales = weekSalesWindows("2026-09-18");
   assert.equal(week.timezone, "America/New_York");
   assert.equal(CRM_TENANT_WEEK_TZ, "America/New_York");
-  assert.equal(week.startsOn, "sunday");
-  assert.equal(CRM_TENANT_WEEK_STARTS_ON, "sunday");
+  assert.equal(week.startsOn, "monday");
+  assert.equal(CRM_TENANT_WEEK_STARTS_ON, "monday");
   assert.equal(week.asOf, "2026-09-18");
-  assert.equal(week.weekStart, "2026-09-13");
-  assert.equal(week.weekEnd, "2026-09-19");
-  assert.equal(week.weekStart, sales.thisWeekStart);
-  assert.equal(addCrmIsoDays("2026-09-13", 6), "2026-09-19");
-  assert.match(week.label, /Sep 13/);
-  assert.match(week.label, /Sep 19/);
+  assert.equal(mondayOnOrBefore("2026-09-18"), "2026-09-14");
+  assert.equal(mondayOnOrBefore("2026-09-14"), "2026-09-14");
+  assert.equal(mondayOnOrBefore("2026-09-13"), "2026-09-07");
+  assert.equal(week.weekStart, "2026-09-14");
+  assert.equal(week.weekEnd, "2026-09-20");
+  assert.equal(addCrmIsoDays("2026-09-14", 6), "2026-09-20");
+  assert.match(week.label, /Sep 14/);
+  assert.match(week.label, /Sep 20/);
 });
 
 test("only mapped salespeople are inactivity candidates; manager/master/inactive drop out", function () {
@@ -74,24 +75,23 @@ test("only mapped salespeople are inactivity candidates; manager/master/inactive
     { id: "u-login-master", username: "root", active: true, isMaster: true },
     { id: "u-off", username: "gone", active: false },
   ]);
-  assert.deepEqual(people, [{ userId: "u-sales", username: "lee", slsman: ["CT", "H"] }]);
+  assert.deepEqual(people, [
+    { userId: "u-sales", username: "lee", slsman: ["CT"] },
+    { userId: "u-sales", username: "lee", slsman: ["H"] },
+  ]);
 });
 
-test("activity authors match username or user id, case-insensitive", function () {
-  const lee = { userId: "u-sales", username: "Lee", slsman: ["CT"] };
-  assert.equal(salespersonLoggedActivity(lee, ["lee"]), true);
-  assert.equal(salespersonLoggedActivity(lee, ["U-SALES"]), true);
-  assert.equal(salespersonLoggedActivity(lee, ["pat"]), false);
+test("inactivity is book-based on Inform cust_num, not created_by", function () {
+  const leeCt = { userId: "u-sales", username: "Lee", slsman: ["CT"], bookCustNums: ["0000238"] };
+  const leeH = { userId: "u-sales", username: "Lee", slsman: ["H"], bookCustNums: ["0004764"] };
+  assert.equal(salespersonLoggedActivity(leeCt, ["lee"]), true);
   assert.equal(authorKey(" Lee "), "lee");
-  const inactive = inactiveSalespeople(
-    [lee, { userId: "u-pat", username: "pat", slsman: ["GL"] }],
-    ["lee"]
-  );
+  const inactive = inactiveSalespeople([leeCt, leeH], ["0000238"]);
   assert.deepEqual(
     inactive.map(function (row) {
-      return row.username;
+      return row.slsman[0];
     }),
-    ["pat"]
+    ["H"]
   );
 });
 
@@ -99,8 +99,8 @@ test("payload empty states: everyone logged vs no salespeople", function () {
   const week = crmTenantWeek(new Date("2026-09-18T16:00:00.000Z"));
   const allLogged = buildInactivityPayload({
     week: week,
-    salespeople: [{ userId: "u-sales", username: "lee", slsman: ["CT"] }],
-    authors: ["lee"],
+    salespeople: [{ userId: "u-sales", username: "lee", slsman: ["CT"], bookCustNums: ["0000238"] }],
+    weekCustNums: ["0000238"],
   });
   assert.equal(allLogged.empty, true);
   assert.equal(allLogged.inactive.length, 0);
@@ -108,14 +108,14 @@ test("payload empty states: everyone logged vs no salespeople", function () {
   assert.deepEqual(allLogged.emptyCopy, inactivityEmptyCopy("all-logged"));
   assert.match(allLogged.emptyCopy && allLogged.emptyCopy.title ? allLogged.emptyCopy.title : "", /Everyone logged/i);
 
-  const noneMapped = buildInactivityPayload({ week: week, salespeople: [], authors: [] });
+  const noneMapped = buildInactivityPayload({ week: week, salespeople: [], weekCustNums: [] });
   assert.equal(noneMapped.empty, true);
   assert.deepEqual(noneMapped.emptyCopy, inactivityEmptyCopy("no-salespeople"));
 
   const quiet = buildInactivityPayload({
     week: week,
-    salespeople: [{ userId: "u-sales", username: "lee", slsman: ["CT"] }],
-    authors: [],
+    salespeople: [{ userId: "u-sales", username: "lee", slsman: ["CT"], bookCustNums: ["0000238"] }],
+    weekCustNums: [],
   });
   assert.equal(quiet.empty, false);
   assert.equal(quiet.emptyCopy, null);
@@ -145,13 +145,30 @@ test("API and UI stay additive crm_* reads — no NTE ALTER, no commissions, sal
   assert.match(api, /Manager or master only|canViewCrmManagerExceptions|requireCrmManagerExceptionsApi/);
   assert.match(store, /crm_user_salesman/);
   assert.match(store, /crm_activities/);
+  assert.match(store, /loadSoCustomerNums/);
+  assert.match(store, /account_cust_num/);
   assert.match(store, /America\/New_York|CRM_TODAY_TZ/);
   assert.match(store, /AT TIME ZONE/);
+  assert.match(store, /date_trunc|isUuidText/);
+  assert.doesNotMatch(store, /created_by/);
   assert.match(panel, /data-testid="crm-manager-exceptions"/);
+  assert.match(panel, /userId \+ ":" \+ \(row\.slsman\[0\]/);
   assert.match(home, /showManagerExceptions/);
   assert.match(homePage, /canViewCrmManagerExceptions/);
   assert.match(today, /canViewCrmManagerExceptions/);
   assert.match(today, /CrmManagerExceptionsPanel/);
+  const seed = read("scripts/crm-yb-inactivity-seed.sql");
+  const normalize = read("scripts/crm-normalize-account-cust-num.sql");
+  assert.match(seed, /0000238/);
+  assert.match(seed, /0000189/);
+  assert.match(seed, /0004764/);
+  assert.match(seed, /0000137/);
+  assert.match(seed, /0004399/);
+  assert.match(seed, /account_cust_num/);
+  assert.doesNotMatch(seed, /0006856/);
+  assert.doesNotMatch(seed, /ALTER TABLE public\.nte_/i);
+  assert.match(normalize, /UPDATE public\.crm_activities/);
+  assert.doesNotMatch(normalize, /ALTER TABLE public\.nte_/i);
   assert.doesNotMatch(blob, /commission|SPIF|payout/i);
   assert.doesNotMatch(blob, /ALTER TABLE/i);
   assert.doesNotMatch(blob, /CREATE TABLE/i);
