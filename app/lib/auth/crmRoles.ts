@@ -4,7 +4,7 @@
  * - isMaster login or slsman='*' or role=master → all
  * - role=manager → all codes / full tenant
  * - salesperson → DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user’s codes)
- * users / nte_customer have no slsman. No commissions. No NTE_* ALTER.
+ * users / nte_customer have no slsman. No NTE_* ALTER.
  */
 
 export const CRM_USER_ROLES = ["salesperson", "manager", "master"] as const;

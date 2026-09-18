@@ -26,7 +26,7 @@ Master is already seeded `slsman='*'` for tenants yb + mg.
 - Quotes (via the same customer book)
 - Account variance — 404 if the account is outside the book
 
-No commissions. No `crm_account_slsman` cache in this MVP. No Hermes product changes.
+No `crm_account_slsman` cache in this MVP. No Hermes product changes.
 
 ## Verify
 
