@@ -415,6 +415,32 @@ test("product-line chooser and 360 identity overlay names and keep ids", functio
   assert.equal(payload.identity.score, 72);
 });
 
+test("meeting Brief payload overlays account name in headline and text", function () {
+  const payload = applyDemoOverlay({
+    nteCustomerId: "0000238",
+    accountName: "NET POWER ELECTRIC CORP",
+    informCustomerId: "0000238",
+    salesman: "Dana Miles",
+    headline: "60-second brief for NET POWER ELECTRIC CORP.",
+    text: "60-second brief for NET POWER ELECTRIC CORP. YTD $1.0M vs prior.",
+    brief: {
+      nteCustomerId: "0000238",
+      accountName: "NET POWER ELECTRIC CORP",
+      opener: "60-second brief for NET POWER ELECTRIC CORP.",
+      text: "60-second brief for NET POWER ELECTRIC CORP. YTD $1.0M vs prior.",
+    },
+  });
+  const overlaid = overlayCustomerName("0000238");
+  assert.equal(payload.accountName, overlaid);
+  assert.notEqual(payload.accountName, "NET POWER ELECTRIC CORP");
+  assert.equal(payload.salesman, overlaySalesmanName("Dana Miles"));
+  assert.equal(payload.nteCustomerId, "0000238");
+  assert.equal(payload.headline.indexOf("NET POWER ELECTRIC CORP"), -1);
+  assert.equal(payload.text.indexOf("NET POWER ELECTRIC CORP"), -1);
+  assert.match(payload.headline, new RegExp(overlaid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.equal(payload.brief.accountName, overlaid);
+});
+
 test("demo overlay never ALTERs warehouse tables", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);

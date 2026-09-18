@@ -6,6 +6,7 @@ import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
 import CrmTodayLogSlot from "../../components/crm/CrmTodayLogSlot";
 import CrmTodayStageSlot from "../../components/crm/CrmTodayStageSlot";
+import PrepThisMeetingButton from "../../components/crm/PrepThisMeetingButton";
 import { UiError, UiLoading } from "../../components/UiStates";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import {
@@ -225,6 +226,14 @@ export default function CrmFieldClient({
                     followUpAt={row.followUpAt || date}
                     type={logType}
                     onLogged={load}
+                  />
+                  <PrepThisMeetingButton
+                    accountId={row.accountId}
+                    accountName={row.accountName}
+                    opportunityName={row.opportunityName}
+                    followUpAt={row.followUpAt || date}
+                    label="Prep"
+                    className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm"
                   />
                   <Link href={row.href} className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm">
                     Open

@@ -1,6 +1,7 @@
 import { listCrmAccounts, getCrmAccount } from "./accounts";
 import { resolveCrmTenantId } from "./accountsModel";
 import { loadCrmAccountPrep } from "./accountPrepLoad";
+import { loadCrmMeetingPrep } from "./meetingPrepLoad";
 import { listCrmAuditEvents } from "./audit";
 import { loadCrmContacts } from "./contacts";
 import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
@@ -94,6 +95,55 @@ function scopedAccount(ctx: CrmAskCtx, args: Record<string, unknown>) {
 }
 
 export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
+  {
+    name: "get_crm_meeting_prep",
+    description:
+      "60-second CRM meeting Brief: recent buy, YTD variance, open opportunities, and last CRM touch. Account-scoped. Status and $ only. Not the account talk-track.",
+    parameters: {
+      type: "object",
+      properties: {
+        nteCustomerId: { type: "string", description: "Account id (nteCustomerId or Inform cust_num)" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const nteCustomerId = scopedAccount(ctx, args);
+      if (!nteCustomerId) {
+        return { ok: false, error: "Open an account, or name the account to prep this meeting." };
+      }
+      const loaded = await loadCrmMeetingPrep({
+        request: ctx.request || new Request("https://local.invalid/api/ask"),
+        tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
+        accountId: nteCustomerId,
+      });
+      if (!loaded.ok) return { ok: false, error: loaded.error };
+      const context = loaded.context;
+      return {
+        ok: true,
+        data: {
+          brief: context.brief,
+          text: context.text,
+          headline: context.headline,
+          accountName: context.accountName,
+          salesman: context.salesman,
+          sources: context.sources,
+          sourceNote: context.sourceNote,
+          hrefs: context.hrefs,
+        },
+        sources: [
+          src("CRM Account", context.hrefs.account, "meeting Brief"),
+          src("Account variance", context.hrefs.variance, "YTD vs prior"),
+        ],
+        nextSteps: [
+          step("Open this account", context.hrefs.account),
+          step("Open pipeline", CRM_OPPORTUNITIES_HREF),
+          step("Open Quotes", CRM_QUOTES_HREF),
+        ],
+      };
+    },
+  },
   {
     name: "get_crm_account_prep",
     description:

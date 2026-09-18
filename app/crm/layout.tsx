@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import CrmAskMikeHost from "../components/CrmAskMikeHost";
+import CrmMeetingPrepHost from "../components/crm/CrmMeetingPrepHost";
 import CrmChrome from "../components/CrmChrome";
 import CrmBookModeBadge, { CrmBookModeBadgeFallback } from "../components/crm/CrmBookModeBadge";
 import { requireProductPage } from "../lib/auth/requireProductPage";
@@ -34,6 +35,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
       />
       <main className="relative z-0 flex-1">{children}</main>
       <CrmAskMikeHost />
+      <CrmMeetingPrepHost />
     </div>
   );
 }

@@ -41,7 +41,7 @@ function asAccount(row: CrmAccount | null): CrmAccountPrepAccount | null {
   };
 }
 
-async function resolvePrepAccount(opts: { tenantId: string; accountId: string }): Promise<CrmAccount | null> {
+export async function resolveCrmPrepAccount(opts: { tenantId: string; accountId: string }): Promise<CrmAccount | null> {
   const key = String(opts.accountId || "").trim();
   if (!key) return null;
   const direct = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: key });
@@ -73,7 +73,7 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
   const accountId = String(opts.accountId || "").trim();
   if (!accountId) return { ok: false, error: "An account is required to prep a talk track." };
 
-  const account = await resolvePrepAccount({ tenantId: opts.tenantId, accountId: accountId });
+  const account = await resolveCrmPrepAccount({ tenantId: opts.tenantId, accountId: accountId });
   if (!account) return { ok: false, error: "Account not found" };
 
   const keys = crmAccountPrepMatchKeys(account, accountId);

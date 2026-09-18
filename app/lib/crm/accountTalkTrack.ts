@@ -25,7 +25,10 @@ export const CRM_PREP_ACCOUNT_ROUTER =
   /\bprep this account\b|\bprep me\b|\btalk[-\s]?track\b|\bcall prep\b/i;
 
 export function isPrepAccountQuestion(question: string): boolean {
-  return CRM_PREP_ACCOUNT_ROUTER.test(String(question || ""));
+  const text = String(question || "");
+  // Meeting Brief is a different control — do not steal “prep me for this meeting”.
+  if (/\bmeeting\b/i.test(text) && !/\bprep this account\b/i.test(text)) return false;
+  return CRM_PREP_ACCOUNT_ROUTER.test(text);
 }
 
 /** Chat bubble shows the chip label, not the locked paragraph. */

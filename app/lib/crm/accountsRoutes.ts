@@ -60,6 +60,13 @@ export function crmAccountVarianceApiHref(nteCustomerId?: string | null): string
   return CRM_ACCOUNTS_API_HREF + "/" + encodeURIComponent(id) + "/variance";
 }
 
+/** Server-assembled 60-second meeting Brief. Not Invoice Dash. */
+export function crmAccountMeetingPrepApiHref(nteCustomerId?: string | null): string {
+  const id = String(nteCustomerId == null ? "" : nteCustomerId).trim();
+  if (!id) return CRM_ACCOUNTS_API_HREF;
+  return CRM_ACCOUNTS_API_HREF + "/" + encodeURIComponent(id) + "/meeting-prep";
+}
+
 /** Coder 4 owns this route. Accounts only deep-links; it does not render Contacts. */
 export function crmContactsHref(nteCustomerId?: string | null): string {
   const id = String(nteCustomerId == null ? "" : nteCustomerId).trim();

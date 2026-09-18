@@ -5,6 +5,8 @@ import { ASK_EVAL_CASES } from "../lib/askEval";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
 import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
+import { displayCrmPrepMeetingPrompt, isPrepMeetingQuestion } from "../lib/crm/meetingBrief";
+import { openCrmMeetingPrep } from "../lib/crm/meetingPrepOpen";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
@@ -224,7 +226,7 @@ export default function AskMike({
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next);
     setLoading(true);
-    if (crmSurface && customer && isPrepAccountQuestion(text) && !prepContextRef.current) {
+    if (crmSurface && customer && isPrepAccountQuestion(text) && !isPrepMeetingQuestion(text) && !prepContextRef.current) {
       try {
         const client = await import("../lib/crm/accountPrepClient");
         const context = await client.fetchCrmAccountPrepContext(customer);
@@ -429,7 +431,7 @@ export default function AskMike({
                     : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
-                {crmSurface ? displayCrmPrepAccountPrompt(m.content) : m.content}
+                {crmSurface ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(m.content)) : m.content}
               </div>
               {m.role === "assistant" && m.error && m.retryQuestion ? (
                 <div className="mt-2">
@@ -541,12 +543,20 @@ export default function AskMike({
               <div className="flex flex-wrap items-center gap-1.5">
                 {chips.map((starter) => {
                   const isPrep = crmSurface && isPrepAccountQuestion(starter.question);
+                  const isMeeting = crmSurface && isPrepMeetingQuestion(starter.question);
                   return (
                     <button
                       key={starter.label}
                       type="button"
                       data-crm-prep-chip={isPrep ? "true" : undefined}
-                      onClick={() => send(starter.question)}
+                      data-crm-meeting-prep={isMeeting ? "true" : undefined}
+                      onClick={() => {
+                        if (isMeeting && customer) {
+                          openCrmMeetingPrep({ accountId: customer });
+                          return;
+                        }
+                        send(starter.question);
+                      }}
                       className={
                         "min-h-9 text-[11px] px-3 py-2 rounded-full border " +
                         (isPrep
