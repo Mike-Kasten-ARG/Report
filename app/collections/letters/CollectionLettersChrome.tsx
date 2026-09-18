@@ -22,7 +22,8 @@ export default function CollectionLettersChrome({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collection letters</h1>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-        Select open invoices by aging bucket, assign a letter type, and print the PDF pack. Company letterhead lives on{" "}
+        Select open invoices by aging bucket, assign a letter type, print the PDF pack, or blast email — one send per
+        customer, their invoices only. Company letterhead lives on{" "}
         <Link href={COLLECTIONS_LETTERHEAD_HREF} className="text-m-accent-2 underline-offset-2 hover:underline">
           Document settings
         </Link>
