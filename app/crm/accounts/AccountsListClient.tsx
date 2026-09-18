@@ -26,7 +26,6 @@ export default function AccountsListClient({ q }: { q: string }) {
       let cancelled = false;
       setLoading(true);
       setError("");
-      setAccounts([]);
       const origin = nearMe.status === "ready" && nearMe.origin ? nearMe.origin : null;
       fetchCrmAccounts({ q: q, lite: true, origin: origin })
         .then(function (lite) {
@@ -56,9 +55,20 @@ export default function AccountsListClient({ q }: { q: string }) {
     [q, nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lat) || 0 : 0, nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lng) || 0 : 0]
   );
 
+  const empty = accountsEmptyCopy(q);
+  const nearMeControl = (
+    <CrmNearMeControl
+      status={nearMe.status}
+      message={nearMe.message}
+      onNearMe={nearMe.request}
+      onClear={nearMe.clear}
+    />
+  );
+
   if (loading && !accounts.length) {
     return (
-      <div className="mt-6">
+      <div className="mt-6 space-y-4">
+        {nearMeControl}
         <CrmListPending label="Loading accounts" />
       </div>
     );
@@ -66,13 +76,12 @@ export default function AccountsListClient({ q }: { q: string }) {
 
   if (error && !accounts.length) {
     return (
-      <div className="mt-6">
+      <div className="mt-6 space-y-4">
+        {nearMeControl}
         <UiError error={error} />
       </div>
     );
   }
-
-  const empty = accountsEmptyCopy(q);
 
   return (
     <div className="ui-card mt-6 overflow-hidden" aria-busy={loading}>
@@ -83,12 +92,7 @@ export default function AccountsListClient({ q }: { q: string }) {
           {sort === "near" ? " · closest first" : ""}
           {truncated ? " · more loading" : ""}
         </p>
-        <CrmNearMeControl
-          status={nearMe.status}
-          message={nearMe.message}
-          onNearMe={nearMe.request}
-          onClear={nearMe.clear}
-        />
+        {nearMeControl}
       </div>
       {accounts.length ? (
         <AccountsTable accounts={accounts} showDistance={sort === "near"} />
