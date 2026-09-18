@@ -29,7 +29,10 @@ export async function GET(request: Request) {
     const gated = await requireCrmAccountsApi();
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
-    const data = await loadCrmContacts(parseContactFilters(searchParams));
+    const data = await loadCrmContacts({
+      ...parseContactFilters(searchParams),
+      tenantId: gated.tenantId,
+    });
     return demoJson(data);
   } catch (e: any) {
     return sourceErrorResponse(e, "Failed to load CRM contacts");

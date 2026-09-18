@@ -44,6 +44,7 @@ const IDENTITY_ROUTES = [
   "app/api/crm/accounts/[id]/route.ts",
   "app/api/crm/accounts/[id]/meeting-prep/route.ts",
   "app/api/crm/contacts/route.ts",
+  "app/api/crm/contacts/[id]/route.ts",
   "app/api/crm/opportunities/route.ts",
   "app/api/crm/opportunities/[id]/route.ts",
   "app/api/crm/quotes/route.ts",

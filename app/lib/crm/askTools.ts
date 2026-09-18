@@ -274,6 +274,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         page: 1,
         pageSize: 20,
         lite: true,
+        tenantId: ctx.tenantId,
       });
       return {
         ok: true,

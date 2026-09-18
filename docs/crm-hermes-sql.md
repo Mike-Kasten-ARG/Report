@@ -47,3 +47,15 @@ Owner pack already includes:
 - `crm_opportunities_next_action_due_idx` on `(tenant_id, next_action_due)` where `next_action_due IS NOT NULL`
 
 Follow-ups only (`call` / `email` / `note`). Do not add pay-split columns.
+
+## Contact email / phone / job title (WebAppData only)
+
+Do **not** ADD COLUMN to `nte_contacts`. Do **not** put this table on `CRM_DATABASE_URL`.
+
+Owner SQL: [`app/lib/crm/contactOverrides.sql`](../app/lib/crm/contactOverrides.sql) on **BI** `DATABASE_URL`.
+
+| Object | Action | Privileges |
+| --- | --- | --- |
+| `public.crm_contact_overrides` | `CREATE TABLE IF NOT EXISTS` + GRANT | `SELECT, INSERT, UPDATE, DELETE` |
+
+Reads prefer a non-null override column, else Inform / `nte_contacts`. Hygiene (`contact_type`, `is_primary_email`, `dont_send_mass_mail`) still PATCHes existing `nte_contacts` columns.

@@ -1,4 +1,5 @@
 import { hygieneFromRow, type CrmContactHygienePatch } from "./contactHygiene";
+import type { CrmContactProfilePatch } from "./contactOverrides";
 import type { CrmContact, CrmContactsPage } from "./contacts";
 import type { GeoPoint } from "./geo";
 import { CRM_CONTACTS_API, crmContactsApiHref } from "./routes";
@@ -38,6 +39,9 @@ export function normalizeCrmContact(value: unknown): CrmContact | null {
     email: text(row.email),
     phone: text(row.phone),
     title: text(row.title),
+    emailSource: text(row.emailSource) === "override" ? "override" : "inform",
+    phoneSource: text(row.phoneSource) === "override" ? "override" : "inform",
+    titleSource: text(row.titleSource) === "override" ? "override" : "inform",
     nteCustomerId: text(row.nteCustomerId),
     accountName: text(row.accountName) || text(row.account_name),
     informCustomerId: text(row.informCustomerId),
@@ -179,7 +183,7 @@ export async function createCrmContact(
 
 export async function patchCrmContact(
   id: string,
-  patch: CrmContactHygienePatch,
+  patch: CrmContactHygienePatch & CrmContactProfilePatch,
   fetcher: typeof fetch = fetch
 ): Promise<{ contact: CrmContact | null; error?: string; status: number }> {
   const res = await fetcher(crmContactsApiHref(id), {

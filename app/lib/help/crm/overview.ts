@@ -75,7 +75,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Accounts — search the book, open a record, credit hold, Customer 360, and YTD variance.",
-            "Contacts — people on accounts, filters, create, and email hygiene.",
+            "Contacts — people on accounts, filters, create, email / phone / job title, and email hygiene.",
             "Prospects — companies that are not accounts yet. Create from Accounts (+ Create).",
             "Open Opps — KPI dash, account softness, open list, and the Lead / Quote / Won / Lost board.",
             "Quotes — warehouse quote book: open / expired / converted, status and $ only, booked SO.",

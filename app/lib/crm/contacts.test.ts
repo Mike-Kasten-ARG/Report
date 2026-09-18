@@ -175,6 +175,9 @@ test("shapeContact builds account deep link from nte_customer_id", function () {
   assert.equal(contact.contactType, "AP");
   assert.equal(contact.isPrimaryEmail, true);
   assert.equal(contact.dontSendMassMail, true);
+  assert.equal(contact.emailSource, "inform");
+  assert.equal(contact.phoneSource, "inform");
+  assert.equal(contact.titleSource, "inform");
 });
 
 test("shapeContact reads joined account_name from nte_customer", function () {
@@ -256,6 +259,15 @@ test("normalizeCrmContact keeps joined accountName for the list client", functio
   assert.equal(contact && contactPrimaryLine(contact), "Jane Doe · Acme Corp");
   assert.equal(contact && contact.geoLabel, "BROOKLYN, NY 11230");
   assert.equal(contact && contact.distanceMiles, 4.1);
+  assert.equal(contact && contact.emailSource, "inform");
+  const overridden = normalizeCrmContact({
+    id: "c1",
+    name: "Jane Doe",
+    email: "buyer@acme.test",
+    emailSource: "override",
+  });
+  assert.equal(overridden && overridden.email, "buyer@acme.test");
+  assert.equal(overridden && overridden.emailSource, "override");
 });
 
 test("parseContactCreate requires name and accepts B3 hygiene + account link", function () {

@@ -15,6 +15,7 @@
  * Owner DDL/GRANT pack: app/lib/crm/schema.sql (CRM_DATABASE_URL only).
  * Do not query DATABASE_URL for CRM activity.
  * Inform name NTE_CONTACTS_MASTER is catalog-only — do not query DATABASE_URL for contacts.
+ * App-owned email / phone / job-title overlays live on BI `crm_contact_overrides` (see contactOverrides.ts).
  * Do not rebuild Hermes.
  */
 
