@@ -125,6 +125,9 @@ test("overrides win over Inform values and empty merge clears the row", function
     email: "old@nte.test",
     phone: "555-0100",
     title: "Clerk",
+    emailSource: "inform" as const,
+    phoneSource: "inform" as const,
+    titleSource: "inform" as const,
   };
   const applied = applyOverrideToContact(base, {
     contactId: "c1",
