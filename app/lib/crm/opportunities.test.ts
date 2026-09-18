@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   buildOpportunityPipeline,
   formatCrmMoney,
@@ -208,6 +211,15 @@ test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", func
   }
   const quoteMissing = parseQuoteWrite({ name: "No parent" });
   assert.equal(isWriteParseError(quoteMissing), true);
+});
+
+test("opportunity book scope matches nte_customer cust_num, not opportunity.owner", function () {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "opportunities.ts"), "utf8");
+  assert.match(src, /customerBookWhere/);
+  assert.match(src, /customerNums/);
+  assert.match(src, /scope: opts\.scope/);
+  assert.doesNotMatch(src, /customerSalesmanWhere/);
+  assert.doesNotMatch(src, /CUST_SALESMAN/);
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {

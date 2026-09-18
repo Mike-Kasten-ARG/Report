@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { getCrmQuote, updateCrmQuote } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../../lib/crm/opportunityModel";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
@@ -39,7 +39,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!quoteId) {
       return NextResponse.json({ error: "quoteId is required" }, { status: 400 });
     }
-    const data = await getCrmQuote({ tenantId: gated.tenantId, quoteId: quoteId });
+    const data = await getCrmQuote({ tenantId: gated.tenantId, quoteId: quoteId, scope: gated.scope });
     if (!data) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
@@ -49,6 +49,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
       bookedSo: data.detail ? data.detail.bookedSo : null,
       tenantId: gated.tenantId,
       source: data.source,
+      crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM quote");
@@ -78,11 +79,16 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
+    const existing = await getCrmQuote({ tenantId: gated.tenantId, quoteId: quoteId, scope: gated.scope });
+    if (!existing) {
+      return NextResponse.json({ error: "Quote not found" }, { status: 404 });
+    }
     const quote = await updateCrmQuote({
       tenantId: gated.tenantId,
       quoteId: quoteId,
       patch: parsed,
       fields: fields,
+      scope: gated.scope,
     });
     if (!quote) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });

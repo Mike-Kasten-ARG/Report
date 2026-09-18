@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { getCrmAccount } from "../../../../lib/crm/accounts";
+import { crmScopeSeesAll } from "../../../../lib/auth/crmRoles";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseOpportunityWrite } from "../../../../lib/crm/opportunityModel";
@@ -41,7 +43,11 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!opportunityId) {
       return NextResponse.json({ error: "opportunityId is required" }, { status: 400 });
     }
-    const data = await getCrmOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
+    const data = await getCrmOpportunity({
+      tenantId: gated.tenantId,
+      opportunityId: opportunityId,
+      scope: gated.scope,
+    });
     if (!data) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });
     }
@@ -50,6 +56,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
       quotes: data.quotes,
       tenantId: gated.tenantId,
       source: data.source,
+      crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM opportunity");
@@ -79,16 +86,35 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
-    let previousStage = "";
-    if (fields.indexOf("stage") >= 0) {
-      const existing = await getCrmOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
-      previousStage = existing && existing.opportunity ? existing.opportunity.stage : "";
+    const existing = await getCrmOpportunity({
+      tenantId: gated.tenantId,
+      opportunityId: opportunityId,
+      scope: gated.scope,
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });
     }
+    if (fields.indexOf("nteCustomerId") >= 0 && !crmScopeSeesAll(gated.scope)) {
+      const nextCustomerId = String(parsed.nteCustomerId || "").trim();
+      if (!nextCustomerId) {
+        return NextResponse.json({ error: "Account is required for your book" }, { status: 400 });
+      }
+      const account = await getCrmAccount({
+        tenantId: gated.tenantId,
+        nteCustomerId: nextCustomerId,
+        scope: gated.scope,
+      });
+      if (!account) {
+        return NextResponse.json({ error: "Account not in your book" }, { status: 404 });
+      }
+    }
+    const previousStage = existing.opportunity ? existing.opportunity.stage : "";
     const data = await updateCrmOpportunity({
       tenantId: gated.tenantId,
       opportunityId: opportunityId,
       patch: parsed,
       fields: fields,
+      scope: gated.scope,
     });
     if (!data) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });

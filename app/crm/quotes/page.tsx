@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { UiError } from "../../components/UiStates";
-import { crmAccountsTenantId } from "../../lib/crm/accountsAuth";
+import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { listCrmQuotes, type CrmQuote } from "../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import {
@@ -34,8 +34,8 @@ export default async function CrmQuotesPage({
   let summary = { total: 0, open: 0, expired: 0, converted: 0, openAmount: 0 };
   let truncated = false;
   try {
-    const tenantId = await crmAccountsTenantId();
-    const data = await listCrmQuotes({ tenantId: tenantId, q: q, status: status || null });
+    const ctx = await resolveCrmPageContext();
+    const data = await listCrmQuotes({ tenantId: ctx.tenantId, q: q, status: status || null, scope: ctx.scope });
     quotes = data.quotes;
     if (data.source && data.source.summary) summary = data.source.summary;
     truncated = !!(data.source && data.source.truncated);

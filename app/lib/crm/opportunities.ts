@@ -1,5 +1,5 @@
 import { getCrmSql } from "./db";
-import { crmTenantMatchers } from "./accountsModel";
+import { crmTenantMatchers, isCrmTenantUuid } from "./accountsModel";
 import {
   buildOpportunityPipeline,
   isRetiredQualifiedStage,
@@ -21,7 +21,7 @@ import {
 import { crmOpportunityAccountHref, crmOpportunityHref, crmQuoteHref } from "./opportunityRoutes";
 import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./schemaErrors";
 import { asCrmQuote, getWarehouseQuote, listWarehouseQuotes } from "./quoteTruth";
-import { isCrmTenantUuid } from "./accountsModel";
+import { crmScopeAllowsCustomer, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 
 export type { CrmOpportunity, CrmQuote, OpportunityPipeline } from "./opportunityModel";
 export { CRM_OPPORTUNITY_STAGES, CRM_OPEN_OPPORTUNITY_STAGES } from "./opportunityModel";
@@ -68,6 +68,8 @@ type QuoteColumns = {
 type CustomerColumns = {
   id: string;
   name: string;
+  informCustomerId: string | null;
+  accountNumber: string | null;
 };
 
 const OPP_ID = ["id", "opportunity_id", "opp_id"];
@@ -99,6 +101,8 @@ const QUOTE_CREATED = ["created_at", "createdon"];
 
 const CUST_ID = ["id", "nte_customer_id", "customer_id"];
 const CUST_NAME = ["name", "customer_name", "cust_name", "cust_nm"];
+const CUST_INFORM = ["inform_customer_id", "inform_cust_id", "cust_num"];
+const CUST_ACCOUNT = ["account_number", "account_no", "acct_num", "cust_num"];
 
 let cachedOppCols: OpportunityColumns | null = null;
 let cachedQuoteCols: QuoteColumns | null = null;
@@ -248,7 +252,15 @@ async function loadCustomerColumns(sql: any): Promise<CustomerColumns | null> {
     }
     const id = pickColumn(available, CUST_ID);
     const name = pickColumn(available, CUST_NAME);
-    cachedCustomerCols = id && name ? { id: id, name: name } : null;
+    cachedCustomerCols =
+      id && name
+        ? {
+            id: id,
+            name: name,
+            informCustomerId: pickColumn(available, CUST_INFORM),
+            accountNumber: pickColumn(available, CUST_ACCOUNT),
+          }
+        : null;
     return cachedCustomerCols;
   } catch (e: unknown) {
     if (isCrmSchemaSetupError(e)) {
@@ -257,6 +269,44 @@ async function loadCustomerColumns(sql: any): Promise<CustomerColumns | null> {
     }
     throw e;
   }
+}
+
+function customerBookFields(cust: CustomerColumns): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const candidates = [cust.informCustomerId, cust.accountNumber];
+  for (let i = 0; i < candidates.length; i++) {
+    const col = candidates[i];
+    if (!col || seen[col]) continue;
+    seen[col] = true;
+    out.push(col);
+  }
+  return out;
+}
+
+/** Salesperson book = Inform cust_num from nte_so_h, matched onto nte_customer. */
+function customerBookWhere(
+  cust: CustomerColumns | null,
+  oppCustomerCol: string | null,
+  scope: CrmBookScope | null | undefined,
+  params: unknown[]
+): string {
+  if (crmScopeSeesAll(scope)) return "TRUE";
+  const nums = scope && scope.customerNums ? scope.customerNums : [];
+  if (!nums.length) return "FALSE";
+  if (!cust || !oppCustomerCol) return "FALSE";
+  const fields = customerBookFields(cust);
+  if (!fields.length) return "FALSE";
+  params.push(nums.join("\u001f"));
+  const inList =
+    "(SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
+    params.length +
+    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)";
+  const parts: string[] = [];
+  for (let i = 0; i < fields.length; i++) {
+    parts.push("LOWER(TRIM(COALESCE(c." + ident(fields[i]) + "::text, ''))) IN " + inList);
+  }
+  return "(" + parts.join(" OR ") + ")";
 }
 
 function tenantWhere(col: string | null, matchers: string[], params: unknown[], alias?: string): string {
@@ -465,6 +515,7 @@ export async function listCrmOpportunities(opts: {
   q?: string | null;
   stage?: string | null;
   limit?: number;
+  scope?: CrmBookScope | null;
 }): Promise<{ opportunities: CrmOpportunity[]; pipeline: OpportunityPipeline; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
@@ -472,7 +523,10 @@ export async function listCrmOpportunities(opts: {
   const cust = await loadCustomerColumns(sql);
   await migrateQualifiedOpportunityStages(sql, cols, opts.tenantId);
   const params: unknown[] = [];
-  const where = [tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o")];
+  const where = [
+    tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o"),
+    customerBookWhere(cust, cols.nteCustomerId, opts.scope, params),
+  ];
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
   params.push(limit);
   const rows = await queryRows(
@@ -534,6 +588,7 @@ export async function listCrmOpportunities(opts: {
 export async function getCrmOpportunity(opts: {
   tenantId: string;
   opportunityId: string;
+  scope?: CrmBookScope | null;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
   const opportunityId = textField(opts.opportunityId);
   if (!opportunityId) return null;
@@ -542,7 +597,11 @@ export async function getCrmOpportunity(opts: {
   const quoteCols = await loadQuoteColumnsMaybe(sql);
   const cust = await loadCustomerColumns(sql);
   const params: unknown[] = [opportunityId];
-  const where = ["o." + ident(cols.id) + "::text = $1", tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o")];
+  const where = [
+    "o." + ident(cols.id) + "::text = $1",
+    tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o"),
+    customerBookWhere(cust, cols.nteCustomerId, opts.scope, params),
+  ];
   const rows = await queryRows(
     sql,
     `SELECT ${opportunitySelect(cols, cust)}
@@ -609,6 +668,7 @@ export async function listCrmQuotes(opts: {
   opportunityId?: string | null;
   status?: string | null;
   limit?: number;
+  scope?: CrmBookScope | null;
 }): Promise<{
   quotes: CrmQuote[];
   source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> & {
@@ -624,6 +684,7 @@ export async function listCrmQuotes(opts: {
       q: opts.q,
       status: opts.status,
       limit: opts.limit,
+      scope: opts.scope,
     });
     return {
       quotes: loaded.quotes.map(asCrmQuote),
@@ -645,7 +706,11 @@ export async function listCrmQuotes(opts: {
   const oppCols = await loadOpportunityColumns(sql);
   const cust = await loadCustomerColumns(sql);
   const params: unknown[] = [];
-  const where = [tenantWhere(quoteCols.tenantId, crmTenantMatchers(opts.tenantId), params, "q")];
+  const quoteCustomerCol = quoteCols.nteCustomerId || (quoteCols.opportunityId ? oppCols.nteCustomerId : null);
+  const where = [
+    tenantWhere(quoteCols.tenantId, crmTenantMatchers(opts.tenantId), params, "q"),
+    customerBookWhere(cust, quoteCustomerCol, opts.scope, params),
+  ];
   const opportunityId = textField(opts.opportunityId);
   if (opportunityId && quoteCols.opportunityId) {
     params.push(opportunityId);
@@ -689,6 +754,7 @@ export async function listCrmQuotes(opts: {
 export async function getCrmQuote(opts: {
   tenantId: string;
   quoteId: string;
+  scope?: CrmBookScope | null;
 }): Promise<{
   quote: CrmQuote;
   source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> & { warehouseTable?: string; ignored?: string[] };
@@ -697,8 +763,9 @@ export async function getCrmQuote(opts: {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
   if (!isCrmTenantUuid(quoteId)) {
-    const warehouse = await getWarehouseQuote({ tenantId: opts.tenantId, quoteId: quoteId });
+    const warehouse = await getWarehouseQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
     if (warehouse) {
+      if (!crmScopeAllowsCustomer(opts.scope, warehouse.custNum)) return null;
       return {
         quote: asCrmQuote(warehouse),
         detail: warehouse,
@@ -719,7 +786,12 @@ export async function getCrmQuote(opts: {
   const oppCols = await loadOpportunityColumns(sql);
   const cust = await loadCustomerColumns(sql);
   const params: unknown[] = [quoteId];
-  const where = ["q." + ident(quoteCols.id) + "::text = $1", tenantWhere(quoteCols.tenantId, crmTenantMatchers(opts.tenantId), params, "q")];
+  const quoteCustomerCol = quoteCols.nteCustomerId || (quoteCols.opportunityId ? oppCols.nteCustomerId : null);
+  const where = [
+    "q." + ident(quoteCols.id) + "::text = $1",
+    tenantWhere(quoteCols.tenantId, crmTenantMatchers(opts.tenantId), params, "q"),
+    customerBookWhere(cust, quoteCustomerCol, opts.scope, params),
+  ];
   const rows = await queryRows(
     sql,
     `SELECT ${quoteSelect(quoteCols, oppCols, cust)}
@@ -748,12 +820,14 @@ export async function updateCrmOpportunityStage(opts: {
   tenantId: string;
   opportunityId: string;
   stage: string;
+  scope?: CrmBookScope | null;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
   return updateCrmOpportunity({
     tenantId: opts.tenantId,
     opportunityId: opts.opportunityId,
     patch: { stage: parseOpportunityStage(opts.stage) },
     fields: ["stage"],
+    scope: opts.scope,
   });
 }
 
@@ -768,9 +842,16 @@ export async function updateCrmOpportunity(opts: {
   opportunityId: string;
   patch: Partial<CrmOpportunityWrite>;
   fields: string[];
+  scope?: CrmBookScope | null;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
   const opportunityId = textField(opts.opportunityId);
   if (!opportunityId) return null;
+  const existing = await getCrmOpportunity({
+    tenantId: opts.tenantId,
+    opportunityId: opportunityId,
+    scope: opts.scope,
+  });
+  if (!existing) return null;
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
   const params: unknown[] = [];
@@ -790,7 +871,7 @@ export async function updateCrmOpportunity(opts: {
   if (has("notes") && cols.notes) pushAssign(setParts, params, cols.notes, opts.patch.notes || "");
   if (has("lostReason") && cols.lostReason) pushAssign(setParts, params, cols.lostReason, opts.patch.lostReason || "");
   if (!setParts.length) {
-    return getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+    return getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId, scope: opts.scope });
   }
   if (cols.updatedAt) setParts.push(ident(cols.updatedAt) + " = NOW()");
   params.push(opportunityId);
@@ -802,12 +883,13 @@ export async function updateCrmOpportunity(opts: {
      WHERE ${where.join(" AND ")}`,
     params
   );
-  return getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+  return getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId, scope: opts.scope });
 }
 
 export async function createCrmOpportunity(opts: {
   tenantId: string;
   write: CrmOpportunityWrite;
+  scope?: CrmBookScope | null;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
@@ -890,7 +972,7 @@ export async function createCrmOpportunity(opts: {
   );
   const id = rows.length ? textField(rows[0].id) : "";
   if (!id) throw new Error("Failed to create opportunity");
-  const created = await getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: id });
+  const created = await getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: id, scope: opts.scope });
   if (!created) throw new Error("Created opportunity could not be loaded");
   return created;
 }
@@ -977,6 +1059,7 @@ export async function updateCrmQuote(opts: {
   quoteId: string;
   patch: Partial<CrmQuoteWrite>;
   fields: string[];
+  scope?: CrmBookScope | null;
 }): Promise<CrmQuote | null> {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
@@ -995,7 +1078,7 @@ export async function updateCrmQuote(opts: {
   if (has("notes") && cols.notes) pushAssign(setParts, params, cols.notes, opts.patch.notes || "");
   if (has("nteCustomerId") && cols.nteCustomerId) pushAssign(setParts, params, cols.nteCustomerId, opts.patch.nteCustomerId || null);
   if (!setParts.length) {
-    const existing = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId });
+    const existing = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
     return existing ? existing.quote : null;
   }
   params.push(quoteId);
@@ -1007,6 +1090,6 @@ export async function updateCrmQuote(opts: {
      WHERE ${where.join(" AND ")}`,
     params
   );
-  const updated = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId });
+  const updated = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
   return updated ? updated.quote : null;
 }

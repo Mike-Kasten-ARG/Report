@@ -11,6 +11,7 @@
  * Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
  */
 
+import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { crmTenantMatchers } from "./accountsModel";
 import { getCrmSql } from "./db";
 import { crmAccountHref } from "./accountsRoutes";
@@ -270,6 +271,20 @@ function searchSql(q: string, params: unknown[]): string {
   );
 }
 
+/** Salesperson book = DISTINCT cust_num from nte_so_h, matched onto nte_quotes_h.cust_num. */
+function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unknown[]): string {
+  if (crmScopeSeesAll(scope)) return "TRUE";
+  const nums = scope && scope.customerNums ? scope.customerNums : [];
+  if (!nums.length) return "FALSE";
+  params.push(nums.join("\u001f"));
+  return (
+    "LOWER(TRIM(COALESCE(h.cust_num, ''))) IN (" +
+    "SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
+    params.length +
+    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)"
+  );
+}
+
 async function ensureQuoteTables(sql: any): Promise<void> {
   await requireCrmTable(sql, "nte_quotes_h", "SELECT", { inform: true });
   await requireCrmTable(sql, "nte_quotes_converted", "SELECT", { inform: true });
@@ -315,14 +330,17 @@ export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
   };
 }
 
-export async function summarizeWarehouseQuotes(opts: { tenantId: string }): Promise<CrmWarehouseQuoteSummary> {
+export async function summarizeWarehouseQuotes(opts: {
+  tenantId: string;
+  scope?: CrmBookScope | null;
+}): Promise<CrmWarehouseQuoteSummary> {
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
     const params: unknown[] = [];
     const matchers = crmTenantMatchers(opts.tenantId);
     const convJoin = convertedJoin(matchers, params);
-    const where = tenantIn("h.tenant_id", matchers, params);
+    const where = tenantIn("h.tenant_id", matchers, params) + " AND " + warehouseBookWhere(opts.scope, params);
     const rows = await queryRows(
       sql,
       `SELECT
@@ -354,6 +372,7 @@ export async function listWarehouseQuotes(opts: {
   custNum?: string | null;
   nteCustomerId?: string | null;
   limit?: number;
+  scope?: CrmBookScope | null;
 }): Promise<{
   quotes: CrmWarehouseQuote[];
   summary: CrmWarehouseQuoteSummary;
@@ -369,7 +388,11 @@ export async function listWarehouseQuotes(opts: {
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
-    const where = [tenantIn("h.tenant_id", matchers, params), searchSql(textField(opts.q), params)];
+    const where = [
+      tenantIn("h.tenant_id", matchers, params),
+      warehouseBookWhere(opts.scope, params),
+      searchSql(textField(opts.q), params),
+    ];
     const status = parseQuoteStatusFilter(opts.status);
     if (status) {
       params.push(status);
@@ -406,7 +429,7 @@ export async function listWarehouseQuotes(opts: {
       const mapped = mapWarehouseQuote(rows[i]);
       if (mapped && warehouseQuoteMatchesQuery(mapped, opts.q)) quotes.push(mapped);
     }
-    const summary = await summarizeWarehouseQuotes({ tenantId: opts.tenantId });
+    const summary = await summarizeWarehouseQuotes({ tenantId: opts.tenantId, scope: opts.scope });
     return {
       quotes: quotes,
       summary: summary,
@@ -424,6 +447,7 @@ export async function listWarehouseQuotes(opts: {
 export async function getWarehouseQuote(opts: {
   tenantId: string;
   quoteId: string;
+  scope?: CrmBookScope | null;
 }): Promise<CrmWarehouseQuoteDetail | null> {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
@@ -440,6 +464,7 @@ export async function getWarehouseQuote(opts: {
     const where = [
       "NULLIF(TRIM(h.order_num), '') = $" + params.length,
       tenantIn("h.tenant_id", matchers, params),
+      warehouseBookWhere(opts.scope, params),
     ];
     const rows = await queryRows(
       sql,

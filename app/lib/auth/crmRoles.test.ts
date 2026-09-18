@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+import {
+  CRM_USER_SALESMAN_TABLE,
+  crmScopeAllowsCustomer,
+  crmScopeSeesAll,
+  customerNumsMatch,
+  isMasterSlsmanWildcard,
+  parseCrmUserRole,
+  resolveCrmBookScope,
+  serializeCrmBookScope,
+  uniqueSalesmanKeys,
+  nteCompanyTagForBook,
+} from "./crmRoles";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+test("CRM roles parse salesperson/manager/master", function () {
+  assert.equal(parseCrmUserRole("Manager"), "manager");
+  assert.equal(parseCrmUserRole("MASTER"), "master");
+  assert.equal(parseCrmUserRole("sales"), "salesperson");
+  assert.equal(CRM_USER_SALESMAN_TABLE, "public.crm_user_salesman");
+  assert.equal(isMasterSlsmanWildcard("*"), true);
+  assert.equal(isMasterSlsmanWildcard("CT"), false);
+});
+
+test("isMaster login and slsman=* see all", function () {
+  assert.deepEqual(resolveCrmBookScope({ isMaster: true, rows: [{ slsman: "CT", role: "salesperson" }] }), {
+    role: "master",
+    salesmanKeys: null,
+    customerNums: null,
+  });
+  assert.deepEqual(resolveCrmBookScope({ rows: [{ slsman: "*", role: "master" }] }), {
+    role: "master",
+    salesmanKeys: null,
+    customerNums: null,
+  });
+  assert.equal(crmScopeSeesAll({ role: "master", salesmanKeys: null, customerNums: null }), true);
+});
+
+test("manager sees ALL codes / full tenant — no reps map", function () {
+  const scope = resolveCrmBookScope({
+    rows: [{ slsman: "CT", role: "manager" }],
+  });
+  assert.deepEqual(scope, { role: "manager", salesmanKeys: null, customerNums: null });
+  assert.equal(crmScopeSeesAll({ role: "manager", salesmanKeys: null, customerNums: null }), true);
+});
+
+test("salesperson keeps Inform codes; username is not a slsman", function () {
+  const mapped = resolveCrmBookScope({
+    rows: [
+      { slsman: "CT", role: "salesperson" },
+      { slsman: "DMB", role: "salesperson" },
+      { slsman: "ct", role: "salesperson" },
+    ],
+  });
+  assert.deepEqual(mapped.salesmanKeys, ["CT", "DMB"]);
+  assert.equal(mapped.role, "salesperson");
+  const empty = resolveCrmBookScope({ rows: [] });
+  assert.equal(empty.role, "salesperson");
+  assert.deepEqual(empty.salesmanKeys, []);
+});
+
+test("customer book match is trim/case insensitive", function () {
+  assert.deepEqual(uniqueSalesmanKeys(["CT", "ct", "  GL", ""]), ["CT", "GL"]);
+  assert.equal(customerNumsMatch("1001", ["1001", "2002"]), true);
+  assert.equal(customerNumsMatch("1001", ["2002"]), false);
+  assert.equal(crmScopeAllowsCustomer({ role: "salesperson", salesmanKeys: ["CT"], customerNums: ["1001"] }, "1001"), true);
+  assert.equal(crmScopeAllowsCustomer({ role: "salesperson", salesmanKeys: ["CT"], customerNums: ["1001"] }, "9999"), false);
+  assert.deepEqual(serializeCrmBookScope({ role: "salesperson", salesmanKeys: ["CT"], customerNums: ["a", "b"] }), {
+    role: "salesperson",
+    salesmanKeys: ["CT"],
+    customerCount: 2,
+    mode: "own",
+  });
+});
+
+test("YB tenant uuid maps to nte company tag yb", function () {
+  assert.equal(nteCompanyTagForBook({ companyTag: "YB" }), "yb");
+  assert.equal(nteCompanyTagForBook({ tenantId: "57baba9b-11f3-4fb2-af43-a0354a48421b" }), "yb");
+  assert.equal(nteCompanyTagForBook({}), null);
+});
+
+test("CRM list APIs pass book scope", function () {
+  const accounts = readFileSync(join(root, "app/api/crm/accounts/route.ts"), "utf8");
+  const account = readFileSync(join(root, "app/api/crm/accounts/[id]/route.ts"), "utf8");
+  const variance = readFileSync(join(root, "app/api/crm/accounts/[id]/variance/route.ts"), "utf8");
+  const opps = readFileSync(join(root, "app/api/crm/opportunities/route.ts"), "utf8");
+  const dash = readFileSync(join(root, "app/api/crm/opportunities/dash/route.ts"), "utf8");
+  const quotes = readFileSync(join(root, "app/api/crm/quotes/route.ts"), "utf8");
+  const quote = readFileSync(join(root, "app/api/crm/quotes/[id]/route.ts"), "utf8");
+  assert.match(accounts, /scope: gated\.scope/);
+  assert.match(account, /scope: gated\.scope/);
+  assert.match(variance, /scope: gated\.scope/);
+  assert.match(opps, /scope: gated\.scope/);
+  assert.match(dash, /scope: gated\.scope/);
+  assert.match(quotes, /scope: gated\.scope/);
+  assert.match(quote, /scope: gated\.scope/);
+});
+
+test("store probes crm_user_salesman and never CREATE / never ALTER nte_*", function () {
+  const store = readFileSync(join(root, "app/lib/auth/crmRolesStore.ts"), "utf8");
+  const roles = readFileSync(join(root, "app/lib/auth/crmRoles.ts"), "utf8");
+  assert.match(store, /SELECT 1 FROM public\.crm_user_salesman LIMIT 0/);
+  assert.doesNotMatch(store, /CREATE TABLE/i);
+  assert.doesNotMatch(store, /ALTER TABLE/i);
+  assert.doesNotMatch(store, /crm_user_role[^s]/);
+  assert.doesNotMatch(store, /crm_user_slsman/);
+  assert.doesNotMatch(store, /crm_manager_reps/);
+  assert.match(store, /FROM public\.nte_so_h/);
+  assert.match(store, /TRIM\(h\.slsman\)/);
+  assert.match(store, /h\.cust_num/);
+  assert.doesNotMatch(store, /nte_customer/);
+  assert.doesNotMatch(roles, /crm_user_slsman/);
+  assert.match(roles, /crm_user_salesman/);
+});

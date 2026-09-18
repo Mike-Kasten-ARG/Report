@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../../lib/crm/opportunitiesDash";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
@@ -11,13 +11,14 @@ export async function GET() {
   try {
     const gated = await requireCrmAccountsApi();
     if (!gated.ok) return gated.response;
-    const data = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 500 });
+    const data = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 500, scope: gated.scope });
     const dash = buildOpenOpportunitiesDash(data.opportunities);
     return NextResponse.json(
       {
         dash: dash,
         tenantId: gated.tenantId,
         source: data.source,
+        crmScope: crmScopePayload(gated.scope),
       },
       { headers: { "Cache-Control": "no-store" } }
     );

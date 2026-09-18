@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listCrmAccountsPage } from "../../../lib/crm/accounts";
-import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { searchQueryFromParams } from "../../../lib/crm/accountsRoutes";
 import { parseLiteFlag } from "../../../lib/crm/chromeLoad";
 import { parseGeoSearchParams } from "../../../lib/crm/geo";
@@ -21,6 +21,7 @@ export async function GET(request: Request) {
       q: q,
       lite: lite,
       origin: geo.origin,
+      scope: gated.scope,
     });
     return NextResponse.json({
       accounts: page.accounts,
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
       origin: geo.origin,
       located: page.located,
       missingGeo: page.missingGeo,
+      crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM accounts");

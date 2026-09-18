@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
+import { type CrmBookScope, serializeCrmBookScope } from "../auth/crmRoles";
+import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { requireProductSession } from "../auth/sessionTenant";
 import { resolveCrmTenantId } from "./accountsModel";
 
@@ -12,11 +14,54 @@ export async function crmAccountsTenantId(): Promise<string> {
   });
 }
 
+export async function resolveSessionCrmScope(opts?: {
+  isMaster?: boolean;
+  userId?: string;
+  username?: string;
+  tenantId?: string;
+  companyTag?: string;
+}): Promise<CrmBookScope> {
+  const session = await auth();
+  const user = session && session.user;
+  const tenantId = opts && opts.tenantId ? opts.tenantId : await crmAccountsTenantId();
+  return resolveStoredCrmBookScope({
+    isMaster: opts && opts.isMaster != null ? opts.isMaster : !!(user && user.isMaster),
+    userId: (opts && opts.userId) || (user && user.userId) || "",
+    username: (opts && opts.username) || (user && user.username) || "",
+    tenantId: tenantId,
+    companyTag: (opts && opts.companyTag) || (user && user.tenantCompanyTag) || "",
+  });
+}
+
+export async function resolveCrmPageContext(): Promise<{ tenantId: string; scope: CrmBookScope }> {
+  const tenantId = await crmAccountsTenantId();
+  const scope = await resolveSessionCrmScope({ tenantId: tenantId });
+  return { tenantId: tenantId, scope: scope };
+}
+
 export async function requireCrmAccountsApi(): Promise<
-  { ok: true; tenantId: string; userId: string; username: string } | { ok: false; response: NextResponse }
+  | { ok: true; tenantId: string; userId: string; username: string; isMaster: boolean; scope: CrmBookScope }
+  | { ok: false; response: NextResponse }
 > {
   const gated = await requireProductSession("crm");
   if (!gated.ok) return gated;
   const tenantId = await crmAccountsTenantId();
-  return { ok: true, tenantId: tenantId, userId: gated.userId, username: gated.username };
+  const scope = await resolveSessionCrmScope({
+    isMaster: gated.isMaster,
+    userId: gated.userId,
+    username: gated.username,
+    tenantId: tenantId,
+  });
+  return {
+    ok: true,
+    tenantId: tenantId,
+    userId: gated.userId,
+    username: gated.username,
+    isMaster: gated.isMaster,
+    scope: scope,
+  };
+}
+
+export function crmScopePayload(scope: CrmBookScope) {
+  return serializeCrmBookScope(scope);
 }

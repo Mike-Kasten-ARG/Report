@@ -1,0 +1,19 @@
+-- public.crm_user_salesman is LIVE on BI DATABASE_URL (steep-mode).
+-- Do NOT CREATE this table from the app. Probe SELECT 1 … LIMIT 0 only.
+-- Do NOT ALTER nte_*. Do NOT run against CRM_DATABASE_URL / Hermes B2B.
+-- Do NOT create crm_user_slsman, crm_user_role, or crm_manager_reps.
+--
+-- Final shape (owner / Hermes Lead):
+--   user_id   uuid → public.users(id)
+--   tenant_id uuid → tenants(id)
+--   slsman    text   (Inform code, e.g. CT / DMB / GL; master wildcard '*')
+--   role      text CHECK (salesperson | manager | master)
+--   PK (user_id, tenant_id, slsman)
+--
+-- Salesperson book = DISTINCT cust_num FROM nte_so_h
+--   WHERE TRIM(slsman) IN (user’s codes) AND tenant_id = company_tag.
+-- Manager = all codes / full tenant. Master = is_master or slsman='*'.
+--
+-- Seed salesperson:
+--   INSERT INTO public.crm_user_salesman (user_id, tenant_id, slsman, role)
+--   VALUES ('<users.id>', '<tenants.id>', 'CT', 'salesperson');
