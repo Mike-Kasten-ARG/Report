@@ -1,10 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import CrmActivityTypeChip from "../../components/crm/CrmActivityTypeChip";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
-import { UiError, UiLoading } from "../../components/UiStates";
-import { CRM_TODAY_API, todayEmptyCopy, type CrmTodayItem } from "../../lib/crm/activitiesMvpModel";
+import CrmListPending from "../../components/crm/CrmListPending";
+import { UiError } from "../../components/UiStates";
+import {
+  CRM_TODAY_API,
+  formatCrmDay,
+  splitTodayFollowUps,
+  todayEmptyCopy,
+  todayItemEntityKind,
+  todayItemTitle,
+  todaySummaryCopy,
+  type CrmTodayItem,
+} from "../../lib/crm/activitiesMvpModel";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -12,10 +23,53 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function fmtDay(value: string) {
-  const raw = String(value || "");
-  if (!raw) return "—";
-  return raw.slice(0, 10);
+function TodayGroup({
+  title,
+  items,
+  overdue,
+}: {
+  title: string;
+  items: CrmTodayItem[];
+  overdue?: boolean;
+}) {
+  if (!items.length) return null;
+  return (
+    <section className="mt-6 first:mt-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-m-text-muted">{title}</h2>
+        <p className={"text-xs tabular-nums " + (overdue ? "text-amber-200" : "text-m-text-muted")}>
+          {items.length}
+        </p>
+      </div>
+      <ul className="mt-3 space-y-2">
+        {items.map(function (row) {
+          const entity = todayItemEntityKind(row);
+          return (
+            <li key={row.id}>
+              <Link
+                href={row.href}
+                className="block rounded-xl border border-m-border bg-m-card/55 px-4 py-3.5 transition-colors hover:border-m-accent/60 hover:bg-m-card focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/50"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <CrmActivityTypeChip type={row.type} label={row.label} />
+                    <span className="text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
+                      {entity === "opportunity" ? "Opportunity" : "Account"}
+                    </span>
+                  </div>
+                  <p className={"text-xs font-medium tabular-nums " + (overdue ? "text-amber-200" : "text-white")}>
+                    {formatCrmDay(row.followUpAt)}
+                  </p>
+                </div>
+                <p className="mt-2 text-sm font-medium text-white">{todayItemTitle(row)}</p>
+                {row.body ? <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-m-text-muted">{row.body}</p> : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 export default function CrmTodayClient() {
@@ -52,59 +106,49 @@ export default function CrmTodayClient() {
     };
   }, []);
 
+  const buckets = useMemo(
+    function () {
+      return splitTodayFollowUps(rows, asOf);
+    },
+    [asOf, rows]
+  );
   const empty = todayEmptyCopy();
+  const summary = todaySummaryCopy({
+    asOf: asOf,
+    overdue: buckets.overdue.length,
+    dueToday: buckets.dueToday.length,
+  });
+
+  if (loading) {
+    return <CrmListPending label="Loading follow-ups" />;
+  }
+  if (error) {
+    return <UiError error={error} />;
+  }
+  if (!rows.length) {
+    return (
+      <CrmEmptyState
+        title={empty.title}
+        body={empty.body}
+        action={
+          <>
+            <Link href={CRM_ACCOUNTS_HREF} className="ui-btn-primary px-4">
+              Accounts
+            </Link>
+            <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
+              Opportunities
+            </Link>
+          </>
+        }
+      />
+    );
+  }
 
   return (
     <div>
-      {asOf ? <p className="mb-3 text-xs text-m-text-muted">As of {fmtDay(asOf)}</p> : null}
-      {loading ? <UiLoading label="Loading follow-ups" /> : null}
-      {!loading && error ? <UiError title="Today" error={error} /> : null}
-      {!loading && !error && !rows.length ? (
-        <CrmEmptyState
-          title={empty.title}
-          body={empty.body}
-          action={
-            <>
-              <Link href={CRM_ACCOUNTS_HREF} className="ui-btn px-4">
-                Accounts
-              </Link>
-              <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
-                Opportunities
-              </Link>
-            </>
-          }
-        />
-      ) : null}
-      {!loading && !error && rows.length ? (
-        <div className="ui-card overflow-hidden">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-m-border text-[11px] uppercase tracking-wide text-m-text-muted">
-              <tr>
-                <th className="px-4 py-2 font-medium">Due</th>
-                <th className="px-4 py-2 font-medium">Type</th>
-                <th className="px-4 py-2 font-medium">Account / Opp</th>
-                <th className="px-4 py-2 font-medium">Body</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(function (row) {
-                return (
-                  <tr key={row.id} className="border-b border-m-border/70 last:border-0">
-                    <td className="whitespace-nowrap px-4 py-3 text-white">{fmtDay(row.followUpAt)}</td>
-                    <td className="px-4 py-3 text-white">{row.label || row.type}</td>
-                    <td className="px-4 py-3">
-                      <Link href={row.href} className="text-m-accent hover:underline">
-                        {row.opportunityId || row.accountCustNum || "Open"}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-white">{row.body || "—"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+      {summary ? <p className="mb-4 text-sm text-m-text-muted">{summary}</p> : null}
+      <TodayGroup title="Overdue" items={buckets.overdue} overdue />
+      <TodayGroup title="Due today" items={buckets.dueToday} />
     </div>
   );
 }

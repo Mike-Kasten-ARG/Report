@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import OppActivitySlot from "../../../components/crm/OppActivitySlot";
 import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import { UiError } from "../../../components/UiStates";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
@@ -161,6 +162,11 @@ export default async function CrmOpportunityDetailPage({
               </p>
             </section>
           )}
+          <OppActivitySlot
+            opportunityId={opportunity.id}
+            opportunityName={opportunity.name}
+            nteCustomerId={opportunity.nteCustomerId}
+          />
           <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Pipeline notes on <code className="text-white/80">public.crm_quotes</code>. Warehouse quote → order truth
