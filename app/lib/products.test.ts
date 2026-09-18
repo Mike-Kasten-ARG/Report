@@ -53,6 +53,7 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
 test("productFromPath uses pathPrefixes so new products can be added without a switcher rewrite", function () {
   assert.equal(productFromPath("/crm").id, "crm");
   assert.equal(productFromPath("/crm/").id, "crm");
+  assert.equal(productFromPath("/crm/homepage").id, "crm");
   assert.equal(productFromPath("/crm/contacts").id, "crm");
   assert.equal(productFromPath("/crm/accounts").id, "crm");
   assert.equal(productFromPath("/crm/accounts/abc").id, "crm");
@@ -78,6 +79,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
   assert.equal(productFromPath("/login").id, "bi");
   assert.equal(isBareProductPath("/crm"), true);
+  assert.equal(isBareProductPath("/crm/homepage"), true);
   assert.equal(isBareProductPath("/crm/accounts"), true);
   assert.equal(isBareProductPath("/crm/contacts"), true);
   assert.equal(isBareProductPath("/crm/prospects"), true);
@@ -128,6 +130,7 @@ test("productsForSession lists every product for master and BI-only by default f
 
 test("master-only path helper covers CRM and Collections pages and APIs", function () {
   assert.equal(isMasterOnlyAppPath("/crm"), true);
+  assert.equal(isMasterOnlyAppPath("/crm/homepage"), true);
   assert.equal(isMasterOnlyAppPath("/crm/future"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts"), true);
   assert.equal(isMasterOnlyAppPath("/crm/accounts/abc"), true);
@@ -183,6 +186,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
 
 test("CRM and Collections are not BI sidebar tabs", function () {
   assert.equal(isCrmPath("/crm"), true);
+  assert.equal(isCrmPath("/crm/homepage"), true);
   assert.equal(isCrmPath("/crm/future"), true);
   assert.equal(isCrmPath("/crm/accounts"), true);
   assert.equal(isCrmPath("/crm/contacts"), true);
