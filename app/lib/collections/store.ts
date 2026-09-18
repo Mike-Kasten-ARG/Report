@@ -1,10 +1,12 @@
 import { getSql } from "../db";
 import {
-  collectionsSetupErrorMessage,
-  collectionsTablesReadable,
+  isCollectionsMissingColumn,
+  isCollectionsMissingRelation,
+  isCollectionsPermissionError,
   wrapCollectionsDb,
 } from "./dbAccess";
 import { upsertFollowUp } from "./followUpStore";
+import { collectionsDbSetupError } from "./promisesSchema";
 import {
   noteInvoiceIds,
   noteInvoiceIdsFromDb,
@@ -43,11 +45,10 @@ export type PromiseListFilters = {
   limit?: number;
 };
 
-export function collectionsDbSetupError(e: any) {
-  return collectionsSetupErrorMessage(
-    e,
-    "TODO(backend): create public.collection_promises and public.collection_notes as the database owner (see app/lib/collections/promises.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role."
-  );
+export { collectionsDbSetupError } from "./promisesSchema";
+
+function relPresent(value: unknown) {
+  return value === true || value === "t" || value === "true";
 }
 
 function text(value: unknown, fallback = ""): string {
@@ -137,83 +138,129 @@ function rowToNote(row: any): CollectionNote {
   };
 }
 
-export async function ensureCollectionsContextSchema() {
+/**
+ * Probe-before-CREATE. If collection_promises / collection_notes already exist,
+ * never CREATE — even when the app role cannot CREATE on public.
+ * Probe SELECT invoice_ids / note_type / promise_id; missing column → ALTER TODO.
+ */
+export async function ensurePromisesSchema() {
   const sql = getSql();
-  if (
-    await collectionsTablesReadable(async function () {
-      await sql`SELECT 1 FROM public.collection_promises LIMIT 0`;
-      await sql`SELECT 1 FROM public.collection_notes LIMIT 0`;
-    }, collectionsDbSetupError)
-  ) {
-    return;
-  }
+  let hasPromises = false;
+  let hasNotes = false;
   try {
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.collection_promises (
-        id uuid PRIMARY KEY,
-        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
-        customer_id text NOT NULL,
-        customer_name text NOT NULL DEFAULT '',
-        invoice_num text,
-        invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
-        amount numeric NOT NULL DEFAULT 0,
-        follow_up_at date NOT NULL,
-        status text NOT NULL DEFAULT 'open',
-        created_by text,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )
+    const rows = await sql`
+      SELECT
+        (
+          to_regclass('public.collection_promises') IS NOT NULL
+          OR EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'collection_promises'
+          )
+        ) AS promises,
+        (
+          to_regclass('public.collection_notes') IS NOT NULL
+          OR EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'collection_notes'
+          )
+        ) AS notes
     `;
-    await sql`
-      ALTER TABLE public.collection_promises
-      ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS collection_promises_tenant_follow_up_idx
-      ON public.collection_promises (tenant_id, follow_up_at, status)
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS collection_promises_tenant_customer_idx
-      ON public.collection_promises (tenant_id, customer_id, created_at DESC)
-    `;
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.collection_notes (
-        id uuid PRIMARY KEY,
-        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
-        customer_id text NOT NULL,
-        customer_name text NOT NULL DEFAULT '',
-        invoice_num text,
-        invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
-        note_type text NOT NULL DEFAULT 'call_log',
-        promise_id uuid,
-        body text NOT NULL,
-        created_by text,
-        created_at timestamptz NOT NULL DEFAULT now()
-      )
-    `;
-    await sql`
-      ALTER TABLE public.collection_notes
-      ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb
-    `;
-    await sql`
-      ALTER TABLE public.collection_notes
-      ADD COLUMN IF NOT EXISTS note_type text NOT NULL DEFAULT 'call_log'
-    `;
-    await sql`
-      ALTER TABLE public.collection_notes
-      ADD COLUMN IF NOT EXISTS promise_id uuid
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
-      ON public.collection_notes (tenant_id, customer_id, created_at DESC)
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS collection_notes_tenant_type_idx
-      ON public.collection_notes (tenant_id, note_type, created_at DESC)
-    `;
-  } catch (e: any) {
+    const row = (rows && rows[0] ? rows[0] : {}) as { promises?: unknown; notes?: unknown };
+    hasPromises = relPresent(row.promises);
+    hasNotes = relPresent(row.notes);
+  } catch (probeErr: unknown) {
+    if (isCollectionsPermissionError(probeErr) && !isCollectionsMissingRelation(probeErr)) {
+      throw new Error(collectionsDbSetupError(probeErr));
+    }
+    throw probeErr;
+  }
+
+  async function probeExistingColumns(run: () => Promise<unknown>) {
+    try {
+      await run();
+    } catch (e: unknown) {
+      if (
+        isCollectionsMissingColumn(e) ||
+        isCollectionsPermissionError(e) ||
+        isCollectionsMissingRelation(e)
+      ) {
+        throw new Error(collectionsDbSetupError(e));
+      }
+      throw e;
+    }
+  }
+
+  if (hasPromises) {
+    await probeExistingColumns(function () {
+      return sql`SELECT invoice_ids FROM public.collection_promises LIMIT 0`;
+    });
+  }
+  if (hasNotes) {
+    await probeExistingColumns(function () {
+      return sql`SELECT invoice_ids, note_type, promise_id FROM public.collection_notes LIMIT 0`;
+    });
+  }
+  if (hasPromises && hasNotes) return;
+
+  try {
+    if (!hasPromises) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.collection_promises (
+          id uuid PRIMARY KEY,
+          tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+          customer_id text NOT NULL,
+          customer_name text NOT NULL DEFAULT '',
+          invoice_num text,
+          invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+          amount numeric NOT NULL DEFAULT 0,
+          follow_up_at date NOT NULL,
+          status text NOT NULL DEFAULT 'open',
+          created_by text,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS collection_promises_tenant_follow_up_idx
+        ON public.collection_promises (tenant_id, follow_up_at, status)
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS collection_promises_tenant_customer_idx
+        ON public.collection_promises (tenant_id, customer_id, created_at DESC)
+      `;
+    }
+    if (!hasNotes) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.collection_notes (
+          id uuid PRIMARY KEY,
+          tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+          customer_id text NOT NULL,
+          customer_name text NOT NULL DEFAULT '',
+          invoice_num text,
+          invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+          note_type text NOT NULL DEFAULT 'call_log',
+          promise_id uuid,
+          body text NOT NULL,
+          created_by text,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
+        ON public.collection_notes (tenant_id, customer_id, created_at DESC)
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS collection_notes_tenant_type_idx
+        ON public.collection_notes (tenant_id, note_type, created_at DESC)
+      `;
+    }
+  } catch (e: unknown) {
     throw new Error(collectionsDbSetupError(e));
   }
+}
+
+export async function ensureCollectionsContextSchema() {
+  return ensurePromisesSchema();
 }
 
 function wrapDb<T>(fn: () => Promise<T>): Promise<T> {
