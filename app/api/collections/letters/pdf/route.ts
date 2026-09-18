@@ -6,6 +6,7 @@ import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth
 import { loadLetterPdfLogos } from "../../../../lib/collections/customerLogos";
 import { loadLetterheadPdfAssets } from "../../../../lib/collections/letterhead";
 import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
+import { loadLetterPromiseNotes } from "../../../../lib/collections/letterPdfPromises";
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
 import {
   findLetterMaster,
@@ -58,6 +59,12 @@ export async function POST(request: Request) {
     }).catch(function () {
       return { senderName: "", logo: null };
     });
+    const promises = await loadLetterPromiseNotes({
+      tenantId: scoped.tenant.tenantId,
+      invoiceIds: parsed.invoiceIds,
+    }).catch(function () {
+      return {};
+    });
     const buffer = buildCollectionLetterPdf({
       type: parsed.letterType,
       template: template,
@@ -70,6 +77,7 @@ export async function POST(request: Request) {
       senderName: letterhead.senderName,
       letterhead: letterhead.logo,
       logos: logos,
+      promises: promises,
     });
     const filename = letterPdfFilename(parsed.letterType, asOf);
     try {

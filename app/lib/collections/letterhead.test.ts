@@ -77,6 +77,7 @@ test("document settings UI and PDF route are wired, distinct from customer logos
   assert.match(form, /Upload logo/);
   assert.match(form, /Replace logo/);
   assert.match(form, /Remove logo/);
+  assert.match(form, /LetterDocumentPreview/);
   assert.doesNotMatch(form, /Hermes/i);
   assert.match(master, /LetterheadSettingsForm/);
   assert.match(api, /requireCollectionsTenant/);

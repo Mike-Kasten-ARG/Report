@@ -209,14 +209,15 @@ export default function LetterheadSettingsForm() {
             <p className="text-sm text-m-text-muted">Loading letterhead…</p>
           ) : (
             <LetterDocumentPreview
-              compact
-              senderName={sender.trim() || settings.senderName}
+              senderName={sender}
               logoUrl={settings.logoUrl}
+              typeName="Past due"
+              subject="Past due notice — open invoices"
             />
           )}
           <p className="mt-3 text-xs leading-relaxed text-m-text-muted">
-            PNG or JPEG, 400 KB or smaller. Customer-specific logos stay on the Letters drawer. This sheet matches the
-            print-pack letter: navy rule, invoice table, amount due.
+            PNG or JPEG, 400 KB or smaller. Company logo prints top-left; customer logos stay on the Letters drawer
+            (top-right). Grays and rules stay readable in black-and-white.
           </p>
         </div>
       </div>

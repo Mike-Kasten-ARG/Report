@@ -1,65 +1,45 @@
-import { COLLECTIONS_PRODUCT_NAME } from "../brand";
-import {
-  formatDaysPastDue,
-  formatLetterDate,
-  formatLetterMoney,
-  letterSenderName,
-  letterSourceLabel,
-} from "./letterFormat";
 import {
   fillLetterText,
   printPackTemplate,
   type CollectionLetterTemplate,
   type CollectionLetterType,
+  type LetterFillValues,
 } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
+import { promiseNotesForInvoices, type LetterPromiseNote } from "./letterPromiseNotes";
 import { fitLetterLogo, type LetterPdfLogo } from "./pdfImage";
-
-export { formatLetterDate, formatLetterMoney, letterSenderName } from "./letterFormat";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
-const MARGIN_X = 54;
-const MARGIN_TOP = 42;
-const MARGIN_BOTTOM = 46;
+const MARGIN_X = 50;
+const MARGIN_TOP = 44;
+const MARGIN_BOTTOM = 50;
 const CONTENT_W = PAGE_W - MARGIN_X * 2;
+const HEADER_RULE = 1.4;
 const FOOTER_H = 36;
-const ACCENT_W = 5;
 
-type RGB = [number, number, number];
-
-/** Print-safe charcoal / navy. Dark enough to hold in B&W. */
-const INK: RGB = [0.11, 0.13, 0.16];
-const MUTED: RGB = [0.32, 0.35, 0.38];
-const NAVY: RGB = [0.1, 0.18, 0.3];
-const RULE: RGB = [0.2, 0.24, 0.3];
-const HAIR: RGB = [0.62, 0.65, 0.68];
-const WASH: RGB = [0.93, 0.94, 0.95];
-const AMOUNT_WASH: RGB = [0.9, 0.92, 0.94];
-
-type FontId = "F1" | "F2" | "F3";
-type Align = "left" | "right" | "center";
+type TextAlign = "left" | "right" | "center";
+type Typeface = "sans" | "serif";
 
 type DrawOp =
-  | { kind: "text"; x: number; y: number; text: string; size: number; font: FontId; color: RGB }
-  | { kind: "line"; x1: number; y1: number; x2: number; y2: number; weight: number; color: RGB }
-  | { kind: "rect"; x: number; y: number; w: number; h: number; fill?: RGB; stroke?: RGB; weight?: number };
+  | {
+      t: "text";
+      x: number;
+      y: number;
+      text: string;
+      size: number;
+      bold?: boolean;
+      face?: Typeface;
+      gray?: number;
+      align?: TextAlign;
+    }
+  | { t: "rule"; x: number; y: number; w: number; lw?: number; gray?: number }
+  | { t: "rect"; x: number; y: number; w: number; h: number; fill?: number; stroke?: number; lw?: number }
+  | { t: "logo"; name: "ImL" | "ImC"; dest: { w: number; h: number }; x: number; y: number };
 
-type TextRun = { text: string; size: number; font?: FontId; color?: RGB; align?: Align };
-
-type ContentBlock =
-  | { type: "gap"; h: number }
-  | { type: "rule"; weight?: number; color?: RGB; h?: number }
-  | { type: "text"; runs: TextRun[]; leading: number }
-  | { type: "para"; text: string; size: number; font?: FontId; color?: RGB; leading: number }
-  | { type: "invoice"; invoice: LetterInvoice; values: ReturnType<typeof invoiceValues> }
-  | { type: "cta"; sender: string; balance: string };
-
-type PageModel = {
-  ops: DrawOp[];
-  letterhead?: LetterPdfLogo | null;
-  customerLogo?: LetterPdfLogo | null;
-  headerH: number;
+type Block = {
+  height: number;
+  draw: (ops: DrawOp[], yTop: number) => void;
 };
 
 function toWinAnsi(value: string) {
@@ -77,47 +57,11 @@ function pdfEscape(value: string) {
   return toWinAnsi(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 }
 
-function rgbOp(color: RGB, fill: boolean) {
-  return color[0].toFixed(3) + " " + color[1].toFixed(3) + " " + color[2].toFixed(3) + (fill ? " rg" : " RG");
+function textWidth(value: string, size: number, bold?: boolean) {
+  return toWinAnsi(value).length * size * (bold ? 0.58 : 0.5);
 }
 
-/** Helvetica / Helvetica-Bold approximate widths (em / 1000). Good enough for wrap + right-align. */
-function glyphWidth(ch: string, bold: boolean) {
-  const c = ch.length ? ch : " ";
-  const code = c.charCodeAt(0);
-  if (code === 32) return bold ? 278 : 278;
-  if (code >= 48 && code <= 57) return 556;
-  if (c === "$" || c === "#" || c === "%") return 556;
-  if (c === "." || c === "," || c === ":" || c === ";") return 278;
-  if (c === "-" || c === "_" || c === "/") return 333;
-  if (c === "(" || c === ")") return 333;
-  if (c === "&") return bold ? 722 : 667;
-  if (code >= 65 && code <= 90) {
-    if (c === "I") return 278;
-    if (c === "J") return 500;
-    if (c === "F" || c === "L" || c === "T") return bold ? 611 : 556;
-    if (c === "M") return 833;
-    if (c === "W") return 944;
-    return bold ? 722 : 667;
-  }
-  if (code >= 97 && code <= 122) {
-    if (c === "i" || c === "j" || c === "l") return 222;
-    if (c === "f" || c === "t") return 278;
-    if (c === "r") return 333;
-    if (c === "m" || c === "w") return bold ? 833 : 722;
-    return bold ? 611 : 556;
-  }
-  return bold ? 611 : 556;
-}
-
-function textWidth(text: string, size: number, bold?: boolean) {
-  const raw = toWinAnsi(text);
-  let w = 0;
-  for (let i = 0; i < raw.length; i++) w += glyphWidth(raw[i], !!bold);
-  return (w * size) / 1000;
-}
-
-function wrapToWidth(text: string, maxWidth: number, size: number, bold?: boolean) {
+function wrapToWidth(text: string, size: number, maxW: number, bold?: boolean) {
   const raw = toWinAnsi(String(text || "")).replace(/\s+/g, " ").trim();
   if (!raw) return [""];
   const words = raw.split(" ");
@@ -125,7 +69,7 @@ function wrapToWidth(text: string, maxWidth: number, size: number, bold?: boolea
   let cur = "";
   for (let i = 0; i < words.length; i++) {
     const next = cur ? cur + " " + words[i] : words[i];
-    if (cur && textWidth(next, size, bold) > maxWidth) {
+    if (textWidth(next, size, bold) > maxW && cur) {
       lines.push(cur);
       cur = words[i];
     } else {
@@ -133,18 +77,116 @@ function wrapToWidth(text: string, maxWidth: number, size: number, bold?: boolea
     }
   }
   if (cur) lines.push(cur);
-  return lines.length ? lines : [""];
+  return lines;
 }
 
-function invoiceValues(invoice: LetterInvoice) {
-  return {
-    invoiceId: invoice.invoiceId || "-",
-    customerName: invoice.customerName || invoice.customerId || "Customer",
-    invoiceDate: formatLetterDate(invoice.invoiceDate),
-    dueDate: formatLetterDate(invoice.dueDate),
-    balance: formatLetterMoney(invoice.balance),
-    daysPastDue: String(Math.max(0, invoice.daysPastDue || 0)),
-  };
+function clipToWidth(text: string, size: number, maxW: number, bold?: boolean) {
+  const raw = toWinAnsi(String(text || ""));
+  if (textWidth(raw, size, bold) <= maxW) return raw;
+  let out = raw;
+  while (out.length > 1 && textWidth(out + "...", size, bold) > maxW) {
+    out = out.slice(0, -1);
+  }
+  return out + "...";
+}
+
+function money(value: number) {
+  const n = Number.isFinite(value) ? value : 0;
+  const sign = n < 0 ? "-" : "";
+  return sign + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function displayDate(value: string | null | undefined) {
+  const raw = String(value || "").trim();
+  if (!raw) return "—";
+  const iso = raw.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const y = Number(iso.slice(0, 4));
+    const m = Number(iso.slice(5, 7));
+    const d = Number(iso.slice(8, 10));
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return months[m - 1] + " " + d + ", " + y;
+    }
+  }
+  return raw;
+}
+
+export function letterSenderName(senderName?: string | null, tenantName?: string | null) {
+  return String(senderName || "").trim() || String(tenantName || "").trim() || "MCubed Collections";
+}
+
+function letterCta(type: CollectionLetterType, total: number) {
+  const key = String(type.key || type.id || "").toLowerCase();
+  const amount = money(total);
+  if (key === "final-notice") {
+    return "Please remit " + amount + " in full upon receipt of this letter.";
+  }
+  if (key === "past-due") {
+    return "Please remit the past-due balance of " + amount + " immediately.";
+  }
+  if (key === "reminder") {
+    return "Please remit " + amount + " at your earliest convenience.";
+  }
+  return "Please remit " + amount + " upon receipt.";
+}
+
+function pdfY(fromTop: number) {
+  return PAGE_H - fromTop;
+}
+
+function fontName(face: Typeface | undefined, bold?: boolean) {
+  if (face === "serif") return bold ? "F4" : "F3";
+  return bold ? "F2" : "F1";
+}
+
+function emitOps(ops: DrawOp[]) {
+  const out: string[] = [];
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i];
+    if (op.t === "logo") {
+      out.push("q");
+      out.push(op.dest.w + " 0 0 " + op.dest.h + " " + op.x + " " + op.y + " cm");
+      out.push("/" + op.name + " Do");
+      out.push("Q");
+      continue;
+    }
+    if (op.t === "rule") {
+      const gray = op.gray == null ? 0 : op.gray;
+      out.push(gray + " G");
+      out.push((op.lw == null ? 0.8 : op.lw) + " w");
+      out.push(op.x + " " + op.y + " m");
+      out.push(op.x + op.w + " " + op.y + " l");
+      out.push("S");
+      continue;
+    }
+    if (op.t === "rect") {
+      if (op.fill != null) {
+        out.push(op.fill + " g");
+        out.push(op.x + " " + op.y + " " + op.w + " " + op.h + " re");
+        out.push("f");
+      }
+      if (op.stroke != null) {
+        out.push(op.stroke + " G");
+        out.push((op.lw == null ? 1 : op.lw) + " w");
+        out.push(op.x + " " + op.y + " " + op.w + " " + op.h + " re");
+        out.push("S");
+      }
+      continue;
+    }
+    const gray = op.gray == null ? 0 : op.gray;
+    let x = op.x;
+    const width = textWidth(op.text, op.size, op.bold);
+    if (op.align === "right") x = op.x - width;
+    if (op.align === "center") x = op.x - width / 2;
+    out.push("BT");
+    out.push("/" + fontName(op.face, op.bold) + " " + op.size + " Tf");
+    out.push(gray + " g");
+    out.push("1 0 0 1 " + x + " " + op.y + " Tm");
+    out.push("(" + pdfEscape(op.text) + ") Tj");
+    out.push("ET");
+  }
+  return out.join("\n");
 }
 
 function logoDest(logo?: LetterPdfLogo | null, maxW?: number, maxH?: number) {
@@ -159,499 +201,582 @@ function usableLogo(logo?: LetterPdfLogo | null): LetterPdfLogo | null {
   return logo;
 }
 
-function headerBandHeight(letterhead?: LetterPdfLogo | null, customerLogo?: LetterPdfLogo | null) {
-  const company = logoDest(letterhead, 158, 50);
-  const customer = logoDest(customerLogo, 108, 38);
-  const logoH = Math.max(company ? company.h : 0, customer ? customer.h : 0, 28);
-  return logoH + 28;
+function headerHeight(letterhead?: LetterPdfLogo | null, customerLogo?: LetterPdfLogo | null) {
+  const left = logoDest(letterhead, 168, 52);
+  const right = logoDest(customerLogo, 132, 46);
+  const logoH = Math.max(left ? left.h : 0, right ? right.h : 0);
+  return (logoH ? logoH + 10 : 0) + 54;
 }
 
-function invoiceBlockHeight(invoice: LetterInvoice) {
-  let h = 18 + 22 + 28;
-  if (invoice.terms) h += 14;
-  if (!invoice.found) h += 16;
-  return h + 10;
-}
-
-function measureBlock(block: ContentBlock): number {
-  if (block.type === "gap") return block.h;
-  if (block.type === "rule") return block.h || 10;
-  if (block.type === "text") return block.leading;
-  if (block.type === "para") {
-    const lines = wrapToWidth(block.text, CONTENT_W, block.size, block.font === "F2");
-    return Math.max(block.leading, lines.length * block.leading);
-  }
-  if (block.type === "invoice") return invoiceBlockHeight(block.invoice);
-  if (block.type === "cta") return 42;
-  return 0;
-}
-
-function alignedX(text: string, size: number, bold: boolean, align: Align | undefined, x: number, width: number) {
-  if (align === "right") return x + width - textWidth(text, size, bold);
-  if (align === "center") return x + (width - textWidth(text, size, bold)) / 2;
-  return x;
-}
-
-function drawTextRun(ops: DrawOp[], run: TextRun, yBaseline: number, x = MARGIN_X, width = CONTENT_W) {
-  const font: FontId = run.font || "F1";
-  const size = run.size;
-  const bold = font === "F2";
-  const text = toWinAnsi(run.text);
-  if (!text) return;
-  ops.push({
-    kind: "text",
-    x: alignedX(text, size, bold, run.align, x, width),
-    y: yBaseline,
-    text: text,
-    size: size,
-    font: font,
-    color: run.color || INK,
-  });
-}
-
-function drawInvoiceTable(
-  ops: DrawOp[],
-  top: number,
-  invoice: LetterInvoice,
-  values: ReturnType<typeof invoiceValues>
-) {
-  const h = invoiceBlockHeight(invoice);
-  const boxH = h - 10;
-  const x = MARGIN_X;
-  const w = CONTENT_W;
-  ops.push({ kind: "rect", x: x, y: top - boxH, w: w, h: boxH, stroke: RULE, weight: 0.9 });
-  ops.push({ kind: "rect", x: x, y: top - 18, w: w, h: 18, fill: WASH });
-  ops.push({ kind: "line", x1: x, y1: top - 18, x2: x + w, y2: top - 18, weight: 0.6, color: HAIR });
-
-  const cols = [
-    { label: "INVOICE", key: "invoice", w: 128, align: "left" as Align },
-    { label: "DATE", key: "date", w: 100, align: "left" as Align },
-    { label: "DUE", key: "due", w: 100, align: "left" as Align },
-    { label: "PAST DUE", key: "past", w: 84, align: "left" as Align },
-    { label: "BALANCE", key: "bal", w: 76, align: "right" as Align },
-  ];
-  let cx = x + 8;
-  const headY = top - 13;
-  for (let i = 0; i < cols.length; i++) {
-    drawTextRun(
-      ops,
-      { text: cols[i].label, size: 7.5, font: "F2", color: MUTED, align: cols[i].align },
-      headY,
-      cx,
-      cols[i].w
-    );
-    cx += cols[i].w;
-  }
-
-  const cells = [
-    "Invoice " + values.invoiceId,
-    values.invoiceDate,
-    values.dueDate,
-    formatDaysPastDue(invoice.daysPastDue),
-    values.balance,
-  ];
-  cx = x + 8;
-  const rowY = top - 36;
-  for (let i = 0; i < cols.length; i++) {
-    const bold = i === 0 || i === 4;
-    drawTextRun(
-      ops,
-      { text: cells[i], size: 9.5, font: bold ? "F2" : "F1", color: INK, align: cols[i].align },
-      rowY,
-      cx,
-      cols[i].w
-    );
-    cx += cols[i].w;
-  }
-
-  let y = top - 48;
-  if (invoice.terms) {
-    drawTextRun(ops, { text: "Terms: " + invoice.terms, size: 8.5, color: MUTED }, y, x + 10, w - 20);
-    y -= 14;
-  }
-  if (!invoice.found) {
-    drawTextRun(
-      ops,
-      {
-        text: "Open AR row was not found for this invoice id. The letter still prints for the selection.",
-        size: 8,
-        font: "F3",
-        color: MUTED,
-      },
-      y,
-      x + 10,
-      w - 20
-    );
-    y -= 14;
-  }
-
-  const amountTop = top - boxH + 28;
-  ops.push({ kind: "rect", x: x, y: top - boxH, w: w, h: 28, fill: AMOUNT_WASH });
-  ops.push({ kind: "line", x1: x, y1: top - boxH + 28, x2: x + w, y2: top - boxH + 28, weight: 0.7, color: RULE });
-  drawTextRun(ops, { text: "AMOUNT DUE", size: 8, font: "F2", color: MUTED, align: "right" }, amountTop - 10, x, w - 118);
-  drawTextRun(ops, { text: values.balance, size: 13, font: "F2", color: NAVY, align: "right" }, amountTop - 11, x, w - 12);
-  return h;
-}
-
-function drawCta(ops: DrawOp[], top: number, sender: string, balance: string) {
-  const h = 36;
-  ops.push({ kind: "rect", x: MARGIN_X, y: top - h, w: CONTENT_W, h: h, stroke: NAVY, weight: 1.1 });
-  ops.push({ kind: "rect", x: MARGIN_X, y: top - h, w: 4, h: h, fill: NAVY });
-  drawTextRun(ops, { text: "PLEASE REMIT", size: 7.5, font: "F2", color: NAVY }, top - 14, MARGIN_X + 14, CONTENT_W - 24);
-  drawTextRun(
-    ops,
-    {
-      text: balance + "  to  " + sender + "  upon receipt of this letter.",
-      size: 10,
-      font: "F2",
-      color: INK,
-    },
-    top - 28,
-    MARGIN_X + 14,
-    CONTENT_W - 24
-  );
-  return 42;
-}
-
-function drawBlock(ops: DrawOp[], block: ContentBlock, top: number): number {
-  if (block.type === "gap") return block.h;
-  if (block.type === "rule") {
-    const y = top - 4;
-    ops.push({
-      kind: "line",
-      x1: MARGIN_X,
-      y1: y,
-      x2: MARGIN_X + CONTENT_W,
-      y2: y,
-      weight: block.weight || 0.6,
-      color: block.color || HAIR,
-    });
-    return block.h || 10;
-  }
-  if (block.type === "text") {
-    for (let i = 0; i < block.runs.length; i++) {
-      drawTextRun(ops, block.runs[i], top - block.leading + 3);
-    }
-    return block.leading;
-  }
-  if (block.type === "para") {
-    const bold = block.font === "F2";
-    const lines = wrapToWidth(block.text, CONTENT_W, block.size, bold);
-    let y = top - block.leading + 4;
-    for (let i = 0; i < lines.length; i++) {
-      drawTextRun(ops, { text: lines[i], size: block.size, font: block.font, color: block.color }, y);
-      y -= block.leading;
-    }
-    return lines.length * block.leading;
-  }
-  if (block.type === "invoice") return drawInvoiceTable(ops, top, block.invoice, block.values);
-  if (block.type === "cta") return drawCta(ops, top, block.sender, block.balance);
-  return 0;
-}
-
-function drawHeaderChrome(
+function drawHeader(
   ops: DrawOp[],
   opts: {
     sender: string;
     tenantName: string;
+    typeName: string;
+    asOf: string;
+    continued?: boolean;
     letterhead?: LetterPdfLogo | null;
     customerLogo?: LetterPdfLogo | null;
-    compact?: boolean;
-    continued?: string;
   }
 ) {
-  const headerH = opts.compact ? 28 : headerBandHeight(opts.letterhead, opts.customerLogo);
-  const top = PAGE_H - MARGIN_TOP;
-  ops.push({ kind: "rect", x: 0, y: 0, w: ACCENT_W, h: PAGE_H, fill: NAVY });
-  ops.push({ kind: "rect", x: 0, y: PAGE_H - 6, w: PAGE_W, h: 6, fill: NAVY });
-
-  const company = logoDest(opts.letterhead, 158, 50);
-  const customer = logoDest(opts.customerLogo, 108, 38);
-  const textLeft = company && !opts.compact ? MARGIN_X + company.w + 12 : MARGIN_X;
-  const nameY = top - (company && !opts.compact ? Math.min(18, company.h * 0.45) : 16);
-
-  if (opts.compact) {
-    drawTextRun(ops, { text: opts.sender, size: 10, font: "F2", color: NAVY }, top - 12);
-    if (opts.continued) {
-      drawTextRun(ops, { text: opts.continued, size: 8, font: "F3", color: MUTED, align: "right" }, top - 12);
-    }
-  } else {
-    drawTextRun(ops, { text: opts.sender, size: 16, font: "F2", color: NAVY }, nameY, textLeft, CONTENT_W - (customer ? customer.w + 16 : 0));
-    drawTextRun(
-      ops,
-      { text: "Collections correspondence", size: 8, font: "F3", color: MUTED },
-      nameY - 13,
-      textLeft,
-      CONTENT_W
-    );
-    if (opts.tenantName && opts.tenantName !== opts.sender) {
-      drawTextRun(ops, { text: opts.tenantName, size: 8, color: MUTED }, nameY - 24, textLeft, CONTENT_W);
-    }
+  let y = MARGIN_TOP;
+  const left = logoDest(opts.letterhead, 168, 52);
+  const right = logoDest(opts.customerLogo, 132, 46);
+  if (left) {
+    ops.push({
+      t: "logo",
+      name: "ImL",
+      dest: left,
+      x: MARGIN_X,
+      y: pdfY(y + left.h),
+    });
   }
-
-  const ruleY = PAGE_H - MARGIN_TOP - headerH + 8;
-  ops.push({ kind: "line", x1: MARGIN_X, y1: ruleY + 2.2, x2: MARGIN_X + CONTENT_W, y2: ruleY + 2.2, weight: 1.6, color: NAVY });
-  ops.push({ kind: "line", x1: MARGIN_X, y1: ruleY, x2: MARGIN_X + CONTENT_W, y2: ruleY, weight: 0.45, color: HAIR });
-  return headerH;
+  if (right) {
+    ops.push({
+      t: "logo",
+      name: "ImC",
+      dest: right,
+      x: PAGE_W - MARGIN_X - right.w,
+      y: pdfY(y + right.h),
+    });
+  }
+  const logoH = Math.max(left ? left.h : 0, right ? right.h : 0);
+  if (logoH) y += logoH + 10;
+  ops.push({
+    t: "text",
+    x: MARGIN_X,
+    y: pdfY(y + 14),
+    text: clipToWidth(opts.sender, 16, CONTENT_W - 8, true),
+    size: 16,
+    bold: true,
+    face: "serif",
+  });
+  y += 20;
+  if (opts.tenantName && opts.tenantName !== opts.sender) {
+    ops.push({
+      t: "text",
+      x: MARGIN_X,
+      y: pdfY(y + 9),
+      text: clipToWidth(opts.tenantName, 9, CONTENT_W, false),
+      size: 9,
+      gray: 0.28,
+    });
+    y += 12;
+  }
+  ops.push({
+    t: "text",
+    x: MARGIN_X,
+    y: pdfY(y + 9),
+    text: "COLLECTIONS",
+    size: 8,
+    bold: true,
+    gray: 0.2,
+  });
+  const meta = (opts.continued ? "Continued  ·  " : "") + opts.typeName.toUpperCase() + "  ·  " + displayDate(opts.asOf);
+  ops.push({
+    t: "text",
+    x: PAGE_W - MARGIN_X,
+    y: pdfY(y + 9),
+    text: meta,
+    size: 8,
+    bold: true,
+    align: "right",
+    gray: 0.15,
+  });
+  y += 14;
+  ops.push({
+    t: "rule",
+    x: MARGIN_X,
+    y: pdfY(y),
+    w: CONTENT_W,
+    lw: HEADER_RULE,
+    gray: 0,
+  });
 }
 
 function drawFooter(
   ops: DrawOp[],
-  opts: { typeName: string; sourceLabel: string; asOf: string; page: number; pages: number }
+  opts: { page: number; of: number; typeName: string; sourceLabel: string; asOf: string }
 ) {
-  const y = MARGIN_BOTTOM;
-  ops.push({ kind: "line", x1: MARGIN_X, y1: y + 22, x2: MARGIN_X + CONTENT_W, y2: y + 22, weight: 0.7, color: RULE });
-  drawTextRun(
-    ops,
-    {
-      text: COLLECTIONS_PRODUCT_NAME + "  ·  Print pack  ·  " + opts.typeName + "  ·  " + opts.sourceLabel + "  ·  not emailed",
-      size: 7,
-      font: "F3",
-      color: MUTED,
+  const y = PAGE_H - MARGIN_BOTTOM + 18;
+  ops.push({
+    t: "rule",
+    x: MARGIN_X,
+    y: y + 12,
+    w: CONTENT_W,
+    lw: 0.7,
+    gray: 0.25,
+  });
+  ops.push({
+    t: "text",
+    x: MARGIN_X,
+    y: y,
+    text:
+      "Print pack  ·  " +
+      opts.typeName +
+      "  ·  " +
+      opts.sourceLabel +
+      "  ·  not emailed  ·  " +
+      opts.asOf,
+    size: 7.5,
+    gray: 0.28,
+  });
+  ops.push({
+    t: "text",
+    x: PAGE_W - MARGIN_X,
+    y: y,
+    text: "Page " + opts.page + " of " + opts.of,
+    size: 7.5,
+    bold: true,
+    align: "right",
+    gray: 0.2,
+  });
+}
+
+function gap(h: number): Block {
+  return {
+    height: h,
+    draw: function () {},
+  };
+}
+
+function paraBlock(text: string, size: number, opts?: { bold?: boolean; face?: Typeface; gray?: number }): Block {
+  const lines = wrapToWidth(text, size, CONTENT_W, opts && opts.bold);
+  const leading = size + 4;
+  return {
+    height: Math.max(leading, lines.length * leading),
+    draw: function (ops, yTop) {
+      for (let i = 0; i < lines.length; i++) {
+        ops.push({
+          t: "text",
+          x: MARGIN_X,
+          y: pdfY(yTop + (i + 1) * leading - 3),
+          text: lines[i],
+          size: size,
+          bold: !!(opts && opts.bold),
+          face: opts && opts.face,
+          gray: opts && opts.gray,
+        });
+      }
     },
-    y + 10
-  );
-  drawTextRun(
-    ops,
-    {
-      text: formatLetterDate(opts.asOf) + "   ·   " + opts.page + " of " + opts.pages,
-      size: 7,
-      color: MUTED,
-      align: "right",
+  };
+}
+
+function sectionLabel(text: string): Block {
+  return {
+    height: 16,
+    draw: function (ops, yTop) {
+      ops.push({
+        t: "text",
+        x: MARGIN_X,
+        y: pdfY(yTop + 11),
+        text: toWinAnsi(text).toUpperCase(),
+        size: 8,
+        bold: true,
+        gray: 0.18,
+      });
+      ops.push({
+        t: "rule",
+        x: MARGIN_X,
+        y: pdfY(yTop + 14),
+        w: CONTENT_W,
+        lw: 0.5,
+        gray: 0.45,
+      });
     },
-    y + 10
-  );
+  };
+}
+
+function twoCol(left: string[], right: string[]): Block {
+  const rows = Math.max(left.length, right.length, 1);
+  const leading = 13;
+  return {
+    height: rows * leading + 4,
+    draw: function (ops, yTop) {
+      for (let i = 0; i < rows; i++) {
+        const y = pdfY(yTop + (i + 1) * leading - 2);
+        if (left[i]) {
+          ops.push({
+            t: "text",
+            x: MARGIN_X,
+            y: y,
+            text: clipToWidth(left[i], i === 0 ? 11 : 10, CONTENT_W * 0.55, i === 0),
+            size: i === 0 ? 11 : 10,
+            bold: i === 0,
+            face: i === 0 ? "serif" : "sans",
+          });
+        }
+        if (right[i]) {
+          ops.push({
+            t: "text",
+            x: PAGE_W - MARGIN_X,
+            y: y,
+            text: clipToWidth(right[i], 9, CONTENT_W * 0.4),
+            size: 9,
+            align: "right",
+            gray: 0.12,
+          });
+        }
+      }
+    },
+  };
+}
+
+const COLS = [
+  { key: "invoice", label: "Invoice", x: 0, w: 108, align: "left" as TextAlign },
+  { key: "date", label: "Invoice date", x: 108, w: 96, align: "left" as TextAlign },
+  { key: "due", label: "Due date", x: 204, w: 96, align: "left" as TextAlign },
+  { key: "days", label: "Days PD", x: 300, w: 72, align: "right" as TextAlign },
+  { key: "balance", label: "Balance", x: 372, w: CONTENT_W - 372, align: "right" as TextAlign },
+];
+
+function tableHeaderBlock(): Block {
+  return {
+    height: 20,
+    draw: function (ops, yTop) {
+      const h = 18;
+      const y = pdfY(yTop + h);
+      ops.push({ t: "rect", x: MARGIN_X, y: y, w: CONTENT_W, h: h, fill: 0.16 });
+      for (let i = 0; i < COLS.length; i++) {
+        const col = COLS[i];
+        const tx = col.align === "right" ? MARGIN_X + col.x + col.w - 6 : MARGIN_X + col.x + 6;
+        ops.push({
+          t: "text",
+          x: tx,
+          y: y + 5.5,
+          text: col.label,
+          size: 7.5,
+          bold: true,
+          gray: 1,
+          align: col.align,
+        });
+      }
+    },
+  };
+}
+
+function tableRowBlock(invoice: LetterInvoice, stripe: boolean): Block {
+  const cells = [
+    invoice.invoiceId || "—",
+    displayDate(invoice.invoiceDate),
+    displayDate(invoice.dueDate),
+    String(Math.max(0, invoice.daysPastDue || 0)),
+    money(invoice.balance),
+  ];
+  return {
+    height: 18,
+    draw: function (ops, yTop) {
+      const h = 17;
+      const y = pdfY(yTop + h);
+      if (stripe) {
+        ops.push({ t: "rect", x: MARGIN_X, y: y, w: CONTENT_W, h: h, fill: 0.94 });
+      }
+      ops.push({ t: "rule", x: MARGIN_X, y: y, w: CONTENT_W, lw: 0.35, gray: 0.55 });
+      for (let i = 0; i < COLS.length; i++) {
+        const col = COLS[i];
+        const tx = col.align === "right" ? MARGIN_X + col.x + col.w - 6 : MARGIN_X + col.x + 6;
+        ops.push({
+          t: "text",
+          x: tx,
+          y: y + 5,
+          text: clipToWidth(cells[i], 9, col.w - 10, i === 0 || i === 4),
+          size: 9,
+          bold: i === 0 || i === 4,
+          align: col.align,
+        });
+      }
+    },
+  };
+}
+
+function tableTotalsBlock(count: number, total: number, terms: string): Block {
+  const lines = terms ? 2 : 1;
+  return {
+    height: 22 + (lines - 1) * 12,
+    draw: function (ops, yTop) {
+      const h = 20 + (lines - 1) * 12;
+      const y = pdfY(yTop + h);
+      ops.push({ t: "rect", x: MARGIN_X, y: y, w: CONTENT_W, h: h, fill: 0.9 });
+      ops.push({ t: "rect", x: MARGIN_X, y: y, w: CONTENT_W, h: h, stroke: 0, lw: 0.9 });
+      ops.push({
+        t: "text",
+        x: MARGIN_X + 8,
+        y: y + (lines > 1 ? 16 : 6.5),
+        text: "Amount due now  ·  " + count + " invoice" + (count === 1 ? "" : "s"),
+        size: 9,
+        bold: true,
+      });
+      if (terms) {
+        ops.push({
+          t: "text",
+          x: MARGIN_X + 8,
+          y: y + 5,
+          text: "Terms: " + clipToWidth(terms, 8, 220),
+          size: 8,
+          gray: 0.2,
+        });
+      }
+      ops.push({
+        t: "text",
+        x: PAGE_W - MARGIN_X - 8,
+        y: y + (lines > 1 ? 10 : 6.5),
+        text: money(total),
+        size: 12,
+        bold: true,
+        align: "right",
+      });
+    },
+  };
+}
+
+function duePromiseBlock(invoices: LetterInvoice[], notes: LetterPromiseNote[]): Block {
+  const earliestDue = invoices.reduce(function (acc, row) {
+    const due = String(row.dueDate || "").trim();
+    if (!due) return acc;
+    if (!acc || due < acc) return due;
+    return acc;
+  }, "");
+  const maxDays = invoices.reduce(function (acc, row) {
+    return Math.max(acc, row.daysPastDue || 0);
+  }, 0);
+  const lines = [
+    "Oldest due date: " + displayDate(earliestDue || null) + "    Days past due (max): " + maxDays,
+  ];
+  if (!notes.length) {
+    lines.push("No promise to pay is on file for these invoices.");
+  } else {
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      const status = note.broken ? "Broken" : note.status === "open" ? "Open" : note.status;
+      lines.push(
+        "Promise to pay " +
+          displayDate(note.followUpAt) +
+          "  ·  " +
+          status +
+          (note.amount ? "  ·  " + money(note.amount) : "")
+      );
+    }
+  }
+  const wrapped: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const more = wrapToWidth(lines[i], 9, CONTENT_W - 16);
+    for (let j = 0; j < more.length; j++) wrapped.push(more[j]);
+  }
+  const h = 28 + wrapped.length * 12;
+  return {
+    height: h,
+    draw: function (ops, yTop) {
+      const y = pdfY(yTop + h - 2);
+      ops.push({ t: "rect", x: MARGIN_X, y: y, w: CONTENT_W, h: h - 4, stroke: 0, lw: 0.8 });
+      ops.push({
+        t: "text",
+        x: MARGIN_X + 8,
+        y: pdfY(yTop + 14),
+        text: "DUE / PROMISE",
+        size: 8,
+        bold: true,
+      });
+      for (let i = 0; i < wrapped.length; i++) {
+        ops.push({
+          t: "text",
+          x: MARGIN_X + 8,
+          y: pdfY(yTop + 28 + i * 12),
+          text: wrapped[i],
+          size: 9,
+        });
+      }
+    },
+  };
+}
+
+function ctaBlock(type: CollectionLetterType, total: number, invoiceIds: string[]): Block {
+  const headline = "PLEASE REMIT " + money(total);
+  const detail = letterCta(type, total) + " Reference invoice(s) " + invoiceIds.join(", ") + " on your remittance.";
+  const detailLines = wrapToWidth(detail, 9, CONTENT_W - 20);
+  const h = 40 + detailLines.length * 12;
+  return {
+    height: h,
+    draw: function (ops, yTop) {
+      const y = pdfY(yTop + h - 2);
+      ops.push({ t: "rect", x: MARGIN_X, y: y, w: CONTENT_W, h: h - 4, fill: 0.93 });
+      ops.push({ t: "rect", x: MARGIN_X, y: y, w: CONTENT_W, h: h - 4, stroke: 0, lw: 1.2 });
+      ops.push({
+        t: "text",
+        x: MARGIN_X + 10,
+        y: pdfY(yTop + 18),
+        text: headline,
+        size: 12,
+        bold: true,
+      });
+      for (let i = 0; i < detailLines.length; i++) {
+        ops.push({
+          t: "text",
+          x: MARGIN_X + 10,
+          y: pdfY(yTop + 34 + i * 12),
+          text: detailLines[i],
+          size: 9,
+        });
+      }
+    },
+  };
+}
+
+function groupFillValues(invoices: LetterInvoice[]): LetterFillValues {
+  const first = invoices[0];
+  const ids: string[] = [];
+  let total = 0;
+  let maxDays = 0;
+  let earliestDue = "";
+  for (let i = 0; i < invoices.length; i++) {
+    const row = invoices[i];
+    if (row.invoiceId) ids.push(row.invoiceId);
+    total += Number.isFinite(row.balance) ? row.balance : 0;
+    maxDays = Math.max(maxDays, row.daysPastDue || 0);
+    const due = String(row.dueDate || "").trim();
+    if (due && (!earliestDue || due < earliestDue)) earliestDue = due;
+  }
+  return {
+    invoiceId: ids.length <= 1 ? ids[0] || first.invoiceId || "—" : ids.join(", "),
+    customerName: first.customerName || first.customerId || "Customer",
+    invoiceDate: displayDate(first.invoiceDate),
+    dueDate: displayDate(earliestDue || first.dueDate),
+    balance: money(total),
+    daysPastDue: String(Math.max(0, maxDays)),
+  };
+}
+
+function groupInvoices(invoices: LetterInvoice[]): LetterInvoice[][] {
+  const order: string[] = [];
+  const groups: Record<string, LetterInvoice[]> = {};
+  for (let i = 0; i < invoices.length; i++) {
+    const row = invoices[i];
+    const key = String(row.customerId || row.customerName || row.invoiceId || i).trim() || String(i);
+    if (!groups[key]) {
+      groups[key] = [];
+      order.push(key);
+    }
+    groups[key].push(row);
+  }
+  return order.map(function (key) {
+    return groups[key];
+  });
 }
 
 function letterBlocks(opts: {
   type: CollectionLetterType;
   template: CollectionLetterTemplate;
-  invoice: LetterInvoice;
+  invoices: LetterInvoice[];
   asOf: string;
-  sender: string;
-}): ContentBlock[] {
-  const invoice = opts.invoice;
-  const values = invoiceValues(invoice);
+  promises?: Record<string, LetterPromiseNote | null | undefined> | null;
+}): Block[] {
+  const invoices = opts.invoices;
+  const first = invoices[0];
+  const values = groupFillValues(invoices);
   const template = opts.template;
-  const blocks: ContentBlock[] = [];
-
-  blocks.push({ type: "gap", h: 10 });
-  blocks.push({
-    type: "text",
-    leading: 13,
-    runs: [{ text: formatLetterDate(opts.asOf), size: 10, align: "right", color: INK }],
-  });
-  blocks.push({
-    type: "text",
-    leading: 12,
-    runs: [{ text: "Invoice " + values.invoiceId, size: 9, font: "F2", align: "right", color: MUTED }],
-  });
-  if (invoice.customerId) {
-    blocks.push({
-      type: "text",
-      leading: 12,
-      runs: [{ text: "Account " + invoice.customerId, size: 9, align: "right", color: MUTED }],
-    });
+  const ids: string[] = [];
+  let total = 0;
+  const termsSeen: Record<string, boolean> = {};
+  let terms = "";
+  for (let i = 0; i < invoices.length; i++) {
+    if (invoices[i].invoiceId) ids.push(invoices[i].invoiceId);
+    total += Number.isFinite(invoices[i].balance) ? invoices[i].balance : 0;
+    const t = String(invoices[i].terms || "").trim();
+    if (t && !termsSeen[t]) {
+      termsSeen[t] = true;
+      terms = terms ? terms + "; " + t : t;
+    }
   }
-  blocks.push({ type: "gap", h: 16 });
-
-  blocks.push({
-    type: "text",
-    leading: 11,
-    runs: [{ text: "TO", size: 7.5, font: "F2", color: MUTED }],
-  });
-  blocks.push({ type: "para", text: values.customerName, size: 12, font: "F2", color: INK, leading: 15 });
-  if (invoice.customerId) {
-    blocks.push({ type: "para", text: "Customer # " + invoice.customerId, size: 9.5, color: MUTED, leading: 12 });
-  }
-  if (invoice.shipto) {
-    blocks.push({ type: "para", text: invoice.shipto, size: 9.5, color: MUTED, leading: 12 });
-  }
-  const loc: string[] = [];
-  if (invoice.branch) loc.push("Branch " + invoice.branch);
-  if (invoice.salesman) loc.push("Sales " + invoice.salesman);
-  if (loc.length) {
-    blocks.push({ type: "para", text: loc.join("   ·   "), size: 8.5, color: MUTED, leading: 12 });
-  }
-
-  blocks.push({ type: "gap", h: 14 });
-  blocks.push({ type: "rule", weight: 0.5, color: HAIR, h: 12 });
-  blocks.push({
-    type: "text",
-    leading: 12,
-    runs: [{ text: opts.type.name.toUpperCase(), size: 8, font: "F2", color: NAVY }],
-  });
-  blocks.push({
-    type: "para",
-    text: "RE:  " + fillLetterText(template.subject, values),
-    size: 12,
-    font: "F2",
-    color: INK,
-    leading: 16,
-  });
-  blocks.push({ type: "gap", h: 8 });
-
+  const notes = promiseNotesForInvoices(opts.promises, ids);
+  const blocks: Block[] = [];
+  blocks.push(paraBlock(fillLetterText(template.subject, values), 13, { bold: true, face: "serif" }));
+  blocks.push(gap(10));
+  blocks.push(sectionLabel("Account"));
+  const left = [values.customerName];
+  if (first.customerId) left.push("Customer # " + first.customerId);
+  if (first.shipto) left.push(first.shipto);
+  const right: string[] = [];
+  if (first.branch) right.push("Branch " + first.branch);
+  if (first.salesman) right.push("Sales " + first.salesman);
+  if (terms) right.push("Terms " + terms);
+  right.push("As of " + displayDate(opts.asOf));
+  blocks.push(twoCol(left, right));
+  blocks.push(gap(10));
   if (template.greeting) {
-    blocks.push({ type: "para", text: template.greeting, size: 11, color: INK, leading: 15 });
-    blocks.push({ type: "gap", h: 8 });
+    blocks.push(paraBlock(template.greeting, 11, { face: "serif" }));
+    blocks.push(gap(8));
   }
   for (let i = 0; i < template.paragraphs.length; i++) {
-    blocks.push({
-      type: "para",
-      text: fillLetterText(template.paragraphs[i], values),
-      size: 11,
-      color: INK,
-      leading: 15,
-    });
-    blocks.push({ type: "gap", h: 9 });
+    blocks.push(paraBlock(fillLetterText(template.paragraphs[i], values), 11, { face: "serif" }));
+    blocks.push(gap(8));
   }
-
-  blocks.push({ type: "gap", h: 4 });
-  blocks.push({ type: "invoice", invoice: invoice, values: values });
-  blocks.push({ type: "gap", h: 10 });
-  blocks.push({ type: "cta", sender: opts.sender, balance: values.balance });
-  blocks.push({ type: "gap", h: 16 });
-
-  const closing = String(template.closing || "")
-    .replace(/\r\n/g, "\n")
-    .split("\n");
+  blocks.push(sectionLabel("Open invoices"));
+  blocks.push(tableHeaderBlock());
+  for (let i = 0; i < invoices.length; i++) {
+    blocks.push(tableRowBlock(invoices[i], i % 2 === 1));
+  }
+  blocks.push(tableTotalsBlock(invoices.length, total, terms));
+  if (!first.found) {
+    blocks.push(gap(8));
+    blocks.push(
+      paraBlock("Open AR row was not found for this invoice id. The letter still prints for the selection.", 9, {
+        gray: 0.2,
+      })
+    );
+  }
+  blocks.push(gap(10));
+  blocks.push(duePromiseBlock(invoices, notes));
+  blocks.push(gap(10));
+  blocks.push(ctaBlock(opts.type, total, ids.length ? ids : ["—"]));
+  blocks.push(gap(14));
+  const closing = String(template.closing || "").split("\n");
   for (let i = 0; i < closing.length; i++) {
     const line = closing[i].trim();
     if (!line) {
-      blocks.push({ type: "gap", h: 8 });
+      blocks.push(gap(6));
       continue;
     }
-    blocks.push({
-      type: "para",
-      text: line,
-      size: i === 0 ? 11 : 10,
-      font: i === 1 ? "F2" : "F1",
-      color: INK,
-      leading: i === 0 ? 15 : 13,
-    });
+    blocks.push(paraBlock(line, i === 0 ? 11 : 10, { bold: i === 1, face: "serif" }));
   }
   return blocks;
 }
 
-function paginateLetter(opts: {
-  blocks: ContentBlock[];
-  sender: string;
-  tenantName: string;
-  typeName: string;
-  sourceLabel: string;
-  asOf: string;
-  letterhead?: LetterPdfLogo | null;
-  customerLogo?: LetterPdfLogo | null;
-  continuedLabel?: string;
-}): PageModel[] {
-  const pages: PageModel[] = [];
-  let index = 0;
-  while (index < opts.blocks.length || pages.length === 0) {
-    const pageIndex = pages.length;
-    const compact = pageIndex > 0;
-    const headerH = compact ? 28 : headerBandHeight(opts.letterhead, opts.customerLogo);
-    const ops: DrawOp[] = [];
-    drawHeaderChrome(ops, {
-      sender: opts.sender,
-      tenantName: opts.tenantName,
-      letterhead: compact ? null : opts.letterhead,
-      customerLogo: compact ? null : opts.customerLogo,
-      compact: compact,
-      continued: compact ? opts.continuedLabel : undefined,
-    });
-    let y = PAGE_H - MARGIN_TOP - headerH - 6;
-    const minY = MARGIN_BOTTOM + FOOTER_H + 8;
-    if (compact && index < opts.blocks.length) {
-      const noteH = 14;
-      if (y - noteH > minY) {
-        drawTextRun(ops, { text: "continued", size: 8, font: "F3", color: MUTED }, y - 10);
-        y -= noteH;
-      }
-    }
-    if (index >= opts.blocks.length && pages.length === 0) {
-      drawTextRun(ops, { text: "No invoices were selected.", size: 11, color: INK }, y - 16);
-    }
-    while (index < opts.blocks.length) {
-      const block = opts.blocks[index];
-      const h = measureBlock(block);
-      if (y - h < minY && y < PAGE_H - MARGIN_TOP - headerH - 20) break;
-      const used = drawBlock(ops, block, y);
-      y -= used;
-      index += 1;
-    }
-    pages.push({
-      ops: ops,
-      letterhead: compact ? null : opts.letterhead,
-      customerLogo: compact ? null : opts.customerLogo,
-      headerH: headerH,
-    });
-    if (index >= opts.blocks.length) break;
-    if (pages.length > 20) break;
-  }
-  for (let i = 0; i < pages.length; i++) {
-    drawFooter(pages[i].ops, {
-      typeName: opts.typeName,
-      sourceLabel: opts.sourceLabel,
-      asOf: opts.asOf,
-      page: i + 1,
-      pages: pages.length,
-    });
-  }
-  return pages;
-}
+function paginateBlocks(
+  blocks: Block[],
+  firstReserve: number,
+  laterReserve: number
+): { blocks: Block[]; reserve: number }[] {
+  const pages: { blocks: Block[]; reserve: number }[] = [];
+  let current: Block[] = [];
+  let reserve = firstReserve;
+  let used = 0;
+  const max = PAGE_H - MARGIN_TOP - reserve - MARGIN_BOTTOM - FOOTER_H;
 
-function drawLogo(ops: string[], name: string, dest: { w: number; h: number }, x: number, y: number) {
-  ops.push("q");
-  ops.push(dest.w.toFixed(2) + " 0 0 " + dest.h.toFixed(2) + " " + x.toFixed(2) + " " + y.toFixed(2) + " cm");
-  ops.push("/" + name + " Do");
-  ops.push("Q");
-}
+  function flush() {
+    if (!current.length) return;
+    pages.push({ blocks: current, reserve: reserve });
+    current = [];
+    reserve = laterReserve;
+    used = 0;
+  }
 
-function serializePage(
-  page: PageModel,
-  opts?: { letterhead?: LetterPdfLogo | null; customerLogo?: LetterPdfLogo | null }
-) {
-  const out: string[] = [];
-  const letterhead = opts && opts.letterhead;
-  const customerLogo = opts && opts.customerLogo;
-  const company = logoDest(letterhead, 158, 50);
-  if (company) {
-    drawLogo(out, "ImL", company, MARGIN_X, PAGE_H - MARGIN_TOP - company.h);
-  }
-  const customer = logoDest(customerLogo, 108, 38);
-  if (customer) {
-    drawLogo(out, "ImC", customer, PAGE_W - MARGIN_X - customer.w, PAGE_H - MARGIN_TOP - customer.h);
-  }
-  for (let i = 0; i < page.ops.length; i++) {
-    const op = page.ops[i];
-    if (op.kind === "rect") {
-      if (op.fill) {
-        out.push(rgbOp(op.fill, true));
-        out.push(op.x.toFixed(2) + " " + op.y.toFixed(2) + " " + op.w.toFixed(2) + " " + op.h.toFixed(2) + " re");
-        out.push("f");
-      }
-      if (op.stroke) {
-        out.push(rgbOp(op.stroke, false));
-        out.push((op.weight || 0.8).toFixed(2) + " w");
-        out.push(op.x.toFixed(2) + " " + op.y.toFixed(2) + " " + op.w.toFixed(2) + " " + op.h.toFixed(2) + " re");
-        out.push("S");
-      }
-    } else if (op.kind === "line") {
-      out.push(rgbOp(op.color, false));
-      out.push(op.weight.toFixed(2) + " w");
-      out.push(op.x1.toFixed(2) + " " + op.y1.toFixed(2) + " m");
-      out.push(op.x2.toFixed(2) + " " + op.y2.toFixed(2) + " l");
-      out.push("S");
-    } else {
-      out.push(rgbOp(op.color, true));
-      out.push("BT");
-      out.push("/" + op.font + " " + op.size.toFixed(2) + " Tf");
-      out.push("1 0 0 1 " + op.x.toFixed(2) + " " + op.y.toFixed(2) + " Tm");
-      out.push("(" + pdfEscape(op.text) + ") Tj");
-      out.push("ET");
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    const limit = PAGE_H - MARGIN_TOP - reserve - MARGIN_BOTTOM - FOOTER_H;
+    if (current.length && used + block.height > limit) {
+      flush();
+    }
+    if (!current.length) {
+      reserve = pages.length ? laterReserve : firstReserve;
+    }
+    current.push(block);
+    used += block.height;
+    if (used > max && current.length === 1 && block.height > max) {
+      flush();
     }
   }
-  return out.join("\n");
+  flush();
+  return pages.length ? pages : [{ blocks: [gap(12)], reserve: firstReserve }];
 }
 
 type PdfObject = { text: string } | { dict: string; stream: Buffer };
@@ -682,7 +807,11 @@ function assemblePdfObjects(objects: PdfObject[]): Buffer {
     xrefBlock += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
   }
   xrefBlock +=
-    "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + size + "\n%%EOF\n";
+    "trailer\n<< /Size " +
+    (objects.length + 1) +
+    " /Root 1 0 R >>\nstartxref\n" +
+    size +
+    "\n%%EOF\n";
   push(Buffer.from(xrefBlock, "utf8"));
   return Buffer.concat(parts);
 }
@@ -712,7 +841,8 @@ function assemblePdf(
   const font1 = 3 + pageCount * 2;
   const font2 = 4 + pageCount * 2;
   const font3 = 5 + pageCount * 2;
-  const firstImageId = 6 + pageCount * 2;
+  const font4 = 6 + pageCount * 2;
+  const firstImageId = 7 + pageCount * 2;
   const objects: PdfObject[] = [];
   objects.push({ text: "<< /Type /Catalog /Pages 2 0 R >>" });
   const kidRefs: string[] = [];
@@ -752,6 +882,8 @@ function assemblePdf(
         font2 +
         " 0 R /F3 " +
         font3 +
+        " 0 R /F4 " +
+        font4 +
         " 0 R >>" +
         xObject +
         " >> >>",
@@ -762,7 +894,8 @@ function assemblePdf(
   }
   objects.push({ text: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" });
   objects.push({ text: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>" });
-  objects.push({ text: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>" });
+  objects.push({ text: "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>" });
+  objects.push({ text: "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>" });
   for (let i = 0; i < pageCount; i++) {
     const letterhead = usableLogo(pages[i] && pages[i].letterhead);
     const customerLogo = usableLogo(pages[i] && pages[i].customerLogo);
@@ -789,71 +922,117 @@ export function buildCollectionLetterPdf(opts: {
   letterhead?: LetterPdfLogo | null;
   /** Per-customer logos. Missing / invalid → page prints without that image. */
   logos?: Record<string, LetterPdfLogo | null | undefined> | null;
+  /** Optional PTP notes keyed by invoice id. Missing notes still print due context. */
+  promises?: Record<string, LetterPromiseNote | null | undefined> | null;
 }): Buffer {
   const asOf = String(opts.asOf || new Date().toISOString().slice(0, 10));
   const tenantName = String(opts.tenantName || "").trim();
-  const sender = letterSenderName(opts.senderName, tenantName);
+  const senderName = String(opts.senderName || "").trim();
+  const sender = letterSenderName(senderName, tenantName);
   const invoices = Array.isArray(opts.invoices) && opts.invoices.length ? opts.invoices : [];
   const logos = opts.logos || {};
   const letterhead = usableLogo(opts.letterhead);
   const template = opts.template || printPackTemplate(opts.type, null);
-  const sourceLabel = letterSourceLabel(template.source);
+  const sourceLabel = template.source === "missing-master" ? "master text missing" : "Letter Type Master";
+  const groups = invoices.length ? groupInvoices(invoices) : [];
   const built: { content: string; letterhead?: LetterPdfLogo | null; customerLogo?: LetterPdfLogo | null }[] = [];
 
-  if (!invoices.length) {
-    const pages = paginateLetter({
-      blocks: [
-        { type: "gap", h: 12 },
-        { type: "para", text: "No invoices were selected.", size: 11, color: INK, leading: 16 },
-      ],
+  function pageContent(
+    blocks: Block[],
+    reserve: number,
+    pageOpts: {
+      continued?: boolean;
+      customerLogo?: LetterPdfLogo | null;
+      page: number;
+      of: number;
+    }
+  ) {
+    const ops: DrawOp[] = [];
+    drawHeader(ops, {
       sender: sender,
       tenantName: tenantName,
       typeName: opts.type.name,
+      asOf: asOf,
+      continued: pageOpts.continued,
+      letterhead: letterhead,
+      customerLogo: pageOpts.customerLogo,
+    });
+    let y = MARGIN_TOP + reserve + 12;
+    for (let i = 0; i < blocks.length; i++) {
+      blocks[i].draw(ops, y);
+      y += blocks[i].height;
+    }
+    drawFooter(ops, {
+      page: pageOpts.page,
+      of: pageOpts.of,
+      typeName: opts.type.name,
       sourceLabel: sourceLabel,
       asOf: asOf,
-      letterhead: letterhead,
     });
-    for (let i = 0; i < pages.length; i++) {
-      built.push({
-        content: serializePage(pages[i], { letterhead: pages[i].letterhead, customerLogo: pages[i].customerLogo }),
-        letterhead: pages[i].letterhead,
-        customerLogo: pages[i].customerLogo,
-      });
-    }
+    return emitOps(ops);
+  }
+
+  if (!groups.length) {
+    const reserve = headerHeight(letterhead, null);
+    built.push({
+      content: pageContent(
+        [paraBlock("No invoices were selected.", 11, { face: "serif" })],
+        reserve,
+        { page: 1, of: 1, customerLogo: null }
+      ),
+      letterhead: letterhead,
+      customerLogo: null,
+    });
     return assemblePdf(built);
   }
 
-  for (let i = 0; i < invoices.length; i++) {
-    const invoice = invoices[i];
-    const customerId = String(invoice.customerId || "").trim();
+  type LetterPage = {
+    blocks: Block[];
+    reserve: number;
+    continued: boolean;
+    customerLogo: LetterPdfLogo | null;
+  };
+  const letterPages: LetterPage[] = [];
+  for (let g = 0; g < groups.length; g++) {
+    const group = groups[g];
+    const customerId = String(group[0].customerId || "").trim();
     const customerLogo = customerId ? usableLogo(logos[customerId]) : null;
-    const pages = paginateLetter({
-      blocks: letterBlocks({
+    const reserve = headerHeight(letterhead, customerLogo);
+    const later = headerHeight(letterhead, customerLogo);
+    const pages = paginateBlocks(
+      letterBlocks({
         type: opts.type,
         template: template,
-        invoice: invoice,
+        invoices: group,
         asOf: asOf,
-        sender: sender,
+        promises: opts.promises,
       }),
-      sender: sender,
-      tenantName: tenantName,
-      typeName: opts.type.name,
-      sourceLabel: sourceLabel,
-      asOf: asOf,
-      letterhead: letterhead,
-      customerLogo: customerLogo,
-      continuedLabel: "Invoice " + (invoice.invoiceId || "") + "  ·  continued",
-    });
+      reserve,
+      later
+    );
     for (let p = 0; p < pages.length; p++) {
-      built.push({
-        content: serializePage(pages[p], {
-          letterhead: pages[p].letterhead,
-          customerLogo: pages[p].customerLogo,
-        }),
-        letterhead: pages[p].letterhead,
-        customerLogo: pages[p].customerLogo,
+      letterPages.push({
+        blocks: pages[p].blocks,
+        reserve: pages[p].reserve,
+        continued: p > 0,
+        customerLogo: customerLogo,
       });
     }
+  }
+
+  const totalPages = letterPages.length;
+  for (let i = 0; i < letterPages.length; i++) {
+    const page = letterPages[i];
+    built.push({
+      content: pageContent(page.blocks, page.reserve, {
+        continued: page.continued,
+        customerLogo: page.customerLogo,
+        page: i + 1,
+        of: totalPages,
+      }),
+      letterhead: letterhead,
+      customerLogo: page.customerLogo,
+    });
   }
   return assemblePdf(built);
 }

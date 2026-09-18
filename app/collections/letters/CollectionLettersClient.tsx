@@ -461,6 +461,7 @@ export default function CollectionLettersClient({
               : "No invoices selected"}
             {selectedIds.length > LETTER_INVOICE_MAX ? " · first " + LETTER_INVOICE_MAX + " will print" : ""}
             {typesStub ? " · letter types stubbed" : ""}
+            {selectedIds.length ? " · one letter per customer" : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

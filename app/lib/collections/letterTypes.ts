@@ -25,7 +25,7 @@
  *
  * POST /api/collections/letters/pdf
  *      body { letterTypeId | key, invoiceIds: string[] }
- *      → application/pdf (one print pack, one page per invoice)
+ *      → application/pdf (one print pack; one letter per customer with an invoice table)
  *      Reads **live** master body text from collection_letter_types, not hardcoded #119 strings.
  *      Optional per-customer logo from public.collection_customer_logos.logo_url
  *      (missing / invalid logo → no image, letter still prints).
