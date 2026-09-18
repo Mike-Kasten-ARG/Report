@@ -8,12 +8,15 @@ import {
   formatAccountTalkTrack,
 } from "./accountTalkTrack";
 import {
+  accountPrepSourceNote,
   activitiesToTalkInput,
+  buildAccountPrepContext,
   buildAccountPrepInput,
   crmAccountPrepMatchKeys,
   isCrmAccountPrepQuestion,
   mountAccountPrepTalkTrack,
   opportunitiesToTalkInput,
+  sanitizeAccountPrepContext,
   variancePayloadToTalkInput,
 } from "./accountPrep";
 
@@ -78,6 +81,7 @@ test("open opps stay on Lead/Quote and prep question uses GTown exports", functi
   const src = read("app/lib/crm/accountPrep.ts") + read("app/components/CrmAskMikeDesk.tsx");
   assert.match(src, /CRM_PREP_ACCOUNT_CHIP_LABEL/);
   assert.match(src, /formatAccountTalkTrack/);
+  assert.match(src, /isPrepAccountQuestion/);
   assert.doesNotMatch(src, /commission|NTE_\*|ALTER TABLE/i);
 });
 
@@ -104,4 +108,53 @@ test("prep notes map CRM activity body and list path expands Inform aliases", fu
   const client = read("app/lib/crm/accountPrepClient.ts");
   assert.match(client, /nteCustomerId/);
   assert.match(client, /crmAccountVarianceApiHref/);
+});
+
+test("fail-soft source note names independent misses and skips those beats", function () {
+  assert.equal(accountPrepSourceNote({ variance: "ok", opportunities: "ok", activities: "ok" }), "");
+  assert.equal(
+    accountPrepSourceNote({ variance: "error", opportunities: "ok", activities: "empty" }),
+    "Variance unavailable · No CRM notes. Skip those beats."
+  );
+  assert.equal(
+    accountPrepSourceNote({ variance: "empty", opportunities: "error", activities: "error" }),
+    "No variance · Open opps unavailable · CRM notes unavailable. Skip those beats."
+  );
+});
+
+test("prep notes drop non-CRM kinds and leak copy; sanitize remounts talk-track", function () {
+  const notes = activitiesToTalkInput([
+    { type: "call", body: "Quoted the panel", createdAt: "2026-09-17T12:00:00.000Z" },
+    { type: "letter", body: "Promise-to-pay Friday on aging bucket 61-90", createdAt: "2026-09-18T12:00:00.000Z" },
+    { kind: "note", body: "Broke PTP on invoice 88", createdAt: "2026-09-16T12:00:00.000Z" },
+  ]);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].kind, "call");
+  const context = buildAccountPrepContext({
+    accountId: "0000238",
+    account: { name: "NET POWER", informCustomerId: "0000238", creditHold: true },
+    lastActivities: notes,
+    sources: { variance: "error", opportunities: "empty", activities: "ok" },
+  });
+  assert.match(context.sourceNote, /Variance unavailable/);
+  assert.match(context.sourceNote, /No open opps/);
+  assert.equal(context.talkTrack.lastNote.indexOf("Quoted the panel") >= 0, true);
+  assert.doesNotMatch(JSON.stringify(context.input), /PTP|aging bucket|promise-to-pay|creditHold/i);
+  const dirty = {
+    accountId: "0000238",
+    input: {
+      accountId: "0000238",
+      accountLabel: "NET POWER",
+      lastActivities: [
+        { kind: "note", takeaway: "Collection letter sent", at: "2026-09-18T12:00:00.000Z" },
+        { kind: "email", takeaway: "Sent the revised quote", at: "2026-09-17T12:00:00.000Z" },
+      ],
+    },
+    sources: { variance: "ok", opportunities: "ok", activities: "ok" },
+    extra: { creditHold: true, aging: [1] },
+  };
+  const clean = sanitizeAccountPrepContext(dirty);
+  assert.ok(clean);
+  assert.equal(clean.talkTrack.lastNote, "Last email: Sent the revised quote.");
+  assert.doesNotMatch(JSON.stringify(clean), /Collection letter|creditHold|"aging"/i);
 });

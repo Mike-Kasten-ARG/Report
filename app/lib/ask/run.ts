@@ -14,6 +14,7 @@ import {
   suggestCollectionsAskTools,
 } from "../collections/askMike";
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
+import { sanitizeAccountPrepContext } from "../crm/accountPrep";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
@@ -300,11 +301,18 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     },
   ];
   if (input.prepContext) {
+    const prep = sanitizeAccountPrepContext(input.prepContext) || input.prepContext;
+    const sourceNote =
+      prep && typeof prep === "object" && "sourceNote" in prep
+        ? String((prep as { sourceNote?: string }).sourceNote || "")
+        : "";
     messages.push({
       role: "user",
       content:
-        "Attached account prep context (use these facts only; do not invent numbers):\n" +
-        JSON.stringify(input.prepContext),
+        "Attached account prep context (use these facts only; do not invent numbers). " +
+        (sourceNote ? sourceNote + " " : "") +
+        "Skip missing beats.\n" +
+        JSON.stringify(prep),
     });
   }
 

@@ -98,12 +98,17 @@ check(
   "Prep this account uses GTown talk-track exports",
   /CRM_PREP_ACCOUNT_CHIP_LABEL/.test(crmAsk) &&
     /CRM_PREP_ACCOUNT_QUESTION/.test(crmAsk) &&
+    /CRM_PREP_ACCOUNT_GUIDANCE/.test(crmAsk) &&
     /isPrepAccountQuestion/.test(crmAsk) &&
     /get_crm_account_prep/.test(crmAsk) &&
     /formatAccountTalkTrack/.test(read("app/lib/crm/accountPrep.ts")) &&
     /CRM_PREP_ACCOUNT_CHIP_LABEL/.test(desk) &&
+    /isPrepAccountQuestion/.test(desk) &&
     /fetchCrmAccountPrepContext/.test(desk) &&
-    /Prepping/.test(desk)
+    /Prepping/.test(desk) &&
+    /displayCrmPrepAccountPrompt/.test(askUi) &&
+    /prepSoftNote/.test(askUi) &&
+    /Prepping this account/.test(askUi)
 );
 const talkTrackSrc = read("app/lib/crm/accountTalkTrack.ts");
 check(

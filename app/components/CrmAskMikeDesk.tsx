@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { SavedPrompt } from "../lib/askSaved/types";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import { openAskMike } from "../lib/askMikeOpen";
-import { CRM_PREP_ACCOUNT_CHIP_LABEL, CRM_PREP_ACCOUNT_QUESTION } from "../lib/crm/accountTalkTrack";
+import {
+  CRM_PREP_ACCOUNT_CHIP_LABEL,
+  CRM_PREP_ACCOUNT_QUESTION,
+  isPrepAccountQuestion,
+} from "../lib/crm/accountTalkTrack";
 import { fetchCrmAccountPrepContext } from "../lib/crm/accountPrepClient";
 import { crmAccountIdFromPath, crmAskContextNote, crmAskStarters, crmAskSurface } from "../lib/crm/askMike";
 import AskMikeSaved from "./AskMikeSaved";
@@ -120,33 +124,40 @@ export default function CrmAskMikeDesk() {
         </div>
       </div>
       {!savedOpen ? (
-        <div className="flex flex-wrap gap-1.5 border-t border-m-border/60 px-3 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-m-border/60 px-3 py-2 sm:px-6">
           {starters.map(function (starter) {
-            const isPrep = starter.label === CRM_PREP_ACCOUNT_CHIP_LABEL;
+            const isPrep = isPrepAccountQuestion(starter.question);
             const disabled = isPrep && (!accountId || prepping);
             return (
-              <button
-                key={starter.label}
-                type="button"
-                data-crm-prep-chip={isPrep ? "true" : undefined}
-                disabled={disabled}
-                onClick={function () {
-                  if (isPrep) {
-                    void runPrepAccount();
-                    return;
+              <Fragment key={starter.label}>
+                <button
+                  type="button"
+                  data-crm-prep-chip={isPrep ? "true" : undefined}
+                  disabled={disabled}
+                  aria-busy={isPrep && prepping ? true : undefined}
+                  aria-label={isPrep ? CRM_PREP_ACCOUNT_CHIP_LABEL : starter.label}
+                  title={isPrep ? "5-beat talk track for this account" : starter.label}
+                  onClick={function () {
+                    if (isPrep) {
+                      void runPrepAccount();
+                      return;
+                    }
+                    openAskMike(starter.question);
+                  }}
+                  className={
+                    "min-h-8 px-2.5 py-1 rounded-full border text-[11px] " +
+                    (isPrep
+                      ? "border-m-accent/70 bg-m-accent/15 text-white hover:border-m-accent"
+                      : "border-m-border bg-m-dark/50 text-m-text hover:text-white hover:border-m-accent/60") +
+                    (disabled ? " opacity-60 cursor-not-allowed" : "")
                   }
-                  openAskMike(starter.question);
-                }}
-                className={
-                  "min-h-8 text-[11px] px-2.5 py-1 rounded-full border text-[11px] " +
-                  (isPrep
-                    ? "border-m-accent/70 bg-m-accent/15 text-white hover:border-m-accent"
-                    : "border-m-border bg-m-dark/50 text-m-text hover:text-white hover:border-m-accent/60") +
-                  (disabled ? " opacity-60 cursor-not-allowed" : "")
-                }
-              >
-                {isPrep && prepping ? "Prepping…" : starter.label}
-              </button>
+                >
+                  {isPrep && prepping ? "Prepping…" : starter.label}
+                </button>
+                {isPrep ? (
+                  <span aria-hidden="true" className="hidden h-5 w-px self-center bg-m-border/80 sm:inline-block" />
+                ) : null}
+              </Fragment>
             );
           })}
         </div>

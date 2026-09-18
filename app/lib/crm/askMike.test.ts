@@ -113,6 +113,10 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_crm_predictions") >= 0);
   assert.ok(prompt.indexOf("get_crm_account_prep") >= 0);
   assert.ok(prompt.indexOf("talk track") >= 0);
+  assert.ok(prompt.indexOf("~120 words") >= 0);
+  assert.ok(prompt.indexOf("one-line opener") >= 0);
+  assert.ok(prompt.indexOf("If a section has no data, say so and skip it.") >= 0);
+  assert.ok(prompt.indexOf("never Collections notes, aging, or PTP") >= 0);
   assert.ok(prompt.indexOf("A1") >= 0);
   const predictPrompt = crmAskSystemPrompt({ account: "A1", predict: true });
   assert.ok(predictPrompt.indexOf("Predict mode") >= 0);
