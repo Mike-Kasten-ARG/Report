@@ -214,7 +214,7 @@ export default function AskMike({
     }
     send(next, pendingPredict && !hidePredict ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
-  }, [open, pendingQuestion, pendingPredict, hidePredict]);
+  }, [open, pendingQuestion, pendingPredict, pendingPrepContext, hidePredict]);
 
   async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();

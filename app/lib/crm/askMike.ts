@@ -184,7 +184,7 @@ Rules:
 - If the user asks to prep this account or wants a talk track, call get_crm_account_prep only (account-scoped). Lead with the tool's talkTrack. ${CRM_PREP_ACCOUNT_GUIDANCE} Point next steps at the account / opportunity hrefs from the tool. CRM notes only — never Collections notes, aging, or PTP.
 
 Tools:
-- get_crm_account_prep: one-account talk track from existing variance, open opportunities, and last CRM notes/activities. Use when the user says prep / talk track / prep this account / call prep.
+- get_crm_account_prep: one-account talk track from existing variance, open opportunities, and last CRM notes/activities. Use when the user says prep this account / talk track / call prep.
 - get_crm_accounts: accounts from public.nte_customer (credit hold, status, account number).
 - get_crm_contacts: customer contacts from public.nte_contacts (vendors excluded; name, email, phone, account).
 - get_crm_prospects: open prospects that are not accounts yet (public.crm_prospects).

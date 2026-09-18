@@ -20,7 +20,9 @@ export const CRM_PREP_ACCOUNT_QUESTION =
   "Prep me to call this account. Using only the attached variance, open opportunities, and last CRM notes: " +
   CRM_PREP_ACCOUNT_GUIDANCE;
 
-export const CRM_PREP_ACCOUNT_ROUTER = /prep|talk.?track|prep this account|call prep/i;
+/** Account-call prep only — not bare “prep”, “prepare”, “prepay”, or “prep inventory”. */
+export const CRM_PREP_ACCOUNT_ROUTER =
+  /\bprep this account\b|\bprep me\b|\btalk[-\s]?track\b|\bcall prep\b/i;
 
 export function isPrepAccountQuestion(question: string): boolean {
   return CRM_PREP_ACCOUNT_ROUTER.test(String(question || ""));
