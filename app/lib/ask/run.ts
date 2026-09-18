@@ -14,7 +14,11 @@ import {
   suggestCollectionsAskTools,
 } from "../collections/askMike";
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
+import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
+import { polishAskAnswer, sanitizeAskLinkList } from "./display";
+import { applyDemoOverlay } from "../demo/overlay";
+import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
@@ -163,13 +167,24 @@ ${productLineLine}${
   }`;
 }
 
-function fallbackArgs(name: string, customer: string, vendor: string, product?: string, productLine?: string) {
+function fallbackArgs(
+  name: string,
+  customer: string,
+  vendor: string,
+  product?: string,
+  productLine?: string,
+  question?: string
+) {
   const args: Record<string, string> = {};
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
   if (customer && name.indexOf("get_crm_") === 0) args.nteCustomerId = customer;
   if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
   if (product && name === "get_product_360") args.product = product;
   if (productLine && productLine !== "all" && name.indexOf("product_line") >= 0) args.productLine = productLine;
+  if (!args.nteCustomerId && (name === "get_crm_meeting_prep" || name === "get_crm_account_prep")) {
+    const named = namedAccountFromPrepMeetingQuestion(String(question || ""));
+    if (named) args.nteCustomerId = named;
+  }
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
 
@@ -203,7 +218,7 @@ function fallbackToolCalls(
     calls.push({
       id: "ask-fallback-" + names[i],
       type: "function",
-      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine) },
+      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine, question) },
     });
   }
   return calls;
@@ -273,7 +288,9 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     product: product,
     allowedTabs: input.allowedTabs != null ? input.allowedTabs : null,
     isMaster: !!input.isMaster,
+    question: question,
   };
+  const overlayCrmTools = isCrmAskSurface(surface) && (await sessionDemoEnabled());
 
   const messages: any[] = [
     {
@@ -366,7 +383,9 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         const name = String((call.function && call.function.name) || "");
         if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
         const args = parseArgs(call.function && call.function.arguments);
-        const result = await runAskTool(name, ctx, args);
+        const rawResult = await runAskTool(name, ctx, args);
+        const result =
+          overlayCrmTools && name.indexOf("get_crm_") === 0 ? applyDemoOverlay(rawResult) : rawResult;
         sources = mergeAskSources(sources, result.sources);
         nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
         messages.push({
@@ -389,9 +408,9 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
 
   return {
     ok: true,
-    answer: answer,
-    sources: sources.slice(0, 6),
-    nextSteps: nextSteps.slice(0, 3),
+    answer: polishAskAnswer(answer),
+    sources: sanitizeAskLinkList(sources.slice(0, 6)),
+    nextSteps: sanitizeAskLinkList(nextSteps.slice(0, 3)),
     tools: toolsCalled,
     chart: null,
   };

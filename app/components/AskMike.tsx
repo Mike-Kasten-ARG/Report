@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ASK_EVAL_CASES } from "../lib/askEval";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
+import { polishAskAnswer, sanitizeAskHref } from "../lib/ask/display";
 import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
 import { displayCrmPrepMeetingPrompt, isPrepMeetingQuestion } from "../lib/crm/meetingBrief";
 import { openCrmMeetingPrep } from "../lib/crm/meetingPrepOpen";
@@ -280,7 +281,7 @@ export default function AskMike({
         ]);
         return;
       }
-      const answer = String(data.answer || "").trim();
+      const answer = polishAskAnswer(String(data.answer || "").trim());
       setMessages([
         ...next,
         {
@@ -431,7 +432,9 @@ export default function AskMike({
                     : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
-                {crmSurface ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(m.content)) : m.content}
+                {crmSurface
+                  ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(polishAskAnswer(m.content)))
+                  : polishAskAnswer(m.content)}
               </div>
               {m.role === "assistant" && m.error && m.retryQuestion ? (
                 <div className="mt-2">
@@ -450,7 +453,7 @@ export default function AskMike({
                   {m.sources.slice(0, 6).map((src, j) => (
                     <a
                       key={j}
-                      href={src.href}
+                      href={sanitizeAskHref(src.href)}
                       title={src.metric || src.label}
                       className="text-[10px] px-2 py-0.5 rounded-full border border-m-border bg-m-card text-m-text-muted hover:text-white hover:border-m-accent/50"
                     >
@@ -465,7 +468,7 @@ export default function AskMike({
                   {m.nextSteps.slice(0, 3).map((item, j) => (
                     <a
                       key={j}
-                      href={item.href}
+                      href={sanitizeAskHref(item.href)}
                       className="block text-xs px-2 py-1.5 rounded border border-m-border bg-m-dark text-m-text hover:text-white hover:border-m-accent/60"
                     >
                       {item.label}
@@ -519,7 +522,7 @@ export default function AskMike({
                                 </ul>
                                 {item.href ? (
                                   <a
-                                    href={item.href}
+                                    href={sanitizeAskHref(item.href)}
                                     className="inline-block mt-1 text-[11px] text-m-accent hover:text-white"
                                   >
                                     {item.action}

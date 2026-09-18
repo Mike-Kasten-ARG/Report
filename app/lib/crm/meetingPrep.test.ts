@@ -120,5 +120,17 @@ test("meeting prep wiring stays on CRM reads and does not ALTER NTE", function (
   assert.doesNotMatch(src, /Collections chrome|aging bucket|promise-to-pay/i);
   const brief = read("app/lib/crm/meetingBrief.ts");
   assert.match(brief, /No commissions/);
+  assert.match(brief, /namedAccountFromPrepMeetingQuestion/);
   assert.doesNotMatch(brief, /ALTER TABLE|ADD COLUMN/);
+  const resolve = read("app/lib/crm/accountPrepLoad.ts") + read("app/lib/crm/accountPrep.ts");
+  assert.match(resolve, /pickAccountByDemoOverlayName/);
+  assert.match(resolve, /sessionDemoEnabled/);
+  assert.match(resolve, /pickResolvedCrmPrepAccount/);
+  const askRun = read("app/lib/ask/run.ts");
+  assert.match(askRun, /applyDemoOverlay/);
+  assert.match(askRun, /polishAskAnswer/);
+  assert.doesNotMatch(askRun, /yourcrm\.com/);
+  const display = read("app/lib/ask/display.ts");
+  assert.match(display, /yourcrm\.com/);
+  assert.match(display, /stripAskMarkdownBold/);
 });

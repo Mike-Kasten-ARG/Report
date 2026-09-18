@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   DEMO_COMPANY_NAME,
   DEMO_COMPANY_SHORT,
+  accountMatchesDemoOverlayName,
   applyDemoOverlay,
   demoEnabledFromUser,
   demoEnabledFromUserOrHint,
@@ -13,6 +14,8 @@ import {
   overlayContactName,
   overlayContactParts,
   overlayCustomerName,
+  overlayCustomerNamesForAccount,
+  pickAccountByDemoOverlayName,
   overlayDealTitle,
   overlayEmail,
   overlayFilterOption,
@@ -418,27 +421,39 @@ test("product-line chooser and 360 identity overlay names and keep ids", functio
 test("meeting Brief payload overlays account name in headline and text", function () {
   const payload = applyDemoOverlay({
     nteCustomerId: "0000238",
-    accountName: "NET POWER ELECTRIC CORP",
+    accountName: "1 ARBOR LLC",
     informCustomerId: "0000238",
     salesman: "Dana Miles",
-    headline: "60-second brief for NET POWER ELECTRIC CORP.",
-    text: "60-second brief for NET POWER ELECTRIC CORP. YTD $1.0M vs prior.",
+    headline: "60-second brief for 1 ARBOR LLC.",
+    text: "60-second brief for 1 ARBOR LLC. YTD $1.0M vs prior.",
     brief: {
-      nteCustomerId: "0000238",
-      accountName: "NET POWER ELECTRIC CORP",
-      opener: "60-second brief for NET POWER ELECTRIC CORP.",
-      text: "60-second brief for NET POWER ELECTRIC CORP. YTD $1.0M vs prior.",
+      opener: "60-second brief for 1 ARBOR LLC.",
+      text: "60-second brief for 1 ARBOR LLC. YTD $1.0M vs prior.",
     },
   });
   const overlaid = overlayCustomerName("0000238");
   assert.equal(payload.accountName, overlaid);
-  assert.notEqual(payload.accountName, "NET POWER ELECTRIC CORP");
+  assert.notEqual(payload.accountName, "1 ARBOR LLC");
   assert.equal(payload.salesman, overlaySalesmanName("Dana Miles"));
   assert.equal(payload.nteCustomerId, "0000238");
-  assert.equal(payload.headline.indexOf("NET POWER ELECTRIC CORP"), -1);
-  assert.equal(payload.text.indexOf("NET POWER ELECTRIC CORP"), -1);
+  assert.equal(payload.headline.indexOf("1 ARBOR LLC"), -1);
+  assert.equal(payload.text.indexOf("1 ARBOR LLC"), -1);
+  assert.equal(payload.brief.opener.indexOf("1 ARBOR LLC"), -1);
+  assert.equal(payload.brief.text.indexOf("1 ARBOR LLC"), -1);
   assert.match(payload.headline, new RegExp(overlaid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  assert.equal(payload.brief.accountName, overlaid);
+  assert.match(payload.brief.opener, new RegExp(overlaid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(payload.brief.text, new RegExp(overlaid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("Demo overlay name lookup matches Today display names, not only Inform names", function () {
+  const arbor = { nteCustomerId: "0000238", informCustomerId: "0000238", accountNumber: "0000238", name: "1 ARBOR LLC" };
+  const other = { nteCustomerId: "0000999", informCustomerId: "0000999", accountNumber: "0000999", name: "NET POWER ELECTRIC CORP" };
+  const overlay = overlayCustomerName("0000238");
+  assert.ok(overlayCustomerNamesForAccount(arbor).indexOf(overlay) >= 0);
+  assert.equal(accountMatchesDemoOverlayName(arbor, overlay), "exact");
+  assert.equal(accountMatchesDemoOverlayName(arbor, "1 ARBOR LLC"), "");
+  assert.equal(pickAccountByDemoOverlayName([other, arbor], overlay), arbor);
+  assert.equal(pickAccountByDemoOverlayName([other, arbor], "ZZZZ Not A Demo Account"), null);
 });
 
 test("demo overlay never ALTERs warehouse tables", function () {

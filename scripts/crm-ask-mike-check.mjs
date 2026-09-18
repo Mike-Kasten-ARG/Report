@@ -107,6 +107,31 @@ check(
     /CrmMeetingPrepHost/.test(read("app/crm/layout.tsx")) &&
     /demoJson/.test(read("app/api/crm/accounts/[id]/meeting-prep/route.ts"))
 );
+const overlay = read("app/lib/demo/overlay.ts");
+const display = read("app/lib/ask/display.ts");
+const accountPrep = read("app/lib/crm/accountPrep.ts");
+const accountPrepLoad = read("app/lib/crm/accountPrepLoad.ts");
+const meetingBrief = read("app/lib/crm/meetingBrief.ts");
+check(
+  "Demo ON meeting-prep resolves overlay/display names",
+  /pickAccountByDemoOverlayName/.test(accountPrepLoad) &&
+    /sessionDemoEnabled/.test(accountPrepLoad) &&
+    /pickResolvedCrmPrepAccount/.test(accountPrep) &&
+    /namedAccountFromPrepMeetingQuestion/.test(meetingBrief)
+);
+check(
+  "Ask Mike CRM tool results overlay names when Demo is on",
+  /applyDemoOverlay/.test(askRun) && /overlayCrmTools/.test(askRun)
+);
+check(
+  "Ask Mike strips ** and never links yourcrm.com",
+  /stripAskMarkdownBold/.test(display) &&
+    /yourcrm\.com/.test(display) &&
+    /polishAskAnswer/.test(askRun) &&
+    /sanitizeAskHref/.test(askUi) &&
+    /Never yourcrm\.com/.test(crmAsk) &&
+    !/yourcrm\.com/.test(crmAskTools)
+);
 check(
   "Prep this account uses GTown talk-track exports",
   /CRM_PREP_ACCOUNT_CHIP_LABEL/.test(crmAsk) &&
