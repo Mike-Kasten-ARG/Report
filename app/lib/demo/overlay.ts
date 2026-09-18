@@ -500,7 +500,7 @@ function overlaySalesmanDriverList(value: unknown[]): unknown[] {
         rec.name = overlaySalesmanName(key || rec.name);
       }
       if (typeof rec.salesman === "string" && rec.salesman.trim()) {
-        rec.salesman = overlaySalesmanName(rec.salesman);
+        rec.salesman = overlaySalesmanName(str(prior.salesman) || key);
       }
       out.push(rec);
       continue;
