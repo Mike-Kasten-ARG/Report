@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { suggestAskTools } from "../askEval";
 import {
+  applyScorecardWhyDownHouse,
   assembleWhyDownPayload,
   displayWhyDownPrompt,
   downWhyDownDrivers,
@@ -184,6 +185,42 @@ test("load input prefers chip entity over sidebar all", function () {
   assert.equal(input.month, 9);
 });
 
+test("scorecard why targets pts delta, not invoice $ up", function () {
+  const packed = assembleWhyDownPayload({
+    compare: "mom",
+    metric: "scorecard",
+    label: "Sales score",
+    house: {
+      current: 1014000,
+      prior: 1000000,
+      delta: 14000,
+      pct: 1.4,
+      invoices: 40,
+      priorInvoices: 38,
+      down: false,
+    },
+    customers: [],
+    lines: [],
+    invoices: [],
+  });
+  assert.match(packed.summary, /up/);
+  const scored = applyScorecardWhyDownHouse(
+    packed,
+    { score: 62.1, mom: { delta: -1.1, priorScore: 63.2, priorLabel: "Aug" } },
+    { kind: "bi-why-down", surface: "scorecard", metric: "scorecard", compare: "mom", label: "Sales score", delta: -1.1 }
+  );
+  assert.equal(scored.unit, "pts");
+  assert.equal(scored.house && scored.house.down, true);
+  assert.equal(scored.house && scored.house.delta, -1.1);
+  assert.match(scored.summary, /62\.1 pts/);
+  assert.match(scored.summary, /-1\.1 pts/);
+  assert.match(scored.summary, /down/);
+  assert.match(scored.summary, /mix versus last year, not house dollars/);
+  assert.doesNotMatch(scored.summary, /is up \$/);
+  assert.doesNotMatch(scored.summary, /example\.com/);
+  assert.doesNotMatch(scored.summary, /your-dashboard-url/);
+});
+
 test("why-down wiring stays on Invoice Dash variance SQL and Ask Mike chips", function () {
   const load = read("app/lib/bi/whyDownLoad.ts");
   const tools = read("app/lib/askTools.ts");
@@ -204,4 +241,8 @@ test("why-down wiring stays on Invoice Dash variance SQL and Ask Mike chips", fu
   assert.equal(page.indexOf("data-bi-why-down") >= 0 || page.indexOf("WhyDownChip") >= 0, true);
   assert.equal(brief.indexOf("WhyDownChip") >= 0, true);
   assert.equal(sales.indexOf("WhyDownChip") >= 0, true);
+  assert.equal(tools.indexOf("applyScorecardWhyDownHouse") >= 0, true);
+  assert.equal(tools.indexOf("/executive-scorecards/sales") >= 0, true);
+  assert.equal(tools.indexOf("example.com"), -1);
+  assert.equal(tools.indexOf("your-dashboard-url"), -1);
 });

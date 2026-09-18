@@ -81,6 +81,13 @@ test("week and YTD why questions stay on Morning Brief tools and include the liv
   assert.equal(mtdDown.whyDownContext!.compare, "mom");
   assert.equal(mtdDown.whyDownContext!.current, 80000);
   assert.equal(briefWhyDownContext("this-week", LEE, { thisWeek: 1, lastWeek: 2 }), null);
+
+  const gradeDown = briefCardDrill("mike-says", LEE, { momDelta: -1.1, monthScore: 62.1, priorMonthScore: 63.2 });
+  assert.equal(gradeDown.whyLabel, WHY_DOWN_CHIP_LABEL);
+  assert.ok(gradeDown.whyDownContext);
+  assert.equal(gradeDown.whyDownContext!.metric, "sales_grade");
+  assert.equal(gradeDown.whyDownContext!.delta, -1.1);
+  assert.equal(briefWhyDownContext("mike-says", LEE, { momDelta: null }), null);
 });
 
 test("exceptions keep their dash href and add a scoped Ask why plus 360 when possible", function () {

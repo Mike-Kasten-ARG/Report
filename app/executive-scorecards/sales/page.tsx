@@ -18,6 +18,8 @@ import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
 import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScoreLookback, saveScoreLookback } from "../../components/ScoreTrend";
 import { WhyDownChip } from "../../components/WhyDownChip";
 import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
+import { overlaySalesmanName } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { buildSalesDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 
 function formatValue(id: SalesScoreMetricId, value: number | null) {
@@ -66,6 +68,12 @@ function ScoreRing({ score, letter }: { score: number; letter: string }) {
 
 export default function SalesScorecardPage() {
   const query = useInvoiceQuery();
+  const demo = useDemoMode();
+  const salesmanLabel = query.salesman
+    ? demo.enabled
+      ? overlaySalesmanName(query.salesman)
+      : query.salesman
+    : "All salesmen";
   const [weights, setWeights] = useState<SalesScoreWeights | null>(null);
   const [lookback, setLookback] = useState<1 | 6>(6);
   const [data, setData] = useState<any>(null);
@@ -188,7 +196,8 @@ export default function SalesScorecardPage() {
           <p className="text-xs text-m-text-muted mt-1">
             {(query.year ? query.year : "This year") +
               (query.month ? " · month " + query.month : " YTD") +
-              (query.salesman ? " · " + query.salesman : " · All salesmen") +
+              " · " +
+              salesmanLabel +
               (query.branch ? " · branch " + query.branch : " · All branches") +
               (data?.vsLabel ? " · vs " + data.vsLabel : "")}
           </p>
@@ -236,7 +245,19 @@ export default function SalesScorecardPage() {
               "scorecard",
               "mom",
               { year: query.year, month: query.month, salesman: query.salesman, branch: query.branch },
-              { label: "Sales score", delta: lookbackCopy(data, lookback).delta }
+              {
+                label: "Sales score",
+                current: data && data.score != null ? Number(data.score) : undefined,
+                prior:
+                  lookback === 1
+                    ? data && data.mom
+                      ? data.mom.priorScore
+                      : undefined
+                    : data && data.six
+                      ? data.six.priorScore
+                      : undefined,
+                delta: lookbackCopy(data, lookback).delta,
+              }
             )}
           />
           <ScorecardDigIn

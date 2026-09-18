@@ -77,6 +77,23 @@ test("slice payload omits core KPIs so merge cannot zero them", function () {
   assert.equal("gradeScore" in sliced, false);
 });
 
+test("slice payload keeps MoM pts windows so Brief Why can wire", function () {
+  const sliced = pickBriefSlicePayload({
+    lytd: 90,
+    momDelta: -1.1,
+    monthScore: 62.1,
+    priorMonthScore: 63.2,
+    fillRate: 0.95,
+    exceptions: [],
+  });
+  assert.equal(sliced.momDelta, -1.1);
+  assert.equal(sliced.monthScore, 62.1);
+  assert.equal(sliced.priorMonthScore, 63.2);
+  const src = readFileSync(fileURLToPath(new URL("./executiveOverview.ts", import.meta.url)), "utf8");
+  assert.equal(src.indexOf("loadBriefMonthScoreWindows") >= 0, true);
+  assert.equal(src.indexOf("monthScoreP") >= 0, true);
+});
+
 test("slice payload keeps LYTD GP so merge can score YTD vs last year", function () {
   const sliced = pickBriefSlicePayload({
     lytd: 90,

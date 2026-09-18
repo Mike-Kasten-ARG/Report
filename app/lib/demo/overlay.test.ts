@@ -29,6 +29,7 @@ import {
   overlayTenantLeadIn,
   overlayVendorName,
 } from "./overlay";
+import { formatWhyDownNarrative } from "../bi/whyDown";
 
 test("demo company is Mike's Supply House, never Northline", function () {
   assert.equal(DEMO_COMPANY_NAME, "Mike's Supply House");
@@ -515,6 +516,45 @@ test("Demo overlay name lookup matches Today display names, not only Inform name
   assert.equal(accountMatchesDemoOverlayName(arbor, "1 ARBOR LLC"), "");
   assert.equal(pickAccountByDemoOverlayName([other, arbor], overlay), arbor);
   assert.equal(pickAccountByDemoOverlayName([other, arbor], "ZZZZ Not A Demo Account"), null);
+});
+
+test("why-down salesmen driver objects overlay; filter string arrays stay real", function () {
+  const payload = applyDemoOverlay({
+    salesmen: [
+      { kind: "salesman", id: "NATHAN WEISS", name: "NATHAN WEISS", salesman: "NATHAN WEISS", delta: -12000 },
+      { kind: "salesman", id: "LEE", name: "LEE", salesman: "LEE", delta: -4000 },
+    ],
+    selectedSalesman: "NATHAN WEISS",
+    summary: "Top salesman drivers: NATHAN WEISS.",
+  });
+  assert.equal(payload.selectedSalesman, "NATHAN WEISS");
+  assert.equal(payload.salesmen[0].id, "NATHAN WEISS");
+  assert.equal(payload.salesmen[0].name, overlaySalesmanName("NATHAN WEISS"));
+  assert.equal(payload.salesmen[0].salesman, overlaySalesmanName("NATHAN WEISS"));
+  assert.notEqual(payload.salesmen[0].name, "NATHAN WEISS");
+  assert.equal(payload.salesmen[1].name, overlaySalesmanName("LEE"));
+  assert.equal(payload.salesmen[0].delta, -12000);
+  const filters = applyDemoOverlay({ salesmen: ["NATHAN WEISS", "LEE"] });
+  assert.deepEqual(filters.salesmen, ["NATHAN WEISS", "LEE"]);
+  const summary = formatWhyDownNarrative(payload);
+  assert.equal(summary.indexOf("NATHAN WEISS"), -1);
+  assert.match(summary, new RegExp(overlaySalesmanName("NATHAN WEISS").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("invoice variance by-salesman rows overlay display names", function () {
+  const payload = applyDemoOverlay({
+    by: "salesman",
+    rows: [{ id: "NATHAN WEISS", name: "NATHAN WEISS", current: 80, prior: 100, delta: -20 }],
+  });
+  assert.equal(payload.rows[0].id, "NATHAN WEISS");
+  assert.equal(payload.rows[0].name, overlaySalesmanName("NATHAN WEISS"));
+  assert.notEqual(payload.rows[0].name, "NATHAN WEISS");
+  assert.equal(payload.rows[0].delta, -20);
+  const customers = applyDemoOverlay({
+    by: "customer",
+    rows: [{ id: "1001", name: "Acme Supply", current: 80, prior: 100, delta: -20 }],
+  });
+  assert.equal(customers.rows[0].name, overlayCustomerName("1001"));
 });
 
 test("demo overlay never ALTERs warehouse tables", function () {

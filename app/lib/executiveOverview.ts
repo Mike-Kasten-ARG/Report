@@ -370,6 +370,105 @@ async function loadCoreLedger(opts: {
   };
 }
 
+const EMPTY_MONTH_SCORE_TOTALS = {
+  sales: 0,
+  salesLy: 0,
+  gp: 0,
+  gpLy: 0,
+  invoices: 0,
+  invoicesLy: 0,
+  customers: 0,
+  customersLy: 0,
+};
+
+/**
+ * This-month vs prior-month score windows for Brief MoM pts.
+ * Slices-only: first paint must not seq-scan these windows on core.
+ */
+export async function loadBriefMonthScoreWindows(opts: {
+  companyTag: string | null;
+  salesman: string | null;
+  branch: string | null;
+  productLine: string | null;
+  priceGroup: string | null;
+  year: number | null;
+  month: number | null;
+  now?: Date;
+}) {
+  const monthWindows = trailingScoreWindows(opts.year, opts.month, opts.now || new Date(), false);
+  const thisW = monthWindows[monthWindows.length - 1];
+  const priorW = monthWindows[monthWindows.length - 2];
+  if (!thisW || !priorW) {
+    return { thisTotals: EMPTY_MONTH_SCORE_TOTALS, priorTotals: EMPTY_MONTH_SCORE_TOTALS };
+  }
+  const sql = getSql();
+  const companyTag = opts.companyTag;
+  const salesman = opts.salesman;
+  const branch = opts.branch;
+  const productLine = opts.productLine;
+  const priceGroup = opts.priceGroup;
+  const scanDates = [thisW.start, thisW.lyStart, priorW.start, priorW.lyStart].sort();
+  const scanStart = scanDates[0];
+  const scanEnd = thisW.end > thisW.lyEnd ? thisW.end : thisW.lyEnd;
+  const rows = await sql`
+    SELECT
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${thisW.start}::date AND h.inv_date::date < (${thisW.end}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m0_sales,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m0_sales_ly,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${thisW.start}::date AND h.inv_date::date < (${thisW.end}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m0_gp,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m0_gp_ly,
+      COUNT(CASE WHEN h.inv_date::date >= ${thisW.start}::date AND h.inv_date::date < (${thisW.end}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices,
+      COUNT(CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices_ly,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${thisW.start}::date AND h.inv_date::date < (${thisW.end}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers_ly,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_sales,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_sales_ly,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_gp,
+      COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_gp_ly,
+      COUNT(CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices,
+      COUNT(CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices_ly,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
+    FROM public.nte_invoice_h h
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND h.inv_date IS NOT NULL
+      AND h.inv_date::date >= ${scanStart}::date
+      AND h.inv_date::date < (${scanEnd}::date + INTERVAL '1 day')
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+        SELECT 1 FROM public.nte_invoice_d ddim
+        WHERE ddim."INVOICE#" = h.invoice_num
+          AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+      ))
+  `;
+  const row = (Array.isArray(rows) && rows[0]) || {};
+  return {
+    thisTotals: {
+      sales: num(row.m0_sales),
+      salesLy: num(row.m0_sales_ly),
+      gp: num(row.m0_gp),
+      gpLy: num(row.m0_gp_ly),
+      invoices: num(row.m0_invoices),
+      invoicesLy: num(row.m0_invoices_ly),
+      customers: num(row.m0_customers),
+      customersLy: num(row.m0_customers_ly),
+    },
+    priorTotals: {
+      sales: num(row.m1_sales),
+      salesLy: num(row.m1_sales_ly),
+      gp: num(row.m1_gp),
+      gpLy: num(row.m1_gp_ly),
+      invoices: num(row.m1_invoices),
+      invoicesLy: num(row.m1_invoices_ly),
+      customers: num(row.m1_customers),
+      customersLy: num(row.m1_customers_ly),
+    },
+  };
+}
+
 export type LoadExecutiveOverviewOpts = {
   request: Request;
   companyTag: string | null;
@@ -485,6 +584,20 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
           return { lmtd: 0, lytd: 0, lytdGp: 0 };
         })
       : Promise.resolve(null);
+  const monthScoreP =
+    mode === "slices"
+      ? loadBriefMonthScoreWindows({
+          companyTag: companyTag,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+          year: year,
+          month: month,
+        }).catch(function () {
+          return { thisTotals: EMPTY_MONTH_SCORE_TOTALS, priorTotals: EMPTY_MONTH_SCORE_TOTALS };
+        })
+      : Promise.resolve(null);
   const predictP = needPredict
     ? bundleP
         .then(function (bundle) {
@@ -509,7 +622,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         })
     : Promise.resolve(null);
 
-  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales] = await Promise.all([
+  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales, monthScore] = await Promise.all([
     coreP,
     opsP,
     quotesP,
@@ -518,6 +631,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     purchasingP,
     predictP,
     priorSalesP,
+    monthScoreP,
   ]);
 
   const sales = (core && core.sales) || {};
@@ -564,37 +678,39 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     : { score: null, usableWeight: 0 };
   const gradeScore = ytdScored.usableWeight > 0 ? ytdScored.score : null;
   const grade = salesLetterGrade(gradeScore);
-  const thisScored = salesScoreFromTotals(
-    {
-      sales: num(sales.m0_sales),
-      salesLy: num(sales.m0_sales_ly),
-      gp: num(sales.m0_gp),
-      gpLy: num(sales.m0_gp_ly),
-      invoices: num(sales.m0_invoices),
-      invoicesLy: num(sales.m0_invoices_ly),
-      customers: num(sales.m0_customers),
-      customersLy: num(sales.m0_customers_ly),
-    },
-    mix
-  );
-  const priorScored = salesScoreFromTotals(
-    {
-      sales: num(sales.m1_sales),
-      salesLy: num(sales.m1_sales_ly),
-      gp: num(sales.m1_gp),
-      gpLy: num(sales.m1_gp_ly),
-      invoices: num(sales.m1_invoices),
-      invoicesLy: num(sales.m1_invoices_ly),
-      customers: num(sales.m1_customers),
-      customersLy: num(sales.m1_customers_ly),
-    },
-    mix
-  );
+  const thisMonthTotals = monthScore
+    ? monthScore.thisTotals
+    : {
+        sales: num(sales.m0_sales),
+        salesLy: num(sales.m0_sales_ly),
+        gp: num(sales.m0_gp),
+        gpLy: num(sales.m0_gp_ly),
+        invoices: num(sales.m0_invoices),
+        invoicesLy: num(sales.m0_invoices_ly),
+        customers: num(sales.m0_customers),
+        customersLy: num(sales.m0_customers_ly),
+      };
+  const priorMonthTotals = monthScore
+    ? monthScore.priorTotals
+    : {
+        sales: num(sales.m1_sales),
+        salesLy: num(sales.m1_sales_ly),
+        gp: num(sales.m1_gp),
+        gpLy: num(sales.m1_gp_ly),
+        invoices: num(sales.m1_invoices),
+        invoicesLy: num(sales.m1_invoices_ly),
+        customers: num(sales.m1_customers),
+        customersLy: num(sales.m1_customers_ly),
+      };
+  const thisScored = salesScoreFromTotals(thisMonthTotals, mix);
+  const priorScored = salesScoreFromTotals(priorMonthTotals, mix);
   const syncGapYesterday = isSyncGapZero(yesterday, ytd);
-  const syncGapMonth = isSyncGapZero(num(sales.m0_sales), ytd);
+  const syncGapMonth = isSyncGapZero(thisMonthTotals.sales, ytd);
+  const monthScoreValue = thisScored.usableWeight > 0 ? thisScored.score : null;
+  const priorMonthScoreValue = priorScored.usableWeight > 0 ? priorScored.score : null;
   const momDelta =
-    !syncGapMonth && thisScored.score != null && priorScored.score != null
-      ? Math.round((thisScored.score - priorScored.score) * 10) / 10
+    !syncGapMonth && monthScoreValue != null && priorMonthScoreValue != null
+      ? Math.round((monthScoreValue - priorMonthScoreValue) * 10) / 10
       : null;
 
   const fillRate = ops && ops.fillRate != null ? ops.fillRate : null;
@@ -605,6 +721,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     gradeScore: gradeScore,
     gradeLabel: grade.label,
     momDelta: momDelta,
+    monthScore: monthScoreValue,
+    priorMonthScore: priorMonthScoreValue,
     ytd: ytd,
     lytd: lytd,
     ytdVsLytdPct: Math.round(ytdVsLytdPct * 1000) / 1000,
@@ -663,6 +781,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     gradeScore: gradeScore,
     gradeLabel: grade.label,
     momDelta: momDelta,
+    monthScore: monthScoreValue,
+    priorMonthScore: priorMonthScoreValue,
     fillRate: fillRate,
     backorderRate: backorderRate,
     shortValue: shorts.shortValue,

@@ -151,6 +151,9 @@ export default function ExecutiveOverviewPage() {
     ap: data?.ap,
     inventoryValue: data?.inventoryValue,
     workingCapital: data?.workingCapital,
+    momDelta: data?.momDelta,
+    monthScore: data?.monthScore,
+    priorMonthScore: data?.priorMonthScore,
   };
   const healthDrill = briefCardDrill("mike-says", filters, snap);
   const followUps = briefHealthFollowUps(filters, snap);
@@ -180,6 +183,9 @@ export default function ExecutiveOverviewPage() {
         why: row.why || row.detail,
         href: row.href || "/executive-overview",
       },
+      momDelta: data?.momDelta,
+      monthScore: data?.monthScore,
+      priorMonthScore: data?.priorMonthScore,
     });
     exceptionItems.push(
       <li key={row.id} className="py-3">
@@ -260,6 +266,8 @@ export default function ExecutiveOverviewPage() {
             <WhyDownChip
               context={whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {
                 label: "Sales grade",
+                current: data?.monthScore,
+                prior: data?.priorMonthScore,
                 delta: mom,
               })}
             />
@@ -267,7 +275,9 @@ export default function ExecutiveOverviewPage() {
               <button
                 type="button"
                 onClick={function () {
-                  openAskMike(healthDrill.whyQuestion);
+                  openAskMike(healthDrill.whyQuestion, {
+                    whyDownContext: healthDrill.whyDownContext || null,
+                  });
                 }}
                 className="min-h-11 text-[11px] font-medium text-m-accent hover:text-white px-2"
               >
