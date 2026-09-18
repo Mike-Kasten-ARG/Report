@@ -794,10 +794,12 @@ const ASK_TOOLS: AskToolDef[] = [
         ]),
         sources: [
           source("Invoice Overview", href(scoped, "/invoice-dash/overview"), "merchandise $ / GP% / invoices"),
+          source("Invoice Variance", href(scoped, "/invoice-dash/variance"), "MoM / YoY by salesman and customer"),
           source("Invoice Detail", href(scoped, "/invoice-dash/detail"), "invoice lines"),
         ],
         nextSteps: [
           step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
+          step("Invoice Variance", href(scoped, "/invoice-dash/variance")),
           step("Margin Report", href(scoped, "/invoice-dash/margin")),
         ],
       };

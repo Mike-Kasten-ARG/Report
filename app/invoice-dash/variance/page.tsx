@@ -1,0 +1,456 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import ChartContainer from "../../components/ChartContainer";
+import { dashHref } from "../../lib/dashHref";
+import {
+  formatVariancePct,
+  parseVarianceBy,
+  parseVarianceCompare,
+  sortVarianceRows,
+  varianceToneClass,
+  type InvoiceVarianceBreakdown,
+  type InvoiceVarianceRow,
+  type VarianceBy,
+  type VarianceCompare,
+  type VarianceSortDir,
+  type VarianceSortKey,
+} from "../../lib/invoiceVariance";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+
+function compactMoney(n: number) {
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
+  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
+  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+function Pill({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        "px-3 py-1.5 rounded text-sm border transition-colors " +
+        (active
+          ? "bg-m-accent text-m-on-accent border-m-accent"
+          : "bg-m-card text-m-text border-m-border hover:text-white hover:border-m-accent/50")
+      }
+    >
+      {label}
+    </button>
+  );
+}
+
+function SortTh({
+  label,
+  column,
+  sortKey,
+  sortDir,
+  align,
+  onSort,
+}: {
+  label: string;
+  column: VarianceSortKey;
+  sortKey: VarianceSortKey | "default";
+  sortDir: VarianceSortDir;
+  align?: "left" | "right";
+  onSort: (key: VarianceSortKey) => void;
+}) {
+  const active = sortKey === column;
+  return (
+    <th className={(align === "right" ? "text-right" : "text-left") + " px-3 py-2 font-medium"}>
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={"inline-flex items-center gap-1 " + (active ? "text-white" : "text-m-text-muted hover:text-white")}
+      >
+        {label}
+        <span className="text-[10px]">{active ? (sortDir === "asc" ? "↑" : "↓") : ""}</span>
+      </button>
+    </th>
+  );
+}
+
+function MiniRows({
+  title,
+  rows,
+  hrefFor,
+}: {
+  title: string;
+  rows: InvoiceVarianceRow[];
+  hrefFor: (row: InvoiceVarianceRow) => string;
+}) {
+  if (!rows.length) {
+    return <p className="text-xs text-m-text-muted">{title}: none in this window.</p>;
+  }
+  return (
+    <div>
+      <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-1">{title}</p>
+      <table className="w-full text-xs">
+        <tbody>
+          {rows.map(function (row) {
+            return (
+              <tr key={row.id} className="border-t border-m-border/60">
+                <td className="py-1 pr-2">
+                  <Link href={hrefFor(row)} className="text-white hover:text-m-accent">
+                    {row.name}
+                  </Link>
+                </td>
+                <td className={"py-1 text-right " + varianceToneClass(row.delta, row.pct)}>{formatVariancePct(row.pct)}</td>
+                <td className={"py-1 pl-3 text-right " + varianceToneClass(row.delta, row.pct)}>{compactMoney(row.delta)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function InvoiceVariancePage() {
+  const query = useInvoiceQuery();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const compare = parseVarianceCompare(searchParams.get("compare"));
+  const by = parseVarianceBy(searchParams.get("by"));
+  const [rows, setRows] = useState<InvoiceVarianceRow[]>([]);
+  const [windows, setWindows] = useState<{ currentLabel?: string; priorLabel?: string; vsLabel?: string } | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<VarianceSortKey | "default">("default");
+  const [sortDir, setSortDir] = useState<VarianceSortDir>("asc");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [breakdowns, setBreakdowns] = useState<Record<string, InvoiceVarianceBreakdown | { error: string }>>({});
+
+  const setParam = useCallback(
+    function (key: string, value: string) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set(key, value);
+      const qs = params.toString();
+      router.replace(qs ? pathname + "?" + qs : pathname);
+    },
+    [pathname, router, searchParams]
+  );
+
+  useEffect(
+    function () {
+      const ac = new AbortController();
+      setLoading(true);
+      setError(null);
+      setOpenId(null);
+      setBreakdowns({});
+      fetch("/api/invoice/variance" + query.suffix + (query.suffix ? "&" : "?") + "compare=" + compare + "&by=" + by, {
+        signal: ac.signal,
+      })
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (d) {
+          if (ac.signal.aborted) return;
+          if (d && d.error) {
+            setError(d.error);
+            setRows([]);
+            setWindows(null);
+            setLoading(false);
+            return;
+          }
+          setRows(Array.isArray(d.rows) ? d.rows : []);
+          setWindows(d.windows || null);
+          setTruncated(!!d.truncated);
+          setLoading(false);
+        })
+        .catch(function (err) {
+          if (err && err.name === "AbortError") return;
+          setError(err && err.message ? err.message : "Failed to load variance");
+          setLoading(false);
+        });
+      return function () {
+        ac.abort();
+      };
+    },
+    [query.suffix, compare, by]
+  );
+
+  const sorted = useMemo(
+    function () {
+      return sortVarianceRows(rows, sortKey, sortDir);
+    },
+    [rows, sortKey, sortDir]
+  );
+
+  function onSort(column: VarianceSortKey) {
+    if (sortKey === column) {
+      setSortDir(sortDir === "asc" ? "desc" : "asc");
+      return;
+    }
+    setSortKey(column);
+    setSortDir(column === "name" ? "asc" : column === "pct" || column === "delta" ? "asc" : "desc");
+  }
+
+  function toggleRow(row: InvoiceVarianceRow) {
+    if (openId === row.id) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(row.id);
+    if (breakdowns[row.id]) return;
+    const join = query.suffix ? "&" : "?";
+    fetch(
+      "/api/invoice/variance/breakdown" +
+        query.suffix +
+        join +
+        "compare=" +
+        compare +
+        "&by=" +
+        by +
+        "&id=" +
+        encodeURIComponent(row.id)
+    )
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        setBreakdowns(function (prev) {
+          const next = Object.assign({}, prev);
+          if (d && d.error) next[row.id] = { error: String(d.error) };
+          else {
+            next[row.id] = {
+              products: Array.isArray(d.products) ? d.products : [],
+              productLines: Array.isArray(d.productLines) ? d.productLines : [],
+            };
+          }
+          return next;
+        });
+      })
+      .catch(function (err) {
+        setBreakdowns(function (prev) {
+          const next = Object.assign({}, prev);
+          next[row.id] = { error: err && err.message ? err.message : "Breakdown failed" };
+          return next;
+        });
+      });
+  }
+
+  const filters = {
+    year: query.year,
+    month: query.month,
+    salesman: query.salesman,
+    branch: query.branch,
+    productLine: query.productLine,
+    priceGroup: query.priceGroup,
+  };
+
+  function entityHref(row: InvoiceVarianceRow) {
+    if (by === "customer") {
+      return dashHref("/mikes-360/customer", filters, { customer: row.id });
+    }
+    return dashHref("/mikes-360/salesman", { ...filters, salesman: row.id }, undefined);
+  }
+
+  function invoiceHref(row: InvoiceVarianceRow) {
+    if (by === "customer") {
+      return dashHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: row.id });
+    }
+    return dashHref("/invoice-dash/drilldown", { ...filters, salesman: row.id }, { metric: "invoices" });
+  }
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-white mb-2">Invoice Variance</h1>
+      <p className="text-sm text-m-text-muted mb-4">
+        Merchandise $ by salesman and customer. {compare === "mom" ? "Month over month" : "Year over year"} · red downs
+        expand into product and product-line mix. Downs sort first.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-4 mb-4">
+        <div className="flex flex-wrap gap-2">
+          <Pill active={compare === "mom"} label="MoM" onClick={() => setParam("compare", "mom")} />
+          <Pill active={compare === "yoy"} label="YoY" onClick={() => setParam("compare", "yoy")} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Pill active={by === "salesman"} label="Salesman" onClick={() => setParam("by", "salesman")} />
+          <Pill active={by === "customer"} label="Customer" onClick={() => setParam("by", "customer")} />
+        </div>
+        {windows ? (
+          <p className="text-xs text-m-text-muted">
+            {windows.currentLabel} vs {windows.priorLabel}
+            {windows.vsLabel ? " · " + windows.vsLabel : ""}
+          </p>
+        ) : null}
+      </div>
+
+      {error ? (
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      ) : null}
+
+      <ChartContainer title={by === "customer" ? "Variance by customer" : "Variance by salesman"} loading={false}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-[10px] uppercase tracking-wide text-m-text-muted border-b border-m-border">
+              <tr>
+                <th className="w-8 px-2 py-2" />
+                <SortTh label={by === "customer" ? "Customer" : "Salesman"} column="name" sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
+                <SortTh label={windows?.currentLabel || "Current"} column="current" sortKey={sortKey} sortDir={sortDir} align="right" onSort={onSort} />
+                <SortTh label={windows?.priorLabel || "Prior"} column="prior" sortKey={sortKey} sortDir={sortDir} align="right" onSort={onSort} />
+                <SortTh label="$ Δ" column="delta" sortKey={sortKey} sortDir={sortDir} align="right" onSort={onSort} />
+                <SortTh label="%" column="pct" sortKey={sortKey} sortDir={sortDir} align="right" onSort={onSort} />
+                <SortTh label="Invoices" column="invoices" sortKey={sortKey} sortDir={sortDir} align="right" onSort={onSort} />
+              </tr>
+            </thead>
+            <tbody>
+              {loading && !sorted.length
+                ? [0, 1, 2, 3, 4, 5].map(function (i) {
+                    return (
+                      <tr key={"sk-" + i} className="border-b border-m-border/50">
+                        <td colSpan={7} className="px-3 py-3">
+                          <div className="h-3 bg-m-border/40 rounded animate-pulse" />
+                        </td>
+                      </tr>
+                    );
+                  })
+                : null}
+              {!loading && !sorted.length && !error ? (
+                <tr>
+                  <td colSpan={7} className="px-3 py-6 text-sm text-m-text-muted">
+                    No salesman or customer variance for this filter.
+                  </td>
+                </tr>
+              ) : null}
+              {sorted.map(function (row) {
+                const open = openId === row.id;
+                const breakdown = breakdowns[row.id];
+                return (
+                  <VarianceBody
+                    key={row.id}
+                    row={row}
+                    open={open}
+                    breakdown={breakdown}
+                    by={by}
+                    compare={compare}
+                    entityHref={entityHref(row)}
+                    invoiceHref={invoiceHref(row)}
+                    filters={filters}
+                    onToggle={() => toggleRow(row)}
+                  />
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {truncated ? (
+          <p className="text-[10px] text-m-text-muted mt-3">
+            Showing the worst downs first, then remaining movers. Narrow the sidebar filter to see a smaller book.
+          </p>
+        ) : null}
+      </ChartContainer>
+    </div>
+  );
+}
+
+function VarianceBody({
+  row,
+  open,
+  breakdown,
+  by,
+  compare,
+  entityHref,
+  invoiceHref,
+  filters,
+  onToggle,
+}: {
+  row: InvoiceVarianceRow;
+  open: boolean;
+  breakdown: InvoiceVarianceBreakdown | { error: string } | undefined;
+  by: VarianceBy;
+  compare: VarianceCompare;
+  entityHref: string;
+  invoiceHref: string;
+  filters: Record<string, string>;
+  onToggle: () => void;
+}) {
+  const tone = varianceToneClass(row.delta, row.pct);
+  return (
+    <>
+      <tr className={(row.down ? "bg-red-950/10" : "") + " border-b border-m-border/50"}>
+        <td className="px-2 py-2">
+          <button
+            type="button"
+            onClick={onToggle}
+            className="text-m-text-muted hover:text-white w-6"
+            aria-expanded={open}
+            title={row.down ? "Show product and product-line downs" : "Show product mix"}
+          >
+            {open ? "▾" : "▸"}
+          </button>
+        </td>
+        <td className="px-3 py-2">
+          <Link href={entityHref} className="text-white hover:text-m-accent">
+            {row.name}
+          </Link>
+          {row.down ? <span className="ml-2 text-[10px] uppercase tracking-wide text-red-400">Down</span> : null}
+          <div className="text-[10px] text-m-text-muted">
+            <Link href={invoiceHref} className="hover:text-m-accent">
+              Invoices
+            </Link>
+          </div>
+        </td>
+        <td className="px-3 py-2 text-right text-white">{compactMoney(row.current)}</td>
+        <td className="px-3 py-2 text-right text-m-text-muted">{compactMoney(row.prior)}</td>
+        <td className={"px-3 py-2 text-right " + tone}>{compactMoney(row.delta)}</td>
+        <td className={"px-3 py-2 text-right font-medium " + tone}>{formatVariancePct(row.pct)}</td>
+        <td className="px-3 py-2 text-right text-m-text-muted">{row.invoices.toLocaleString("en-US")}</td>
+      </tr>
+      {open ? (
+        <tr className="border-b border-m-border/50 bg-m-dark/40">
+          <td colSpan={7} className="px-8 py-3">
+            {!breakdown ? <p className="text-xs text-m-text-muted">Loading product mix…</p> : null}
+            {breakdown && "error" in breakdown ? <p className="text-xs text-red-300">{breakdown.error}</p> : null}
+            {breakdown && !("error" in breakdown) ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <MiniRows
+                  title="Product-line downs"
+                  rows={breakdown.productLines}
+                  hrefFor={function (line) {
+                    return dashHref("/mikes-360/product-line", filters, { productLine: line.id });
+                  }}
+                />
+                <MiniRows
+                  title="Product downs"
+                  rows={breakdown.products}
+                  hrefFor={function (prod) {
+                    return dashHref("/invoice-dash/drilldown", filters, { metric: "lines", product: prod.id });
+                  }}
+                />
+              </div>
+            ) : null}
+            {!row.down ? (
+              <p className="text-[10px] text-m-text-muted mt-2">
+                {compare.toUpperCase()} is up or flat. Mix is still available; downs are highlighted in red.
+              </p>
+            ) : null}
+            <p className="sr-only">
+              {by} {row.id}
+            </p>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
