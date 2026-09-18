@@ -201,7 +201,7 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       name: "Today",
       href: CRM_TODAY_HREF,
       icon: "📍",
-      blurb: "Today’s calls and follow-ups. Log a note in seconds from the phone.",
+      blurb: "Today’s calls and follow-ups on the phone.",
     },
     {
       id: "audit",

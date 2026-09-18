@@ -79,7 +79,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "Open Opps — KPI dash, open list, and the Lead / Quote / Won / Lost board.",
             "Quotes — quotes on opportunities: number, amount, status, valid-until.",
             "Audit — who added what, and when. Notes stay on Activity.",
-            "Today — today’s calls and follow-ups on the phone, with a 10-second log and stage taps.",
+            "Today — today’s calls and follow-ups on the phone.",
             "Near me — closest account or contact first, using your browser location.",
             "Variance — this account’s YTD vs prior-year YTD on the account page.",
             "Ask Mike / Predict — CRM questions and labeled forecasts (slip, expire, stall).",

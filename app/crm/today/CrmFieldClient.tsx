@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
-import CrmFieldLogSheet, { type FieldLogPreset } from "../../components/crm/CrmFieldLogSheet";
-import CrmFieldStagePad from "../../components/crm/CrmFieldStagePad";
 import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
+import CrmTodayLogSlot from "../../components/crm/CrmTodayLogSlot";
+import CrmTodayStageSlot from "../../components/crm/CrmTodayStageSlot";
 import { UiError, UiLoading } from "../../components/UiStates";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
-import type { CrmActivityNoteType } from "../../lib/crm/activityModel";
 import {
   applyNearMeDistances,
   crmFieldFollowUpKindLabel,
@@ -18,7 +17,7 @@ import {
   sortFieldFollowUps,
   type CrmFieldFollowUp,
 } from "../../lib/crm/fieldPath";
-import { fetchFieldFollowUps, patchFieldActivity } from "../../lib/crm/fieldPathClient";
+import { fetchFieldFollowUps } from "../../lib/crm/fieldPathClient";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { useNearMe } from "../../lib/crm/useNearMe";
 
@@ -29,17 +28,23 @@ function telHref(phone: string): string {
   return raw ? "tel:" + raw : "";
 }
 
+type CrmFieldClientProps = {
+  initialDate: string;
+  /** WD hook from ?log=1 — stamp on today-quick-log-fab; do not open a sheet here. */
+  openLog?: boolean;
+  /** WD hook from ?account= */
+  initialAccountId?: string;
+  /** WD hook from ?opp= */
+  initialOpportunityId?: string;
+};
+
+/** Integrator Today list. WD owns data-crm-slot="today-quick-log" and data-crm-slot="today-stage". */
 export default function CrmFieldClient({
   initialDate,
   openLog,
   initialAccountId,
   initialOpportunityId,
-}: {
-  initialDate: string;
-  openLog?: boolean;
-  initialAccountId?: string;
-  initialOpportunityId?: string;
-}) {
+}: CrmFieldClientProps) {
   const nearMe = useNearMe();
   const [date] = useState(initialDate);
   const [rows, setRows] = useState<CrmFieldFollowUp[]>([]);
@@ -47,13 +52,6 @@ export default function CrmFieldClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<FilterId>("all");
-  const [openId, setOpenId] = useState("");
-  const [logOpen, setLogOpen] = useState(!!openLog);
-  const [preset, setPreset] = useState<FieldLogPreset>({
-    accountId: initialAccountId,
-    opportunityId: initialOpportunityId,
-    type: "call",
-  });
 
   const load = useCallback(
     function () {
@@ -116,38 +114,6 @@ export default function CrmFieldClient({
     [filter, nearMe.status, rows]
   );
 
-  function openLogFor(row?: CrmFieldFollowUp, type?: CrmActivityNoteType) {
-    setPreset({
-      accountId: row && row.accountId,
-      accountName: row && (row.accountName || row.title),
-      opportunityId: row && row.opportunityId,
-      opportunityName: row && row.opportunityName,
-      type: type || (row && row.kind === "email" ? "email" : "call"),
-    });
-    setLogOpen(true);
-  }
-
-  async function completeRow(row: CrmFieldFollowUp) {
-    if (!row.activityId) {
-      setRows(function (prev) {
-        return prev.map(function (item) {
-          return item.id === row.id ? { ...item, completed: true } : item;
-        });
-      });
-      return;
-    }
-    const result = await patchFieldActivity(row.activityId, { completed: true });
-    if (result.error && result.source === "coder4") {
-      setError(result.error);
-      return;
-    }
-    setRows(function (prev) {
-      return prev.map(function (item) {
-        return item.id === row.id ? { ...item, completed: true } : item;
-      });
-    });
-  }
-
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -197,7 +163,7 @@ export default function CrmFieldClient({
         </div>
       ) : error ? (
         <div className="mt-6">
-          <UiError title="Field" error={error} />
+          <UiError title="Today" error={error} />
         </div>
       ) : visible.length === 0 ? (
         <div className="mt-6">
@@ -206,16 +172,7 @@ export default function CrmFieldClient({
             body={fieldEmptyCopy().body}
             action={
               <>
-                <button
-                  type="button"
-                  className="ui-btn-primary px-4"
-                  onClick={function () {
-                    openLogFor(undefined, "call");
-                  }}
-                >
-                  Log a call
-                </button>
-                <Link href={CRM_ACCOUNTS_HREF} className="ui-btn px-4">
+                <Link href={CRM_ACCOUNTS_HREF} className="ui-btn-primary px-4">
                   Accounts
                 </Link>
                 <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
@@ -228,8 +185,8 @@ export default function CrmFieldClient({
       ) : (
         <ol className="mt-5 space-y-3">
           {visible.map(function (row) {
-            const expanded = openId === row.id;
             const callHref = telHref(row.phone);
+            const logType = row.kind === "email" || row.kind === "note" ? row.kind : "call";
             return (
               <li key={row.id} className={"ui-card px-4 py-3 " + (row.completed ? "opacity-60" : "")}>
                 <div className="flex items-start justify-between gap-3">
@@ -248,102 +205,57 @@ export default function CrmFieldClient({
                     {row.nextAction || row.body ? (
                       <p className="mt-2 line-clamp-2 text-sm text-m-text">{row.nextAction || row.body}</p>
                     ) : null}
+                    {row.followUpAt ? (
+                      <p className="mt-1 text-xs text-m-text-muted">follow_up_at {row.followUpAt}</p>
+                    ) : null}
                   </div>
                   {row.completed ? <p className="text-xs text-m-text-muted">Done</p> : null}
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="mt-3 flex flex-wrap gap-2">
                   {callHref ? (
                     <a href={callHref} className="ui-btn-primary inline-flex min-h-11 items-center justify-center px-3 text-sm">
                       Call
                     </a>
-                  ) : (
-                    <button
-                      type="button"
-                      className="ui-btn-primary min-h-11 px-3 text-sm"
-                      onClick={function () {
-                        openLogFor(row, "call");
-                      }}
-                    >
-                      Log call
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="ui-btn min-h-11 px-3 text-sm"
-                    onClick={function () {
-                      openLogFor(row, "note");
-                    }}
-                  >
-                    Note
-                  </button>
+                  ) : null}
+                  <CrmTodayLogSlot
+                    accountId={row.accountId}
+                    accountName={row.accountName}
+                    opportunityId={row.opportunityId}
+                    opportunityName={row.opportunityName}
+                    followUpAt={row.followUpAt || date}
+                    type={logType}
+                  />
                   {row.opportunityId ? (
-                    <button
-                      type="button"
-                      className="ui-btn min-h-11 px-3 text-sm"
-                      onClick={function () {
-                        setOpenId(expanded ? "" : row.id);
-                      }}
-                    >
-                      Stage
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="ui-btn min-h-11 px-3 text-sm"
-                      disabled={row.completed}
-                      onClick={function () {
-                        completeRow(row);
-                      }}
-                    >
-                      Done
-                    </button>
-                  )}
+                    <CrmTodayStageSlot
+                      opportunityId={row.opportunityId}
+                      stage={row.stage}
+                      nextAction={row.nextAction}
+                    />
+                  ) : null}
                   <Link href={row.href} className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm">
                     Open
                   </Link>
                 </div>
-                {expanded && row.opportunityId ? (
-                  <CrmFieldStagePad
-                    opportunityId={row.opportunityId}
-                    stage={row.stage}
-                    nextAction={row.nextAction}
-                    onSaved={function (next) {
-                      setRows(function (prev) {
-                        return prev.map(function (item) {
-                          return item.id === row.id ? { ...item, stage: next.stage, nextAction: next.nextAction } : item;
-                        });
-                      });
-                    }}
-                  />
-                ) : null}
               </li>
             );
           })}
         </ol>
       )}
 
-      <button
-        type="button"
-        onClick={function () {
-          openLogFor(undefined, "call");
-        }}
-        className="fixed bottom-4 right-4 z-30 inline-flex min-h-12 items-center rounded-full bg-m-accent px-5 text-sm font-semibold text-m-on-accent shadow-[0_8px_24px_rgba(56,189,248,0.35)]"
-        style={{ bottom: "max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))" }}
+      <div
+        className="mt-6"
+        data-crm-slot="today-quick-log-fab"
+        data-crm-log-open={openLog ? "1" : ""}
+        data-account-id={initialAccountId || ""}
+        data-opportunity-id={initialOpportunityId || ""}
       >
-        Log
-      </button>
-
-      <CrmFieldLogSheet
-        open={logOpen}
-        preset={preset}
-        onClose={function () {
-          setLogOpen(false);
-        }}
-        onLogged={function () {
-          setLogOpen(false);
-          load();
-        }}
-      />
+        <CrmTodayLogSlot
+          accountId={initialAccountId}
+          opportunityId={initialOpportunityId}
+          followUpAt={date}
+          type="call"
+        />
+      </div>
     </div>
   );
 }

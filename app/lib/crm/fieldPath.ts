@@ -539,7 +539,7 @@ export function formatFieldDateLabel(isoDate: string, now?: Date): string {
 export function fieldEmptyCopy(): { title: string; body: string } {
   return {
     title: "Nothing on the list yet",
-    body: "Today’s calls and follow-ups land here. Log a note in a few seconds, or open an opportunity to set the next action.",
+    body: "Today’s calls and follow-ups land here. Open Activity to log a note, or open an opportunity to set the next action.",
   };
 }
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CrmActivityNote } from "./activityModel";
@@ -350,16 +350,29 @@ test("field helpers format today and empty copy without inventing a second activ
 
   const clientSrc = readFileSync(join(here, "fieldPathClient.ts"), "utf8");
   const modelSrc = readFileSync(join(here, "fieldPath.ts"), "utf8");
-  const uiSrc =
-    readFileSync(join(here, "../../crm/today/page.tsx"), "utf8") +
-    readFileSync(join(here, "../../crm/today/CrmFieldClient.tsx"), "utf8") +
-    readFileSync(join(here, "../../components/crm/CrmFieldLogSheet.tsx"), "utf8") +
-    readFileSync(join(here, "../../components/crm/CrmFieldStagePad.tsx"), "utf8");
+  const pageSrc = readFileSync(join(here, "../../crm/today/page.tsx"), "utf8");
+  const listSrc = readFileSync(join(here, "../../crm/today/CrmFieldClient.tsx"), "utf8");
+  const logSlotSrc = readFileSync(join(here, "../../components/crm/CrmTodayLogSlot.tsx"), "utf8");
+  const stageSlotSrc = readFileSync(join(here, "../../components/crm/CrmTodayStageSlot.tsx"), "utf8");
+  const uiSrc = pageSrc + listSrc + logSlotSrc + stageSlotSrc;
   assert.match(modelSrc, /\/api\/crm\/today/);
   assert.match(modelSrc, /follow_up_at/);
   assert.match(modelSrc, /\/api\/crm\/accounts\//);
   assert.match(clientSrc, /follow_up_at/);
   assert.match(clientSrc, /fetchCrmActivity/);
+  assert.match(clientSrc, /logFieldActivity/);
+  assert.match(clientSrc, /patchOpportunityNextAction/);
+  assert.match(pageSrc, /searchParams\.log/);
+  assert.match(pageSrc, /searchParams\.account/);
+  assert.match(pageSrc, /searchParams\.opp/);
+  assert.match(listSrc, /data-crm-slot="today-quick-log-fab"/);
+  assert.match(logSlotSrc, /data-crm-slot="today-quick-log"/);
+  assert.match(logSlotSrc, /logFieldActivity/);
+  assert.match(stageSlotSrc, /data-crm-slot="today-stage"/);
+  assert.match(stageSlotSrc, /patchOpportunityNextAction/);
+  assert.equal(existsSync(join(here, "../../components/crm/CrmFieldLogSheet.tsx")), false);
+  assert.equal(existsSync(join(here, "../../components/crm/CrmFieldStagePad.tsx")), false);
+  assert.equal(existsSync(join(here, "../../components/crm/CrmFieldVoiceButton.tsx")), false);
   assert.doesNotMatch(clientSrc, /CREATE TABLE/);
   assert.doesNotMatch(modelSrc + clientSrc + uiSrc, /commission/i);
 });

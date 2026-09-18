@@ -1,3 +1,9 @@
+/**
+ * Today follow-up client. WD persist hooks (do not invent a second store):
+ *   fetchFieldFollowUps(date)
+ *   logFieldActivity({ accountId, opportunityId, type: "call"|"email"|"note", body, followUpAt })
+ *   patchOpportunityNextAction(opportunityId, { stage, nextAction, nextActionAt })
+ */
 import { fetchCrmActivity, postCrmActivity } from "./activityClient";
 import type { CrmActivityNote, CrmActivityNoteType } from "./activityModel";
 import { mapCrmActivityRow } from "./activityModel";
