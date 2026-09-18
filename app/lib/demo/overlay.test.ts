@@ -7,6 +7,7 @@ import {
   DEMO_COMPANY_SHORT,
   applyDemoOverlay,
   demoEnabledFromUser,
+  demoEnabledFromUserOrHint,
   demoHash,
   overlayBookModeLabel,
   overlayContactName,
@@ -22,6 +23,7 @@ import {
   overlaySisterCompany,
   overlaySku,
   overlayTenantLabel,
+  overlayTenantLeadIn,
   overlayVendorName,
 } from "./overlay";
 
@@ -39,6 +41,10 @@ test("Master-only gate: demoMode is ignored unless isMaster", function () {
   assert.equal(demoEnabledFromUser({ isMaster: true, demoMode: false }), false);
   assert.equal(demoEnabledFromUser({ isMaster: true, demoMode: true }), true);
   assert.equal(demoEnabledFromUser({ is_master: true, demoMode: true }), true);
+  assert.equal(demoEnabledFromUserOrHint({ isMaster: true, demoMode: false }, true), true);
+  assert.equal(demoEnabledFromUserOrHint({ isMaster: true, demoMode: false }, false), false);
+  assert.equal(demoEnabledFromUserOrHint({ isMaster: false, demoMode: true }, true), false);
+  assert.equal(demoEnabledFromUserOrHint({ isMaster: true, demoMode: true }, false), true);
 });
 
 test("same real id always maps to the same fictional customer", function () {
@@ -73,6 +79,14 @@ test("hash is stable for the same key", function () {
 test("tenant chrome uses Mike's Supply House when demo is on", function () {
   assert.equal(overlayTenantLabel(true, "Y&B"), DEMO_COMPANY_NAME);
   assert.equal(overlayTenantLabel(false, "Y&B"), "Y&B");
+  assert.equal(overlayTenantLeadIn(true, "Y&B"), DEMO_COMPANY_NAME + ". ");
+  assert.equal(overlayTenantLeadIn(false, "Y&B"), "Y&B. ");
+  assert.equal(overlayTenantLeadIn(true, ""), DEMO_COMPANY_NAME + ". ");
+  assert.equal(overlayTenantLeadIn(false, ""), "");
+  assert.equal(
+    overlayTenantLeadIn(true, "Y&B") + "Choose a destination — only workspaces you can access are shown.",
+    "Mike's Supply House. Choose a destination — only workspaces you can access are shown."
+  );
   assert.equal(overlaySisterCompany("t-1"), overlaySisterCompany("t-1"));
   assert.notEqual(overlaySisterCompany("t-1"), overlaySisterCompany("t-2"));
 });
@@ -267,6 +281,19 @@ test("Filters group summary overlays tenant name while Demo is on", function () 
   assert.match(filters, /tenantOptionLabel\(currentTenant, demoMode, selectedTenantId\)/);
   assert.match(filters, /demoMode\s*\?\s*DEMO_COMPANY_NAME/);
   assert.match(filters, /demoMode \? selectedProductLines\.map\(overlayProductLine\)/);
+});
+
+test("BI home destination subtitle overlays Mike's Supply House while Demo is on", function () {
+  const home = readFileSync(join(process.cwd(), "app/components/HomeLaunchpad.tsx"), "utf8");
+  const page = readFileSync(join(process.cwd(), "app/page.tsx"), "utf8");
+  assert.match(home, /useDemoMode/);
+  assert.match(home, /overlayTenantLeadIn/);
+  assert.match(home, /tenantLabelFromSession/);
+  assert.match(home, /Choose a destination/);
+  assert.doesNotMatch(home, /tenantName \? tenantName \+ "\. "/);
+  assert.match(page, /DEMO_COOKIE/);
+  assert.match(page, /demoEnabledFromUserOrHint/);
+  assert.match(page, /overlayTenantLabel/);
 });
 
 test("filter controls prefer API display labels and keep option values", function () {

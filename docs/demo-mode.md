@@ -17,7 +17,7 @@ User-facing demo company is **Mike's Supply House** (not Northline / Northline S
 - Opportunity / quote **titles** are rewritten to a stable fictional deal name (so ANY BREAKERS / NET POWER / EATON do not leak). Account, contact, salesman, vendor, product-line, email, phone, and company display fields are rewritten.
 - Vendor / product-line / SKU-prefix **filter values** stay real; dropdown **labels** are overlaid (`overlayFilterOption` and, for product-line / price-group lists, `{ value, label }` from `applyDemoOverlay`).
 - Purchasing **Top vendors by open $** chart labels go through `overlayVendorName` (dollars stay real). Catalog vendor option values stay real so SQL / URL filters still match.
-- First paint: root layout reads `mcubed-demo-mode` and `useDemoMode` trusts that hint while the session is loading so chrome does not flash Y&B.
+- First paint: root layout reads `mcubed-demo-mode` and `useDemoMode` trusts that hint while the session is loading so chrome does not flash Y&B. BI home / workspace-chooser welcome copy uses the same cookie + session overlay (Mike's Supply House, not Y&B).
 - Letterhead GET/PDF sender shows Mike's Supply House while Demo is on; the real `collection_letterhead_settings` row is not overwritten.
 - The Demo toggle lives on its own sidebar rail under the product mark so the BI wordmark cannot cover it.
 

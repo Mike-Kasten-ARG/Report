@@ -125,9 +125,25 @@ export function demoEnabledFromUser(
   return master && !!user.demoMode;
 }
 
+/** Master session flag, or cookie/hint for first paint when JWT has not caught up. */
+export function demoEnabledFromUserOrHint(
+  user: { isMaster?: boolean; is_master?: boolean; demoMode?: boolean } | null | undefined,
+  hint?: boolean
+): boolean {
+  if (!user) return false;
+  const master = !!(user.isMaster || user.is_master);
+  return master && (!!user.demoMode || !!hint);
+}
+
 export function overlayTenantLabel(demoMode: boolean, fallback?: string | null): string {
   if (demoMode) return DEMO_COMPANY_NAME;
   return str(fallback);
+}
+
+/** `{brand}. ` lead-in for BI home / workspace-chooser welcome copy. */
+export function overlayTenantLeadIn(demoMode: boolean, fallback?: string | null): string {
+  const brand = overlayTenantLabel(demoMode, fallback);
+  return brand ? brand + ". " : "";
 }
 
 export function overlaySisterCompany(tenantId: string): string {

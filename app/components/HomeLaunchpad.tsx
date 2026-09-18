@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { PRODUCT_NAME } from "../lib/brand";
+import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import { overlayTenantLeadIn } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 import type { HomeTile } from "../lib/nav/home";
 import BrandMark from "./BrandMark";
 
@@ -22,6 +26,13 @@ export default function HomeLaunchpad({
   tenantName,
   canAskMike,
 }: HomeLaunchpadProps) {
+  const { data } = useSession();
+  const { enabled: demoMode } = useDemoMode();
+  const brandLeadIn = overlayTenantLeadIn(
+    demoMode,
+    tenantLabelFromSession(data && data.user) || tenantName
+  );
+
   return (
     <div className="relative mx-auto w-full max-w-6xl">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-8 h-48 overflow-hidden">
@@ -43,7 +54,7 @@ export default function HomeLaunchpad({
               {username ? "Welcome back, " + username : "Welcome back"}
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-m-text-muted">
-              {tenantName ? tenantName + ". " : ""}
+              {brandLeadIn}
               Choose a destination — only workspaces you can access are shown.
             </p>
           </div>
