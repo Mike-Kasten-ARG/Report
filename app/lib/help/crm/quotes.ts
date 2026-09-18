@@ -12,7 +12,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Quotes is the tenant warehouse quote book. Each row is an Inform quote header (quote # = order_num) with merchandise, GP, and a derived status: open, expired, or converted. Click the quote number for lines. Converted quotes deep-link the booked sales order.",
+          text: "Quotes is the tenant warehouse quote book. Each row is an Inform quote header (quote # = order_num) with status and $ only — open, expired, or converted plus ord_val. No commissions. Click the quote number for lines. Converted quotes deep-link the booked sales order.",
         },
         {
           type: "p",
@@ -74,7 +74,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Quote # — Inform order_num.",
-            "Amount — ord_val. Also merchandise, cost, GP / GP %, tax, freight, misc.",
+            "Status and $ only — open / expired / converted plus ord_val. No commissions.",
             "Status — open, expired, or converted.",
             "Account — existing nte_customer joined on cust_num. No forked customer master.",
             "Booked SO — nte_quotes_converted.order_num when converted. Entry date is text MM/DD/YYYY.",
@@ -96,7 +96,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Mike counts warehouse quotes, sums open $, and names converted SO numbers. He does not issue a PDF or edit Inform quotes.",
+          text: "Mike counts warehouse quotes, sums open $, and names converted SO numbers. He never discusses commission, commission %, GP %, or pay. He does not issue a PDF or edit Inform quotes.",
         },
       ],
     },
@@ -108,6 +108,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Print or email the quote.",
+            "Show commission, commission %, GP %, or pay. Ask Mike CRM has no commissions.",
             "Mark the opportunity Won. Do that on the open list or the opportunity stage control.",
             "Change nte_quotes_* or nte_so_* columns.",
             "Read the empty uuid quotes_header / quotes_converted / quotes_detail tables. Those are ignored.",

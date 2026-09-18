@@ -24,16 +24,14 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
           <tr className="border-b border-m-border">
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Quote</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Account</th>
-            <th className="px-4 py-3 text-left font-medium text-m-text-muted">Amount</th>
-            <th className="px-4 py-3 text-left font-medium text-m-text-muted">GP</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Status</th>
+            <th className="px-4 py-3 text-left font-medium text-m-text-muted">$</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Booked SO</th>
           </tr>
         </thead>
         <tbody>
           {quotes.map(function (quote) {
             const href = quote.href || crmQuoteHref(quote.quoteNumber || quote.id);
-            const gp = quote.dollars ? quote.dollars.gp : null;
             return (
               <tr key={quote.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
                 <td className="px-4 py-3">
@@ -56,13 +54,12 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                     <p className="mt-0.5 text-xs text-m-text-muted">cust {quote.custNum}</p>
                   ) : null}
                 </td>
-                <td className="px-4 py-3 text-white/90">{formatCrmMoney(quote.amount)}</td>
-                <td className="px-4 py-3 text-white/90">{formatCrmMoney(gp)}</td>
                 <td className="px-4 py-3">
                   <span className={"inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize " + statusClass(quote.status)}>
                     {quote.status || "—"}
                   </span>
                 </td>
+                <td className="px-4 py-3 text-white/90">{formatCrmMoney(quote.amount)}</td>
                 <td className="px-4 py-3">
                   {quote.soHref && quote.soOrderNum ? (
                     <Link href={quote.soHref} className="text-m-accent hover:underline">

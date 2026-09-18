@@ -52,7 +52,6 @@ export type CrmQuoteDollars = {
   mdseTot: number | null;
   costTot: number | null;
   gp: number | null;
-  gp2: number | null;
   taxAmt: number | null;
   freight: number | null;
   miscChargeAmt: number | null;

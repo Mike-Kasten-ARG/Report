@@ -16,7 +16,6 @@ export type CrmQuoteDollars = {
   mdseTot: number | null;
   costTot: number | null;
   gp: number | null;
-  gp2: number | null;
   taxAmt: number | null;
   freight: number | null;
   miscChargeAmt: number | null;
@@ -141,20 +140,19 @@ export function emptyQuoteDollars(): CrmQuoteDollars {
     mdseTot: null,
     costTot: null,
     gp: null,
-    gp2: null,
     taxAmt: null,
     freight: null,
     miscChargeAmt: null,
   };
 }
 
+/** Dollars only. Never map gp_2 / gp_pct — Ask Mike CRM has no commissions. */
 export function mapQuoteDollars(row: Record<string, unknown>): CrmQuoteDollars {
   return {
     ordVal: parseInformMoney(first(row, ["ord_val", "ordVal"])),
     mdseTot: parseInformMoney(first(row, ["mdse_tot", "mdseTot"])),
     costTot: parseInformMoney(first(row, ["cost_tot", "costTot"])),
     gp: parseInformMoney(first(row, ["gp", "gp_dollar", "gpDollar"])),
-    gp2: parseInformMoney(first(row, ["gp_2", "gp2", "gp_pct", "gpPct"])),
     taxAmt: parseInformMoney(first(row, ["tax_amt", "taxAmt"])),
     freight: parseInformMoney(first(row, ["freight"])),
     miscChargeAmt: parseInformMoney(first(row, ["misc_charge_amt", "miscChargeAmt"])),

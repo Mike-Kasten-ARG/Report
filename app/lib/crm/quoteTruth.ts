@@ -192,7 +192,6 @@ function quoteHeaderSelect(cust: CustomerJoin | null): string {
     moneySql("mdse_tot", "mdse_tot"),
     moneySql("cost_tot", "cost_tot"),
     moneySql("gp", "gp"),
-    moneySql("gp_2", "gp_2"),
     moneySql("tax_amt", "tax_amt"),
     moneySql("freight", "freight"),
     moneySql("misc_charge_amt", "misc_charge_amt"),
@@ -277,6 +276,7 @@ async function ensureQuoteTables(sql: any): Promise<void> {
 }
 
 export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
+  const dollars = row.dollars;
   return {
     id: row.id,
     opportunityId: row.opportunityId,
@@ -300,7 +300,17 @@ export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
     soOrderNum: row.soOrderNum,
     soHref: row.soHref,
     convertedEntryDate: row.convertedEntryDate,
-    dollars: row.dollars,
+    dollars: dollars
+      ? {
+          ordVal: dollars.ordVal,
+          mdseTot: dollars.mdseTot,
+          costTot: dollars.costTot,
+          gp: dollars.gp,
+          taxAmt: dollars.taxAmt,
+          freight: dollars.freight,
+          miscChargeAmt: dollars.miscChargeAmt,
+        }
+      : undefined,
     sourceTable: row.sourceTable,
   };
 }
@@ -539,7 +549,6 @@ export async function getBookedSalesOrder(opts: {
           ${soMoneySql("mdse_tot", "mdse_tot")},
           ${soMoneySql("cost_tot", "cost_tot")},
           ${soMoneySql("gp_dollar", "gp")},
-          ${soMoneySql("gp_pct", "gp_2")},
           ${soMoneySql("tax_amt", "tax_amt")},
           ${soMoneySql("freight", "freight")},
           ${soMoneySql("misc_charge_amt", "misc_charge_amt")},

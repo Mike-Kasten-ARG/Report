@@ -81,13 +81,10 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
             </Field>
             <Field label="Quote date">{quote.quoteDate || quote.createdAt || "—"}</Field>
             <Field label="Valid until">{quote.validUntil || "—"}</Field>
-            <Field label="Order value">{formatCrmMoney(dollars ? dollars.ordVal : quote.amount)}</Field>
+            <Field label="$">{formatCrmMoney(dollars ? dollars.ordVal : quote.amount)}</Field>
             <Field label="Merchandise">{formatCrmMoney(dollars ? dollars.mdseTot : null)}</Field>
             <Field label="Cost">{formatCrmMoney(dollars ? dollars.costTot : null)}</Field>
-            <Field label="GP / GP %">
-              {formatCrmMoney(dollars ? dollars.gp : null)}
-              {dollars && dollars.gp2 != null ? " · " + String(dollars.gp2) + "%" : ""}
-            </Field>
+            <Field label="GP $">{formatCrmMoney(dollars ? dollars.gp : null)}</Field>
             <Field label="Tax">{formatCrmMoney(dollars ? dollars.taxAmt : null)}</Field>
             <Field label="Freight">{formatCrmMoney(dollars ? dollars.freight : null)}</Field>
             <Field label="Misc">{formatCrmMoney(dollars ? dollars.miscChargeAmt : null)}</Field>

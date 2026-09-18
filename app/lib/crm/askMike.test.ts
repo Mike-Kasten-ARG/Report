@@ -114,6 +114,10 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_sales_scorecard") < 0);
   assert.ok(prompt.indexOf("get_collections_aging") < 0);
   assert.ok(prompt.indexOf("YTD GP") < 0);
+  assert.ok(prompt.indexOf("Ask Mike CRM has no commissions") >= 0);
+  assert.ok(prompt.indexOf("Never discuss commission, commission %, GP %, or pay") >= 0);
+  assert.ok(prompt.indexOf("Quotes are status and $ only") >= 0);
+  assert.ok(prompt.indexOf("no commissions") >= 0);
   assert.ok(/not Hermes/i.test(prompt));
   assert.ok(isCrmAskSurface("crm"));
   assert.equal(isCrmAskSurface("collections"), false);
@@ -178,6 +182,17 @@ test("compact opportunity / quote / dash / audit payloads", function () {
   assert.equal(quotes.count, 1);
   assert.equal(quotes.amount, 80);
   assert.ok(quotes.top[0].href.indexOf("/crm/quotes/") === 0);
+  assert.deepEqual(Object.keys(quotes.top[0]).sort(), [
+    "amount",
+    "href",
+    "id",
+    "name",
+    "opportunityName",
+    "quoteNumber",
+    "status",
+    "validUntil",
+  ]);
+  assert.doesNotMatch(JSON.stringify(quotes), /commission|gp2|gp_2|gpPct|gp %/i);
 
   const dash = compactOpenOppsDashForAsk({
     asOf: "2026-09-18",

@@ -71,13 +71,10 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
             <Field label="Order date">{order.ordDate || "—"}</Field>
             <Field label="Writer">{order.writer || "—"}</Field>
             <Field label="Salesman">{order.salesman || "—"}</Field>
-            <Field label="Order value">{formatCrmMoney(order.dollars.ordVal)}</Field>
+            <Field label="$">{formatCrmMoney(order.dollars.ordVal)}</Field>
             <Field label="Merchandise">{formatCrmMoney(order.dollars.mdseTot)}</Field>
             <Field label="Cost">{formatCrmMoney(order.dollars.costTot)}</Field>
-            <Field label="GP / GP %">
-              {formatCrmMoney(order.dollars.gp)}
-              {order.dollars.gp2 != null ? " · " + String(order.dollars.gp2) + "%" : ""}
-            </Field>
+            <Field label="GP $">{formatCrmMoney(order.dollars.gp)}</Field>
             <Field label="Tax">{formatCrmMoney(order.dollars.taxAmt)}</Field>
             <Field label="Freight">{formatCrmMoney(order.dollars.freight)}</Field>
             <Field label="Misc">{formatCrmMoney(order.dollars.miscChargeAmt)}</Field>

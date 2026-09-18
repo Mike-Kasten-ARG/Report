@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { asCrmQuote } from "./quoteTruth";
 import {
   deriveQuoteStatus,
   mapWarehouseQuote,
@@ -60,6 +61,12 @@ test("warehouse quote maps cust_num onto existing customer and SO deep-link", fu
   assert.equal(quote && quote.status, "converted");
   assert.equal(quote && quote.amount, 1482.8);
   assert.equal(quote && quote.dollars.gp, 192.8);
+  assert.equal(quote && Object.prototype.hasOwnProperty.call(quote.dollars, "gp2"), false);
+  assert.equal(quote && Object.prototype.hasOwnProperty.call(quote.dollars, "gp_2"), false);
+  const published = quote && asCrmQuote(quote);
+  assert.ok(published && published.dollars);
+  assert.equal(published && Object.prototype.hasOwnProperty.call(published.dollars, "gp2"), false);
+  assert.doesNotMatch(JSON.stringify(published && published.dollars), /gp2|gp_2|gp_pct|commission/i);
   assert.equal(quote && quote.custNum, "0005502");
   assert.equal(quote && quote.nteCustomerId, "cust-uuid");
   assert.equal(quote && quote.href, "/crm/quotes/Q057475");
@@ -85,4 +92,23 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.doesNotMatch(src, /CREATE TABLE/i);
   assert.doesNotMatch(src, /ALTER TABLE/i);
   assert.doesNotMatch(src, /ADD COLUMN/i);
+  assert.doesNotMatch(src, /moneySql\("gp_2"/);
+  assert.doesNotMatch(src, /soMoneySql\("gp_pct"/);
+});
+
+test("CRM quotes UI is status+$ only — no commission or GP %", function () {
+  const quotesTable = readFileSync(join(here, "../../crm/quotes/QuotesTable.tsx"), "utf8");
+  const quoteDetail = readFileSync(join(here, "../../crm/quotes/[id]/page.tsx"), "utf8");
+  const orderDetail = readFileSync(join(here, "../../crm/orders/[id]/page.tsx"), "utf8");
+  const model = readFileSync(join(here, "quoteTruthModel.ts"), "utf8");
+  const crmUi = quotesTable + quoteDetail + orderDetail;
+  assert.match(quotesTable, />Status</);
+  assert.match(quotesTable, />\$</);
+  assert.doesNotMatch(quotesTable, />GP</);
+  assert.doesNotMatch(crmUi, /commission/i);
+  assert.doesNotMatch(crmUi, /GP %/);
+  assert.doesNotMatch(crmUi, /GP \//);
+  assert.doesNotMatch(crmUi, /gp2|gp_2|gp_pct|gpPct/);
+  assert.doesNotMatch(model, /gp2:/);
+  assert.match(model, /Never map gp_2/);
 });

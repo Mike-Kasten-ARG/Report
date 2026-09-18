@@ -44,6 +44,11 @@ const contactsClient = read("app/crm/contacts/CrmContactsClient.tsx");
 const homepageUi = read("app/components/crm/CrmHomepage.tsx");
 const homepageLib = read("app/lib/crm/homepage.ts");
 const homepagePage = read("app/crm/page.tsx");
+const quotesTable = read("app/crm/quotes/QuotesTable.tsx");
+const quoteDetail = read("app/crm/quotes/[id]/page.tsx");
+const orderDetail = read("app/crm/orders/[id]/page.tsx");
+const quoteTruth = read("app/lib/crm/quoteTruth.ts");
+const quoteTruthModel = read("app/lib/crm/quoteTruthModel.ts");
 
 check("layout gates CRM product", /requireProductPage/.test(layout) && /"crm"/.test(layout));
 check("layout mounts Ask Mike host", /CrmAskMikeHost/.test(layout));
@@ -114,6 +119,26 @@ check(
     !/CollectionsAskMikePanel/.test(homepageUi)
 );
 check("npm check script", /crm-ask-mike-check/.test(pkg) && /crm\/askMike\.test\.ts/.test(pkg) && /predictive\/crm\.test\.ts/.test(pkg));
+check(
+  "Ask Mike CRM has no commissions",
+  /Ask Mike CRM has no commissions/.test(crmAsk) &&
+    /Never discuss commission, commission %, GP %, or pay/.test(crmAsk) &&
+    /Quotes are status and \$ only/.test(crmAsk) &&
+    /No commissions/.test(crmAskTools) &&
+    /\$ only — no commissions/.test(crmAsk)
+);
+check(
+  "CRM quotes UI is status+$ only — no commission",
+  />Status</.test(quotesTable) &&
+    />\$</.test(quotesTable) &&
+    !/>GP</.test(quotesTable) &&
+    !/commission/i.test(quotesTable + quoteDetail + orderDetail) &&
+    !/GP %/.test(quotesTable + quoteDetail + orderDetail) &&
+    !/GP \//.test(quotesTable + quoteDetail + orderDetail) &&
+    !/moneySql\("gp_2"/.test(quoteTruth) &&
+    !/soMoneySql\("gp_pct"/.test(quoteTruth) &&
+    !/gp2:/.test(quoteTruthModel)
+);
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {
