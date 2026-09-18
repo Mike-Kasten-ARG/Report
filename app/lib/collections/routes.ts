@@ -1,6 +1,8 @@
 /**
  * Collections chrome routes.
- * Homepage is the Aging Dashboard mount (Coder 1 owns UI + GET /api/collections/aging).
+ * Landing / command center is /collections (CRM-style KPI strip + launch cards).
+ * COLLECTIONS_HOME_HREF stays the Aging Dashboard at /collections/homepage
+ * (Coder 1 owns UI + GET /api/collections/aging). Do not retarget that path.
  * Task List keeps the existing queue. Letters is Coder 2 — pass ?bucket= for drills.
  * Letter types is the master catalog (templates PDF generation reads).
  * Document settings is company letterhead + sender name for the print pack.
@@ -21,7 +23,11 @@ export {
   customer360Id,
 } from "../mikes360/customerHref";
 
+/** Command-center landing (product switcher + Home nav). */
+export const COLLECTIONS_LANDING_HREF = "/collections";
+/** Aging Dashboard. LIVE name — do not retarget to the command center. */
 export const COLLECTIONS_HOME_HREF = "/collections/homepage";
+export const COLLECTIONS_AGING_HREF = COLLECTIONS_HOME_HREF;
 export const COLLECTIONS_TASK_LIST_HREF = "/collections/task-list";
 export const COLLECTIONS_OVER_PROMISE_HREF = "/collections/over-promise";
 export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
@@ -40,13 +46,19 @@ export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
 
 export type CollectionsNavItem = {
-  id: "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "letterhead" | "notes";
+  id: "home" | "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "letterhead" | "notes";
   name: string;
   path: string;
   icon: string;
 };
 
 export const COLLECTIONS_NAV: CollectionsNavItem[] = [
+  {
+    id: "home",
+    name: "Home",
+    path: COLLECTIONS_LANDING_HREF,
+    icon: "🏠",
+  },
   {
     id: "homepage",
     name: "Homepage (Aging)",
@@ -143,7 +155,15 @@ export function letterBucketFromSearch(searchParams: { bucket?: string | string[
   return String(value || "").trim();
 }
 
+export function isCollectionsLandingPath(pathname: string): boolean {
+  const current = pathname || "";
+  return current === COLLECTIONS_LANDING_HREF || current === COLLECTIONS_LANDING_HREF + "/";
+}
+
 export function collectionsNavActive(pathname: string, path: string): boolean {
   const current = pathname || "";
+  if (path === COLLECTIONS_LANDING_HREF) {
+    return isCollectionsLandingPath(current);
+  }
   return current === path || current.startsWith(path + "/");
 }
