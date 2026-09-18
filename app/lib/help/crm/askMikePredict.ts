@@ -12,7 +12,7 @@ export const CRM_ASK_MIKE_PREDICT_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Ask Mike in CRM is the same drawer you know from Ask Mike BI, scoped to this product. Open it from the Ask Mike button in the CRM header, the Ask / Predict buttons on the Pipeline desk, the starter chips, or the Ask Mike card on Home.",
+          text: "Ask Mike in CRM is the same drawer you know from Ask Mike BI, scoped to this product. Open it from Ask your book / Predict on Home, the Ask Mike button in the CRM header, the Ask / Predict buttons on the Pipeline desk, the starter chips, or the Ask Mike tile on Home.",
         },
         {
           type: "p",
@@ -66,7 +66,7 @@ export const CRM_ASK_MIKE_PREDICT_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "In Ask Mike CRM, click Ask Mike in the header — or Ask / Predict on the Pipeline desk under the tabs.",
-            "On Home, use the large Ask Mike card or the Ask Mike tile.",
+            "On Home, use Ask your book or Predict in the lead strip — or the Ask Mike tile.",
             "Click a starter chip: Open pipeline, Quotes out, Credit hold, Open prospects, What changed.",
             "For forecasts, click Predict (or toggle Predict in the drawer). The drawer says forecasts are not facts.",
             "On a phone, use Voice if you see it. Allow the microphone, or type.",

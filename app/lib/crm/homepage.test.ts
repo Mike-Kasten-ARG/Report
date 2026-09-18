@@ -6,11 +6,14 @@ import { fileURLToPath } from "node:url";
 import type { CrmOpportunity } from "./opportunityModel";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import {
+  CRM_HOMEPAGE_ASK_BOOK_QUESTION,
+  CRM_HOMEPAGE_HERO,
   buildCrmHomepageKpis,
   crmHomepageActions,
   crmHomepageKpiCards,
   crmHomepageTileIds,
   crmHomepageTiles,
+  crmHomepageWedge,
   emptyCrmHomepageKpis,
   formatCrmHomepageCount,
   formatCrmHomepageMoney,
@@ -104,7 +107,16 @@ test("homepage launch cards surface CRM modules including Ask Mike", function ()
     ["open-opps", "pipeline", "weighted", "prospects", "quotes"]
   );
   const actions = crmHomepageActions();
-  assert.equal(actions[0].href, "/crm/today");
+  assert.equal(actions[0].id, "ask");
+  assert.equal(actions[0].label, "Ask your book");
+  assert.equal(actions[0].askMike, true);
+  assert.equal(actions[0].predict, undefined);
+  assert.equal(actions[0].question, CRM_HOMEPAGE_ASK_BOOK_QUESTION);
+  assert.equal(actions[1].id, "predict");
+  assert.equal(actions[1].label, "Predict");
+  assert.equal(actions[1].predict, true);
+  assert.equal(actions[2].id, "today");
+  assert.equal(actions[2].href, "/crm/today");
   assert.ok(
     actions.some(function (action) {
       return action.askMike === true;
@@ -115,4 +127,38 @@ test("homepage launch cards surface CRM modules including Ask Mike", function ()
   assert.equal(isOpenProspectStatus("converted"), false);
   assert.equal(isNewProspect("2026-09-10T00:00:00.000Z", new Date("2026-09-18T00:00:00.000Z")), true);
   assert.equal(isNewProspect("2026-07-01T00:00:00.000Z", new Date("2026-09-18T00:00:00.000Z")), false);
+});
+
+test("homepage leads with Ask your book / Predict wedge, not Collections chrome", function () {
+  const wedge = crmHomepageWedge();
+  assert.equal(wedge.kicker, "Ask your book");
+  assert.equal(wedge.title, "Ask Mike + Predict");
+  assert.equal(wedge.ask.label, "Ask your book");
+  assert.equal(wedge.ask.question, CRM_HOMEPAGE_ASK_BOOK_QUESTION);
+  assert.equal(wedge.ask.predict, undefined);
+  assert.equal(wedge.predict.label, "Predict");
+  assert.equal(wedge.predict.predict, true);
+  assert.equal(wedge.predict.question, "");
+  assert.match(CRM_HOMEPAGE_HERO, /Ask your book/);
+  assert.match(CRM_HOMEPAGE_HERO, /Predict/);
+  assert.doesNotMatch(wedge.blurb, /Collections/i);
+  assert.doesNotMatch(wedge.ask.hint, /Collections/i);
+  assert.doesNotMatch(CRM_HOMEPAGE_ASK_BOOK_QUESTION, /Hermes/i);
+
+  const page = readFileSync(join(here, "../../crm/page.tsx"), "utf8");
+  const ui = readFileSync(join(here, "../../components/crm/CrmHomepage.tsx"), "utf8");
+  const askIndex = ui.indexOf('aria-label="Ask your book"');
+  const kpiIndex = ui.indexOf('aria-label="CRM KPIs"');
+  assert.ok(askIndex >= 0, "Ask your book strip");
+  assert.ok(kpiIndex > askIndex, "wedge leads KPI cards");
+  assert.ok(ui.indexOf("predict: true") >= 0 || ui.indexOf("launchAskMike(wedge.predict.question, true)") >= 0);
+  assert.ok(ui.indexOf("openAskMike") >= 0);
+  assert.ok(page.indexOf("crmHomepageWedge") >= 0);
+  assert.ok(page.indexOf("Ask your book") >= 0);
+  assert.equal(ui.indexOf("CollectionsAskMike"), -1);
+  assert.equal(ui.indexOf("CollectionsHomepage"), -1);
+  assert.equal(ui.indexOf("manager-strip"), -1);
+  assert.doesNotMatch(ui, /Hermes/i);
+  assert.doesNotMatch(page, /Hermes/i);
+  assert.doesNotMatch(ui, /ADD COLUMN|ALTER TABLE/i);
 });

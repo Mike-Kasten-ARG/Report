@@ -38,7 +38,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "You are capturing a company that is not in the book yet — that is a prospect, created on Accounts.",
             "You are working Lead → Quote → Won or Lost, or reviewing quotes that are still out.",
             "You want today’s calls on the phone (Today), closest-first on Accounts or Contacts (Near me), or YTD vs last year on one account (Variance).",
-            "You want Mike to quote pipeline, quotes, credit hold, or what just changed — open Ask Mike from the CRM header, not the BI sidebar.",
+            "You want Mike to quote the book or Predict slip / expiry / stall — start on Home (Ask your book / Predict), or open Ask Mike from the CRM header, not the BI sidebar.",
           ],
         },
         {
@@ -55,7 +55,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "Use the logo menu (product switcher) and pick Ask Mike CRM.",
-            "Home is the command center — KPI cards, launch tiles, and next-action chips.",
+            "Home is the command center — Ask your book and Predict lead, then KPI cards, launch tiles, and next-action chips.",
             "Work from the CRM header tabs. Open Ask Mike in the header, or use the Pipeline desk strip under it (Ask, Predict, Saved, and starter chips).",
             "If CRM is missing from the logo menu, this tenant does not have the CRM product. Ask a master user — that is not a Mike problem.",
           ],
