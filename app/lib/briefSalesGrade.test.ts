@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyMergedBriefSalesGrade,
+  briefYtdVsLytdPct,
+  filterBriefExceptions,
   salesGradeFromBriefWindows,
 } from "./briefSalesGrade";
 import { mergeBrief } from "./useBriefLoad";
@@ -126,6 +128,37 @@ test("LIVE Y&B merge: $23.06M YTD vs $20.95M LYTD is not 0.0/100 critical", func
   assert.equal(String(merged.mikeSays || "").indexOf("0.0/100"), -1);
   assert.equal(/are 0\.0%/.test(String(merged.mikeSays || "")), false);
   assert.equal(String(merged.mikeSays || "").indexOf("10.1%") >= 0, true);
+});
+
+test("Needs attention drops leftover 0.0/100 when LIVE snap is C+ 63.9 / +10.1%", function () {
+  const leftover = [
+    {
+      id: "sales-grade",
+      severityLabel: "critical",
+      title: "Sales grade —",
+      metric: "— · 0.0/100 vs last year",
+      why: "The YTD scorecard is behind last year — mix, not a single invoice, is the issue.",
+    },
+    { id: "ops-fill", title: "Fill rate" },
+  ];
+  const snap = {
+    gradeLetter: "C+",
+    gradeScore: 63.9,
+    ytd: 23_060_000,
+    lytd: 20_950_000,
+    ytdVsLytdPct: 0,
+  };
+  const kept = filterBriefExceptions(leftover, snap);
+  assert.equal(
+    kept.some(function (row) {
+      return row.id === "sales-grade";
+    }),
+    false
+  );
+  assert.equal(kept[0].id, "ops-fill");
+  const pct = briefYtdVsLytdPct(snap);
+  assert.ok(pct != null);
+  assert.equal((pct * 100).toFixed(1), "10.1");
 });
 
 test("applyMergedBriefSalesGrade flags a real slip vs last year with the scored letter", function () {

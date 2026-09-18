@@ -57,5 +57,7 @@ test("Morning Brief sales row includes this week and last week cards", function 
   assert.equal(src.indexOf("data?.lastWeek") >= 0, true);
   assert.equal(src.indexOf("briefCardDrill") >= 0, true);
   assert.equal(src.indexOf("BriefKpiDrill") >= 0, true);
+  assert.equal(src.indexOf("filterBriefExceptions") >= 0, true);
+  assert.equal(src.indexOf("briefYtdVsLytdPct") >= 0, true);
   assert.equal(src.indexOf("/api/mikes-360") >= 0, false);
 });

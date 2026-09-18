@@ -2,6 +2,8 @@ import {
   buildExecutiveExceptions,
   buildMorningBrief,
   finiteNumberOrNull,
+  salesGradeToFlag,
+  yoySalesPct,
   type ExecutiveException,
 } from "./executiveExceptions";
 import { applyPredictionsToBrief } from "./predictive/brief";
@@ -157,6 +159,33 @@ export function applyMergedBriefSalesGrade(merged: any, weights?: SalesScoreWeig
   merged.mikeSays = brief.text;
   merged.health = brief.health;
   return merged;
+}
+
+/** Prefer billed YTD/LYTD windows so the brief cannot stay on a leftover 0.0%. */
+export function briefYtdVsLytdPct(data: { ytd?: unknown; lytd?: unknown; ytdVsLytdPct?: unknown } | null) {
+  const fromWindows = yoySalesPct({
+    ytd: data && data.ytd,
+    lytd: data && data.lytd,
+    ytdVsLytdPct: null,
+  });
+  if (fromWindows != null) return fromWindows;
+  return yoySalesPct(data);
+}
+
+/**
+ * Drop a leftover chrome-first sales-grade card when the live snap would not
+ * flag (C+ ~64, unscored, or 0.0 while dollars are ahead of last year).
+ */
+export function filterBriefExceptions(rows: any[] | null | undefined, snap: any) {
+  const list = Array.isArray(rows) ? rows : [];
+  const flag = salesGradeToFlag(snap);
+  const out: any[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (row && row.id === "sales-grade" && !flag) continue;
+    out.push(row);
+  }
+  return out;
 }
 
 export function briefWeightsFromSuffix(suffix: string): SalesScoreWeights {
