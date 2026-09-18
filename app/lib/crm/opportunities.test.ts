@@ -34,6 +34,7 @@ import {
   crmOpportunityAccountHref,
   crmOpportunityApiHref,
   crmOpportunityHref,
+  crmOpportunityStageHref,
   crmQuoteApiHref,
   crmQuotesHref,
   searchQueryFromParams,
@@ -54,6 +55,8 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(crmOpportunityHref("opp-1"), "/crm/opportunities/opp-1");
   assert.equal(crmOpportunityHref("a/b"), "/crm/opportunities/a%2Fb");
   assert.equal(crmOpportunityHref("  "), CRM_OPPORTUNITIES_HREF);
+  assert.equal(crmOpportunityStageHref("opp-1", "Won"), "/crm/opportunities/opp-1?stage=Won");
+  assert.equal(crmOpportunityStageHref("  ", "Won"), CRM_OPPORTUNITIES_HREF);
   assert.equal(crmOpportunityApiHref("opp-1"), "/api/crm/opportunities/opp-1");
   assert.equal(crmQuoteApiHref("q-1"), "/api/crm/quotes/q-1");
   assert.equal(crmQuoteApiHref(""), CRM_QUOTES_API_HREF);

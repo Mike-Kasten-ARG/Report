@@ -31,18 +31,47 @@ export function todayIso(now?: Date): string {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10);
 }
 
+export const STAGE_NEXT_ACTION_REQUIRED =
+  "Next action is required before moving to Quote, Won, or Lost.";
+export const STAGE_FOLLOW_UP_REQUIRED =
+  "Follow-up date is required before moving to Quote, Won, or Lost.";
+
 export function requireNextActionForStage(stage: unknown): boolean {
   const raw = textValue(stage).toLowerCase();
   return raw === "quote" || raw === "won" || raw === "lost";
+}
+
+export function sameCrmStage(left: unknown, right: unknown): boolean {
+  return textValue(left).toLowerCase() === textValue(right).toLowerCase();
+}
+
+export function parseStageNextActionFields(body: unknown): { nextAction: string; followUpAt: string } {
+  const row = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  return {
+    nextAction: textValue(row.nextAction != null ? row.nextAction : row.next_action),
+    followUpAt: parseIsoDate(row.followUpAt != null ? row.followUpAt : row.follow_up_at),
+  };
 }
 
 export function requireStageNextAction(opts: { stage: unknown; nextAction: unknown; followUpAt: unknown }): string {
   if (!requireNextActionForStage(opts.stage)) return "";
   const nextAction = textValue(opts.nextAction);
   const followUpAt = parseIsoDate(opts.followUpAt);
-  if (!nextAction) return "Next action is required before moving to Quote, Won, or Lost.";
-  if (!followUpAt) return "Follow-up date is required before moving to Quote, Won, or Lost.";
+  if (!nextAction) return STAGE_NEXT_ACTION_REQUIRED;
+  if (!followUpAt) return STAGE_FOLLOW_UP_REQUIRED;
   return "";
+}
+
+/** Gate only when the stage is *changing* to Quote / Won / Lost. */
+export function requireStageChangeNextAction(opts: {
+  from: unknown;
+  to: unknown;
+  nextAction: unknown;
+  followUpAt: unknown;
+}): string {
+  if (!requireNextActionForStage(opts.to)) return "";
+  if (sameCrmStage(opts.from, opts.to)) return "";
+  return requireStageNextAction({ stage: opts.to, nextAction: opts.nextAction, followUpAt: opts.followUpAt });
 }
 
 export type CrmActivityMeta = {

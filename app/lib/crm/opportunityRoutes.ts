@@ -35,6 +35,14 @@ export function crmOpportunityHref(opportunityId?: string | null): string {
   return CRM_OPPORTUNITIES_HREF + "/" + encodeURIComponent(id);
 }
 
+/** Detail URL that preselects a stage so Quote/Won/Lost can collect next action + due date. */
+export function crmOpportunityStageHref(opportunityId?: string | null, stage?: string | null): string {
+  const href = crmOpportunityHref(opportunityId);
+  const next = String(stage == null ? "" : stage).trim();
+  if (!next || href === CRM_OPPORTUNITIES_HREF) return href;
+  return href + "?" + CRM_OPPORTUNITIES_STAGE_PARAM + "=" + encodeURIComponent(next);
+}
+
 export function crmOpportunitiesHref(opts?: { q?: string | null; stage?: string | null }): string {
   const params = new URLSearchParams();
   const q = String(opts && opts.q != null ? opts.q : "").trim();

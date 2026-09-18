@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { CRM_OPPORTUNITY_STAGES, type CrmOpportunity, type CrmOpportunityStage } from "../../lib/crm/opportunityModel";
+import { type CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_API_HREF, crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
 
 export type AccountOption = { nteCustomerId: string; name: string };
@@ -20,7 +20,6 @@ export default function OpportunityEditor({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(opportunity ? opportunity.name : "");
   const [nteCustomerId, setNteCustomerId] = useState(opportunity ? opportunity.nteCustomerId : "");
-  const [stage, setStage] = useState<CrmOpportunityStage>(opportunity ? opportunity.stage : "Lead");
   const [amount, setAmount] = useState(opportunity && opportunity.amount != null ? String(opportunity.amount) : "");
   const [closeDate, setCloseDate] = useState(opportunity ? opportunity.closeDate : "");
   const [owner, setOwner] = useState(opportunity ? opportunity.owner : "");
@@ -56,10 +55,9 @@ export default function OpportunityEditor({
     event.preventDefault();
     setBusy(true);
     setError("");
-    const payload = {
+    const payload: Record<string, unknown> = {
       name: name,
       nteCustomerId: nteCustomerId,
-      stage: stage,
       amount: amount === "" ? null : amount,
       closeDate: closeDate,
       owner: owner,
@@ -67,6 +65,9 @@ export default function OpportunityEditor({
       notes: notes,
       lostReason: lostReason,
     };
+    if (mode === "create") {
+      payload.stage = "Lead";
+    }
     try {
       const url = mode === "create" ? CRM_OPPORTUNITIES_API_HREF : crmOpportunityApiHref(opportunity && opportunity.id);
       const res = await fetch(url, {
@@ -137,18 +138,15 @@ export default function OpportunityEditor({
             })}
           </select>
         </label>
-        <label className="block">
-          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Stage</span>
-          <select className="ui-input" value={stage} onChange={function (e) { setStage(e.target.value as CrmOpportunityStage); }}>
-            {CRM_OPPORTUNITY_STAGES.map(function (option) {
-              return (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              );
-            })}
-          </select>
-        </label>
+        {mode === "create" ? (
+          <p className="text-sm text-m-text-muted sm:col-span-2">
+            New deals start as Lead. Quote, Won, and Lost require a next action and follow-up date on the opportunity.
+          </p>
+        ) : (
+          <p className="text-sm text-m-text-muted sm:col-span-2">
+            Change stage in the form above. Quote, Won, and Lost require a next action and follow-up date.
+          </p>
+        )}
         <label className="block">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Amount</span>
           <input className="ui-input" inputMode="decimal" value={amount} onChange={function (e) { setAmount(e.target.value); }} />
@@ -169,7 +167,7 @@ export default function OpportunityEditor({
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Notes</span>
           <textarea className="ui-input min-h-24" value={notes} onChange={function (e) { setNotes(e.target.value); }} />
         </label>
-        {stage === "Lost" ? (
+        {opportunity && opportunity.stage === "Lost" ? (
           <label className="block sm:col-span-2">
             <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Lost reason</span>
             <input className="ui-input" value={lostReason} onChange={function (e) { setLostReason(e.target.value); }} />

@@ -7,7 +7,9 @@ import {
   displayCrmActivitySubject,
   parseCrmActivityMeta,
   parseIsoDate,
+  parseStageNextActionFields,
   requireNextActionForStage,
+  requireStageChangeNextAction,
   requireStageNextAction,
   todayIso,
 } from "./salesWorkflow";
@@ -57,6 +59,26 @@ test("Quote/Won/Lost require next_action text and follow-up date", function () {
   assert.match(requireStageNextAction({ stage: "Won", nextAction: "Send kickoff", followUpAt: "" }), /Follow-up date/);
   assert.equal(requireStageNextAction({ stage: "Lost", nextAction: "Revisit Q1", followUpAt: "2026-10-01" }), "");
   assert.equal(requireStageNextAction({ stage: "Lead", nextAction: "", followUpAt: "" }), "");
+  assert.equal(
+    requireStageChangeNextAction({ from: "Lead", to: "Quote", nextAction: "", followUpAt: "2026-09-22" }),
+    "Next action is required before moving to Quote, Won, or Lost."
+  );
+  assert.equal(
+    requireStageChangeNextAction({ from: "Quote", to: "Quote", nextAction: "", followUpAt: "" }),
+    ""
+  );
+  assert.equal(
+    requireStageChangeNextAction({
+      from: "Lead",
+      to: "Won",
+      nextAction: "Schedule kickoff",
+      followUpAt: "2026-09-22",
+    }),
+    ""
+  );
+  const fields = parseStageNextActionFields({ next_action: " Call buyer ", follow_up_at: "2026-09-22T12:00:00Z" });
+  assert.equal(fields.nextAction, "Call buyer");
+  assert.equal(fields.followUpAt, "2026-09-22");
 });
 
 test("today list is due-today plus overdue, not a month grid", function () {

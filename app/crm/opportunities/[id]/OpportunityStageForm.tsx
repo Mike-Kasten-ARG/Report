@@ -2,76 +2,66 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { postCrmActivity } from "../../../lib/crm/activityClient";
 import type { CrmOpportunityStage } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityApiHref } from "../../../lib/crm/opportunityRoutes";
-import { requireNextActionForStage, requireStageNextAction } from "../../../lib/crm/salesWorkflow";
+import { requireNextActionForStage, requireStageChangeNextAction } from "../../../lib/crm/salesWorkflow";
 
 export default function OpportunityStageForm({
   opportunityId,
-  opportunityName,
-  nteCustomerId,
   stage,
+  requestedStage,
   stages,
 }: {
   opportunityId: string;
   opportunityName?: string;
   nteCustomerId?: string;
   stage: CrmOpportunityStage;
+  requestedStage?: CrmOpportunityStage | "";
   stages: readonly CrmOpportunityStage[];
 }) {
   const router = useRouter();
-  const [value, setValue] = useState(stage);
+  const [value, setValue] = useState(requestedStage || stage);
   const [nextAction, setNextAction] = useState("");
   const [followUpAt, setFollowUpAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const needsNext = requireNextActionForStage(value);
+  const needsNext = requireNextActionForStage(value) && value !== stage;
 
   async function save(event: FormEvent) {
     event.preventDefault();
     const previous = stage;
-    const gate = requireStageNextAction({ stage: value, nextAction: nextAction, followUpAt: followUpAt });
+    const gate = requireStageChangeNextAction({
+      from: previous,
+      to: value,
+      nextAction: nextAction,
+      followUpAt: followUpAt,
+    });
     if (gate) {
       setError(gate);
       return;
     }
+    if (value === previous) return;
     setBusy(true);
     setError("");
     try {
+      const payload: { stage: CrmOpportunityStage; nextAction?: string; followUpAt?: string } = { stage: value };
       if (needsNext) {
-        const logged = await postCrmActivity({
-          entityType: "opportunity",
-          entityId: opportunityId,
-          entityName: opportunityName,
-          nteCustomerId: nteCustomerId,
-          opportunityId: opportunityId,
-          noteType: "note",
-          body: nextAction,
-          followUpAt: followUpAt,
-          nextAction: nextAction,
-        });
-        if (!logged.note) {
-          setError(logged.error || "Could not save next action");
-          setBusy(false);
-          return;
-        }
+        payload.nextAction = nextAction;
+        payload.followUpAt = followUpAt;
       }
-      if (value !== previous) {
-        const res = await fetch(crmOpportunityApiHref(opportunityId), {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ stage: value }),
-        });
-        const data = await res.json().catch(function () {
-          return {};
-        });
-        if (!res.ok) {
-          setValue(previous);
-          setError(String(data.error || "Could not update stage"));
-          setBusy(false);
-          return;
-        }
+      const res = await fetch(crmOpportunityApiHref(opportunityId), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok) {
+        setValue(previous);
+        setError(String(data.error || "Could not update stage"));
+        setBusy(false);
+        return;
       }
       router.refresh();
     } catch {
@@ -143,7 +133,7 @@ export default function OpportunityStageForm({
         </p>
       ) : null}
       <div className="mt-4">
-        <button type="submit" className="ui-btn-primary px-4" disabled={busy || (value === stage && !needsNext)}>
+        <button type="submit" className="ui-btn-primary px-4" disabled={busy || value === stage}>
           {busy ? "Saving…" : needsNext ? "Save stage + next action" : "Save stage"}
         </button>
       </div>

@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { createCrmActivity } from "../../../../lib/crm/activity";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseOpportunityWrite } from "../../../../lib/crm/opportunityModel";
 import { crmOpportunityHref } from "../../../../lib/crm/opportunityRoutes";
+import {
+  parseStageNextActionFields,
+  requireNextActionForStage,
+  requireStageChangeNextAction,
+} from "../../../../lib/crm/salesWorkflow";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
@@ -80,9 +86,34 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
     let previousStage = "";
+    const nextFields = parseStageNextActionFields(body);
     if (fields.indexOf("stage") >= 0) {
       const existing = await getCrmOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
       previousStage = existing && existing.opportunity ? existing.opportunity.stage : "";
+      const gate = requireStageChangeNextAction({
+        from: previousStage,
+        to: parsed.stage,
+        nextAction: nextFields.nextAction,
+        followUpAt: nextFields.followUpAt,
+      });
+      if (gate) {
+        return NextResponse.json({ error: gate }, { status: 400 });
+      }
+      if (requireNextActionForStage(parsed.stage) && previousStage && previousStage !== parsed.stage) {
+        await createCrmActivity({
+          tenantId: gated.tenantId,
+          createdBy: gated.username,
+          entityType: "opportunity",
+          entityId: opportunityId,
+          entityName: existing && existing.opportunity ? existing.opportunity.name : "",
+          nteCustomerId: existing && existing.opportunity ? existing.opportunity.nteCustomerId : "",
+          opportunityId: opportunityId,
+          noteType: "note",
+          body: nextFields.nextAction,
+          followUpAt: nextFields.followUpAt,
+          nextAction: nextFields.nextAction,
+        });
+      }
     }
     const data = await updateCrmOpportunity({
       tenantId: gated.tenantId,

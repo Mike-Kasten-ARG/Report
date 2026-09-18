@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { createCrmActivity } from "../../../lib/crm/activity";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseOpportunityWrite } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { parseStageNextActionFields, requireStageChangeNextAction } from "../../../lib/crm/salesWorkflow";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +47,32 @@ export async function POST(request: Request) {
     if (!parsed.name) {
       return NextResponse.json({ error: "name is required" }, { status: 400 });
     }
+    const nextFields = parseStageNextActionFields(body);
+    const gate = requireStageChangeNextAction({
+      from: "",
+      to: parsed.stage,
+      nextAction: nextFields.nextAction,
+      followUpAt: nextFields.followUpAt,
+    });
+    if (gate) {
+      return NextResponse.json({ error: gate }, { status: 400 });
+    }
     const data = await createCrmOpportunity({ tenantId: gated.tenantId, write: parsed });
+    if (nextFields.nextAction && nextFields.followUpAt) {
+      await createCrmActivity({
+        tenantId: gated.tenantId,
+        createdBy: gated.username,
+        entityType: "opportunity",
+        entityId: data.opportunity.id,
+        entityName: data.opportunity.name,
+        nteCustomerId: data.opportunity.nteCustomerId,
+        opportunityId: data.opportunity.id,
+        noteType: "note",
+        body: nextFields.nextAction,
+        followUpAt: nextFields.followUpAt,
+        nextAction: nextFields.nextAction,
+      });
+    }
     await writeCrmAuditEvent({
       tenantId: gated.tenantId,
       actorId: gated.userId,

@@ -6,7 +6,7 @@ import { UiError } from "../../../components/UiStates";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
-import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../../lib/crm/opportunityModel";
+import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, parseOpportunityStage } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { crmContactDetailHref, crmContactsByAccountHref } from "../../../lib/crm/routes";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
@@ -32,9 +32,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default async function CrmOpportunityDetailPage({ params }: { params: { id: string } }) {
+export default async function CrmOpportunityDetailPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams?: { stage?: string | string[] };
+}) {
   const opportunityId = decodeURIComponent(String(params.id || "")).trim();
   if (!opportunityId) notFound();
+  const requestedStageRaw = Array.isArray(searchParams && searchParams.stage)
+    ? searchParams.stage[0]
+    : searchParams && searchParams.stage;
 
   let error = "";
   let data = null;
@@ -81,6 +90,7 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
               opportunityName={opportunity.name}
               nteCustomerId={opportunity.nteCustomerId}
               stage={opportunity.stage}
+              requestedStage={requestedStageRaw ? parseOpportunityStage(requestedStageRaw) : ""}
               stages={CRM_OPPORTUNITY_STAGES}
             />
           </div>

@@ -1,53 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { UiEmpty } from "../../components/UiStates";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
-import { crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+import { crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
 
 export default function OpenOpportunitiesTable({ opportunities }: { opportunities: CrmOpportunity[] }) {
-  const router = useRouter();
-  const [pendingId, setPendingId] = useState("");
-  const [error, setError] = useState("");
-
-  async function markStage(opportunity: CrmOpportunity, stage: "Won" | "Lost") {
-    setPendingId(opportunity.id);
-    setError("");
-    try {
-      const res = await fetch(crmOpportunityApiHref(opportunity.id), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ stage: stage }),
-      });
-      const data = await res.json().catch(function () {
-        return {};
-      });
-      if (!res.ok) {
-        setError(String(data.error || "Could not update stage"));
-        return;
-      }
-      router.refresh();
-    } catch {
-      setError("Could not update stage");
-    } finally {
-      setPendingId("");
-    }
-  }
-
   if (!opportunities.length) {
     return <UiEmpty>No open opportunities yet.</UiEmpty>;
   }
 
   return (
     <div>
-      {error ? (
-        <p className="mb-3 text-sm text-red-300" role="alert">
-          {error}
-        </p>
-      ) : null}
       <div className="overflow-x-auto table-scroll">
         <table className="w-full min-w-[52rem] text-sm">
           <thead>
@@ -63,7 +28,6 @@ export default function OpenOpportunitiesTable({ opportunities }: { opportunitie
           </thead>
           <tbody>
             {opportunities.map(function (opp) {
-              const busy = pendingId === opp.id;
               return (
                 <tr key={opp.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
                   <td className="px-4 py-3">
@@ -89,26 +53,18 @@ export default function OpenOpportunitiesTable({ opportunities }: { opportunitie
                   <td className="px-4 py-3 text-white/90">{opp.closeDate || "—"}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        className="rounded-md border border-green-500/40 bg-green-500/15 px-2.5 py-1 text-xs font-medium text-green-300 hover:bg-green-500/25 disabled:opacity-50"
-                        disabled={busy}
-                        onClick={function () {
-                          markStage(opp, "Won");
-                        }}
+                      <Link
+                        href={crmOpportunityStageHref(opp.id, "Won")}
+                        className="rounded-md border border-green-500/40 bg-green-500/15 px-2.5 py-1 text-xs font-medium text-green-300 hover:bg-green-500/25"
                       >
                         Won
-                      </button>
-                      <button
-                        type="button"
-                        className="rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/25 disabled:opacity-50"
-                        disabled={busy}
-                        onClick={function () {
-                          markStage(opp, "Lost");
-                        }}
+                      </Link>
+                      <Link
+                        href={crmOpportunityStageHref(opp.id, "Lost")}
+                        className="rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/25"
                       >
                         Lost
-                      </button>
+                      </Link>
                     </div>
                   </td>
                 </tr>
