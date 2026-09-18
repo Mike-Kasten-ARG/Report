@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { getBookedSalesOrder } from "../../../../lib/crm/quoteTruth";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!order) {
       return NextResponse.json({ error: "Sales order not found" }, { status: 404 });
     }
-    return NextResponse.json({
+    return demoJson({
       order: order,
       tenantId: gated.tenantId,
       source: { env: "CRM_DATABASE_URL", table: "public.nte_so_h" },

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import { yoyYearWindow, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -278,7 +279,10 @@ export async function GET(request: Request) {
     };
 
     const salesmanMovers = salesmanRows
-      .map((row: any) => mapMover(row, "salesman"))
+      .map((row: any) => {
+        const mover = mapMover(row, "salesman");
+        return { ...mover, salesman: String(row.salesman || mover.name || "Unknown") };
+      })
       .filter((row: any) => Math.abs(row.delta) >= 1000)
       .sort((a: any, b: any) => b.delta - a.delta);
     const heating = salesmanMovers.filter((row: any) => row.delta > 0).slice(0, 6);
@@ -329,7 +333,7 @@ export async function GET(request: Request) {
     const ticketCurrent = currentInv > 0 ? currentRev / currentInv : 0;
     const ticketPrevious = previousInv > 0 ? previousRev / previousInv : 0;
 
-    return NextResponse.json({
+    return demoJson({
       compareYear,
       priorYear,
       vsLabel: ytd.vsLabel,

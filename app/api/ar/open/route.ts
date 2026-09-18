@@ -6,6 +6,7 @@ import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadArDrilldown } from "../../../lib/loadArDrilldown";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -207,7 +208,7 @@ export async function GET(request: Request) {
     const overdueTop = overdueCust.slice(0, 12);
     const overdueTotal = overdueTop.reduce((sum, row) => sum + row.total, 0);
 
-    return NextResponse.json({
+    return demoJson({
       kpis: {
         ...kpi,
         overduePct: kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,

@@ -14,6 +14,7 @@ import OpenOpportunitiesTable from "../OpenOpportunitiesTable";
 import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
 import OpportunitiesSoftnessBar from "../OpportunitiesSoftnessBar";
 import StalePipelineFilter from "../StalePipelineFilter";
+import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,8 @@ export default async function CrmOpportunitiesDashPage({
       return row.stale;
     }).length;
     openRows = filterStaleOpportunities(dash.openOpportunities, staleOnly);
+    dash = await demoPayload(dash);
+    openRows = await demoPayload(openRows);
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load open opportunities dash";
   }

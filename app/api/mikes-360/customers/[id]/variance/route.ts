@@ -3,6 +3,7 @@ import { requireApiTenantTab } from "../../../../../lib/auth/sessionTenant";
 import { customer360Id } from "../../../../../lib/mikes360/customerHref";
 import { loadCustomerVariance } from "../../../../../lib/mikes360/loadCustomerVariance";
 import { MIKES_360_TAB_ID } from "../../../../../lib/nav/tabs";
+import { demoJson } from "../../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -31,7 +32,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       companyTag: scoped.companyTag,
       customer: customer,
     });
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return NextResponse.json(
       { error: e && e.message ? String(e.message) : "Customer variance failed" },

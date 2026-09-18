@@ -14,6 +14,7 @@ import {
 import { CRM_QUOTE_STATUSES } from "../../lib/crm/quoteTruthModel";
 import CrmOpportunitiesFrame from "../opportunities/CrmOpportunitiesFrame";
 import QuotesTable from "./QuotesTable";
+import { demoPayload } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export default async function CrmQuotesPage({
   try {
     const ctx = await resolveCrmPageContext();
     const data = await listCrmQuotes({ tenantId: ctx.tenantId, q: q, status: status || null, scope: ctx.scope });
-    quotes = data.quotes;
+    quotes = await demoPayload(data.quotes);
     if (data.source && data.source.summary) summary = data.source.summary;
     truncated = !!(data.source && data.source.truncated);
   } catch (e: any) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../auth/sessionTenant";
+import { demoJson } from "../demo/session";
 import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "./aging";
 import { toHomepageAgingBuckets } from "./agingHomepage";
 import { loadCollectionsAgingBucket, loadCollectionsAgingSummary } from "./loadAging";
@@ -24,7 +25,7 @@ export async function respondAgingBuckets(request: Request) {
     return NextResponse.json({ error: summary.error }, { status: 500 });
   }
   const cards = toHomepageAgingBuckets(summary);
-  return NextResponse.json({
+  return demoJson({
     buckets: cards.buckets,
     totals: cards.totals,
     asOf: summary.asOf,
@@ -57,5 +58,5 @@ export async function respondAgingCustomers(request: Request, bucketFromPath?: s
     lite: agingLiteFromSearch(searchParams) && (searchParams.has("lite") || searchParams.has("core")),
     filters: agingFilters(searchParams),
   });
-  return NextResponse.json(data);
+  return demoJson(data);
 }

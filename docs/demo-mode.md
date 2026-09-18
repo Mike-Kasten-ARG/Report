@@ -12,9 +12,11 @@ User-facing demo company is **Mike's Supply House** (not Northline / Northline S
 
 - Stable key (real customer id / contact id / salesman code or name) → FNV-1a → word banks.
 - Same real id always yields the same fictional name (no demo jitter).
-- Applied at API JSON boundaries (`demoJson` / `applyDemoOverlay`) and UI formatters (tenant chrome, salesman filter **labels**, choosers).
-- Filter **values** stay real (`salesmen` option values, `selectedSalesman`, book-scope `cust_num` / `slsman`) so CRM book roles and sidebar SQL filters keep working.
+- Applied at API JSON boundaries (`demoJson` / `demoPayload` / `applyDemoOverlay`), CRM server actions, table exports, SSR account/opportunity/quote/order pages, and UI formatters (tenant chrome, salesman filter **labels**, choosers).
+- Filter **values** stay real (`salesmen` option values, string `customers` chooser lists, `selectedSalesman`, book-scope `cust_num` / `slsman`) so CRM book roles and sidebar SQL filters keep working.
+- Opportunity / quote **titles** stay (except real account-name substrings and Y&B tokens). Account, contact, salesman, and company display fields are rewritten.
 - Letterhead GET/PDF sender shows Mike's Supply House while Demo is on; the real `collection_letterhead_settings` row is not overwritten.
+- The Demo toggle lives on its own sidebar rail under the product mark so the BI wordmark cannot cover it.
 
 ## Session
 

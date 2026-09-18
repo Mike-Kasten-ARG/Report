@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "../../../../lib/collections/aging";
 import { loadCollectionsAgingBucket } from "../../../../lib/collections/loadAging";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -33,7 +34,7 @@ export async function GET(request: Request, ctx: { params: { bucket: string } })
         customer: searchParams.get("customer") || "",
       },
     });
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Failed to load aging bucket" }, { status: 500 });
   }

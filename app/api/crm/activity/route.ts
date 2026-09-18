@@ -4,6 +4,7 @@ import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { createCrmActivity, crmActivityLastTouch, listCrmActivity } from "../../../lib/crm/activity";
 import { lastTouchesFromNotes } from "../../../lib/crm/activityModel";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     };
     const notes = await listCrmActivity(filters);
     const lastTouchAt = await crmActivityLastTouch(filters);
-    return NextResponse.json(
+    return demoJson(
       {
         notes: notes,
         lastTouchAt: lastTouchAt,
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
         noteType: saved.noteType,
       },
     });
-    return NextResponse.json({ note: saved, lastTouchAt: saved.createdAt });
+    return demoJson({ note: saved, lastTouchAt: saved.createdAt });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to add CRM note");
     return NextResponse.json({ error: msg }, { status: setupStatus(msg) });

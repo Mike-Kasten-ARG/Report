@@ -15,6 +15,7 @@ import {
 } from "../../../lib/crm/accountsRoutes";
 import { crmCollectionsCustomerId } from "../../../lib/crm/collectionsBridge";
 import CrmAccountsFrame from "../CrmAccountsFrame";
+import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   try {
     const ctx = await resolveCrmPageContext();
     tenantId = ctx.tenantId;
-    account = await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope });
+    account = await demoPayload(await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }));
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM account";
   }

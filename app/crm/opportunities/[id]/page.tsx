@@ -18,6 +18,7 @@ import QuoteEditor from "../QuoteEditor";
 import QuotesTable from "../../quotes/QuotesTable";
 import OpportunityDetailSoftness from "./OpportunityDetailSoftness";
 import OpportunityStageForm from "./OpportunityStageForm";
+import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,8 @@ export default async function CrmOpportunityDetailPage({
     } catch {
       accounts = [];
     }
+    data = await demoPayload(data);
+    accounts = await demoPayload(accounts);
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM opportunity";
   }

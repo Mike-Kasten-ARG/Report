@@ -11,6 +11,8 @@ type ProductSwitcherProps = {
   variant?: "stacked" | "inline";
   collapsed?: boolean;
   className?: string;
+  /** Use the icon mark instead of the wide BI wordmark (header next to Demo). */
+  compactMark?: boolean;
   /** Optional override. Defaults to session.user.isMaster / is_master. */
   isMaster?: boolean;
 };
@@ -19,6 +21,7 @@ export default function ProductSwitcher({
   variant = "stacked",
   collapsed = false,
   className = "",
+  compactMark = false,
   isMaster: isMasterProp,
 }: ProductSwitcherProps) {
   const pathname = usePathname() || "/";
@@ -65,7 +68,7 @@ export default function ProductSwitcher({
     };
   }, [open]);
 
-  const useWordmark = showName && current.id === "bi";
+  const useWordmark = showName && current.id === "bi" && !compactMark;
   const markSize = useWordmark
     ? variant === "inline"
       ? "sm"

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { tenantDisplayLabel } from "../../../lib/auth/tenantFilter";
 import { loadDataFreshness } from "../../../lib/dataFreshness";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export async function GET() {
 
   try {
     const report = await loadDataFreshness({ companyTag: scoped.tenant.tenantCompanyTag });
-    return NextResponse.json({
+    return demoJson({
       timezone: report.timezone,
       overall: report.overall,
       stale: report.stale,

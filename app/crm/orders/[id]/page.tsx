@@ -8,6 +8,7 @@ import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { getBookedSalesOrder } from "../../../lib/crm/quoteTruth";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import CrmOpportunitiesFrame from "../../opportunities/CrmOpportunitiesFrame";
+import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
   let order = null;
   try {
     const tenantId = await crmAccountsTenantId();
-    order = await getBookedSalesOrder({ tenantId: tenantId, orderNum: orderNum, includeLines: true });
+    order = await demoPayload(await getBookedSalesOrder({ tenantId: tenantId, orderNum: orderNum, includeLines: true }));
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load booked sales order";
   }

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { loadReturnCustomers } from "../../../lib/returnsLib";
 import { parseReturnsQuery } from "../../../lib/returnsQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const q = Object.assign({}, parseReturnsQuery(request), { companyTag: companyTag });
-    return NextResponse.json(await loadReturnCustomers(q));
+    return demoJson(await loadReturnCustomers(q));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

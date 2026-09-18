@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runAskQuestion } from "../../lib/ask/run";
 import { requireApiTenantTab } from "../../lib/auth/sessionTenant";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
-    return NextResponse.json({
+    return demoJson({
       answer: result.answer,
       sources: result.sources,
       nextSteps: result.nextSteps,

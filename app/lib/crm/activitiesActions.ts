@@ -16,6 +16,7 @@ import {
   requireCrmFollowUpAccount,
 } from "./activitiesMvp";
 import { crmErrorText } from "./schemaErrors";
+import { demoPayload } from "../demo/session";
 
 function fail(error: unknown, fallback: string) {
   const msg = crmErrorText(error, fallback);
@@ -42,7 +43,7 @@ export async function listAccountFollowUpsAction(accountCustNum: string, opts?: 
       accountCustNum: id,
       limit: opts && opts.limit,
     });
-    return { ok: true as const, activities: activities, accountCustNum: id, tenantId: gated.tenantId };
+    return demoPayload({ ok: true as const, activities: activities, accountCustNum: id, tenantId: gated.tenantId });
   } catch (error) {
     return fail(error, "Failed to load account activities");
   }
@@ -64,7 +65,7 @@ export async function createAccountFollowUpAction(
       body: input && input.body,
       followUpAt: input && input.followUpAt,
     });
-    return { ok: true as const, activity: activity, tenantId: gated.tenantId };
+    return demoPayload({ ok: true as const, activity: activity, tenantId: gated.tenantId });
   } catch (error) {
     return fail(error, "Failed to create account activity");
   }
@@ -81,13 +82,13 @@ export async function listOpportunityFollowUpsAction(opportunityId: string, opts
       accountCustNum: parent.accountCustNum || undefined,
       limit: opts && opts.limit,
     });
-    return {
+    return demoPayload({
       ok: true as const,
       activities: activities,
       opportunityId: parent.opportunityId,
       accountCustNum: parent.accountCustNum,
       tenantId: gated.tenantId,
-    };
+    });
   } catch (error) {
     return fail(error, "Failed to load opportunity activities");
   }
@@ -117,7 +118,7 @@ export async function createOpportunityFollowUpAction(
       body: input && input.body,
       followUpAt: input && input.followUpAt,
     });
-    return { ok: true as const, activity: activity, tenantId: gated.tenantId };
+    return demoPayload({ ok: true as const, activity: activity, tenantId: gated.tenantId });
   } catch (error) {
     return fail(error, "Failed to create opportunity activity");
   }
@@ -133,7 +134,7 @@ export async function listCrmTodayFollowUpsAction(opts?: { asOf?: string | null;
       due: opts && opts.due,
       limit: opts && opts.limit,
     });
-    return { ok: true as const, ...data, tenantId: gated.tenantId };
+    return demoPayload({ ok: true as const, ...data, tenantId: gated.tenantId });
   } catch (error) {
     return fail(error, "Failed to load CRM today follow-ups");
   }

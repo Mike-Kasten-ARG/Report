@@ -9,7 +9,12 @@ export async function sessionDemoEnabled(): Promise<boolean> {
   return demoEnabledFromUser(session && session.user);
 }
 
-export async function demoJson(data: unknown, init?: ResponseInit): Promise<NextResponse> {
+export async function demoPayload<T>(data: T): Promise<T> {
+  if (data == null) return data;
   const enabled = await sessionDemoEnabled();
-  return NextResponse.json(enabled ? applyDemoOverlay(data) : data, init);
+  return enabled ? applyDemoOverlay(data) : data;
+}
+
+export async function demoJson(data: unknown, init?: ResponseInit): Promise<NextResponse> {
+  return NextResponse.json(await demoPayload(data), init);
 }
