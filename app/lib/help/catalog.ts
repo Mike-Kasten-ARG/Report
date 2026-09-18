@@ -27,6 +27,18 @@ const HELP_MODULE_ALIASES: Record<string, string> = {
   "ask-mike-bi": HELP_ASK_MIKE_MODULE_ID,
 };
 
+/** Older BI article slugs from the first catalog revision. CRM/Collections unchanged. */
+const HELP_BI_ARTICLE_ALIASES: Record<string, string> = {
+  "mikes-360": "customer-360",
+  "filters-and-tenants": "filters-tenants",
+};
+
+export function canonicalHelpArticleSlug(moduleId: string, slug: string): string {
+  const key = String(slug || "").trim();
+  if (canonicalHelpModuleId(moduleId) !== HELP_ASK_MIKE_MODULE_ID) return key;
+  return HELP_BI_ARTICLE_ALIASES[key] || key;
+}
+
 function overviewArticle(opts: {
   title: string;
   summary: string;
@@ -129,7 +141,8 @@ export function helpModuleHref(moduleId: string): string {
 }
 
 export function helpArticleHref(moduleId: string, slug: string): string {
-  return HELP_BASE_PATH + "/" + canonicalHelpModuleId(moduleId) + "/" + slug;
+  const module = canonicalHelpModuleId(moduleId);
+  return HELP_BASE_PATH + "/" + module + "/" + canonicalHelpArticleSlug(module, slug);
 }
 
 export function canonicalHelpModuleId(moduleId: string): string {
@@ -153,7 +166,7 @@ export function featuredArticle(module: HelpModule): HelpArticle {
 }
 
 export function helpArticle(module: HelpModule, slug: string): HelpArticle | null {
-  const key = String(slug || "").trim();
+  const key = canonicalHelpArticleSlug(module.id, slug);
   for (let i = 0; i < module.articles.length; i++) {
     if (module.articles[i].slug === key) return module.articles[i];
   }

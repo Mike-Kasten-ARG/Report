@@ -1,7 +1,7 @@
 import type { HelpArticle } from "../types";
 
 export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
-  slug: "filters-and-tenants",
+  slug: "filters-tenants",
   title: "Filters and tenants",
   summary:
     "The left Filters panel sets the book Mike and the dashes read. Tenant switch changes company. Inventory and some warehouse numbers ignore year/month — they are as-of the extract.",
