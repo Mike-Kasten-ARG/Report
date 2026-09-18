@@ -17,7 +17,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "The CRM header is Home, Accounts, Contacts, Opportunities, Activity, Today, and Audit. Create Prospect lives on Accounts. Quotes and the Open Opportunities Dash open from Home and Opportunities — they are not extra header tabs.",
+          text: "The CRM header is Home, Accounts, Contacts, Opportunities, Activity, Today, and Audit. Next to the product name, a book-mode badge shows Master · all, Manager · full book, or Salesperson · your Inform codes (for example CT+H). Create Prospect lives on Accounts. Quotes and the Open Opportunities Dash open from Home and Opportunities — they are not extra header tabs.",
         },
         {
           type: "callout",

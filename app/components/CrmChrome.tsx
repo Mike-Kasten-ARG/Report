@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
@@ -35,7 +36,7 @@ function CrmSessionControls() {
 }
 
 /** Shared CRM chrome. Home / Accounts / Contacts / Activity / Audit pages own their bodies. */
-export default function CrmChrome() {
+export default function CrmChrome({ bookModeBadge }: { bookModeBadge?: ReactNode }) {
   const pathname = usePathname() || "";
 
   return (
@@ -43,9 +44,12 @@ export default function CrmChrome() {
       className="sticky top-0 z-20 border-b border-m-border bg-m-sidebar/95 backdrop-blur-md"
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
     >
-      <div className="flex items-center gap-2 px-3 py-2 sm:px-6">
-        <ProductSwitcher variant="inline" className="min-w-0 flex-1" />
-        <CrmSessionControls />
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-6">
+        <ProductSwitcher variant="inline" className="min-w-0 shrink" />
+        {bookModeBadge}
+        <div className="ml-auto min-w-0">
+          <CrmSessionControls />
+        </div>
       </div>
       <nav
         className="flex min-h-11 items-center gap-1 overflow-x-auto px-3 pb-2 sm:px-6"

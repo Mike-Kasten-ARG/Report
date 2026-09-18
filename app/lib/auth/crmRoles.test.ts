@@ -5,6 +5,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
   CRM_USER_SALESMAN_TABLE,
+  crmBookModeBadge,
   crmScopeAllowsCustomer,
   crmScopeSeesAll,
   customerNumsMatch,
@@ -99,6 +100,40 @@ test("CRM list APIs pass book scope", function () {
   assert.match(dash, /scope: gated\.scope/);
   assert.match(quotes, /scope: gated\.scope/);
   assert.match(quote, /scope: gated\.scope/);
+});
+
+test("CRM chrome book-mode badge uses live crm_user_salesman scope", function () {
+  assert.deepEqual(crmBookModeBadge({ role: "master", salesmanKeys: null }), {
+    role: "master",
+    label: "Master · all",
+    title: "Master book — all accounts in this tenant",
+  });
+  assert.deepEqual(crmBookModeBadge({ role: "manager", salesmanKeys: ["CT"] }), {
+    role: "manager",
+    label: "Manager · full book",
+    title: "Manager book — full tenant book",
+  });
+  assert.equal(crmBookModeBadge({ role: "salesperson", salesmanKeys: ["CT", "H"] }).label, "Salesperson · CT+H");
+  assert.equal(crmBookModeBadge({ role: "salesperson", salesmanKeys: ["CT", "ct", "H"] }).label, "Salesperson · CT+H");
+  assert.equal(crmBookModeBadge({ role: "salesperson", salesmanKeys: [] }).label, "Salesperson");
+  assert.equal(crmBookModeBadge(null).label, "Salesperson");
+
+  const chrome = readFileSync(join(root, "app/components/CrmChrome.tsx"), "utf8");
+  const layout = readFileSync(join(root, "app/crm/layout.tsx"), "utf8");
+  const badge = readFileSync(join(root, "app/components/crm/CrmBookModeBadge.tsx"), "utf8");
+  const collections = readFileSync(join(root, "app/collections/layout.tsx"), "utf8");
+  assert.match(chrome, /bookModeBadge/);
+  assert.match(layout, /CrmBookModeBadge/);
+  assert.match(layout, /bookModeBadge/);
+  assert.match(badge, /resolveCrmPageContext/);
+  assert.match(badge, /crmBookModeBadge/);
+  assert.match(badge, /data-testid="crm-book-mode"/);
+  assert.match(badge, /CRM book mode/);
+  assert.doesNotMatch(collections, /CrmBookModeBadge|bookModeBadge|crmBookModeBadge/);
+  assert.doesNotMatch(chrome + layout + badge, /commission/i);
+  assert.doesNotMatch(badge, /ALTER TABLE/i);
+  assert.doesNotMatch(badge, /CREATE TABLE/i);
+  assert.doesNotMatch(badge, /NTE_\*/);
 });
 
 test("store probes crm_user_salesman and never CREATE / never ALTER nte_*", function () {

@@ -19,6 +19,18 @@ VALUES ('<users.id>', '<tenants.id>', 'CT', 'salesperson');
 
 Master is already seeded `slsman='*'` for tenants yb + mg.
 
+## Chrome badge
+
+Ask Mike CRM chrome (`/crm` and nested routes) shows the signed-in book mode at the top of the shared header. Copy comes from the same `resolveCrmPageContext` / `crm_user_salesman` scope as live lists:
+
+| Role | Badge |
+| --- | --- |
+| Master | `Master · all` |
+| Manager | `Manager · full book` |
+| Salesperson | `Salesperson · CT+H` (Inform codes, compact) |
+
+Not shown on Ask Mike BI or Collections chrome.
+
 ## Admin UI
 
 Master Settings → **CRM salesman** (`/master-settings/crm-salesman`) lists users and their `crm_user_salesman` rows, then add / edit / remove mappings. Available Inform codes come from `nte_so_h.slsman` (book source), falling back to `nte_invoice_h.slsman` — never invented. If a tenant has zero rows, **Seed master mappings** writes `slsman='*'` / `role=master` for existing master users only.

@@ -1,0 +1,46 @@
+import { crmBookModeBadge, type CrmBookModeBadge as CrmBookModeBadgeModel } from "../../lib/auth/crmRoles";
+import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+
+function toneClass(role: CrmBookModeBadgeModel["role"] | null, pending?: boolean) {
+  if (pending || !role) return "border-m-border bg-m-card/70 text-m-text-muted";
+  if (role === "master") return "border-m-accent/70 bg-m-accent/20 text-white";
+  if (role === "manager") return "border-m-accent-2/70 bg-m-accent-2/30 text-white";
+  return "border-sky-400/45 bg-sky-500/15 text-sky-100";
+}
+
+export function CrmBookModeBadgeView({
+  role,
+  label,
+  title,
+  pending,
+}: {
+  role: CrmBookModeBadgeModel["role"] | null;
+  label: string;
+  title?: string;
+  pending?: boolean;
+}) {
+  return (
+    <span
+      data-testid="crm-book-mode"
+      role="status"
+      title={title || label}
+      aria-label={"CRM book mode: " + label}
+      className={
+        "inline-flex min-h-8 shrink-0 items-center rounded-full border px-2.5 text-xs font-semibold tracking-wide " +
+        toneClass(role, pending)
+      }
+    >
+      {label}
+    </span>
+  );
+}
+
+export function CrmBookModeBadgeFallback() {
+  return <CrmBookModeBadgeView role={null} label="Book…" pending title="Loading book mode" />;
+}
+
+/** Server badge: same resolveCrmPageContext / crm_user_salesman scope as live lists. */
+export default async function CrmBookModeBadge() {
+  const ctx = await resolveCrmPageContext();
+  return <CrmBookModeBadgeView {...crmBookModeBadge(ctx.scope)} />;
+}

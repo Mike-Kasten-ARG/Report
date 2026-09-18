@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 import CrmAskMikeHost from "../components/CrmAskMikeHost";
 import CrmChrome from "../components/CrmChrome";
+import CrmBookModeBadge, { CrmBookModeBadgeFallback } from "../components/crm/CrmBookModeBadge";
 import { requireProductPage } from "../lib/auth/requireProductPage";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +25,13 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
       }}
     >
-      <CrmChrome />
+      <CrmChrome
+        bookModeBadge={
+          <Suspense fallback={<CrmBookModeBadgeFallback />}>
+            <CrmBookModeBadge />
+          </Suspense>
+        }
+      />
       <main className="relative z-0 flex-1">{children}</main>
       <CrmAskMikeHost />
     </div>

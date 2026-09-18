@@ -154,6 +154,37 @@ export function serializeCrmBookScope(scope: CrmBookScope) {
   };
 }
 
+export type CrmBookModeBadge = {
+  role: CrmUserRole;
+  label: string;
+  title: string;
+};
+
+function compactSalesmanCodes(keys: string[] | null | undefined): string {
+  const codes = uniqueSalesmanKeys(keys || []);
+  return codes.join("+");
+}
+
+/** Header copy from the same CrmBookScope live lists use. */
+export function crmBookModeBadge(scope?: Pick<CrmBookScope, "role" | "salesmanKeys"> | null): CrmBookModeBadge {
+  const role = scope && isCrmUserRole(scope.role) ? scope.role : DEFAULT_CRM_USER_ROLE;
+  if (role === "master") {
+    return { role: "master", label: "Master · all", title: "Master book — all accounts in this tenant" };
+  }
+  if (role === "manager") {
+    return { role: "manager", label: "Manager · full book", title: "Manager book — full tenant book" };
+  }
+  const codes = compactSalesmanCodes(scope && scope.salesmanKeys);
+  if (codes) {
+    return {
+      role: "salesperson",
+      label: "Salesperson · " + codes,
+      title: "Salesperson book — " + codes.replace(/\+/g, ", "),
+    };
+  }
+  return { role: "salesperson", label: "Salesperson", title: "Salesperson book — scoped" };
+}
+
 /** Unit-separator list for SQL IN (...). null = no restriction. */
 export function salesmanKeysSqlList(keys: string[] | null | undefined): string | null {
   if (keys == null) return null;
