@@ -126,20 +126,19 @@ test("client parser reads { logo } wrapper", function () {
   assert.equal(parseCustomerLogoPayload({ ok: true }), null);
 });
 
-test("staff upload surfaces live on Collections drawer and CRM account, no Hermes copy", function () {
+test("staff upload surfaces live on Collections drawer only, no Hermes copy or CRM account mount", function () {
   const root = process.cwd();
   const drawer = readFileSync(join(root, "app/components/collections/CollectionCustomerDrawer.tsx"), "utf8");
   const uploader = readFileSync(join(root, "app/components/collections/CustomerLogoUploader.tsx"), "utf8");
-  const crm = readFileSync(join(root, "app/crm/accounts/[id]/AccountCollectionsBridge.tsx"), "utf8");
+  const accountPage = readFileSync(join(root, "app/crm/accounts/[id]/page.tsx"), "utf8");
   const api = readFileSync(join(root, "app/api/collections/customer-logos/route.ts"), "utf8");
   const pdfRoute = readFileSync(join(root, "app/api/collections/letters/pdf/route.ts"), "utf8");
   assert.match(drawer, /CustomerLogoUploader/);
-  assert.match(crm, /CustomerLogoUploader/);
   assert.match(uploader, /Customer logo/);
   assert.match(uploader, /company letterhead/);
   assert.doesNotMatch(uploader, /Hermes/i);
   assert.doesNotMatch(drawer, /Hermes/i);
-  assert.doesNotMatch(crm, /Hermes/i);
+  assert.doesNotMatch(accountPage, /CustomerLogoUploader|AccountCollectionsBridge/);
   assert.match(api, /requireCollectionsTenant/);
   assert.match(pdfRoute, /loadLetterPdfLogos/);
   assert.equal(CUSTOMER_LOGOS_PATH, "/api/collections/customer-logos");

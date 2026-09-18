@@ -152,7 +152,7 @@ export const CRM_VARIANCE_ARTICLE: HelpArticle = {
             "Filter the product table to Down before a recovery call.",
             "Use % and $ together — a huge % on a tiny SKU is not the same as a small % on their biggest line.",
             "Credit hold on the same page is the other half of the conversation.",
-            "Collections links under Variance are for past-due cash, not for YTD mix.",
+            "Past-due cash, letters, and promise-to-pay live in Ask Mike Collections — not on this account page.",
           ],
         },
       ],

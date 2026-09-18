@@ -14,8 +14,6 @@ import {
   crmContactsHref,
 } from "../../../lib/crm/accountsRoutes";
 import { crmCollectionsCustomerId } from "../../../lib/crm/collectionsBridge";
-import { loadCrmCollectionsPtpCounts } from "../../../lib/crm/loadCollectionsPtp";
-import AccountCollectionsBridge from "./AccountCollectionsBridge";
 import CrmAccountsFrame from "../CrmAccountsFrame";
 
 export const dynamic = "force-dynamic";
@@ -51,10 +49,6 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   if (!error && !account) notFound();
 
   const collectionsCustomerId = account ? crmCollectionsCustomerId(account) : "";
-  const ptp =
-    account && collectionsCustomerId && tenantId
-      ? await loadCrmCollectionsPtpCounts({ tenantId: tenantId, customerId: collectionsCustomerId })
-      : null;
 
   return (
     <CrmAccountsFrame>
@@ -107,11 +101,6 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
               </p>
             </section>
           )}
-          <AccountCollectionsBridge
-            customerId={collectionsCustomerId}
-            customerName={account.name}
-            ptp={ptp}
-          />
         </>
       ) : null}
       {account ? (

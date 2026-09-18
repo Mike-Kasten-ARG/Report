@@ -131,7 +131,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Stay on Contacts — you need a phone, email, or hygiene edit.",
-            "Open the account — you need credit hold, variance, or Collections links.",
+            "Open the account — you need credit hold or YTD variance.",
             "Open Activity — you need last-touch notes, not the people table.",
             "Ask a master user — you cannot create a contact, or CRM Contacts never loads.",
             "Ask the extract owner — a person who is clearly in the ERP never appears after you confirmed tenant and filters.",
