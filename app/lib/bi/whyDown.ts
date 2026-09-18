@@ -508,8 +508,8 @@ export function whyDownContextFromFilters(
   metric: WhyDownMetric,
   compare: VarianceCompare,
   filters?: {
-    year?: string | null;
-    month?: string | null;
+    year?: string | number | null;
+    month?: string | number | null;
     salesman?: string | null;
     branch?: string | null;
     productLine?: string | null;
@@ -517,7 +517,7 @@ export function whyDownContextFromFilters(
     customer?: string | null;
     vendor?: string | null;
   } | null,
-  extra?: Partial<WhyDownContext>
+  extra?: Partial<WhyDownContext> & { currentLabel?: string | null; priorLabel?: string | null }
 ): WhyDownContext {
   const src = filters || {};
   return sanitizeWhyDownContext(

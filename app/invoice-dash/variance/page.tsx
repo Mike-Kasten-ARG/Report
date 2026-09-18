@@ -354,8 +354,8 @@ export default function InvoiceVariancePage() {
           <WhyDownChip
             context={whyDownContextFromFilters("invoice-variance", "invoice_sales", compare, filters, {
               label: "Invoice variance",
-              currentLabel: windows && windows.currentLabel,
-              priorLabel: windows && windows.priorLabel,
+              currentLabel: windows && windows.currentLabel ? windows.currentLabel : undefined,
+              priorLabel: windows && windows.priorLabel ? windows.priorLabel : undefined,
               delta: -1,
             })}
           />

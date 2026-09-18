@@ -177,7 +177,7 @@ function fallbackArgs(
   product?: string,
   productLine?: string,
   question?: string,
-  whyDownContext?: { compare?: string; customer?: string | null; salesman?: string | null; entityKind?: string | null; entityId?: string | null } | null
+  whyDownContext?: unknown
 ) {
   const args: Record<string, string> = {};
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
@@ -189,12 +189,13 @@ function fallbackArgs(
     const named = namedAccountFromPrepMeetingQuestion(String(question || ""));
     if (named) args.nteCustomerId = named;
   }
-  if (name === "get_kpi_why_down" && whyDownContext) {
-    if (whyDownContext.compare) args.compare = whyDownContext.compare;
-    if (whyDownContext.entityKind === "customer" && whyDownContext.entityId) args.customer = whyDownContext.entityId;
-    else if (whyDownContext.customer) args.customer = whyDownContext.customer;
-    if (whyDownContext.entityKind === "salesman" && whyDownContext.entityId) args.salesman = whyDownContext.entityId;
-    else if (whyDownContext.salesman) args.salesman = whyDownContext.salesman;
+  const why = sanitizeWhyDownContext(whyDownContext);
+  if (name === "get_kpi_why_down" && why) {
+    if (why.compare) args.compare = why.compare;
+    if (why.entityKind === "customer" && why.entityId) args.customer = why.entityId;
+    else if (why.customer) args.customer = why.customer;
+    if (why.entityKind === "salesman" && why.entityId) args.salesman = why.entityId;
+    else if (why.salesman) args.salesman = why.salesman;
   }
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
@@ -207,7 +208,7 @@ function fallbackToolCalls(
   product?: string,
   productLine?: string,
   surface?: string,
-  whyDownContext?: { compare?: string; customer?: string | null; salesman?: string | null; entityKind?: string | null; entityId?: string | null } | null
+  whyDownContext?: unknown
 ) {
   const names = isCrmAskSurface(surface)
     ? suggestCrmAskTools(question)
