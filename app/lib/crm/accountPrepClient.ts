@@ -12,6 +12,7 @@ import {
   CRM_ACCOUNT_PREP_QUESTION,
   crmAccountPrepMatchKeys,
   opportunitiesToTalkInput,
+  sanitizeAccountPrepContext,
   variancePayloadToTalkInput,
   type CrmAccountPrepAccount,
   type CrmAccountPrepContext,
@@ -71,7 +72,7 @@ export async function fetchCrmAccountPrepContext(accountId: string): Promise<Crm
     .concat(actInform.ok && Array.isArray(actInform.data.activities) ? actInform.data.activities : []);
   const lastActivities = activitiesToTalkInput(notes);
 
-  return buildAccountPrepContext({
+  const context = buildAccountPrepContext({
     accountId: id,
     account: account,
     variance: variance,
@@ -83,6 +84,7 @@ export async function fetchCrmAccountPrepContext(accountId: string): Promise<Crm
       activities: statusFrom(actRes.ok || actInform.ok, !lastActivities.length),
     },
   });
+  return sanitizeAccountPrepContext(context) || context;
 }
 
 export function crmAccountPrepAskQuestion(): string {

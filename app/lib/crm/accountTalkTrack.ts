@@ -11,14 +11,43 @@ export type AccountTalkTrackActivityKind = (typeof ACCOUNT_TALK_TRACK_ACTIVITY_K
 /** Desk chip label — Coder 5 wires this; do not mount it here. */
 export const CRM_PREP_ACCOUNT_CHIP_LABEL = "Prep this account";
 
+/** Shared 5-beat guidance for the locked user prompt and CRM system prompt. */
+export const CRM_PREP_ACCOUNT_GUIDANCE =
+  "Give a short talk track with (1) one-line opener, (2) variance flash (YTD vs prior — direction + one driver if present), (3) open opps to mention (name, stage, $), (4) last note/call takeaway, (5) one clear ask. Keep it under ~120 words. No commissions. If a section has no data, say so and skip it.";
+
 /** Locked talk-track prompt. Coder 5 sends this with attached variance / opps / notes. */
 export const CRM_PREP_ACCOUNT_QUESTION =
-  "Prep me to call this account. Using only the attached variance, open opportunities, and last notes: give a short talk track with (1) one-line opener, (2) variance flash (YTD vs prior — direction + one driver if present), (3) open opps to mention (name, stage, $), (4) last note/call takeaway, (5) one clear ask. Keep it under ~120 words. No commissions. If a section has no data, say so and skip it.";
+  "Prep me to call this account. Using only the attached variance, open opportunities, and last CRM notes: " +
+  CRM_PREP_ACCOUNT_GUIDANCE;
 
 export const CRM_PREP_ACCOUNT_ROUTER = /prep|talk.?track|prep this account|call prep/i;
 
 export function isPrepAccountQuestion(question: string): boolean {
   return CRM_PREP_ACCOUNT_ROUTER.test(String(question || ""));
+}
+
+/** Chat bubble shows the chip label, not the locked paragraph. */
+export function displayCrmPrepAccountPrompt(question: string): string {
+  const text = String(question || "");
+  return text === CRM_PREP_ACCOUNT_QUESTION ? CRM_PREP_ACCOUNT_CHIP_LABEL : text;
+}
+
+/** call | email | note (plus phone/mail aliases). Unknown kinds are not talk-track notes. */
+export function isAccountTalkTrackActivityKind(value: unknown): boolean {
+  const raw = String(value == null ? "" : value)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  if (!raw) return true;
+  return (
+    raw === "call" ||
+    raw === "phone" ||
+    raw === "call_log" ||
+    raw === "calllog" ||
+    raw === "email" ||
+    raw === "mail" ||
+    raw === "note"
+  );
 }
 
 export type AccountTalkTrackDirection = "up" | "down" | "flat";
@@ -179,6 +208,7 @@ function pickLastActivity(rows: AccountTalkTrackActivity[]): AccountTalkTrackAct
   let bestStamp = "";
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
+    if (!isAccountTalkTrackActivityKind(row.kind)) continue;
     if (!activityTakeaway(row)) continue;
     const stamp = activityStamp(row);
     if (!best) {

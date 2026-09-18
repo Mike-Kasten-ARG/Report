@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ASK_EVAL_CASES } from "../lib/askEval";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
+import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
@@ -43,6 +44,12 @@ type Msg = {
 const STARTERS = ASK_EVAL_CASES.map(function (row) {
   return { label: row.chip, question: row.question };
 });
+
+function readPrepSoftNote(value: unknown): string {
+  if (!value || typeof value !== "object") return "";
+  const row = value as { sourceNote?: unknown };
+  return typeof row.sourceNote === "string" ? row.sourceNote : "";
+}
 
 function errorCopy(status: number, message: string) {
   if (status === 401 || status === 403) {
@@ -109,6 +116,7 @@ export default function AskMike({
   const [predictGroups, setPredictGroups] = useState<PredictGroup[] | null>(null);
   const [predictDisclaimer, setPredictDisclaimer] = useState("");
   const prepContextRef = useRef<unknown>(null);
+  const [prepSoftNote, setPrepSoftNote] = useState("");
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedDraftTick, setSavedDraftTick] = useState(0);
   const chips = starters && starters.length ? starters : STARTERS;
@@ -200,7 +208,10 @@ export default function AskMike({
     const next = String(pendingQuestion || "").trim();
     if (!next || loading) return;
     if (pendingPredict && !hidePredict) setMode("predict");
-    if (pendingPrepContext) prepContextRef.current = pendingPrepContext;
+    if (pendingPrepContext) {
+      prepContextRef.current = pendingPrepContext;
+      setPrepSoftNote(readPrepSoftNote(pendingPrepContext));
+    }
     send(next, pendingPredict && !hidePredict ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
   }, [open, pendingQuestion, pendingPredict, hidePredict]);
@@ -213,6 +224,16 @@ export default function AskMike({
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next);
     setLoading(true);
+    if (crmSurface && customer && isPrepAccountQuestion(text) && !prepContextRef.current) {
+      try {
+        const client = await import("../lib/crm/accountPrepClient");
+        const context = await client.fetchCrmAccountPrepContext(customer);
+        prepContextRef.current = context;
+        setPrepSoftNote(readPrepSoftNote(context));
+      } catch {
+        setPrepSoftNote("Variance, open opps, or CRM notes may be unavailable. Skip missing beats.");
+      }
+    }
     try {
       const history = next
         .filter((m) => m.content && m.role)
@@ -408,7 +429,7 @@ export default function AskMike({
                     : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
-                {m.content}
+                {crmSurface ? displayCrmPrepAccountPrompt(m.content) : m.content}
               </div>
               {m.role === "assistant" && m.error && m.retryQuestion ? (
                 <div className="mt-2">
@@ -517,24 +538,40 @@ export default function AskMike({
           {onlyWelcome && !loading && !predictOn ? (
             <div>
               <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a grounded question</p>
-              <div className="flex flex-wrap gap-1.5">
-                {chips.map((starter) => (
-                  <button
-                    key={starter.label}
-                    type="button"
-                    onClick={() => send(starter.question)}
-                    className="min-h-9 text-[11px] px-3 py-2 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
-                  >
-                    {starter.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {chips.map((starter) => {
+                  const isPrep = crmSurface && isPrepAccountQuestion(starter.question);
+                  return (
+                    <button
+                      key={starter.label}
+                      type="button"
+                      data-crm-prep-chip={isPrep ? "true" : undefined}
+                      onClick={() => send(starter.question)}
+                      className={
+                        "min-h-9 text-[11px] px-3 py-2 rounded-full border " +
+                        (isPrep
+                          ? "border-m-accent/70 bg-m-accent/15 text-white hover:border-m-accent"
+                          : "border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50")
+                      }
+                    >
+                      {starter.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          ) : null}
+          {crmSurface && prepSoftNote ? (
+            <p className="text-[11px] text-m-text-muted" data-crm-prep-soft="true">
+              {prepSoftNote}
+            </p>
           ) : null}
           {loading && (
             <div className="rounded-lg border border-m-border bg-m-card px-3 py-2 text-sm text-m-text-muted">
               {collectionsSurface
                 ? "Mike is querying Collections…"
+                : crmSurface && isPrepAccountQuestion((messages[messages.length - 1] && messages[messages.length - 1].content) || "")
+                ? "Prepping this account…"
                 : crmSurface
                 ? "Mike is querying CRM…"
                 : "Mike is querying the tenant dashboards…"}

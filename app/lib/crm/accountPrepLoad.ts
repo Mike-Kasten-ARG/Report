@@ -38,7 +38,6 @@ function asAccount(row: CrmAccount | null): CrmAccountPrepAccount | null {
     name: row.name,
     accountNumber: row.accountNumber,
     informCustomerId: row.informCustomerId,
-    creditHold: row.creditHold,
   };
 }
 
