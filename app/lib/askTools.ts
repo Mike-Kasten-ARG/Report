@@ -1380,13 +1380,15 @@ for (let i = 0; i < ASK_TOOLS.length; i++) {
   BY_NAME[ASK_TOOLS[i].name] = ASK_TOOLS[i];
 }
 
-export function openaiAskTools() {
+export function openaiAskTools(opts?: { surface?: string }) {
+  const collectionsOnly = opts && String(opts.surface || "").trim() === "collections";
   const out: {
     type: "function";
     function: { name: string; description: string; parameters: AskToolDef["parameters"] };
   }[] = [];
   for (let i = 0; i < ASK_TOOLS.length; i++) {
     const tool = ASK_TOOLS[i];
+    if (collectionsOnly && tool.name.indexOf("get_collections_") !== 0) continue;
     out.push({
       type: "function",
       function: {

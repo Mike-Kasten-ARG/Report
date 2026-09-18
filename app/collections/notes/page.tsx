@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import CollectionsAskMikePanel from "../../components/CollectionsAskMikePanel";
 import CollectionNotesClient from "./CollectionNotesClient";
 
 export const metadata: Metadata = {
@@ -11,8 +12,11 @@ export const dynamic = "force-dynamic";
 
 export default function CollectionNotesPage() {
   return (
-    <Suspense fallback={null}>
-      <CollectionNotesClient />
-    </Suspense>
+    <div>
+      <CollectionsAskMikePanel />
+      <Suspense fallback={null}>
+        <CollectionNotesClient />
+      </Suspense>
+    </div>
   );
 }
