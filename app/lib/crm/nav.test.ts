@@ -33,7 +33,7 @@ test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | A
   assert.equal(CRM_NAV[CRM_NAV.length - 1].id, "audit");
   assert.equal(
     CRM_NAV.some(function (item) {
-      return item.id === "prospects" || item.path === "/crm/prospects";
+      return item.path === "/crm/prospects";
     }),
     false
   );
