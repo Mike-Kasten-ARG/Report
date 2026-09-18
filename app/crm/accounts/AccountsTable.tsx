@@ -1,18 +1,28 @@
 import Link from "next/link";
 import type { CrmAccount } from "../../lib/crm/accountsModel";
 import { crmAccountHref } from "../../lib/crm/accountsRoutes";
+import { formatMiles } from "../../lib/crm/geo";
 
 function holdLabel(hold: boolean) {
   return hold ? "Hold" : "OK";
 }
 
-export default function AccountsTable({ accounts }: { accounts: CrmAccount[] }) {
+export default function AccountsTable({
+  accounts,
+  showDistance,
+}: {
+  accounts: CrmAccount[];
+  showDistance?: boolean;
+}) {
   return (
     <div className="overflow-x-auto table-scroll">
-      <table className="w-full min-w-[44rem] text-sm">
+      <table className={"w-full text-sm " + (showDistance ? "min-w-[52rem]" : "min-w-[44rem]")}>
         <thead>
           <tr className="border-b border-m-border">
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Name</th>
+            {showDistance ? (
+              <th className="px-4 py-3 text-left font-medium text-m-text-muted">Distance</th>
+            ) : null}
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Account #</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Status</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Phone</th>
@@ -28,7 +38,13 @@ export default function AccountsTable({ accounts }: { accounts: CrmAccount[] }) 
                   <Link href={crmAccountHref(account.nteCustomerId)} className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2">
                     {account.name || "Untitled account"}
                   </Link>
+                  {showDistance && account.geoLabel ? (
+                    <p className="mt-0.5 text-xs text-m-text-muted">{account.geoLabel}</p>
+                  ) : null}
                 </td>
+                {showDistance ? (
+                  <td className="px-4 py-3 text-white/90">{formatMiles(account.distanceMiles) || "—"}</td>
+                ) : null}
                 <td className="px-4 py-3 text-white/90">{account.accountNumber || "—"}</td>
                 <td className="px-4 py-3 text-white/90">{account.status || "—"}</td>
                 <td className="px-4 py-3 text-white/90">{account.phone || "—"}</td>

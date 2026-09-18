@@ -10,9 +10,12 @@ import ContactsEmptyState from "../../components/crm/ContactsEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { CRM_CONTACT_TYPES, parseContactType } from "../../lib/crm/contactHygiene";
 import { contactsEmptyView, hasContactListFilters } from "../../lib/crm/contactsEmpty";
+import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
 import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
+import { formatMiles } from "../../lib/crm/geo";
 import { CRM_CONTACTS_HREF, contactAccountHref, crmAccountHref } from "../../lib/crm/routes";
+import { useNearMe } from "../../lib/crm/useNearMe";
 
 function dash(value: string): string {
   return value ? value : "—";
@@ -56,6 +59,8 @@ export default function CrmContactsClient({
   const [error, setError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<CrmContact | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [sort, setSort] = useState<"name" | "near">("name");
+  const nearMe = useNearMe();
   const nteCustomerId = String(initialNteCustomerId || "").trim();
   const accountHref = crmAccountHref(nteCustomerId);
 
@@ -64,6 +69,7 @@ export default function CrmContactsClient({
       let cancelled = false;
       setLoading(true);
       setError(null);
+      const origin = nearMe.status === "ready" && nearMe.origin ? nearMe.origin : null;
       const filters = {
         partyType: applied.partyType,
         contactType: applied.contactType,
@@ -72,6 +78,7 @@ export default function CrmContactsClient({
         nteCustomerId: nteCustomerId,
         page: page,
         pageSize: 50,
+        origin: origin,
       };
       fetchCrmContacts({ ...filters, lite: true })
         .then(function (data) {
@@ -81,6 +88,7 @@ export default function CrmContactsClient({
           setPageSize(data.pageSize);
           setTruncated(!!data.truncated);
           setSourceTable(data.source.table);
+          setSort(data.sort === "near" ? "near" : "name");
           setError(data.error || null);
           setLoading(false);
         })
@@ -104,7 +112,17 @@ export default function CrmContactsClient({
         cancelled = true;
       };
     },
-    [applied.partyType, applied.contactType, applied.name, applied.email, nteCustomerId, page, reloadToken]
+    [
+      applied.partyType,
+      applied.contactType,
+      applied.name,
+      applied.email,
+      nteCustomerId,
+      page,
+      reloadToken,
+      nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lat) || 0 : 0,
+      nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lng) || 0 : 0,
+    ]
   );
 
   useEffect(
@@ -278,6 +296,20 @@ export default function CrmContactsClient({
           ) : null}
         </div>
       </form>
+      <div className="mb-5">
+        <CrmNearMeControl
+          status={nearMe.status}
+          message={nearMe.message}
+          onNearMe={function () {
+            setPage(1);
+            nearMe.request();
+          }}
+          onClear={function () {
+            setPage(1);
+            nearMe.clear();
+          }}
+        />
+      </div>
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <div className="ui-card px-4 py-3">
@@ -331,10 +363,11 @@ export default function CrmContactsClient({
       {contacts.length ? (
         <div className="ui-card overflow-hidden" aria-busy={loading}>
           <div className="overflow-x-auto table-scroll">
-            <table className="w-full min-w-[64rem] text-sm">
+            <table className={"w-full text-sm " + (sort === "near" ? "min-w-[70rem]" : "min-w-[64rem]")}>
               <thead>
                 <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
                   <th className="min-w-[16rem] px-4 py-3">Name</th>
+                  {sort === "near" ? <th className="px-4 py-3">Distance</th> : null}
                   <th className="px-4 py-3">Party type</th>
                   <th className="px-4 py-3">Contact type</th>
                   <th className="px-4 py-3">Primary</th>
@@ -365,7 +398,13 @@ export default function CrmContactsClient({
                     >
                       <td className="px-4 py-3">
                         <ContactNameWithAccount contact={contact} />
+                        {sort === "near" && contact.geoLabel ? (
+                          <p className="mt-0.5 text-xs text-m-text-muted">{contact.geoLabel}</p>
+                        ) : null}
                       </td>
+                      {sort === "near" ? (
+                        <td className="px-4 py-3 text-m-text-muted">{formatMiles(contact.distanceMiles) || "—"}</td>
+                      ) : null}
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
                       <ContactHygieneCells contact={contact} />
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>

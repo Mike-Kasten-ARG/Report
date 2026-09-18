@@ -3,6 +3,7 @@ import { listCrmAccountsPage } from "../../../lib/crm/accounts";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { searchQueryFromParams } from "../../../lib/crm/accountsRoutes";
 import { parseLiteFlag } from "../../../lib/crm/chromeLoad";
+import { parseGeoSearchParams } from "../../../lib/crm/geo";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,13 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const lite = parseLiteFlag(searchParams.get("lite"));
-    const page = await listCrmAccountsPage({ tenantId: gated.tenantId, q: q, lite: lite });
+    const geo = parseGeoSearchParams(searchParams);
+    const page = await listCrmAccountsPage({
+      tenantId: gated.tenantId,
+      q: q,
+      lite: lite,
+      origin: geo.origin,
+    });
     return NextResponse.json({
       accounts: page.accounts,
       q: q,
@@ -22,6 +29,10 @@ export async function GET(request: Request) {
       lite: page.lite,
       truncated: page.truncated,
       limit: page.limit,
+      sort: page.sort,
+      origin: geo.origin,
+      located: page.located,
+      missingGeo: page.missingGeo,
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM accounts");

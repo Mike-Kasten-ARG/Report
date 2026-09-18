@@ -93,6 +93,19 @@ test("mapCrmAccountRow uses nteCustomerId and normalizes credit_hold", function 
   assert.equal(parseCreditHold(null), false);
   assert.equal(mapCrmAccountRow({ name: "No id" }), null);
   assert.equal(mapCrmAccountRows([{ id: "2", name: "Beta" }])[0].nteCustomerId, "2");
+  const near = mapCrmAccountRow({
+    id: "3",
+    name: "Close",
+    city: "BROOKLYN",
+    state: "NY",
+    postal_code: "11230",
+    geo_label: "BROOKLYN, NY 11230",
+    geo_source: "ship_to",
+    distance_miles: 2.4,
+  });
+  assert.equal(near && near.distanceMiles, 2.4);
+  assert.equal(near && near.geoLabel, "BROOKLYN, NY 11230");
+  assert.equal(near && near.geoSource, "ship_to");
 });
 
 test("CRM_DATABASE_URL must not fall back to DATABASE_URL", function () {

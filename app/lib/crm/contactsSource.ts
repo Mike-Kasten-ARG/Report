@@ -5,6 +5,7 @@
 
 import { parseLiteFlag } from "./chromeLoad";
 import { parseContactType } from "./contactHygiene";
+import { parseGeoSearchParams, type AccountGeoSelect, type GeoPoint } from "./geo";
 
 export const CONTACTS_TABLE_SCHEMA = "public";
 export const CONTACTS_MASTER_NORM = "ntecontactsmaster";
@@ -135,6 +136,7 @@ export type CustomerAccountJoin = {
   table: string;
   id: string;
   name: string;
+  columns?: string[];
 };
 
 const CUSTOMER_ID_ALIASES = ["id", "nte_customer_id", "customer_id"];
@@ -187,10 +189,18 @@ export function wrapWithAccountName(
   innerSql: string,
   map: Pick<ContactColumnMap, "nteCustomerId">,
   join: CustomerAccountJoin | null,
-  mode: "subquery" | "cte" = "subquery"
+  mode: "subquery" | "cte" = "subquery",
+  extras?: AccountGeoSelect[]
 ): string {
   if (!join || !map.nteCustomerId) return innerSql;
-  const select = "SELECT t.*, c." + quoteIdent(join.name) + "::text AS account_name FROM ";
+  let extraSql = "";
+  if (extras && extras.length) {
+    for (let i = 0; i < extras.length; i++) {
+      extraSql +=
+        ", c." + quoteIdent(extras[i].column) + "::text AS " + quoteIdent(extras[i].alias);
+    }
+  }
+  const select = "SELECT t.*, c." + quoteIdent(join.name) + "::text AS account_name" + extraSql + " FROM ";
   const joinSql =
     " LEFT JOIN " +
     quoteRelation(join.schema, join.table) +
@@ -300,6 +310,8 @@ export function parseContactFilters(searchParams: URLSearchParams): {
   pageSize: number;
   lite: boolean;
   meta: boolean;
+  near: boolean;
+  origin: GeoPoint | null;
 } {
   const partyType = String(searchParams.get("party_type") || searchParams.get("partyType") || "").trim();
   const contactType = parseContactType(
@@ -315,6 +327,7 @@ export function parseContactFilters(searchParams: URLSearchParams): {
   const sizeRaw = parseInt(String(searchParams.get("pageSize") || searchParams.get("limit") || "50"), 10);
   const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   const pageSize = Number.isInteger(sizeRaw) ? Math.min(200, Math.max(1, sizeRaw)) : 50;
+  const geo = parseGeoSearchParams(searchParams);
   return {
     partyType,
     contactType,
@@ -326,6 +339,8 @@ export function parseContactFilters(searchParams: URLSearchParams): {
     pageSize,
     lite: parseLiteFlag(searchParams.get("lite")),
     meta: parseLiteFlag(searchParams.get("meta")),
+    near: geo.near,
+    origin: geo.origin,
   };
 }
 

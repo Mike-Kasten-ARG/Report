@@ -1,5 +1,17 @@
 import { CRM_CONTACTS_LITE_PAGE_SIZE, liteTotalGuess, sliceLiteList } from "./chromeLoad";
 import {
+  ACCOUNT_GEO_ALIAS_COLUMNS,
+  CRM_GEO_CONTACT_SCAN,
+  accountGeoRowFromAliases,
+  accountGeoSelects,
+  composeContactAddress,
+  pickContactGeoColumns,
+  pickCustomerGeoColumns,
+  sortByDistance,
+  type GeoPoint,
+} from "./geo";
+import { attachDistances } from "./geoLocate";
+import {
   hygieneFromRow,
   type CrmContactHygienePatch,
   type CrmContactType,
@@ -55,6 +67,9 @@ export type CrmContact = {
   informCustomerId: string;
   accountHref: string | null;
   fields: Record<string, string>;
+  geoLabel?: string;
+  geoSource?: string;
+  distanceMiles?: number | null;
 };
 
 export class ContactHygieneWriteError extends Error {
@@ -85,6 +100,7 @@ export type CrmContactsPage = {
   lite: boolean;
   meta: boolean;
   truncated: boolean;
+  sort?: "name" | "near";
 };
 
 type NeonSql = ((query: string, params?: unknown[]) => Promise<Record<string, unknown>[]>) & {
@@ -158,7 +174,7 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
     is_primary_email: pickRaw(row, map.isPrimaryEmail),
     dont_send_mass_mail: pickRaw(row, map.dontSendMassMail),
   });
-  return {
+  const contact: CrmContact = {
     id: id,
     partyType: pick(row, map.partyType),
     contactType: hygiene.contactType,
@@ -176,6 +192,14 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
     accountHref: crmAccountHref(nteCustomerId),
     fields: rawFields(row),
   };
+  const geoLabel = pick(row, "geo_label") || pick(row, "geoLabel");
+  const geoSource = pick(row, "geo_source") || pick(row, "geoSource");
+  const distanceRaw = pickRaw(row, "distance_miles") != null ? pickRaw(row, "distance_miles") : pickRaw(row, "distanceMiles");
+  const distanceMiles = distanceRaw == null || distanceRaw === "" ? NaN : Number(distanceRaw);
+  if (geoLabel) contact.geoLabel = geoLabel;
+  if (geoSource) contact.geoSource = geoSource;
+  if (Number.isFinite(distanceMiles)) contact.distanceMiles = distanceMiles;
+  return contact;
 }
 
 let cachedCustomerJoin: CustomerAccountJoin | null | undefined;
@@ -232,6 +256,9 @@ async function resolveCustomerAccountJoin(sql: NeonSql): Promise<CustomerAccount
     table: picked.name,
     id: mapped.id,
     name: mapped.name,
+    columns: columns.map(function (col) {
+      return col.name;
+    }),
   };
   return cachedCustomerJoin;
 }
@@ -486,6 +513,8 @@ export async function loadCrmContacts(filters: {
   pageSize: number;
   lite?: boolean;
   meta?: boolean;
+  near?: boolean;
+  origin?: GeoPoint | null;
 }): Promise<CrmContactsPage> {
   return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
   const sql = asSql(getContactsSql());
@@ -495,6 +524,7 @@ export async function loadCrmContacts(filters: {
   const where = buildFilterSql(map, filters);
   const lite = !!filters.lite;
   const meta = !!filters.meta && !lite;
+  const near = !!(filters.near && filters.origin);
   const pageSize = filters.pageSize || CRM_CONTACTS_LITE_PAGE_SIZE;
   const offset = (filters.page - 1) * pageSize;
   const source = sourceOf(
@@ -540,30 +570,74 @@ export async function loadCrmContacts(filters: {
       lite: false,
       meta: true,
       truncated: false,
+      sort: near ? "near" : "name",
     };
   }
 
-  const fetchLimit = lite ? pageSize + 1 : pageSize;
-  const listParams = where.params.concat([fetchLimit, offset]);
+  const contactGeo = pickContactGeoColumns(
+    resolved.columns.map(function (col) {
+      return col.name;
+    })
+  );
   const join = await resolveCustomerAccountJoin(sql);
+  const accountGeo = join && join.columns ? pickCustomerGeoColumns(join.columns) : null;
+  const geoExtras = near && accountGeo ? accountGeoSelects(accountGeo) : [];
+  const fetchLimit = near ? CRM_GEO_CONTACT_SCAN : lite ? pageSize + 1 : pageSize;
+  const listOffset = near ? 0 : offset;
+  const listParams = where.params.concat([fetchLimit, listOffset]);
   const listSql = wrapWithAccountName(
     contactSelectSql(rel, resolved.columns) +
       " WHERE " +
       where.sql +
       " ORDER BY " +
-      orderSql(map) +
+      (near ? (map.id ? "TRIM(" + quoteIdent(map.id) + "::text)" : "1") : orderSql(map)) +
       " LIMIT $" +
       (where.params.length + 1) +
       " OFFSET $" +
       (where.params.length + 2),
     map,
-    join
+    join,
+    "subquery",
+    geoExtras
   );
   const rows = await execSql(sql, listSql, listParams);
 
-  const shaped: CrmContact[] = [];
+  let shaped: CrmContact[] = [];
   for (let i = 0; i < rows.length; i++) {
     shaped.push(shapeContact(rows[i], map));
+  }
+  if (near && filters.origin) {
+    const ranked = await attachDistances(sql, rows, {
+      origin: filters.origin,
+      addressOf: function (row) {
+        return composeContactAddress(
+          row,
+          contactGeo,
+          accountGeoRowFromAliases(row),
+          accountGeo || ACCOUNT_GEO_ALIAS_COLUMNS
+        );
+      },
+    });
+    const byKey: Record<string, (typeof ranked)[number]> = {};
+    for (let i = 0; i < ranked.length; i++) {
+      const contact = shapeContact(ranked[i].row, map);
+      byKey[contact.id] = ranked[i];
+    }
+    shaped = sortByDistance(shaped, function (contact) {
+      const hit = byKey[contact.id];
+      return hit ? hit.distanceMiles : null;
+    }).map(function (contact) {
+      const hit = byKey[contact.id];
+      if (!hit || !hit.address) return contact;
+      return {
+        ...contact,
+        geoLabel: hit.address.label,
+        geoSource: hit.address.source,
+        distanceMiles: hit.distanceMiles,
+      };
+    });
+    const start = (filters.page - 1) * pageSize;
+    shaped = shaped.slice(start, start + (lite ? pageSize + 1 : pageSize));
   }
   const sliced = lite ? sliceLiteList(shaped, pageSize) : { rows: shaped, truncated: false };
   const contacts = sliced.rows;
@@ -608,6 +682,7 @@ export async function loadCrmContacts(filters: {
     lite: lite,
     meta: false,
     truncated: sliced.truncated,
+    sort: near ? "near" : "name",
   };
   }, { inform: true });
 }
