@@ -65,12 +65,17 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_audit_events/);
   assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_prospects/);
   assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_geo_cache/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_user_roles/);
+  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_manager_reps/);
   assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_opportunities/);
   assert.match(schemaSql, /GRANT SELECT, INSERT ON TABLE public\.crm_audit_events/);
   assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_geo_cache/);
+  assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_user_roles/);
+  assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_manager_reps/);
   assert.match(schemaSql, /Do NOT run against BI DATABASE_URL/);
+  assert.doesNotMatch(schemaSql, /ALTER TABLE public\.nte_/i);
 
-  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "audit.ts", "prospects.ts", "geo.ts", "geoLocate.ts"];
+  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "audit.ts", "prospects.ts", "geo.ts", "geoLocate.ts", "bookScope.ts"];
   for (let i = 0; i < runtime.length; i++) {
     const src = readFileSync(join(here, runtime[i]), "utf8");
     assert.doesNotMatch(src, /CREATE TABLE/i, runtime[i] + " must not CREATE");

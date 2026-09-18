@@ -1,6 +1,12 @@
 import { getCrmSql } from "./db";
 import { crmTenantMatchers } from "./accountsModel";
 import {
+  crmBookScopeOwnerWhere,
+  isCrmBookUnrestricted,
+  opportunityMatchesBookScope,
+  type CrmBookScope,
+} from "./bookScope";
+import {
   buildOpportunityPipeline,
   isRetiredQualifiedStage,
   opportunityMatchesQuery,
@@ -462,6 +468,7 @@ export async function listCrmOpportunities(opts: {
   q?: string | null;
   stage?: string | null;
   limit?: number;
+  bookScope?: CrmBookScope | null;
 }): Promise<{ opportunities: CrmOpportunity[]; pipeline: OpportunityPipeline; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
@@ -470,6 +477,12 @@ export async function listCrmOpportunities(opts: {
   await migrateQualifiedOpportunityStages(sql, cols, opts.tenantId);
   const params: unknown[] = [];
   const where = [tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o")];
+  const scoped = !isCrmBookUnrestricted(opts.bookScope);
+  if (scoped && cols.owner) {
+    where.push(crmBookScopeOwnerWhere(opts.bookScope, "o." + ident(cols.owner), params));
+  } else if (scoped && !cols.owner) {
+    where.push("FALSE");
+  }
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
   params.push(limit);
   const rows = await queryRows(
@@ -506,7 +519,9 @@ export async function listCrmOpportunities(opts: {
   let opportunities: CrmOpportunity[] = [];
   for (let i = 0; i < rows.length; i++) {
     const mapped = mapOpportunity(rows[i], countByOpp[textField(rows[i].id)] || 0);
-    if (mapped) opportunities.push(mapped);
+    if (!mapped) continue;
+    if (scoped && !opportunityMatchesBookScope(mapped.owner, opts.bookScope)) continue;
+    opportunities.push(mapped);
   }
   const q = textField(opts.q);
   if (q) {

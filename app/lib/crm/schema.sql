@@ -118,9 +118,38 @@ CREATE INDEX IF NOT EXISTS crm_geo_cache_contact_idx
   ON public.crm_geo_cache (contact_id)
   WHERE contact_id IS NOT NULL;
 
+-- CRM #4 book of business. Owner pack only — app probes, never CREATE at request time.
+-- Never ALTER NTE_*. salesman_code is the Inform slsman / opportunity.owner mapping.
+-- tenant_id is text so seed can use the CRM tenant uuid or company tag.
+CREATE TABLE IF NOT EXISTS public.crm_user_roles (
+  user_id text NOT NULL,
+  tenant_id text NOT NULL,
+  role text NOT NULL CHECK (role IN ('salesperson', 'manager', 'master')),
+  salesman_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, tenant_id)
+);
+CREATE INDEX IF NOT EXISTS crm_user_roles_tenant_role_idx
+  ON public.crm_user_roles (tenant_id, role);
+
+CREATE TABLE IF NOT EXISTS public.crm_manager_reps (
+  manager_user_id text NOT NULL,
+  rep_user_id text NOT NULL,
+  tenant_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (manager_user_id, rep_user_id, tenant_id)
+);
+CREATE INDEX IF NOT EXISTS crm_manager_reps_manager_idx
+  ON public.crm_manager_reps (manager_user_id, tenant_id);
+CREATE INDEX IF NOT EXISTS crm_manager_reps_rep_idx
+  ON public.crm_manager_reps (rep_user_id, tenant_id);
+
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_quotes TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_activities TO authenticator;
 GRANT SELECT, INSERT ON TABLE public.crm_audit_events TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_prospects TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_geo_cache TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_user_roles TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_manager_reps TO authenticator;
