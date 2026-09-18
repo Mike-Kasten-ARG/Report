@@ -24,4 +24,5 @@ test("persistDemoMode writes 0 on off and never deletes the cookie", function ()
   assert.doesNotMatch(src, /document\.cookie\s*=\s*DEMO_COOKIE\s*\+\s*"=;"/);
   assert.match(src, /readCookieDemoMode/);
   assert.match(src, /readClientDemoMode/);
+  assert.match(src, /readRawClientDemoValue/);
 });

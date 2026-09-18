@@ -124,6 +124,8 @@ test("Invoice Dash variance SQL stays on nte_invoice_* patterns and is chrome-fi
   assert.equal(page.indexOf("invoice-variance-search") >= 0, true);
   assert.equal(page.indexOf("filterVarianceRows") >= 0, true);
   assert.equal(page.indexOf("WhyDownChip") >= 0, true);
+  assert.equal(page.indexOf("overlayAskSalesmanHref") >= 0, true);
+  assert.equal(page.indexOf("useDemoMode") >= 0, true);
 });
 
 test("Invoice Dash variance stays off Coder 5 customer-360 / CRM Account files", function () {
