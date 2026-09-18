@@ -346,12 +346,15 @@ function formatAsk(opts: {
 
   const variance = opts.variance;
   if (variance) {
+    const ytd = hasNumber(variance.ytd) ? variance.ytd : null;
+    const lytd = hasNumber(variance.lytd) ? variance.lytd : null;
+    const delta = hasNumber(variance.delta) ? variance.delta : null;
     const direction =
       parseDirection(variance.direction) ||
-      (hasNumber(variance.ytd) && hasNumber(variance.lytd)
-        ? directionFromDelta(variance.ytd - variance.lytd)
-        : hasNumber(variance.delta)
-          ? directionFromDelta(variance.delta)
+      (ytd != null && lytd != null
+        ? directionFromDelta(ytd - lytd)
+        : delta != null
+          ? directionFromDelta(delta)
           : "");
     const driver = varianceDriver(variance);
     if (direction === "down" && driver.label) return "Ask what changed on " + driver.label + ".";

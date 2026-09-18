@@ -184,6 +184,28 @@ test("unknown activity kinds are skipped so only call email note land", function
   assert.ok(track.prose.indexOf("dunning") < 0);
 });
 
+test("nullable YTD/LYTD numbers stay narrowed so next build typecheck stays green", function () {
+  const src = read("app/lib/crm/accountTalkTrack.ts");
+  assert.match(src, /const ytd = hasNumber\(variance\.ytd\) \? variance\.ytd : null/);
+  assert.match(src, /directionFromDelta\(ytd - lytd\)/);
+  assert.doesNotMatch(src, /const hasYtd = hasNumber\(variance\.ytd\)/);
+  assert.doesNotMatch(src, /variance\.ytd - variance\.lytd/);
+  const track = formatAccountTalkTrack({
+    accountLabel: "Acme",
+    variance: {
+      ytd: 120000,
+      lytd: 150000,
+      delta: null,
+      pct: undefined,
+      direction: null,
+    },
+  });
+  assert.equal(track.varianceFlash, "YTD $120K vs prior $150K, down.");
+  assert.equal(track.ask, "Ask what is driving the YTD drop vs prior.");
+  assert.ok(track.prose.indexOf("$120K") >= 0);
+  assert.ok(track.prose.indexOf("$0") < 0);
+});
+
 test("absent amounts and drivers are skipped, never zero-filled", function () {
   const track = formatAccountTalkTrack({
     accountLabel: "Acme",
