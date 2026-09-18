@@ -5,8 +5,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   accountMatchesQuery,
+  accountTouchKeys,
+  applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
   crmTenantMatchers,
+  formatAccountLastTouch,
+  lastTouchesByAccountKey,
   mapCrmAccountRow,
   mapCrmAccountRows,
   parseCreditHold,
@@ -92,6 +96,13 @@ test("mapCrmAccountRow uses nteCustomerId and normalizes credit_hold", function 
     creditHold: true,
     informCustomerId: "1001",
   });
+  const touched = mapCrmAccountRow({
+    id: "cust-2",
+    name: "Beta",
+    last_touch_at: "2026-09-16T16:00:00.000Z",
+  });
+  assert.equal(touched && touched.lastTouchAt, "2026-09-16T16:00:00.000Z");
+  assert.equal(mapCrmAccountRow({ id: "cust-3", name: "Gamma", last_touch_at: null })?.lastTouchAt, undefined);
   assert.equal(parseCreditHold(true), true);
   assert.equal(parseCreditHold("hold"), true);
   assert.equal(parseCreditHold("N"), false);
@@ -113,11 +124,54 @@ test("mapCrmAccountRow uses nteCustomerId and normalizes credit_hold", function 
   assert.equal(near && near.geoSource, "ship_to");
 });
 
+test("account last-touch matches nte_customer_id and account_cust_num, not follow_up_at", function () {
+  const account = mapCrmAccountRow({
+    nte_customer_id: "cust-1",
+    name: "Acme",
+    account_number: "A-1",
+    inform_customer_id: "1001",
+  });
+  assert.ok(account);
+  assert.deepEqual(accountTouchKeys(account), ["cust-1", "a-1", "1001"]);
+  const byKey = lastTouchesByAccountKey([
+    { account_cust_num: "1001", created_at: "2026-09-10T12:00:00.000Z", follow_up_at: "2026-12-01T12:00:00.000Z" },
+    { customer_id: "cust-1", last_touch_at: "2026-09-16T16:00:00.000Z" },
+    { account_key: "a-1", last_touch_at: "2026-08-01T08:00:00.000Z" },
+    { account_cust_num: "other", follow_up_at: "2026-12-31T00:00:00.000Z" },
+  ]);
+  assert.equal(byKey["1001"], "2026-09-10T12:00:00.000Z");
+  assert.equal(byKey["cust-1"], "2026-09-16T16:00:00.000Z");
+  assert.equal(byKey["a-1"], "2026-08-01T08:00:00.000Z");
+  assert.equal(byKey.other, undefined);
+  const applied = applyAccountLastTouches([account], byKey);
+  assert.equal(applied[0].lastTouchAt, "2026-09-16T16:00:00.000Z");
+  const empty = applyAccountLastTouches([account], {});
+  assert.equal(empty[0].lastTouchAt, undefined);
+  assert.equal(formatAccountLastTouch("2026-09-16T16:00:00.000Z"), "Sep 16, 2026");
+  assert.equal(formatAccountLastTouch(""), "");
+  assert.equal(formatAccountLastTouch(null), "");
+});
+
 test("account book scope uses Inform cust_num, not nte_customer slsman", function () {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "accounts.ts"), "utf8");
   assert.match(src, /customerBookWhere/);
   assert.match(src, /customerNums/);
   assert.doesNotMatch(src, /salesmanWhere/);
+  assert.match(src, /attachAccountLastTouches/);
+  assert.match(src, /public\.crm_activities/);
+  assert.match(src, /MAX\(/);
+  assert.match(src, /account_cust_num/);
+  assert.match(src, /probeCrmTable/);
+  assert.doesNotMatch(src, /CREATE TABLE/i);
+  assert.doesNotMatch(src, /ALTER TABLE public\.nte_/i);
+  assert.doesNotMatch(src, /commission/i);
+  const table = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "..", "..", "crm", "accounts", "AccountsTable.tsx"),
+    "utf8"
+  );
+  assert.match(table, /Last touch/);
+  assert.match(table, /formatAccountLastTouch/);
+  assert.doesNotMatch(table, /commission/i);
 });
 
 test("CRM_DATABASE_URL must not fall back to DATABASE_URL", function () {

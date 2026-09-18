@@ -12,7 +12,7 @@ export const CRM_ACCOUNTS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Accounts is the customer book for this tenant. Each row is a company already in the extract: name, account number, status, phone, email, and whether they are on credit hold. Click the name to open the account page.",
+          text: "Accounts is the customer book for this tenant. Each row is a company already in the extract: name, account number, status, last-touch date, phone, email, and whether they are on credit hold. Click the name to open the account page.",
         },
         {
           type: "p",
@@ -156,6 +156,7 @@ export const CRM_ACCOUNTS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Search by account number when two companies share a similar name.",
+            "Last touch is the most recent call, email, or note on that account. A blank cell means no activity yet.",
             "Credit hold is on the list and the record — glance there before you promise a ship date.",
             "Near me uses ship-to ZIP (else bill-to). Rows with no usable address sink to the bottom.",
             "Home’s “Open prospects” card still lands on Accounts — that is where Create Prospect lives.",

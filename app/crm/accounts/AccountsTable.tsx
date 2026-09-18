@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CrmAccount } from "../../lib/crm/accountsModel";
+import { formatAccountLastTouch, type CrmAccount } from "../../lib/crm/accountsModel";
 import { crmAccountHref } from "../../lib/crm/accountsRoutes";
 import { formatMiles } from "../../lib/crm/geo";
 
@@ -16,7 +16,7 @@ export default function AccountsTable({
 }) {
   return (
     <div className="overflow-x-auto table-scroll">
-      <table className={"w-full text-sm " + (showDistance ? "min-w-[52rem]" : "min-w-[44rem]")}>
+      <table className={"w-full text-sm " + (showDistance ? "min-w-[58rem]" : "min-w-[50rem]")}>
         <thead>
           <tr className="border-b border-m-border">
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Name</th>
@@ -25,6 +25,7 @@ export default function AccountsTable({
             ) : null}
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Account #</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Status</th>
+            <th className="px-4 py-3 text-left font-medium text-m-text-muted">Last touch</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Phone</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Email</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Credit hold</th>
@@ -47,6 +48,9 @@ export default function AccountsTable({
                 ) : null}
                 <td className="px-4 py-3 text-white/90">{account.accountNumber || "—"}</td>
                 <td className="px-4 py-3 text-white/90">{account.status || "—"}</td>
+                <td className="px-4 py-3 text-white/90">
+                  {formatAccountLastTouch(account.lastTouchAt) || "—"}
+                </td>
                 <td className="px-4 py-3 text-white/90">{account.phone || "—"}</td>
                 <td className="px-4 py-3 text-white/90">{account.email || "—"}</td>
                 <td className="px-4 py-3">
