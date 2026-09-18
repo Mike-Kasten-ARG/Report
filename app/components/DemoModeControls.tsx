@@ -74,7 +74,7 @@ export function DemoChromeCluster({ compact = false }: { compact?: boolean }) {
   const { allowed, enabled } = useDemoMode();
   if (!allowed) return null;
   return (
-    <div className="flex min-w-0 items-center gap-1.5" data-testid="demo-mode-chrome">
+    <div className="relative z-20 flex min-w-0 shrink-0 items-center gap-1.5" data-testid="demo-mode-chrome">
       <DemoToggle compact={compact} />
       {enabled ? <DemoBadge /> : null}
       {enabled && !compact ? <DemoCompanyMark className="hidden max-w-[9rem] sm:inline" /> : null}

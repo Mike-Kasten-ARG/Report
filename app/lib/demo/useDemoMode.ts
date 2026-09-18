@@ -13,7 +13,10 @@ export function useDemoMode() {
   async function setEnabled(next: boolean) {
     if (!allowed) return;
     persistDemoMode(next);
-    await update({ demoMode: next });
+    await update({
+      demoMode: next,
+      user: user ? { ...user, demoMode: next } : { demoMode: next },
+    });
   }
 
   return {

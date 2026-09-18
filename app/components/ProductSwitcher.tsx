@@ -106,7 +106,11 @@ export default function ProductSwitcher({
               : "inline-flex shrink-0 items-center justify-center"
           }
         >
-          <BrandMark variant={useWordmark ? "wordmark" : "icon"} size={markSize} />
+          <BrandMark
+            variant={useWordmark ? "wordmark" : "icon"}
+            size={markSize}
+            className={variant === "stacked" && useWordmark ? "max-w-[7.25rem]" : ""}
+          />
         </span>
         {showName ? (
           <span className="flex min-w-0 items-center gap-1">

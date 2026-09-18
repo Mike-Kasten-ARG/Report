@@ -10,7 +10,8 @@ import {
   type TenantRow,
 } from "./app/lib/auth/users";
 import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
-import { DEMO_COOKIE, parseDemoFlag } from "./app/lib/demo/persist";
+import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, parseDemoFlag } from "./app/lib/demo/persist";
+import { demoCookieStoreValue, resolveMasterDemoMode } from "./app/lib/demo/sessionFlag";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
@@ -21,6 +22,27 @@ function demoModeFromCookie() {
     return parseDemoFlag(cookies().get(DEMO_COOKIE)?.value);
   } catch {
     return false;
+  }
+}
+
+function readDemoCookieRaw(): string | undefined {
+  try {
+    const raw = cookies().get(DEMO_COOKIE)?.value;
+    return raw == null ? undefined : String(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+function writeDemoCookie(enabled: boolean) {
+  try {
+    cookies().set(DEMO_COOKIE, demoCookieStoreValue(enabled), {
+      path: "/",
+      maxAge: DEMO_COOKIE_MAX_AGE,
+      sameSite: "lax",
+    });
+  } catch {
+    /* GET / pages cannot always mutate cookies */
   }
 }
 
@@ -160,7 +182,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.userId = user.userId;
         token.username = user.username;
         token.isMaster = user.isMaster;
-        token.demoMode = !!user.isMaster && !!user.demoMode;
+        token.demoMode = !!user.isMaster && parseDemoFlag(user.demoMode);
         token.tenantId = user.tenantId;
         token.tenantCompanyTag = user.tenantCompanyTag;
         token.tenantName = user.tenantName;
@@ -169,10 +191,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedProducts = user.allowedProducts || [];
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
+      const resolved = resolveMasterDemoMode({
+        isMaster: !!token.isMaster,
+        tokenDemoMode: token.demoMode,
+        trigger: trigger,
+        session: session,
+        cookieValue: readDemoCookieRaw(),
+      });
+      token.demoMode = resolved.demoMode;
+      if (resolved.shouldWriteCookie) writeDemoCookie(resolved.demoMode);
       if (trigger === "update" && session && typeof session === "object") {
-        if ("demoMode" in session) {
-          token.demoMode = !!token.isMaster && !!(session as { demoMode?: boolean }).demoMode;
-        }
         if (!("tenantId" in session)) return token;
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
         const userId = String(token.userId || "");
