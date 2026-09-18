@@ -15,6 +15,7 @@ function todayItemJson(row: CrmTodayItem) {
     account_cust_num: row.accountCustNum,
     opportunity_id: row.opportunityId,
     follow_up_at: row.followUpAt,
+    stage: row.stage || "",
   };
 }
 

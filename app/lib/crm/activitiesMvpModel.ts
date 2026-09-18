@@ -44,6 +44,8 @@ export type CrmTodayItem = CrmFollowUp & {
   due: CrmTodayDueFilter;
   nextAction?: string;
   next_action?: string;
+  /** Live public.crm_opportunities.stage — same source as opp detail. */
+  stage?: string;
 };
 
 const TYPE_ALIASES: Record<string, CrmActivityType> = {
@@ -368,6 +370,26 @@ export function splitTodayFollowUps(
 export function todayItemEntityKind(row: Pick<CrmTodayItem, "kind" | "opportunityId">): "account" | "opportunity" {
   if (row.kind === "opportunity" || row.kind === "next_action" || text(row.opportunityId)) return "opportunity";
   return "account";
+}
+
+/** Stamp current opportunity stage onto Today cards so chips do not default to Lead. */
+export function applyLiveOpportunityStages<T extends { opportunityId?: string | null; stage?: string }>(
+  items: T[],
+  stages: Record<string, string>
+): T[] {
+  if (!items.length) return items;
+  const out: T[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const row = items[i];
+    const opportunityId = text(row.opportunityId);
+    const stage = opportunityId ? text(stages[opportunityId]) : "";
+    if (!stage) {
+      out.push(row);
+      continue;
+    }
+    out.push({ ...row, stage: stage });
+  }
+  return out;
 }
 
 export function todayItemTitle(row: Pick<CrmTodayItem, "opportunityId" | "accountCustNum">): string {
