@@ -12,7 +12,8 @@
 --
 -- Salesperson book = DISTINCT cust_num FROM nte_so_h
 --   WHERE TRIM(slsman) IN (user’s codes) AND tenant_id = company_tag.
--- Manager = all codes / full tenant. Master = is_master or slsman='*'.
+-- Manager = all codes / full tenant (role=manager, including slsman='*').
+-- Master identity = is_master or role=master. slsman='*' is unrestricted book, not Master by itself.
 --
 -- Seed salesperson:
 --   INSERT INTO public.crm_user_salesman (user_id, tenant_id, slsman, role)

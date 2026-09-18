@@ -53,6 +53,28 @@ test("manager sees ALL codes / full tenant — no reps map", function () {
   assert.equal(canViewCrmManagerExceptions({ role: "salesperson" }), false);
 });
 
+test("manager slsman=* is Manager / full book — not Master", function () {
+  const scope = resolveCrmBookScope({
+    isMaster: false,
+    rows: [{ slsman: "*", role: "manager" }],
+  });
+  assert.deepEqual(scope, { role: "manager", salesmanKeys: null, customerNums: null });
+  assert.equal(crmScopeSeesAll(scope), true);
+  assert.equal(canViewCrmManagerExceptions(scope), true);
+  assert.deepEqual(crmBookModeBadge(scope), {
+    role: "manager",
+    label: "Manager · full book",
+    title: "Manager book — full tenant book",
+  });
+  assert.notEqual(crmBookModeBadge(scope).label, "Master · all");
+  const masterLogin = resolveCrmBookScope({
+    isMaster: true,
+    rows: [{ slsman: "*", role: "manager" }],
+  });
+  assert.equal(masterLogin.role, "master");
+  assert.equal(crmBookModeBadge(masterLogin).label, "Master · all");
+});
+
 test("salesperson keeps Inform codes; username is not a slsman", function () {
   const mapped = resolveCrmBookScope({
     rows: [
@@ -116,6 +138,18 @@ test("CRM chrome book-mode badge uses live crm_user_salesman scope", function ()
     label: "Manager · full book",
     title: "Manager book — full tenant book",
   });
+  assert.equal(
+    crmBookModeBadge(resolveCrmBookScope({ isMaster: false, rows: [{ slsman: "*", role: "manager" }] })).label,
+    "Manager · full book"
+  );
+  assert.equal(
+    crmBookModeBadge(resolveCrmBookScope({ rows: [{ slsman: "*", role: "master" }] })).label,
+    "Master · all"
+  );
+  assert.equal(
+    crmBookModeBadge(resolveCrmBookScope({ rows: [{ slsman: "CT", role: "salesperson" }] })).label,
+    "Salesperson · CT"
+  );
   assert.equal(crmBookModeBadge({ role: "salesperson", salesmanKeys: ["CT", "H"] }).label, "Salesperson · CT+H");
   assert.equal(crmBookModeBadge({ role: "salesperson", salesmanKeys: ["CT", "ct", "H"] }).label, "Salesperson · CT+H");
   assert.equal(crmBookModeBadge({ role: "salesperson", salesmanKeys: [] }).label, "Salesperson");

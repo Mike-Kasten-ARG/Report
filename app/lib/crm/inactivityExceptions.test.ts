@@ -128,6 +128,10 @@ test("manager and master can view exceptions; salesperson cannot", function () {
   assert.equal(canViewCrmManagerExceptions({ role: "salesperson" }), false);
   assert.equal(canViewCrmManagerExceptions(null), false);
   assert.equal(canViewCrmManagerExceptions(resolveCrmBookScope({ isMaster: true })), true);
+  assert.equal(
+    canViewCrmManagerExceptions(resolveCrmBookScope({ isMaster: false, rows: [{ slsman: "*", role: "manager" }] })),
+    true
+  );
   assert.equal(canViewCrmManagerExceptions(resolveCrmBookScope({ rows: [{ slsman: "CT", role: "salesperson" }] })), false);
 });
 

@@ -4,9 +4,11 @@ LIVE on BI `DATABASE_URL` (steep-mode). The app **probes** `SELECT 1 FROM public
 
 | Role | Who | Book |
 | --- | --- | --- |
-| Master | Auth.js `isMaster` **or** `slsman='*'` **or** `role=master` | All accounts / opps / variance |
-| Manager | `role=manager` | All codes / full tenant |
+| Master | Auth.js `isMaster` **or** `role=master` | All accounts / opps / variance |
+| Manager | `role=manager` (including `slsman='*'` / full book) | All codes / full tenant |
 | Salesperson | `role=salesperson` + Inform codes | `DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user codes)` |
+
+`slsman='*'` is unrestricted book, not Master identity. Badge copy follows `isMaster` / `role`, not the wildcard.
 
 `users` and `nte_customer` have **no** slsman. Identity is `users.id`. Codes live on `nte_so_h.slsman` (CT, DMB, GL, …).
 
@@ -56,8 +58,8 @@ No `crm_account_slsman` cache in this MVP. No Hermes product changes.
 
 ## Verify
 
-1. Master (or `slsman='*'`): full tenant accounts / pipeline.
-2. Manager row: same as full tenant.
+1. Master (`isMaster` or `role=master`): full tenant accounts / pipeline; badge `Master · all`.
+2. Manager row (`role=manager`, including `slsman='*'`): same full tenant; badge `Manager · full book` — not Master.
 3. Salesperson `CT`: only customers that appear on `nte_so_h` with `slsman = CT`.
 4. Direct URL to another rep’s account → 404.
 5. Variance on an in-book account loads; out-of-book does not.

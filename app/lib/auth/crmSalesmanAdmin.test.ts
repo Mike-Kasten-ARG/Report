@@ -67,6 +67,7 @@ test("available Inform codes merge NTE + assigned and drop *", function () {
   assert.equal(firstAssignableInformCode(["*", "  ", "DMB"]), "DMB");
   assert.deepEqual(mergeAvailableSlsman(["CT"], ["*", "DMB", "ct"]), ["CT", "DMB"]);
   assert.equal(describeMappingBook([{ slsman: "CT", role: "manager" }]), "Manager · full tenant");
+  assert.equal(describeMappingBook([{ slsman: "*", role: "manager" }]), "Manager · full tenant");
   assert.equal(describeMappingBook([{ slsman: "*", role: "master" }]), "Master · full tenant");
   assert.equal(describeMappingBook([{ slsman: "CT", role: "salesperson" }]), "Salesperson · CT");
 });
