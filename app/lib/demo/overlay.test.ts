@@ -232,6 +232,7 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(chrome, /DemoChromeCluster/);
   assert.match(sidebar, /DemoSidebarSlot/);
   assert.match(sidebar, /compactMark/);
+  assert.doesNotMatch(sidebar, /ProductSwitcher[\s\S]{0,180}overflow-hidden/);
   assert.match(collections, /DemoSidebarSlot/);
   assert.doesNotMatch(sidebar, /showLabels \? <DemoChromeCluster/);
   assert.doesNotMatch(collections, /showLabels \? <DemoChromeCluster/);
