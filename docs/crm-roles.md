@@ -35,7 +35,7 @@ Not shown on Ask Mike BI or Collections chrome.
 
 Manager and **master** (`role=manager` / master / Auth.js `isMaster`). Master must work even when no manager-role user is signed in. Salespeople never see the whole-team list.
 
-`GET /api/crm/exceptions/inactivity` lists mapped **salesperson slsman rows** with zero `crm_activities` on their Inform book this tenant week. CT and H can share a `user_id` and still list separately because books differ.
+`GET /api/crm/exceptions/inactivity` lists mapped **salesperson slsman rows** with zero `crm_activities` on their Inform book this tenant week. YB CT and H currently share `user_id` `bb082dd1…` and still list separately because books differ — do not collapse by `user_id` or `created_by` (a lone tenant activity this week may not sit on those books).
 
 **Join (primary):** `nte_so_h.slsman` → `DISTINCT cust_num` → `crm_activities.account_cust_num` (Inform **text**, never UUID). Do not use `created_by` as the primary join.
 
@@ -47,7 +47,7 @@ Hermes smoke (do not hardcode): master `slsman=*` is silent (not an inactivity r
 
 **Seed hook:** `scripts/crm-yb-inactivity-seed.sql` inserts opps + notes on Inform cust_num TEXT `0000238` (NET POWER), `0000189`, `0004764`, `0000137`, `0004399` (optional `0002628` / `0007222`). Run `psql "$CRM_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/crm-yb-inactivity-seed.sql`. Notes are dated 14 days back so they do not clear this week’s inactivity list. UI empty-state works if the seed has not been applied.
 
-YB manager demo (when present): username `manager` / `8db4f441-2717-4dc6-b979-3797e41ad5e2` / `role=manager` / `slsman=*`. Gate is manager **or** master.
+YB manager demo: username `manager` / `manager@mcubedbi.net` / `user_id` `8db4f441-2717-4dc6-b979-3797e41ad5e2` / `role=manager` / `slsman=*`. Gate is manager **or** master (both must work).
 
 No new `crm_*` table. No `NTE_*` ALTER. No commissions.
 
