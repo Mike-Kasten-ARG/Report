@@ -8,6 +8,7 @@ import { COLLECTIONS_NAV } from "../collections/routes";
 import { CRM_NAV } from "../crm/nav";
 import { NAV_SECTIONS, SETTINGS_TAB_ID, tabIdForPagePath } from "../nav/tabs";
 import { ASK_MIKE_FIRST_ARTICLE } from "./askMikeFirst";
+import { COLLECTIONS_HELP_ARTICLES, COLLECTIONS_HELP_SLUGS } from "./collectionsArticles";
 import {
   HELP_ASK_MIKE_FIRST_SLUG,
   HELP_ASK_MIKE_MODULE_ID,
@@ -123,6 +124,70 @@ test("each Help product has an articles array so later docs can append", functio
       return row.path;
     })
   );
+});
+
+test("Collections Help articles live under /settings/help/collections and match the desks", function () {
+  const collections = helpModuleById("collections");
+  assert.ok(collections);
+  assert.deepEqual(
+    collections.articles.map(function (article) {
+      return article.slug;
+    }),
+    COLLECTIONS_HELP_SLUGS.slice()
+  );
+  assert.equal(collections.articles.length, 9);
+  assert.equal(collections.articles[0].slug, "landing");
+  assert.equal(collections.articles[0].featured, true);
+  assert.equal(collections.openHref, "/collections");
+  assert.equal(resolveHelpLocation("collections")?.article.slug, "landing");
+  assert.equal(helpArticleHref("collections", "landing"), "/settings/help/collections/landing");
+  assert.equal(helpArticleHref("collections", "aging"), "/settings/help/collections/aging");
+  assert.equal(helpArticleHref("collections", "letters"), "/settings/help/collections/letters");
+  assert.equal(helpArticleHref("collections", "letter-types"), "/settings/help/collections/letter-types");
+  assert.equal(helpArticleHref("collections", "letterhead"), "/settings/help/collections/letterhead");
+  assert.equal(helpArticleHref("collections", "task-list"), "/settings/help/collections/task-list");
+  assert.equal(helpArticleHref("collections", "notes-promises"), "/settings/help/collections/notes-promises");
+  assert.equal(helpArticleHref("collections", "over-promise"), "/settings/help/collections/over-promise");
+  assert.equal(helpArticleHref("collections", "ask-mike"), "/settings/help/collections/ask-mike");
+  assert.equal(resolveHelpLocation("collections", "ask-mike")?.article.title, "Ask Mike for Collections");
+  assert.equal(resolveHelpLocation("bi")?.article.slug, "ask-mike-first");
+  assert.equal(helpModuleById("bi")?.articles[0].slug, "ask-mike-first");
+
+  for (let i = 0; i < COLLECTIONS_HELP_ARTICLES.length; i++) {
+    const article = COLLECTIONS_HELP_ARTICLES[i];
+    assert.ok(article.sections.length >= 5, article.slug + " needs full end-user sections");
+    assert.ok(
+      article.sections.some(function (section) {
+        return section.id === "troubleshooting" || section.id === "what-it-cannot" || section.id === "tips";
+      }),
+      article.slug + " needs how-to / limits / troubleshooting"
+    );
+  }
+});
+
+test("Collections Help is end-user copy and stays off Hermes / NTE / BI-CRM rewrites", function () {
+  const articles = read("app/lib/help/collectionsArticles.ts");
+  const catalog = read("app/lib/help/catalog.ts");
+  const askMikeFirst = read("app/lib/help/askMikeFirst.ts");
+  assert.match(articles, /Collections landing/);
+  assert.match(articles, /Aging Dashboard/);
+  assert.match(articles, /Collection letters/);
+  assert.match(articles, /Letter types/);
+  assert.match(articles, /Document settings/);
+  assert.match(articles, /Task List/);
+  assert.match(articles, /Notes and promises/);
+  assert.match(articles, /Exceeding promise/);
+  assert.match(articles, /Ask Mike for Collections/);
+  assert.match(articles, /When to ask Mike first/);
+  assert.match(articles, /Collections stays on Ask only/);
+  assert.doesNotMatch(articles, /Hermes/i);
+  assert.doesNotMatch(articles, /GTown/i);
+  assert.doesNotMatch(articles, /OPENAI_API_KEY/);
+  assert.doesNotMatch(articles, /NTE_/);
+  assert.doesNotMatch(articles, /Coder \d/);
+  assert.doesNotMatch(catalog, /Hermes/i);
+  assert.match(askMikeFirst, /Ask Mike First/);
+  assert.equal(helpModuleById("crm")?.id, "crm");
 });
 
 test("Ask Mike First is end-user copy and Help stays off product-auth / Hermes", function () {
