@@ -10,7 +10,7 @@ export function DemoBadge({ className = "" }: { className?: string }) {
     <span
       data-testid="demo-mode-badge"
       role="status"
-      title="Demo Mode is on — real Y&B dollars, fictional names"
+      title="Demo Mode is on — real dollars, fictional names"
       className={
         "inline-flex min-h-7 shrink-0 items-center rounded-md border border-amber-400/70 bg-amber-400/15 px-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-amber-200 " +
         className
