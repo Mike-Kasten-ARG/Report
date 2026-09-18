@@ -1,0 +1,70 @@
+import { parseDemoFlag } from "./persist";
+
+/**
+ * Read demoMode from an Auth.js session-update payload.
+ *
+ * next-auth 5.0.0-beta.25 may pass the client `update()` object as:
+ *   { demoMode: false }
+ *   { data: { demoMode: false } }
+ *   { user: { demoMode: false } }
+ * Using `!!value` would treat the string "false" as on.
+ */
+export function demoFlagFromUpdatePayload(session: unknown): boolean | undefined {
+  if (!session || typeof session !== "object") return undefined;
+  const rec = session as Record<string, unknown>;
+  if ("demoMode" in rec) return parseDemoFlag(rec.demoMode);
+  const data = rec.data;
+  if (data && typeof data === "object" && "demoMode" in data) {
+    return parseDemoFlag((data as Record<string, unknown>).demoMode);
+  }
+  const user = rec.user;
+  if (user && typeof user === "object" && "demoMode" in user) {
+    return parseDemoFlag((user as Record<string, unknown>).demoMode);
+  }
+  return undefined;
+}
+
+export type ResolveDemoModeInput = {
+  isMaster: boolean;
+  tokenDemoMode?: unknown;
+  trigger?: string;
+  session?: unknown;
+  /** Raw `mcubed-demo-mode` cookie. Empty / missing falls back to the JWT. */
+  cookieValue?: string | null;
+};
+
+export type ResolveDemoModeResult = {
+  demoMode: boolean;
+  /** Caller must persist "0" or "1" — never delete, or a stale JWT snaps back on. */
+  shouldWriteCookie: boolean;
+};
+
+/**
+ * Master Demo Mode source of truth.
+ *
+ * 1. Explicit session `update()` wins (and must be written to the cookie).
+ * 2. Else a present cookie wins — Auth.js may return demoMode:false on POST
+ *    while leaving the JWT cookie at true; GET must not revive ON from JWT.
+ * 3. Else the JWT flag.
+ * Non-master is always off.
+ */
+export function resolveMasterDemoMode(input: ResolveDemoModeInput): ResolveDemoModeResult {
+  if (!input.isMaster) {
+    const fromUpdate = input.trigger === "update" ? demoFlagFromUpdatePayload(input.session) : undefined;
+    return { demoMode: false, shouldWriteCookie: fromUpdate !== undefined };
+  }
+  if (input.trigger === "update") {
+    const fromUpdate = demoFlagFromUpdatePayload(input.session);
+    if (fromUpdate !== undefined) {
+      return { demoMode: fromUpdate, shouldWriteCookie: true };
+    }
+  }
+  if (input.cookieValue != null && String(input.cookieValue).trim() !== "") {
+    return { demoMode: parseDemoFlag(input.cookieValue), shouldWriteCookie: false };
+  }
+  return { demoMode: parseDemoFlag(input.tokenDemoMode), shouldWriteCookie: false };
+}
+
+export function demoCookieStoreValue(enabled: boolean): "1" | "0" {
+  return enabled ? "1" : "0";
+}

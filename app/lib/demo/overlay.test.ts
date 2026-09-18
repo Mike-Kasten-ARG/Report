@@ -154,10 +154,18 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(chrome, /DemoChromeCluster/);
   assert.match(sidebar, /DemoChromeCluster/);
   assert.match(collections, /DemoChromeCluster/);
-  assert.match(auth, /demoMode/);
+  assert.match(auth, /resolveMasterDemoMode/);
+  assert.match(auth, /writeDemoCookie/);
   assert.doesNotMatch(controls + chrome + sidebar + collections, /Northline/);
   assert.doesNotMatch(controls, /Y&B/);
   assert.doesNotMatch(controls, /commission/i);
+  assert.match(controls, /z-20/);
+});
+
+test("Filters group summary overlays tenant name while Demo is on", function () {
+  const filters = readFileSync(join(process.cwd(), "app/components/SidebarFilters.tsx"), "utf8");
+  assert.match(filters, /tenantOptionLabel\(currentTenant, demoMode, selectedTenantId\)/);
+  assert.match(filters, /demoMode\s*\?\s*DEMO_COMPANY_NAME/);
 });
 
 test("demo overlay never ALTERs warehouse tables", function () {

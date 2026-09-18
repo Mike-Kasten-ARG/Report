@@ -18,4 +18,6 @@ User-facing demo company is **Mike's Supply House** (not Northline / Northline S
 
 ## Session
 
-Master JWT flag `demoMode` plus cookie `mcubed-demo-mode`. Non-master sessions always get `demoMode: false` and never see the toggle or DEMO badge.
+Master JWT flag `demoMode` plus cookie `mcubed-demo-mode` (`1` / `0`). Turning Demo **off** writes `0` — the cookie is never deleted, because a missing cookie lets a stale JWT snap back on.
+
+On every JWT access, Master `demoMode` is resolved in this order: explicit `update()` payload, then the cookie, then the JWT. That way `POST /api/auth/session` `{ demoMode: false }` stays off on the next `GET`. Non-master sessions always get `demoMode: false` and never see the toggle or DEMO badge.

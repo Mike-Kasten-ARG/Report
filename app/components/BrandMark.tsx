@@ -29,7 +29,9 @@ export default function BrandMark({ variant, size = "md", alt = "", className = 
   const dim = SIZES[variant][size];
   return (
     <span
-      className={"brand-mark brand-mark-" + variant + (className ? " " + className : "")}
+      className={
+        "brand-mark brand-mark-" + variant + " max-w-full overflow-hidden" + (className ? " " + className : "")
+      }
       style={{ background: PRODUCT_MARK_PLATE }}
     >
       <img

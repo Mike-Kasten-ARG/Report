@@ -77,7 +77,11 @@ export default function SidebarFilters({
     return t.id === selectedTenantId;
   });
   const snapshot = {
-    tenantLabel: currentTenant ? currentTenant.displayLabel : "",
+    tenantLabel: currentTenant
+      ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
+      : demoMode
+        ? DEMO_COMPANY_NAME
+        : "",
     year: selectedYear,
     month: selectedMonth,
     salesman: selectedSalesman,

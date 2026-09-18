@@ -10,6 +10,9 @@ export function parseDemoFlag(raw: unknown): boolean {
   return v === "1" || v === "true" || v === "on" || v === "yes";
 }
 
+export const DEMO_COOKIE_MAX_AGE = 31536000;
+
+/** Persist "1" / "0". Never delete on off — a missing cookie lets a stale JWT snap back on. */
 export function persistDemoMode(enabled: boolean) {
   const v = enabled ? "1" : "0";
   try {
@@ -18,7 +21,8 @@ export function persistDemoMode(enabled: boolean) {
     /* ignore quota / private mode */
   }
   try {
-    document.cookie = DEMO_COOKIE + "=" + v + "; Path=/; Max-Age=31536000; SameSite=Lax";
+    document.cookie =
+      DEMO_COOKIE + "=" + v + "; Path=/; Max-Age=" + DEMO_COOKIE_MAX_AGE + "; SameSite=Lax";
   } catch {
     /* ignore */
   }
