@@ -4,9 +4,21 @@ import { getCrmAccount } from "../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../lib/auth/crmRoles";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
-import { isWriteParseError, parseOpportunityWrite, requireStageChangeNextAction } from "../../../lib/crm/opportunityModel";
+import {
+  buildOpportunityPipeline,
+  isWriteParseError,
+  parseOpportunityWrite,
+  requireStageChangeNextAction,
+} from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
+import {
+  DEFAULT_STALE_DAYS,
+  filterStaleOpportunities,
+  parseStaleDays,
+  parseStaleOnly,
+} from "../../../lib/crm/stalePipeline";
 import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -19,17 +31,26 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const stage = stageQueryFromParams({ stage: searchParams.get("stage") || "" });
+    const staleOnly = parseStaleOnly(searchParams.get("stale"));
+    const staleDays = parseStaleDays(searchParams.get("staleDays"), DEFAULT_STALE_DAYS);
     const data = await listCrmOpportunities({
       tenantId: gated.tenantId,
       q: q,
       stage: stage,
       scope: gated.scope,
     });
+    const marked = await attachStalePipeline(data.opportunities, {
+      tenantId: gated.tenantId,
+      days: staleDays,
+    });
+    const opportunities = filterStaleOpportunities(marked, staleOnly);
     return demoJson({
-      opportunities: data.opportunities,
-      pipeline: data.pipeline,
+      opportunities: opportunities,
+      pipeline: staleOnly ? buildOpportunityPipeline(opportunities) : data.pipeline,
       q: q,
       stage: stage,
+      stale: staleOnly,
+      staleDays: staleDays,
       tenantId: gated.tenantId,
       source: data.source,
       crmScope: crmScopePayload(gated.scope),

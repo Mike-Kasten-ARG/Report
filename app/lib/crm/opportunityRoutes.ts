@@ -16,6 +16,7 @@
  */
 
 import { crmAccountHref } from "./accountsRoutes";
+import { CRM_STALE_DAYS_PARAM, CRM_STALE_PARAM, DEFAULT_STALE_DAYS, parseStaleDays, parseStaleOnly } from "./stalePipeline";
 
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_OPPORTUNITIES_DASH_HREF = "/crm/opportunities/dash";
@@ -30,6 +31,7 @@ export const CRM_WAREHOUSE_QUOTES_TABLE = "public.nte_quotes_h";
 export const CRM_QUOTE_STATUS_PARAM = "status";
 export const CRM_OPPORTUNITIES_SEARCH_PARAM = "q";
 export const CRM_OPPORTUNITIES_STAGE_PARAM = "stage";
+export { CRM_STALE_DAYS_PARAM, CRM_STALE_PARAM };
 
 export const CRM_OPPORTUNITIES_TABLE = "public.crm_opportunities";
 export const CRM_QUOTES_TABLE = "public.crm_quotes";
@@ -48,14 +50,42 @@ export function crmOpportunityStageHref(opportunityId?: string | null, stage?: s
   return href + "?" + CRM_OPPORTUNITIES_STAGE_PARAM + "=" + encodeURIComponent(next);
 }
 
-export function crmOpportunitiesHref(opts?: { q?: string | null; stage?: string | null }): string {
+export function crmOpportunitiesHref(opts?: {
+  q?: string | null;
+  stage?: string | null;
+  stale?: boolean | string | null;
+  staleDays?: number | string | null;
+}): string {
   const params = new URLSearchParams();
   const q = String(opts && opts.q != null ? opts.q : "").trim();
   const stage = String(opts && opts.stage != null ? opts.stage : "").trim();
   if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
   if (stage) params.set(CRM_OPPORTUNITIES_STAGE_PARAM, stage);
+  appendStaleParams(params, opts);
   const qs = params.toString();
   return qs ? CRM_OPPORTUNITIES_HREF + "?" + qs : CRM_OPPORTUNITIES_HREF;
+}
+
+export function crmOpportunitiesDashHref(opts?: {
+  stale?: boolean | string | null;
+  staleDays?: number | string | null;
+}): string {
+  const params = new URLSearchParams();
+  appendStaleParams(params, opts);
+  const qs = params.toString();
+  return qs ? CRM_OPPORTUNITIES_DASH_HREF + "?" + qs : CRM_OPPORTUNITIES_DASH_HREF;
+}
+
+function appendStaleParams(
+  params: URLSearchParams,
+  opts?: { stale?: boolean | string | null; staleDays?: number | string | null } | null
+): void {
+  if (!opts) return;
+  if (opts.stale === true || parseStaleOnly(opts.stale)) params.set(CRM_STALE_PARAM, "1");
+  if (opts.staleDays != null && String(opts.staleDays).trim() !== "") {
+    const days = parseStaleDays(opts.staleDays);
+    if (days !== DEFAULT_STALE_DAYS) params.set(CRM_STALE_DAYS_PARAM, String(days));
+  }
 }
 
 export function crmOpportunityVarianceApiHref(ids?: string[] | null): string {

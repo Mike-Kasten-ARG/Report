@@ -5,11 +5,14 @@ import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF } from "../../../lib/crm/opportunityRoutes";
+import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
+import { filterStaleOpportunities, staleDaysFromParams, staleOnlyFromParams } from "../../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../../components/crm/OpportunityVarianceScope";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpenOpportunitiesTable from "../OpenOpportunitiesTable";
 import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
 import OpportunitiesSoftnessBar from "../OpportunitiesSoftnessBar";
+import StalePipelineFilter from "../StalePipelineFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +21,29 @@ export const metadata: Metadata = {
   description: "KPI cards and open opportunity list from public.crm_opportunities.",
 };
 
-export default async function CrmOpportunitiesDashPage() {
+export default async function CrmOpportunitiesDashPage({
+  searchParams,
+}: {
+  searchParams?: { stale?: string | string[]; staleDays?: string | string[] };
+}) {
+  const staleOnly = staleOnlyFromParams(searchParams);
+  const staleDays = staleDaysFromParams(searchParams);
   let error = "";
   let dash = null;
+  let openRows: ReturnType<typeof buildOpenOpportunitiesDash>["openOpportunities"] = [];
+  let staleCount = 0;
   try {
     const ctx = await resolveCrmPageContext();
-    const data = await listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope });
-    dash = buildOpenOpportunitiesDash(data.opportunities);
+    const listed = await listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope });
+    const opportunities = await attachStalePipeline(listed.opportunities, {
+      tenantId: ctx.tenantId,
+      days: staleDays,
+    });
+    dash = buildOpenOpportunitiesDash(opportunities);
+    staleCount = dash.openOpportunities.filter(function (row) {
+      return "stale" in row && row.stale;
+    }).length;
+    openRows = filterStaleOpportunities(dash.openOpportunities, staleOnly);
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load open opportunities dash";
   }
@@ -55,10 +74,11 @@ export default async function CrmOpportunitiesDashPage() {
           <h2 className="mt-8 text-lg font-semibold text-white">Open opportunities</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             One-click Won / Lost on each row. Account YTD softness is why the account is soft — name still opens
-            detail.
+            detail. A red Stale badge means no logged call, email, or note in {staleDays} days.
           </p>
+          <StalePipelineFilter staleOnly={staleOnly} staleDays={staleDays} staleCount={staleCount} dash />
           <div className="ui-card mt-4 overflow-hidden">
-            <OpenOpportunitiesTable opportunities={dash.openOpportunities} />
+            <OpenOpportunitiesTable opportunities={openRows} staleOnly={staleOnly} />
           </div>
         </OpportunityVarianceScope>
       ) : null}
