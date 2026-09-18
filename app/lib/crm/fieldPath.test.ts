@@ -146,6 +146,7 @@ test("parsers accept Coder 4 camelCase and snake_case activity / follow-up rows"
   assert.equal(follow.opportunityId, "o1");
   assert.equal(follow.followUpAt, "2026-09-18");
   assert.equal(follow.dueAt, "2026-09-18");
+  assert.equal(follow.stage, "Quote");
   assert.equal(parseCrmFieldFollowUpKind("call_log"), "call");
 
   const feed = parseCrmFieldFollowUpList({ date: "2026-09-18", follow_ups: [follow] });
@@ -266,7 +267,7 @@ test("field client prefers Coder 4 follow-up and activity routes", async functio
     const url = String(input);
     calls.push(((init && init.method) || "GET") + " " + url);
     if (url.indexOf("/api/crm/today") >= 0) {
-      return new Response(JSON.stringify({ date: "2026-09-18", followUps: [{ id: "f1", title: "From Coder 4", accountId: "A1", follow_up_at: "2026-09-18", type: "call" }] }), {
+      return new Response(JSON.stringify({ date: "2026-09-18", followUps: [{ id: "f1", title: "From Coder 4", accountId: "A1", opportunityId: "opp-9", stage: "Quote", follow_up_at: "2026-09-18", type: "call" }] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -282,6 +283,8 @@ test("field client prefers Coder 4 follow-up and activity routes", async functio
   const feed = await fetchFieldFollowUps("2026-09-18", fetcher as typeof fetch);
   assert.equal(feed.source, "coder4");
   assert.equal(feed.followUps[0].title, "From Coder 4");
+  assert.equal(feed.followUps[0].stage, "Quote");
+  assert.equal(feed.followUps[0].opportunityId, "opp-9");
   const logged = await logFieldActivity({ accountId: "A1", type: "call", body: "Logged" }, fetcher as typeof fetch);
   assert.equal(logged.source, "coder4");
   assert.equal(logged.activity && logged.activity.id, "a1");

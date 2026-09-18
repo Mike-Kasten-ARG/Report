@@ -28,12 +28,14 @@ import {
   requireCrmFollowUpBody,
   requireOpportunityId,
   withLiveFollowUpAliases,
+  applyLiveOpportunityStages,
   type CrmFollowUp,
   type CrmTodayDueFilter,
   type CrmTodayItem,
 } from "./activitiesMvpModel";
 import { getCrmSql } from "./db";
 import { getCrmOpportunity } from "./opportunities";
+import { parseOpportunityStage } from "./opportunityModel";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
@@ -66,6 +68,7 @@ export {
   requireOpportunityId,
   todayEmptyCopy,
   withLiveFollowUpAliases,
+  applyLiveOpportunityStages,
 } from "./activitiesMvpModel";
 export type { CrmActivityType, CrmFollowUp, CrmTodayDueFilter, CrmTodayItem } from "./activitiesMvpModel";
 
@@ -433,6 +436,100 @@ export async function createCrmFollowUp(input: {
   });
 }
 
+type TodayOpportunityColumns = {
+  id: string;
+  tenant: string | null;
+  customer: string | null;
+  name: string | null;
+  stage: string | null;
+  nextAction: string | null;
+  nextActionDue: string | null;
+};
+
+let cachedTodayOppCols: TodayOpportunityColumns | null = null;
+
+async function loadTodayOpportunityColumns(sql: any): Promise<TodayOpportunityColumns | null> {
+  if (cachedTodayOppCols) return cachedTodayOppCols;
+  const colRows = await queryRows(
+    sql,
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'crm_opportunities'
+     ORDER BY ordinal_position`
+  );
+  const available = new Set<string>();
+  for (let i = 0; i < colRows.length; i++) {
+    const name = String(colRows[i].column_name || "")
+      .trim()
+      .toLowerCase();
+    if (name) available.add(name);
+  }
+  if (!available.size) return null;
+  cachedTodayOppCols = {
+    id: pickColumn(available, ["id", "opportunity_id"]) || "id",
+    tenant: pickColumn(available, ["tenant_id", "tenant"]),
+    customer: pickColumn(available, ["nte_customer_id", "customer_id", "account_cust_num"]),
+    name: pickColumn(available, ["name", "title"]),
+    stage: pickColumn(available, ["stage", "pipeline_stage", "opp_stage", "status"]),
+    nextAction: pickColumn(available, ["next_action", "nextaction"]),
+    nextActionDue: pickColumn(available, ["next_action_due", "nextactiondue"]),
+  };
+  return cachedTodayOppCols;
+}
+
+async function loadOpportunityStages(opts: {
+  tenantId: string;
+  opportunityIds: string[];
+}): Promise<Record<string, string>> {
+  const unique: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < opts.opportunityIds.length; i++) {
+    const id = text(opts.opportunityIds[i]);
+    if (!id || seen[id]) continue;
+    seen[id] = true;
+    unique.push(id);
+  }
+  if (!unique.length) return {};
+  return wrapCrmDb("public.crm_opportunities", "SELECT, INSERT, UPDATE", async function () {
+    const sql = getCrmSql();
+    const cols = await loadTodayOpportunityColumns(sql);
+    if (!cols || !cols.stage) return {};
+    const params: unknown[] = [];
+    const placeholders: string[] = [];
+    for (let i = 0; i < unique.length; i++) {
+      params.push(unique[i]);
+      placeholders.push("$" + params.length);
+    }
+    const parts = [ident(cols.id) + "::text IN (" + placeholders.join(", ") + ")"];
+    if (cols.tenant) {
+      const matchers = crmTenantMatchers(opts.tenantId);
+      const tenantPlaceholders: string[] = [];
+      for (let i = 0; i < matchers.length; i++) {
+        params.push(matchers[i]);
+        tenantPlaceholders.push("$" + params.length);
+      }
+      if (tenantPlaceholders.length) {
+        parts.push("TRIM(" + ident(cols.tenant) + "::text) IN (" + tenantPlaceholders.join(", ") + ")");
+      }
+    }
+    const rows = await queryRows(
+      sql,
+      `SELECT ${ident(cols.id)}::text AS id,
+              ${ident(cols.stage)}::text AS stage
+       FROM public.crm_opportunities
+       WHERE ${parts.join(" AND ")}`,
+      params
+    );
+    const out: Record<string, string> = {};
+    for (let i = 0; i < rows.length; i++) {
+      const id = text(rows[i].id);
+      if (!id) continue;
+      out[id] = parseOpportunityStage(rows[i].stage);
+    }
+    return out;
+  });
+}
+
 async function listDueOpportunityNextActions(opts: {
   tenantId: string;
   asOf: string;
@@ -441,55 +538,36 @@ async function listDueOpportunityNextActions(opts: {
 }): Promise<CrmTodayItem[]> {
   return wrapCrmDb("public.crm_opportunities", "SELECT, INSERT, UPDATE", async function () {
     const sql = getCrmSql();
-    const colRows = await queryRows(
-      sql,
-      `SELECT column_name
-       FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'crm_opportunities'
-       ORDER BY ordinal_position`
-    );
-    const available = new Set<string>();
-    for (let i = 0; i < colRows.length; i++) {
-      const name = String(colRows[i].column_name || "")
-        .trim()
-        .toLowerCase();
-      if (name) available.add(name);
-    }
-    if (!available.size) return [];
-    const nextAction = pickColumn(available, ["next_action", "nextaction"]);
-    const nextActionDue = pickColumn(available, ["next_action_due", "nextactiondue"]);
-    if (!nextActionDue) return [];
-    const id = pickColumn(available, ["id", "opportunity_id"]) || "id";
-    const tenant = pickColumn(available, ["tenant_id", "tenant"]);
-    const customer = pickColumn(available, ["nte_customer_id", "customer_id", "account_cust_num"]);
-    const name = pickColumn(available, ["name", "title"]);
+    const cols = await loadTodayOpportunityColumns(sql);
+    if (!cols || !cols.nextActionDue) return [];
     const params: unknown[] = [];
     const due = opts.due == null ? "due_or_overdue" : opts.due;
-    const parts = [ident(nextActionDue) + " IS NOT NULL"];
+    const parts = [ident(cols.nextActionDue) + " IS NOT NULL"];
     if (due !== "all") {
-      parts.push(dueFilterSql(ident(nextActionDue) + "::date", due, opts.asOf, params));
+      parts.push(dueFilterSql(ident(cols.nextActionDue) + "::date", due, opts.asOf, params));
     }
-    if (tenant) {
+    if (cols.tenant) {
       const matchers = crmTenantMatchers(opts.tenantId);
       const placeholders: string[] = [];
       for (let i = 0; i < matchers.length; i++) {
         params.push(matchers[i]);
         placeholders.push("$" + params.length);
       }
-      if (placeholders.length) parts.push("TRIM(" + ident(tenant) + "::text) IN (" + placeholders.join(", ") + ")");
+      if (placeholders.length) parts.push("TRIM(" + ident(cols.tenant) + "::text) IN (" + placeholders.join(", ") + ")");
     }
     params.push(opts.limit);
     const rows = await queryRows(
       sql,
-      `SELECT ${ident(id)}::text AS id,
-              ${tenant ? ident(tenant) + "::text" : "NULL"} AS tenant_id,
-              ${customer ? ident(customer) + "::text" : "NULL"} AS account_cust_num,
-              ${name ? ident(name) + "::text" : "NULL"} AS name,
-              ${nextAction ? ident(nextAction) + "::text" : "NULL"} AS next_action,
-              ${ident(nextActionDue)} AS next_action_due
+      `SELECT ${ident(cols.id)}::text AS id,
+              ${cols.tenant ? ident(cols.tenant) + "::text" : "NULL"} AS tenant_id,
+              ${cols.customer ? ident(cols.customer) + "::text" : "NULL"} AS account_cust_num,
+              ${cols.name ? ident(cols.name) + "::text" : "NULL"} AS name,
+              ${cols.stage ? ident(cols.stage) + "::text" : "NULL"} AS stage,
+              ${cols.nextAction ? ident(cols.nextAction) + "::text" : "NULL"} AS next_action,
+              ${ident(cols.nextActionDue)} AS next_action_due
        FROM public.crm_opportunities
        WHERE ${parts.join(" AND ")}
-       ORDER BY ${ident(nextActionDue)} ASC, ${ident(id)} ASC
+       ORDER BY ${ident(cols.nextActionDue)} ASC, ${ident(cols.id)} ASC
        LIMIT $${params.length}`,
       params
     );
@@ -501,6 +579,7 @@ async function listDueOpportunityNextActions(opts: {
       const accountCustNum = text(row.account_cust_num);
       const due = followUpDateKey(row.next_action_due) || isoStamp(row.next_action_due);
       const body = text(row.next_action) || text(row.name) || "Next action";
+      const stage = text(row.stage) ? parseOpportunityStage(row.stage) : "";
       out.push(
         withLiveFollowUpAliases({
           kind: "next_action",
@@ -513,6 +592,7 @@ async function listDueOpportunityNextActions(opts: {
           body: body,
           nextAction: text(row.next_action),
           next_action: text(row.next_action),
+          stage: stage,
           followUpAt: due,
           createdBy: "",
           createdAt: due,
@@ -572,16 +652,28 @@ export async function listCrmTodayFollowUps(opts: {
     });
   }
   for (let i = 0; i < nextActions.length; i++) items.push(nextActions[i]);
-  items.sort(compareCrmTodayItems);
+  const opportunityIds: string[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const opportunityId = text(items[i].opportunityId);
+    if (opportunityId) opportunityIds.push(opportunityId);
+  }
+  let stages: Record<string, string> = {};
+  try {
+    stages = await loadOpportunityStages({ tenantId: opts.tenantId, opportunityIds: opportunityIds });
+  } catch {
+    stages = {};
+  }
+  const liveItems = applyLiveOpportunityStages(items, stages);
+  liveItems.sort(compareCrmTodayItems);
   const overdue: CrmTodayItem[] = [];
   const dueToday: CrmTodayItem[] = [];
   const upcoming: CrmTodayItem[] = [];
-  for (let i = 0; i < items.length; i++) {
-    if (items[i].due === "overdue") overdue.push(items[i]);
-    else if (items[i].due === "upcoming") upcoming.push(items[i]);
-    else dueToday.push(items[i]);
+  for (let i = 0; i < liveItems.length; i++) {
+    if (liveItems[i].due === "overdue") overdue.push(liveItems[i]);
+    else if (liveItems[i].due === "upcoming") upcoming.push(liveItems[i]);
+    else dueToday.push(liveItems[i]);
   }
-  const followUps = due === "overdue" ? overdue : due === "today" ? dueToday : due === "upcoming" ? upcoming : items;
+  const followUps = due === "overdue" ? overdue : due === "today" ? dueToday : due === "upcoming" ? upcoming : liveItems;
   return {
     asOf: asOf,
     timezone: CRM_TODAY_TZ,

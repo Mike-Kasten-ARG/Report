@@ -41,8 +41,10 @@ import {
   todayEmptyCopy,
   todayItemTitle,
   todaySummaryCopy,
+  applyLiveOpportunityStages,
 } from "./activitiesMvpModel";
 import { parseCrmFieldFollowUp } from "./fieldPath";
+import { parseOpportunityStage } from "./opportunityModel";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -206,6 +208,44 @@ test("today list buckets overdue vs due and formats days", function () {
   assert.equal(nextOpenFollowUpAt([overdue, due], asOf), "2026-09-18");
 });
 
+test("Today cards take live opportunity stage, not a missing-stage Lead default", function () {
+  assert.equal(parseOpportunityStage(""), "Lead");
+  const activity = parseCrmFieldFollowUp({
+    id: "act-1",
+    kind: "activity",
+    type: "call",
+    body: "Left voicemail",
+    opportunityId: "opp-9",
+    accountCustNum: "1001",
+    follow_up_at: "2026-09-18",
+  });
+  const nextAction = parseCrmFieldFollowUp({
+    id: "opp-next:9",
+    kind: "next_action",
+    type: "next_action",
+    body: "Send revised quote",
+    opportunityId: "opp-9",
+    accountCustNum: "1001",
+    follow_up_at: "2026-09-18",
+  });
+  assert.ok(activity && nextAction);
+  assert.equal(activity.stage, "");
+  assert.equal(nextAction.stage, "");
+  const stamped = applyLiveOpportunityStages([activity, nextAction], { "opp-9": "Quote" });
+  assert.equal(stamped[0].stage, "Quote");
+  assert.equal(stamped[1].stage, "Quote");
+  const quoted = parseCrmFieldFollowUp({
+    id: "opp-next:9",
+    kind: "next_action",
+    opportunityId: "opp-9",
+    stage: "Quote",
+    follow_up_at: "2026-09-18",
+  });
+  assert.ok(quoted);
+  assert.equal(quoted.stage, "Quote");
+  assert.equal(parseOpportunityStage(quoted.stage), "Quote");
+});
+
 test("Today nav and APIs stay on crm_* follow-ups", function () {
   assert.equal(CRM_TODAY_HREF, "/crm/today");
   assert.equal(CRM_TODAY_API, "/api/crm/today");
@@ -300,6 +340,11 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(nextActionRoute, /NTE_/);
   const mvp = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
   assert.match(mvp, /kind: "next_action"/);
+  assert.match(mvp, /AS stage/);
+  assert.match(mvp, /loadOpportunityStages/);
+  assert.match(mvp, /applyLiveOpportunityStages/);
+  assert.match(mvp, /parseOpportunityStage/);
+  assert.match(todayRoute, /stage: row\.stage/);
   const hermes = readFileSync(join(here, "../../..", "docs/crm-hermes-sql.md"), "utf8");
   assert.match(hermes, /crm_activities_account_idx/);
   assert.match(hermes, /America\/New_York/);
