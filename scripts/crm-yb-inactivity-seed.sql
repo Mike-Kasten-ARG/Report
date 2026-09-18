@@ -6,13 +6,16 @@
 -- Inserts a handful of crm_opportunities + crm_activities (notes) for tenant YB
 -- using Inform account_cust_num TEXT (never uuid).
 --
--- REQUIRED (exact Inform cust_num TEXT):
+-- PRIMARY (Inform cust_num TEXT):
+--   0000238  NET POWER
+--   0000189
 --   0004764  Ininsu LLC (H)
---   0006856  SHELBY ELECTRICAL (H)
 --   0000137  CONTACT ELECTRIC
---   0007222  QQ SUPPLY / JOE
+--   0004399
+-- OPTIONAL extras:
 --   0002628
--- Extra rows also present: 0000238 NET POWER, 0000189, 0004399.
+--   0007222  QQ SUPPLY / JOE
+-- Omit Shelby YTD-variance smoke account.
 --
 -- Idempotent: stable UUIDs + ON CONFLICT (id) DO NOTHING.
 -- Notes are dated 14 days ago so they do not count as this tenant week's
@@ -58,17 +61,6 @@ INSERT INTO public.crm_opportunities (
     'Confirm H-book delivery window',
     (CURRENT_DATE + 1),
     'Seeded for CRM #6 / Ask Mike. Inform cust_num 0004764 (H).',
-    'seed:yb-inactivity'
-  ),
-  (
-    'c6e00000-6856-4000-8000-000000000001',
-    '57baba9b-11f3-4fb2-af43-a0354a48421b',
-    '0006856',
-    'SHELBY ELECTRICAL — job materials',
-    'Quote',
-    'Confirm panel schedule with the counter',
-    (CURRENT_DATE + 2),
-    'Seeded for CRM #6 / Ask Mike. Inform cust_num 0006856 (H).',
     'seed:yb-inactivity'
   ),
   (
@@ -157,19 +149,6 @@ INSERT INTO public.crm_activities (
     'Ask Mike prep — Ininsu LLC',
     'Ininsu LLC (0004764, H book): restock + delivery window. Historical note for Ask Mike.',
     ((CURRENT_DATE + 1)::timestamp AT TIME ZONE 'America/New_York'),
-    'seed:yb-inactivity',
-    now() - interval '14 days'
-  ),
-  (
-    'c6e00000-6856-4000-8000-000000000002',
-    '57baba9b-11f3-4fb2-af43-a0354a48421b',
-    '0006856',
-    '0006856',
-    'c6e00000-6856-4000-8000-000000000001',
-    'note',
-    'Ask Mike prep — SHELBY ELECTRICAL',
-    'SHELBY ELECTRICAL (0006856, H book): job materials + panel schedule. Inform cust_num text, not a UUID.',
-    ((CURRENT_DATE + 2)::timestamp AT TIME ZONE 'America/New_York'),
     'seed:yb-inactivity',
     now() - interval '14 days'
   ),

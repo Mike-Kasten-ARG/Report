@@ -45,7 +45,7 @@ Hermes smoke (do not hardcode): master `slsman=*` is silent (not an inactivity r
 
 **`account_cust_num`:** writers persist Inform `cust_num` via `informCustNumText` (prefer `inform_customer_id` / `account_number`). Heal leftover UUID rows with `scripts/crm-normalize-account-cust-num.sql` on **CRM_DATABASE_URL** only (UPDATE `crm_*`, never ALTER `NTE_*`).
 
-**Seed hook:** `scripts/crm-yb-inactivity-seed.sql` inserts opps + notes on Inform cust_num TEXT `0004764`, `0006856`, `0000137`, `0007222`, `0002628` (plus extras `0000238` / `0000189` / `0004399`). Run `psql "$CRM_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/crm-yb-inactivity-seed.sql`. Notes are dated 14 days back so they do not clear this week’s inactivity list. UI empty-state works if the seed has not been applied.
+**Seed hook:** `scripts/crm-yb-inactivity-seed.sql` inserts opps + notes on Inform cust_num TEXT `0000238` (NET POWER), `0000189`, `0004764`, `0000137`, `0004399` (optional `0002628` / `0007222`). Run `psql "$CRM_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/crm-yb-inactivity-seed.sql`. Notes are dated 14 days back so they do not clear this week’s inactivity list. UI empty-state works if the seed has not been applied.
 
 YB manager demo (when present): username `manager` / `8db4f441-2717-4dc6-b979-3797e41ad5e2` / `role=manager` / `slsman=*`. Gate is manager **or** master.
 
