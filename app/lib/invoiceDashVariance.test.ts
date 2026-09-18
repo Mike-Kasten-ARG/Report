@@ -84,7 +84,8 @@ test("Invoice Dash variance SQL stays on nte_invoice_* patterns and is chrome-fi
   assert.equal(/SELECT\s+\*\s+FROM\s+public\.nte_/i.test(rollup), false);
   assert.equal(rollup.indexOf("FROM public.nte_invoice_h h") >= 0, true);
   assert.equal(rollup.indexOf("REPLACE(REPLACE(TRIM(h.mdse_amt)") >= 0, true);
-  assert.equal(rollup.indexOf("FROM public.nte_invoice_d d"), -1);
+  assert.equal(rollup.indexOf("INNER JOIN public.nte_invoice_d"), -1);
+  assert.equal(rollup.indexOf("FROM public.nte_invoice_d ddim") >= 0, true);
   assert.equal(breakdown.indexOf("FROM public.nte_invoice_d d") >= 0, true);
   assert.equal(breakdown.indexOf('TRIM(d."LINE.EXT")') >= 0, true);
   assert.equal(breakdown.indexOf("COUNT(DISTINCT"), -1);
