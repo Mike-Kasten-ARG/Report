@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { buildCollectionLetterPdf, letterPdfFilename } from "./letterPdf";
 import { printPackTemplate, resolveLetterType, seedLetterMasters } from "./letterTypes";
 import type { LetterInvoice } from "./loadLetterInvoices";
@@ -43,11 +45,16 @@ test("print pack is a multi-page PDF with one page per invoice", function () {
   assert.equal(text.slice(0, 8), "%PDF-1.4");
   assert.equal(text.indexOf("%%EOF") >= 0, true);
   assert.equal(/\/Count 2\b/.test(text), true);
-  assert.equal(text.indexOf("MCubed Collections") >= 0, true);
+  assert.equal(text.indexOf("Demo Co") >= 0, true);
+  assert.equal(text.indexOf("Ask Mike Collections") >= 0, true);
   assert.equal(text.indexOf("Invoice A") >= 0, true);
   assert.equal(text.indexOf("Invoice B") >= 0, true);
   assert.equal(text.indexOf("not emailed") >= 0, true);
   assert.equal(text.indexOf("Letter Type Master") >= 0, true);
+  assert.equal(text.indexOf("AMOUNT DUE") >= 0, true);
+  assert.equal(text.indexOf("PLEASE REMIT") >= 0, true);
+  assert.equal(/ 0\.100 0\.180 0\.300 rg/.test(text) || text.indexOf("0.100 0.180 0.300 rg") >= 0, true);
+  assert.equal(text.indexOf(" re\n") >= 0, true);
 });
 
 test("print pack uses live master template text", function () {
@@ -230,4 +237,62 @@ test("final notice PDF still prints when the AR row is missing", function () {
   assert.equal(text.indexOf("Final notice") >= 0, true);
   assert.equal(text.indexOf("MISSING") >= 0, true);
   assert.equal(text.indexOf("Letter Type Master") >= 0, true);
+});
+
+test("print pack formats dates, table headers, and Ask Mike footer", function () {
+  const type = resolveLetterType("past-due")!;
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    template: printPackTemplate(type, seedLetterMasters()[1]),
+    invoices: [invoice({ invoiceId: "T-9", daysPastDue: 15 })],
+    asOf: "2026-09-18",
+    senderName: "Y&B",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("September 18, 2026") >= 0, true);
+  assert.equal(text.indexOf("August 1, 2026") >= 0, true);
+  assert.equal(text.indexOf("INVOICE") >= 0, true);
+  assert.equal(text.indexOf("PAST DUE") >= 0, true);
+  assert.equal(text.indexOf("15 days") >= 0, true);
+  assert.equal(text.indexOf("$1,250.50") >= 0, true);
+  assert.equal(text.indexOf("Ask Mike Collections") >= 0, true);
+  assert.equal(text.indexOf("Helvetica-Oblique") >= 0, true);
+  assert.equal(text.indexOf("Y&B") >= 0, true);
+});
+
+test("long master body paginates without dropping invoice table", function () {
+  const type = resolveLetterType("reminder")!;
+  const long = new Array(24).fill("This paragraph keeps the collection letter flowing so the table can move to page two.");
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    template: printPackTemplate(type, {
+      subject: "Overflow {invoiceId}",
+      greeting: "Hello,",
+      paragraphs: long,
+      closing: "Sincerely",
+    }),
+    invoices: [invoice({ invoiceId: "PAGE-2" })],
+    asOf: "2026-09-18",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(/\/Count [2-9]\b/.test(text), true);
+  assert.equal(text.indexOf("PAGE-2") >= 0, true);
+  assert.equal(text.indexOf("AMOUNT DUE") >= 0, true);
+  assert.equal(text.indexOf("continued") >= 0, true);
+});
+
+test("letter layout stays on print-pack path and off Hermes / blast email / nte_*", function () {
+  const root = process.cwd();
+  const pdf = readFileSync(join(root, "app/lib/collections/letterPdf.ts"), "utf8");
+  const route = readFileSync(join(root, "app/api/collections/letters/pdf/route.ts"), "utf8");
+  const preview = readFileSync(join(root, "app/components/collections/LetterDocumentPreview.tsx"), "utf8");
+  assert.match(pdf, /AMOUNT DUE/);
+  assert.match(pdf, /PLEASE REMIT/);
+  assert.match(preview, /letter-sheet/);
+  assert.match(route, /buildCollectionLetterPdf/);
+  assert.doesNotMatch(pdf, /Hermes/i);
+  assert.doesNotMatch(pdf, /nte_/);
+  assert.doesNotMatch(pdf, /blast/i);
+  assert.doesNotMatch(route, /Hermes/i);
+  assert.doesNotMatch(preview, /Hermes/i);
 });
