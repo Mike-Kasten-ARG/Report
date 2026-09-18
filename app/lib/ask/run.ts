@@ -8,6 +8,11 @@ import {
   openaiAskTools,
   runAskTool,
 } from "../askTools";
+import {
+  collectionsAskSystemPrompt,
+  isCollectionsAskSurface,
+  suggestCollectionsAskTools,
+} from "../collections/askMike";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
@@ -86,6 +91,9 @@ function systemPrompt(
   product?: string,
   surface?: string
 ) {
+  if (isCollectionsAskSurface(surface)) {
+    return collectionsAskSystemPrompt({ customer: customer });
+  }
   const customerLine = customer
     ? "A customer is already selected: " +
       customer +
@@ -146,10 +154,6 @@ ${productLineLine}${
     predictMode
       ? "\nYou are in Predict mode. Call get_predictions. Lead with labeled forecasts (confidence, drivers, one action). Do not present forecasts as booked facts."
       : ""
-  }${
-    surface === "collections"
-      ? "\nThe user is in Ask Mike Collections (master-only). Prefer get_collections_aging, get_collections_tasks, and get_collections_kpis for aging buckets, follow-up queue, letters sent, promise-to-pay, and invoices exceeding promise. Next steps should point at /collections/homepage, /collections/task-list, /collections/letters, and /collections/over-promise."
-      : ""
   }`;
 }
 
@@ -168,10 +172,15 @@ function fallbackToolCalls(
   vendor: string,
   predictMode?: boolean,
   product?: string,
-  productLine?: string
+  productLine?: string,
+  surface?: string
 ) {
-  const names = suggestAskTools(question);
-  if (predictMode && names.indexOf("get_predictions") < 0) names.unshift("get_predictions");
+  const names = isCollectionsAskSurface(surface)
+    ? suggestCollectionsAskTools(question)
+    : suggestAskTools(question);
+  if (predictMode && !isCollectionsAskSurface(surface) && names.indexOf("get_predictions") < 0) {
+    names.unshift("get_predictions");
+  }
   const calls: { id: string; type: "function"; function: { name: string; arguments: string } }[] = [];
   for (let i = 0; i < names.length; i++) {
     calls.push({
@@ -269,7 +278,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     { role: "user", content: question },
   ];
 
-  const tools = openaiAskTools();
+  const tools = openaiAskTools({ surface: surface });
   let answer = "";
   let sources: AskSource[] = [];
   let nextSteps: AskNextStep[] = [];
@@ -303,7 +312,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     let toolCalls = msg.tool_calls && msg.tool_calls.length ? msg.tool_calls : null;
     if (!toolCalls && !usedFallback && needsGrounding(question)) {
       usedFallback = true;
-      toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, product, productLine);
+      toolCalls = fallbackToolCalls(question, customer, vendor, predictMode, product, productLine, surface);
       messages.push({
         role: "assistant",
         content: "",

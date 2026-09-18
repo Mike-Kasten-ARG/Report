@@ -1,15 +1,29 @@
 import { loadCollectionsAgingSummary } from "./loadAging";
+import { getLetterheadSettings } from "./letterhead";
+import { listLetterHistory } from "./letterAssign";
+import { listLetterTypeMasters } from "./letterTypeStore";
 import { loadCollectionsManagerStrip } from "./loadManagerStrip";
+import { loadOverPromiseWorklist } from "./loadOverPromise";
 import { loadCollectionTasks } from "./loadTasks";
+import { loadFollowUpRows } from "./followUpStore";
+import { listNotes, listPromises } from "./store";
 import {
   COLLECTIONS_ASK_TOOL_NAMES,
   compactAgingForAsk,
+  compactCalendarForAsk,
   compactKpisForAsk,
+  compactLetterheadForAsk,
+  compactLettersForAsk,
+  compactOverPromiseForAsk,
+  compactPromisesForAsk,
   compactTasksForAsk,
 } from "./askMike";
 import {
   COLLECTIONS_HOME_HREF,
+  COLLECTIONS_LETTERHEAD_HREF,
+  COLLECTIONS_LETTER_TYPES_HREF,
   COLLECTIONS_LETTERS_HREF,
+  COLLECTIONS_NOTES_HREF,
   COLLECTIONS_OVER_PROMISE_HREF,
   COLLECTIONS_TASK_LIST_HREF,
   collectionsLettersHref,
@@ -51,6 +65,15 @@ function masterGate(ctx: CollectionsAskCtx): CollectionsAskToolResult | null {
   return null;
 }
 
+function requireTenant(ctx: CollectionsAskCtx): CollectionsAskToolResult | null {
+  const denied = masterGate(ctx);
+  if (denied) return denied;
+  if (!String(ctx.tenantId || "").trim()) {
+    return { ok: false, error: "Select a tenant" };
+  }
+  return null;
+}
+
 function argText(args: Record<string, unknown>, key: string) {
   const text = String(args[key] == null ? "" : args[key]).trim();
   return text && text !== "all" ? text : "";
@@ -70,7 +93,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_aging",
     description:
-      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (0-30, 30-60, 60-90, 90-120, 120+). Master-only.",
+      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (0-30, 30-60, 60-90, 90-120, 120+). Who is past due. Master-only.",
     parameters: {
       type: "object",
       properties: {
@@ -165,8 +188,181 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
         nextSteps: [
           step("Open Aging Dashboard", COLLECTIONS_HOME_HREF),
           step("Open Letters", COLLECTIONS_LETTERS_HREF),
-          step("Open Task List", COLLECTIONS_TASK_LIST_HREF),
           step("Open invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_collections_letters",
+    description:
+      "Collection letter status from assign / print / email history. Reads history only — does not send blast email or change letter templates. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        customer: { type: "string", description: "Optional customer id" },
+        action: { type: "string", description: "Optional history action: assign, pdf, or email" },
+      },
+    },
+    run: async function (ctx, args) {
+      const denied = requireTenant(ctx);
+      if (denied) return denied;
+      const actionRaw = argText(args, "action").toLowerCase();
+      const action = actionRaw === "assign" || actionRaw === "pdf" || actionRaw === "email" ? actionRaw : null;
+      const events = await listLetterHistory({
+        tenantId: String(ctx.tenantId || ""),
+        filters: {
+          customerId: argText(args, "customer") || String(ctx.customer || "") || null,
+          invoiceId: null,
+          letterTypeId: null,
+          action: action,
+          from: null,
+          to: null,
+          limit: 100,
+        },
+      });
+      return {
+        ok: true,
+        data: compactLettersForAsk(events),
+        sources: [src("Collection letter history", COLLECTIONS_LETTERS_HREF, "assign / print / email")],
+        nextSteps: [
+          step("Open Letters", COLLECTIONS_LETTERS_HREF),
+          step("Open letter types", COLLECTIONS_LETTER_TYPES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_collections_promises",
+    description:
+      "Promise-to-pay and collection notes: who broke PTP, open vs broken amounts, recent call logs / promise notes. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        customer: { type: "string", description: "Optional customer id" },
+        broken: { type: "string", description: "Set true to only return broken PTP" },
+      },
+    },
+    run: async function (ctx, args) {
+      const denied = requireTenant(ctx);
+      if (denied) return denied;
+      const customer = argText(args, "customer") || String(ctx.customer || "");
+      const brokenOnly = /^(1|true|yes|broken)$/i.test(argText(args, "broken"));
+      const tenantId = String(ctx.tenantId || "");
+      const promises = await listPromises(tenantId, {
+        customerId: customer || null,
+        broken: brokenOnly,
+        limit: 500,
+      });
+      const notes = await listNotes(tenantId, {
+        customerId: customer || null,
+        limit: 40,
+      });
+      return {
+        ok: true,
+        data: compactPromisesForAsk(promises, notes),
+        sources: [
+          src("Promise-to-pay", COLLECTIONS_OVER_PROMISE_HREF, "open vs broken PTP"),
+          src("Collection notes", COLLECTIONS_NOTES_HREF, "call logs and promise notes"),
+        ],
+        nextSteps: [
+          step("Open invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF),
+          step("Open notes", COLLECTIONS_NOTES_HREF),
+          step("Open Task List", COLLECTIONS_TASK_LIST_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_collections_over_promise",
+    description:
+      "Invoices whose open AR exceeds related promise-to-pay, including broken PTPs. Same worklist as /collections/over-promise. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Optional customer search" },
+      },
+    },
+    run: async function (ctx, args) {
+      const denied = requireTenant(ctx);
+      if (denied) return denied;
+      const loaded = await loadOverPromiseWorklist({
+        tenantId: String(ctx.tenantId || ""),
+        companyTag: String(ctx.companyTag || ""),
+      });
+      const q = argText(args, "q") || argText(args, "customer") || String(ctx.customer || "");
+      let rows = loaded.rows;
+      if (q) {
+        const needle = q.toLowerCase();
+        rows = [];
+        for (let i = 0; i < loaded.rows.length; i++) {
+          const row = loaded.rows[i];
+          const hay = (row.customerId + " " + row.customerName + " " + row.invoiceId).toLowerCase();
+          if (hay.indexOf(needle) >= 0) rows.push(row);
+        }
+      }
+      return {
+        ok: true,
+        data: compactOverPromiseForAsk({
+          source: loaded.source,
+          promiseCount: loaded.promiseCount,
+          summary: loaded.summary,
+          rows: rows,
+        }),
+        sources: [src("Invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF, "open AR exceeds PTP")],
+        nextSteps: [
+          step("Open invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF),
+          step("Open Letters", COLLECTIONS_LETTERS_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_collections_letterhead",
+    description:
+      "Document settings: company sender name, whether a letterhead logo is set, and letter type names (not template bodies). Master-only.",
+    parameters: {
+      type: "object",
+      properties: {},
+    },
+    run: async function (ctx) {
+      const denied = requireTenant(ctx);
+      if (denied) return denied;
+      const settings = await getLetterheadSettings({ tenantId: String(ctx.tenantId || "") });
+      const types = await listLetterTypeMasters({ activeOnly: false, seedFallback: true });
+      return {
+        ok: true,
+        data: compactLetterheadForAsk(settings, types),
+        sources: [
+          src("Document settings", COLLECTIONS_LETTERHEAD_HREF, "sender and letterhead logo"),
+          src("Letter types", COLLECTIONS_LETTER_TYPES_HREF, "template catalog"),
+        ],
+        nextSteps: [
+          step("Open document settings", COLLECTIONS_LETTERHEAD_HREF),
+          step("Open letter types", COLLECTIONS_LETTER_TYPES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_collections_calendar",
+    description:
+      "Collections calendar follow-ups: overdue, due today, and upcoming followUpAt dates from the Task List calendar. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {},
+    },
+    run: async function (ctx) {
+      const denied = requireTenant(ctx);
+      if (denied) return denied;
+      const rows = await loadFollowUpRows(String(ctx.tenantId || ""));
+      return {
+        ok: true,
+        data: compactCalendarForAsk(rows),
+        sources: [src("Collections calendar", COLLECTIONS_TASK_LIST_HREF, "followUpAt")],
+        nextSteps: [
+          step("Open Task List calendar", COLLECTIONS_TASK_LIST_HREF),
+          step("Open notes", COLLECTIONS_NOTES_HREF),
         ],
       };
     },

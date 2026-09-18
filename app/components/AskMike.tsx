@@ -108,6 +108,7 @@ export default function AskMike({
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedDraftTick, setSavedDraftTick] = useState(0);
   const chips = starters && starters.length ? starters : STARTERS;
+  const collectionsSurface = surface === "collections";
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: "assistant",
@@ -118,7 +119,7 @@ export default function AskMike({
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
-  const predictOn = mode === "predict";
+  const predictOn = !collectionsSurface && mode === "predict";
 
   useEffect(() => {
     setPredictGroups(null);
@@ -132,6 +133,7 @@ export default function AskMike({
   }, [open, pendingSaved, pendingQuestion]);
 
   useEffect(() => {
+    if (collectionsSurface) return;
     if (!open || !predictOn || predictGroups || predictLoading) return;
     setPredictLoading(true);
     setPredictError(null);
@@ -164,7 +166,7 @@ export default function AskMike({
       .finally(function () {
         setPredictLoading(false);
       });
-  }, [open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
+  }, [collectionsSurface, open, predictOn, predictGroups, predictLoading, year, month, salesman, branch, productLine, priceGroup, tenantId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -174,10 +176,10 @@ export default function AskMike({
     if (!open) return;
     const next = String(pendingQuestion || "").trim();
     if (!next || loading) return;
-    if (pendingPredict) setMode("predict");
-    send(next, pendingPredict ? { predict: true } : undefined);
+    if (pendingPredict && !collectionsSurface) setMode("predict");
+    send(next, pendingPredict && !collectionsSurface ? { predict: true } : undefined);
     if (onPendingConsumed) onPendingConsumed();
-  }, [open, pendingQuestion, pendingPredict]);
+  }, [open, pendingQuestion, pendingPredict, collectionsSurface]);
 
   async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();
@@ -285,7 +287,10 @@ export default function AskMike({
       >
         <header className="p-4 border-b border-m-border flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold tracking-tight text-white">Ask Mike</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-white">
+              {collectionsSurface ? "Ask Mike · Collections" : "Ask Mike"}
+            </h2>
+            {collectionsSurface ? null : (
             <div className="mt-2 flex flex-wrap items-center gap-1">
               <button
                 type="button"
@@ -312,14 +317,24 @@ export default function AskMike({
                 Predict
               </button>
             </div>
+            )}
             <p className="text-xs text-m-text-muted mt-1">
-              {contextNote ? contextNote + " · " : ""}
-              Tenant data · year {year} · month {month} · salesman {salesman} · branch {branch}
-              {productLine && productLine !== "all" ? " · product line " + productLine : ""}
-              {priceGroup && priceGroup !== "all" ? " · price group " + priceGroup : ""}
-              {customer ? " · customer " + customer : ""}
-              {vendor ? " · vendor " + vendor : ""}
-              {product ? " · product " + product : ""}
+              {collectionsSurface
+                ? (contextNote || "Ask Mike Collections") + " · live tenant AR, letters, PTP, and follow-ups"
+                : (contextNote ? contextNote + " · " : "") +
+                  "Tenant data · year " +
+                  year +
+                  " · month " +
+                  month +
+                  " · salesman " +
+                  salesman +
+                  " · branch " +
+                  branch +
+                  (productLine && productLine !== "all" ? " · product line " + productLine : "") +
+                  (priceGroup && priceGroup !== "all" ? " · price group " + priceGroup : "") +
+                  (customer ? " · customer " + customer : "") +
+                  (vendor ? " · vendor " + vendor : "") +
+                  (product ? " · product " + product : "")}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -487,7 +502,7 @@ export default function AskMike({
           ) : null}
           {loading && (
             <div className="rounded-lg border border-m-border bg-m-card px-3 py-2 text-sm text-m-text-muted">
-              Mike is querying the tenant dashboards…
+              {collectionsSurface ? "Mike is querying Collections…" : "Mike is querying the tenant dashboards…"}
             </div>
           )}
           <div ref={bottomRef} />
@@ -510,7 +525,9 @@ export default function AskMike({
             }}
             rows={3}
             placeholder={
-              predictOn
+              collectionsSurface
+                ? "e.g. who's past due, who broke PTP, what should we chase today?"
+                : predictOn
                 ? "e.g. which SKUs are forecast to stock out? which accounts look like churn?"
                 : "e.g. YTD GP%, top return customers, open PO $, AR overdue"
             }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollectionsAskMikePanel from "../../components/CollectionsAskMikePanel";
 import LetterTypeMasterClient from "./LetterTypeMasterClient";
 
 export const dynamic = "force-dynamic";
@@ -9,5 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function LetterTypeMasterPage() {
-  return <LetterTypeMasterClient />;
+  return (
+    <div>
+      <CollectionsAskMikePanel />
+      <LetterTypeMasterClient />
+    </div>
+  );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import CollectionsAskMikePanel from "../../components/CollectionsAskMikePanel";
 import LetterheadSettingsForm from "../../components/collections/LetterheadSettingsForm";
 import { COLLECTIONS_LETTER_TYPES_HREF, COLLECTIONS_LETTERS_HREF } from "../../lib/collections/routes";
 
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 export default function LetterheadSettingsPage() {
   return (
     <div>
+      <CollectionsAskMikePanel />
       <div className="mb-6">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Document settings</h1>

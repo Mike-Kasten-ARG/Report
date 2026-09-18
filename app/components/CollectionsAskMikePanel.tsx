@@ -13,7 +13,7 @@ import {
 import AskMikeSaved from "./AskMikeSaved";
 
 /**
- * Light Ask Mike strip on Aging / Letters / Task List.
+ * Light Ask Mike strip on Collections pages.
  * Saved list + Run reuse AskMikeSaved (schedules included). Does not replace page cores.
  */
 export default function CollectionsAskMikePanel() {
@@ -43,14 +43,14 @@ export default function CollectionsAskMikePanel() {
   return (
     <section
       aria-label="Ask Mike in Collections"
-      className="mb-5 overflow-hidden rounded-xl border border-m-border bg-m-card/80"
+      className="mb-5 overflow-hidden rounded-xl border border-m-accent/35 bg-gradient-to-br from-m-card via-m-card/90 to-m-dark"
     >
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-m-accent">Ask Mike</p>
+          <p className="text-[10px] font-medium uppercase tracking-wide text-m-accent">Ask Mike desk</p>
           <p className="text-sm font-semibold text-white">{collectionsAskContextNote(surface)}</p>
           <p className="text-[11px] text-m-text-muted">
-            Saved prompts and run, same list as Ask Mike. Master-only Collections.
+            Master-only. Answers from aging, letters, follow-ups, PTP, notes, over-promise, and letterhead — not BI sales.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
@@ -82,7 +82,7 @@ export default function CollectionsAskMikePanel() {
         </div>
       </div>
       {!savedOpen ? (
-        <div className="flex flex-wrap gap-1.5 border-t border-m-border/70 px-3 py-2">
+        <div className="flex flex-wrap gap-1.5 border-t border-m-border/70 px-3 py-2.5">
           {starters.map(function (starter) {
             return (
               <button
@@ -91,7 +91,7 @@ export default function CollectionsAskMikePanel() {
                 onClick={function () {
                   openAskMike(starter.question);
                 }}
-                className="min-h-8 text-[11px] px-2.5 py-1 rounded-full border border-m-border text-m-text-muted hover:text-white hover:border-m-accent/50"
+                className="min-h-8 text-[11px] px-2.5 py-1 rounded-full border border-m-border bg-m-dark/40 text-m-text hover:text-white hover:border-m-accent/60"
               >
                 {starter.label}
               </button>
