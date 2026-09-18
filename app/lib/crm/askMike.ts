@@ -6,6 +6,7 @@
  * Off Hermes B2B. Not Ask Mike BI sales. Not Collections.
  */
 
+import { CRM_PREP_ACCOUNT_CHIP_LABEL, CRM_PREP_ACCOUNT_QUESTION, isPrepAccountQuestion } from "./accountTalkTrack";
 import { crmAccountHref } from "./accountsRoutes";
 import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_FIELD_HREF, CRM_HOME_HREF, CRM_TODAY_HREF, isCrmHomePath } from "./nav";
 import {
@@ -101,8 +102,18 @@ export function crmAskSurfaceLabel(surface: CrmAskSurface): string {
   return "Accounts";
 }
 
-export function crmAskStarters(_surface?: CrmAskSurface): CrmAskStarter[] {
-  return CRM_ASK_STARTERS.slice();
+export function crmAskStarters(
+  _surface?: CrmAskSurface,
+  opts?: { accountId?: string | null }
+): CrmAskStarter[] {
+  const starters = CRM_ASK_STARTERS.slice();
+  if (String((opts && opts.accountId) || "").trim()) {
+    starters.unshift({
+      label: CRM_PREP_ACCOUNT_CHIP_LABEL,
+      question: CRM_PREP_ACCOUNT_QUESTION,
+    });
+  }
+  return starters;
 }
 
 export function crmAskContextNote(surface: CrmAskSurface): string {
@@ -165,8 +176,10 @@ Rules:
 - Ask Mike CRM has no commissions. Never discuss commission, commission %, GP %, or pay. Quotes are status and $ only.
 - Forecasts come only from get_crm_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact.
 - Keep answers short and action-oriented: who to call, which opps are aging, which quotes expire, what just changed.
+- If the user asks to prep this account or wants a talk track, call get_crm_account_prep only (account-scoped). Lead with the tool's talkTrack 5-beat track: opener, variance flash (YTD vs prior direction + one driver), open opps (name, stage, $), last note/call takeaway, one ask. Do not invent numbers. If a beat is missing, say so and skip it. Point next steps at the account / opportunity hrefs from the tool. No commissions.
 
 Tools:
+- get_crm_account_prep: one-account talk track from existing variance, open opportunities, and last CRM notes/activities. Use when the user says prep / talk track / prep this account / call prep.
 - get_crm_accounts: accounts from public.nte_customer (credit hold, status, account number).
 - get_crm_contacts: customer contacts from public.nte_contacts (vendors excluded; name, email, phone, account).
 - get_crm_prospects: open prospects that are not accounts yet (public.crm_prospects).
@@ -189,6 +202,10 @@ function addCrmTool(hits: string[], name: string) {
 export function suggestCrmAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
+  if (isPrepAccountQuestion(question)) {
+    addCrmTool(hits, "get_crm_account_prep");
+    return hits;
+  }
   if (/predict|forecast|slip|expir|stall|likely to|will we win|conversion risk|at risk/.test(q)) {
     addCrmTool(hits, "get_crm_predictions");
   }
@@ -694,4 +711,5 @@ export const CRM_ASK_TOOL_NAMES = [
   "get_crm_open_opps_dash",
   "get_crm_audit",
   "get_crm_predictions",
+  "get_crm_account_prep",
 ] as const;

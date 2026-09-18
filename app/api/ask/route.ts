@@ -43,6 +43,7 @@ export async function POST(request: Request) {
       isMaster: scoped.tenant ? scoped.tenant.isMaster : false,
       tenantId: scoped.tenant ? scoped.tenant.tenantId : "",
       surface: body && body.surface,
+      prepContext: body && body.prepContext,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

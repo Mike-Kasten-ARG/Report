@@ -20,6 +20,7 @@ export default function CrmAskMikeHost() {
   const [askPending, setAskPending] = useState("");
   const [askPendingPredict, setAskPendingPredict] = useState(false);
   const [askPendingSaved, setAskPendingSaved] = useState(false);
+  const [askPendingPrep, setAskPendingPrep] = useState<unknown>(null);
 
   useEffect(() => {
     function onAsk(event: Event) {
@@ -27,6 +28,7 @@ export default function CrmAskMikeHost() {
       setAskPending(String(detail.question || "").trim());
       setAskPendingPredict(detail.predict === true);
       setAskPendingSaved(detail.saved === true);
+      setAskPendingPrep(detail.prepContext || null);
       setAskOpen(true);
     }
     window.addEventListener("mcubed:ask-mike", onAsk);
@@ -49,14 +51,16 @@ export default function CrmAskMikeHost() {
       pendingQuestion={askPending}
       pendingPredict={askPendingPredict}
       pendingSaved={askPendingSaved}
+      pendingPrepContext={askPendingPrep}
       surface="crm"
       welcome={CRM_ASK_WELCOME}
       contextNote={crmAskContextNote(surface)}
-      starters={crmAskStarters(surface)}
+      starters={crmAskStarters(surface, { accountId: account })}
       onPendingConsumed={function () {
         setAskPending("");
         setAskPendingPredict(false);
         setAskPendingSaved(false);
+        setAskPendingPrep(null);
       }}
     />
   );

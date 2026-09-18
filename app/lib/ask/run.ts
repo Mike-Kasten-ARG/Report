@@ -37,6 +37,7 @@ export type AskQuestionInput = {
   isMaster?: boolean;
   tenantId?: string | null;
   surface?: unknown;
+  prepContext?: unknown;
 };
 
 export type AskQuestionOk = {
@@ -293,8 +294,19 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     ...history.map(function (m) {
       return { role: m.role, content: m.content };
     }),
-    { role: "user", content: question },
+    {
+      role: "user",
+      content: question,
+    },
   ];
+  if (input.prepContext) {
+    messages.push({
+      role: "user",
+      content:
+        "Attached account prep context (use these facts only; do not invent numbers):\n" +
+        JSON.stringify(input.prepContext),
+    });
+  }
 
   const tools = openaiAskTools({ surface: surface });
   let answer = "";

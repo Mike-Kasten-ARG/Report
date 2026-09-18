@@ -218,15 +218,28 @@ function selectList(cols: ActivityColumns): string {
   ].join(",\n        ");
 }
 
-function accountMatchSql(cols: ActivityColumns, accountCustNum: string, params: unknown[]): string {
-  const parts: string[] = [];
-  if (cols.accountCustNum) {
-    params.push(accountCustNum);
-    parts.push(ident(cols.accountCustNum) + "::text = $" + params.length);
+function accountMatchSql(cols: ActivityColumns, accountCustNums: string[], params: unknown[]): string {
+  const keys: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < accountCustNums.length; i++) {
+    const key = text(accountCustNums[i]);
+    if (!key || seen[key]) continue;
+    seen[key] = true;
+    keys.push(key);
   }
-  if (cols.customer && cols.customer !== cols.accountCustNum) {
-    params.push(accountCustNum);
-    parts.push(ident(cols.customer) + "::text = $" + params.length);
+  if (!keys.length) {
+    throw new Error("accountCustNum is required");
+  }
+  const parts: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    if (cols.accountCustNum) {
+      params.push(keys[i]);
+      parts.push("TRIM(" + ident(cols.accountCustNum) + "::text) = $" + params.length);
+    }
+    if (cols.customer && cols.customer !== cols.accountCustNum) {
+      params.push(keys[i]);
+      parts.push("TRIM(" + ident(cols.customer) + "::text) = $" + params.length);
+    }
   }
   if (!parts.length) {
     throw new Error(crmMissingColumnError("public.crm_activities", "account_cust_num", "ADD COLUMN account_cust_num text"));
@@ -237,6 +250,8 @@ function accountMatchSql(cols: ActivityColumns, accountCustNum: string, params: 
 export type ListCrmFollowUpsOpts = {
   tenantId: string;
   accountCustNum?: string | null;
+  /** Inform cust_num text plus legacy nteCustomerId aliases. */
+  accountCustNums?: string[] | null;
   opportunityId?: string | null;
   dueOnOrBefore?: string | null;
   dueOnly?: boolean;
@@ -265,9 +280,11 @@ function dueFilterSql(
 
 function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: unknown[]): string {
   const parts = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
+  const accountKeys = Array.isArray(opts.accountCustNums) ? opts.accountCustNums.slice() : [];
   const accountCustNum = text(opts.accountCustNum);
+  if (accountCustNum) accountKeys.unshift(accountCustNum);
   const opportunityId = text(opts.opportunityId);
-  if (accountCustNum) parts.push(accountMatchSql(cols, accountCustNum, params));
+  if (accountKeys.length) parts.push(accountMatchSql(cols, accountKeys, params));
   if (opportunityId) {
     if (!cols.opportunity) parts.push("FALSE");
     else {
