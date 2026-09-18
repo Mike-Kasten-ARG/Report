@@ -44,9 +44,8 @@ export default async function CrmOpportunityDetailPage({
 }) {
   const opportunityId = decodeURIComponent(String(params.id || "")).trim();
   if (!opportunityId) notFound();
-  const requestedStageRaw = Array.isArray(searchParams && searchParams.stage)
-    ? searchParams.stage[0]
-    : searchParams && searchParams.stage;
+  const stageParam = searchParams && searchParams.stage;
+  const requestedStageRaw = Array.isArray(stageParam) ? stageParam[0] : stageParam;
 
   let error = "";
   let data = null;
