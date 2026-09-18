@@ -2,7 +2,7 @@
 
 import CrmActivityPanel from "./CrmActivityPanel";
 
-/** Additive Account detail slot. Coder 2 owns Collections bridge on this page. */
+/** Additive Account detail slot. Collections chrome stays on /collections/* only. */
 export default function AccountActivitySlot({
   nteCustomerId,
   accountName,
