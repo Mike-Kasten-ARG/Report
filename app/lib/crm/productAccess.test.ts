@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { canAccessCrmProduct, readTenantProductFlags } from "./productAccess";
+
+test("master CRM access matches current LIVE gate", function () {
+  assert.equal(canAccessCrmProduct({ isMaster: true }), true);
+  assert.equal(canAccessCrmProduct({ is_master: true }), true);
+  assert.equal(canAccessCrmProduct({ isMaster: true, tenantFlags: { crm: false } }), true);
+  assert.equal(canAccessCrmProduct({ isMaster: false }), false);
+  assert.equal(canAccessCrmProduct({}), false);
+});
+
+test("tenant CRM flag is a hook — only explicit true unlocks non-master", function () {
+  assert.equal(canAccessCrmProduct({ isMaster: false, tenantFlags: { crm: true } }), true);
+  assert.equal(canAccessCrmProduct({ isMaster: false, tenantFlags: { crm: false } }), false);
+  assert.equal(canAccessCrmProduct({ isMaster: false, tenantFlags: { crm: null } }), false);
+  assert.equal(canAccessCrmProduct({ isMaster: false, tenantFlags: {} }), false);
+});
+
+test("readTenantProductFlags stays null until tenant auth lands a field", function () {
+  assert.equal(readTenantProductFlags(undefined), null);
+  assert.equal(readTenantProductFlags(null), null);
+  assert.equal(readTenantProductFlags({ tenantId: "t1", isMaster: true }), null);
+  assert.deepEqual(readTenantProductFlags({ productFlags: { crm: true } }), {
+    crm: true,
+    collections: null,
+  });
+  assert.deepEqual(readTenantProductFlags({ tenantProductFlags: { crm: false, collections: true } }), {
+    crm: false,
+    collections: true,
+  });
+  assert.deepEqual(readTenantProductFlags({ crmEnabled: true }), { crm: true, collections: null });
+});

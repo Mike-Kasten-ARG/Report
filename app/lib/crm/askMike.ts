@@ -7,7 +7,7 @@
  */
 
 import { crmAccountHref } from "./accountsRoutes";
-import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_CONTACTS_HREF } from "./nav";
+import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF, isCrmHomePath } from "./nav";
 import {
   CRM_OPPORTUNITIES_DASH_HREF,
   CRM_OPPORTUNITIES_HREF,
@@ -18,6 +18,7 @@ import { crmProspectHref } from "./prospectRoutes";
 import { crmContactDetailHref } from "./routes";
 
 export const CRM_ASK_SURFACE_IDS = [
+  "home",
   "accounts",
   "contacts",
   "prospects",
@@ -61,6 +62,7 @@ export const CRM_ASK_STARTERS: CrmAskStarter[] = [
 
 export function crmAskSurface(pathname: string): CrmAskSurface {
   const path = String(pathname || "");
+  if (isCrmHomePath(path)) return "home";
   if (path === CRM_CONTACTS_HREF || path.indexOf(CRM_CONTACTS_HREF + "/") === 0) return "contacts";
   if (path === "/crm/prospects" || path.indexOf("/crm/prospects/") === 0) return "prospects";
   if (path === CRM_QUOTES_HREF || path.indexOf(CRM_QUOTES_HREF + "/") === 0) return "quotes";
@@ -76,6 +78,7 @@ export function crmAskSurface(pathname: string): CrmAskSurface {
 }
 
 export function crmAskSurfaceLabel(surface: CrmAskSurface): string {
+  if (surface === "home") return "Home";
   if (surface === "contacts") return "Contacts";
   if (surface === "prospects") return "Prospects";
   if (surface === "opportunities") return "Opportunities";
@@ -95,6 +98,7 @@ export function crmAskContextNote(surface: CrmAskSurface): string {
 }
 
 export function crmAskHref(surface: CrmAskSurface): string {
+  if (surface === "home") return CRM_HOME_HREF;
   if (surface === "contacts") return CRM_CONTACTS_HREF;
   if (surface === "prospects") return CRM_ACCOUNTS_FROM_PROSPECTS;
   if (surface === "opportunities") return CRM_OPPORTUNITIES_HREF;
@@ -138,8 +142,8 @@ Rules:
 - Every number must come from a CRM tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
 - Quote accounts (nte_customer), contacts (nte_contacts), prospects, opportunities, quotes, the open-opps dash, and audit exactly as the tools return them.
 - Cite the metric name and the as-of / close / created date from the tool JSON.
-- Name the source page in plain language (Accounts, Contacts, Prospects, Opportunities, Quotes, Open Opportunities Dash, Audit).
-- Next steps should point at CRM routes only: /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/activity, /crm/audit.
+- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Opportunities, Quotes, Open Opportunities Dash, Audit).
+- Next steps should point at CRM routes only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/activity, /crm/audit.
 - If a tool returns error or empty data, say you do not have that data and name the right CRM page. Do not fill gaps with guesses.
 - Do not answer sales scorecards, inventory, purchasing, GL, or generic BI questions. Say those live in Ask Mike BI, not CRM.
 - Do not answer aging buckets, PTP, collection letters, or follow-up calendars. Say those live in Ask Mike Collections, not CRM.

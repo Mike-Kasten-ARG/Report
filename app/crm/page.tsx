@@ -1,6 +1,51 @@
-import { redirect } from "next/navigation";
-import { CRM_HOME_HREF } from "../lib/crm/nav";
+import type { Metadata } from "next";
+import { auth } from "../../auth";
+import CrmHomepage from "../components/crm/CrmHomepage";
+import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import {
+  crmHomepageActions,
+  crmHomepageKpiCards,
+  crmHomepageTiles,
+  emptyCrmHomepageKpis,
+} from "../lib/crm/homepage";
+import { loadCrmHomepage } from "../lib/crm/loadHomepage";
+import { canAccessCrmProduct, readTenantProductFlags } from "../lib/crm/productAccess";
 
-export default function CrmIndexPage() {
-  redirect(CRM_HOME_HREF);
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Home · Ask Mike CRM",
+  description: "Ask Mike CRM command center — pipeline KPIs, launch cards, and next actions.",
+};
+
+export default async function CrmIndexPage() {
+  const session = await auth();
+  const user = session && session.user;
+  const tenantFlags = readTenantProductFlags(user);
+  const canAccess = canAccessCrmProduct({
+    isMaster: !!(user && user.isMaster),
+    tenantFlags: tenantFlags,
+  });
+  const username = user && user.username ? String(user.username) : "";
+  const tenantName = tenantLabelFromSession(user);
+
+  let kpis = emptyCrmHomepageKpis();
+  let warnings: string[] = [];
+  if (canAccess) {
+    const loaded = await loadCrmHomepage();
+    kpis = loaded.kpis;
+    warnings = loaded.warnings;
+  }
+
+  return (
+    <CrmHomepage
+      username={username}
+      tenantName={tenantName}
+      canAccess={canAccess}
+      kpiCards={crmHomepageKpiCards(kpis)}
+      tiles={crmHomepageTiles(kpis)}
+      actions={crmHomepageActions()}
+      warnings={warnings}
+    />
+  );
 }

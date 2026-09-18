@@ -1,0 +1,189 @@
+"use client";
+
+import Link from "next/link";
+import { CRM_PRODUCT_NAME } from "../../lib/brand";
+import { openAskMike } from "../../lib/askMikeOpen";
+import type { CrmHomepageAction, CrmHomepageKpiCard, CrmHomepageTile } from "../../lib/crm/homepage";
+
+type CrmHomepageProps = {
+  username: string;
+  tenantName: string;
+  canAccess: boolean;
+  kpiCards: CrmHomepageKpiCard[];
+  tiles: CrmHomepageTile[];
+  actions: CrmHomepageAction[];
+  warnings: string[];
+};
+
+function launchAskMike(question?: string) {
+  openAskMike(question || "");
+}
+
+export default function CrmHomepage({
+  username,
+  tenantName,
+  canAccess,
+  kpiCards,
+  tiles,
+  actions,
+  warnings,
+}: CrmHomepageProps) {
+  if (!canAccess) {
+    return (
+      <div className="relative mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{CRM_PRODUCT_NAME}</p>
+        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">CRM is not on this tenant</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-m-text-muted">
+          Ask Mike CRM stays hidden until this tenant has the CRM product flag. Master access is unchanged.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-8 h-56 overflow-hidden">
+        <div className="absolute left-6 top-0 h-44 w-44 rounded-full bg-m-accent/20 blur-3xl" />
+        <div className="absolute right-10 top-8 h-36 w-36 rounded-full bg-m-accent-2/25 blur-3xl" />
+      </div>
+
+      <header className="relative mb-8 sm:mb-10">
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{CRM_PRODUCT_NAME}</p>
+        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+          {username ? "Welcome back, " + username : "Welcome back"}
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-m-text-muted">
+          {tenantName ? tenantName + ". " : ""}
+          Pipeline, book, and next actions — same command-center shape as Ask Mike BI.
+        </p>
+      </header>
+
+      {warnings.length ? (
+        <p className="relative mb-5 text-sm text-amber-200" role="status">
+          {warnings[0]}
+          {warnings.length > 1 ? " +" + (warnings.length - 1) + " more." : ""}
+        </p>
+      ) : null}
+
+      <section aria-label="CRM KPIs" className="relative mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {kpiCards.map(function (card) {
+          return (
+            <Link
+              key={card.id}
+              href={card.href}
+              className="rounded-2xl border border-m-accent/35 bg-m-card/90 p-4 shadow-[0_0_24px_rgba(56,189,248,0.08)] transition-colors hover:border-m-accent hover:bg-m-card focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
+            >
+              <p className="text-[11px] font-medium uppercase tracking-wider text-m-accent">{card.title}</p>
+              <p className="mt-1.5 break-words text-xl font-semibold tracking-tight text-white sm:text-2xl">
+                {card.value}
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-m-text-muted">{card.subtitle}</p>
+            </Link>
+          );
+        })}
+      </section>
+
+      <div className="relative mb-6 flex flex-wrap gap-2" aria-label="Next actions">
+        {actions.map(function (action) {
+          if (action.askMike) {
+            return (
+              <button
+                key={action.id}
+                type="button"
+                onClick={function () {
+                  launchAskMike(action.question);
+                }}
+                className="inline-flex min-h-10 items-center rounded-full border border-m-accent bg-m-accent px-3.5 text-sm font-semibold text-m-on-accent hover:opacity-90"
+              >
+                {action.label}
+              </button>
+            );
+          }
+          return (
+            <Link
+              key={action.id}
+              href={action.href || "/crm"}
+              className="inline-flex min-h-10 items-center rounded-full border border-m-accent/40 bg-m-dark/60 px-3.5 text-sm font-medium text-white hover:border-m-accent hover:bg-m-card"
+            >
+              {action.label}
+            </Link>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={function () {
+          launchAskMike("");
+        }}
+        className="group relative mb-6 flex w-full min-h-[4.5rem] items-center gap-4 rounded-2xl border border-m-accent/50 bg-gradient-to-r from-m-card via-m-card/90 to-m-dark px-5 py-4 text-left shadow-[0_0_28px_rgba(56,189,248,0.12)] transition-colors hover:border-m-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
+      >
+        <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-m-accent text-lg font-semibold text-m-on-accent">
+          AI
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-white">Ask Mike</span>
+          <span className="mt-0.5 block text-sm text-m-text-muted">
+            Ask about open opps, quotes, prospects, credit hold, or what just changed.
+          </span>
+        </span>
+        <span className="hidden text-sm font-medium text-m-accent sm:inline">Open</span>
+      </button>
+
+      <nav aria-label="CRM modules" className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+        {tiles.map(function (tile) {
+          const body = (
+            <>
+              <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-m-accent/15 text-2xl">
+                {tile.icon}
+              </span>
+              <span className="flex items-start justify-between gap-3">
+                <span className="text-lg font-semibold tracking-tight text-white">{tile.name}</span>
+                {tile.metric ? (
+                  <span className="shrink-0 text-right">
+                    <span className="block text-lg font-semibold tabular-nums text-m-accent">{tile.metric}</span>
+                    {tile.metricLabel ? (
+                      <span className="block text-[11px] uppercase tracking-wide text-m-text-muted">
+                        {tile.metricLabel}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+              </span>
+              <span className="mt-1.5 text-sm leading-relaxed text-m-text-muted">{tile.blurb}</span>
+              <span className="mt-auto pt-4 text-sm font-medium text-m-accent">
+                {tile.askMike ? "Ask" : "Open"}
+                <span className="inline-block transition-transform group-hover:translate-x-0.5"> →</span>
+              </span>
+            </>
+          );
+
+          if (tile.askMike) {
+            return (
+              <button
+                key={tile.id}
+                type="button"
+                onClick={function () {
+                  launchAskMike("");
+                }}
+                className="group flex min-h-[9.5rem] flex-col rounded-2xl border border-m-accent/40 bg-m-card p-5 text-left transition-colors hover:border-m-accent hover:bg-m-card/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark sm:min-h-[10.5rem] sm:p-6"
+              >
+                {body}
+              </button>
+            );
+          }
+
+          return (
+            <Link
+              key={tile.id}
+              href={tile.href}
+              className="group flex min-h-[9.5rem] flex-col rounded-2xl border border-m-border bg-m-card p-5 transition-colors hover:border-m-accent/70 hover:bg-m-card/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark sm:min-h-[10.5rem] sm:p-6"
+            >
+              {body}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

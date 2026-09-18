@@ -6,25 +6,30 @@ import {
   CRM_AUDIT_HREF,
   CRM_CONTACTS_HREF,
   CRM_HOME_HREF,
+  CRM_HOMEPAGE_HREF,
   CRM_NAV,
   CRM_OPPORTUNITIES_HREF,
   crmNavActive,
+  isCrmHomePath,
 } from "./nav";
 
-test("CRM shell nav is Accounts | Contacts | Opportunities | Activity | Audit", function () {
+test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | Audit", function () {
   assert.deepEqual(CRM_NAV, [
+    { id: "home", name: "Home", path: "/crm" },
     { id: "accounts", name: "Accounts", path: "/crm/accounts" },
     { id: "contacts", name: "Contacts", path: "/crm/contacts" },
     { id: "opportunities", name: "Opportunities", path: "/crm/opportunities" },
     { id: "activity", name: "Activity", path: "/crm/activity" },
     { id: "audit", name: "Audit", path: "/crm/audit" },
   ]);
-  assert.equal(CRM_HOME_HREF, "/crm/accounts");
+  assert.equal(CRM_HOME_HREF, "/crm");
+  assert.equal(CRM_HOMEPAGE_HREF, "/crm/homepage");
   assert.equal(CRM_ACCOUNTS_HREF, "/crm/accounts");
   assert.equal(CRM_CONTACTS_HREF, "/crm/contacts");
   assert.equal(CRM_OPPORTUNITIES_HREF, "/crm/opportunities");
   assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
   assert.equal(CRM_AUDIT_HREF, "/crm/audit");
+  assert.equal(CRM_NAV[0].id, "home");
   assert.equal(CRM_NAV[CRM_NAV.length - 1].id, "audit");
   assert.equal(
     CRM_NAV.some(function (item) {
@@ -58,4 +63,16 @@ test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function 
   assert.equal(crmNavActive("/crm/audit", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_AUDIT_HREF), false);
   assert.equal(crmNavActive("/crm/accounts", CRM_AUDIT_HREF), false);
+});
+
+test("Home nav is exact /crm and /crm/homepage only", function () {
+  assert.equal(isCrmHomePath("/crm"), true);
+  assert.equal(isCrmHomePath("/crm/"), true);
+  assert.equal(isCrmHomePath("/crm/homepage"), true);
+  assert.equal(isCrmHomePath("/crm/accounts"), false);
+  assert.equal(crmNavActive("/crm", CRM_HOME_HREF), true);
+  assert.equal(crmNavActive("/crm/homepage", CRM_HOME_HREF), true);
+  assert.equal(crmNavActive("/crm/accounts", CRM_HOME_HREF), false);
+  assert.equal(crmNavActive("/crm/contacts", CRM_HOME_HREF), false);
+  assert.equal(crmNavActive("/crm/opportunities", CRM_HOME_HREF), false);
 });

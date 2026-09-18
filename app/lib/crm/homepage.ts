@@ -1,0 +1,232 @@
+/**
+ * Ask Mike CRM homepage catalog — KPI strip, launch cards, next actions.
+ * Pure / client-safe. Server load lives in loadHomepage.ts.
+ */
+
+import { CRM_ACCOUNTS_HREF } from "./accountsRoutes";
+import { formatCrmMoney } from "./opportunityModel";
+import type { OpenOpportunitiesDash } from "./opportunitiesDash";
+import { CRM_OPPORTUNITIES_DASH_HREF, CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "./opportunityRoutes";
+import { CRM_PROSPECT_STATUS_OPEN } from "./prospectModel";
+import { CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF } from "./nav";
+
+export const CRM_NEW_PROSPECT_DAYS = 30;
+
+export type CrmHomepageKpis = {
+  openOpportunities: number | null;
+  pipelineAmount: number | null;
+  weightedPipelineAmount: number | null;
+  openProspects: number | null;
+  newProspects: number | null;
+  quotes: number | null;
+};
+
+export type CrmHomepageKpiCard = {
+  id: string;
+  title: string;
+  value: string;
+  subtitle: string;
+  href: string;
+};
+
+export type CrmHomepageTile = {
+  id: "accounts" | "contacts" | "prospects" | "opportunities" | "quotes" | "audit" | "ask-mike";
+  name: string;
+  href: string;
+  icon: string;
+  blurb: string;
+  metric?: string;
+  metricLabel?: string;
+  askMike?: boolean;
+};
+
+export type CrmHomepageAction = {
+  id: string;
+  label: string;
+  href?: string;
+  askMike?: boolean;
+  question?: string;
+};
+
+export function emptyCrmHomepageKpis(): CrmHomepageKpis {
+  return {
+    openOpportunities: null,
+    pipelineAmount: null,
+    weightedPipelineAmount: null,
+    openProspects: null,
+    newProspects: null,
+    quotes: null,
+  };
+}
+
+export function formatCrmHomepageCount(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return String(Math.round(value));
+}
+
+export function formatCrmHomepageMoney(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return formatCrmMoney(value);
+}
+
+export function isOpenProspectStatus(status?: string | null): boolean {
+  const text = String(status == null ? "" : status).trim().toLowerCase();
+  return !text || text === CRM_PROSPECT_STATUS_OPEN;
+}
+
+export function isNewProspect(createdAt: string | null | undefined, now: Date): boolean {
+  const created = Date.parse(String(createdAt || ""));
+  if (!Number.isFinite(created)) return false;
+  const age = now.getTime() - created;
+  return age >= 0 && age <= CRM_NEW_PROSPECT_DAYS * 86400000;
+}
+
+export function buildCrmHomepageKpis(opts: {
+  dash?: OpenOpportunitiesDash | null;
+  prospects?: Array<{ status?: string | null; createdAt?: string | null }> | null;
+  quotes?: Array<{ status?: string | null }> | null;
+  now?: Date;
+}): CrmHomepageKpis {
+  const kpis = emptyCrmHomepageKpis();
+  if (opts.dash) {
+    kpis.openOpportunities = opts.dash.totalOpen.count;
+    kpis.pipelineAmount = opts.dash.totalOpen.amount;
+    kpis.weightedPipelineAmount = opts.dash.weightedPipeline.amount;
+  }
+  if (opts.prospects) {
+    const now = opts.now || new Date();
+    let open = 0;
+    let fresh = 0;
+    for (let i = 0; i < opts.prospects.length; i++) {
+      const row = opts.prospects[i];
+      if (isOpenProspectStatus(row.status)) open += 1;
+      if (isNewProspect(row.createdAt, now)) fresh += 1;
+    }
+    kpis.openProspects = open;
+    kpis.newProspects = fresh;
+  }
+  if (opts.quotes) kpis.quotes = opts.quotes.length;
+  return kpis;
+}
+
+export function crmHomepageKpiCards(kpis: CrmHomepageKpis): CrmHomepageKpiCard[] {
+  const newProspects = formatCrmHomepageCount(kpis.newProspects);
+  return [
+    {
+      id: "open-opps",
+      title: "Open opportunities",
+      value: formatCrmHomepageCount(kpis.openOpportunities),
+      subtitle: "Lead and Quote on the open dash.",
+      href: CRM_OPPORTUNITIES_DASH_HREF,
+    },
+    {
+      id: "pipeline",
+      title: "Pipeline $",
+      value: formatCrmHomepageMoney(kpis.pipelineAmount),
+      subtitle: "Total open opportunity amount.",
+      href: CRM_OPPORTUNITIES_DASH_HREF,
+    },
+    {
+      id: "weighted",
+      title: "Weighted pipeline",
+      value: formatCrmHomepageMoney(kpis.weightedPipelineAmount),
+      subtitle: "Stage weights, or row probability when set.",
+      href: CRM_OPPORTUNITIES_DASH_HREF,
+    },
+    {
+      id: "prospects",
+      title: "Open prospects",
+      value: formatCrmHomepageCount(kpis.openProspects),
+      subtitle:
+        kpis.newProspects == null
+          ? "Not accounts yet — create from Accounts."
+          : newProspects + (kpis.newProspects === 1 ? " new in the last 30 days." : " new in the last 30 days."),
+      href: CRM_ACCOUNTS_HREF,
+    },
+    {
+      id: "quotes",
+      title: "Quotes",
+      value: formatCrmHomepageCount(kpis.quotes),
+      subtitle: "Quotes in this tenant book.",
+      href: CRM_QUOTES_HREF,
+    },
+  ];
+}
+
+export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
+  return [
+    {
+      id: "accounts",
+      name: "Accounts",
+      href: CRM_ACCOUNTS_HREF,
+      icon: "🏢",
+      blurb: "Search the book, open an account, or create a prospect.",
+    },
+    {
+      id: "contacts",
+      name: "Contacts",
+      href: CRM_CONTACTS_HREF,
+      icon: "👤",
+      blurb: "People on accounts — email, phone, and hygiene.",
+    },
+    {
+      id: "prospects",
+      name: "Prospects",
+      href: CRM_ACCOUNTS_HREF,
+      icon: "🌱",
+      blurb: "Companies that are not accounts yet. Create from Accounts.",
+      metric: formatCrmHomepageCount(kpis.openProspects),
+      metricLabel: "open",
+    },
+    {
+      id: "opportunities",
+      name: "Open Opportunities",
+      href: CRM_OPPORTUNITIES_DASH_HREF,
+      icon: "📈",
+      blurb: "KPI dash and pipeline — Lead to Quote to Won or Lost.",
+      metric: formatCrmHomepageCount(kpis.openOpportunities),
+      metricLabel: "open",
+    },
+    {
+      id: "quotes",
+      name: "Quotes",
+      href: CRM_QUOTES_HREF,
+      icon: "🧾",
+      blurb: "Quotes on opportunities. Open a row to work the deal.",
+      metric: formatCrmHomepageCount(kpis.quotes),
+      metricLabel: "in book",
+    },
+    {
+      id: "audit",
+      name: "Audit",
+      href: CRM_AUDIT_HREF,
+      icon: "📋",
+      blurb: "Creates, wins, and losses — what just changed.",
+    },
+    {
+      id: "ask-mike",
+      name: "Ask Mike",
+      href: CRM_HOME_HREF,
+      icon: "AI",
+      blurb: "Ask about pipeline, quotes, prospects, or what just changed.",
+      askMike: true,
+    },
+  ];
+}
+
+export function crmHomepageActions(): CrmHomepageAction[] {
+  return [
+    { id: "pipeline", label: "Work the pipeline", href: CRM_OPPORTUNITIES_HREF },
+    { id: "dash", label: "Open opportunities dash", href: CRM_OPPORTUNITIES_DASH_HREF },
+    { id: "quotes", label: "Review quotes", href: CRM_QUOTES_HREF },
+    { id: "prospect", label: "Add a prospect", href: CRM_ACCOUNTS_HREF },
+    { id: "audit", label: "What changed", href: CRM_AUDIT_HREF },
+    { id: "ask", label: "Ask Mike", askMike: true, question: "" },
+  ];
+}
+
+export function crmHomepageTileIds(tiles: CrmHomepageTile[]): string[] {
+  return tiles.map(function (tile) {
+    return tile.id;
+  });
+}
