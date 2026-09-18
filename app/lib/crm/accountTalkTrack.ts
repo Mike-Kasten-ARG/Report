@@ -214,42 +214,42 @@ function varianceDriver(variance: AccountTalkTrackVariance): { label: string; de
 function formatVarianceFlash(variance: AccountTalkTrackVariance | null | undefined): string {
   if (!variance) return "";
   const kind = text(variance.currentKind) === "MTD" ? "MTD" : "YTD";
-  const hasYtd = hasNumber(variance.ytd);
-  const hasLytd = hasNumber(variance.lytd);
-  const hasDelta = hasNumber(variance.delta);
-  const hasPct = hasNumber(variance.pct);
+  const ytd = hasNumber(variance.ytd) ? variance.ytd : null;
+  const lytd = hasNumber(variance.lytd) ? variance.lytd : null;
+  const delta = hasNumber(variance.delta) ? variance.delta : null;
+  const pct = hasNumber(variance.pct) ? variance.pct : null;
   let direction = parseDirection(variance.direction);
-  if (!direction && hasYtd && hasLytd) direction = directionFromDelta(variance.ytd - variance.lytd);
-  if (!direction && hasDelta) direction = directionFromDelta(variance.delta);
+  if (!direction && ytd != null && lytd != null) direction = directionFromDelta(ytd - lytd);
+  if (!direction && delta != null) direction = directionFromDelta(delta);
   const driver = varianceDriver(variance);
 
-  if (!hasYtd && !hasLytd && !hasDelta && !hasPct && !direction && !driver.label) return "";
+  if (ytd == null && lytd == null && delta == null && pct == null && !direction && !driver.label) return "";
 
   let head = "";
-  if (hasYtd && hasLytd) {
-    head = kind + " " + formatTalkMoney(variance.ytd) + " vs prior " + formatTalkMoney(variance.lytd);
+  if (ytd != null && lytd != null) {
+    head = kind + " " + formatTalkMoney(ytd) + " vs prior " + formatTalkMoney(lytd);
     if (direction) head += ", " + direction;
-    if (hasDelta) head += " " + formatTalkDelta(variance.delta);
-    if (hasPct) head += " (" + formatTalkPct(variance.pct) + ")";
-  } else if (hasYtd) {
-    head = kind + " " + formatTalkMoney(variance.ytd);
+    if (delta != null) head += " " + formatTalkDelta(delta);
+    if (pct != null) head += " (" + formatTalkPct(pct) + ")";
+  } else if (ytd != null) {
+    head = kind + " " + formatTalkMoney(ytd);
     if (direction) head += ", " + direction + " vs prior";
-    if (hasDelta) head += " " + formatTalkDelta(variance.delta);
-    if (hasPct) head += " (" + formatTalkPct(variance.pct) + ")";
-  } else if (hasLytd) {
-    head = kind + " vs prior " + formatTalkMoney(variance.lytd);
+    if (delta != null) head += " " + formatTalkDelta(delta);
+    if (pct != null) head += " (" + formatTalkPct(pct) + ")";
+  } else if (lytd != null) {
+    head = kind + " vs prior " + formatTalkMoney(lytd);
     if (direction) head += ", " + direction;
-    if (hasDelta) head += " " + formatTalkDelta(variance.delta);
-    if (hasPct) head += " (" + formatTalkPct(variance.pct) + ")";
+    if (delta != null) head += " " + formatTalkDelta(delta);
+    if (pct != null) head += " (" + formatTalkPct(pct) + ")";
   } else if (direction) {
     head = kind + " is " + direction + " vs prior";
-    if (hasDelta) head += " " + formatTalkDelta(variance.delta);
-    if (hasPct) head += " (" + formatTalkPct(variance.pct) + ")";
-  } else if (hasDelta) {
-    head = kind + " vs prior " + formatTalkDelta(variance.delta);
-    if (hasPct) head += " (" + formatTalkPct(variance.pct) + ")";
-  } else if (hasPct) {
-    head = kind + " vs prior " + formatTalkPct(variance.pct);
+    if (delta != null) head += " " + formatTalkDelta(delta);
+    if (pct != null) head += " (" + formatTalkPct(pct) + ")";
+  } else if (delta != null) {
+    head = kind + " vs prior " + formatTalkDelta(delta);
+    if (pct != null) head += " (" + formatTalkPct(pct) + ")";
+  } else if (pct != null) {
+    head = kind + " vs prior " + formatTalkPct(pct);
   }
 
   if (head && !/[.!?]$/.test(head)) head += ".";

@@ -6,11 +6,19 @@ import { useState } from "react";
 import OpportunitySoftnessChip from "../../components/crm/OpportunitySoftnessChip";
 import { useDeskOpportunityVariance } from "../../components/crm/OpportunityVarianceScope";
 import { UiEmpty } from "../../components/UiStates";
+import OpportunityStaleBadge from "../../components/crm/OpportunityStaleBadge";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney, hasRequiredNextAction } from "../../lib/crm/opportunityModel";
 import { crmOpportunityApiHref, crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
+import { staleEmptyCopy, type CrmStaleOpportunity } from "../../lib/crm/stalePipeline";
 
-export default function OpenOpportunitiesTable({ opportunities }: { opportunities: CrmOpportunity[] }) {
+export default function OpenOpportunitiesTable({
+  opportunities,
+  staleOnly,
+}: {
+  opportunities: Array<CrmOpportunity | CrmStaleOpportunity>;
+  staleOnly?: boolean;
+}) {
   const variance = useDeskOpportunityVariance(opportunities);
   const router = useRouter();
   const [pendingId, setPendingId] = useState("");
@@ -45,7 +53,7 @@ export default function OpenOpportunitiesTable({ opportunities }: { opportunitie
   }
 
   if (!opportunities.length) {
-    return <UiEmpty>No open opportunities yet.</UiEmpty>;
+    return <UiEmpty>{staleOnly ? staleEmptyCopy() : "No open opportunities yet."}</UiEmpty>;
   }
 
   return (
@@ -72,15 +80,26 @@ export default function OpenOpportunitiesTable({ opportunities }: { opportunitie
           <tbody>
             {opportunities.map(function (opp) {
               const busy = pendingId === opp.id;
+              const stale = "stale" in opp ? !!opp.stale : false;
               return (
-                <tr key={opp.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
+                <tr
+                  key={opp.id}
+                  className={
+                    "border-b border-l-2 border-m-border/50 hover:bg-white/[0.03] " +
+                    (stale ? "border-l-red-500 bg-red-500/[0.06]" : "border-l-transparent")
+                  }
+                  data-stale={stale ? "1" : "0"}
+                >
                   <td className="px-4 py-3">
-                    <Link
-                      href={crmOpportunityHref(opp.id)}
-                      className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
-                    >
-                      {opp.name}
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={crmOpportunityHref(opp.id)}
+                        className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
+                      >
+                        {opp.name}
+                      </Link>
+                      <OpportunityStaleBadge mark={"stale" in opp ? opp : null} />
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     {opp.accountHref ? (

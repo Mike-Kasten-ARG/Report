@@ -7,6 +7,8 @@ import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { formatCrmMoney, opportunityMatchesQuery, buildOpportunityPipeline } from "../../lib/crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, CRM_QUOTES_HREF, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
+import { attachStalePipeline } from "../../lib/crm/stalePipelineLoad";
+import { filterStaleOpportunities, staleDaysFromParams, staleOnlyFromParams } from "../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../components/crm/OpportunityVarianceScope";
 import CrmOpportunitiesFrame from "./CrmOpportunitiesFrame";
 import OpenOpportunitiesTable from "./OpenOpportunitiesTable";
@@ -15,6 +17,7 @@ import OpportunitiesSoftnessBar from "./OpportunitiesSoftnessBar";
 import OpportunityEditor, { type AccountOption } from "./OpportunityEditor";
 import OpportunityPipeline from "./OpportunityPipeline";
 import OpportunitySearchForm from "./OpportunitySearchForm";
+import StalePipelineFilter from "./StalePipelineFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +29,11 @@ export const metadata: Metadata = {
 export default async function CrmOpportunitiesPage({
   searchParams,
 }: {
-  searchParams: { q?: string | string[]; stage?: string | string[] };
+  searchParams: { q?: string | string[]; stage?: string | string[]; stale?: string | string[]; staleDays?: string | string[] };
 }) {
   const q = searchQueryFromParams(searchParams);
+  const staleOnly = staleOnlyFromParams(searchParams);
+  const staleDays = staleDaysFromParams(searchParams);
   let error = "";
   let dash = null;
   let pipeline = null;
@@ -36,7 +41,8 @@ export default async function CrmOpportunitiesPage({
   try {
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
-    const data = await listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope });
+    const listed = await listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope });
+    const data = { ...listed, opportunities: await attachStalePipeline(listed.opportunities, { tenantId: tenantId, days: staleDays }) };
     dash = buildOpenOpportunitiesDash(data.opportunities);
     const filtered = q
       ? data.opportunities.filter(function (row) {
@@ -56,13 +62,17 @@ export default async function CrmOpportunitiesPage({
     error = e && e.message ? String(e.message) : "Failed to load CRM opportunities";
   }
 
-  const openRows = q && dash
+  const matchedOpen = q && dash
     ? dash.openOpportunities.filter(function (row) {
         return opportunityMatchesQuery(row, q);
       })
     : dash
       ? dash.openOpportunities
       : [];
+  const staleCount = matchedOpen.filter(function (row) {
+    return "stale" in row && row.stale;
+  }).length;
+  const openRows = filterStaleOpportunities(matchedOpen, staleOnly);
 
   return (
     <CrmOpportunitiesFrame>
@@ -98,12 +108,13 @@ export default async function CrmOpportunitiesPage({
           <h2 className="mt-8 text-lg font-semibold text-white">Open opportunities</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Name, account, account YTD softness, stage, amount, owner, close date. Won / Lost marks the row in one
-            click.
+            click. A red Stale badge means no logged call, email, or note in {staleDays} days.
           </p>
+          <StalePipelineFilter q={q} staleOnly={staleOnly} staleDays={staleDays} staleCount={staleCount} />
           <div className="ui-card mt-4 overflow-hidden">
-            <OpenOpportunitiesTable opportunities={openRows} />
+            <OpenOpportunitiesTable opportunities={openRows} staleOnly={staleOnly} />
           </div>
-          <OpportunitySearchForm q={q} />
+          <OpportunitySearchForm q={q} staleOnly={staleOnly} staleDays={staleDays} />
           <div className="mt-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-m-text-muted">

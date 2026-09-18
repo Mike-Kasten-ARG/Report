@@ -350,6 +350,8 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(nextActionRoute, /NTE_/);
   const mvp = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
   assert.match(mvp, /kind: "next_action"/);
+  assert.match(mvp, /lastActivityAtByOpportunityIds/);
+  assert.match(mvp, /MAX\(/);
   assert.match(mvp, /AS stage/);
   assert.match(mvp, /AS opp_stage/);
   assert.match(mvp, /loadOpportunityStages/);

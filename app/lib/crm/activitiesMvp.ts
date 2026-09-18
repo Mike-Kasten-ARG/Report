@@ -342,6 +342,53 @@ export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmF
   });
 }
 
+/** MAX(created_at) per opportunity from public.crm_activities — Open Opps stale clock. */
+export async function lastActivityAtByOpportunityIds(opts: {
+  tenantId: string;
+  opportunityIds: string[];
+}): Promise<Record<string, string>> {
+  const ids: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const raw = Array.isArray(opts.opportunityIds) ? opts.opportunityIds : [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = text(raw[i]);
+    if (!id || seen[id]) continue;
+    seen[id] = true;
+    ids.push(id);
+  }
+  if (!ids.length) return {};
+  return wrapDb(async function () {
+    const sql = getCrmSql();
+    const cols = await loadActivityColumns(sql);
+    if (!cols.opportunity) return {};
+    const params: unknown[] = [];
+    const tenantSql = tenantInSql(cols, crmTenantMatchers(opts.tenantId), params);
+    const placeholders: string[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      params.push(ids[i]);
+      placeholders.push("$" + params.length);
+    }
+    const rows = await queryRows(
+      sql,
+      `SELECT TRIM(${ident(cols.opportunity)}::text) AS opportunity_id,
+              MAX(${ident(cols.createdAt)}) AS last_activity_at
+       FROM ${CRM_ACTIVITIES_TABLE}
+       WHERE ${tenantSql}
+         AND ${ident(cols.opportunity)} IS NOT NULL
+         AND TRIM(${ident(cols.opportunity)}::text) IN (${placeholders.join(", ")})
+       GROUP BY 1`,
+      params
+    );
+    const out: Record<string, string> = {};
+    for (let i = 0; i < rows.length; i++) {
+      const opportunityId = text(rows[i].opportunity_id != null ? rows[i].opportunity_id : rows[i].opportunityId);
+      const stamp = isoStamp(rows[i].last_activity_at != null ? rows[i].last_activity_at : rows[i].lastActivityAt);
+      if (opportunityId && stamp) out[opportunityId] = stamp;
+    }
+    return out;
+  });
+}
+
 export async function requireCrmFollowUpAccount(opts: {
   tenantId: string;
   accountCustNum: unknown;
