@@ -3,6 +3,7 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/acco
 import { listCrmOpportunities } from "../../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../../lib/crm/opportunitiesDash";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export async function GET() {
     if (!gated.ok) return gated.response;
     const data = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 500, scope: gated.scope });
     const dash = buildOpenOpportunitiesDash(data.opportunities);
-    return NextResponse.json(
+    return demoJson(
       {
         dash: dash,
         tenantId: gated.tenantId,

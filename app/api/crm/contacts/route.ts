@@ -9,6 +9,7 @@ import {
 } from "../../../lib/crm/contacts";
 import { parseContactFilters } from "../../../lib/crm/contactsSource";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const data = await loadCrmContacts(parseContactFilters(searchParams));
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return sourceErrorResponse(e, "Failed to load CRM contacts");
   }

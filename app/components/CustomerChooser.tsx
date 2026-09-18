@@ -1,6 +1,8 @@
 "use client";
 
 import EntityChooser from "./EntityChooser";
+import { overlayCustomerName } from "../lib/demo/overlay";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 
 type CustomerOption = {
   cust: string;
@@ -16,8 +18,10 @@ export default function CustomerChooser({
   value: string;
   onChange: (cust: string) => void;
 }) {
+  const { enabled: demoMode } = useDemoMode();
   const options = (customers || []).map(function (row) {
-    return { id: row.cust, name: row.name, sub: row.cust };
+    const name = demoMode ? overlayCustomerName(row.cust || row.name) : row.name;
+    return { id: row.cust, name: name, sub: row.cust };
   });
   return (
     <EntityChooser

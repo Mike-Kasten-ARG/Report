@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { COLLECTIONS_AGING_BUCKETS } from "../../../lib/collections/aging";
 import { loadCollectionsAgingSummary } from "../../../lib/collections/loadAging";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
     if (data.error) {
       return NextResponse.json({ error: data.error }, { status: 500 });
     }
-    return NextResponse.json({
+    return demoJson({
       ...data,
       definitions: COLLECTIONS_AGING_BUCKETS,
     });

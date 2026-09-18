@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { auth } from "../../auth";
 import CollectionsHomepage from "../components/collections/CollectionsHomepage";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import { demoEnabledFromUser, overlayTenantLabel } from "../lib/demo/overlay";
 import {
   collectionsHomepageActions,
   collectionsHomepageKpiCards,
@@ -32,7 +33,7 @@ export default async function CollectionsIndexPage() {
     allowedProducts: readAllowedProducts(user),
   });
   const username = user && user.username ? String(user.username) : "";
-  const tenantName = tenantLabelFromSession(user);
+  const tenantName = overlayTenantLabel(demoEnabledFromUser(user), tenantLabelFromSession(user));
 
   let kpis = emptyCollectionsHomepageKpis();
   let warnings: string[] = [];

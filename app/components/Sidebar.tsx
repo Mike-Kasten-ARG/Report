@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import AskMike from "./AskMike";
+import { DemoChromeCluster } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
@@ -257,6 +258,7 @@ export default function Sidebar() {
           <span aria-hidden="true" className="text-xl leading-none">☰</span>
         </button>
         <ProductSwitcher variant="inline" className="min-w-0 flex-1" isMaster={isMaster} />
+        <DemoChromeCluster compact />
         {canAskMike ? (
           <button
             type="button"
@@ -297,6 +299,7 @@ export default function Sidebar() {
             className={showLabels ? "min-w-0 flex-1" : ""}
             isMaster={isMaster}
           />
+          {showLabels ? <DemoChromeCluster compact /> : null}
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}

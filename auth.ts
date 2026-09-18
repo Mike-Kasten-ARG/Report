@@ -10,9 +10,19 @@ import {
   type TenantRow,
 } from "./app/lib/auth/users";
 import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
+import { DEMO_COOKIE, parseDemoFlag } from "./app/lib/demo/persist";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
+import { cookies } from "next/headers";
+
+function demoModeFromCookie() {
+  try {
+    return parseDemoFlag(cookies().get(DEMO_COOKIE)?.value);
+  } catch {
+    return false;
+  }
+}
 
 function jwtTenantsFromRows(rows: { id: string; name?: string | null; company_tag?: string | null }[]) {
   const raw: { id: string; name: string | null; companyTag: string | null }[] = [];
@@ -112,6 +122,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             userId: user.id,
             username: user.username,
             isMaster: user.is_master,
+            demoMode: !!user.is_master && demoModeFromCookie(),
             tenantId: tenantId,
             tenantCompanyTag: tenantCompanyTag,
             tenantName: tenantName,
@@ -149,6 +160,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.userId = user.userId;
         token.username = user.username;
         token.isMaster = user.isMaster;
+        token.demoMode = !!user.isMaster && !!user.demoMode;
         token.tenantId = user.tenantId;
         token.tenantCompanyTag = user.tenantCompanyTag;
         token.tenantName = user.tenantName;
@@ -157,7 +169,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedProducts = user.allowedProducts || [];
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
-      if (trigger === "update" && session && typeof session === "object" && "tenantId" in session) {
+      if (trigger === "update" && session && typeof session === "object") {
+        if ("demoMode" in session) {
+          token.demoMode = !!token.isMaster && !!(session as { demoMode?: boolean }).demoMode;
+        }
+        if (!("tenantId" in session)) return token;
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
         const userId = String(token.userId || "");
         const isMaster = !!token.isMaster;

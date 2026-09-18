@@ -11,6 +11,7 @@ import {
   updateCrmContactHygiene,
 } from "../../../../lib/crm/contacts";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,7 +38,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     if (!data) {
       return NextResponse.json({ error: "Contact not found" }, { status: 404 });
     }
-    return NextResponse.json(data);
+    return demoJson(data);
   } catch (e: any) {
     return hygieneErrorResponse(e);
   }

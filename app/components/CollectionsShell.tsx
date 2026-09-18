@@ -8,6 +8,7 @@ import CollectionsAskMikeHost, {
   CollectionsAskMikeButton,
   CollectionsAskMikeMobileButton,
 } from "./CollectionsAskMikeHost";
+import { DemoChromeCluster } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 
@@ -58,6 +59,7 @@ export default function CollectionsShell() {
             </span>
           </button>
           <ProductSwitcher variant="inline" className="min-w-0 flex-1" />
+          <DemoChromeCluster compact />
           <CollectionsAskMikeMobileButton />
         </div>
       </header>
@@ -88,6 +90,7 @@ export default function CollectionsShell() {
               collapsed={!showLabels}
               className={showLabels ? "min-w-0 flex-1" : ""}
             />
+            {showLabels ? <DemoChromeCluster compact /> : null}
             <button
               type="button"
               onClick={function () {
