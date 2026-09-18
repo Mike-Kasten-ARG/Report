@@ -1,0 +1,662 @@
+/**
+ * CRM quote → order truth. Read warehouse tables on CRM_DATABASE_URL.
+ * Lead SQL pattern: TRIM(tenant_id), join existing nte_customer on cust_num,
+ * probe SELECT, never CREATE / ALTER NTE_*.
+ *
+ * Source (Hermes Lead map):
+ *   nte_quotes_h.order_num = quote #
+ *   nte_quotes_d on tenant_id + order_num
+ *   nte_quotes_converted.quote_num → SO order_num (entry_date MM/DD/YYYY)
+ *   nte_so_h / nte_so_d read-only booked SO
+ * Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
+ */
+
+import { crmTenantMatchers } from "./accountsModel";
+import { getCrmSql } from "./db";
+import { crmAccountHref } from "./accountsRoutes";
+import { crmOpportunityAccountHref } from "./opportunityRoutes";
+import { parseAmount, textField, type CrmQuote } from "./opportunityModel";
+import { crmTableSetupError, isCrmSchemaSetupError, requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import {
+  CRM_WAREHOUSE_QUOTES_CONVERTED,
+  CRM_WAREHOUSE_QUOTES_D,
+  CRM_WAREHOUSE_QUOTES_H,
+  CRM_WAREHOUSE_SO_D,
+  CRM_WAREHOUSE_SO_H,
+  deriveQuoteStatus,
+  emptyQuoteDollars,
+  mapQuoteDollars,
+  mapQuoteLine,
+  mapWarehouseQuote,
+  parseInformDate,
+  parseQuoteStatusFilter,
+  warehouseQuoteMatchesQuery,
+  type CrmBookedSo,
+  type CrmQuoteLine,
+  type CrmQuoteStatus,
+  type CrmWarehouseQuote,
+  type CrmWarehouseQuoteDetail,
+  type CrmWarehouseQuoteSummary,
+} from "./quoteTruthModel";
+
+export type { CrmBookedSo, CrmQuoteLine, CrmWarehouseQuote, CrmWarehouseQuoteDetail, CrmWarehouseQuoteSummary };
+export {
+  CRM_WAREHOUSE_QUOTES_CONVERTED,
+  CRM_WAREHOUSE_QUOTES_D,
+  CRM_WAREHOUSE_QUOTES_H,
+  CRM_WAREHOUSE_SO_D,
+  CRM_WAREHOUSE_SO_H,
+  deriveQuoteStatus,
+} from "./quoteTruthModel";
+
+type CustomerJoin = {
+  id: string;
+  name: string;
+  accountNumber: string | null;
+  informCustomerId: string | null;
+  tenantId: string | null;
+};
+
+const CUST_ID = ["id", "nte_customer_id", "customer_id"];
+const CUST_NAME = ["name", "customer_name", "cust_name", "cust_nm"];
+const CUST_NUM = ["inform_customer_id", "inform_cust_id", "cust_num", "account_number", "account_no"];
+const CUST_ACCT = ["account_number", "account_no", "acct_num", "cust_num"];
+const CUST_INFORM = ["inform_customer_id", "inform_cust_id", "cust_num"];
+const CUST_TENANT = ["tenant_id"];
+
+let cachedCustomerJoin: CustomerJoin | null | undefined;
+
+function ident(name: string): string {
+  if (!/^[A-Za-z0-9_#.]+$/.test(name)) {
+    throw new Error("Invalid CRM column");
+  }
+  return '"' + name.replace(/"/g, '""') + '"';
+}
+
+function pickColumn(available: Set<string>, candidates: string[]): string | null {
+  for (let i = 0; i < candidates.length; i++) {
+    if (available.has(candidates[i])) return candidates[i];
+  }
+  return null;
+}
+
+async function queryRows(sql: any, text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  try {
+    const result = typeof sql.query === "function" ? await sql.query(text, params) : await sql(text, params);
+    if (Array.isArray(result)) return result as Record<string, unknown>[];
+    if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
+    return [];
+  } catch (e: unknown) {
+    if (!isCrmSchemaSetupError(e)) throw e;
+    const lower = text.toLowerCase();
+    const table =
+      lower.indexOf("nte_quotes_converted") >= 0
+        ? CRM_WAREHOUSE_QUOTES_CONVERTED
+        : lower.indexOf("nte_quotes_d") >= 0
+          ? CRM_WAREHOUSE_QUOTES_D
+          : lower.indexOf("nte_so_d") >= 0
+            ? CRM_WAREHOUSE_SO_D
+            : lower.indexOf("nte_so_h") >= 0
+              ? CRM_WAREHOUSE_SO_H
+              : lower.indexOf("nte_customer") >= 0
+                ? "public.nte_customer"
+                : CRM_WAREHOUSE_QUOTES_H;
+    throw new Error(
+      crmTableSetupError({
+        table: table,
+        privileges: "SELECT",
+        error: e,
+        inform: true,
+      })
+    );
+  }
+}
+
+async function loadTableColumns(sql: any, tableName: string): Promise<Set<string>> {
+  const rows = await queryRows(
+    sql,
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1
+     ORDER BY ordinal_position`,
+    [tableName]
+  );
+  const available = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const name = textField(rows[i].column_name);
+    if (name) available.add(name);
+  }
+  return available;
+}
+
+async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
+  if (cachedCustomerJoin !== undefined) return cachedCustomerJoin;
+  const available = await loadTableColumns(sql, "nte_customer");
+  if (!available.size) {
+    await requireCrmTable(sql, "nte_customer", "SELECT", { inform: true });
+    cachedCustomerJoin = null;
+    return null;
+  }
+  const id = pickColumn(available, CUST_ID);
+  const name = pickColumn(available, CUST_NAME);
+  if (!id || !name) {
+    cachedCustomerJoin = null;
+    return null;
+  }
+  cachedCustomerJoin = {
+    id: id,
+    name: name,
+    accountNumber: pickColumn(available, CUST_ACCT),
+    informCustomerId: pickColumn(available, CUST_INFORM) || pickColumn(available, CUST_NUM),
+    tenantId: pickColumn(available, CUST_TENANT),
+  };
+  return cachedCustomerJoin;
+}
+
+function tenantIn(columnSql: string, matchers: string[], params: unknown[]): string {
+  if (!matchers.length) return "TRUE";
+  const placeholders: string[] = [];
+  for (let i = 0; i < matchers.length; i++) {
+    params.push(matchers[i]);
+    placeholders.push("$" + params.length);
+  }
+  return "TRIM(" + columnSql + "::text) IN (" + placeholders.join(", ") + ")";
+}
+
+function moneySql(column: string, alias: string): string {
+  return (
+    "NULLIF(REPLACE(REPLACE(TRIM(h." +
+    ident(column) +
+    "::text), ',', ''), ' ', ''), '')::numeric AS " +
+    ident(alias)
+  );
+}
+
+function quoteHeaderSelect(cust: CustomerJoin | null): string {
+  const accountName = cust
+    ? "COALESCE(NULLIF(TRIM(c." + ident(cust.name) + "::text), ''), NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
+    : "COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name";
+  const customerId = cust
+    ? "c." + ident(cust.id) + "::text AS nte_customer_id"
+    : "NULL::text AS nte_customer_id";
+  return [
+    "NULLIF(TRIM(h.order_num), '') AS quote_number",
+    "NULLIF(TRIM(h.order_num), '') AS id",
+    "NULLIF(TRIM(h.cust_num), '') AS cust_num",
+    "NULLIF(TRIM(h.cust_name), '') AS cust_name",
+    "NULLIF(TRIM(h.name), '') AS name",
+    "NULLIF(TRIM(h.all_status), '') AS all_status",
+    "NULLIF(TRIM(h.quote_date), '') AS quote_date",
+    "NULLIF(TRIM(h.exp_date), '') AS exp_date",
+    moneySql("ord_val", "ord_val"),
+    moneySql("mdse_tot", "mdse_tot"),
+    moneySql("cost_tot", "cost_tot"),
+    moneySql("gp", "gp"),
+    moneySql("tax_amt", "tax_amt"),
+    moneySql("freight", "freight"),
+    moneySql("misc_charge_amt", "misc_charge_amt"),
+    "conv.quote_num IS NOT NULL AS converted",
+    "conv.so_order_num",
+    "conv.entry_date AS converted_entry_date",
+    customerId,
+    accountName,
+  ].join(",\n        ");
+}
+
+function convertedJoin(matchers: string[], params: unknown[]): string {
+  const where = tenantIn("c.tenant_id", matchers, params);
+  return (
+    " LEFT JOIN (" +
+    "SELECT DISTINCT ON (TRIM(c.tenant_id), NULLIF(TRIM(c.quote_num), ''))" +
+    " TRIM(c.tenant_id) AS tenant_id," +
+    " NULLIF(TRIM(c.quote_num), '') AS quote_num," +
+    " NULLIF(TRIM(c.order_num), '') AS so_order_num," +
+    " NULLIF(TRIM(c.entry_date), '') AS entry_date" +
+    " FROM public.nte_quotes_converted c" +
+    " WHERE NULLIF(TRIM(c.quote_num), '') IS NOT NULL AND " +
+    where +
+    " ORDER BY TRIM(c.tenant_id), NULLIF(TRIM(c.quote_num), ''), c.loaded_at DESC NULLS LAST, c.entry_date DESC NULLS LAST" +
+    ") conv ON conv.quote_num = NULLIF(TRIM(h.order_num), '')"
+  );
+}
+
+function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
+  if (!cust) return "";
+  const keys: string[] = [];
+  if (cust.informCustomerId) {
+    keys.push("TRIM(c." + ident(cust.informCustomerId) + "::text) = TRIM(h.cust_num)");
+  }
+  if (cust.accountNumber && cust.accountNumber !== cust.informCustomerId) {
+    keys.push("TRIM(c." + ident(cust.accountNumber) + "::text) = TRIM(h.cust_num)");
+  }
+  if (!keys.length) return "";
+  const tenant =
+    cust.tenantId && matchers.length ? " AND " + tenantIn("c." + ident(cust.tenantId), matchers, params) : "";
+  return (
+    " LEFT JOIN public.nte_customer c ON NULLIF(TRIM(h.cust_num), '') IS NOT NULL AND (" +
+    keys.join(" OR ") +
+    ")" +
+    tenant
+  );
+}
+
+function statusSql(): string {
+  return (
+    "CASE" +
+    " WHEN conv.quote_num IS NOT NULL THEN 'converted'" +
+    " WHEN position('E' in COALESCE(h.all_status, '')) > 0 THEN 'expired'" +
+    " ELSE 'open'" +
+    " END"
+  );
+}
+
+function searchSql(q: string, params: unknown[]): string {
+  const needle = textField(q).toLowerCase();
+  if (!needle) return "TRUE";
+  params.push("%" + needle + "%");
+  const p = "$" + params.length;
+  return (
+    "(LOWER(COALESCE(NULLIF(TRIM(h.order_num), ''), '')) LIKE " +
+    p +
+    " OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) LIKE " +
+    p +
+    " OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), '')) LIKE " +
+    p +
+    " OR LOWER(COALESCE(NULLIF(TRIM(h.name), ''), '')) LIKE " +
+    p +
+    " OR LOWER(COALESCE(conv.so_order_num, '')) LIKE " +
+    p +
+    ")"
+  );
+}
+
+async function ensureQuoteTables(sql: any): Promise<void> {
+  await requireCrmTable(sql, "nte_quotes_h", "SELECT", { inform: true });
+  await requireCrmTable(sql, "nte_quotes_converted", "SELECT", { inform: true });
+}
+
+export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
+  const dollars = row.dollars;
+  return {
+    id: row.id,
+    opportunityId: row.opportunityId,
+    nteCustomerId: row.nteCustomerId,
+    accountName: row.accountName,
+    accountHref: row.accountHref || crmOpportunityAccountHref(row.nteCustomerId),
+    opportunityName: row.opportunityName,
+    opportunityHref: row.opportunityHref,
+    quoteNumber: row.quoteNumber,
+    name: row.name,
+    amount: row.amount,
+    status: row.status,
+    validUntil: row.validUntil,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    href: row.href,
+    custNum: row.custNum,
+    quoteDate: row.quoteDate,
+    allStatus: row.allStatus,
+    converted: row.converted,
+    soOrderNum: row.soOrderNum,
+    soHref: row.soHref,
+    convertedEntryDate: row.convertedEntryDate,
+    dollars: dollars
+      ? {
+          ordVal: dollars.ordVal,
+          mdseTot: dollars.mdseTot,
+          costTot: dollars.costTot,
+          gp: dollars.gp,
+          taxAmt: dollars.taxAmt,
+          freight: dollars.freight,
+          miscChargeAmt: dollars.miscChargeAmt,
+        }
+      : undefined,
+    sourceTable: row.sourceTable,
+  };
+}
+
+export async function summarizeWarehouseQuotes(opts: { tenantId: string }): Promise<CrmWarehouseQuoteSummary> {
+  return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
+    const sql = getCrmSql() as any;
+    await ensureQuoteTables(sql);
+    const params: unknown[] = [];
+    const matchers = crmTenantMatchers(opts.tenantId);
+    const convJoin = convertedJoin(matchers, params);
+    const where = tenantIn("h.tenant_id", matchers, params);
+    const rows = await queryRows(
+      sql,
+      `SELECT
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE ${statusSql()} = 'open')::int AS open,
+          COUNT(*) FILTER (WHERE ${statusSql()} = 'expired')::int AS expired,
+          COUNT(*) FILTER (WHERE ${statusSql()} = 'converted')::int AS converted,
+          COALESCE(SUM(CASE WHEN ${statusSql()} = 'open' THEN NULLIF(REPLACE(REPLACE(TRIM(h.ord_val::text), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) AS open_amount
+       FROM public.nte_quotes_h h
+       ${convJoin}
+       WHERE ${where}`,
+      params
+    );
+    const row = rows[0] || {};
+    return {
+      total: Number(row.total) || 0,
+      open: Number(row.open) || 0,
+      expired: Number(row.expired) || 0,
+      converted: Number(row.converted) || 0,
+      openAmount: parseAmount(row.open_amount) || 0,
+    };
+  }, { inform: true });
+}
+
+export async function listWarehouseQuotes(opts: {
+  tenantId: string;
+  q?: string | null;
+  status?: string | null;
+  custNum?: string | null;
+  nteCustomerId?: string | null;
+  limit?: number;
+}): Promise<{
+  quotes: CrmWarehouseQuote[];
+  summary: CrmWarehouseQuoteSummary;
+  truncated: boolean;
+  limit: number;
+  source: { env: "CRM_DATABASE_URL"; table: typeof CRM_WAREHOUSE_QUOTES_H; ignored: string[] };
+}> {
+  return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
+    const sql = getCrmSql() as any;
+    await ensureQuoteTables(sql);
+    const cust = await loadCustomerJoin(sql);
+    const matchers = crmTenantMatchers(opts.tenantId);
+    const params: unknown[] = [];
+    const convJoin = convertedJoin(matchers, params);
+    const custJoin = customerJoinSql(cust, matchers, params);
+    const where = [tenantIn("h.tenant_id", matchers, params), searchSql(textField(opts.q), params)];
+    const status = parseQuoteStatusFilter(opts.status);
+    if (status) {
+      params.push(status);
+      where.push(statusSql() + " = $" + params.length);
+    }
+    const custNum = textField(opts.custNum);
+    if (custNum) {
+      params.push(custNum);
+      where.push("TRIM(h.cust_num) = $" + params.length);
+    }
+    const nteCustomerId = textField(opts.nteCustomerId);
+    if (nteCustomerId && cust) {
+      params.push(nteCustomerId);
+      where.push("TRIM(c." + ident(cust.id) + "::text) = $" + params.length);
+    }
+    const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 200;
+    params.push(limit + 1);
+    const rows = await queryRows(
+      sql,
+      `SELECT ${quoteHeaderSelect(cust)},
+              ${statusSql()} AS status
+       FROM public.nte_quotes_h h
+       ${convJoin}
+       ${custJoin}
+       WHERE ${where.join(" AND ")}
+       ORDER BY CASE ${statusSql()} WHEN 'open' THEN 0 WHEN 'converted' THEN 1 ELSE 2 END,
+                NULLIF(TRIM(h.quote_date), '') DESC NULLS LAST,
+                NULLIF(TRIM(h.order_num), '') DESC
+       LIMIT $${params.length}`,
+      params
+    );
+    const quotes: CrmWarehouseQuote[] = [];
+    for (let i = 0; i < rows.length && quotes.length < limit; i++) {
+      const mapped = mapWarehouseQuote(rows[i]);
+      if (mapped && warehouseQuoteMatchesQuery(mapped, opts.q)) quotes.push(mapped);
+    }
+    const summary = await summarizeWarehouseQuotes({ tenantId: opts.tenantId });
+    return {
+      quotes: quotes,
+      summary: summary,
+      truncated: rows.length > limit,
+      limit: limit,
+      source: {
+        env: "CRM_DATABASE_URL",
+        table: CRM_WAREHOUSE_QUOTES_H,
+        ignored: ["public.quotes_header", "public.quotes_converted", "public.quotes_detail"],
+      },
+    };
+  }, { inform: true });
+}
+
+export async function getWarehouseQuote(opts: {
+  tenantId: string;
+  quoteId: string;
+}): Promise<CrmWarehouseQuoteDetail | null> {
+  const quoteId = textField(opts.quoteId);
+  if (!quoteId) return null;
+  return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
+    const sql = getCrmSql() as any;
+    await ensureQuoteTables(sql);
+    await requireCrmTable(sql, "nte_quotes_d", "SELECT", { inform: true });
+    const cust = await loadCustomerJoin(sql);
+    const matchers = crmTenantMatchers(opts.tenantId);
+    const params: unknown[] = [];
+    const convJoin = convertedJoin(matchers, params);
+    const custJoin = customerJoinSql(cust, matchers, params);
+    params.push(quoteId);
+    const where = [
+      "NULLIF(TRIM(h.order_num), '') = $" + params.length,
+      tenantIn("h.tenant_id", matchers, params),
+    ];
+    const rows = await queryRows(
+      sql,
+      `SELECT ${quoteHeaderSelect(cust)},
+              ${statusSql()} AS status
+       FROM public.nte_quotes_h h
+       ${convJoin}
+       ${custJoin}
+       WHERE ${where.join(" AND ")}
+       LIMIT 1`,
+      params
+    );
+    if (!rows.length) return null;
+    const header = mapWarehouseQuote(rows[0]);
+    if (!header) return null;
+    const lines = await listQuoteLines({
+      sql: sql,
+      tenantId: opts.tenantId,
+      orderNum: header.quoteNumber,
+    });
+    const bookedSo = header.soOrderNum
+      ? await getBookedSalesOrder({ tenantId: opts.tenantId, orderNum: header.soOrderNum, includeLines: true })
+      : null;
+    return {
+      ...header,
+      lines: lines,
+      bookedSo: bookedSo,
+    };
+  }, { inform: true });
+}
+
+async function listQuoteLines(opts: { sql: any; tenantId: string; orderNum: string }): Promise<CrmQuoteLine[]> {
+  const params: unknown[] = [opts.orderNum];
+  const where = [
+    "NULLIF(TRIM(d.order_num), '') = $1",
+    tenantIn("d.tenant_id", crmTenantMatchers(opts.tenantId), params),
+  ];
+  const rows = await queryRows(
+    opts.sql,
+    `SELECT
+        NULLIF(TRIM(d.order_num), '') AS order_num,
+        NULLIF(TRIM(d.prod), '') AS prod,
+        NULLIF(REPLACE(REPLACE(TRIM(d.qty_open::text), ',', ''), ' ', ''), '')::numeric AS qty_open,
+        NULLIF(REPLACE(REPLACE(TRIM(d.price::text), ',', ''), ' ', ''), '')::numeric AS price,
+        NULLIF(REPLACE(REPLACE(TRIM(d.net_price::text), ',', ''), ' ', ''), '')::numeric AS net_price,
+        NULLIF(REPLACE(REPLACE(TRIM(d.gp_dollars::text), ',', ''), ' ', ''), '')::numeric AS gp_dollars,
+        NULLIF(TRIM(d.uom), '') AS uom,
+        NULLIF(TRIM(d.line_cnt), '') AS line_cnt,
+        NULLIF(TRIM(d.line_item_whse), '') AS line_item_whse,
+        NULLIF(TRIM(d.item_group_name), '') AS item_group_name
+     FROM public.nte_quotes_d d
+     WHERE ${where.join(" AND ")}
+     ORDER BY COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d.line_cnt), '[^0-9]', '', 'g'), '')::int, 0), d.prod`,
+    params
+  );
+  const out: CrmQuoteLine[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const line = mapQuoteLine(rows[i]);
+    if (line) out.push(line);
+  }
+  return out;
+}
+
+function soMoneySql(column: string, alias: string): string {
+  return (
+    "NULLIF(REPLACE(REPLACE(TRIM(h." +
+    ident(column) +
+    "::text), ',', ''), ' ', ''), '')::numeric AS " +
+    ident(alias)
+  );
+}
+
+export async function getBookedSalesOrder(opts: {
+  tenantId: string;
+  orderNum: string;
+  includeLines?: boolean;
+}): Promise<CrmBookedSo | null> {
+  const orderNum = textField(opts.orderNum);
+  if (!orderNum) return null;
+  return wrapCrmDb(CRM_WAREHOUSE_SO_H, "SELECT", async function () {
+    const sql = getCrmSql() as any;
+    await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
+    const cust = await loadCustomerJoin(sql);
+    const matchers = crmTenantMatchers(opts.tenantId);
+    const params: unknown[] = [];
+    const custJoin = customerJoinSql(cust, matchers, params);
+    params.push(orderNum);
+    const where = ["NULLIF(TRIM(h.order_num), '') = $" + params.length, tenantIn("h.tenant_id", matchers, params)];
+    const customerId = cust ? "c." + ident(cust.id) + "::text AS nte_customer_id" : "NULL::text AS nte_customer_id";
+    const accountName = cust
+      ? "COALESCE(NULLIF(TRIM(c." + ident(cust.name) + "::text), ''), NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
+      : "COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name";
+    const rows = await queryRows(
+      sql,
+      `SELECT
+          NULLIF(TRIM(h.order_num), '') AS order_num,
+          NULLIF(TRIM(h.cust_num), '') AS cust_num,
+          NULLIF(TRIM(h.cname), '') AS cname,
+          NULLIF(TRIM(h.name), '') AS name,
+          NULLIF(TRIM(h.date), '') AS ord_date,
+          NULLIF(TRIM(h.writer), '') AS writer,
+          NULLIF(TRIM(h.slsman), '') AS salesman,
+          NULLIF(TRIM(h.branch), '') AS branch,
+          NULLIF(TRIM(h.whse), '') AS warehouse,
+          NULLIF(TRIM(h.all_status), '') AS all_status,
+          ${soMoneySql("ord_val", "ord_val")},
+          ${soMoneySql("mdse_tot", "mdse_tot")},
+          ${soMoneySql("cost_tot", "cost_tot")},
+          ${soMoneySql("gp_dollar", "gp")},
+          ${soMoneySql("tax_amt", "tax_amt")},
+          ${soMoneySql("freight", "freight")},
+          ${soMoneySql("misc_charge_amt", "misc_charge_amt")},
+          ${customerId},
+          ${accountName}
+       FROM public.nte_so_h h
+       ${custJoin}
+       WHERE ${where.join(" AND ")}
+       LIMIT 1`,
+      params
+    );
+    const href = "/crm/orders/" + encodeURIComponent(orderNum);
+    if (!rows.length) {
+      return {
+        orderNum: orderNum,
+        href: href,
+        custNum: "",
+        customerName: "",
+        nteCustomerId: "",
+        accountHref: null,
+        ordDate: "",
+        writer: "",
+        salesman: "",
+        branch: "",
+        warehouse: "",
+        allStatus: "",
+        dollars: emptyQuoteDollars(),
+        found: false,
+        lines: [],
+      };
+    }
+    const row = rows[0];
+    const nteCustomerId = textField(row.nte_customer_id);
+    let lines: CrmQuoteLine[] = [];
+    if (opts.includeLines !== false) {
+      lines = await listSoLines({ sql: sql, tenantId: opts.tenantId, orderNum: orderNum });
+    }
+    return {
+      orderNum: orderNum,
+      href: href,
+      custNum: textField(row.cust_num),
+      customerName: textField(row.account_name) || textField(row.cname) || textField(row.name),
+      nteCustomerId: nteCustomerId,
+      accountHref: nteCustomerId ? crmAccountHref(nteCustomerId) : null,
+      ordDate: parseInformDate(row.ord_date),
+      writer: textField(row.writer),
+      salesman: textField(row.salesman),
+      branch: textField(row.branch),
+      warehouse: textField(row.warehouse),
+      allStatus: textField(row.all_status),
+      dollars: mapQuoteDollars(row),
+      found: true,
+      lines: lines,
+    };
+  }, { inform: true });
+}
+
+async function listSoLines(opts: { sql: any; tenantId: string; orderNum: string }): Promise<CrmQuoteLine[]> {
+  await requireCrmTable(opts.sql, "nte_so_d", "SELECT", { inform: true });
+  const available = await loadTableColumns(opts.sql, "nte_so_d");
+  const orderCol = pickColumn(available, ["ORDER#", "order_num", "ord_num"]) || "ORDER#";
+  const prodCol = pickColumn(available, ["PROD", "prod"]) || "PROD";
+  const qtyCol = pickColumn(available, ["QTY.OPEN", "qty_open", "QTYORD"]);
+  const priceCol = pickColumn(available, ["PRICE", "price"]);
+  const netCol = pickColumn(available, ["NET.PRICE", "net_price"]);
+  const gpCol = pickColumn(available, ["GP.DOLLARS", "gp_dollars", "gp"]);
+  const uomCol = pickColumn(available, ["UOM", "uom"]);
+  const lineCol = pickColumn(available, ["LINE.CNT", "line_cnt", "LIN.C"]);
+  const whseCol = pickColumn(available, ["LINE.ITEM.WHSE", "line_item_whse"]);
+  const params: unknown[] = [opts.orderNum];
+  const where = [
+    "NULLIF(TRIM(d." + ident(orderCol) + "::text), '') = $1",
+    tenantIn("d.tenant_id", crmTenantMatchers(opts.tenantId), params),
+  ];
+  const numExpr = function (column: string | null, alias: string) {
+    if (!column) return "NULL::numeric AS " + ident(alias);
+    return (
+      "NULLIF(REPLACE(REPLACE(TRIM(d." +
+      ident(column) +
+      "::text), ',', ''), ' ', ''), '')::numeric AS " +
+      ident(alias)
+    );
+  };
+  const textExpr = function (column: string | null, alias: string) {
+    if (!column) return "NULL::text AS " + ident(alias);
+    return "NULLIF(TRIM(d." + ident(column) + "::text), '') AS " + ident(alias);
+  };
+  const rows = await queryRows(
+    opts.sql,
+    `SELECT
+        NULLIF(TRIM(d.${ident(orderCol)}::text), '') AS order_num,
+        ${textExpr(prodCol, "prod")},
+        ${numExpr(qtyCol, "qty_open")},
+        ${numExpr(priceCol, "price")},
+        ${numExpr(netCol, "net_price")},
+        ${numExpr(gpCol, "gp_dollars")},
+        ${textExpr(uomCol, "uom")},
+        ${textExpr(lineCol, "line_cnt")},
+        ${textExpr(whseCol, "line_item_whse")}
+     FROM public.nte_so_d d
+     WHERE ${where.join(" AND ")}
+     ORDER BY d.${ident(prodCol)}`,
+    params
+  );
+  const out: CrmQuoteLine[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const line = mapQuoteLine(rows[i]);
+    if (line) out.push(line);
+  }
+  return out;
+}

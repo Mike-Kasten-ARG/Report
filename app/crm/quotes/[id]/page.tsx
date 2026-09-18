@@ -1,0 +1,160 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { UiError } from "../../../components/UiStates";
+import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
+import { getCrmQuote } from "../../../lib/crm/opportunities";
+import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
+import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
+import CrmOpportunitiesFrame from "../../opportunities/CrmOpportunitiesFrame";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Quote · Ask Mike CRM",
+  description: "CRM quote detail from public.nte_quotes_h with booked SO deep-link.",
+};
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="ui-card px-4 py-3">
+      <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">{label}</dt>
+      <dd className="mt-1 break-words text-sm text-white">{children}</dd>
+    </div>
+  );
+}
+
+export default async function CrmQuoteDetailPage({ params }: { params: { id: string } }) {
+  const quoteId = decodeURIComponent(String(params.id || "")).trim();
+  if (!quoteId) notFound();
+
+  let error = "";
+  let data = null;
+  try {
+    const tenantId = await crmAccountsTenantId();
+    data = await getCrmQuote({ tenantId: tenantId, quoteId: quoteId });
+  } catch (e: any) {
+    error = e && e.message ? String(e.message) : "Failed to load CRM quote";
+  }
+
+  if (!error && !data) notFound();
+
+  const quote = data && data.quote;
+  const detail = data && data.detail;
+  const dollars = (quote && quote.dollars) || (detail && detail.dollars);
+  const lines = detail && detail.lines ? detail.lines : [];
+  const bookedSo = detail && detail.bookedSo;
+
+  return (
+    <CrmOpportunitiesFrame>
+      <Link href={CRM_QUOTES_HREF} className="text-sm text-m-text-muted hover:text-white">
+        ← Quotes
+      </Link>
+      {error ? (
+        <div className="mt-6">
+          <UiError title="Quote" error={error} />
+        </div>
+      ) : quote ? (
+        <>
+          <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Quote</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">
+            {quote.quoteNumber || quote.name || quote.id}
+          </h1>
+          <p className="mt-1 text-sm capitalize text-m-text-muted">
+            {quote.status || "—"}
+            {quote.converted && quote.soOrderNum ? " · booked SO " + quote.soOrderNum : ""}
+          </p>
+          <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Status">
+              <span className="capitalize">{quote.status || "—"}</span>
+            </Field>
+            <Field label="Account">
+              {quote.accountHref ? (
+                <Link href={quote.accountHref} className="text-m-accent hover:underline">
+                  {quote.accountName || quote.nteCustomerId}
+                </Link>
+              ) : (
+                quote.accountName || "—"
+              )}
+              {quote.custNum ? <p className="mt-1 text-xs text-m-text-muted">cust {quote.custNum}</p> : null}
+            </Field>
+            <Field label="Quote date">{quote.quoteDate || quote.createdAt || "—"}</Field>
+            <Field label="Valid until">{quote.validUntil || "—"}</Field>
+            <Field label="$">{formatCrmMoney(dollars ? dollars.ordVal : quote.amount)}</Field>
+            <Field label="Merchandise">{formatCrmMoney(dollars ? dollars.mdseTot : null)}</Field>
+            <Field label="Cost">{formatCrmMoney(dollars ? dollars.costTot : null)}</Field>
+            <Field label="GP $">{formatCrmMoney(dollars ? dollars.gp : null)}</Field>
+            <Field label="Tax">{formatCrmMoney(dollars ? dollars.taxAmt : null)}</Field>
+            <Field label="Freight">{formatCrmMoney(dollars ? dollars.freight : null)}</Field>
+            <Field label="Misc">{formatCrmMoney(dollars ? dollars.miscChargeAmt : null)}</Field>
+            <Field label="all_status">{quote.allStatus || "—"}</Field>
+          </dl>
+          {quote.converted ? (
+            <section className="ui-card mt-6 px-4 py-4">
+              <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Booked sales order</p>
+              {quote.soHref && quote.soOrderNum ? (
+                <p className="mt-2 text-sm text-white">
+                  Converted to{" "}
+                  <Link href={quote.soHref} className="text-m-accent hover:underline">
+                    SO {quote.soOrderNum}
+                  </Link>
+                  {quote.convertedEntryDate ? " on " + quote.convertedEntryDate : ""}. Read-only from{" "}
+                  <code className="text-white/80">nte_so_h</code> / <code className="text-white/80">nte_so_d</code>.
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-m-text-muted">Converted, but no SO order number is on the bridge row.</p>
+              )}
+              {bookedSo && !bookedSo.found ? (
+                <p className="mt-2 text-sm text-m-text-muted">
+                  SO {bookedSo.orderNum} is no longer on the open sales-order extract. The conversion still stands.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+          <h2 className="mt-10 text-lg font-semibold text-white">Lines</h2>
+          <p className="mt-1 text-sm text-m-text-muted">
+            <code className="text-white/80">public.nte_quotes_d</code> for tenant + quote #.
+          </p>
+          <div className="ui-card mt-4 overflow-hidden">
+            {lines.length ? (
+              <div className="overflow-x-auto table-scroll">
+                <table className="w-full min-w-[44rem] text-sm">
+                  <thead>
+                    <tr className="border-b border-m-border">
+                      <th className="px-4 py-3 text-left font-medium text-m-text-muted">Product</th>
+                      <th className="px-4 py-3 text-left font-medium text-m-text-muted">Qty open</th>
+                      <th className="px-4 py-3 text-left font-medium text-m-text-muted">Price</th>
+                      <th className="px-4 py-3 text-left font-medium text-m-text-muted">Net</th>
+                      <th className="px-4 py-3 text-left font-medium text-m-text-muted">GP</th>
+                      <th className="px-4 py-3 text-left font-medium text-m-text-muted">Whse</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map(function (line, index) {
+                      return (
+                        <tr key={line.prod + "-" + index} className="border-b border-m-border/50">
+                          <td className="px-4 py-3 text-white">
+                            {line.prod || "—"}
+                            {line.itemGroup ? <p className="mt-0.5 text-xs text-m-text-muted">{line.itemGroup}</p> : null}
+                          </td>
+                          <td className="px-4 py-3 text-white/90">{line.qtyOpen == null ? "—" : line.qtyOpen}</td>
+                          <td className="px-4 py-3 text-white/90">{formatCrmMoney(line.price)}</td>
+                          <td className="px-4 py-3 text-white/90">{formatCrmMoney(line.netPrice)}</td>
+                          <td className="px-4 py-3 text-white/90">{formatCrmMoney(line.gpDollars)}</td>
+                          <td className="px-4 py-3 text-white/90">{line.warehouse || "—"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="px-4 py-6 text-sm text-m-text-muted">No lines on this quote.</p>
+            )}
+          </div>
+        </>
+      ) : null}
+    </CrmOpportunitiesFrame>
+  );
+}

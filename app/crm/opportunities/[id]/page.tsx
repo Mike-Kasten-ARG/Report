@@ -130,7 +130,12 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
           </div>
           <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
-            <code className="text-white/80">public.crm_quotes</code> for this opportunity.
+            Pipeline notes on <code className="text-white/80">public.crm_quotes</code>. Warehouse quote → order truth
+            lives on{" "}
+            <Link href={CRM_QUOTES_HREF} className="text-m-accent hover:underline">
+              Quotes
+            </Link>
+            .
           </p>
           <div className="ui-card mt-4 overflow-hidden">
             <QuotesTable quotes={quotes} empty="No quotes on this opportunity." />

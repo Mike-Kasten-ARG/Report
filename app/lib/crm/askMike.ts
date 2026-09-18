@@ -13,6 +13,7 @@ import {
   CRM_OPPORTUNITIES_HREF,
   CRM_QUOTES_HREF,
   crmOpportunityHref,
+  crmQuoteHref,
 } from "./opportunityRoutes";
 import { crmProspectHref } from "./prospectRoutes";
 import { crmContactDetailHref } from "./routes";
@@ -67,6 +68,7 @@ export function crmAskSurface(pathname: string): CrmAskSurface {
   if (path === CRM_CONTACTS_HREF || path.indexOf(CRM_CONTACTS_HREF + "/") === 0) return "contacts";
   if (path === "/crm/prospects" || path.indexOf("/crm/prospects/") === 0) return "prospects";
   if (path === CRM_QUOTES_HREF || path.indexOf(CRM_QUOTES_HREF + "/") === 0) return "quotes";
+  if (path === "/crm/orders" || path.indexOf("/crm/orders/") === 0) return "quotes";
   if (path === CRM_OPPORTUNITIES_DASH_HREF || path.indexOf(CRM_OPPORTUNITIES_DASH_HREF + "/") === 0) {
     return "dash";
   }
@@ -154,12 +156,12 @@ Rules:
 - Quote accounts (nte_customer), contacts (nte_contacts), prospects, opportunities, quotes, the open-opps dash, and audit exactly as the tools return them.
 - Cite the metric name and the as-of / close / created date from the tool JSON.
 - Name the source page in plain language (Home, Accounts, Contacts, Prospects, Opportunities, Quotes, Open Opportunities Dash, Activity, Today, Audit).
-- Next steps should point at CRM routes only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/activity, /crm/today, /crm/audit.
-- Never mention commissions, commission rates, or commission dollars. Ask Mike CRM does not have commissions.
+- Next steps should point at CRM routes only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/quotes/[quote#], /crm/orders/[so#], /crm/activity, /crm/today, /crm/audit.
 - If a tool returns error or empty data, say you do not have that data and name the right CRM page. Do not fill gaps with guesses.
 - Do not answer sales scorecards, inventory, purchasing, GL, or generic BI questions. Say those live in Ask Mike BI, not CRM.
 - Do not answer aging buckets, PTP, collection letters, or follow-up calendars. Say those live in Ask Mike Collections, not CRM.
 - Do not mention Hermes, B2B, or extract freshness. Do not create, edit, or delete CRM records.
+- Ask Mike CRM has no commissions. Never discuss commission, commission %, GP %, or pay. Quotes are status and $ only.
 - Forecasts come only from get_crm_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact.
 - Keep answers short and action-oriented: who to call, which opps are aging, which quotes expire, what just changed.
 
@@ -168,7 +170,7 @@ Tools:
 - get_crm_contacts: contacts from public.nte_contacts (name, email, phone, account).
 - get_crm_prospects: open prospects that are not accounts yet (public.crm_prospects).
 - get_crm_opportunities: pipeline rows and stage totals from public.crm_opportunities.
-- get_crm_quotes: quotes from public.crm_quotes (status, amount, valid-until).
+- get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only).
 - get_crm_open_opps_dash: Open Opportunities Dash — open $, weighted pipeline, aging, conversion, won/lost MTD.
 - get_crm_audit: who added what, and when — creates plus won/lost.
 - get_crm_predictions: CRM-scoped labeled forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps).
@@ -453,6 +455,9 @@ export function compactQuotesForAsk(
     opportunityId?: string;
     accountName?: string;
     opportunityHref?: string;
+    href?: string;
+    soOrderNum?: string;
+    soHref?: string | null;
   }>
 ): {
   count: number;
@@ -501,7 +506,7 @@ export function compactQuotesForAsk(
         status: String(row.status || ""),
         validUntil: until,
         opportunityName: String(row.opportunityName || ""),
-        href: String(row.opportunityHref || crmOpportunityHref(opportunityId)),
+        href: String(row.href || crmQuoteHref(id || row.quoteNumber) || row.opportunityHref || crmOpportunityHref(opportunityId) || CRM_QUOTES_HREF),
       });
     }
   }

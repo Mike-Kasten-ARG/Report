@@ -3,7 +3,7 @@ import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { createCrmQuote, getCrmOpportunity, listCrmQuotes } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../lib/crm/opportunityModel";
-import { crmOpportunityHref, searchQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { crmOpportunityHref, quoteStatusFromParams, searchQueryFromParams } from "../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +15,18 @@ export async function GET(request: Request) {
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
+    const status = quoteStatusFromParams({ status: searchParams.get("status") || "" });
     const opportunityId = String(searchParams.get("opportunityId") || searchParams.get("opportunity_id") || "").trim();
     const data = await listCrmQuotes({
       tenantId: gated.tenantId,
       q: q,
+      status: status || null,
       opportunityId: opportunityId || null,
     });
     return NextResponse.json({
       quotes: data.quotes,
       q: q,
+      status: status,
       opportunityId: opportunityId,
       tenantId: gated.tenantId,
       source: data.source,

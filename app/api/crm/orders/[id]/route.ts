@@ -1,0 +1,34 @@
+import { NextResponse } from "next/server";
+import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
+import { getBookedSalesOrder } from "../../../../lib/crm/quoteTruth";
+import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(_request: Request, context: { params: { id: string } }) {
+  try {
+    const gated = await requireCrmAccountsApi();
+    if (!gated.ok) return gated.response;
+    const orderNum = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
+    if (!orderNum) {
+      return NextResponse.json({ error: "orderNum is required" }, { status: 400 });
+    }
+    const order = await getBookedSalesOrder({
+      tenantId: gated.tenantId,
+      orderNum: orderNum,
+      includeLines: true,
+    });
+    if (!order) {
+      return NextResponse.json({ error: "Sales order not found" }, { status: 404 });
+    }
+    return NextResponse.json({
+      order: order,
+      tenantId: gated.tenantId,
+      source: { env: "CRM_DATABASE_URL", table: "public.nte_so_h" },
+    });
+  } catch (e: any) {
+    const msg = crmErrorText(e, "Failed to load booked sales order");
+    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+  }
+}

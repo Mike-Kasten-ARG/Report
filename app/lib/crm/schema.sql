@@ -16,6 +16,13 @@ GRANT USAGE ON SCHEMA public TO authenticator;
 -- ---------------------------------------------------------------------------
 GRANT SELECT ON TABLE public.nte_customer TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.nte_contacts TO authenticator;
+-- Quote → order truth (Inform warehouse). GRANT only — do not CREATE / ALTER.
+-- Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
+GRANT SELECT ON TABLE public.nte_quotes_h TO authenticator;
+GRANT SELECT ON TABLE public.nte_quotes_d TO authenticator;
+GRANT SELECT ON TABLE public.nte_quotes_converted TO authenticator;
+GRANT SELECT ON TABLE public.nte_so_h TO authenticator;
+GRANT SELECT ON TABLE public.nte_so_d TO authenticator;
 -- CIM: Hermes REVOKE SELECT (password_hash) after table GRANT. App must not SELECT */RETURNING *.
 
 -- ---------------------------------------------------------------------------

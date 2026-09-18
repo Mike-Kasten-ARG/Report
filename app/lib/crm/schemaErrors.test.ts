@@ -59,6 +59,11 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   assert.match(schemaSql, /GRANT USAGE ON SCHEMA public TO authenticator/);
   assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_customer/);
   assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.nte_contacts/);
+  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_quotes_h/);
+  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_quotes_d/);
+  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_quotes_converted/);
+  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_so_h/);
+  assert.match(schemaSql, /GRANT SELECT ON TABLE public\.nte_so_d/);
   assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_opportunities/);
   assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_quotes/);
   assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.crm_activities/);
@@ -70,7 +75,7 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   assert.match(schemaSql, /GRANT SELECT, INSERT, UPDATE ON TABLE public\.crm_geo_cache/);
   assert.match(schemaSql, /Do NOT run against BI DATABASE_URL/);
 
-  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "audit.ts", "prospects.ts", "geo.ts", "geoLocate.ts"];
+  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "audit.ts", "prospects.ts", "geo.ts", "geoLocate.ts", "quoteTruth.ts"];
   for (let i = 0; i < runtime.length; i++) {
     const src = readFileSync(join(here, runtime[i]), "utf8");
     assert.doesNotMatch(src, /CREATE TABLE/i, runtime[i] + " must not CREATE");
