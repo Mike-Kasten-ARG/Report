@@ -149,6 +149,8 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
   assert.equal(expandedSectionName("/crm/opportunities"), "");
   assert.equal(expandedSectionName("/crm/quotes"), "");
   assert.equal(expandedSectionName("/crm/activity"), "");
+  assert.equal(expandedSectionName("/crm/today"), "");
+  assert.equal(expandedSectionName("/crm/field"), "");
   assert.equal(expandedSectionName("/crm/audit"), "");
   assert.equal(expandedSectionName("/collections"), "");
   assert.equal(expandedSectionName("/collections/homepage"), "");
@@ -164,6 +166,8 @@ test("CRM and Collections product shells are not grantable BI tabs", function ()
   assert.equal(tabIdForPagePath("/crm/opportunities"), null);
   assert.equal(tabIdForPagePath("/crm/quotes"), null);
   assert.equal(tabIdForPagePath("/crm/activity"), null);
+  assert.equal(tabIdForPagePath("/crm/today"), null);
+  assert.equal(tabIdForPagePath("/crm/field"), null);
   assert.equal(tabIdForPagePath("/crm/audit"), null);
   assert.equal(tabIdForPagePath("/collections"), null);
   assert.equal(tabIdForPagePath("/collections/homepage"), null);

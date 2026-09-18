@@ -17,7 +17,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "The CRM header is Home, Accounts, Contacts, Opportunities, Activity, and Audit. Create Prospect lives on Accounts. Quotes and the Open Opportunities Dash open from Home and Opportunities — they are not extra header tabs.",
+          text: "The CRM header is Home, Accounts, Contacts, Opportunities, Activity, Today, and Audit. Create Prospect lives on Accounts. Quotes and the Open Opportunities Dash open from Home and Opportunities — they are not extra header tabs.",
         },
         {
           type: "callout",
@@ -37,7 +37,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "You need an account, a credit-hold flag, or the people on that account.",
             "You are capturing a company that is not in the book yet — that is a prospect, created on Accounts.",
             "You are working Lead → Quote → Won or Lost, or reviewing quotes that are still out.",
-            "You want closest-first on Accounts or Contacts (Near me), or YTD vs last year on one account (Variance).",
+            "You want today’s calls on the phone (Today), closest-first on Accounts or Contacts (Near me), or YTD vs last year on one account (Variance).",
             "You want Mike to quote pipeline, quotes, credit hold, or what just changed — open Ask Mike from the CRM header, not the BI sidebar.",
           ],
         },
@@ -79,6 +79,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "Open Opps — KPI dash, open list, and the Lead / Quote / Won / Lost board.",
             "Quotes — quotes on opportunities: number, amount, status, valid-until.",
             "Audit — who added what, and when. Notes stay on Activity.",
+            "Today — today’s calls and follow-ups on the phone, with a 10-second log and stage taps.",
             "Near me — closest account or contact first, using your browser location.",
             "Variance — this account’s YTD vs prior-year YTD on the account page.",
             "Ask Mike / Predict — CRM questions and labeled forecasts (slip, expire, stall).",

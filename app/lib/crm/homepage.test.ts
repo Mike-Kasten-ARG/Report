@@ -92,6 +92,7 @@ test("homepage launch cards surface CRM modules including Ask Mike", function ()
     "prospects",
     "opportunities",
     "quotes",
+    "today",
     "audit",
     "ask-mike",
   ]);
@@ -103,6 +104,7 @@ test("homepage launch cards surface CRM modules including Ask Mike", function ()
     ["open-opps", "pipeline", "weighted", "prospects", "quotes"]
   );
   const actions = crmHomepageActions();
+  assert.equal(actions[0].href, "/crm/today");
   assert.ok(
     actions.some(function (action) {
       return action.askMike === true;

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import { CRM_TODAY_HREF } from "../../lib/crm/nav";
 import CrmActivityClient from "./CrmActivityClient";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +36,11 @@ export default function CrmActivityPage({
         Notes and last-touch on Accounts and Contacts.{" "}
         <code className="text-white/80">public.crm_activities</code> via{" "}
         <code className="text-white/80">CRM_DATABASE_URL</code>. Chrome paints immediately — no
-        full-book load on open.
+        full-book load on open. On the phone, use{" "}
+        <Link href={CRM_TODAY_HREF} className="text-m-accent hover:underline">
+          Today
+        </Link>{" "}
+        for today’s calls.
       </CrmPageHeader>
       <div className="mt-6">
         <CrmActivityClient

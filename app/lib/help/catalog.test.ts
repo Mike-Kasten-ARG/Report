@@ -201,7 +201,7 @@ test("CRM Help catalog is the planned /settings/help/crm/… articles", function
     }),
     CRM_HELP_ARTICLE_SLUGS.slice()
   );
-  assert.equal(crm.articles.length, 10);
+  assert.equal(crm.articles.length, 11);
   assert.equal(crm.articles[0].slug, "overview");
   assert.equal(crm.articles[0].featured, true);
   assert.equal(resolveHelpLocation("crm")?.article.slug, "overview");
@@ -211,6 +211,7 @@ test("CRM Help catalog is the planned /settings/help/crm/… articles", function
   assert.equal(helpArticleHref("crm", "open-opps"), "/settings/help/crm/open-opps");
   assert.equal(helpArticleHref("crm", "quotes"), "/settings/help/crm/quotes");
   assert.equal(helpArticleHref("crm", "audit"), "/settings/help/crm/audit");
+  assert.equal(helpArticleHref("crm", "today"), "/settings/help/crm/today");
   assert.equal(helpArticleHref("crm", "near-me"), "/settings/help/crm/near-me");
   assert.equal(helpArticleHref("crm", "variance"), "/settings/help/crm/variance");
   assert.equal(helpArticleHref("crm", "ask-mike-predict"), "/settings/help/crm/ask-mike-predict");
