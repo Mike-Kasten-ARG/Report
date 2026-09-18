@@ -141,6 +141,11 @@ ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action_due da
 CREATE INDEX IF NOT EXISTS crm_activities_follow_up_idx
   ON public.crm_activities (tenant_id, follow_up_at)
   WHERE follow_up_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS crm_activities_account_idx
+  ON public.crm_activities (tenant_id, account_cust_num, created_at DESC);
+CREATE INDEX IF NOT EXISTS crm_activities_opportunity_idx
+  ON public.crm_activities (tenant_id, opportunity_id, created_at DESC)
+  WHERE opportunity_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS crm_opportunities_next_action_due_idx
   ON public.crm_opportunities (tenant_id, next_action_due)
   WHERE next_action_due IS NOT NULL;

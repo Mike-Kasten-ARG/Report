@@ -6,13 +6,17 @@
 
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityHref } from "./opportunityRoutes";
+import { crmRouteStatus } from "./schemaErrors";
 
 export const CRM_ACTIVITIES_TABLE = "public.crm_activities";
 export const CRM_TODAY_HREF = "/crm/today";
 export const CRM_TODAY_API = "/api/crm/today";
+export const CRM_TODAY_TZ = "America/New_York";
 export const CRM_ACTIVITY_TYPES = ["call", "email", "note"] as const;
 export type CrmActivityType = (typeof CRM_ACTIVITY_TYPES)[number];
 export const DEFAULT_CRM_ACTIVITY_TYPE: CrmActivityType = "note";
+export const CRM_TODAY_DUE_FILTERS = ["overdue", "today", "upcoming"] as const;
+export type CrmTodayDueFilter = (typeof CRM_TODAY_DUE_FILTERS)[number];
 
 export type CrmFollowUp = {
   id: string;
@@ -37,6 +41,7 @@ export type CrmTodayKind = CrmActivityType | "activity" | "opportunity" | "next_
 export type CrmTodayItem = CrmFollowUp & {
   kind: CrmTodayKind;
   label: string;
+  due: CrmTodayDueFilter;
   nextAction?: string;
   next_action?: string;
 };
@@ -101,6 +106,24 @@ export function requireAccountCustNum(value: unknown): string {
   return id;
 }
 
+export function requireOpportunityId(value: unknown): string {
+  const id = text(value).slice(0, 160);
+  if (!id) throw new Error("opportunityId is required");
+  return id;
+}
+
+export function crmFollowUpClientError(msg: string): boolean {
+  return /required|type must be|too long|ISO date|accountCustNum|opportunityId|does not belong|has no account|due must be/i.test(
+    msg
+  );
+}
+
+export function crmFollowUpHttpStatus(msg: string): number {
+  if (crmRouteStatus(msg) === 503) return 503;
+  if (/Account not found|Opportunity not found/i.test(msg)) return 404;
+  return crmFollowUpClientError(msg) ? 400 : 500;
+}
+
 export function parseFollowUpAt(value: unknown): string | null {
   const raw = text(value);
   if (!raw) return null;
@@ -113,11 +136,67 @@ export function parseFollowUpAt(value: unknown): string | null {
 export function crmLocalIsoDate(now?: Date): string {
   const d = now || new Date();
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
+    timeZone: CRM_TODAY_TZ,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(d);
+}
+
+export function parseCrmTodayDueFilter(value: unknown): CrmTodayDueFilter | "all" | null {
+  const raw = text(value)
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  if (!raw) return null;
+  if (raw === "all") return "all";
+  if (raw === "overdue") return "overdue";
+  if (raw === "today" || raw === "due_today" || raw === "due") return "today";
+  if (raw === "upcoming" || raw === "future") return "upcoming";
+  throw new Error("due must be overdue, today, or upcoming");
+}
+
+export function crmNyDateKey(value: unknown): string {
+  const raw = text(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const iso = isoStamp(value);
+  if (iso) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: CRM_TODAY_TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(iso));
+  }
+  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
+}
+
+export function classifyCrmTodayDue(followUpAt: unknown, asOf?: string | null): CrmTodayDueFilter {
+  const day = crmNyDateKey(followUpAt);
+  const today = text(asOf) || crmLocalIsoDate();
+  if (day && day < today) return "overdue";
+  if (day && day > today) return "upcoming";
+  return "today";
+}
+
+export function compareCrmTodayItems(
+  a: Pick<CrmTodayItem, "followUpAt" | "createdAt" | "id" | "kind">,
+  b: Pick<CrmTodayItem, "followUpAt" | "createdAt" | "id" | "kind">
+): number {
+  const leftDay = crmNyDateKey(a.followUpAt);
+  const rightDay = crmNyDateKey(b.followUpAt);
+  if (leftDay < rightDay) return -1;
+  if (leftDay > rightDay) return 1;
+  const leftAt = isoStamp(a.followUpAt) || a.followUpAt || "";
+  const rightAt = isoStamp(b.followUpAt) || b.followUpAt || "";
+  if (leftAt < rightAt) return -1;
+  if (leftAt > rightAt) return 1;
+  if (a.createdAt < b.createdAt) return -1;
+  if (a.createdAt > b.createdAt) return 1;
+  if (a.id < b.id) return -1;
+  if (a.id > b.id) return 1;
+  if (a.kind < b.kind) return -1;
+  if (a.kind > b.kind) return 1;
+  return 0;
 }
 
 export function crmFollowUpHref(opts: { accountCustNum?: string | null; opportunityId?: string | null }): string {
@@ -273,16 +352,17 @@ export function sortFollowUpsNewestFirst(rows: CrmFollowUp[]): CrmFollowUp[] {
 export function splitTodayFollowUps(
   rows: CrmTodayItem[],
   asOf?: string
-): { overdue: CrmTodayItem[]; dueToday: CrmTodayItem[] } {
-  const today = followUpDateKey(asOf) || crmLocalIsoDate();
+): { overdue: CrmTodayItem[]; dueToday: CrmTodayItem[]; upcoming: CrmTodayItem[] } {
   const overdue: CrmTodayItem[] = [];
   const dueToday: CrmTodayItem[] = [];
+  const upcoming: CrmTodayItem[] = [];
   for (let i = 0; i < rows.length; i++) {
-    const due = followUpDateKey(rows[i].followUpAt);
-    if (due && due < today) overdue.push(rows[i]);
+    const bucket = rows[i].due || classifyCrmTodayDue(rows[i].followUpAt, asOf);
+    if (bucket === "overdue") overdue.push(rows[i]);
+    else if (bucket === "upcoming") upcoming.push(rows[i]);
     else dueToday.push(rows[i]);
   }
-  return { overdue: overdue, dueToday: dueToday };
+  return { overdue: overdue, dueToday: dueToday, upcoming: upcoming };
 }
 
 export function todayItemEntityKind(row: Pick<CrmTodayItem, "kind" | "opportunityId">): "account" | "opportunity" {

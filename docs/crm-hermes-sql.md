@@ -30,3 +30,20 @@ App-side: CRM request handlers probe `SELECT 1 FROM <table> LIMIT 0` and **never
 Tenant-facing `/crm/audit` reads and inserts `public.crm_audit_events` only. Won / Lost are app-emitted `event_type` values (`opportunity.won`, `opportunity.lost`) — no extra table or column. No owner DDL beyond the GRANT above.
 
 Recommended SQL: run `app/lib/crm/schema.sql` in full on CRM_DATABASE_URL.
+
+## CRM #2 follow-ups (additive on `crm_*` only)
+
+App never CREATE/ALTER at request time. Never ALTER `NTE_*` / Inform masters. Never ADD COLUMN to `NTE_*`.
+
+Owner pack already includes:
+
+- `ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS account_cust_num text`
+- `ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS follow_up_at timestamptz`
+- `ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action text`
+- `ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action_due date`
+- `crm_activities_follow_up_idx` on `(tenant_id, follow_up_at)` where `follow_up_at IS NOT NULL` — Today overdue / due today / upcoming (`America/New_York`)
+- `crm_activities_account_idx` on `(tenant_id, account_cust_num, created_at DESC)` — Account activity list
+- `crm_activities_opportunity_idx` on `(tenant_id, opportunity_id, created_at DESC)` where `opportunity_id IS NOT NULL` — Opp activity list
+- `crm_opportunities_next_action_due_idx` on `(tenant_id, next_action_due)` where `next_action_due IS NOT NULL`
+
+Follow-ups only (`call` / `email` / `note`). Do not add pay-split columns.

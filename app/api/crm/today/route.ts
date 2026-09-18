@@ -1,12 +1,30 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
-import { listCrmTodayFollowUps } from "../../../lib/crm/activitiesMvp";
-import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { crmFollowUpHttpStatus, listCrmTodayFollowUps } from "../../../lib/crm/activitiesMvp";
+import type { CrmTodayItem } from "../../../lib/crm/activitiesMvpModel";
+import { crmErrorText } from "../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** CRM #2 — follow-ups due today (activity follow_up_at + opp next_action_due). */
+function todayItemJson(row: CrmTodayItem) {
+  return {
+    ...row,
+    accountId: row.accountCustNum,
+    account_id: row.accountCustNum,
+    account_cust_num: row.accountCustNum,
+    opportunity_id: row.opportunityId,
+    follow_up_at: row.followUpAt,
+  };
+}
+
+function todayListJson(rows: CrmTodayItem[]) {
+  const out: ReturnType<typeof todayItemJson>[] = [];
+  for (let i = 0; i < rows.length; i++) out.push(todayItemJson(rows[i]));
+  return out;
+}
+
+/** CRM #2 — follow-ups by America/New_York day: overdue / due today / upcoming. */
 export async function GET(request: Request) {
   try {
     const gated = await requireCrmActivityApi();
@@ -15,14 +33,20 @@ export async function GET(request: Request) {
     const data = await listCrmTodayFollowUps({
       tenantId: gated.tenantId,
       asOf: searchParams.get("date") || searchParams.get("asOf") || searchParams.get("as_of"),
+      due: searchParams.get("due") || searchParams.get("bucket"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
     });
     return NextResponse.json(
       {
         date: data.asOf,
         asOf: data.asOf,
-        followUps: data.followUps,
-        follow_ups: data.followUps,
+        timezone: data.timezone,
+        due: data.due,
+        followUps: todayListJson(data.followUps),
+        follow_ups: todayListJson(data.followUps),
+        overdue: todayListJson(data.overdue),
+        dueToday: todayListJson(data.dueToday),
+        upcoming: todayListJson(data.upcoming),
         tenantId: gated.tenantId,
         source: {
           env: "CRM_DATABASE_URL",
@@ -35,7 +59,7 @@ export async function GET(request: Request) {
     const msg = crmErrorText(e, "Failed to load CRM today follow-ups");
     return NextResponse.json(
       { error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } },
-      { status: crmRouteStatus(msg) }
+      { status: crmFollowUpHttpStatus(msg) }
     );
   }
 }

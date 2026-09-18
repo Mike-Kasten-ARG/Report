@@ -1,14 +1,19 @@
 /**
  * CRM #2 follow-up activities on public.crm_activities (CRM_DATABASE_URL).
- * Scaffold for Coder 4: list/create on Account + Opp, Today due list.
+ * Create/list on Account + Opp are tenant-scoped and reject missing/orphan parents.
+ * Today filters follow_up_at in America/New_York: overdue / due today / upcoming.
  * Probe columns. Never CREATE/ALTER at request time. Never touch NTE_*.
  * Hard rule: no commission fields or copy. Not a CRM object.
  * Client UI must import activitiesMvpModel.ts — do not import this file from "use client".
  */
 
+import { getCrmAccount } from "./accounts";
 import { crmTenantMatchers } from "./accountsModel";
 import {
   CRM_ACTIVITIES_TABLE,
+  CRM_TODAY_TZ,
+  classifyCrmTodayDue,
+  compareCrmTodayItems,
   crmActivityTypeLabel,
   crmLocalIsoDate,
   crmMissingColumnError,
@@ -16,14 +21,19 @@ import {
   followUpDateKey,
   isoStamp,
   mapCrmFollowUpRow,
+  parseCrmTodayDueFilter,
   parseFollowUpAt,
   requireAccountCustNum,
   requireCrmActivityType,
   requireCrmFollowUpBody,
+  requireOpportunityId,
+  withLiveFollowUpAliases,
   type CrmFollowUp,
+  type CrmTodayDueFilter,
   type CrmTodayItem,
 } from "./activitiesMvpModel";
 import { getCrmSql } from "./db";
+import { getCrmOpportunity } from "./opportunities";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
@@ -31,24 +41,33 @@ export {
   CRM_ACTIVITIES_TABLE,
   CRM_ACTIVITY_TYPES,
   CRM_TODAY_API,
+  CRM_TODAY_DUE_FILTERS,
   CRM_TODAY_HREF,
+  CRM_TODAY_TZ,
   accountActivitiesApiHref,
+  classifyCrmTodayDue,
+  compareCrmTodayItems,
   crmActivityTypeLabel,
+  crmFollowUpClientError,
   crmFollowUpHref,
+  crmFollowUpHttpStatus,
   crmLocalIsoDate,
   crmMissingColumnError,
+  crmNyDateKey,
   followUpDateKey,
   mapCrmFollowUpRow,
   opportunityActivitiesApiHref,
   parseCrmActivityType,
+  parseCrmTodayDueFilter,
   parseFollowUpAt,
   requireAccountCustNum,
   requireCrmActivityType,
   requireCrmFollowUpBody,
+  requireOpportunityId,
   todayEmptyCopy,
   withLiveFollowUpAliases,
 } from "./activitiesMvpModel";
-export type { CrmActivityType, CrmFollowUp, CrmTodayItem } from "./activitiesMvpModel";
+export type { CrmActivityType, CrmFollowUp, CrmTodayDueFilter, CrmTodayItem } from "./activitiesMvpModel";
 
 type ActivityColumns = {
   id: string;
@@ -211,8 +230,28 @@ export type ListCrmFollowUpsOpts = {
   opportunityId?: string | null;
   dueOnOrBefore?: string | null;
   dueOnly?: boolean;
+  due?: CrmTodayDueFilter | "all" | null;
+  asOf?: string | null;
   limit?: number;
 };
+
+function followUpNyDateSql(cols: ActivityColumns): string {
+  return "(" + ident(cols.followUpAt as string) + " AT TIME ZONE '" + CRM_TODAY_TZ + "')::date";
+}
+
+function dueFilterSql(
+  dateExpr: string,
+  due: CrmTodayDueFilter | "due_or_overdue" | null,
+  asOf: string,
+  params: unknown[]
+): string {
+  params.push(asOf);
+  const placeholder = "$" + params.length + "::date";
+  if (due === "overdue") return dateExpr + " < " + placeholder;
+  if (due === "today") return dateExpr + " = " + placeholder;
+  if (due === "upcoming") return dateExpr + " > " + placeholder;
+  return dateExpr + " <= " + placeholder;
+}
 
 function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: unknown[]): string {
   const parts = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
@@ -226,14 +265,15 @@ function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: un
       parts.push(ident(cols.opportunity) + "::text = $" + params.length);
     }
   }
-  if (opts.dueOnly || opts.dueOnOrBefore) {
+  const due = opts.due || (opts.dueOnOrBefore ? ("due_or_overdue" as const) : null);
+  if (opts.dueOnly || due) {
     if (!cols.followUpAt) {
       throw new Error(crmMissingColumnError("public.crm_activities", "follow_up_at", "ADD COLUMN follow_up_at timestamptz"));
     }
     parts.push(ident(cols.followUpAt) + " IS NOT NULL");
-    if (opts.dueOnOrBefore) {
-      params.push(opts.dueOnOrBefore);
-      parts.push(ident(cols.followUpAt) + "::date <= $" + params.length + "::date");
+    if (due && due !== "all") {
+      const asOf = text(opts.asOf) || text(opts.dueOnOrBefore) || crmLocalIsoDate();
+      parts.push(dueFilterSql(followUpNyDateSql(cols), due, asOf, params));
     }
   }
   return parts.join(" AND ");
@@ -248,8 +288,15 @@ export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmF
     const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 200) : 100;
     params.push(limit);
     const order = cols.followUpAt
-      ? ident(cols.followUpAt) + " ASC NULLS LAST, " + ident(cols.createdAt) + " DESC"
-      : ident(cols.createdAt) + " DESC";
+      ? followUpNyDateSql(cols) +
+        " ASC NULLS LAST, " +
+        ident(cols.followUpAt) +
+        " ASC NULLS LAST, " +
+        ident(cols.createdAt) +
+        " ASC, " +
+        ident(cols.id) +
+        " ASC"
+      : ident(cols.createdAt) + " ASC, " + ident(cols.id) + " ASC";
     const rows = await queryRows(
       sql,
       `SELECT ${selectList(cols)}
@@ -268,6 +315,53 @@ export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmF
   });
 }
 
+export async function requireCrmFollowUpAccount(opts: {
+  tenantId: string;
+  accountCustNum: unknown;
+}): Promise<string> {
+  const accountCustNum = requireAccountCustNum(opts.accountCustNum);
+  const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountCustNum });
+  if (!account) throw new Error("Account not found");
+  return account.nteCustomerId || accountCustNum;
+}
+
+export async function loadCrmFollowUpOpportunity(opts: {
+  tenantId: string;
+  opportunityId: unknown;
+}): Promise<{ opportunityId: string; accountCustNum: string }> {
+  const opportunityId = requireOpportunityId(opts.opportunityId);
+  const existing = await getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+  if (!existing || !existing.opportunity) throw new Error("Opportunity not found");
+  return {
+    opportunityId: existing.opportunity.id || opportunityId,
+    accountCustNum: text(existing.opportunity.nteCustomerId),
+  };
+}
+
+export async function requireCrmFollowUpOpportunity(opts: {
+  tenantId: string;
+  opportunityId: unknown;
+}): Promise<{ opportunityId: string; accountCustNum: string }> {
+  const existing = await loadCrmFollowUpOpportunity(opts);
+  if (!existing.accountCustNum) throw new Error("opportunity has no account");
+  return existing;
+}
+
+export async function requireCrmFollowUpParents(opts: {
+  tenantId: string;
+  accountCustNum: unknown;
+  opportunityId?: unknown;
+}): Promise<{ accountCustNum: string; opportunityId: string | null }> {
+  const accountCustNum = await requireCrmFollowUpAccount(opts);
+  const opportunityId = text(opts.opportunityId);
+  if (!opportunityId) return { accountCustNum: accountCustNum, opportunityId: null };
+  const opp = await requireCrmFollowUpOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+  if (opp.accountCustNum !== accountCustNum) {
+    throw new Error("opportunity does not belong to this account");
+  }
+  return { accountCustNum: accountCustNum, opportunityId: opp.opportunityId };
+}
+
 export async function createCrmFollowUp(input: {
   tenantId: string;
   createdBy?: string | null;
@@ -277,10 +371,15 @@ export async function createCrmFollowUp(input: {
   body: unknown;
   followUpAt?: unknown;
 }): Promise<CrmFollowUp> {
-  const accountCustNum = requireAccountCustNum(input.accountCustNum);
+  const parents = await requireCrmFollowUpParents({
+    tenantId: input.tenantId,
+    accountCustNum: input.accountCustNum,
+    opportunityId: input.opportunityId,
+  });
+  const accountCustNum = parents.accountCustNum;
   const body = requireCrmFollowUpBody(input.body);
   const type = input.type == null || text(input.type) === "" ? DEFAULT_CRM_ACTIVITY_TYPE : requireCrmActivityType(input.type);
-  const opportunityId = text(input.opportunityId) || null;
+  const opportunityId = parents.opportunityId;
   const followUpAt = parseFollowUpAt(input.followUpAt);
   const createdBy = text(input.createdBy) || null;
   const id = newId();
@@ -337,6 +436,7 @@ export async function createCrmFollowUp(input: {
 async function listDueOpportunityNextActions(opts: {
   tenantId: string;
   asOf: string;
+  due?: CrmTodayDueFilter | "all" | null;
   limit: number;
 }): Promise<CrmTodayItem[]> {
   return wrapCrmDb("public.crm_opportunities", "SELECT, INSERT, UPDATE", async function () {
@@ -363,8 +463,12 @@ async function listDueOpportunityNextActions(opts: {
     const tenant = pickColumn(available, ["tenant_id", "tenant"]);
     const customer = pickColumn(available, ["nte_customer_id", "customer_id", "account_cust_num"]);
     const name = pickColumn(available, ["name", "title"]);
-    const params: unknown[] = [opts.asOf];
-    const parts = [ident(nextActionDue) + " IS NOT NULL", ident(nextActionDue) + "::date <= $1::date"];
+    const params: unknown[] = [];
+    const due = opts.due == null ? "due_or_overdue" : opts.due;
+    const parts = [ident(nextActionDue) + " IS NOT NULL"];
+    if (due !== "all") {
+      parts.push(dueFilterSql(ident(nextActionDue) + "::date", due, opts.asOf, params));
+    }
     if (tenant) {
       const matchers = crmTenantMatchers(opts.tenantId);
       const placeholders: string[] = [];
@@ -385,7 +489,7 @@ async function listDueOpportunityNextActions(opts: {
               ${ident(nextActionDue)} AS next_action_due
        FROM public.crm_opportunities
        WHERE ${parts.join(" AND ")}
-       ORDER BY ${ident(nextActionDue)} ASC
+       ORDER BY ${ident(nextActionDue)} ASC, ${ident(id)} ASC
        LIMIT $${params.length}`,
       params
     );
@@ -395,7 +499,7 @@ async function listDueOpportunityNextActions(opts: {
       const opportunityId = text(row.id);
       if (!opportunityId) continue;
       const accountCustNum = text(row.account_cust_num);
-      const due = isoStamp(row.next_action_due) || followUpDateKey(row.next_action_due);
+      const due = followUpDateKey(row.next_action_due) || isoStamp(row.next_action_due);
       const body = text(row.next_action) || text(row.name) || "Next action";
       out.push(
         withLiveFollowUpAliases({
@@ -413,6 +517,7 @@ async function listDueOpportunityNextActions(opts: {
           createdBy: "",
           createdAt: due,
           href: crmOpportunityHref(opportunityId),
+          due: classifyCrmTodayDue(due, opts.asOf),
         })
       );
     }
@@ -423,19 +528,36 @@ async function listDueOpportunityNextActions(opts: {
 export async function listCrmTodayFollowUps(opts: {
   tenantId: string;
   asOf?: string | null;
+  due?: unknown;
   limit?: number;
-}): Promise<{ asOf: string; followUps: CrmTodayItem[] }> {
+}): Promise<{
+  asOf: string;
+  timezone: typeof CRM_TODAY_TZ;
+  due: CrmTodayDueFilter | "all" | "due";
+  followUps: CrmTodayItem[];
+  overdue: CrmTodayItem[];
+  dueToday: CrmTodayItem[];
+  upcoming: CrmTodayItem[];
+}> {
   const asOf = text(opts.asOf) || crmLocalIsoDate();
+  const due = parseCrmTodayDueFilter(opts.due);
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 200) : 100;
   const activities = await listCrmFollowUps({
     tenantId: opts.tenantId,
-    dueOnOrBefore: asOf,
+    due: due === "all" ? "all" : due,
+    asOf: asOf,
     dueOnly: true,
+    dueOnOrBefore: due ? null : asOf,
     limit: limit,
   });
   let nextActions: CrmTodayItem[] = [];
   try {
-    nextActions = await listDueOpportunityNextActions({ tenantId: opts.tenantId, asOf: asOf, limit: limit });
+    nextActions = await listDueOpportunityNextActions({
+      tenantId: opts.tenantId,
+      asOf: asOf,
+      due: due,
+      limit: limit,
+    });
   } catch {
     nextActions = [];
   }
@@ -446,15 +568,27 @@ export async function listCrmTodayFollowUps(opts: {
       ...row,
       kind: row.type,
       label: crmActivityTypeLabel(row.type),
+      due: classifyCrmTodayDue(row.followUpAt, asOf),
     });
   }
   for (let i = 0; i < nextActions.length; i++) items.push(nextActions[i]);
-  items.sort(function (a, b) {
-    const left = followUpDateKey(a.followUpAt);
-    const right = followUpDateKey(b.followUpAt);
-    if (left < right) return -1;
-    if (left > right) return 1;
-    return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
-  });
-  return { asOf: asOf, followUps: items.slice(0, limit) };
+  items.sort(compareCrmTodayItems);
+  const overdue: CrmTodayItem[] = [];
+  const dueToday: CrmTodayItem[] = [];
+  const upcoming: CrmTodayItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].due === "overdue") overdue.push(items[i]);
+    else if (items[i].due === "upcoming") upcoming.push(items[i]);
+    else dueToday.push(items[i]);
+  }
+  const followUps = due === "overdue" ? overdue : due === "today" ? dueToday : due === "upcoming" ? upcoming : items;
+  return {
+    asOf: asOf,
+    timezone: CRM_TODAY_TZ,
+    due: due || "due",
+    followUps: followUps.slice(0, limit),
+    overdue: overdue.slice(0, limit),
+    dueToday: dueToday.slice(0, limit),
+    upcoming: upcoming.slice(0, limit),
+  };
 }

@@ -8,14 +8,21 @@ import {
   CRM_ACTIVITIES_TABLE,
   CRM_ACTIVITY_TYPES,
   CRM_TODAY_API,
+  CRM_TODAY_DUE_FILTERS,
   CRM_TODAY_HREF,
+  CRM_TODAY_TZ,
   accountActivitiesApiHref,
+  classifyCrmTodayDue,
+  compareCrmTodayItems,
   crmActivityComposePlaceholder,
   crmActivityComposeSubmit,
   crmActivityTypeLabel,
+  crmFollowUpClientError,
   crmFollowUpHref,
+  crmFollowUpHttpStatus,
   crmLocalIsoDate,
   crmMissingColumnError,
+  crmNyDateKey,
   followUpDateKey,
   formatCrmDay,
   latestTouchAt,
@@ -23,10 +30,12 @@ import {
   nextOpenFollowUpAt,
   opportunityActivitiesApiHref,
   parseCrmActivityType,
+  parseCrmTodayDueFilter,
   parseFollowUpAt,
   requireAccountCustNum,
   requireCrmActivityType,
   requireCrmFollowUpBody,
+  requireOpportunityId,
   sortFollowUpsNewestFirst,
   splitTodayFollowUps,
   todayEmptyCopy,
@@ -54,6 +63,10 @@ test("CRM #2 activity types are call | email | note", function () {
     requireCrmFollowUpBody("   ");
   }, /required/);
   assert.equal(requireAccountCustNum("  A-1  "), "A-1");
+  assert.equal(requireOpportunityId(" opp-9 "), "opp-9");
+  assert.throws(function () {
+    requireOpportunityId("  ");
+  }, /opportunityId is required/);
 });
 
 test("follow-up dates parse ISO date or timestamp", function () {
@@ -65,6 +78,57 @@ test("follow-up dates parse ISO date or timestamp", function () {
   }, /ISO date/);
   assert.equal(followUpDateKey("2026-09-18T15:30:00.000Z"), "2026-09-18");
   assert.match(crmLocalIsoDate(new Date("2026-09-18T16:00:00.000Z")), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("Today due buckets use America/New_York, including midnight edges", function () {
+  assert.equal(CRM_TODAY_TZ, "America/New_York");
+  assert.deepEqual(CRM_TODAY_DUE_FILTERS, ["overdue", "today", "upcoming"]);
+  assert.equal(parseCrmTodayDueFilter(""), null);
+  assert.equal(parseCrmTodayDueFilter("all"), "all");
+  assert.equal(parseCrmTodayDueFilter("due_today"), "today");
+  assert.equal(parseCrmTodayDueFilter("future"), "upcoming");
+  assert.throws(function () {
+    parseCrmTodayDueFilter("whenever");
+  }, /due must be overdue, today, or upcoming/);
+
+  assert.equal(crmNyDateKey("2026-09-18"), "2026-09-18");
+  assert.equal(crmNyDateKey("2026-09-18T03:30:00.000Z"), "2026-09-17");
+  assert.equal(crmNyDateKey("2026-09-18T04:00:00.000Z"), "2026-09-18");
+  assert.equal(crmNyDateKey("2026-01-15T04:30:00.000Z"), "2026-01-14");
+  assert.equal(crmNyDateKey("2026-01-15T05:00:00.000Z"), "2026-01-15");
+
+  assert.equal(classifyCrmTodayDue("2026-09-18T03:30:00.000Z", "2026-09-18"), "overdue");
+  assert.equal(classifyCrmTodayDue("2026-09-18T04:00:00.000Z", "2026-09-18"), "today");
+  assert.equal(classifyCrmTodayDue("2026-09-19T04:00:00.000Z", "2026-09-18"), "upcoming");
+  assert.equal(classifyCrmTodayDue("2026-09-18", "2026-09-18"), "today");
+  assert.equal(crmLocalIsoDate(new Date("2026-09-18T16:00:00.000Z")), "2026-09-18");
+});
+
+test("Today sort is stable: NY day, follow_up_at, createdAt, id, kind", function () {
+  const items = [
+    { id: "b", kind: "activity" as const, followUpAt: "2026-09-18T16:00:00.000Z", createdAt: "2026-09-17T12:00:00.000Z" },
+    { id: "a", kind: "opportunity" as const, followUpAt: "2026-09-18T16:00:00.000Z", createdAt: "2026-09-17T12:00:00.000Z" },
+    { id: "c", kind: "activity" as const, followUpAt: "2026-09-18T12:00:00.000Z", createdAt: "2026-09-18T01:00:00.000Z" },
+    { id: "d", kind: "activity" as const, followUpAt: "2026-09-17T20:00:00.000Z", createdAt: "2026-09-16T12:00:00.000Z" },
+  ];
+  const sorted = items.slice().sort(compareCrmTodayItems);
+  assert.deepEqual(
+    sorted.map(function (row) {
+      return row.id;
+    }),
+    ["d", "c", "a", "b"]
+  );
+  assert.equal(compareCrmTodayItems(items[0], items[0]), 0);
+});
+
+test("follow-up HTTP status maps missing parents and bad orphans", function () {
+  assert.equal(crmFollowUpHttpStatus("Account not found"), 404);
+  assert.equal(crmFollowUpHttpStatus("Opportunity not found"), 404);
+  assert.equal(crmFollowUpHttpStatus("opportunity does not belong to this account"), 400);
+  assert.equal(crmFollowUpHttpStatus("opportunity has no account"), 400);
+  assert.equal(crmFollowUpHttpStatus("due must be overdue, today, or upcoming"), 400);
+  assert.equal(crmFollowUpHttpStatus("TODO(backend): GRANT SELECT ON public.crm_activities"), 503);
+  assert.equal(crmFollowUpClientError("opportunityId is required"), true);
 });
 
 test("follow-up rows map account_cust_num and opportunity hrefs", function () {
@@ -169,11 +233,22 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(msg, /Hermes/i);
   const src = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
   const model = readFileSync(join(here, "activitiesMvpModel.ts"), "utf8");
+  const actions = readFileSync(join(here, "activitiesActions.ts"), "utf8");
   assert.doesNotMatch(src, /CREATE TABLE/i);
   assert.doesNotMatch(src, /ALTER TABLE/i);
   assert.doesNotMatch(src, /Hermes/i);
   assert.doesNotMatch(src, /collection/i);
+  assert.match(src, /AT TIME ZONE '/);
+  assert.match(src, /CRM_TODAY_TZ/);
+  assert.match(src, /getCrmAccount/);
+  assert.match(src, /getCrmOpportunity/);
+  assert.match(src, /requireCrmFollowUpParents/);
+  assert.match(src, /opportunity does not belong to this account/);
   assert.doesNotMatch(model, /from ["']@neondatabase|getCrmSql\(|process\.env\.CRM_DATABASE_URL/);
+  assert.match(actions, /^"use server";/);
+  assert.match(actions, /createCrmFollowUp/);
+  assert.match(actions, /listCrmTodayFollowUps/);
+  assert.doesNotMatch(actions, /CREATE TABLE|ALTER TABLE/i);
   const client = readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8");
   assert.match(client, /activitiesMvpModel/);
   assert.match(client, /splitTodayFollowUps/);
@@ -198,15 +273,25 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(oppSlot, /CrmFollowUpPanel/);
   const oppPage = readFileSync(join(here, "../../crm/opportunities/[id]/page.tsx"), "utf8");
   assert.match(oppPage, /OppActivitySlot/);
+  const accountRoute = readFileSync(join(here, "../../api/crm/accounts/[id]/activities/route.ts"), "utf8");
+  const oppRoute = readFileSync(join(here, "../../api/crm/opportunities/[id]/activities/route.ts"), "utf8");
+  const todayRoute = readFileSync(join(here, "../../api/crm/today/route.ts"), "utf8");
+  assert.match(accountRoute, /requireCrmFollowUpAccount/);
+  assert.match(oppRoute, /loadCrmFollowUpOpportunity/);
+  assert.match(oppRoute, /opportunity does not belong to this account/);
+  assert.match(todayRoute, /dueToday/);
+  assert.match(todayRoute, /timezone/);
+  assert.match(todayRoute, /searchParams.get\("date"\)/);
+  assert.match(todayRoute, /account_cust_num/);
   const schema = readFileSync(join(here, "schema.sql"), "utf8");
   assert.match(schema, /ADD COLUMN IF NOT EXISTS account_cust_num/);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS follow_up_at/);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action /);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action_due/);
+  assert.match(schema, /crm_activities_account_idx/);
+  assert.match(schema, /crm_activities_opportunity_idx/);
   assert.doesNotMatch(schema, /ALTER TABLE public\.nte_/i);
-  const todayRoute = readFileSync(join(here, "../../api/crm/today/route.ts"), "utf8");
-  assert.match(todayRoute, /searchParams.get\("date"\)/);
-  assert.match(todayRoute, /searchParams.get\("asOf"\)/);
+  assert.doesNotMatch(schema, /ADD COLUMN.*nte_/i);
   const nextActionRoute = readFileSync(join(here, "../../api/crm/opportunities/[id]/next-action/route.ts"), "utf8");
   assert.match(nextActionRoute, /export async function PATCH/);
   assert.match(nextActionRoute, /nextActionAt|next_action_at/);
@@ -215,6 +300,12 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(nextActionRoute, /NTE_/);
   const mvp = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
   assert.match(mvp, /kind: "next_action"/);
+  const hermes = readFileSync(join(here, "../../..", "docs/crm-hermes-sql.md"), "utf8");
+  assert.match(hermes, /crm_activities_account_idx/);
+  assert.match(hermes, /America\/New_York/);
+  assert.match(hermes, /Never ALTER `NTE_\*`/);
+  assert.doesNotMatch(hermes, /commission/i);
+  assert.match(hermes, /Follow-ups only/);
 });
 
 function stripCommissionBans(src: string): string {

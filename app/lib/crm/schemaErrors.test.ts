@@ -79,9 +79,24 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS follow_up_at/);
   assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS next_action /);
   assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS next_action_due/);
+  assert.match(schemaSql, /crm_activities_follow_up_idx/);
+  assert.match(schemaSql, /crm_activities_account_idx/);
+  assert.match(schemaSql, /crm_activities_opportunity_idx/);
   assert.doesNotMatch(schemaSql, /ALTER TABLE public\.nte_/i);
 
-  const runtime = ["accounts.ts", "contacts.ts", "opportunities.ts", "activity.ts", "activitiesMvp.ts", "audit.ts", "prospects.ts", "geo.ts", "geoLocate.ts", "quoteTruth.ts"];
+  const runtime = [
+    "accounts.ts",
+    "contacts.ts",
+    "opportunities.ts",
+    "activity.ts",
+    "activitiesMvp.ts",
+    "activitiesActions.ts",
+    "audit.ts",
+    "prospects.ts",
+    "geo.ts",
+    "geoLocate.ts",
+    "quoteTruth.ts",
+  ];
   for (let i = 0; i < runtime.length; i++) {
     const src = readFileSync(join(here, runtime[i]), "utf8");
     assert.doesNotMatch(src, /CREATE TABLE/i, runtime[i] + " must not CREATE");

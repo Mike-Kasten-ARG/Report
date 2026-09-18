@@ -1,29 +1,25 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../../lib/crm/activityAuth";
-import { createCrmFollowUp, listCrmFollowUps } from "../../../../../lib/crm/activitiesMvp";
-import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
+import {
+  createCrmFollowUp,
+  crmFollowUpHttpStatus,
+  listCrmFollowUps,
+  requireCrmFollowUpAccount,
+} from "../../../../../lib/crm/activitiesMvp";
+import { crmErrorText } from "../../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function clientError(msg: string) {
-  return /required|type must be|too long|ISO date|accountCustNum/i.test(msg);
-}
-
-function statusFor(msg: string) {
-  if (crmRouteStatus(msg) === 503) return 503;
-  return clientError(msg) ? 400 : 500;
-}
-
-/** CRM #2 — list/create follow-up activities for one account. */
+/** CRM #2 — list/create follow-up activities for one tenant-scoped account. */
 export async function GET(request: Request, context: { params: { id: string } }) {
   try {
     const gated = await requireCrmActivityApi();
     if (!gated.ok) return gated.response;
-    const accountCustNum = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
-    if (!accountCustNum) {
-      return NextResponse.json({ error: "accountCustNum is required" }, { status: 400 });
-    }
+    const accountCustNum = await requireCrmFollowUpAccount({
+      tenantId: gated.tenantId,
+      accountCustNum: decodeURIComponent(String((context.params && context.params.id) || "")),
+    });
     const { searchParams } = new URL(request.url);
     const activities = await listCrmFollowUps({
       tenantId: gated.tenantId,
@@ -41,7 +37,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     );
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load account activities");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: statusFor(msg) });
+    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: crmFollowUpHttpStatus(msg) });
   }
 }
 
@@ -50,9 +46,6 @@ export async function POST(request: Request, context: { params: { id: string } }
     const gated = await requireCrmActivityApi();
     if (!gated.ok) return gated.response;
     const accountCustNum = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
-    if (!accountCustNum) {
-      return NextResponse.json({ error: "accountCustNum is required" }, { status: 400 });
-    }
     const body = await request.json().catch(function () {
       return {};
     });
@@ -68,6 +61,6 @@ export async function POST(request: Request, context: { params: { id: string } }
     return NextResponse.json({ activity: saved, tenantId: gated.tenantId }, { status: 201 });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to create account activity");
-    return NextResponse.json({ error: msg }, { status: statusFor(msg) });
+    return NextResponse.json({ error: msg }, { status: crmFollowUpHttpStatus(msg) });
   }
 }
