@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CRM_NAV } from "./nav";
@@ -101,6 +101,7 @@ test("Today nav and APIs stay on crm_* follow-ups", function () {
   assert.match(empty.title, /due today/i);
   assert.doesNotMatch(empty.body, /Collections/i);
   assert.doesNotMatch(empty.body, /Hermes/i);
+  assert.doesNotMatch(empty.body, /commission/i);
 });
 
 test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", function () {
@@ -130,4 +131,46 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action /);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action_due/);
   assert.doesNotMatch(schema, /ALTER TABLE public\.nte_/i);
+});
+
+function stripCommissionBans(src: string): string {
+  return src
+    .replace(/do not answer commissions?\.?[^\n]*/gi, "")
+    .replace(/do not add commission[^\n]*/gi, "")
+    .replace(/hard rule: no commission[^\n]*/gi, "")
+    .replace(/no commission fields[^\n]*/gi, "");
+}
+
+function walkSourceFiles(dir: string, out: string[]): void {
+  const names = readdirSync(dir);
+  for (let i = 0; i < names.length; i++) {
+    const full = join(dir, names[i]);
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      walkSourceFiles(full, out);
+      continue;
+    }
+    if (/\.test\.(ts|tsx)$/.test(names[i])) continue;
+    if (/\.(ts|tsx|sql)$/.test(names[i])) out.push(full);
+  }
+}
+
+test("Ask Mike CRM has no commission fields or user copy", function () {
+  const roots = [
+    join(here, "../..", "crm"),
+    join(here, "../..", "api/crm"),
+    join(here),
+    join(here, "../help/crm"),
+    join(here, "../..", "components/crm"),
+  ];
+  const files: string[] = [];
+  for (let i = 0; i < roots.length; i++) walkSourceFiles(roots[i], files);
+  assert.ok(files.length > 20);
+  for (let i = 0; i < files.length; i++) {
+    const rel = files[i].slice(here.length - "app/lib/crm".length);
+    const cleaned = stripCommissionBans(readFileSync(files[i], "utf8"));
+    assert.doesNotMatch(cleaned, /commission/i, rel);
+  }
+  assert.doesNotMatch(readFileSync(join(here, "../../crm/today/page.tsx"), "utf8"), /commission/i);
+  assert.doesNotMatch(readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8"), /commission/i);
 });
