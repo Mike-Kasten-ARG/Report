@@ -45,6 +45,8 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskSurface("/crm/opportunities/o-1"), "opportunities");
   assert.equal(crmAskSurface("/crm/opportunities/dash"), "dash");
   assert.equal(crmAskSurface("/crm/quotes"), "quotes");
+  assert.equal(crmAskSurface("/crm/quotes/Q057475"), "quotes");
+  assert.equal(crmAskSurface("/crm/orders/361064"), "quotes");
   assert.equal(crmAskSurface("/crm/activity"), "activity");
   assert.equal(crmAskSurface("/crm/today"), "today");
   assert.equal(crmAskSurface("/crm/field"), "today");
@@ -175,7 +177,7 @@ test("compact opportunity / quote / dash / audit payloads", function () {
   ]);
   assert.equal(quotes.count, 1);
   assert.equal(quotes.amount, 80);
-  assert.ok(quotes.top[0].href.indexOf("/crm/opportunities/") === 0);
+  assert.ok(quotes.top[0].href.indexOf("/crm/quotes/") === 0);
 
   const dash = compactOpenOppsDashForAsk({
     asOf: "2026-09-18",

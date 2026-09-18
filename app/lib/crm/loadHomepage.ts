@@ -10,9 +10,10 @@ import {
   emptyCrmHomepageKpis,
   type CrmHomepageKpis,
 } from "./homepage";
-import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
+import { listCrmOpportunities } from "./opportunities";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import { listCrmProspects } from "./prospects";
+import { summarizeWarehouseQuotes } from "./quoteTruth";
 
 function warningText(reason: unknown, label: string): string {
   const message = reason && (reason as Error).message ? String((reason as Error).message) : "";
@@ -28,12 +29,12 @@ export async function loadCrmHomepage(opts?: { tenantId?: string }): Promise<{
   const settled = await Promise.allSettled([
     listCrmOpportunities({ tenantId: tenantId, limit: 400 }),
     listCrmProspects({ tenantId: tenantId, limit: 200 }),
-    listCrmQuotes({ tenantId: tenantId, limit: 400 }),
+    summarizeWarehouseQuotes({ tenantId: tenantId }),
   ]);
 
   let dash = null;
   let prospects = null;
-  let quotes = null;
+  let quotesCount: number | null = null;
 
   if (settled[0].status === "fulfilled") {
     dash = buildOpenOpportunitiesDash(settled[0].value.opportunities);
@@ -48,17 +49,17 @@ export async function loadCrmHomepage(opts?: { tenantId?: string }): Promise<{
   }
 
   if (settled[2].status === "fulfilled") {
-    quotes = settled[2].value.quotes;
+    quotesCount = settled[2].value.total;
   } else {
     warnings.push(warningText(settled[2].reason, "Quotes"));
   }
 
-  if (!dash && !prospects && !quotes) {
+  if (!dash && !prospects && quotesCount == null) {
     return { kpis: emptyCrmHomepageKpis(), warnings: warnings };
   }
 
   return {
-    kpis: buildCrmHomepageKpis({ dash: dash, prospects: prospects, quotes: quotes }),
+    kpis: buildCrmHomepageKpis({ dash: dash, prospects: prospects, quotesCount: quotesCount }),
     warnings: warnings,
   };
 }

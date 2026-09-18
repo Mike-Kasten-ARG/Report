@@ -43,7 +43,13 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!data) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
-    return NextResponse.json({ quote: data.quote, tenantId: gated.tenantId, source: data.source });
+    return NextResponse.json({
+      quote: data.quote,
+      lines: data.detail ? data.detail.lines : [],
+      bookedSo: data.detail ? data.detail.bookedSo : null,
+      tenantId: gated.tenantId,
+      source: data.source,
+    });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM quote");
     return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });

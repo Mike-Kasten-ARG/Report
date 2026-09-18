@@ -242,12 +242,13 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_quotes",
     description:
-      "Ask Mike CRM quotes from public.crm_quotes: number, amount, status, valid-until, opportunity. Master-only.",
+      "Ask Mike CRM quotes from public.nte_quotes_h: open/expired/converted, dollars, booked SO. Master-only.",
     parameters: {
       type: "object",
       properties: {
-        q: { type: "string", description: "Optional quote / opportunity / account search" },
-        opportunityId: { type: "string", description: "Optional opportunity filter" },
+        q: { type: "string", description: "Optional quote # / customer / booked SO search" },
+        status: { type: "string", description: "Optional open | expired | converted" },
+        opportunityId: { type: "string", description: "Optional opportunity filter (crm_quotes overlay only)" },
       },
     },
     run: async function (ctx, args) {
@@ -256,13 +257,14 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       const loaded = await listCrmQuotes({
         tenantId: gated.tenantId,
         q: argText(args, "q"),
+        status: argText(args, "status") || null,
         opportunityId: argText(args, "opportunityId"),
         limit: 40,
       });
       return {
         ok: true,
-        data: compactQuotesForAsk(loaded.quotes),
-        sources: [src("CRM Quotes", CRM_QUOTES_HREF, "crm_quotes")],
+        data: Object.assign(compactQuotesForAsk(loaded.quotes), loaded.source.summary || {}),
+        sources: [src("CRM Quotes", CRM_QUOTES_HREF, "nte_quotes_h")],
         nextSteps: [
           step("Open Quotes", CRM_QUOTES_HREF),
           step("Open pipeline", CRM_OPPORTUNITIES_HREF),

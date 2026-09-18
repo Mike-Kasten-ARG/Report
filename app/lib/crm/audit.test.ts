@@ -105,7 +105,7 @@ test("audit entity hrefs land on CRM pages", function () {
     crmAuditEntityHref({ entityType: "quote", entityId: "q1", opportunityId: "opp-1" }),
     "/crm/opportunities/opp-1"
   );
-  assert.equal(crmAuditEntityHref({ entityType: "quote", entityId: "Q-9" }), "/crm/quotes?q=Q-9");
+  assert.equal(crmAuditEntityHref({ entityType: "quote", entityId: "Q-9" }), "/crm/quotes/Q-9");
   assert.equal(crmAuditEntityHref({ entityType: "contact", entityId: "c1" }), "/crm/contacts?id=c1");
   assert.equal(crmAuditEntityHref({ entityType: "prospect", entityId: "p1" }), "/crm/accounts?prospect=p1");
   assert.equal(crmAuditEntityHref({ entityType: "account", entityId: "a1" }), "/crm/accounts/a1");

@@ -3,7 +3,7 @@
  * Activity (/crm/activity) stays notes/last-touch on crm_activities.
  */
 
-import { CRM_QUOTES_HREF, crmOpportunityHref } from "./opportunityRoutes";
+import { CRM_QUOTES_HREF, crmOpportunityHref, crmQuoteHref } from "./opportunityRoutes";
 import { crmProspectHref } from "./prospectRoutes";
 import { crmContactDetailHref } from "./routes";
 import { CRM_ACCOUNTS_HREF, CRM_AUDIT_HREF } from "./nav";
@@ -241,7 +241,7 @@ export function crmAuditEntityHref(opts: {
   if (entityType === "opportunity") return crmOpportunityHref(entityId);
   if (entityType === "quote") {
     if (opportunityId) return crmOpportunityHref(opportunityId);
-    if (entityId) return CRM_QUOTES_HREF + "?q=" + encodeURIComponent(entityId);
+    if (entityId) return crmQuoteHref(entityId);
     return CRM_QUOTES_HREF;
   }
   if (entityType === "contact") return crmContactDetailHref(entityId);

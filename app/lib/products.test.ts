@@ -64,6 +64,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/crm/opportunities/dash").id, "crm");
   assert.equal(productFromPath("/crm/opportunities/opp-1").id, "crm");
   assert.equal(productFromPath("/crm/quotes").id, "crm");
+  assert.equal(productFromPath("/crm/quotes/Q057475").id, "crm");
+  assert.equal(productFromPath("/crm/orders/361064").id, "crm");
   assert.equal(productFromPath("/crm/activity").id, "crm");
   assert.equal(productFromPath("/crm/today").id, "crm");
   assert.equal(productFromPath("/crm/field").id, "crm");
@@ -87,6 +89,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/crm/prospects"), true);
   assert.equal(isBareProductPath("/crm/opportunities"), true);
   assert.equal(isBareProductPath("/crm/quotes"), true);
+  assert.equal(isBareProductPath("/crm/quotes/Q057475"), true);
+  assert.equal(isBareProductPath("/crm/orders/361064"), true);
   assert.equal(isBareProductPath("/crm/activity"), true);
   assert.equal(isBareProductPath("/crm/today"), true);
   assert.equal(isBareProductPath("/crm/field"), true);

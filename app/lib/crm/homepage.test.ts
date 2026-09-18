@@ -73,6 +73,7 @@ test("homepage KPIs use open opps, pipeline $, and cheap prospect/quote counts",
       { status: "converted", createdAt: "2026-09-15T00:00:00.000Z" },
     ],
     quotes: [{ status: "Open" }, { status: "Open" }],
+    quotesCount: 12227,
     now: now,
   });
   assert.equal(kpis.openOpportunities, 2);
@@ -80,7 +81,7 @@ test("homepage KPIs use open opps, pipeline $, and cheap prospect/quote counts",
   assert.equal(kpis.weightedPipelineAmount, 1000 * 0.2 + 4000 * 0.5);
   assert.equal(kpis.openProspects, 2);
   assert.equal(kpis.newProspects, 2);
-  assert.equal(kpis.quotes, 2);
+  assert.equal(kpis.quotes, 12227);
   assert.equal(formatCrmHomepageCount(kpis.openOpportunities), "2");
   assert.equal(formatCrmHomepageMoney(kpis.pipelineAmount), "$5,000");
   assert.equal(formatCrmHomepageCount(null), "—");

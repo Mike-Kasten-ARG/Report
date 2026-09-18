@@ -23,6 +23,10 @@ export const CRM_OPPORTUNITIES_API_HREF = "/api/crm/opportunities";
 export const CRM_OPPORTUNITIES_DASH_API_HREF = "/api/crm/opportunities/dash";
 export const CRM_QUOTES_HREF = "/crm/quotes";
 export const CRM_QUOTES_API_HREF = "/api/crm/quotes";
+export const CRM_ORDERS_HREF = "/crm/orders";
+export const CRM_ORDERS_API_HREF = "/api/crm/orders";
+export const CRM_WAREHOUSE_QUOTES_TABLE = "public.nte_quotes_h";
+export const CRM_QUOTE_STATUS_PARAM = "status";
 export const CRM_OPPORTUNITIES_SEARCH_PARAM = "q";
 export const CRM_OPPORTUNITIES_STAGE_PARAM = "stage";
 
@@ -51,16 +55,41 @@ export function crmOpportunityApiHref(opportunityId?: string | null): string {
   return CRM_OPPORTUNITIES_API_HREF + "/" + encodeURIComponent(id);
 }
 
-export function crmQuotesHref(q?: string | null): string {
-  const query = String(q == null ? "" : q).trim();
-  if (!query) return CRM_QUOTES_HREF;
-  return CRM_QUOTES_HREF + "?" + CRM_OPPORTUNITIES_SEARCH_PARAM + "=" + encodeURIComponent(query);
+export function crmQuotesHref(
+  qOrOpts?: string | null | { q?: string | null; status?: string | null }
+): string {
+  const opts = qOrOpts && typeof qOrOpts === "object" ? qOrOpts : { q: qOrOpts };
+  const params = new URLSearchParams();
+  const q = String(opts && opts.q != null ? opts.q : "").trim();
+  const status = String(opts && opts.status != null ? opts.status : "").trim();
+  if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
+  if (status) params.set(CRM_QUOTE_STATUS_PARAM, status);
+  const qs = params.toString();
+  return qs ? CRM_QUOTES_HREF + "?" + qs : CRM_QUOTES_HREF;
+}
+
+export function crmQuoteHref(quoteId?: string | null): string {
+  const id = String(quoteId == null ? "" : quoteId).trim();
+  if (!id) return CRM_QUOTES_HREF;
+  return CRM_QUOTES_HREF + "/" + encodeURIComponent(id);
 }
 
 export function crmQuoteApiHref(quoteId?: string | null): string {
   const id = String(quoteId == null ? "" : quoteId).trim();
   if (!id) return CRM_QUOTES_API_HREF;
   return CRM_QUOTES_API_HREF + "/" + encodeURIComponent(id);
+}
+
+export function crmOrderHref(orderNum?: string | null): string {
+  const id = String(orderNum == null ? "" : orderNum).trim();
+  if (!id) return CRM_ORDERS_HREF;
+  return CRM_ORDERS_HREF + "/" + encodeURIComponent(id);
+}
+
+export function crmOrderApiHref(orderNum?: string | null): string {
+  const id = String(orderNum == null ? "" : orderNum).trim();
+  if (!id) return CRM_ORDERS_API_HREF;
+  return CRM_ORDERS_API_HREF + "/" + encodeURIComponent(id);
 }
 
 export function crmOpportunityAccountHref(nteCustomerId?: string | null): string | null {
@@ -81,4 +110,11 @@ export function stageQueryFromParams(searchParams: { stage?: string | string[] }
   const raw = searchParams.stage;
   const value = Array.isArray(raw) ? raw[0] : raw;
   return String(value || "").trim();
+}
+
+export function quoteStatusFromParams(searchParams: { status?: string | string[] } | null | undefined): string {
+  if (!searchParams) return "";
+  const raw = searchParams.status;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return String(value || "").trim().toLowerCase();
 }

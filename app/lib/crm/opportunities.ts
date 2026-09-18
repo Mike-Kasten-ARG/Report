@@ -18,8 +18,10 @@ import {
   type CrmQuoteWrite,
   type OpportunityPipeline,
 } from "./opportunityModel";
-import { crmOpportunityAccountHref, crmOpportunityHref } from "./opportunityRoutes";
+import { crmOpportunityAccountHref, crmOpportunityHref, crmQuoteHref } from "./opportunityRoutes";
 import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./schemaErrors";
+import { asCrmQuote, getWarehouseQuote, listWarehouseQuotes } from "./quoteTruth";
+import { isCrmTenantUuid } from "./accountsModel";
 
 export type { CrmOpportunity, CrmQuote, OpportunityPipeline } from "./opportunityModel";
 export { CRM_OPPORTUNITY_STAGES, CRM_OPEN_OPPORTUNITY_STAGES } from "./opportunityModel";
@@ -324,6 +326,7 @@ function mapQuote(row: Record<string, unknown>): CrmQuote | null {
     validUntil: parseDateField(row.valid_until),
     notes: textField(row.notes),
     createdAt: textField(row.created_at),
+    href: crmQuoteHref(textField(row.quote_number) || id),
   };
 }
 
@@ -600,10 +603,43 @@ async function listQuotesForOpportunity(opts: {
   return out;
 }
 
-export async function listCrmQuotes(opts: { tenantId: string; q?: string | null; opportunityId?: string | null; limit?: number }): Promise<{
+export async function listCrmQuotes(opts: {
+  tenantId: string;
+  q?: string | null;
+  opportunityId?: string | null;
+  status?: string | null;
+  limit?: number;
+}): Promise<{
   quotes: CrmQuote[];
-  source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>>;
+  source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> & {
+    warehouseTable?: string;
+    ignored?: string[];
+    summary?: { total: number; open: number; expired: number; converted: number; openAmount: number };
+    truncated?: boolean;
+  };
 }> {
+  if (!textField(opts.opportunityId)) {
+    const loaded = await listWarehouseQuotes({
+      tenantId: opts.tenantId,
+      q: opts.q,
+      status: opts.status,
+      limit: opts.limit,
+    });
+    return {
+      quotes: loaded.quotes.map(asCrmQuote),
+      source: {
+        env: "CRM_DATABASE_URL",
+        opportunitiesTable: "public.crm_opportunities",
+        quotesTable: loaded.source.table,
+        opportunityColumns: [],
+        quoteColumns: ["order_num", "cust_num", "ord_val", "all_status"],
+        warehouseTable: loaded.source.table,
+        ignored: loaded.source.ignored,
+        summary: loaded.summary,
+        truncated: loaded.truncated,
+      },
+    };
+  }
   const sql = getCrmSql() as any;
   const quoteCols = await loadQuoteColumns(sql);
   const oppCols = await loadOpportunityColumns(sql);
@@ -653,9 +689,31 @@ export async function listCrmQuotes(opts: { tenantId: string; q?: string | null;
 export async function getCrmQuote(opts: {
   tenantId: string;
   quoteId: string;
-}): Promise<{ quote: CrmQuote; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
+}): Promise<{
+  quote: CrmQuote;
+  source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> & { warehouseTable?: string; ignored?: string[] };
+  detail?: Awaited<ReturnType<typeof getWarehouseQuote>>;
+} | null> {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
+  if (!isCrmTenantUuid(quoteId)) {
+    const warehouse = await getWarehouseQuote({ tenantId: opts.tenantId, quoteId: quoteId });
+    if (warehouse) {
+      return {
+        quote: asCrmQuote(warehouse),
+        detail: warehouse,
+        source: {
+          env: "CRM_DATABASE_URL",
+          opportunitiesTable: "public.crm_opportunities",
+          quotesTable: warehouse.sourceTable,
+          opportunityColumns: [],
+          quoteColumns: ["order_num", "cust_num", "ord_val", "all_status"],
+          warehouseTable: warehouse.sourceTable,
+          ignored: ["public.quotes_header", "public.quotes_converted", "public.quotes_detail"],
+        },
+      };
+    }
+  }
   const sql = getCrmSql() as any;
   const quoteCols = await loadQuoteColumns(sql);
   const oppCols = await loadOpportunityColumns(sql);

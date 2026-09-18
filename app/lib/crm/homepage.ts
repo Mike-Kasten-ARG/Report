@@ -132,6 +132,7 @@ export function buildCrmHomepageKpis(opts: {
   dash?: OpenOpportunitiesDash | null;
   prospects?: Array<{ status?: string | null; createdAt?: string | null }> | null;
   quotes?: Array<{ status?: string | null }> | null;
+  quotesCount?: number | null;
   now?: Date;
 }): CrmHomepageKpis {
   const kpis = emptyCrmHomepageKpis();
@@ -152,7 +153,11 @@ export function buildCrmHomepageKpis(opts: {
     kpis.openProspects = open;
     kpis.newProspects = fresh;
   }
-  if (opts.quotes) kpis.quotes = opts.quotes.length;
+  if (opts.quotesCount != null && Number.isFinite(opts.quotesCount)) {
+    kpis.quotes = opts.quotesCount;
+  } else if (opts.quotes) {
+    kpis.quotes = opts.quotes.length;
+  }
   return kpis;
 }
 
@@ -194,7 +199,7 @@ export function crmHomepageKpiCards(kpis: CrmHomepageKpis): CrmHomepageKpiCard[]
       id: "quotes",
       title: "Quotes",
       value: formatCrmHomepageCount(kpis.quotes),
-      subtitle: "Quotes in this tenant book.",
+      subtitle: "Warehouse quotes — open, expired, converted.",
       href: CRM_QUOTES_HREF,
     },
   ];

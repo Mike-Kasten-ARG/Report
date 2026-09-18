@@ -47,6 +47,17 @@ export type CrmOpportunity = {
   updatedAt: string;
 };
 
+export type CrmQuoteDollars = {
+  ordVal: number | null;
+  mdseTot: number | null;
+  costTot: number | null;
+  gp: number | null;
+  gp2: number | null;
+  taxAmt: number | null;
+  freight: number | null;
+  miscChargeAmt: number | null;
+};
+
 export type CrmQuote = {
   id: string;
   opportunityId: string;
@@ -62,6 +73,16 @@ export type CrmQuote = {
   validUntil: string;
   notes: string;
   createdAt: string;
+  href?: string;
+  custNum?: string;
+  quoteDate?: string;
+  allStatus?: string;
+  converted?: boolean;
+  soOrderNum?: string;
+  soHref?: string | null;
+  convertedEntryDate?: string;
+  dollars?: CrmQuoteDollars;
+  sourceTable?: string;
 };
 
 export type OpportunityPipeline = {
@@ -190,7 +211,10 @@ export function opportunityMatchesQuery(
 }
 
 export function quoteMatchesQuery(
-  row: Pick<CrmQuote, "quoteNumber" | "name" | "accountName" | "opportunityName" | "status">,
+  row: Pick<CrmQuote, "quoteNumber" | "name" | "accountName" | "opportunityName" | "status"> & {
+    custNum?: string;
+    soOrderNum?: string;
+  },
   q?: string | null
 ): boolean {
   const needle = textField(q).toLowerCase();
@@ -200,7 +224,13 @@ export function quoteMatchesQuery(
     row.name.toLowerCase().indexOf(needle) >= 0 ||
     row.accountName.toLowerCase().indexOf(needle) >= 0 ||
     row.opportunityName.toLowerCase().indexOf(needle) >= 0 ||
-    row.status.toLowerCase().indexOf(needle) >= 0
+    row.status.toLowerCase().indexOf(needle) >= 0 ||
+    String(row.custNum || "")
+      .toLowerCase()
+      .indexOf(needle) >= 0 ||
+    String(row.soOrderNum || "")
+      .toLowerCase()
+      .indexOf(needle) >= 0
   );
 }
 

@@ -30,12 +30,17 @@ import {
   CRM_QUOTES_API_HREF,
   CRM_QUOTES_HREF,
   CRM_QUOTES_TABLE,
+  CRM_ORDERS_HREF,
+  CRM_WAREHOUSE_QUOTES_TABLE,
   crmOpportunitiesHref,
   crmOpportunityAccountHref,
   crmOpportunityApiHref,
   crmOpportunityHref,
+  crmOrderHref,
   crmQuoteApiHref,
+  crmQuoteHref,
   crmQuotesHref,
+  quoteStatusFromParams,
   searchQueryFromParams,
   stageQueryFromParams,
 } from "./opportunityRoutes";
@@ -60,6 +65,12 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(crmOpportunitiesHref({ q: "acme" }), "/crm/opportunities?q=acme");
   assert.equal(crmOpportunitiesHref({ q: "acme", stage: "Quote" }), "/crm/opportunities?q=acme&stage=Quote");
   assert.equal(crmQuotesHref("Q-1"), "/crm/quotes?q=Q-1");
+  assert.equal(crmQuoteHref("Q057475"), "/crm/quotes/Q057475");
+  assert.equal(crmOrderHref("361064"), "/crm/orders/361064");
+  assert.equal(CRM_ORDERS_HREF, "/crm/orders");
+  assert.equal(CRM_WAREHOUSE_QUOTES_TABLE, "public.nte_quotes_h");
+  assert.equal(crmQuotesHref({ q: "Q-1", status: "open" }), "/crm/quotes?q=Q-1&status=open");
+  assert.equal(quoteStatusFromParams({ status: ["converted"] }), "converted");
   assert.equal(crmOpportunityAccountHref("cust-9"), "/crm/accounts/cust-9");
   assert.equal(crmOpportunityAccountHref("Acme / East"), "/crm/accounts/Acme%20%2F%20East");
   assert.equal(crmOpportunityAccountHref(""), null);
