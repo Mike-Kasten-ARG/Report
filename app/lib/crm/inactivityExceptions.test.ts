@@ -124,6 +124,32 @@ test("payload empty states: everyone logged vs no salespeople", function () {
   assert.equal(quiet.inactive[0].bookCustNums, undefined);
 });
 
+test("YB acceptance: same user_id lists CT and H separately when both books are quiet", function () {
+  const week = crmTenantWeek(new Date("2026-09-18T16:00:00.000Z"));
+  const hBook: string[] = [];
+  for (let i = 1; i <= 97; i++) hBook.push("H" + String(i).padStart(6, "0"));
+  const payload = buildInactivityPayload({
+    week: week,
+    salespeople: [
+      { userId: "bb082dd1-shared", username: "lee", slsman: ["CT"], bookCustNums: ["0000238"] },
+      { userId: "bb082dd1-shared", username: "lee", slsman: ["H"], bookCustNums: hBook },
+    ],
+    weekCustNums: [],
+  });
+  assert.equal(payload.empty, false);
+  assert.equal(payload.salespersonCount, 2);
+  assert.equal(payload.activeCount, 0);
+  assert.deepEqual(
+    payload.inactive.map(function (row) {
+      return { slsman: row.slsman[0], bookCustomerCount: row.bookCustomerCount, userId: row.userId };
+    }),
+    [
+      { slsman: "CT", bookCustomerCount: 1, userId: "bb082dd1-shared" },
+      { slsman: "H", bookCustomerCount: 97, userId: "bb082dd1-shared" },
+    ]
+  );
+});
+
 test("manager and master can view exceptions; salesperson cannot", function () {
   assert.equal(canViewCrmManagerExceptions({ role: "manager" }), true);
   assert.equal(canViewCrmManagerExceptions({ role: "master" }), true);

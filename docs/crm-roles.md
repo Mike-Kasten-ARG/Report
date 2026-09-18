@@ -41,7 +41,7 @@ Manager and **master** (`role=manager` / master / Auth.js `isMaster`). Master mu
 
 **Tenant week:** Monday–Sunday in `America/New_York` — Postgres `date_trunc('week', now() AT TIME ZONE 'America/New_York')`. An activity counts when `created_at` is in `[Monday 00:00 NY, next Monday 00:00 NY)` and `account_cust_num` is Inform text (UUID leftovers are skipped). Same timezone as CRM Today due buckets; BI “this week” remains Sunday-start and is not this list.
 
-Hermes smoke (do not hardcode): master `slsman=*` is silent (not an inactivity row). YB CT book ≈ 1 cust / 0 week notes → inactive; H book ≈ 97 custs / 0 week notes → inactive. Payload exposes `bookCustomerCount` per slsman for that check.
+B2B / Hermes acceptance (do not hardcode in the app): YB CT book = 1 cust / 0 week notes → inactive; H book = 97 custs / 0 week notes → inactive; same `user_id` listed **per slsman**. Master `slsman=*` is silent. Payload exposes `bookCustomerCount` per slsman for that check.
 
 **`account_cust_num`:** writers persist Inform `cust_num` via `informCustNumText` (prefer `inform_customer_id` / `account_number`). Heal leftover UUID rows with `scripts/crm-normalize-account-cust-num.sql` on **CRM_DATABASE_URL** only (UPDATE `crm_*`, never ALTER `NTE_*`).
 
