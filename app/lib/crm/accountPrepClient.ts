@@ -47,10 +47,10 @@ export async function fetchCrmAccountPrepContext(accountId: string): Promise<Crm
 
   const keys = crmAccountPrepMatchKeys(account, id);
   const inform = String((account && (account.informCustomerId || account.accountNumber)) || "").trim();
-  const varianceId = inform || id;
+  const varianceAccountId = String((account && account.nteCustomerId) || id).trim() || id;
 
   const settled = await Promise.allSettled([
-    readJson(crmAccountVarianceApiHref(varianceId === id ? id : varianceId) || crmAccountVarianceApiHref(id)),
+    readJson(crmAccountVarianceApiHref(varianceAccountId)),
     readJson(CRM_OPPORTUNITIES_API_HREF + "?q=" + encodeURIComponent(inform || id)),
     readJson(accountActivitiesApiHref(id) + "?limit=8"),
     inform && inform !== id ? readJson(accountActivitiesApiHref(inform) + "?limit=8") : Promise.resolve({ ok: false, data: {} }),
