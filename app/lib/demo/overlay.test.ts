@@ -221,7 +221,13 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.doesNotMatch(controls + chrome + sidebar + collections, /Northline/);
   assert.doesNotMatch(controls, /Y&B/);
   assert.doesNotMatch(controls, /commission/i);
-  assert.match(controls, /z-20/);
+  assert.match(controls, /isolate/);
+  assert.match(controls, /z-30/);
+  assert.match(controls, /layout\?: "inline" \| "rail"/);
+  assert.match(sidebar, /layout="rail"/);
+  assert.match(collections, /layout="rail"/);
+  assert.match(sidebar, /flex flex-col gap-2[\s\S]*?DemoChromeCluster compact layout="rail"/);
+  assert.match(collections, /flex flex-col gap-2[\s\S]*?DemoChromeCluster compact layout="rail"/);
 });
 
 test("Filters group summary overlays tenant name while Demo is on", function () {

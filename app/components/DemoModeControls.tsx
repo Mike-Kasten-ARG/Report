@@ -70,14 +70,32 @@ export function DemoToggle({ compact = false, className = "" }: { compact?: bool
 }
 
 /** Master-only cluster: toggle always, badge + company wordmark when on. */
-export function DemoChromeCluster({ compact = false }: { compact?: boolean }) {
+export function DemoChromeCluster({
+  compact = false,
+  layout = "inline",
+}: {
+  compact?: boolean;
+  /** `rail` is its own sidebar row so the BI wordmark cannot cover the switch. */
+  layout?: "inline" | "rail";
+}) {
   const { allowed, enabled } = useDemoMode();
   if (!allowed) return null;
+  const rail = layout === "rail";
   return (
-    <div className="relative z-20 flex min-w-0 shrink-0 items-center gap-1.5" data-testid="demo-mode-chrome">
-      <DemoToggle compact={compact} />
-      {enabled ? <DemoBadge /> : null}
-      {enabled && !compact ? <DemoCompanyMark className="hidden max-w-[9rem] sm:inline" /> : null}
+    <div
+      className={
+        rail
+          ? "relative z-30 isolate w-full min-w-0 shrink-0 pointer-events-auto"
+          : "relative z-30 isolate flex min-w-0 shrink-0 items-center gap-1.5 pointer-events-auto"
+      }
+      data-testid="demo-mode-chrome"
+      data-demo-chrome={layout}
+    >
+      <div className={rail ? "flex w-full min-w-0 items-center gap-1.5" : "contents"}>
+        <DemoToggle compact={compact} className={rail ? "min-h-11 min-w-0 flex-1 justify-center" : ""} />
+        {enabled ? <DemoBadge /> : null}
+        {enabled && !compact ? <DemoCompanyMark className="hidden max-w-[9rem] sm:inline" /> : null}
+      </div>
     </div>
   );
 }

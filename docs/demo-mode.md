@@ -22,3 +22,7 @@ User-facing demo company is **Mike's Supply House** (not Northline / Northline S
 Master JWT flag `demoMode` plus cookie `mcubed-demo-mode` (`1` / `0`). Turning Demo **off** writes `0` — the cookie is never deleted, because a missing cookie lets a stale JWT snap back on.
 
 On every JWT access, Master `demoMode` is resolved in this order: explicit `update()` payload, then the cookie, then the JWT. That way `POST /api/auth/session` `{ demoMode: false }` stays off on the next `GET`. Non-master sessions always get `demoMode: false` and never see the toggle or DEMO badge.
+
+## Chrome
+
+Master chrome (`DemoChromeCluster`) stays out of the BI / Collections wordmark row. The rail layout is a full-width row under the product switcher so the logo cannot cover the switch or steal the center click. CRM keeps the inline cluster beside the switcher, isolated so it stays clickable if the header wraps.

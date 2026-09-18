@@ -80,14 +80,14 @@ export default function ProductSwitcher({
         type="button"
         className={
           variant === "stacked"
-            ? `flex min-w-0 w-full ${
+            ? `flex min-w-0 w-full max-w-full overflow-hidden ${
                 !showName
                   ? "items-center justify-center"
                   : useWordmark
                     ? "items-center gap-1.5 p-1"
                     : "flex-col items-start gap-2 p-1"
               } rounded-lg text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60`
-            : "flex min-h-11 min-w-0 items-center gap-2 rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
+            : "flex min-h-11 min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
         }
         aria-haspopup="menu"
         aria-expanded={open}
@@ -102,14 +102,17 @@ export default function ProductSwitcher({
         <span
           className={
             variant === "stacked" && !showName
-              ? "inline-flex h-10 w-10 shrink-0 items-center justify-center"
-              : "inline-flex shrink-0 items-center justify-center"
+              ? "inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden"
+              : useWordmark
+                ? "inline-flex min-w-0 shrink items-center justify-center overflow-hidden " +
+                  (variant === "inline" ? "max-w-[6.75rem]" : "max-w-[8.5rem]")
+                : "inline-flex shrink-0 items-center justify-center overflow-hidden"
           }
         >
           <BrandMark
             variant={useWordmark ? "wordmark" : "icon"}
             size={markSize}
-            className={variant === "stacked" && useWordmark ? "max-w-[7.25rem]" : ""}
+            className={useWordmark ? "max-w-full" : ""}
           />
         </span>
         {showName ? (

@@ -257,7 +257,7 @@ export default function Sidebar() {
           <span className="sr-only">Open navigation</span>
           <span aria-hidden="true" className="text-xl leading-none">☰</span>
         </button>
-        <ProductSwitcher variant="inline" className="min-w-0 flex-1 overflow-hidden" isMaster={isMaster} />
+        <ProductSwitcher variant="inline" className="relative z-0 min-w-0 flex-1" isMaster={isMaster} />
         <DemoChromeCluster compact />
         {canAskMike ? (
           <button
@@ -292,29 +292,31 @@ export default function Sidebar() {
       }}
     >
       <div className={`${showLabels ? "p-4" : "px-2 py-3"} relative z-10 overflow-visible border-b border-m-border`}>
-        <div className={`flex mb-3 ${showLabels ? "items-start gap-2.5" : "flex-col items-center gap-2"}`}>
-          <ProductSwitcher
-            variant="stacked"
-            collapsed={!showLabels}
-            className={showLabels ? "min-w-0 flex-1 overflow-hidden" : ""}
-            isMaster={isMaster}
-          />
-          {showLabels ? <DemoChromeCluster compact /> : null}
-          <button
-            type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {collapsed ? "→" : "←"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileOpen(false)}
-            className="lg:hidden ml-auto h-11 px-3 rounded-lg border border-m-border text-sm text-white"
-          >
-            Close
-          </button>
+        <div className="mb-3 flex flex-col gap-2">
+          <div className={`flex ${showLabels ? "items-start gap-2.5" : "flex-col items-center gap-2"}`}>
+            <ProductSwitcher
+              variant="stacked"
+              collapsed={!showLabels}
+              className={showLabels ? "min-w-0 flex-1" : ""}
+              isMaster={isMaster}
+            />
+            <button
+              type="button"
+              onClick={() => setCollapsed(!collapsed)}
+              className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {collapsed ? "→" : "←"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="lg:hidden ml-auto h-11 px-3 rounded-lg border border-m-border text-sm text-white"
+            >
+              Close
+            </button>
+          </div>
+          {showLabels ? <DemoChromeCluster compact layout="rail" /> : null}
         </div>
         {canAskMike ? (
         <button
