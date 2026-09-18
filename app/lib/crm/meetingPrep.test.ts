@@ -130,6 +130,9 @@ test("meeting prep wiring stays on CRM reads and does not ALTER NTE", function (
   assert.match(askRun, /applyDemoOverlay/);
   assert.match(askRun, /polishAskAnswer/);
   assert.doesNotMatch(askRun, /yourcrm\.com/);
+  const askTools = read("app/lib/crm/askTools.ts");
+  assert.match(askTools, /nteCustomerId: context\.nteCustomerId/);
+  assert.match(askTools, /informCustomerId: context\.informCustomerId/);
   const display = read("app/lib/ask/display.ts");
   assert.match(display, /yourcrm\.com/);
   assert.match(display, /stripAskMarkdownBold/);

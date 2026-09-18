@@ -445,6 +445,45 @@ test("meeting Brief payload overlays account name in headline and text", functio
   assert.match(payload.brief.text, new RegExp(overlaid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
 
+test("Ask Mike meeting-prep tool JSON overlays the account-header name, not an Inform-name alias", function () {
+  const informName = "1 ARBOR LLC";
+  const nteCustomerId = "0000238";
+  const headerName = overlayCustomerName(nteCustomerId);
+  const informAlias = overlayCustomerName(informName);
+  assert.notEqual(headerName, informAlias);
+  const opener = "60-second brief for " + informName + ".";
+  const missingIds = applyDemoOverlay({
+    ok: true,
+    data: {
+      accountName: informName,
+      headline: opener,
+      text: opener,
+      brief: { opener: opener, text: opener },
+    },
+  });
+  assert.equal(missingIds.data.accountName, informAlias);
+  const withIds = applyDemoOverlay({
+    ok: true,
+    data: {
+      nteCustomerId: nteCustomerId,
+      accountId: nteCustomerId,
+      informCustomerId: nteCustomerId,
+      accountName: informName,
+      headline: opener,
+      text: opener,
+      brief: { opener: opener, text: opener },
+    },
+  });
+  assert.equal(withIds.data.accountName, headerName);
+  assert.notEqual(withIds.data.accountName, informAlias);
+  assert.equal(withIds.data.headline.indexOf(informName), -1);
+  assert.equal(withIds.data.brief.opener.indexOf(informName), -1);
+  const escaped = headerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert.match(withIds.data.headline, new RegExp(escaped));
+  assert.match(withIds.data.brief.opener, new RegExp(escaped));
+  assert.match(withIds.data.brief.text, new RegExp(escaped));
+});
+
 test("Demo overlay name lookup matches Today display names, not only Inform names", function () {
   const arbor = { nteCustomerId: "0000238", informCustomerId: "0000238", accountNumber: "0000238", name: "1 ARBOR LLC" };
   const other = { nteCustomerId: "0000999", informCustomerId: "0000999", accountNumber: "0000999", name: "NET POWER ELECTRIC CORP" };

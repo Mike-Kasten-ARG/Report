@@ -130,6 +130,11 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       return {
         ok: true,
         data: {
+          // Stable ids must stay on the tool JSON so Demo overlay hashes the
+          // same key as the account header (nteCustomerId) — not the Inform name.
+          nteCustomerId: context.nteCustomerId,
+          accountId: context.accountId,
+          informCustomerId: context.informCustomerId,
           brief: context.brief,
           text: context.text,
           headline: context.headline,

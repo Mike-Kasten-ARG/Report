@@ -55,6 +55,7 @@ export default function Sidebar() {
   const [askOpen, setAskOpen] = useState(false);
   const [askPending, setAskPending] = useState("");
   const [askPendingPredict, setAskPendingPredict] = useState(false);
+  const [askPendingWhyDown, setAskPendingWhyDown] = useState(null);
   const [salesmen, setSalesmen] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
@@ -193,6 +194,7 @@ export default function Sidebar() {
       const detail = (event as CustomEvent).detail || {};
       setAskPending(String(detail.question || "").trim());
       setAskPendingPredict(detail.predict === true);
+      setAskPendingWhyDown(detail.whyDownContext || null);
       setAskOpen(true);
     }
     window.addEventListener("mcubed:ask-mike", onAsk);
@@ -475,9 +477,11 @@ export default function Sidebar() {
       product={selectedProduct}
       pendingQuestion={askPending}
       pendingPredict={askPendingPredict}
+      pendingWhyDownContext={askPendingWhyDown}
       onPendingConsumed={() => {
         setAskPending("");
         setAskPendingPredict(false);
+        setAskPendingWhyDown(null);
       }}
     />
     ) : null}

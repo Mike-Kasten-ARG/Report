@@ -50,6 +50,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
             "You want a number now: YTD GP%, overdue AR versus AP, fill rate, open PO dollars, inventory value.",
             "The question spans more than one module (“how healthy are we this morning?” or “what should I do about this customer?”).",
             "A Morning Brief card has an “Ask Mike why” chip — that chip is already the right question.",
+            "A MoM KPI is red: tap “Why is this down?” on Morning Brief, Invoice Variance, or a scorecard. Mike lists the customers, product lines, and invoices causing the move.",
             "You want a labeled forecast (stockouts, churn-looking accounts, pipeline slip) instead of a booked fact.",
             "You ask the same question every week and want to save it, pin it, or email it on a schedule.",
           ],
@@ -68,7 +69,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "In Ask Mike BI, click Ask Mike in the left sidebar — or the Ask Mike card on Home.",
-            "On Morning Brief and some scorecards, use “Ask Mike why” or “Ask Mike a follow-up”. The question is filled in for you.",
+            "On Morning Brief and some scorecards, use “Ask Mike why”, “Why is this down?”, or “Ask Mike a follow-up”. The question is filled in for you.",
             "On a Mike's Builder dashboard, use an Ask Mike card or “Summarize with Ask Mike”.",
             "In Ask Mike CRM, use the Ask Mike button in the CRM header (or the desk starters under it).",
             "In Ask Mike Collections, use Ask Mike in the rail or the desk strip on Aging / Task List.",

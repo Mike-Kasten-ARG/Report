@@ -8,6 +8,7 @@ Grounded questions across the dashes Ask Mike can read. Every numeric claim must
 | 2 | Invoice | What is YTD GP% on invoices? | `get_invoice_kpis` |
 | 2b | Invoice | Where is freight eating GP this month? | `get_invoice_freight` |
 | 2c | Invoice | Where is margin leaking this month? | `get_invoice_margin_leak` |
+| 2d | Invoice | Why is this down? | `get_kpi_why_down` |
 | 3 | Returns | Which customers have the most return dollars? | `get_returns_overview` |
 | 4 | Purchasing | How much is open on POs and which inbound is late? | `get_purchasing_overview`, `get_purchasing_late_inbound` |
 | 5 | Inventory | What is inventory value and which SKUs are short? | `get_inventory_overview`, `get_inventory_shorts` |

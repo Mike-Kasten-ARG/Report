@@ -21,7 +21,10 @@ export function BriefDrillChrome({
         <button
           type="button"
           onClick={function () {
-            openAskMike(drill.whyQuestion, { predict: !!drill.predict });
+            openAskMike(drill.whyQuestion, {
+              predict: !!drill.predict,
+              whyDownContext: drill.whyDownContext || null,
+            });
           }}
           className="min-h-11 text-[11px] font-medium text-m-accent hover:text-white"
         >

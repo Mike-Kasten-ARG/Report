@@ -20,6 +20,8 @@ import {
   type VarianceSortDir,
   type VarianceSortKey,
 } from "../../lib/invoiceDashVariance";
+import { WhyDownChip } from "../../components/WhyDownChip";
+import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 function compactMoney(n: number) {
@@ -346,6 +348,18 @@ export default function InvoiceVariancePage() {
             {windows.vsLabel ? " · " + windows.vsLabel : ""}
           </p>
         ) : null}
+        {sorted.some(function (row) {
+          return row.down;
+        }) ? (
+          <WhyDownChip
+            context={whyDownContextFromFilters("invoice-variance", "invoice_sales", compare, filters, {
+              label: "Invoice variance",
+              currentLabel: windows && windows.currentLabel ? windows.currentLabel : undefined,
+              priorLabel: windows && windows.priorLabel ? windows.priorLabel : undefined,
+              delta: -1,
+            })}
+          />
+        ) : null}
       </div>
 
       {error ? (
@@ -473,6 +487,25 @@ function VarianceBody({
             {row.name}
           </Link>
           {row.down ? <span className="ml-2 text-[10px] uppercase tracking-wide text-red-400">Down</span> : null}
+          {row.down ? (
+            <WhyDownChip
+              className="ml-1 min-h-11 text-[11px] font-medium text-red-300 hover:text-white"
+              context={whyDownContextFromFilters("invoice-variance", "invoice_sales", compare, filters, {
+                label: row.name + " invoice sales",
+                current: row.current,
+                prior: row.prior,
+                delta: row.delta,
+                pct: row.pct,
+                currentLabel: undefined,
+                priorLabel: undefined,
+                entityKind: by,
+                entityId: row.id,
+                entityName: row.name,
+                customer: by === "customer" ? row.id : undefined,
+                salesman: by === "salesman" ? row.id : undefined,
+              })}
+            />
+          ) : null}
           <div className="text-[10px] text-m-text-muted">
             <Link href={invoiceHref} className="hover:text-m-accent">
               Invoices

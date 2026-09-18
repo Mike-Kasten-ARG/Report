@@ -36,6 +36,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "Margin leak",
   },
   {
+    id: "why-down",
+    question: "Why is this down?",
+    domain: "Invoice",
+    expectedTools: ["get_kpi_why_down"],
+    chip: "Why is this down?",
+  },
+  {
     id: "returns-customers",
     question: "Which customers have the most return dollars?",
     domain: "Returns",
@@ -157,6 +164,15 @@ function addTool(hits: string[], name: string) {
 export function suggestAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
+
+  if (
+    /\bwhy is this down\b|\bwhy is it down\b|\bwhy is this (?:kpi |metric |number |score |grade )?down\b|\bwhy (?:is|are) .{0,80}\bdown\b|\bwhy is the sales grade slipping\b|\bwhy did .{0,60}(?:slip|drop|fall)\b/i.test(
+      question
+    )
+  ) {
+    addTool(hits, "get_kpi_why_down");
+    return hits;
+  }
 
   if (/return/.test(q)) addTool(hits, "get_returns_overview");
 

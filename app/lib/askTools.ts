@@ -32,6 +32,10 @@ import { loadProduct360 } from "./mikes360/product360";
 import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
+import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
+import { applyDemoOverlay } from "./demo/overlay";
+import { sessionDemoEnabled } from "./demo/session";
+import { formatWhyDownNarrative, parseWhyDownCompare } from "./bi/whyDown";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -60,6 +64,7 @@ export type AskContext = {
   allowedTabs?: string[] | null;
   isMaster?: boolean;
   question?: string;
+  whyDownContext?: unknown;
 };
 
 export type AskToolDef = {
@@ -113,6 +118,8 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     product: overrideFilter(ctx.product || "", args.product),
     allowedTabs: ctx.allowedTabs,
     isMaster: ctx.isMaster,
+    question: ctx.question,
+    whyDownContext: ctx.whyDownContext,
   };
 }
 
@@ -1212,6 +1219,51 @@ const ASK_TOOLS: AskToolDef[] = [
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
         ],
       };
+    },
+  },
+  {
+    name: "get_kpi_why_down",
+    description:
+      "Why is this down?: house invoice $ current vs prior, plus ranked customers, product lines, and invoices causing the MoM or YoY move. Fail-soft when the mix is sparse.",
+    parameters: schema({
+      compare: { type: "string", description: "mom or yoy. Defaults to mom." },
+      customer: { type: "string", description: "Optional customer number to scope drivers." },
+      salesman: { type: "string", description: "Optional salesman to scope drivers." },
+    }),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      try {
+        const input = whyDownLoadInputFromContext(scoped.companyTag, {
+          year: scoped.year,
+          month: scoped.month,
+          salesman: scoped.salesman,
+          branch: scoped.branch,
+          productLine: scoped.productLine,
+          priceGroup: scoped.priceGroup,
+          customer: scoped.customer,
+          whyDownContext: scoped.whyDownContext as any,
+        });
+        if (args.compare != null) input.compare = parseWhyDownCompare(args.compare);
+        const data = await loadWhyDownDrivers(input);
+        const overlayOn = await sessionDemoEnabled();
+        const shown = overlayOn ? applyDemoOverlay(data) : data;
+        if (overlayOn) shown.summary = formatWhyDownNarrative(shown);
+        return {
+          ok: true,
+          data: shown,
+          sources: [
+            source("Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare }), "MoM / YoY drivers"),
+            source("Invoice Overview", href(scoped, "/invoice-dash/overview"), "house invoice $"),
+          ],
+          nextSteps: [
+            step("Open Invoice Variance", href(scoped, "/invoice-dash/variance", { compare: shown.compare })),
+            step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+            step("Morning Brief", href(scoped, "/executive-overview")),
+          ],
+        };
+      } catch (e: any) {
+        return failed(e && e.message ? String(e.message) : "Why-down drivers failed");
+      }
     },
   },
   {
