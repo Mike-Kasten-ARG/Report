@@ -7,7 +7,7 @@ import CrmAuditClient from "./CrmAuditClient";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Audit · MCubed CRM",
+  title: "Audit · Ask Mike CRM",
   description: "Who added what, and when — prospects, contacts, opportunities, quotes, and closed won or lost.",
 };
 

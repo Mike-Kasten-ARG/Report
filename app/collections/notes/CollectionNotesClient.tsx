@@ -134,7 +134,7 @@ export default function CollectionNotesClient() {
   return (
     <div>
       <div className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed Collections</p>
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Promise notes and call logs</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Tenant-scoped history for collectors. Add a promise note or call log from this page, the Task List, or

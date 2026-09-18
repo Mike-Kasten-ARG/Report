@@ -69,7 +69,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_aging",
     description:
-      "MCubed Collections aging dashboard: open AR by days-past-due bucket (0-30, 30-60, 60-90, 90-120, 120+). Master-only.",
+      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (0-30, 30-60, 60-90, 90-120, 120+). Master-only.",
     parameters: {
       type: "object",
       properties: {
@@ -103,7 +103,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_tasks",
     description:
-      "MCubed Collections Task List: follow-up queue derived from open AR aging, including followUpAt dates. Master-only.",
+      "Ask Mike Collections Task List: follow-up queue derived from open AR aging, including followUpAt dates. Master-only.",
     parameters: {
       type: "object",
       properties: {

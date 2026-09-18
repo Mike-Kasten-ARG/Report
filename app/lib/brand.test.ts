@@ -1,17 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PRODUCT_ICON_SRC, PRODUCT_LOGO_SRC, PRODUCT_NAME } from "./brand";
+import {
+  COLLECTIONS_PRODUCT_NAME,
+  CRM_PRODUCT_NAME,
+  PRODUCT_ICON_SRC,
+  PRODUCT_LOGO_SRC,
+  PRODUCT_NAME,
+} from "./brand";
 import { PRODUCTS } from "./products";
 import { DEFAULT_THEME_ID, LOGIN_GATE_TOKENS, getColorScheme } from "./theme/schemes";
 import { isLoginGatePath } from "./theme/apply";
 
-test("signed-in BI product name is Ask Mike BI; CRM and Collections stay MCubed", function () {
+test("signed-in suite product names are Ask Mike BI / CRM / Collections", function () {
   assert.equal(PRODUCT_NAME, "Ask Mike BI");
+  assert.equal(CRM_PRODUCT_NAME, "Ask Mike CRM");
+  assert.equal(COLLECTIONS_PRODUCT_NAME, "Ask Mike Collections");
   assert.equal(PRODUCT_LOGO_SRC, "/ask-mike-bi-logo.png");
   assert.equal(PRODUCT_ICON_SRC, "/ask-mike-bi-icon.png");
   assert.equal(PRODUCTS[0].label, "Ask Mike BI");
-  assert.equal(PRODUCTS[1].label, "MCubed CRM");
-  assert.equal(PRODUCTS[2].label, "MCubed Collections");
+  assert.equal(PRODUCTS[1].label, "Ask Mike CRM");
+  assert.equal(PRODUCTS[2].label, "Ask Mike Collections");
 });
 
 test("default theme uses the Ask Mike BI blue/cyan logo palette", function () {

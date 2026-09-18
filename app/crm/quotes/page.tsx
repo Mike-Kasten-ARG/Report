@@ -10,7 +10,7 @@ import QuotesTable from "./QuotesTable";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Quotes · MCubed CRM",
+  title: "Quotes · Ask Mike CRM",
   description: "CRM quotes from public.crm_quotes.",
 };
 
@@ -32,7 +32,7 @@ export default async function CrmQuotesPage({
 
   return (
     <CrmOpportunitiesFrame>
-      <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">MCubed CRM</p>
+      <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike CRM</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Quotes</h1>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
         <code className="text-white/80">public.crm_quotes</code> via{" "}

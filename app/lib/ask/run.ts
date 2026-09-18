@@ -148,7 +148,7 @@ ${productLineLine}${
       : ""
   }${
     surface === "collections"
-      ? "\nThe user is in MCubed Collections (master-only). Prefer get_collections_aging, get_collections_tasks, and get_collections_kpis for aging buckets, follow-up queue, letters sent, and promise-to-pay. Next steps should point at /collections/homepage, /collections/task-list, and /collections/letters."
+      ? "\nThe user is in Ask Mike Collections (master-only). Prefer get_collections_aging, get_collections_tasks, and get_collections_kpis for aging buckets, follow-up queue, letters sent, and promise-to-pay. Next steps should point at /collections/homepage, /collections/task-list, and /collections/letters."
       : ""
   }`;
 }

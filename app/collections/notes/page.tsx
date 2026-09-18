@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import CollectionNotesClient from "./CollectionNotesClient";
 
 export const metadata: Metadata = {
-  title: "Notes · MCubed Collections",
+  title: "Notes · Ask Mike Collections",
   description: "Promise notes and collection call logs.",
 };
 

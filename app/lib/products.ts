@@ -9,6 +9,7 @@
  * CRM B0 chrome: app/crm/layout.tsx. Accounts (Coder 3) / Contacts (Coder 4) nest under /crm.
  */
 
+import { COLLECTIONS_PRODUCT_NAME, CRM_PRODUCT_NAME, PRODUCT_NAME } from "./brand";
 import { COLLECTIONS_HOME_HREF } from "./collections/routes";
 
 export { COLLECTIONS_HOME_HREF };
@@ -41,7 +42,7 @@ export type Product = {
 export const PRODUCTS: Product[] = [
   {
     id: "bi",
-    label: "Ask Mike BI",
+    label: PRODUCT_NAME,
     href: "/",
     description: "Business intelligence",
     masterOnly: false,
@@ -50,7 +51,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "crm",
-    label: "MCubed CRM",
+    label: CRM_PRODUCT_NAME,
     href: "/crm",
     description: "CRM",
     masterOnly: true,
@@ -60,7 +61,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "collections",
-    label: "MCubed Collections",
+    label: COLLECTIONS_PRODUCT_NAME,
     href: COLLECTIONS_HOME_HREF,
     description: "Collections",
     masterOnly: true,

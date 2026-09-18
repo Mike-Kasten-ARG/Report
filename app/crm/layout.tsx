@@ -6,8 +6,8 @@ import { requireMasterPage } from "../lib/auth/requireMasterPage";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "MCubed CRM",
-  description: "MCubed CRM accounts, contacts, opportunities, activity, and audit.",
+  title: "Ask Mike CRM",
+  description: "Ask Mike CRM accounts, contacts, opportunities, activity, and audit.",
 };
 
 /** Shared chrome: master gate + Accounts | Contacts | Opportunities | Activity | Audit nav. */

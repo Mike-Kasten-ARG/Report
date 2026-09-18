@@ -6,7 +6,7 @@ import CollectionsAskMikePanel from "../../components/CollectionsAskMikePanel";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Collection Letters · MCubed Collections",
+  title: "Collection Letters · Ask Mike Collections",
   description: "Assign collection letter types to open invoices and print PDFs.",
 };
 

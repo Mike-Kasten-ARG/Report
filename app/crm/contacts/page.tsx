@@ -5,7 +5,7 @@ import CrmContactsClient from "./CrmContactsClient";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Contacts · MCubed CRM",
+  title: "Contacts · Ask Mike CRM",
   description: "CRM contacts from public.nte_contacts.",
 };
 

@@ -10,7 +10,7 @@ import CrmAccountsFrame from "./CrmAccountsFrame";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Accounts · MCubed CRM",
+  title: "Accounts · Ask Mike CRM",
   description: "CRM accounts from public.nte_customer and Create Prospect on crm_prospects.",
 };
 
