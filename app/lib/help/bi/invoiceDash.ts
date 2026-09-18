@@ -83,7 +83,7 @@ export const INVOICE_DASH_ARTICLE: HelpArticle = {
             "Start on Overview. Salesman & customer variance in the header jumps to Variance with filters kept.",
             "On Margin Report, read YTD/MTD cards, then Needs attention for the biggest GP$ drops versus LYTD or LMTD.",
             "On Trends, On Fire / Soft Spot need a comparable month last year. Customer Whales only show material swings.",
-            "On Variance, pick MoM or YoY and Salesman or Customer. Expand a Down row for product-line and product downs. Names open Mike's 360; Invoices opens Raw Data.",
+            "On Variance, pick MoM or YoY and Salesman or Customer. Type in Find customer (name or number) to jump the table instead of scrolling. Expand a Down row for product-line and product downs. Names open Mike's 360; Invoices opens Raw Data.",
             "On Top or Bottom Products/Customers, use the local Product Line / Price Group / Vendor or Category / State filters, then the rank toggles.",
             "Click a state or ship-via row for invoices in that slice.",
           ],
@@ -151,7 +151,7 @@ export const INVOICE_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Set the sidebar window before you ask Mike or download Raw Data. He uses the same filters.",
-            "Variance lists downs first. If you see “Showing the worst downs first…”, narrow Filters — the list is truncated.",
+            "Variance lists downs first. Use Find customer to search name or # — the box filters the table and the API. If you see “Showing the worst downs first…”, type a name or narrow Filters.",
             "A Down badge is red. Mix is still available on up or flat rows; downs stay highlighted.",
             "State color is log-scaled so smaller states stay visible next to a large one. Unknown ship-to can appear under the map.",
             "Source chips under a Mike answer that say Invoice Overview, Invoice Variance, or Margin Report open those subtabs.",

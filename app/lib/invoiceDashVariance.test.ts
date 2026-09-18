@@ -3,14 +3,17 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  filterVarianceRows,
   formatVariancePct,
   invoiceDashWindows,
   parseVarianceBy,
   parseVarianceCompare,
+  parseVarianceSearch,
   shapeVarianceRow,
   sortVarianceRows,
   sortVarianceRowsDefault,
   variancePct,
+  varianceSearchLike,
   varianceToneClass,
 } from "./invoiceDashVariance";
 
@@ -75,6 +78,30 @@ test("query parsers default to MoM salesman", function () {
   assert.equal(parseVarianceBy(""), "salesman");
 });
 
+test("variance search matches customer name or number without scrolling the table", function () {
+  const acme = shapeVarianceRow({ id: "1001", name: "Acme Supply", current: 80, prior: 100 });
+  const beta = shapeVarianceRow({ id: "2002", name: "Beta Co", current: 120, prior: 100 });
+  const rows = [acme, beta].filter(Boolean) as any;
+  assert.equal(parseVarianceSearch("  acme  "), "acme");
+  assert.equal(varianceSearchLike(""), null);
+  assert.equal(varianceSearchLike("acme"), "%acme%");
+  assert.equal(varianceSearchLike("%ac_me%"), "%acme%");
+  assert.deepEqual(
+    filterVarianceRows(rows, "acme").map(function (row) {
+      return row.id;
+    }),
+    ["1001"]
+  );
+  assert.deepEqual(
+    filterVarianceRows(rows, "2002").map(function (row) {
+      return row.id;
+    }),
+    ["2002"]
+  );
+  assert.equal(filterVarianceRows(rows, "zzz").length, 0);
+  assert.equal(filterVarianceRows(rows, "").length, 2);
+});
+
 test("Invoice Dash variance SQL stays on nte_invoice_* patterns and is chrome-first", function () {
   const rollup = read("app/api/invoice/variance/route.ts");
   const breakdown = read("app/api/invoice/variance/breakdown/route.ts");
@@ -86,10 +113,16 @@ test("Invoice Dash variance SQL stays on nte_invoice_* patterns and is chrome-fi
   assert.equal(rollup.indexOf("REPLACE(REPLACE(TRIM(h.mdse_amt)") >= 0, true);
   assert.equal(rollup.indexOf("INNER JOIN public.nte_invoice_d"), -1);
   assert.equal(rollup.indexOf("FROM public.nte_invoice_d ddim") >= 0, true);
+  assert.equal(rollup.indexOf("varianceSearchLike") >= 0, true);
+  assert.equal(rollup.indexOf("ADD COLUMN"), -1);
+  assert.equal(rollup.indexOf("ALTER TABLE"), -1);
   assert.equal(breakdown.indexOf("FROM public.nte_invoice_d d") >= 0, true);
   assert.equal(breakdown.indexOf('TRIM(d."LINE.EXT")') >= 0, true);
   assert.equal(breakdown.indexOf("COUNT(DISTINCT"), -1);
   assert.equal(page.indexOf("/api/invoice/variance/breakdown") >= 0, true);
+  assert.equal(page.indexOf("Search customer name or number") >= 0, true);
+  assert.equal(page.indexOf("invoice-variance-search") >= 0, true);
+  assert.equal(page.indexOf("filterVarianceRows") >= 0, true);
 });
 
 test("Invoice Dash variance stays off Coder 5 customer-360 / CRM Account files", function () {

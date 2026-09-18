@@ -7,6 +7,7 @@ import {
   parseVarianceBy,
   parseVarianceCompare,
   shapeVarianceRows,
+  varianceSearchLike,
 } from "../../../lib/invoiceDashVariance";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export async function GET(request: Request) {
     const parsed = parseYearMonth(request);
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
+    const qLike = varianceSearchLike(searchParams.get("q") || searchParams.get("customer"));
     const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
     const limit = Math.max(1, Math.min(invoiceVarianceLimit(by), 150));
     const sql = getSql() as any;
@@ -75,7 +77,8 @@ export async function GET(request: Request) {
                 ))
               GROUP BY COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
             ) x
-            WHERE x.current <> 0 OR x.prior <> 0
+            WHERE (x.current <> 0 OR x.prior <> 0)
+              AND (${qLike}::text IS NULL OR LOWER(x.name) LIKE LOWER(${qLike}) OR LOWER(x.id) LIKE LOWER(${qLike}))
             ORDER BY
               CASE WHEN (x.current - x.prior) < 0 THEN 0 ELSE 1 END,
               CASE WHEN x.prior > 0 THEN (x.current - x.prior) / x.prior ELSE 1 END ASC,
@@ -118,7 +121,8 @@ export async function GET(request: Request) {
                 ))
               GROUP BY COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')
             ) x
-            WHERE x.current <> 0 OR x.prior <> 0
+            WHERE (x.current <> 0 OR x.prior <> 0)
+              AND (${qLike}::text IS NULL OR LOWER(x.name) LIKE LOWER(${qLike}) OR LOWER(x.id) LIKE LOWER(${qLike}))
             ORDER BY
               CASE WHEN (x.current - x.prior) < 0 THEN 0 ELSE 1 END,
               CASE WHEN x.prior > 0 THEN (x.current - x.prior) / x.prior ELSE 1 END ASC,

@@ -14,6 +14,7 @@ export type VarianceSortDir = "asc" | "desc";
 export const INVOICE_VARIANCE_SALESMAN_LIMIT = 50;
 export const INVOICE_VARIANCE_CUSTOMER_LIMIT = 80;
 export const INVOICE_VARIANCE_BREAKDOWN_LIMIT = 12;
+export const INVOICE_VARIANCE_SEARCH_MAX = 80;
 
 export type InvoiceVarianceWindows = {
   compare: VarianceCompare;
@@ -49,6 +50,35 @@ export function parseVarianceCompare(raw: string | null | undefined): VarianceCo
 
 export function parseVarianceBy(raw: string | null | undefined): VarianceBy {
   return String(raw || "").trim().toLowerCase() === "customer" ? "customer" : "salesman";
+}
+
+/** Trimmed Find-customer / Find-salesman box. Caps length; does not hit Hermes. */
+export function parseVarianceSearch(raw: string | null | undefined): string {
+  return String(raw || "").trim().slice(0, INVOICE_VARIANCE_SEARCH_MAX);
+}
+
+/** Parameterized LIKE needle, or null when the box is empty. Strips % _ \. */
+export function varianceSearchLike(raw: string | null | undefined): string | null {
+  const q = parseVarianceSearch(raw).replace(/[%_\\]/g, "");
+  if (!q) return null;
+  return "%" + q + "%";
+}
+
+export function rowMatchesVarianceSearch(row: InvoiceVarianceRow, raw: string | null | undefined): boolean {
+  const needle = parseVarianceSearch(raw).toLowerCase();
+  if (!needle) return true;
+  return row.name.toLowerCase().indexOf(needle) >= 0 || row.id.toLowerCase().indexOf(needle) >= 0;
+}
+
+/** Client-side typeahead: match customer/salesman name or number. */
+export function filterVarianceRows(rows: InvoiceVarianceRow[], raw: string | null | undefined): InvoiceVarianceRow[] {
+  const needle = parseVarianceSearch(raw);
+  if (!needle) return rows;
+  const out: InvoiceVarianceRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (rowMatchesVarianceSearch(rows[i], needle)) out.push(rows[i]);
+  }
+  return out;
 }
 
 function isoMonthParts(iso: string) {
