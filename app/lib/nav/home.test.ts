@@ -116,7 +116,11 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(expandedSectionName("/no-access"), "");
   assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dash");
   assert.equal(expandedSectionName("/settings/freshness"), "Workspace");
+  assert.equal(expandedSectionName("/settings/help"), "Workspace");
+  assert.equal(expandedSectionName("/settings/help/ask-mike/ask-mike-first"), "Workspace");
   assert.equal(tabIdForPagePath("/settings/freshness"), SETTINGS_TAB_ID);
+  assert.equal(tabIdForPagePath("/settings/help"), SETTINGS_TAB_ID);
+  assert.equal(tabIdForPagePath("/settings/help/ask-mike/ask-mike-first"), SETTINGS_TAB_ID);
 });
 
 test("Morning Brief includes a Custom Brief subtab without a new grantable tab", function () {

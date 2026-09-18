@@ -215,7 +215,7 @@ test("Workspace nav includes Data freshness for every tenant session", function 
     workspace.subtabs.map(function (tab) {
       return tab.name;
     }),
-    ["Themes", "Data freshness", "Audit Trail"]
+    ["Themes", "Data freshness", "Audit Trail", "Help"]
   );
   assert.equal(workspace.href, "/settings/themes");
   assert.equal(workspace.tenantAlways, true);

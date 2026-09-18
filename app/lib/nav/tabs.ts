@@ -263,6 +263,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Themes", path: "/settings/themes" },
       { name: "Data freshness", path: "/settings/freshness" },
       { name: "Audit Trail", path: "/settings/audit" },
+      { name: "Help", path: "/settings/help" },
     ],
   },
   {
