@@ -161,6 +161,8 @@ test("homepage leads with Ask your book / Predict wedge, not Collections chrome"
   assert.equal(ui.indexOf("CollectionsAskMike"), -1);
   assert.equal(ui.indexOf("CollectionsHomepage"), -1);
   assert.equal(ui.indexOf("manager-strip"), -1);
+  assert.match(ui, /showManagerExceptions/);
+  assert.match(ui, /CrmManagerExceptionsPanel/);
   assert.doesNotMatch(ui, /Hermes/i);
   assert.doesNotMatch(page, /Hermes/i);
   assert.doesNotMatch(ui, /ADD COLUMN|ALTER TABLE/i);

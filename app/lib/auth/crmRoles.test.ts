@@ -5,6 +5,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
   CRM_USER_SALESMAN_TABLE,
+  canViewCrmManagerExceptions,
   crmBookModeBadge,
   crmScopeAllowsCustomer,
   crmScopeSeesAll,
@@ -48,6 +49,8 @@ test("manager sees ALL codes / full tenant — no reps map", function () {
   });
   assert.deepEqual(scope, { role: "manager", salesmanKeys: null, customerNums: null });
   assert.equal(crmScopeSeesAll({ role: "manager", salesmanKeys: null, customerNums: null }), true);
+  assert.equal(canViewCrmManagerExceptions(scope), true);
+  assert.equal(canViewCrmManagerExceptions({ role: "salesperson" }), false);
 });
 
 test("salesperson keeps Inform codes; username is not a slsman", function () {
