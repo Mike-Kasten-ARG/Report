@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { CRM_OPPORTUNITY_STAGES, type CrmOpportunity, type CrmOpportunityStage } from "../../lib/crm/opportunityModel";
+import {
+  CRM_OPPORTUNITY_STAGES,
+  requireStageChangeNextAction,
+  type CrmOpportunity,
+  type CrmOpportunityStage,
+} from "../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_API_HREF, crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
 
 export type AccountOption = { nteCustomerId: string; name: string };
@@ -56,6 +61,17 @@ export default function OpportunityEditor({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    const previousStage = opportunity ? opportunity.stage : "";
+    const gate = requireStageChangeNextAction({
+      from: previousStage,
+      to: stage,
+      nextAction: nextAction,
+      nextActionDue: nextActionDue,
+    });
+    if (gate) {
+      setError(gate);
+      return;
+    }
     setBusy(true);
     setError("");
     const payload = {
@@ -171,11 +187,22 @@ export default function OpportunityEditor({
         </label>
         <label className="block">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Next action</span>
-          <input className="ui-input" value={nextAction} onChange={function (e) { setNextAction(e.target.value); }} />
+          <input
+            className="ui-input"
+            value={nextAction}
+            required={stage !== "Lead" && stage !== (opportunity && opportunity.stage)}
+            onChange={function (e) { setNextAction(e.target.value); }}
+          />
         </label>
         <label className="block">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Next action due</span>
-          <input className="ui-input" type="date" value={nextActionDue} onChange={function (e) { setNextActionDue(e.target.value); }} />
+          <input
+            className="ui-input"
+            type="date"
+            value={nextActionDue}
+            required={stage !== "Lead" && stage !== (opportunity && opportunity.stage)}
+            onChange={function (e) { setNextActionDue(e.target.value); }}
+          />
         </label>
         <label className="block sm:col-span-2">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Notes</span>

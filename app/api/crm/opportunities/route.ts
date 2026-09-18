@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
-import { isWriteParseError, parseOpportunityWrite } from "../../../lib/crm/opportunityModel";
+import { isWriteParseError, parseOpportunityWrite, requireStageChangeNextAction } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 
@@ -44,6 +44,15 @@ export async function POST(request: Request) {
     }
     if (!parsed.name) {
       return NextResponse.json({ error: "name is required" }, { status: 400 });
+    }
+    const gate = requireStageChangeNextAction({
+      from: "",
+      to: parsed.stage,
+      nextAction: parsed.nextAction,
+      nextActionDue: parsed.nextActionDue,
+    });
+    if (gate) {
+      return NextResponse.json({ error: gate }, { status: 400 });
     }
     const data = await createCrmOpportunity({ tenantId: gated.tenantId, write: parsed });
     await writeCrmAuditEvent({

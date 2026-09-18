@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
-import { isWriteParseError, parseOpportunityWrite } from "../../../../lib/crm/opportunityModel";
+import {
+  isWriteParseError,
+  parseOpportunityWrite,
+  requireStageChangeNextAction,
+} from "../../../../lib/crm/opportunityModel";
 import { crmOpportunityHref } from "../../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
@@ -87,6 +91,22 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (fields.indexOf("stage") >= 0) {
       const existing = await getCrmOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
       previousStage = existing && existing.opportunity ? existing.opportunity.stage : "";
+      const nextAction = parsed.nextAction || (existing && existing.opportunity ? existing.opportunity.nextAction : "");
+      const nextActionDue =
+        parsed.nextActionDue || (existing && existing.opportunity ? existing.opportunity.nextActionDue : "");
+      const gate = requireStageChangeNextAction({
+        from: previousStage,
+        to: parsed.stage,
+        nextAction: nextAction,
+        nextActionDue: nextActionDue,
+      });
+      if (gate) {
+        return NextResponse.json({ error: gate }, { status: 400 });
+      }
+      if (nextAction && fields.indexOf("nextAction") < 0) fields.push("nextAction");
+      if (nextActionDue && fields.indexOf("nextActionDue") < 0) fields.push("nextActionDue");
+      parsed.nextAction = nextAction;
+      parsed.nextActionDue = nextActionDue;
     }
     const data = await updateCrmOpportunity({
       tenantId: gated.tenantId,

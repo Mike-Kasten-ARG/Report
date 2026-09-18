@@ -299,6 +299,33 @@ export function parseOpportunityWrite(
   };
 }
 
+export function requireNextActionForStage(stage: unknown): boolean {
+  const raw = textField(stage).toLowerCase();
+  return raw === "quote" || raw === "won" || raw === "lost";
+}
+
+export function hasRequiredNextAction(opts: { nextAction?: unknown; nextActionDue?: unknown }): boolean {
+  return Boolean(textField(opts.nextAction) && parseDateField(opts.nextActionDue));
+}
+
+/** Quote / Won / Lost require next_action + next_action_due before the stage change. */
+export function requireStageChangeNextAction(opts: {
+  from?: unknown;
+  to: unknown;
+  nextAction: unknown;
+  nextActionDue: unknown;
+}): string {
+  if (!requireNextActionForStage(opts.to)) return "";
+  if (textField(opts.from).toLowerCase() === textField(opts.to).toLowerCase()) return "";
+  if (!textField(opts.nextAction)) {
+    return "Next action is required before moving to Quote, Won, or Lost.";
+  }
+  if (!parseDateField(opts.nextActionDue)) {
+    return "Next action due date is required before moving to Quote, Won, or Lost.";
+  }
+  return "";
+}
+
 export function isWriteParseError(value: unknown): value is WriteParseError {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const keys = Object.keys(value as object);
