@@ -30,7 +30,7 @@ function telHref(phone: string): string {
 
 type CrmFieldClientProps = {
   initialDate: string;
-  /** WD hook from ?log=1 — stamp on today-quick-log-fab; do not open a sheet here. */
+  /** WD hook from ?log=1 — stamp on today-quick-log-fab; WD opens the log sheet. */
   openLog?: boolean;
   /** WD hook from ?account= */
   initialAccountId?: string;
@@ -224,18 +224,23 @@ export default function CrmFieldClient({
                     opportunityName={row.opportunityName}
                     followUpAt={row.followUpAt || date}
                     type={logType}
+                    onLogged={load}
                   />
-                  {row.opportunityId ? (
-                    <CrmTodayStageSlot
-                      opportunityId={row.opportunityId}
-                      stage={row.stage}
-                      nextAction={row.nextAction}
-                    />
-                  ) : null}
                   <Link href={row.href} className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm">
                     Open
                   </Link>
                 </div>
+                {row.opportunityId ? (
+                  <div className="mt-2">
+                    <CrmTodayStageSlot
+                      opportunityId={row.opportunityId}
+                      stage={row.stage}
+                      nextAction={row.nextAction}
+                      nextActionAt={row.followUpAt || date}
+                      onChanged={load}
+                    />
+                  </div>
+                ) : null}
               </li>
             );
           })}
@@ -243,17 +248,20 @@ export default function CrmFieldClient({
       )}
 
       <div
-        className="mt-6"
+        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,0px))] right-4 z-30"
         data-crm-slot="today-quick-log-fab"
         data-crm-log-open={openLog ? "1" : ""}
         data-account-id={initialAccountId || ""}
         data-opportunity-id={initialOpportunityId || ""}
       >
         <CrmTodayLogSlot
+          variant="fab"
+          autoOpen={openLog}
           accountId={initialAccountId}
           opportunityId={initialOpportunityId}
           followUpAt={date}
           type="call"
+          onLogged={load}
         />
       </div>
     </div>

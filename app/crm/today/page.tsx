@@ -43,8 +43,8 @@ export default function CrmTodayPage({
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-5 sm:max-w-3xl sm:px-6">
       <CrmPageHeader title="Today">
-        Calls and follow-ups due today. Open Activity to log a call, email, or note. Open the opportunity to change
-        stage. Near me puts the closest stop first.
+        Calls and follow-ups due today. Log a call, email, or note from a stop — or the Log button — in a few taps.
+        Near me puts the closest stop first.
       </CrmPageHeader>
       <div className="mt-5 pb-20">
         <CrmFieldClient
