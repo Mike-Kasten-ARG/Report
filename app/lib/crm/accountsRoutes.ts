@@ -4,6 +4,8 @@
  * Ownership lock:
  *   Coder 5 — `/crm` layout + Accounts|Contacts nav + shared CRM_DATABASE_URL helper
  *   This coder — `/crm/accounts` list + `/crm/accounts/[id]` detail + `/api/crm/accounts`
+ *   Customer variance (this PR) — `/api/crm/accounts/[id]/variance` + `/api/mikes-360/customers/[id]/variance`
+ *   Coder 2 — Invoice Dash rollup variance (`/api/invoice/*`). Do not share helpers.
  *   Coder 4 — `/crm/contacts` + `/api/crm/contacts` (do not touch)
  *
  * Deep-link shape (stable id = nteCustomerId from public.nte_customer):
@@ -53,6 +55,13 @@ export function crmAccountApiHref(nteCustomerId?: string | null): string {
   const id = String(nteCustomerId == null ? "" : nteCustomerId).trim();
   if (!id) return CRM_ACCOUNTS_API_HREF;
   return CRM_ACCOUNTS_API_HREF + "/" + encodeURIComponent(id);
+}
+
+/** In-account YTD variance. Not Invoice Dash `/api/invoice/*`. */
+export function crmAccountVarianceApiHref(nteCustomerId?: string | null): string {
+  const id = String(nteCustomerId == null ? "" : nteCustomerId).trim();
+  if (!id) return CRM_ACCOUNTS_API_HREF;
+  return CRM_ACCOUNTS_API_HREF + "/" + encodeURIComponent(id) + "/variance";
 }
 
 /** Coder 4 owns this route. Accounts only deep-links; it does not render Contacts. */

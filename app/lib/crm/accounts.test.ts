@@ -16,6 +16,7 @@ import {
   CRM_YB_TENANT_ID,
   crmAccount360Href,
   crmAccountApiHref,
+  crmAccountVarianceApiHref,
   crmAccountHref,
   crmAccountsApiHref,
   crmAccountsHref,
@@ -32,6 +33,7 @@ test("Accounts routes use nteCustomerId and leave Contacts/360 contracts stable"
   assert.equal(crmAccountsHref(""), "/crm/accounts");
   assert.equal(crmAccountsApiHref("12"), "/api/crm/accounts?q=12");
   assert.equal(crmAccountApiHref("a1"), "/api/crm/accounts/a1");
+  assert.equal(crmAccountVarianceApiHref("a1"), "/api/crm/accounts/a1/variance");
   assert.equal(CRM_CONTACTS_QUERY_PARAM, "nteCustomerId");
   assert.equal(crmContactsHref("a1b2"), "/crm/contacts?nteCustomerId=a1b2");
   assert.equal(crmContactsHref(""), CRM_CONTACTS_HREF);

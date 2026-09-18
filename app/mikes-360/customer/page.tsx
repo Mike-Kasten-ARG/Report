@@ -21,6 +21,7 @@ import CustomerChooser from "../../components/CustomerChooser";
 import KPICard from "../../components/KPICard";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
+import CustomerVarianceSection from "../../components/mikes360/CustomerVarianceSection";
 import {
   KpiLink,
   MiniTable,
@@ -33,6 +34,7 @@ import {
   trendText,
 } from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
+import { customer360VarianceApiHref } from "../../lib/mikes360/customerVariance";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
@@ -187,6 +189,16 @@ export default function Customer360Page() {
               />
             </KpiLink>
           </div>
+
+          <CustomerVarianceSection
+            apiHref={customer360VarianceApiHref(identity.cust || customer)}
+            filters={{
+              year: query.year,
+              month: query.month,
+              salesman: query.salesman,
+              branch: query.branch,
+            }}
+          />
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
             <ChartContainer title="YTD vs LYTD">
