@@ -143,7 +143,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_contacts",
     description:
-      "Ask Mike CRM contacts from public.nte_contacts: name, email, phone, title, account. Master-only. CRM_DATABASE_URL.",
+      "Ask Mike CRM customer contacts from public.nte_contacts (party_type = customer; vendors excluded): name, email, phone, title, account. Master-only. CRM_DATABASE_URL.",
     parameters: {
       type: "object",
       properties: {

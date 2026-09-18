@@ -23,32 +23,27 @@ function dash(value: string): string {
 
 export default function CrmContactsClient({
   initialId,
-  initialPartyType,
   initialContactType,
   initialName,
   initialEmail,
   initialNteCustomerId,
 }: {
   initialId?: string;
-  initialPartyType?: string;
   initialContactType?: string;
   initialName?: string;
   initialEmail?: string;
   initialNteCustomerId?: string;
 }) {
-  const [partyType, setPartyType] = useState(initialPartyType || "");
   const [contactType, setContactType] = useState(parseContactType(initialContactType) || "");
   const [name, setName] = useState(initialName || "");
   const [email, setEmail] = useState(initialEmail || "");
   const [applied, setApplied] = useState({
-    partyType: initialPartyType || "",
     contactType: parseContactType(initialContactType) || "",
     name: initialName || "",
     email: initialEmail || "",
   });
   const [page, setPage] = useState(1);
   const [contacts, setContacts] = useState<CrmContact[]>([]);
-  const [partyTypes, setPartyTypes] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [truncated, setTruncated] = useState(false);
@@ -71,7 +66,6 @@ export default function CrmContactsClient({
       setError(null);
       const origin = nearMe.status === "ready" && nearMe.origin ? nearMe.origin : null;
       const filters = {
-        partyType: applied.partyType,
         contactType: applied.contactType,
         name: applied.name,
         email: applied.email,
@@ -101,7 +95,6 @@ export default function CrmContactsClient({
         });
       fetchCrmContacts({ ...filters, meta: true }).then(function (data) {
         if (cancelled || data.error) return;
-        setPartyTypes(data.partyTypes);
         setTotal(data.total);
         setTruncated(false);
         setSourceTable(data.source.table);
@@ -113,7 +106,6 @@ export default function CrmContactsClient({
       };
     },
     [
-      applied.partyType,
       applied.contactType,
       applied.name,
       applied.email,
@@ -151,17 +143,16 @@ export default function CrmContactsClient({
   function applyFilters() {
     setPage(1);
     setContacts([]);
-    setApplied({ partyType: partyType, contactType: contactType, name: name, email: email });
+    setApplied({ contactType: contactType, name: name, email: email });
   }
 
   function clearFilters() {
-    setPartyType("");
     setContactType("");
     setName("");
     setEmail("");
     setPage(1);
     setContacts([]);
-    setApplied({ partyType: "", contactType: "", name: "", email: "" });
+    setApplied({ contactType: "", name: "", email: "" });
   }
 
   function openContact(contact: CrmContact) {
@@ -187,7 +178,6 @@ export default function CrmContactsClient({
       ? contactsEmptyView({
           error: error,
           nteCustomerId: nteCustomerId,
-          partyType: applied.partyType,
           contactType: applied.contactType,
           name: applied.name,
           email: applied.email,
@@ -215,33 +205,12 @@ export default function CrmContactsClient({
         />
       </div>
       <form
-        className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-5"
+        className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-4"
         onSubmit={function (event) {
           event.preventDefault();
           applyFilters();
         }}
       >
-        <label>
-          <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
-            Party type
-          </span>
-          <select
-            className="ui-input"
-            value={partyType}
-            onChange={function (event) {
-              setPartyType(event.target.value);
-            }}
-          >
-            <option value="">All</option>
-            {partyTypes.map(function (type) {
-              return (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              );
-            })}
-          </select>
-        </label>
         <label>
           <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
             Contact type

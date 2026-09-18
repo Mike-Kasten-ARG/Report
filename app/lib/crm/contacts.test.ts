@@ -4,14 +4,19 @@ import { isContactCreateParseError, parseContactCreate, splitContactName } from 
 import { CRM_CONTACT_CREATED_EVENT_TYPE, shapeContact } from "./contacts";
 import { normalizeCrmContact } from "./contactsClient";
 import {
+  andContactCustomerOnlySql,
   contactAccountLabel,
   contactColumnListSql,
+  contactCustomerOnlySql,
   contactDisplayName,
   contactPrimaryLine,
   contactReturningSql,
   contactSelectSql,
+  CRM_CONTACT_CUSTOMER_PARTY,
+  CRM_CONTACT_VENDOR_PARTY,
   decodeCompositeContactId,
   encodeCompositeContactId,
+  isCrmCustomerPartyType,
   isLockedContactColumn,
   likePattern,
   mapContactColumns,
@@ -273,9 +278,15 @@ test("parseContactCreate requires name and accepts B3 hygiene + account link", f
   assert.equal(parsed.nteCustomerId, "YB-1001");
   assert.equal(parsed.isPrimaryEmail, true);
   assert.equal(parsed.dontSendMassMail, true);
+  assert.equal(parsed.partyType, CRM_CONTACT_CUSTOMER_PARTY);
   assert.equal(splitContactName("Ada Lovelace Byron").lastName, "Lovelace Byron");
   const badType = parseContactCreate({ name: "Jane", contactType: "vendor" });
   assert.equal(isContactCreateParseError(badType), true);
+  const vendorParty = parseContactCreate({ name: "Jane Doe", partyType: "vendor" });
+  assert.equal(isContactCreateParseError(vendorParty), false);
+  if (!isContactCreateParseError(vendorParty)) {
+    assert.equal(vendorParty.partyType, CRM_CONTACT_CUSTOMER_PARTY);
+  }
 });
 
 test("contact.created is the CRM audit event_type for + Contact", function () {
@@ -311,13 +322,13 @@ test("account and contact routes stay on Coder 3 / Coder 4 contracts", function 
   assert.equal(contactAccountHref({ nteCustomerId: "YB-1001" }), "/crm/accounts/YB-1001");
 });
 
-test("parseContactFilters reads party_type, name, email", function () {
+test("parseContactFilters drops vendor party_type and keeps customer-only", function () {
   const filters = parseContactFilters(
     new URLSearchParams(
       "party_type=vendor&contactType=AP&name=Ada&email=ada@nte.test&nteCustomerId=YB-1001&page=2&pageSize=25"
     )
   );
-  assert.equal(filters.partyType, "vendor");
+  assert.equal(filters.partyType, "");
   assert.equal(filters.contactType, "AP");
   assert.equal(filters.name, "Ada");
   assert.equal(filters.email, "ada@nte.test");
@@ -329,6 +340,8 @@ test("parseContactFilters reads party_type, name, email", function () {
   assert.equal(filters.near, false);
   assert.equal(filters.origin, null);
   assert.equal(likePattern("a%b"), "%a\\%b%");
+  const customer = parseContactFilters(new URLSearchParams("partyType=customer"));
+  assert.equal(customer.partyType, CRM_CONTACT_CUSTOMER_PARTY);
 });
 
 test("parseContactFilters reads Near me origin only with sort=near", function () {
@@ -355,9 +368,25 @@ test("parseContactFilters lite and meta skip full-book flags", function () {
 
 test("parseContactFilters keeps contactType off party_type", function () {
   const ignored = parseContactFilters(new URLSearchParams("party_type=vendor&contactType=customer"));
-  assert.equal(ignored.partyType, "vendor");
+  assert.equal(ignored.partyType, "");
   assert.equal(ignored.contactType, "");
   const remit = parseContactFilters(new URLSearchParams("contact_type=Remit"));
   assert.equal(remit.contactType, "Remit");
   assert.equal(remit.partyType, "");
+});
+
+test("contactCustomerOnlySql hard-filters party_type = customer", function () {
+  assert.equal(isCrmCustomerPartyType("Customer"), true);
+  assert.equal(isCrmCustomerPartyType(CRM_CONTACT_VENDOR_PARTY), false);
+  const sql = contactCustomerOnlySql({ partyType: "party_type" });
+  assert.match(sql, /party_type/);
+  assert.match(sql, /customer/);
+  assert.doesNotMatch(sql, /vendor/);
+  assert.equal(contactCustomerOnlySql({}), "TRUE");
+  const near = andContactCustomerOnlySql({ partyType: "PARTY_TYPE" }, "TRUE");
+  assert.match(near, /PARTY_TYPE/);
+  assert.match(near, /customer/);
+  const withId = andContactCustomerOnlySql({ partyType: "party_type" }, 'TRIM("id"::text) = $1');
+  assert.match(withId, /id/);
+  assert.match(withId, /customer/);
 });

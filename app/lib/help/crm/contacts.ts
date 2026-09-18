@@ -12,7 +12,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Contacts is the people list for this tenant’s accounts. Each row is a person: name (with the account beside it), email, phone, title, and hygiene flags you can edit in the drawer.",
+          text: "Contacts is the people list for this tenant’s customer accounts. Each row is a person: name (with the account beside it), email, phone, title, and hygiene flags you can edit in the drawer. Vendor contacts are not on this list.",
         },
         {
           type: "p",
@@ -53,7 +53,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "In Ask Mike CRM, click Contacts in the header — or open Contacts from an account.",
-            "Filter by name, email, contact type, or party type (customer vs vendor). Apply, then page through the list.",
+            "Filter by name, email, or contact type (AP, Buyer, Remit, Other). Apply, then page through the list. This book is customers only.",
             "Click a name to open the drawer. Escape or Close dismisses it.",
             "Use + Contact to add a person. Pick the account, then name, email, phone, title, and hygiene.",
             "Use Near me for closest first. Name sort returns the default order.",

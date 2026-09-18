@@ -35,7 +35,7 @@ export const CRM_NEAR_ME_ARTICLE: HelpArticle = {
           items: [
             "You are in the field and want the closest account or contact first.",
             "You are planning a same-day route and only need a first cut (ZIP-level, not a turn-by-turn map).",
-            "You already filtered Contacts to an area or an account and want the remaining people ordered by distance.",
+            "You already filtered Contacts to an area or an account and want the remaining customer contacts ordered by distance.",
           ],
         },
         {

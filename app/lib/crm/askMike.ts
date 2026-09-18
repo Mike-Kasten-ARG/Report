@@ -167,7 +167,7 @@ Rules:
 
 Tools:
 - get_crm_accounts: accounts from public.nte_customer (credit hold, status, account number).
-- get_crm_contacts: contacts from public.nte_contacts (name, email, phone, account).
+- get_crm_contacts: customer contacts from public.nte_contacts (vendors excluded; name, email, phone, account).
 - get_crm_prospects: open prospects that are not accounts yet (public.crm_prospects).
 - get_crm_opportunities: pipeline rows and stage totals from public.crm_opportunities.
 - get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only).

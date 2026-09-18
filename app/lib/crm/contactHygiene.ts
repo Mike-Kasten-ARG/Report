@@ -6,7 +6,7 @@
  *   is_primary_email     boolean null  → JSON isPrimaryEmail
  *   dont_send_mass_mail  boolean NOT NULL default false → JSON dontSendMassMail
  *   email                text          → JSON email (owned by Contacts GET; do not rename)
- *   party_type           text          → JSON partyType (customer | vendor). Not contactType.
+ *   party_type           text          → JSON partyType (customer | vendor). CRM list/Near me keep customer only.
  *
  * Collections can import these helpers later for mass-mail / remit targeting.
  */

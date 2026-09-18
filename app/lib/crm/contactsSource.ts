@@ -87,6 +87,38 @@ export function quoteRelation(schema: string, table: string): string {
   return quoteIdent(schema) + "." + quoteIdent(table);
 }
 
+/** Inform CHECK: party_type IN ('customer', 'vendor'). CRM Contacts keep customers only. */
+export const CRM_CONTACT_CUSTOMER_PARTY = "customer";
+export const CRM_CONTACT_VENDOR_PARTY = "vendor";
+
+export function isCrmCustomerPartyType(value: unknown): boolean {
+  return String(value == null ? "" : value)
+    .trim()
+    .toLowerCase() === CRM_CONTACT_CUSTOMER_PARTY;
+}
+
+/** Query-only. Never ALTER nte_contacts. */
+export function contactCustomerOnlySql(map: Pick<ContactColumnMap, "partyType">): string {
+  if (!map.partyType) return "TRUE";
+  return (
+    "lower(TRIM(COALESCE(" +
+    quoteIdent(map.partyType) +
+    "::text, ''))) = '" +
+    CRM_CONTACT_CUSTOMER_PARTY +
+    "'"
+  );
+}
+
+export function andContactCustomerOnlySql(
+  map: Pick<ContactColumnMap, "partyType">,
+  sql: string
+): string {
+  const clause = contactCustomerOnlySql(map);
+  if (clause === "TRUE") return sql || "TRUE";
+  if (!sql || sql === "TRUE") return clause;
+  return "(" + sql + ") AND " + clause;
+}
+
 /**
  * CIM lockdown on public.nte_contacts: authenticator has table SELECT but
  * REVOKE SELECT (password_hash). `SELECT *` / `RETURNING *` still touch that
@@ -313,7 +345,8 @@ export function parseContactFilters(searchParams: URLSearchParams): {
   near: boolean;
   origin: GeoPoint | null;
 } {
-  const partyType = String(searchParams.get("party_type") || searchParams.get("partyType") || "").trim();
+  const partyTypeRaw = String(searchParams.get("party_type") || searchParams.get("partyType") || "").trim();
+  const partyType = isCrmCustomerPartyType(partyTypeRaw) ? CRM_CONTACT_CUSTOMER_PARTY : "";
   const contactType = parseContactType(
     searchParams.get("contactType") || searchParams.get("contact_type")
   ) || "";

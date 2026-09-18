@@ -3,6 +3,7 @@
  */
 
 import { parseContactType, parseDontSendMassMail, parseOptionalBoolean, type CrmContactType } from "./contactHygiene";
+import { CRM_CONTACT_CUSTOMER_PARTY } from "./contactsSource";
 
 export type CrmContactCreate = {
   name: string;
@@ -95,6 +96,6 @@ export function parseContactCreate(body: unknown): CrmContactCreate | CrmContact
     nteCustomerId: text(firstPresent(row, ["nteCustomerId", "nte_customer_id", "accountId"])),
     isPrimaryEmail: isPrimaryEmail,
     dontSendMassMail: parseDontSendMassMail(firstPresent(row, ["dontSendMassMail", "dont_send_mass_mail"])),
-    partyType: text(firstPresent(row, ["partyType", "party_type"])),
+    partyType: CRM_CONTACT_CUSTOMER_PARTY,
   };
 }
