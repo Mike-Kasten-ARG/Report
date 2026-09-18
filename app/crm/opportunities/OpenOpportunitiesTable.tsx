@@ -7,8 +7,8 @@ import OpportunitySoftnessChip from "../../components/crm/OpportunitySoftnessChi
 import { useDeskOpportunityVariance } from "../../components/crm/OpportunityVarianceScope";
 import { UiEmpty } from "../../components/UiStates";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
-import { formatCrmMoney } from "../../lib/crm/opportunityModel";
-import { crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+import { formatCrmMoney, hasRequiredNextAction } from "../../lib/crm/opportunityModel";
+import { crmOpportunityApiHref, crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
 
 export default function OpenOpportunitiesTable({ opportunities }: { opportunities: CrmOpportunity[] }) {
   const variance = useDeskOpportunityVariance(opportunities);
@@ -17,6 +17,10 @@ export default function OpenOpportunitiesTable({ opportunities }: { opportunitie
   const [error, setError] = useState("");
 
   async function markStage(opportunity: CrmOpportunity, stage: "Won" | "Lost") {
+    if (!hasRequiredNextAction({ nextAction: opportunity.nextAction, nextActionDue: opportunity.nextActionDue })) {
+      router.push(crmOpportunityStageHref(opportunity.id, stage));
+      return;
+    }
     setPendingId(opportunity.id);
     setError("");
     try {

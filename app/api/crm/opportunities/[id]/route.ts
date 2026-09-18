@@ -4,7 +4,11 @@ import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../../lib/auth/crmRoles";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
-import { isWriteParseError, parseOpportunityWrite } from "../../../../lib/crm/opportunityModel";
+import {
+  isWriteParseError,
+  parseOpportunityWrite,
+  requireStageChangeNextAction,
+} from "../../../../lib/crm/opportunityModel";
 import { crmOpportunityHref } from "../../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 
@@ -97,6 +101,24 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     });
     if (!existing) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });
+    }
+    if (fields.indexOf("stage") >= 0) {
+      const nextAction = parsed.nextAction || (existing.opportunity ? existing.opportunity.nextAction : "");
+      const nextActionDue =
+        parsed.nextActionDue || (existing.opportunity ? existing.opportunity.nextActionDue : "");
+      const gate = requireStageChangeNextAction({
+        from: existing.opportunity ? existing.opportunity.stage : "",
+        to: parsed.stage,
+        nextAction: nextAction,
+        nextActionDue: nextActionDue,
+      });
+      if (gate) {
+        return NextResponse.json({ error: gate }, { status: 400 });
+      }
+      if (nextAction && fields.indexOf("nextAction") < 0) fields.push("nextAction");
+      if (nextActionDue && fields.indexOf("nextActionDue") < 0) fields.push("nextActionDue");
+      parsed.nextAction = nextAction;
+      parsed.nextActionDue = nextActionDue;
     }
     if (fields.indexOf("nteCustomerId") >= 0 && !crmScopeSeesAll(gated.scope)) {
       const nextCustomerId = String(parsed.nteCustomerId || "").trim();

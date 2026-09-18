@@ -8,7 +8,7 @@ import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
-import { CRM_OPPORTUNITY_STAGES, formatCrmMoney } from "../../../lib/crm/opportunityModel";
+import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, parseOpportunityStage } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { crmContactDetailHref, crmContactsByAccountHref } from "../../../lib/crm/routes";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
@@ -34,9 +34,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default async function CrmOpportunityDetailPage({ params }: { params: { id: string } }) {
+export default async function CrmOpportunityDetailPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams?: { stage?: string | string[] };
+}) {
   const opportunityId = decodeURIComponent(String(params.id || "")).trim();
   if (!opportunityId) notFound();
+  const requestedStageRaw = Array.isArray(searchParams && searchParams.stage)
+    ? searchParams.stage[0]
+    : searchParams && searchParams.stage;
 
   let error = "";
   let data = null;
@@ -80,7 +89,14 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
           </p>
           {opportunity.nteCustomerId ? <OpportunityDetailSoftness nteCustomerId={opportunity.nteCustomerId} /> : null}
           <div className="mt-5">
-            <OpportunityStageForm opportunityId={opportunity.id} stage={opportunity.stage} stages={CRM_OPPORTUNITY_STAGES} />
+            <OpportunityStageForm
+              opportunityId={opportunity.id}
+              stage={opportunity.stage}
+              requestedStage={requestedStageRaw ? parseOpportunityStage(requestedStageRaw) : ""}
+              nextAction={opportunity.nextAction}
+              nextActionDue={opportunity.nextActionDue}
+              stages={CRM_OPPORTUNITY_STAGES}
+            />
           </div>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Account">
