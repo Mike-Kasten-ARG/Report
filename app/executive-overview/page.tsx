@@ -27,7 +27,7 @@ const BriefCompareChart = dynamic(function () {
   },
 });
 
-function trendText(pct: number, vs: string) {
+function trendText(pct: number | null | undefined, vs: string) {
   if (pct == null || !Number.isFinite(pct)) return undefined;
   const rounded = Math.round(pct * 1000) / 10;
   return (rounded >= 0 ? "+" : "") + rounded + "% vs " + vs;
