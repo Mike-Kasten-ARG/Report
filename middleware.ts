@@ -8,7 +8,8 @@ import {
   tabIdForPagePath,
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
-import { isMasterOnlyAppPath } from "./app/lib/products";
+import { canAccessProduct } from "./app/lib/auth/productAccess";
+import { firstAllowedProductHref, gatedProductIdForPath } from "./app/lib/products";
 
 const { auth } = NextAuth(authConfig);
 
@@ -39,6 +40,13 @@ function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } |
   return {
     isMaster: !!(user && user.isMaster),
     allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
+  };
+}
+
+function productAccess(user: { isMaster?: boolean; allowedProducts?: string[] | null } | undefined) {
+  return {
+    isMaster: !!(user && user.isMaster),
+    allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts : null,
   };
 }
 
@@ -78,14 +86,13 @@ export default auth((req) => {
     return redirectTo(req, "/login", "?callbackUrl=" + encodeURIComponent(path));
   }
 
-  const masterOnlyPath =
+  const masterAdminPath =
     path.startsWith("/master-settings") ||
     path.startsWith("/api/master-settings") ||
     path.startsWith("/admin") ||
-    path.startsWith("/api/admin") ||
-    isMasterOnlyAppPath(path);
+    path.startsWith("/api/admin");
 
-  if (masterOnlyPath) {
+  if (masterAdminPath) {
     if (!isMaster) {
       if (path.startsWith("/api/")) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -95,11 +102,28 @@ export default auth((req) => {
     return;
   }
 
+  const products = productAccess(user);
+  const productId = gatedProductIdForPath(path);
+
+  // Master keeps CRM/Collections without an active tenant (legacy master-only gate).
+  if (isMaster && (productId === "crm" || productId === "collections")) {
+    return;
+  }
+
   if (!tenantId) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }
     return redirectTo(req, "/login/select-tenant");
+  }
+
+  if (productId && !canAccessProduct(products, productId)) {
+    if (path.startsWith("/api/")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const next = firstAllowedProductHref(products);
+    if (next === path) return redirectTo(req, "/no-access");
+    return redirectTo(req, next);
   }
 
   const access = tabAccess(user);

@@ -7,6 +7,7 @@ import {
   type UnmappedNteTag,
 } from "./tenantMaster";
 import type { TenantRow } from "./users";
+import { defaultFlagsForCompanyTag, setTenantProductAccess } from "./productAccessStore";
 
 function str(value: unknown) {
   return String(value == null ? "" : value).trim();
@@ -105,6 +106,11 @@ export async function createManagedTenant(input: { name?: unknown; companyTag?: 
   }
   const tenant = mapTenant(rows && rows[0] ? (rows[0] as Record<string, unknown>) : null);
   if (!tenant) throw new Error("Failed to create tenant");
+  try {
+    await setTenantProductAccess(tenant.id, defaultFlagsForCompanyTag(tenant.company_tag));
+  } catch {
+    // Table may still need owner SQL. List/PATCH degrade to BI-only defaults.
+  }
   return toManagedTenant(tenant);
 }
 

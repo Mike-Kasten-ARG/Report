@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import CrmAskMikeHost from "../components/CrmAskMikeHost";
 import CrmChrome from "../components/CrmChrome";
-import { requireMasterPage } from "../lib/auth/requireMasterPage";
+import { requireProductPage } from "../lib/auth/requireProductPage";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +11,9 @@ export const metadata: Metadata = {
   description: "Ask Mike CRM accounts, contacts, opportunities, activity, and audit.",
 };
 
-/** Shared chrome: master gate + Accounts | Contacts | Opportunities | Activity | Audit nav. */
+/** Shared chrome: tenant CRM product gate + Accounts | Contacts | Opportunities | Activity | Audit nav. */
 export default async function CrmLayout({ children }: { children: ReactNode }) {
-  await requireMasterPage();
+  await requireProductPage("crm");
   return (
     <div
       className="flex min-h-dvh flex-col bg-m-dark text-m-text"

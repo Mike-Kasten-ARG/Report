@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireMasterSession } from "../../../../lib/auth/sessionTenant";
+import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import {
   isContactHygieneParseError,
   parseContactHygienePatch,
@@ -27,7 +27,7 @@ function hygieneErrorResponse(e: unknown) {
 
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
   try {
-    const gated = await requireMasterSession();
+    const gated = await requireCrmAccountsApi();
     if (!gated.ok) return gated.response;
     const id = String((params && params.id) || "").trim();
     if (!id) {
@@ -46,7 +46,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
 /** Master: PATCH contactType, isPrimaryEmail, dontSendMassMail on public.nte_contacts. */
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
-    const gated = await requireMasterSession();
+    const gated = await requireCrmAccountsApi();
     if (!gated.ok) return gated.response;
     const id = decodeURIComponent(String((params && params.id) || "")).trim();
     if (!id) {

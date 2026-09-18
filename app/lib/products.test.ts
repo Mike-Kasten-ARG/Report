@@ -95,7 +95,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/invoice-dash"), false);
 });
 
-test("productsForSession hides masterOnly entries unless isMaster / is_master", function () {
+test("productsForSession lists every product for master and BI-only by default for others", function () {
   assert.deepEqual(
     productsForSession({ isMaster: false }).map(function (p) {
       return p.id;

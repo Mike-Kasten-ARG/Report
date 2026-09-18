@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
-import { requireMasterSession } from "../auth/sessionTenant";
+import { requireProductSession } from "../auth/sessionTenant";
 import { resolveCrmTenantId } from "./accountsModel";
 
 export async function crmAccountsTenantId(): Promise<string> {
@@ -15,7 +15,7 @@ export async function crmAccountsTenantId(): Promise<string> {
 export async function requireCrmAccountsApi(): Promise<
   { ok: true; tenantId: string; userId: string; username: string } | { ok: false; response: NextResponse }
 > {
-  const gated = await requireMasterSession();
+  const gated = await requireProductSession("crm");
   if (!gated.ok) return gated;
   const tenantId = await crmAccountsTenantId();
   return { ok: true, tenantId: tenantId, userId: gated.userId, username: gated.username };

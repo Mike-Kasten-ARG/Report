@@ -6,7 +6,7 @@ export const maxDuration = 60;
 
 /**
  * Thin Collections manager KPI payload.
- * Master-only (middleware + requireCollectionsTenant).
+ * Collections product gate (middleware + requireCollectionsTenant).
  */
 export async function GET(request: Request) {
   const result = await managerStripResponse(request);
