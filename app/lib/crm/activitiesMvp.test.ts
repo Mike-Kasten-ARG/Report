@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CRM_NAV } from "./nav";
+import {
+  CRM_ACTIVITIES_TABLE,
+  CRM_ACTIVITY_TYPES,
+  CRM_TODAY_API,
+  CRM_TODAY_HREF,
+  accountActivitiesApiHref,
+  crmActivityTypeLabel,
+  crmFollowUpHref,
+  crmLocalIsoDate,
+  crmMissingColumnError,
+  followUpDateKey,
+  mapCrmFollowUpRow,
+  opportunityActivitiesApiHref,
+  parseCrmActivityType,
+  parseFollowUpAt,
+  requireAccountCustNum,
+  requireCrmActivityType,
+  requireCrmFollowUpBody,
+  todayEmptyCopy,
+} from "./activitiesMvpModel";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+test("CRM #2 activity types are call | email | note", function () {
+  assert.deepEqual(CRM_ACTIVITY_TYPES, ["call", "email", "note"]);
+  assert.equal(parseCrmActivityType("call_log"), "call");
+  assert.equal(parseCrmActivityType("mail"), "email");
+  assert.equal(parseCrmActivityType(""), "note");
+  assert.equal(requireCrmActivityType("EMAIL"), "email");
+  assert.throws(function () {
+    requireCrmActivityType("meeting");
+  }, /call, email, or note/);
+  assert.equal(crmActivityTypeLabel("call"), "Call");
+  assert.equal(requireCrmFollowUpBody("  hi  "), "hi");
+  assert.throws(function () {
+    requireCrmFollowUpBody("   ");
+  }, /required/);
+  assert.equal(requireAccountCustNum("  A-1  "), "A-1");
+});
+
+test("follow-up dates parse ISO date or timestamp", function () {
+  assert.equal(parseFollowUpAt(""), null);
+  assert.equal(parseFollowUpAt("2026-09-18"), "2026-09-18T12:00:00.000Z");
+  assert.equal(parseFollowUpAt("2026-09-18T15:30:00.000Z"), "2026-09-18T15:30:00.000Z");
+  assert.throws(function () {
+    parseFollowUpAt("soon");
+  }, /ISO date/);
+  assert.equal(followUpDateKey("2026-09-18T15:30:00.000Z"), "2026-09-18");
+  assert.match(crmLocalIsoDate(new Date("2026-09-18T16:00:00.000Z")), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("follow-up rows map account_cust_num and opportunity hrefs", function () {
+  const account = mapCrmFollowUpRow({
+    id: "a1",
+    tenant_id: "yb",
+    account_cust_num: "1001",
+    opportunity_id: null,
+    type: "call",
+    body: "Left voicemail",
+    follow_up_at: "2026-09-18T12:00:00.000Z",
+    created_by: "mike",
+    created_at: "2026-09-17T12:00:00.000Z",
+  });
+  assert.equal(account && account.accountCustNum, "1001");
+  assert.equal(account && account.type, "call");
+  assert.equal(account && account.href, "/crm/accounts/1001");
+  const opp = mapCrmFollowUpRow({
+    id: "a2",
+    customer_id: "1001",
+    opportunity_id: "opp-9",
+    type: "note",
+    body: "Send quote",
+    follow_up_at: "2026-09-19",
+    created_at: "2026-09-17T12:00:00.000Z",
+  });
+  assert.equal(opp && opp.accountCustNum, "1001");
+  assert.equal(opp && opp.href, "/crm/opportunities/opp-9");
+  assert.equal(crmFollowUpHref({ accountCustNum: "1001" }), "/crm/accounts/1001");
+  assert.equal(accountActivitiesApiHref("A 1"), "/api/crm/accounts/A%201/activities");
+  assert.equal(opportunityActivitiesApiHref("o/1"), "/api/crm/opportunities/o%2F1/activities");
+});
+
+test("Today nav and APIs stay on crm_* follow-ups", function () {
+  assert.equal(CRM_TODAY_HREF, "/crm/today");
+  assert.equal(CRM_TODAY_API, "/api/crm/today");
+  assert.equal(CRM_ACTIVITIES_TABLE, "public.crm_activities");
+  assert.equal(
+    CRM_NAV.some(function (item) {
+      return item.id === "today" && item.path === "/crm/today";
+    }),
+    true
+  );
+  assert.equal(CRM_NAV[CRM_NAV.length - 1].id, "audit");
+  const empty = todayEmptyCopy();
+  assert.match(empty.title, /due today/i);
+  assert.doesNotMatch(empty.body, /Collections/i);
+  assert.doesNotMatch(empty.body, /Hermes/i);
+});
+
+test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", function () {
+  const msg = crmMissingColumnError("public.crm_activities", "follow_up_at", "ADD COLUMN follow_up_at timestamptz");
+  assert.match(msg, /^TODO\(backend\):/);
+  assert.match(msg, /ADD COLUMN follow_up_at on public\.crm_activities/);
+  assert.match(msg, /schema\.sql/);
+  assert.match(msg, /Do not ALTER NTE_\*/);
+  assert.doesNotMatch(msg, /Hermes/i);
+  const src = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
+  const model = readFileSync(join(here, "activitiesMvpModel.ts"), "utf8");
+  assert.doesNotMatch(src, /CREATE TABLE/i);
+  assert.doesNotMatch(src, /ALTER TABLE/i);
+  assert.doesNotMatch(src, /Hermes/i);
+  assert.doesNotMatch(src, /collection/i);
+  assert.doesNotMatch(model, /from ["']@neondatabase|getCrmSql\(|process\.env\.CRM_DATABASE_URL/);
+  const client = readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8");
+  assert.match(client, /activitiesMvpModel/);
+  assert.doesNotMatch(client, /from "\.\.\/\.\.\/lib\/crm\/activitiesMvp"/);
+  const page = readFileSync(join(here, "../../crm/today/page.tsx"), "utf8");
+  assert.match(page, /CrmPageHeader/);
+  assert.match(page, /CrmTodayClient/);
+  assert.doesNotMatch(page, /listCrmTodayFollowUps/);
+  const schema = readFileSync(join(here, "schema.sql"), "utf8");
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS account_cust_num/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS follow_up_at/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action /);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS next_action_due/);
+  assert.doesNotMatch(schema, /ALTER TABLE public\.nte_/i);
+});

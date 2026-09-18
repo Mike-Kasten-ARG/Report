@@ -123,6 +123,8 @@ test("pipeline grouping and totals", function () {
       owner: "Pat",
       notes: "",
       lostReason: "",
+      nextAction: "",
+      nextActionDue: "",
       quoteCount: 2,
       createdAt: "",
       updatedAt: "",
@@ -142,6 +144,8 @@ test("pipeline grouping and totals", function () {
       owner: "",
       notes: "",
       lostReason: "",
+      nextAction: "",
+      nextActionDue: "",
       quoteCount: 0,
       createdAt: "",
       updatedAt: "",
@@ -193,6 +197,17 @@ test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", func
     assert.equal(created.amount, 1200);
     assert.equal(created.closeDate, "2026-10-01");
     assert.equal(created.probability, 40);
+    assert.equal(created.nextAction, "");
+    assert.equal(created.nextActionDue, "");
+  }
+  const nextAction = parseOpportunityWrite(
+    { name: "Forklift", next_action: "Call buyer", next_action_due: "2026-09-20" },
+    { requireName: false }
+  );
+  assert.equal(isWriteParseError(nextAction), false);
+  if (!isWriteParseError(nextAction)) {
+    assert.equal(nextAction.nextAction, "Call buyer");
+    assert.equal(nextAction.nextActionDue, "2026-09-20");
   }
   const missing = parseOpportunityWrite({ stage: "Lead" });
   assert.equal(isWriteParseError(missing), true);

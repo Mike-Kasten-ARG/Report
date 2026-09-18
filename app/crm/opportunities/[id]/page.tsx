@@ -113,6 +113,8 @@ export default async function CrmOpportunityDetailPage({ params }: { params: { i
               )}
             </Field>
             <Field label="Lost reason">{opportunity.lostReason || "—"}</Field>
+            <Field label="Next action">{opportunity.nextAction || "—"}</Field>
+            <Field label="Next action due">{opportunity.nextActionDue || "—"}</Field>
             <Field label="Notes">{opportunity.notes || "—"}</Field>
           </dl>
           <div className="mt-6">

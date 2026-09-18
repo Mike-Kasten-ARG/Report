@@ -1,0 +1,187 @@
+/**
+ * CRM #2 follow-up model — client-safe. No CRM_DATABASE_URL, no neon.
+ * Persistence lives in activitiesMvp.ts.
+ */
+
+import { crmAccountHref } from "./accountsRoutes";
+import { crmOpportunityHref } from "./opportunityRoutes";
+
+export const CRM_ACTIVITIES_TABLE = "public.crm_activities";
+export const CRM_TODAY_HREF = "/crm/today";
+export const CRM_TODAY_API = "/api/crm/today";
+export const CRM_ACTIVITY_TYPES = ["call", "email", "note"] as const;
+export type CrmActivityType = (typeof CRM_ACTIVITY_TYPES)[number];
+export const DEFAULT_CRM_ACTIVITY_TYPE: CrmActivityType = "note";
+
+export type CrmFollowUp = {
+  id: string;
+  tenantId: string;
+  accountCustNum: string;
+  opportunityId: string;
+  type: CrmActivityType;
+  body: string;
+  followUpAt: string;
+  createdBy: string;
+  createdAt: string;
+  href: string;
+};
+
+export type CrmTodayItem = CrmFollowUp & {
+  kind: "activity" | "opportunity";
+  label: string;
+};
+
+const TYPE_ALIASES: Record<string, CrmActivityType> = {
+  call: "call",
+  call_log: "call",
+  calllog: "call",
+  phone: "call",
+  email: "email",
+  mail: "email",
+  note: "note",
+  notes: "note",
+};
+
+function text(value: unknown, fallback = ""): string {
+  const out = String(value == null ? "" : value).trim();
+  return out || fallback;
+}
+
+export function crmMissingColumnError(table: string, column: string, ddl: string): string {
+  return (
+    "TODO(backend): ADD COLUMN " +
+    column +
+    " on " +
+    table +
+    " (see app/lib/crm/schema.sql — " +
+    ddl +
+    "). Do not ALTER NTE_* tables. App does not ADD COLUMN at request time."
+  );
+}
+
+export function parseCrmActivityType(
+  value: unknown,
+  fallback: CrmActivityType = DEFAULT_CRM_ACTIVITY_TYPE
+): CrmActivityType {
+  const raw = text(value)
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  return TYPE_ALIASES[raw] || fallback;
+}
+
+export function requireCrmActivityType(value: unknown): CrmActivityType {
+  const raw = text(value)
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const parsed = TYPE_ALIASES[raw];
+  if (!parsed) throw new Error("type must be call, email, or note");
+  return parsed;
+}
+
+export function requireCrmFollowUpBody(value: unknown): string {
+  const body = String(value == null ? "" : value).trim();
+  if (!body) throw new Error("body is required");
+  if (body.length > 8000) throw new Error("body is too long");
+  return body;
+}
+
+export function requireAccountCustNum(value: unknown): string {
+  const id = text(value).slice(0, 160);
+  if (!id) throw new Error("accountCustNum is required");
+  return id;
+}
+
+export function parseFollowUpAt(value: unknown): string | null {
+  const raw = text(value);
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw + "T12:00:00.000Z";
+  const d = new Date(raw);
+  if (!isNaN(d.getTime())) return d.toISOString();
+  throw new Error("followUpAt must be an ISO date");
+}
+
+export function crmLocalIsoDate(now?: Date): string {
+  const d = now || new Date();
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+export function crmFollowUpHref(opts: { accountCustNum?: string | null; opportunityId?: string | null }): string {
+  const opportunityId = text(opts.opportunityId);
+  if (opportunityId) return crmOpportunityHref(opportunityId);
+  const accountCustNum = text(opts.accountCustNum);
+  if (accountCustNum) return crmAccountHref(accountCustNum);
+  return CRM_TODAY_HREF;
+}
+
+export function accountActivitiesApiHref(accountCustNum?: string | null): string {
+  const id = text(accountCustNum);
+  if (!id) return "/api/crm/accounts";
+  return "/api/crm/accounts/" + encodeURIComponent(id) + "/activities";
+}
+
+export function opportunityActivitiesApiHref(opportunityId?: string | null): string {
+  const id = text(opportunityId);
+  if (!id) return "/api/crm/opportunities";
+  return "/api/crm/opportunities/" + encodeURIComponent(id) + "/activities";
+}
+
+export function isoStamp(value: unknown): string {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+  const d = new Date(String(value || ""));
+  if (!isNaN(d.getTime())) return d.toISOString();
+  return "";
+}
+
+export function followUpDateKey(value: unknown): string {
+  const iso = isoStamp(value);
+  if (iso) return iso.slice(0, 10);
+  const raw = text(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
+}
+
+export function mapCrmFollowUpRow(row: Record<string, unknown> | null | undefined): CrmFollowUp | null {
+  if (!row) return null;
+  const id = text(row.id);
+  if (!id) return null;
+  const accountCustNum = text(
+    row.account_cust_num != null
+      ? row.account_cust_num
+      : row.accountCustNum != null
+        ? row.accountCustNum
+        : row.customer_id != null
+          ? row.customer_id
+          : row.customerId
+  );
+  const opportunityId = text(row.opportunity_id != null ? row.opportunity_id : row.opportunityId);
+  return {
+    id: id,
+    tenantId: text(row.tenant_id != null ? row.tenant_id : row.tenantId),
+    accountCustNum: accountCustNum,
+    opportunityId: opportunityId,
+    type: parseCrmActivityType(row.type != null ? row.type : row.note_type != null ? row.note_type : row.noteType),
+    body: String(row.body == null ? (row.note == null ? "" : row.note) : row.body),
+    followUpAt: isoStamp(row.follow_up_at != null ? row.follow_up_at : row.followUpAt),
+    createdBy: text(row.created_by != null ? row.created_by : row.createdBy),
+    createdAt: isoStamp(row.created_at != null ? row.created_at : row.createdAt),
+    href: crmFollowUpHref({ accountCustNum: accountCustNum, opportunityId: opportunityId }),
+  };
+}
+
+export function todayEmptyCopy(): { title: string; body: string } {
+  return {
+    title: "Nothing due today",
+    body: "Follow-ups from Account and Opportunity activity, plus opportunity next actions, land here when they are due.",
+  };
+}
+
+export function crmActivityTypeLabel(value: unknown): string {
+  const type = parseCrmActivityType(value);
+  if (type === "call") return "Call";
+  if (type === "email") return "Email";
+  return "Note";
+}

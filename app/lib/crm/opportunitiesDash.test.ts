@@ -23,6 +23,8 @@ function opp(partial: Partial<CrmOpportunity> & Pick<CrmOpportunity, "id" | "nam
     owner: "",
     notes: "",
     lostReason: "",
+    nextAction: "",
+    nextActionDue: "",
     quoteCount: 0,
     createdAt: "",
     updatedAt: "",

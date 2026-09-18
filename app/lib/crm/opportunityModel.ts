@@ -42,6 +42,8 @@ export type CrmOpportunity = {
   owner: string;
   notes: string;
   lostReason: string;
+  nextAction: string;
+  nextActionDue: string;
   quoteCount: number;
   createdAt: string;
   updatedAt: string;
@@ -276,6 +278,8 @@ export type CrmOpportunityWrite = {
   owner: string;
   notes: string;
   lostReason: string;
+  nextAction: string;
+  nextActionDue: string;
 };
 
 export type CrmQuoteWrite = {
@@ -319,6 +323,8 @@ export function parseOpportunityWrite(
     owner: textField(row.owner),
     notes: textField(row.notes),
     lostReason: textField(row.lostReason != null ? row.lostReason : row.lost_reason),
+    nextAction: textField(row.nextAction != null ? row.nextAction : row.next_action),
+    nextActionDue: parseDateField(row.nextActionDue != null ? row.nextActionDue : row.next_action_due),
   };
 }
 

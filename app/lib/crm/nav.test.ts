@@ -68,6 +68,9 @@ test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function 
   assert.equal(crmNavActive("/crm/contacts", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/opportunities", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_OPPORTUNITIES_HREF), false);
+  assert.equal(crmNavActive("/crm/today", CRM_TODAY_HREF), true);
+  assert.equal(crmNavActive("/crm/today", CRM_ACTIVITY_HREF), false);
+  assert.equal(crmNavActive("/crm/activity", CRM_TODAY_HREF), false);
   assert.equal(crmNavActive("/crm/audit", CRM_AUDIT_HREF), true);
   assert.equal(crmNavActive("/crm/audit", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_AUDIT_HREF), false);
