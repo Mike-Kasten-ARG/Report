@@ -361,7 +361,8 @@ function overlayRecord(obj: Record<string, unknown>, ctx?: OverlayCtx): Record<s
   const custId = customerStableId(obj);
   const contactId = str(obj.id) || str(obj.contactId) || custId;
   const contactParts = isContactish(obj) ? overlayContactParts(contactId || "contact") : null;
-  const parentBy = obj.by === "customer" || obj.by === "salesman" ? obj.by : undefined;
+  const parentBy: OverlayCtx["rowNameAs"] =
+    obj.by === "customer" || obj.by === "salesman" ? obj.by : undefined;
   const rowNameAs = ctx && ctx.rowNameAs;
 
   for (let i = 0; i < keys.length; i++) {
@@ -455,11 +456,11 @@ function overlayRecord(obj: Record<string, unknown>, ctx?: OverlayCtx): Record<s
         continue;
       }
     }
-    const childCtx =
+    const childCtx: OverlayCtx | undefined =
       parentBy && (key === "rows" || key === "salespeople" || key === "customers")
         ? { rowNameAs: parentBy }
         : key === "overdue" || key === "topSales" || key === "topFulfillment" || key === "bottomFulfillment"
-          ? { rowNameAs: "customer" as const }
+          ? { rowNameAs: "customer" }
           : ctx;
     out[key] = applyDemoOverlay(value, childCtx);
   }
