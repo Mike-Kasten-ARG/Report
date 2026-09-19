@@ -206,7 +206,7 @@ test("statement UI consumes period data through the Coder 1 adapter", function (
   assert.match(columns, /FINANCIAL_REPORT_COLUMNS/);
   assert.match(columns, /finishReportValues/);
   assert.match(columns, /from "\.\.\/financial-reporting"/);
-  assert.doesNotMatch(columns, /export \{[^}]*STATEMENT_MONEY_COLUMNS/s);
+  assert.doesNotMatch(columns, /from "\.\.\/glLib"/);
   assert.match(load, /glStatement\/periodAdapter/);
   assert.match(load, /resolveStatementPeriod/);
   assert.match(load, /statementFiscalAsOf/);

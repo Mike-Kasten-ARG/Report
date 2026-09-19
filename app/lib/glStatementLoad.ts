@@ -104,7 +104,8 @@ export async function loadStatementPackage(opts: {
     tenantId: opts.tenantId,
     kind: "bs",
   });
-  let cashFlow = buildCashFlowStatement(resolved.periods, calendar.year, calendar.month);
+  const cfYear = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
+  let cashFlow = cfYear ? buildCashFlowStatement(resolved.periods, cfYear, calendar.month) : null;
   if (cashFlow && opts.tenantId) {
     try {
       const cfSaved = await loadActiveStatementLayout(opts.tenantId, "cf");
