@@ -1,7 +1,9 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
 import { buildCashFlowStatement } from "../../../lib/glCashFlow";
-import { loadGlPeriods, parseGlQuery } from "../../../lib/glLib";
+import { resolveStatementPeriod, statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
+import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
+import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
@@ -12,14 +14,38 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
-    const loaded = await loadGlPeriods(q.year, 3, companyTag);
-    const year = q.year || loaded.pair.latest;
-    const statement = buildCashFlowStatement(loaded.periods, year, q.month);
+    const resolved = await resolveStatementPeriod(request, companyTag);
+    const calendar = statementCalendarAsOf(resolved.period, resolved.query);
+    const year = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
+    const statement = year ? buildCashFlowStatement(resolved.periods, year, calendar.month) : null;
     if (!statement) {
       return NextResponse.json({ error: "No GL periods available for a cash flow statement." }, { status: 404 });
     }
-    return NextResponse.json(statement);
+    let layoutName = "Ask Mike Cash Flow";
+    let savedLayout = false;
+    let next = statement;
+    const tenantId = scoped.tenant && scoped.tenant.tenantId;
+    if (tenantId) {
+      try {
+        const layoutId = String(new URL(request.url).searchParams.get("layout") || "").trim();
+        const saved = layoutId
+          ? await loadStatementLayout(tenantId, layoutId)
+          : await loadActiveStatementLayout(tenantId, "cf");
+        if (saved && saved.kind === "cf") {
+          next = applyCashFlowLayout(statement, saved.definition);
+          layoutName = saved.name;
+          savedLayout = true;
+        }
+      } catch {
+        next = statement;
+      }
+    }
+    return NextResponse.json(
+      Object.assign({}, next, {
+        layoutName: layoutName,
+        savedLayout: savedLayout,
+      })
+    );
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

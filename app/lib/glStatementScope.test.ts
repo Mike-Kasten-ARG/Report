@@ -160,10 +160,11 @@ test("GL query suffix and statement chrome keep the sidebar branch filter", func
   assert.match(querySrc, /params\.set\("periodKey", periodKey\)/);
   assert.match(viewSrc, /data-testid="gl-statement-scope"/);
   assert.match(viewSrc, /ScopeBadge/);
-  assert.match(loadSrc, /parseReportingPeriodQuery/);
-  assert.match(loadSrc, /catalogReportingPeriods/);
-  assert.match(loadSrc, /resolveReportingPeriod/);
+  assert.match(viewSrc, /StatementLayoutPicker/);
+  assert.match(loadSrc, /periodAdapter/);
+  assert.match(loadSrc, /resolveStatementPeriod/);
   assert.match(loadSrc, /parseFinancialReportScope/);
+  assert.match(loadSrc, /resolveStatementScope/);
 });
 
 test("Coder 1 period contracts resolve fiscal close for both statement scopes", function () {
