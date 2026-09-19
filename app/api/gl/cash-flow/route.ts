@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
 import { buildCashFlowStatement } from "../../../lib/glCashFlow";
-import { loadGlPeriods, parseGlQuery } from "../../../lib/glStatement/periodAdapter";
+import { resolveStatementPeriod, statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
 import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
@@ -14,10 +14,10 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
-    const loaded = await loadGlPeriods(q.year, 3, companyTag);
-    const year = q.year || loaded.pair.latest;
-    const statement = buildCashFlowStatement(loaded.periods, year, q.month);
+    const resolved = await resolveStatementPeriod(request, companyTag);
+    const calendar = statementCalendarAsOf(resolved.period, resolved.query);
+    const year = calendar.year || (resolved.period && resolved.period.calendarYear) || null;
+    const statement = buildCashFlowStatement(resolved.periods, year, calendar.month);
     if (!statement) {
       return NextResponse.json({ error: "No GL periods available for a cash flow statement." }, { status: 404 });
     }

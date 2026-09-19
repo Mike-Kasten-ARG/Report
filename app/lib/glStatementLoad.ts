@@ -1,5 +1,9 @@
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
-import { loadGlPeriods, parseGlQuery } from "./glStatement/periodAdapter";
+import {
+  resolveStatementPeriod,
+  statementCalendarAsOf,
+  statementFiscalAsOf,
+} from "./glStatement/periodAdapter";
 import {
   accountActivity,
   buildStatement,
@@ -54,19 +58,19 @@ export async function loadBuiltStatement(opts: {
   tenantId?: string | null;
   kind?: StatementKind;
 }): Promise<BuiltStatement> {
-  const q = parseGlQuery(opts.request);
+  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const asOf = statementFiscalAsOf(resolved.period, resolved.query);
   const kind = opts.kind || parseStatementKind(new URL(opts.request.url).searchParams.get("kind"));
   const saved = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
     kind: kind,
   });
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
   return buildStatement({
     kind: kind,
-    periods: loaded.periods,
-    year: q.year,
-    month: q.month,
+    periods: resolved.periods,
+    year: asOf.year,
+    month: asOf.month,
     mapping: saved.mapping,
     layout: saved.layout,
     layoutName: saved.layoutName,
@@ -86,9 +90,10 @@ export async function loadStatementPackage(opts: {
   bs: BuiltStatement;
   cashFlow: CashFlowStatement | null;
 }> {
-  const q = parseGlQuery(opts.request);
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
-  const year = q.year || loaded.pair.latest;
+  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  const calendar = statementCalendarAsOf(resolved.period, resolved.query);
+  const year = fiscal.year;
   const plLayout = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -99,7 +104,7 @@ export async function loadStatementPackage(opts: {
     tenantId: opts.tenantId,
     kind: "bs",
   });
-  let cashFlow = buildCashFlowStatement(loaded.periods, year, q.month);
+  let cashFlow = buildCashFlowStatement(resolved.periods, calendar.year, calendar.month);
   if (cashFlow && opts.tenantId) {
     try {
       const cfSaved = await loadActiveStatementLayout(opts.tenantId, "cf");
@@ -112,13 +117,13 @@ export async function loadStatementPackage(opts: {
   }
   return {
     year: year,
-    month: q.month,
-    periodCount: loaded.periods.length,
+    month: fiscal.month,
+    periodCount: resolved.periods.length,
     pl: buildStatement({
       kind: "pl",
-      periods: loaded.periods,
-      year: q.year,
-      month: q.month,
+      periods: resolved.periods,
+      year: fiscal.year,
+      month: fiscal.month,
       mapping: plLayout.mapping,
       layout: plLayout.layout,
       layoutName: plLayout.layoutName,
@@ -126,9 +131,9 @@ export async function loadStatementPackage(opts: {
     }),
     bs: buildStatement({
       kind: "bs",
-      periods: loaded.periods,
-      year: q.year,
-      month: q.month,
+      periods: resolved.periods,
+      year: fiscal.year,
+      month: fiscal.month,
       mapping: bsLayout.mapping,
       layout: bsLayout.layout,
       layoutName: bsLayout.layoutName,
@@ -144,20 +149,19 @@ export async function loadStatementMappingPage(opts: {
   tenantId?: string | null;
   kind: StatementKind;
 }) {
-  const q = parseGlQuery(opts.request);
+  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
   const saved = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
     kind: opts.kind,
   });
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
   return {
     kind: opts.kind,
     mapping: saved.mapping,
     layoutName: saved.layoutName,
     savedLayout: saved.saved,
     definition: saved.layout || null,
-    rows: mappingCatalog(loaded.periods, opts.kind, saved.mapping),
+    rows: mappingCatalog(resolved.periods, opts.kind, saved.mapping),
     choices: layoutLineChoices(opts.kind, saved.layout),
   };
 }
@@ -167,10 +171,9 @@ export async function loadAccountActivity(opts: {
   companyTag: string | null;
   glNum: string;
 }) {
-  const q = parseGlQuery(opts.request);
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
   return {
     glNum: opts.glNum,
-    months: accountActivity(loaded.periods, opts.glNum),
+    months: accountActivity(resolved.periods, opts.glNum),
   };
 }

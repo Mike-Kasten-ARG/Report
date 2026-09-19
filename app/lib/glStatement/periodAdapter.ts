@@ -1,20 +1,78 @@
 /**
  * Period adapter for statement UI + saved layouts.
  *
- * Coder 1 owns the period foundation: month/fiscal selector, GL/period data
- * layer, and shared typed contracts (path TBD; they will ping). Until those
- * land, statement pages consume the existing `parseGlQuery` / `loadGlPeriods`
- * path through this module.
+ * Coder 1 owns the period foundation. Import only from
+ * `app/lib/financial-reporting` — do not parse year/month here and do not
+ * add a second period selector or GL period loader.
  *
- * Do not add a second period selector or GL period loader in Statement
- * Builder. Swap the implementations here when Coder 1's contracts land.
+ * P&L / Balance Sheet use fiscalYear + fiscalPeriod.
+ * Cash flow uses calendarYear + calendarMonth (same split as Coder 1 load).
  *
- * Coder 2 owns statement columns / variance (CM, YTD, PY, budget). Do not
- * fork column defs in the builder — reuse `statementExportColumns`.
+ * Coder 2 owns statement columns / variance. Consume via
+ * `./columnAdapter` — do not fork CM/YTD/PY/budget math.
  *
  * Coder 5 owns the one-click P&L+BS+CF PDF package (`loadStatementPackage`).
- * That loader already applies this customer's active layouts. Do not add a
- * second package export here.
+ * That loader already applies this customer's active layouts.
  */
 
-export { loadGlPeriods, parseGlQuery } from "../glLib";
+import {
+  catalogReportingPeriods,
+  loadGlPeriodsForReporting,
+  parseReportingPeriodQuery,
+  resolveReportingPeriod,
+  type ReportingPeriod,
+  type ReportingPeriodQuery,
+} from "../financial-reporting";
+import type { GlPeriod } from "../glLib";
+
+export type { ReportingPeriod, ReportingPeriodQuery };
+
+export {
+  catalogReportingPeriods,
+  loadGlPeriodsForReporting,
+  parseReportingPeriodQuery,
+  resolveReportingPeriod,
+};
+
+export type ResolvedStatementPeriod = {
+  query: ReportingPeriodQuery;
+  catalog: ReportingPeriod[];
+  period: ReportingPeriod | null;
+  periods: GlPeriod[];
+};
+
+export function parseStatementPeriodQuery(request: Request): ReportingPeriodQuery {
+  return parseReportingPeriodQuery(new URL(request.url).searchParams);
+}
+
+/** Fiscal year + period for P&L / Balance Sheet. */
+export function statementFiscalAsOf(period: ReportingPeriod | null, query: ReportingPeriodQuery) {
+  return {
+    year: period ? period.fiscalYear : query.fiscalYear,
+    month: period ? period.fiscalPeriod : query.fiscalPeriod,
+  };
+}
+
+/** Calendar close for cash flow. */
+export function statementCalendarAsOf(period: ReportingPeriod | null, query: ReportingPeriodQuery) {
+  return {
+    year: period ? period.calendarYear : query.fiscalYear,
+    month: period ? period.calendarMonth : query.fiscalPeriod,
+  };
+}
+
+export async function resolveStatementPeriod(
+  request: Request,
+  companyTag: string | null
+): Promise<ResolvedStatementPeriod> {
+  const query = parseStatementPeriodQuery(request);
+  const loaded = await loadGlPeriodsForReporting(companyTag, query.fiscalYear);
+  const catalog = catalogReportingPeriods(loaded.periods);
+  const period = resolveReportingPeriod(catalog, query);
+  return {
+    query: query,
+    catalog: catalog,
+    period: period,
+    periods: loaded.periods,
+  };
+}

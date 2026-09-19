@@ -18,6 +18,14 @@ import {
   statementLayoutHref,
   statementLayoutTitle,
 } from "./glStatementLayout";
+import {
+  catalogReportingPeriods,
+  parseReportingPeriodQuery,
+  resolveReportingPeriod,
+  statementCalendarAsOf,
+  statementFiscalAsOf,
+} from "./glStatement/periodAdapter";
+import { FINANCIAL_REPORT_COLUMNS, finishReportValues } from "./glStatement/columnAdapter";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
   return {
@@ -183,13 +191,55 @@ test("statement chrome keeps a Coder 4 filter slot and does not own branch filte
 
 test("statement UI consumes period data through the Coder 1 adapter", function () {
   const adapter = readFileSync(join(process.cwd(), "app/lib/glStatement/periodAdapter.ts"), "utf8");
+  const columns = readFileSync(join(process.cwd(), "app/lib/glStatement/columnAdapter.ts"), "utf8");
   const load = readFileSync(join(process.cwd(), "app/lib/glStatementLoad.ts"), "utf8");
+  const cashFlow = readFileSync(join(process.cwd(), "app/api/gl/cash-flow/route.ts"), "utf8");
   assert.match(adapter, /Coder 1/);
-  assert.match(adapter, /loadGlPeriods/);
+  assert.match(adapter, /from "\.\.\/financial-reporting"/);
+  assert.match(adapter, /parseReportingPeriodQuery/);
+  assert.match(adapter, /catalogReportingPeriods/);
+  assert.match(adapter, /resolveReportingPeriod/);
+  assert.match(adapter, /ReportingPeriod/);
+  assert.match(adapter, /loadGlPeriodsForReporting/);
+  assert.doesNotMatch(adapter, /parseGlQuery/);
+  assert.doesNotMatch(adapter, /FinancialPeriodSelector/);
+  assert.match(columns, /FINANCIAL_REPORT_COLUMNS/);
+  assert.match(columns, /finishReportValues/);
+  assert.match(columns, /financial-reporting/);
+  assert.doesNotMatch(columns, /STATEMENT_MONEY_COLUMNS/);
   assert.match(load, /glStatement\/periodAdapter/);
+  assert.match(load, /resolveStatementPeriod/);
+  assert.match(load, /statementFiscalAsOf/);
+  assert.match(load, /statementCalendarAsOf/);
   assert.match(load, /loadStatementPackage/);
   assert.match(load, /applyCashFlowLayout/);
   assert.doesNotMatch(load, /from "\.\/glLib"/);
+  assert.doesNotMatch(load, /parseGlQuery/);
+  assert.match(cashFlow, /resolveStatementPeriod/);
+  assert.match(cashFlow, /statementCalendarAsOf/);
+  assert.doesNotMatch(cashFlow, /parseGlQuery/);
+});
+
+test("period adapter uses Coder 1 fiscal for P&L/BS and calendar for cash flow", function () {
+  const catalog = catalogReportingPeriods([
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      fiscalYear: "26",
+      period: 1,
+      endDate: "2025-07-31",
+    }),
+  ]);
+  const query = parseReportingPeriodQuery(new URLSearchParams("year=2026&month=1"));
+  const resolved = resolveReportingPeriod(catalog, query);
+  assert.ok(resolved);
+  assert.equal(resolved.key, "fy2026-p01");
+  assert.deepEqual(statementFiscalAsOf(resolved, query), { year: 2026, month: 1 });
+  assert.deepEqual(statementCalendarAsOf(resolved, query), { year: 2025, month: 7 });
+  const money = finishReportValues(10, 40, 20);
+  assert.equal(money.variance, 20);
+  assert.equal(FINANCIAL_REPORT_COLUMNS[0].id, "current");
 });
 
 test("layout store stays probe-before-CREATE and definition lives in mapping jsonb", function () {
