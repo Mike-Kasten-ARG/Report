@@ -476,11 +476,10 @@ export default function DataFreshnessClient() {
 
       <div className="mt-10 mb-2">
         <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Dollar control totals</p>
-        <h2 className="text-lg font-semibold text-white mb-1">ERP vs Ask Mike</h2>
+        <h2 className="text-lg font-semibold text-white mb-1">Reconciliation status</h2>
         <p className="text-sm text-m-text-muted mb-4">
-          Header / extract control totals versus the dollars Ask Mike BI actually rolls up. Dollar metrics
-          reconcile at exact $0. GL books are RECONCILED within 0.1% — over that is REVIEW REQUIRED.
-          This table shows ERP, Ask Mike, and overall status. It does not show a difference amount.
+          Dollar metrics are Reconciled at exact $0. GL books are RECONCILED within 0.1% — over that is
+          REVIEW REQUIRED. This table shows status only.
         </p>
         {dollarRecon && dollarRecon.summary ? <p className="text-sm text-m-text-muted mb-4">{dollarRecon.summary}</p> : null}
       </div>
@@ -491,8 +490,6 @@ export default function DataFreshnessClient() {
             <thead className="bg-m-card text-left text-[11px] uppercase tracking-wider text-m-text-muted">
               <tr>
                 <th className="px-3 py-2 font-medium">Metric</th>
-                <th className="px-3 py-2 font-medium">ERP</th>
-                <th className="px-3 py-2 font-medium">Ask Mike</th>
                 <th className="px-3 py-2 font-medium">Status</th>
               </tr>
             </thead>
@@ -501,26 +498,14 @@ export default function DataFreshnessClient() {
                 return (
                   <Fragment key={row.id}>
                     <tr className="border-t border-m-border/70 align-top" data-testid={"import-health-dollar-" + row.id}>
-                      <td className="px-3 py-2.5 text-white">
-                        {row.label}
-                        {row.note ? <p className="text-xs text-m-text-muted mt-1 leading-relaxed">{row.note}</p> : null}
-                        {row.erpSource || row.askMikeSource ? (
-                          <p className="text-[11px] text-m-text-muted/80 mt-1 font-mono leading-relaxed">
-                            {row.erpSource}
-                            {row.erpSource && row.askMikeSource ? " → " : ""}
-                            {row.askMikeSource}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.erpLabel}</td>
-                      <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.askMikeLabel}</td>
+                      <td className="px-3 py-2.5 text-white">{row.label}</td>
                       <td className="px-3 py-2.5">
                         <StatusPill status={row.status} label={dollarLabel(row.status, row.id)} />
                       </td>
                     </tr>
                     {row.id === "gl-debits-credits" ? (
                       <tr className="border-t border-m-border/40" data-testid="gl-recon-policy-disclaimer-row">
-                        <td colSpan={4} className="px-3 pb-3 pt-1">
+                        <td colSpan={2} className="px-3 pb-3 pt-1">
                           <p className="text-xs text-m-text-muted leading-relaxed" data-testid="gl-recon-policy-disclaimer">
                             {GL_RECON_POLICY_DISCLAIMER}
                           </p>
