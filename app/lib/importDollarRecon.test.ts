@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   classifyDollarRecon,
   classifyGlBooksVariance,
+  displayDollarDiffLabel,
   dollarDiff,
   dollarReconStatusLabel,
   formatDollarControl,
@@ -147,7 +148,9 @@ test("loadImportDollarRecon marks matching header vs line merchandise Reconciled
   assert.equal(merch && merch.diff, 0);
   assert.equal(merch && merch.erpLabel, "$1,000");
   assert.equal(merch && merch.askMikeLabel, "$1,000");
-  assert.equal(merch && merch.diffLabel, "$0");
+  assert.equal(merch && merch.diffLabel, "—");
+  assert.equal(displayDollarDiffLabel("reconciled", "$0"), "—");
+  assert.equal(displayDollarDiffLabel("diff", "−$20"), "−$20");
 
   const revenue = report.rows.find(function (row) {
     return row.id === "invoice-revenue";
@@ -162,6 +165,7 @@ test("loadImportDollarRecon marks matching header vs line merchandise Reconciled
   assert.equal(gl && gl.status, "reconciled");
   assert.equal(gl && gl.erp, 5000);
   assert.equal(gl && gl.askMike, 5000);
+  assert.equal(gl && gl.diffLabel, "—");
   assert.match(report.summary, /agree to the dollar/);
   assert.equal(report.toleranceCents, 0);
   assert.equal(report.rows.length, 12);
@@ -201,6 +205,7 @@ test("loadImportDollarRecon marks non-zero merchandise Diff", async function () 
   assert.equal(gl && gl.status, "reconciled");
   assert.equal(gl && gl.erp, 5000);
   assert.equal(gl && gl.askMike, 4999.5);
+  assert.equal(gl && gl.diffLabel, "—");
   assert.match(report.summary, /dollar difference/);
 });
 
@@ -230,6 +235,8 @@ test("GL books within 0.1% are RECONCILED; over 0.1% is REVIEW REQUIRED", functi
   const bothZero = glBooksVariance(0, 0);
   assert.equal(bothZero.percent, 0);
   assert.equal(classifyGlBooksVariance(bothZero), "reconciled");
+  assert.equal(displayDollarDiffLabel("reconciled", "$0 (0.05%)"), "—");
+  assert.equal(displayDollarDiffLabel("review_required", "−$200 (0.2%)"), "−$200 (0.2%)");
 });
 
 test("loadImportDollarRecon marks GL over 0.1% REVIEW REQUIRED with variance", async function () {

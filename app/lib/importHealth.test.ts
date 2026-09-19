@@ -542,6 +542,8 @@ test("job helpers classify lifecycle, running-stale, and extract fallback", func
   assert.equal(isJobRunningStale("2026-09-19T11:30:00.000Z", new Date("2026-09-19T12:00:00.000Z")), false);
   assert.equal(isJobRunningStale("2026-09-17", new Date("2026-09-19T12:00:00.000Z")), true);
   assert.equal(matchJobToDomain("invoice extract"), "invoices");
+  assert.equal(matchJobToDomain("customer extract"), "crm-inform");
+  assert.notEqual(matchJobToDomain("customer extract"), "customers");
   assert.equal(
     inferJobStateFromExtract({ jobState: "unknown", overallKind: "load", overallIso: "2026-09-19T10:00:00.000Z" }),
     "success"
@@ -591,6 +593,12 @@ test("live freshness payload satisfies the UI contract and never sets mock", asy
   assert.equal(payload.dollarRecon.toleranceCents, 0);
   assert.equal(payload.products.bi.status, "fresh");
   assert.equal(payload.products.crm.status, "not_licensed");
+  assert.equal(
+    payload.domains.some(function (row) {
+      return row.id === "customers";
+    }),
+    false
+  );
 });
 
 test("loadImportHealth stays off CREATE and nte ALTER", function () {

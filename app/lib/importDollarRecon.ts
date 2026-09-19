@@ -202,6 +202,12 @@ export function formatVariancePct(percent: number) {
   );
 }
 
+/** Reconciled rows show status only — never a $0 / variance amount. */
+export function displayDollarDiffLabel(status: DollarReconStatus, diffLabel: string) {
+  if (status === "reconciled") return "—";
+  return diffLabel;
+}
+
 function glBooksRowFrom(opts: {
   debitTotal: number | null;
   creditTotal: number | null;
@@ -255,7 +261,9 @@ function glBooksRowFrom(opts: {
           formatVariancePct(books.percent) +
           ").",
   });
-  if (status === "review_required") {
+  if (status === "reconciled") {
+    row.diffLabel = "—";
+  } else if (status === "review_required") {
     row.diffLabel = formatDollarControl(row.diff) + " (" + formatVariancePct(books.percent) + ")";
   }
   return row;
@@ -329,7 +337,7 @@ function rowFrom(opts: {
     diff: diff,
     erpLabel: formatDollarControl(opts.erp),
     askMikeLabel: formatDollarControl(opts.askMike),
-    diffLabel: formatDollarControl(diff),
+    diffLabel: displayDollarDiffLabel(status, formatDollarControl(diff)),
     erpSource: opts.erpSource,
     askMikeSource: opts.askMikeSource,
     note: note,

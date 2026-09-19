@@ -478,8 +478,9 @@ export default function DataFreshnessClient() {
         <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Dollar control totals</p>
         <h2 className="text-lg font-semibold text-white mb-1">ERP vs Ask Mike</h2>
         <p className="text-sm text-m-text-muted mb-4">
-          Header / extract control totals versus the dollars Ask Mike BI actually rolls up. Reconciled only
-          when the difference is exact $0. Key coverage is not enough — these values must agree.
+          Header / extract control totals versus the dollars Ask Mike BI actually rolls up. Dollar metrics
+          reconcile at exact $0. GL books are RECONCILED within 0.1% — over that is REVIEW REQUIRED.
+          Reconciled rows show the status only; a difference amount appears when review is required.
         </p>
         {dollarRecon && dollarRecon.summary ? <p className="text-sm text-m-text-muted mb-4">{dollarRecon.summary}</p> : null}
       </div>
@@ -514,7 +515,9 @@ export default function DataFreshnessClient() {
                       </td>
                       <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.erpLabel}</td>
                       <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.askMikeLabel}</td>
-                      <td className="px-3 py-2.5 text-m-text-muted tabular-nums whitespace-nowrap">{row.diffLabel}</td>
+                      <td className="px-3 py-2.5 text-m-text-muted tabular-nums whitespace-nowrap">
+                        {row.status === "reconciled" ? "—" : row.diffLabel}
+                      </td>
                       <td className="px-3 py-2.5">
                         <StatusPill status={row.status} label={dollarLabel(row.status, row.id)} />
                       </td>
