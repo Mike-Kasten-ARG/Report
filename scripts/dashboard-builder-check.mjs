@@ -71,6 +71,7 @@ check("ui empty + scope", /No private dashboards yet/.test(listUi) && /Private t
 check("studio ask mike", /Summarize with Ask Mike/.test(studioUi) && /\/api\/ask\/saved/.test(studioUi));
 check("openAskMike predict opt", /predict/.test(askOpen));
 check("report builder check still present", /MIKES_REPORT_BUILDER_TAB_ID/.test(reportCheck));
+check("demo name overlay on dashboard resolve", /demoPayload/.test(read("app/lib/dashboards/resolve.ts")));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

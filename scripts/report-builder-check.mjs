@@ -90,6 +90,10 @@ check("table export view vs all", /Export view/.test(datatable) && /Export all/.
 check("table saved views", /Save view/.test(datatable));
 check("table filtered totals", /filtered/.test(datatable) && /sumColumn/.test(datatable));
 check("no ugly --0 money", /formatSignedMoney/.test(read("app/lib/formatSigned.ts")) && /hasUglyNegative/.test(read("app/lib/formatSigned.ts")));
+check("blank cells no null literals", /displayCell/.test(datatable) && /displayCell/.test(read("app/lib/reports/format.ts")));
+check("stale badges on table + builder", /DataStaleBadge/.test(datatable) && /DataStaleBadge/.test(listUi) && /DataStaleBadge/.test(studioUi));
+check("demo name overlay on resolve", /demoPayload/.test(read("app/lib/reports/resolve.ts")));
+check("freshness badge api open", /\/api\/freshness/.test(tabs));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

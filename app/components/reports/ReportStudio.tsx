@@ -9,6 +9,7 @@ import { isDraftDoc, normalizeDoc } from "../../lib/reports/normalize";
 import type { LaidOutPage } from "../../lib/reports/layout";
 import type { ReportBlock, ReportDoc, SavedReport } from "../../lib/reports/types";
 import { BuilderError, BuilderLoading, builderPrimaryBtn, builderSecondaryBtn, toolLabel } from "../builder/chrome";
+import DataStaleBadge from "../DataStaleBadge";
 import ReportCanvas from "./ReportCanvas";
 import ReportSchedulePanel from "./ReportSchedulePanel";
 
@@ -401,6 +402,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
             {draft ? (
               <span className="text-[10px] uppercase tracking-wide text-amber-300 shrink-0">Draft</span>
             ) : null}
+            <DataStaleBadge />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

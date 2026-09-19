@@ -1,3 +1,4 @@
+import { displayCell } from "../displayCell";
 import { formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
 import type { ValueFormat } from "./types";
 
@@ -29,8 +30,7 @@ export function formatValue(value: unknown, format?: ValueFormat) {
   }
   if (format === "int") return int(value);
   if (format === "number") return num(value);
-  if (value == null || value === "") return "—";
-  return String(value);
+  return displayCell(value);
 }
 
 export function getPath(obj: unknown, path: string): unknown {

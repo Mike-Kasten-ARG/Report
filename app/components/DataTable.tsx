@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDrillMenu } from "./ContextMenu";
 import type { DrilldownQuery } from "../lib/drilldown";
+import { displayCell, displayLabel } from "../lib/displayCell";
 import { formatSignedMoney, formatSignedNumber, finiteNumber } from "../lib/formatSigned";
+import DataStaleBadge from "./DataStaleBadge";
 import {
   deleteSavedView,
   downloadTextFile,
@@ -41,7 +43,7 @@ interface DataTableProps {
 }
 
 function defaultCell(key: string, value: unknown): string {
-  if (value == null || value === "") return "—";
+  if (displayCell(value) === "—") return "—";
   const n = finiteNumber(value);
   if (n != null && (typeof value === "number" || /^-?\d+(\.\d+)?$/.test(String(value).trim()))) {
     if (/amt|amount|sales|gp|ext|value|money|freight|balance|cost|billed|damage|openAmt|shortValue/i.test(key)) {
@@ -49,12 +51,12 @@ function defaultCell(key: string, value: unknown): string {
     }
     return formatSignedNumber(n, { digits: Math.abs(n) >= 100 ? 0 : 1 });
   }
-  return String(value);
+  return displayCell(value);
 }
 
 function cellText(col: Column, row: Record<string, unknown>): string {
   const raw = row[col.key];
-  if (col.format) return col.format(raw);
+  if (col.format) return displayCell(raw, col.format(raw));
   return defaultCell(col.key, raw);
 }
 
@@ -276,7 +278,7 @@ export default function DataTable({
                           setHidden(next);
                         }}
                       />
-                      {col.label}
+                      {displayLabel(col.label, col.key)}
                     </label>
                   );
                 })}
@@ -289,6 +291,7 @@ export default function DataTable({
           <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("all"); }}>
             Export all
           </button>
+          <DataStaleBadge />
           {savedViews ? (
             <div className="flex items-center gap-1 ml-auto">
               <select
@@ -356,7 +359,7 @@ export default function DataTable({
                     }}
                     className="sticky top-0 z-20 bg-m-card px-4 py-3 text-left text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap"
                   >
-                    {col.label} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                    {displayLabel(col.label, col.key)} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
                   </th>
                 );
               })}

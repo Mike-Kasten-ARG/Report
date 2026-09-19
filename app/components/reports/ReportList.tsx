@@ -14,6 +14,7 @@ import {
   builderPrimaryBtn,
   toolListLabel,
 } from "../builder/chrome";
+import DataStaleBadge from "../DataStaleBadge";
 import ReportThumb from "./ReportThumb";
 
 function timeLabel(iso: string) {
@@ -343,7 +344,10 @@ export default function ReportList() {
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-m-text-muted font-semibold">Mike&apos;s Builder</p>
-          <h1 className="text-2xl font-bold text-white mt-1">Report Builder</h1>
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <h1 className="text-2xl font-bold text-white">Report Builder</h1>
+            <DataStaleBadge />
+          </div>
           <p className="text-sm text-m-text-muted mt-2 max-w-2xl leading-relaxed">
             Build a printable page from your live numbers. Start from a template (easiest), then save, preview, export
             PDF/CSV, or email it. Layout is saved; <strong className="text-white font-medium">metrics refresh</strong>{" "}
