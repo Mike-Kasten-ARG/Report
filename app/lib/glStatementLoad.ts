@@ -1,4 +1,6 @@
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
+import { listGlBudgetLines, listGlBudgets } from "./glBudget/store";
+import type { GlBudgetLine } from "./glBudget/types";
 import {
   resolveStatementPeriod,
   statementCalendarAsOf,
@@ -11,7 +13,9 @@ import {
   layoutLineChoices,
   mappingCatalog,
   parseStatementKind,
+  pickStatementBudget,
   type BuiltStatement,
+  type StatementBudgetLine,
   type StatementKind,
   type StatementLayout,
   type StatementMapping,
@@ -52,6 +56,36 @@ async function resolveSavedLayout(opts: {
   return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout };
 }
 
+/** Best-effort: missing/unreadable gl_budget must not break the statement. */
+async function loadStatementBudget(
+  tenantId: string | null | undefined,
+  fiscalYear: number,
+  budgetId: string | null
+): Promise<{ id: string | null; name: string | null; lines: StatementBudgetLine[] }> {
+  const empty = { id: null, name: null, lines: [] as StatementBudgetLine[] };
+  if (!tenantId) return empty;
+  try {
+    const budgets = await listGlBudgets(tenantId);
+    const picked = pickStatementBudget(budgets, fiscalYear, budgetId);
+    if (!picked) return empty;
+    const raw = await listGlBudgetLines(tenantId, picked.id);
+    return {
+      id: picked.id,
+      name: picked.name,
+      lines: raw.map(function (line: GlBudgetLine): StatementBudgetLine {
+        return {
+          glNum: line.glNum,
+          groupCode: line.groupCode,
+          period: line.period,
+          amount: line.amount,
+        };
+      }),
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export async function loadBuiltStatement(opts: {
   request: Request;
   companyTag: string | null;
@@ -66,6 +100,11 @@ export async function loadBuiltStatement(opts: {
     tenantId: opts.tenantId,
     kind: kind,
   });
+  const budget = await loadStatementBudget(
+    opts.tenantId,
+    asOf.year || 0,
+    new URL(opts.request.url).searchParams.get("budgetId")
+  );
   return buildStatement({
     kind: kind,
     periods: resolved.periods,
@@ -75,6 +114,9 @@ export async function loadBuiltStatement(opts: {
     layout: saved.layout,
     layoutName: saved.layoutName,
     savedLayout: saved.saved,
+    budgetLines: budget.lines,
+    budgetName: budget.name,
+    budgetId: budget.id,
   });
 }
 
@@ -94,6 +136,11 @@ export async function loadStatementPackage(opts: {
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const calendar = statementCalendarAsOf(resolved.period, resolved.query);
   const year = fiscal.year;
+  const budget = await loadStatementBudget(
+    opts.tenantId,
+    fiscal.year || 0,
+    new URL(opts.request.url).searchParams.get("budgetId")
+  );
   const plLayout = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -129,6 +176,9 @@ export async function loadStatementPackage(opts: {
       layout: plLayout.layout,
       layoutName: plLayout.layoutName,
       savedLayout: plLayout.saved,
+      budgetLines: budget.lines,
+      budgetName: budget.name,
+      budgetId: budget.id,
     }),
     bs: buildStatement({
       kind: "bs",
@@ -139,6 +189,9 @@ export async function loadStatementPackage(opts: {
       layout: bsLayout.layout,
       layoutName: bsLayout.layoutName,
       savedLayout: bsLayout.saved,
+      budgetLines: budget.lines,
+      budgetName: budget.name,
+      budgetId: budget.id,
     }),
     cashFlow: cashFlow,
   };

@@ -1,6 +1,12 @@
 import type { CashFlowStatement, CfSection } from "./glCashFlow";
-import { formatDate, formatMoneyExact } from "./format/display";
-import type { BuiltStatement, StatementLineRow } from "./glStatement";
+import { formatDate } from "./format/display";
+import { fmtAcct, fmtPct } from "./glFormat";
+import {
+  STATEMENT_MONEY_COLUMNS,
+  statementColumnValue,
+  type BuiltStatement,
+  type StatementLineRow,
+} from "./glStatement";
 import { statementPackageFilename, statementPackageScopeLabel } from "./glStatementPackage";
 
 const PAGE_W = 612;
@@ -15,6 +21,17 @@ const COL = {
   prior: 500,
   variance: PAGE_W - MARGIN,
 };
+const MONEY_COL_W = 52;
+
+function moneyColX(index: number) {
+  return PAGE_W - MARGIN - (STATEMENT_MONEY_COLUMNS.length - 1 - index) * MONEY_COL_W;
+}
+
+function formatStatementCell(key: (typeof STATEMENT_MONEY_COLUMNS)[number]["key"], format: "money" | "pct", moneyRow: StatementLineRow["money"]) {
+  const value = statementColumnValue(moneyRow, key);
+  if (format === "pct") return value == null ? "-" : fmtPct(value);
+  return value == null ? "-" : fmtAcct(value);
+}
 
 export type StatementPdfContext = {
   tenantName?: string | null;
@@ -84,7 +101,7 @@ function wrapToWidth(text: string, size: number, maxW: number, bold?: boolean) {
 }
 
 function money(n: number) {
-  return formatMoneyExact(n, "accounting");
+  return fmtAcct(n);
 }
 
 function preparedLabel(value?: string | null) {
@@ -176,23 +193,26 @@ function writeWrapped(flow: Flow, text: string, size: number, opts?: { bold?: bo
 function drawColumnHeads(flow: Flow) {
   ensureSpace(flow, 16);
   flow.y -= 14;
-  const heads = [
-    { text: "Line", x: COL.label, align: "left" as TextAlign },
-    { text: "Current", x: COL.current, align: "right" as TextAlign },
-    { text: "YTD", x: COL.ytd, align: "right" as TextAlign },
-    { text: "Prior year", x: COL.prior, align: "right" as TextAlign },
-    { text: "Variance", x: COL.variance, align: "right" as TextAlign },
-  ];
-  for (let i = 0; i < heads.length; i++) {
+  addOp(flow, {
+    t: "text",
+    x: COL.label,
+    y: flow.y,
+    text: "LINE",
+    size: 7,
+    bold: true,
+    gray: 0.35,
+    align: "left",
+  });
+  for (let i = 0; i < STATEMENT_MONEY_COLUMNS.length; i++) {
     addOp(flow, {
       t: "text",
-      x: heads[i].x,
+      x: moneyColX(i),
       y: flow.y,
-      text: heads[i].text.toUpperCase(),
-      size: 7.5,
+      text: STATEMENT_MONEY_COLUMNS[i].pdfLabel,
+      size: 7,
       bold: true,
       gray: 0.35,
-      align: heads[i].align,
+      align: "right",
     });
   }
   addOp(flow, { t: "rule", x: MARGIN, y: flow.y - 3, w: PAGE_W - MARGIN * 2, lw: 0.5, gray: 0.7 });
@@ -203,7 +223,7 @@ function writeStatementRow(flow: Flow, row: StatementLineRow, onNewPage: (next: 
   if (row.kind === "spacer") return;
   const indent = row.indent ? row.indent * 10 : 0;
   const labelX = COL.label + indent;
-  const labelW = COL.current - labelX - 12;
+  const labelW = moneyColX(0) - labelX - 8;
   const isHead = row.kind === "header";
   const bold = row.kind === "total" || row.kind === "subtotal" || isHead;
   const size = row.kind === "total" ? 9 : 8;
@@ -220,19 +240,14 @@ function writeStatementRow(flow: Flow, row: StatementLineRow, onNewPage: (next: 
     gray: isHead ? 0.35 : 0,
   });
   if (isHead) return;
-  const cells = [
-    { text: money(row.money.current), x: COL.current },
-    { text: money(row.money.ytd), x: COL.ytd },
-    { text: money(row.money.priorYear), x: COL.prior },
-    { text: money(row.money.variance), x: COL.variance },
-  ];
-  for (let i = 0; i < cells.length; i++) {
+  for (let i = 0; i < STATEMENT_MONEY_COLUMNS.length; i++) {
+    const col = STATEMENT_MONEY_COLUMNS[i];
     addOp(flow, {
       t: "text",
-      x: cells[i].x,
+      x: moneyColX(i),
       y: flow.y,
-      text: cells[i].text,
-      size: size,
+      text: formatStatementCell(col.key, col.format, row.money),
+      size: size > 8 ? 7.5 : 7,
       bold: bold,
       align: "right",
     });

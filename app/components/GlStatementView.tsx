@@ -1,5 +1,11 @@
 "use client";
 
+/**
+ * Statement surface. This lane maps STATEMENT_MONEY_COLUMNS
+ * (CM / YTD / PY / budget / $/% variances). Coder 3 owns chrome,
+ * mapping, and saved-layout builder.
+ */
+
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { CardShell } from "./chrome";
@@ -7,7 +13,15 @@ import GlStatementPackageButton from "./GlStatementPackageButton";
 import StatementChrome from "./StatementChrome";
 import StatementLayoutPicker from "./StatementLayoutPicker";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
-import type { BuiltStatement, StatementAccountRow, StatementLineRow } from "../lib/glStatement";
+import {
+  STATEMENT_MONEY_COLUMNS,
+  statementColumnValue,
+  type BuiltStatement,
+  type StatementAccountRow,
+  type StatementLineRow,
+  type StatementMoney,
+  type StatementMoneyColumn,
+} from "../lib/glStatement";
 
 function moneyClass(n: number) {
   if (n < 0) return "text-rose-300 tabular-nums";
@@ -33,18 +47,37 @@ function ReconBadge({ recon }: { recon: BuiltStatement["recon"] }) {
   );
 }
 
-function AmountLink({
-  value,
+function formatColumn(money: StatementMoney, col: StatementMoneyColumn) {
+  const value = statementColumnValue(money, col.key);
+  if (col.format === "pct") return value == null ? "—" : fmtPct(value);
+  if (value == null) return "—";
+  return fmtAcct(value);
+}
+
+function AmountCell({
+  money,
+  col,
   href,
 }: {
-  value: number;
-  href: string;
+  money: StatementMoney;
+  col: StatementMoneyColumn;
+  href?: string;
 }) {
-  return (
-    <Link href={href} className={"hover:underline " + moneyClass(value)}>
-      {fmtAcct(value)}
-    </Link>
-  );
+  const value = statementColumnValue(money, col.key);
+  const text = formatColumn(money, col);
+  const cls =
+    "px-3 py-2 text-right " +
+    (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
+  if (href && col.format === "money" && value != null && (col.key === "current" || col.key === "ytd" || col.key === "priorYear")) {
+    return (
+      <td className={cls}>
+        <Link href={href} className={"hover:underline " + moneyClass(value)}>
+          {text}
+        </Link>
+      </td>
+    );
+  }
+  return <td className={cls}>{text}</td>;
 }
 
 export default function GlStatementView({
@@ -111,7 +144,8 @@ export default function GlStatementView({
         data.asOf.label +
         " · " +
         data.layoutName +
-        (data.savedLayout ? " (saved for this customer)" : "")
+        (data.savedLayout ? " (saved for this customer)" : "") +
+        (data.budget && data.budget.name ? " · Budget " + data.budget.name : "")
       }
       badge={<ReconBadge recon={data.recon} />}
       actions={
@@ -137,14 +171,20 @@ export default function GlStatementView({
       <CardShell padded={false}>
         <div className="overflow-auto">
           <table className="w-full text-sm">
-            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary">
+            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary" data-testid="gl-statement-columns">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Line</th>
-                <th className="px-3 py-2 text-right font-medium">Current Month</th>
-                <th className="px-3 py-2 text-right font-medium">YTD</th>
-                <th className="px-3 py-2 text-right font-medium">Prior Year</th>
-                <th className="px-3 py-2 text-right font-medium">Variance</th>
-                <th className="px-3 py-2 text-right font-medium">Var %</th>
+                {STATEMENT_MONEY_COLUMNS.map(function (col) {
+                  return (
+                    <th
+                      key={col.key}
+                      data-testid={"gl-statement-col-" + col.key}
+                      className="px-3 py-2 text-right font-medium whitespace-nowrap"
+                    >
+                      {col.label}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -183,23 +223,18 @@ export default function GlStatementView({
                         )}
                       </td>
                       {line.kind === "header" ? (
-                        <td colSpan={5} />
+                        <td colSpan={STATEMENT_MONEY_COLUMNS.length} />
                       ) : (
-                        <>
-                          <td className="px-3 py-2 text-right">
-                            <AmountLink value={line.money.current} href={drillHref(line)} />
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <AmountLink value={line.money.ytd} href={drillHref(line)} />
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <AmountLink value={line.money.priorYear} href={drillHref(line)} />
-                          </td>
-                          <td className={"px-3 py-2 text-right " + moneyClass(line.money.variance)}>{fmtAcct(line.money.variance)}</td>
-                          <td className="px-3 py-2 text-right text-commentary">
-                            {line.money.variancePct == null ? "—" : fmtPct(line.money.variancePct)}
-                          </td>
-                        </>
+                        STATEMENT_MONEY_COLUMNS.map(function (col) {
+                          return (
+                            <AmountCell
+                              key={col.key}
+                              money={line.money}
+                              col={col}
+                              href={drillHref(line)}
+                            />
+                          );
+                        })
                       )}
                     </tr>
                     {showAccounts
@@ -211,23 +246,27 @@ export default function GlStatementView({
                                   {acct.glNum} · {acct.glDesc || acct.groupCode}
                                 </Link>
                               </td>
-                              <td className="px-3 py-1.5 text-right text-xs">
-                                <Link href={activityHref(acct.glNum)} className={moneyClass(acct.money.current)}>
-                                  {fmtAcct(acct.money.current)}
-                                </Link>
-                              </td>
-                              <td className="px-3 py-1.5 text-right text-xs">
-                                <Link href={activityHref(acct.glNum)} className={moneyClass(acct.money.ytd)}>
-                                  {fmtAcct(acct.money.ytd)}
-                                </Link>
-                              </td>
-                              <td className="px-3 py-1.5 text-right text-xs">{fmtAcct(acct.money.priorYear)}</td>
-                              <td className={"px-3 py-1.5 text-right text-xs " + moneyClass(acct.money.variance)}>
-                                {fmtAcct(acct.money.variance)}
-                              </td>
-                              <td className="px-3 py-1.5 text-right text-xs text-commentary">
-                                {acct.money.variancePct == null ? "—" : fmtPct(acct.money.variancePct)}
-                              </td>
+                              {STATEMENT_MONEY_COLUMNS.map(function (col) {
+                                const value = statementColumnValue(acct.money, col.key);
+                                const text = formatColumn(acct.money, col);
+                                const cls =
+                                  "px-3 py-1.5 text-right text-xs " +
+                                  (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
+                                if (col.key === "current" || col.key === "ytd") {
+                                  return (
+                                    <td key={col.key} className={cls}>
+                                      <Link href={activityHref(acct.glNum)} className={moneyClass(value == null ? 0 : value)}>
+                                        {text}
+                                      </Link>
+                                    </td>
+                                  );
+                                }
+                                return (
+                                  <td key={col.key} className={cls}>
+                                    {text}
+                                  </td>
+                                );
+                              })}
                             </tr>
                           );
                         })
