@@ -29,7 +29,8 @@ import {
 import { sidebarYears } from "../lib/years";
 import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
-import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS } from "../lib/nav/tabs";
+import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
+import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "../lib/nav/tabs";
 
 const dashboards = NAV_SECTIONS;
 
@@ -61,6 +62,11 @@ export default function Sidebar() {
   const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
   const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
   const [navQuery, setNavQuery] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(function () {
+    const tabId = tabIdForPagePath(pathname);
+    const group = tabId ? navGroupForSectionId(tabId) : null;
+    return { [group ? group.id : "overview"]: true };
+  });
   const [tenants, setTenants] = useState<FilterTenant[]>([]);
   const [tenantsLoaded, setTenantsLoaded] = useState(false);
   const [tenantPending, setTenantPending] = useState(false);
@@ -163,6 +169,13 @@ export default function Sidebar() {
   useEffect(() => {
     setExpanded(expandedFromPath(pathname));
     setMobileOpen(false);
+    const tabId = tabIdForPagePath(pathname);
+    const group = tabId ? navGroupForSectionId(tabId) : null;
+    const groupId = group ? group.id : "overview";
+    setOpenGroups(function (prev) {
+      if (prev[groupId]) return prev;
+      return Object.assign({}, prev, { [groupId]: true });
+    });
   }, [pathname]);
 
   useEffect(() => {
@@ -184,9 +197,10 @@ export default function Sidebar() {
   const searching = !!navNeedle;
   const shownDashboards = searching
     ? visibleDashboards.filter(function (dash) {
-        return navSectionMatches(dash, navQuery);
+        return navSectionMatches({ name: navSectionSearchName(dash), subtabs: dash.subtabs }, navQuery);
       })
     : visibleDashboards;
+  const groupedDashboards = groupNavSections(shownDashboards);
   const showHome = homeNavMatches(navQuery);
 
   useEffect(() => {
@@ -331,27 +345,26 @@ export default function Sidebar() {
         </button>
         ) : null}
       </div>
-      {showLabels ? (
-        <SidebarFilters
-          tenants={tenantOptions}
-          selectedTenantId={currentTenantId}
-          onTenantChange={onTenantChange}
-          selectedYear={selectedYear}
-          selectedMonth={selectedMonth}
-          selectedSalesman={selectedSalesman}
-          selectedBranch={selectedBranch}
-          selectedProductLines={selectedProductLines}
-          selectedPriceGroups={selectedPriceGroups}
-          yearOptions={yearOptions}
-          salesmen={salesmen}
-          branches={branches}
-          productLineOptions={productLineOptions}
-          priceGroupOptions={priceGroupOptions}
-          updateFilter={updateFilter}
-          updateList={updateList}
-          clearFilters={clearFilters}
-        />
-      ) : null}
+      <SidebarFilters
+        collapsed={!showLabels}
+        tenants={tenantOptions}
+        selectedTenantId={currentTenantId}
+        onTenantChange={onTenantChange}
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        selectedSalesman={selectedSalesman}
+        selectedBranch={selectedBranch}
+        selectedProductLines={selectedProductLines}
+        selectedPriceGroups={selectedPriceGroups}
+        yearOptions={yearOptions}
+        salesmen={salesmen}
+        branches={branches}
+        productLineOptions={productLineOptions}
+        priceGroupOptions={priceGroupOptions}
+        updateFilter={updateFilter}
+        updateList={updateList}
+        clearFilters={clearFilters}
+      />
       <nav className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {showLabels ? (
           <div className="shrink-0 px-2 pt-2 pb-1">
@@ -384,74 +397,103 @@ export default function Sidebar() {
           {showLabels ? <span className="flex-1 text-left">Home</span> : null}
         </Link>
         ) : null}
-        {shownDashboards.map((dash) => {
-          const sectionOpen = searching || expanded === dash.name;
-          const subtabs = searching ? matchingNavSubtabs(dash, navQuery) : dash.subtabs;
+        {groupedDashboards.map(function (bucket) {
+          const groupOpen = searching || !!openGroups[bucket.group.id];
           return (
-          <div key={dash.id} className="mb-0.5">
-            {dash.path && !dash.subtabs.length ? (
-              <Link
-                href={dash.disabled ? pathname : buildHref(dash.path)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
-                  dash.disabled
-                    ? "text-m-text cursor-not-allowed opacity-50"
-                    : pathname.startsWith(dash.path)
-                    ? "text-white bg-m-card"
-                    : "text-m-text hover:text-white hover:bg-m-card/50"
-                }`}
+          <div key={bucket.group.id} className="mb-1" data-testid="bi-nav-group" data-nav-group={bucket.group.id}>
+            {showLabels ? (
+              <button
+                type="button"
+                onClick={function () {
+                  setOpenGroups(function (prev) {
+                    return Object.assign({}, prev, { [bucket.group.id]: !prev[bucket.group.id] });
+                  });
+                }}
+                className="flex min-h-8 w-full items-center gap-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-m-text-muted hover:text-white"
+                aria-expanded={groupOpen}
               >
-                <span className="text-lg">{dash.icon}</span>
-                {showLabels && (
-                  <>
-                    <span className="flex-1 text-left">{dash.name}</span>
-                    {dash.disabled ? <span className="text-xs text-m-text-muted">Soon</span> : null}
-                  </>
-                )}
-              </Link>
-            ) : (
-            <button
-              onClick={() => !dash.disabled && setExpanded(expanded === dash.name ? null : dash.name)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
-                dash.disabled
-                  ? "text-m-text cursor-not-allowed opacity-50"
-                  : sectionOpen
-                  ? "text-white bg-m-card"
-                  : "text-m-text hover:text-white hover:bg-m-card/50"
-              }`}
-            >
-              <span className="text-lg">{dash.icon}</span>
-              {showLabels && (
-                <>
-                  <span className="flex-1 text-left">{dash.name}</span>
-                  {dash.disabled && <span className="text-xs text-m-text-muted">Soon</span>}
-                  {!dash.disabled && <span className="text-m-text-muted">{sectionOpen ? "▾" : "▸"}</span>}
-                </>
-              )}
-            </button>
-            )}
-            {showLabels && sectionOpen && subtabs.length > 0 && (
-              <div className="mt-0.5 mb-1 space-y-0.5">
-                {subtabs.map((tab) => (
-                  <Link
-                    key={tab.path}
-                    href={buildHref(tab.path)}
-                    className={`block rounded-lg px-3 py-2.5 pl-11 text-sm transition-colors min-h-11 ${
-                      navSubtabActive(
-                        pathname,
-                        tab.path,
-                        subtabs.map(function (row) {
-                          return row.path;
-                        })
+                <span className="flex-1 text-left">{bucket.group.name}</span>
+                <span aria-hidden="true">{groupOpen ? "▾" : "▸"}</span>
+              </button>
+            ) : null}
+            {groupOpen || !showLabels
+              ? bucket.sections.map(function (dash) {
+                  const sectionOpen = searching || expanded === dash.name;
+                  const subtabs = searching
+                    ? matchingNavSubtabs(
+                        { name: navSectionSearchName(dash), subtabs: dash.subtabs },
+                        navQuery
                       )
-                        ? "bg-m-accent/10 text-m-accent font-medium"
-                        : "text-m-text hover:text-white hover:bg-m-card/40"
-                    }`}
-                  >
-                    {tab.name}
-                  </Link>
-                ))}
-              </div>
-            )}
+                    : dash.subtabs;
+                  return (
+                  <div key={dash.id} className="mb-0.5">
+                    {dash.path && !dash.subtabs.length ? (
+                      <Link
+                        href={dash.disabled ? pathname : buildHref(dash.path)}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
+                          dash.disabled
+                            ? "text-m-text cursor-not-allowed opacity-50"
+                            : pathname.startsWith(dash.path)
+                            ? "text-white bg-m-card"
+                            : "text-m-text hover:text-white hover:bg-m-card/50"
+                        }`}
+                      >
+                        <span className="text-lg">{dash.icon}</span>
+                        {showLabels && (
+                          <>
+                            <span className="flex-1 text-left">{dash.name}</span>
+                            {dash.disabled ? <span className="text-xs text-m-text-muted">Soon</span> : null}
+                          </>
+                        )}
+                      </Link>
+                    ) : (
+                    <button
+                      onClick={() => !dash.disabled && setExpanded(expanded === dash.name ? null : dash.name)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
+                        dash.disabled
+                          ? "text-m-text cursor-not-allowed opacity-50"
+                          : sectionOpen
+                          ? "text-white bg-m-card"
+                          : "text-m-text hover:text-white hover:bg-m-card/50"
+                      }`}
+                    >
+                      <span className="text-lg">{dash.icon}</span>
+                      {showLabels && (
+                        <>
+                          <span className="flex-1 text-left">{dash.name}</span>
+                          {dash.disabled && <span className="text-xs text-m-text-muted">Soon</span>}
+                          {!dash.disabled && <span className="text-m-text-muted">{sectionOpen ? "▾" : "▸"}</span>}
+                        </>
+                      )}
+                    </button>
+                    )}
+                    {showLabels && sectionOpen && subtabs.length > 0 && (
+                      <div className="mt-0.5 mb-1 space-y-0.5">
+                        {subtabs.map((tab) => (
+                          <Link
+                            key={tab.path}
+                            href={buildHref(tab.path)}
+                            className={`block rounded-lg px-3 py-2.5 pl-11 text-sm transition-colors min-h-11 ${
+                              navSubtabActive(
+                                pathname,
+                                tab.path,
+                                subtabs.map(function (row) {
+                                  return row.path;
+                                })
+                              )
+                                ? "bg-m-accent/10 text-m-accent font-medium"
+                                : "text-m-text hover:text-white hover:bg-m-card/40"
+                            }`}
+                          >
+                            {tab.name}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  );
+                })
+              : null}
           </div>
           );
         })}

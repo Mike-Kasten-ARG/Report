@@ -99,6 +99,12 @@ export function use360Load(url: string) {
 
   useEffect(
     function () {
+      if (!url) {
+        setLoading(false);
+        setError(null);
+        setData(null);
+        return;
+      }
       const ac = new AbortController();
       setError(null);
       setData(function (prev: any) {

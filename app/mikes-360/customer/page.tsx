@@ -17,7 +17,7 @@ import {
 } from "recharts";
 import AskMikeSummary from "../../components/AskMikeSummary";
 import ChartContainer from "../../components/ChartContainer";
-import CustomerChooser from "../../components/CustomerChooser";
+import Customer360Picker from "../../components/mikes360/Customer360Picker";
 import KPICard from "../../components/KPICard";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { ScorecardDigIn } from "../../components/ScorecardDigInDrawer";
@@ -70,17 +70,18 @@ export default function Customer360Page() {
 
   const suffix = useMemo(
     function () {
+      if (!customer) return "";
       const params = new URLSearchParams();
       if (query.year) params.set("year", query.year);
       if (query.month) params.set("month", query.month);
       if (query.salesman) params.set("salesman", query.salesman);
       if (query.branch) params.set("branch", query.branch);
-      if (customer) params.set("customer", customer);
+      params.set("customer", customer);
       return withSkipNarrative(querySuffix(params, query.tenantId));
     },
     [query.year, query.month, query.salesman, query.branch, query.tenantId, customer]
   );
-  const { data, loading, error } = use360Load("/api/mikes-360/customer" + suffix);
+  const { data, loading, error } = use360Load(customer ? "/api/mikes-360/customer" + suffix : "");
 
   const identity =
     (data && data.identity) || (customer ? { cust: customer, name: customer, letter: "", letterLabel: "", salesman: "", branch: "" } : null);
@@ -115,7 +116,15 @@ export default function Customer360Page() {
       />
 
       <div className="mb-6">
-        <CustomerChooser customers={(data && data.customers) || []} value={(identity && identity.cust) || customer} onChange={setCustomer} />
+        <Customer360Picker
+          value={(identity && identity.cust) || customer}
+          tenantId={query.tenantId || ""}
+          year={query.year || "all"}
+          month={query.month || "all"}
+          salesman={query.salesman || "all"}
+          branch={query.branch || "all"}
+          onChange={setCustomer}
+        />
       </div>
 
       {error ? <Mikes360Error title="Customer 360" error={error} /> : null}
@@ -124,7 +133,7 @@ export default function Customer360Page() {
         <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "customer"}…</p>
       ) : null}
       {!identity && !loading ? (
-        <p className="text-m-text-muted">Choose a customer to open the 360.</p>
+        <p className="text-m-text-muted">Search a customer # or name to open the 360.</p>
       ) : identity && data ? (
         <>
           <AskMikeSummary

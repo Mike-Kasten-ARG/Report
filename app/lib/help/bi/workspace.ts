@@ -12,7 +12,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Workspace is the file-cabinet section in the Ask Mike BI sidebar. It is always there for a signed-in tenant user. It does not change invoices, inventory, or CRM records. Home copy: Themes, Inform NTE data freshness, the workspace audit trail, and Help.",
+          text: "Workspace is the file-cabinet section in the Settings group of the Ask Mike BI sidebar. It is always there for a signed-in tenant user. It does not change invoices, inventory, or CRM records. Home copy: Themes, Inform NTE data freshness, the workspace audit trail, and Help.",
         },
         {
           type: "ul",

@@ -34,6 +34,7 @@ const IDENTITY_ROUTES = [
   "app/api/drilldown/route.ts",
   "app/api/quotes/customers/route.ts",
   "app/api/mikes-360/customer/route.ts",
+  "app/api/mikes-360/customers/route.ts",
   "app/api/mikes-360/salesman/route.ts",
   "app/api/mikes-360/product-line/route.ts",
   "app/api/filters/route.ts",

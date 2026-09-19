@@ -22,7 +22,6 @@ import {
   type Mikes360Filters,
   type Mikes360LoadMode,
 } from "./assemble";
-import { listCustomersLite } from "./lists";
 import {
   buildCustomer360Brief,
   customer360Prompt,
@@ -64,15 +63,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const customer = text(opts.customer);
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   if (!customer) {
-    let customers: { cust: string; name: string }[] = [];
-    let listError = "";
-    try {
-      customers = await listCustomersLite(opts.request, opts.companyTag);
-    } catch (e: any) {
-      listError = e && e.message ? String(e.message) : "Customer list failed";
-    }
     return {
-      customers: customers,
+      customers: [],
       selectedCustomer: "",
       identity: null,
       sales: null,
@@ -86,8 +78,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       sources: [],
       mikeBrief: null,
       mikeSource: "rules",
-      errors: listError ? [listError] : [],
-      error: listError || undefined,
+      errors: [],
     };
   }
 
