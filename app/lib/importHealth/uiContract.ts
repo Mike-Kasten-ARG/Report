@@ -8,8 +8,25 @@
 export const IMPORT_HEALTH_API_PATH = "/api/settings/freshness";
 
 export type ImportHealthUiStatus = "fresh" | "stale" | "failed" | "partial" | "running" | "queued";
+export type ImportHealthUiProductState = ImportHealthUiStatus | "not_licensed" | "not_configured";
 export type ImportHealthUiJobState = "success" | "failed" | "running" | "queued" | "unknown";
 export type ImportHealthUiReconStatus = "ok" | "watch" | "gap" | "missing" | "skipped";
+
+export type ImportHealthUiProduct = {
+  id: "bi" | "crm";
+  label: string;
+  licensed: boolean;
+  configured: boolean;
+  activated: boolean;
+  status: ImportHealthUiProductState;
+  summary: string;
+  note: string;
+};
+
+export type ImportHealthUiProducts = {
+  bi: ImportHealthUiProduct;
+  crm: ImportHealthUiProduct;
+};
 
 export type ImportHealthUiStamp = {
   iso: string | null;
@@ -74,6 +91,7 @@ export type ImportHealthUiPayload = {
   staleHours: number;
   runningStaleHours: number;
   thresholds: { lastSuccessHours: number; runningHours: number };
+  products: ImportHealthUiProducts;
   domains: ImportHealthUiDomain[];
   errors: ImportHealthUiError[];
   recon: { summary: string; checks: ImportHealthUiReconCheck[]; partialDomainIds?: string[] };
@@ -107,6 +125,28 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
   staleHours: 36,
   runningStaleHours: 3,
   thresholds: { lastSuccessHours: 36, runningHours: 3 },
+  products: {
+    bi: {
+      id: "bi",
+      label: "Ask Mike BI",
+      licensed: true,
+      configured: true,
+      activated: true,
+      status: "fresh",
+      summary: "Healthy",
+      note: "Ask Mike BI Inform extracts look healthy for this tenant.",
+    },
+    crm: {
+      id: "crm",
+      label: "Ask Mike CRM",
+      licensed: false,
+      configured: false,
+      activated: false,
+      status: "not_licensed",
+      summary: "Not licensed",
+      note: "Ask Mike CRM is not licensed for this tenant. Empty CRM INFORM / nte_customer does not fail Ask Mike BI or tenant overall.",
+    },
+  },
   domains: [
     {
       id: "invoices",

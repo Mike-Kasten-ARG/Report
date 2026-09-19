@@ -56,7 +56,16 @@ export type ReconPairDef = {
   salesmanCols?: string[];
   optionalRight?: boolean;
   optionalLeft?: boolean;
+  /** Left keys starting with these prefixes are AR-only documents, not sales invoices. */
+  ignoreLeftKeyPrefixes?: string[];
+  leftDateCols?: string[];
+  rightDateCols?: string[];
+  /** Only compare left rows on/after the first dense month on the right extract. */
+  alignToRightDateCoverage?: boolean;
 };
+
+/** Months on the right extract with at least this many dated rows count as coverage. */
+export const RECON_DENSE_MONTH_MIN_ROWS = 100;
 
 export const RECON_PAIRS: ReconPairDef[] = [
   {
@@ -111,6 +120,10 @@ export const RECON_PAIRS: ReconPairDef[] = [
     left: { table: "nte_accounting_open_ar", keys: ["invoice_num", "INVOICE#"] },
     right: { table: "nte_invoice_h", keys: ["invoice_num", "INVOICE#"] },
     nameCols: ["shipto", "cust_nm", "name", "customer"],
+    ignoreLeftKeyPrefixes: ["OA"],
+    leftDateCols: ["invoice_date"],
+    rightDateCols: ["inv_date", "invoice_date"],
+    alignToRightDateCoverage: true,
   },
 ];
 
@@ -145,6 +158,120 @@ function tenantPred(alias: string, tenantCol: string | null, companyTag: string,
 
 function keyExpr(alias: string, column: string) {
   return "NULLIF(TRIM(" + alias + "." + quoteIdent(column) + "::text), '')";
+}
+
+export function sanitizeReconPrefix(prefix: string) {
+  return String(prefix || "").replace(/[^A-Za-z0-9]/g, "");
+}
+
+export function ignoreLeftPrefixSql(alias: string, keyCol: string, prefixes: string[] | undefined) {
+  const bits: string[] = [];
+  const list = Array.isArray(prefixes) ? prefixes : [];
+  for (let i = 0; i < list.length; i++) {
+    const safe = sanitizeReconPrefix(list[i]);
+    if (!safe) continue;
+    bits.push(keyExpr(alias, keyCol) + " NOT ILIKE '" + safe + "%'");
+  }
+  return bits.join(" AND ");
+}
+
+export function informDateExpr(alias: string, column: string) {
+  const col = alias + "." + quoteIdent(column) + "::text";
+  return (
+    "CASE WHEN NULLIF(TRIM(" +
+    col +
+    "), '') IS NULL THEN NULL WHEN TRIM(" +
+    col +
+    ") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(" +
+    col +
+    ")::timestamp::date WHEN TRIM(" +
+    col +
+    ") ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(" +
+    col +
+    ") from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY') WHEN TRIM(" +
+    col +
+    ") ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(" +
+    col +
+    ") from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY') WHEN TRIM(" +
+    col +
+    ") ~ '^[0-9]{8}' THEN to_date(substring(TRIM(" +
+    col +
+    ") from '^[0-9]{8}'), 'YYYYMMDD') ELSE NULL END"
+  );
+}
+
+export function denseRightMonthFloorSql(opts: {
+  rightTable: string;
+  rightKey: string;
+  rightDateCol: string;
+  rightTenant: string | null;
+  companyTag: string;
+  paramIndex: number;
+}) {
+  const rightDate = informDateExpr("cov", opts.rightDateCol);
+  const filt = tenantPred("cov", opts.rightTenant, opts.companyTag, opts.paramIndex);
+  const where: string[] = [keyExpr("cov", opts.rightKey) + " IS NOT NULL", rightDate + " IS NOT NULL"];
+  if (filt.sql) where.push(filt.sql);
+  return {
+    sql:
+      "(SELECT MIN(month_start) FROM (SELECT date_trunc('month', " +
+      rightDate +
+      ")::date AS month_start FROM " +
+      quoteRelation(opts.rightTable) +
+      " cov WHERE " +
+      where.join(" AND ") +
+      " GROUP BY 1 HAVING COUNT(*) >= " +
+      RECON_DENSE_MONTH_MIN_ROWS +
+      ") coverage)",
+    params: filt.params,
+  };
+}
+
+function extraLeftCoverage(opts: {
+  alias: string;
+  keyCol: string;
+  prefixes?: string[];
+  leftDateCol?: string | null;
+  rightTable?: string;
+  rightKey?: string;
+  rightDateCol?: string | null;
+  rightTenant?: string | null;
+  companyTag: string;
+  paramIndex: number;
+  alignToRightDateCoverage?: boolean;
+}) {
+  const preds: string[] = [];
+  const params: string[] = [];
+  let joinSql = "";
+  const ignore = ignoreLeftPrefixSql(opts.alias, opts.keyCol, opts.prefixes);
+  if (ignore) preds.push(ignore);
+  if (
+    opts.alignToRightDateCoverage &&
+    opts.leftDateCol &&
+    opts.rightTable &&
+    opts.rightKey &&
+    opts.rightDateCol
+  ) {
+    const floor = denseRightMonthFloorSql({
+      rightTable: opts.rightTable,
+      rightKey: opts.rightKey,
+      rightDateCol: opts.rightDateCol,
+      rightTenant: opts.rightTenant || null,
+      companyTag: opts.companyTag,
+      paramIndex: opts.paramIndex,
+    });
+    const leftDate = informDateExpr(opts.alias, opts.leftDateCol);
+    joinSql = " LEFT JOIN LATERAL (SELECT " + floor.sql + " AS floor_date) recon_floor ON TRUE";
+    preds.push(
+      "(recon_floor.floor_date IS NULL OR (" +
+        leftDate +
+        " IS NOT NULL AND " +
+        leftDate +
+        " >= recon_floor.floor_date))"
+    );
+    for (let i = 0; i < floor.params.length; i++) params.push(floor.params[i]);
+  }
+  return { joinSql: joinSql, preds: preds, params: params };
 }
 
 export function isObviousGap(orphans: number, leftCount: number): boolean {
@@ -191,18 +318,28 @@ async function countDistinctKeys(opts: {
   keyCol: string;
   tenantCol: string | null;
   companyTag: string;
+  extraJoinSql?: string;
+  extraPreds?: string[];
+  extraParams?: string[];
 }): Promise<number | null> {
   const filt = tenantPred("t", opts.tenantCol, opts.companyTag, 1);
-  const where = filt.sql ? " WHERE " + filt.sql + " AND " + keyExpr("t", opts.keyCol) + " IS NOT NULL" : " WHERE " + keyExpr("t", opts.keyCol) + " IS NOT NULL";
+  const extraPreds = opts.extraPreds || [];
+  const extraParams = opts.extraParams || [];
+  const whereParts: string[] = [keyExpr("t", opts.keyCol) + " IS NOT NULL"];
+  if (filt.sql) whereParts.push(filt.sql);
+  for (let i = 0; i < extraPreds.length; i++) whereParts.push(extraPreds[i]);
   const sql =
     "SELECT COUNT(DISTINCT " +
     keyExpr("t", opts.keyCol) +
     ")::bigint AS n FROM " +
     quoteRelation(opts.table) +
     " t" +
-    where;
+    (opts.extraJoinSql || "") +
+    " WHERE " +
+    whereParts.join(" AND ");
+  const params = filt.params.concat(extraParams);
   try {
-    const rows = await execHealthQuery(opts.query, sql, filt.params);
+    const rows = await execHealthQuery(opts.query, sql, params);
     const n = rows[0] && rows[0].n != null ? Number(rows[0].n) : 0;
     return Number.isFinite(n) ? n : 0;
   } catch {
@@ -219,18 +356,31 @@ async function countOrphans(opts: {
   rightKey: string;
   rightTenant: string | null;
   companyTag: string;
+  extraJoinSql?: string;
+  extraPreds?: string[];
+  extraParams?: string[];
 }): Promise<number | null> {
   const leftFilt = tenantPred("h", opts.leftTenant, opts.companyTag, 1);
-  const rightFilt = tenantPred("d", opts.rightTenant, opts.companyTag, leftFilt.params.length ? 2 : 1);
-  const params = leftFilt.params.concat(rightFilt.params);
+  const extraPreds = opts.extraPreds || [];
+  const extraParams = opts.extraParams || [];
+  const rightFilt = tenantPred(
+    "d",
+    opts.rightTenant,
+    opts.companyTag,
+    leftFilt.params.length + extraParams.length ? leftFilt.params.length + extraParams.length + 1 : 1
+  );
+  const params = leftFilt.params.concat(extraParams, rightFilt.params);
   const leftWhere: string[] = [keyExpr("h", opts.leftKey) + " IS NOT NULL"];
   if (leftFilt.sql) leftWhere.push(leftFilt.sql);
+  for (let i = 0; i < extraPreds.length; i++) leftWhere.push(extraPreds[i]);
   const rightWhere: string[] = [keyExpr("d", opts.rightKey) + " = " + keyExpr("h", opts.leftKey)];
   if (rightFilt.sql) rightWhere.push(rightFilt.sql);
   const sql =
     "SELECT COUNT(*)::bigint AS n FROM " +
     quoteRelation(opts.leftTable) +
-    " h WHERE " +
+    " h" +
+    (opts.extraJoinSql || "") +
+    " WHERE " +
     leftWhere.join(" AND ") +
     " AND NOT EXISTS (SELECT 1 FROM " +
     quoteRelation(opts.rightTable) +
@@ -257,12 +407,23 @@ async function sampleOrphans(opts: {
   companyTag: string;
   nameCol: string | null;
   salesmanCol: string | null;
+  extraJoinSql?: string;
+  extraPreds?: string[];
+  extraParams?: string[];
 }): Promise<ReconSample[]> {
   const leftFilt = tenantPred("h", opts.leftTenant, opts.companyTag, 1);
-  const rightFilt = tenantPred("d", opts.rightTenant, opts.companyTag, leftFilt.params.length ? 2 : 1);
-  const params = leftFilt.params.concat(rightFilt.params);
+  const extraPreds = opts.extraPreds || [];
+  const extraParams = opts.extraParams || [];
+  const rightFilt = tenantPred(
+    "d",
+    opts.rightTenant,
+    opts.companyTag,
+    leftFilt.params.length + extraParams.length ? leftFilt.params.length + extraParams.length + 1 : 1
+  );
+  const params = leftFilt.params.concat(extraParams, rightFilt.params);
   const leftWhere: string[] = [keyExpr("h", opts.leftKey) + " IS NOT NULL"];
   if (leftFilt.sql) leftWhere.push(leftFilt.sql);
+  for (let i = 0; i < extraPreds.length; i++) leftWhere.push(extraPreds[i]);
   const rightWhere: string[] = [keyExpr("d", opts.rightKey) + " = " + keyExpr("h", opts.leftKey)];
   if (rightFilt.sql) rightWhere.push(rightFilt.sql);
   const extras: string[] = [];
@@ -275,7 +436,9 @@ async function sampleOrphans(opts: {
     (extras.length ? ", " + extras.join(", ") : "") +
     " FROM " +
     quoteRelation(opts.leftTable) +
-    " h WHERE " +
+    " h" +
+    (opts.extraJoinSql || "") +
+    " WHERE " +
     leftWhere.join(" AND ") +
     " AND NOT EXISTS (SELECT 1 FROM " +
     quoteRelation(opts.rightTable) +
@@ -366,6 +529,34 @@ async function runPair(opts: {
   const rightTenant = pickTenantColumn(rightCols);
   const nameCol = pair.nameCols ? pickNamedColumn(leftCols, pair.nameCols) : null;
   const salesmanCol = pair.salesmanCols ? pickNamedColumn(leftCols, pair.salesmanCols) : null;
+  const leftDateCol = pair.leftDateCols ? pickNamedColumn(leftCols, pair.leftDateCols) : null;
+  const rightDateCol = pair.rightDateCols ? pickNamedColumn(rightCols, pair.rightDateCols) : null;
+  const leftCoverage = extraLeftCoverage({
+    alias: "h",
+    keyCol: leftKey,
+    prefixes: pair.ignoreLeftKeyPrefixes,
+    leftDateCol: leftDateCol,
+    rightTable: rightTable,
+    rightKey: rightKey,
+    rightDateCol: rightDateCol,
+    rightTenant: rightTenant,
+    companyTag: opts.companyTag,
+    paramIndex: leftTenant && opts.companyTag ? 2 : 1,
+    alignToRightDateCoverage: pair.alignToRightDateCoverage,
+  });
+  const leftCountCoverage = extraLeftCoverage({
+    alias: "t",
+    keyCol: leftKey,
+    prefixes: pair.ignoreLeftKeyPrefixes,
+    leftDateCol: leftDateCol,
+    rightTable: rightTable,
+    rightKey: rightKey,
+    rightDateCol: rightDateCol,
+    rightTenant: rightTenant,
+    companyTag: opts.companyTag,
+    paramIndex: leftTenant && opts.companyTag ? 2 : 1,
+    alignToRightDateCoverage: pair.alignToRightDateCoverage,
+  });
   const [leftCount, rightCount, orphans, samples] = await Promise.all([
     countDistinctKeys({
       query: opts.query,
@@ -373,6 +564,9 @@ async function runPair(opts: {
       keyCol: leftKey,
       tenantCol: leftTenant,
       companyTag: opts.companyTag,
+      extraJoinSql: leftCountCoverage.joinSql,
+      extraPreds: leftCountCoverage.preds,
+      extraParams: leftCountCoverage.params,
     }),
     countDistinctKeys({
       query: opts.query,
@@ -390,6 +584,9 @@ async function runPair(opts: {
       rightKey: rightKey,
       rightTenant: rightTenant,
       companyTag: opts.companyTag,
+      extraJoinSql: leftCoverage.joinSql,
+      extraPreds: leftCoverage.preds,
+      extraParams: leftCoverage.params,
     }),
     sampleOrphans({
       query: opts.query,
@@ -402,18 +599,40 @@ async function runPair(opts: {
       companyTag: opts.companyTag,
       nameCol: nameCol,
       salesmanCol: salesmanCol,
+      extraJoinSql: leftCoverage.joinSql,
+      extraPreds: leftCoverage.preds,
+      extraParams: leftCoverage.params,
     }),
   ]);
   const gapCount = orphans;
   const status = gapCount == null ? "watch" : classifyReconGap(gapCount, leftCount || 0);
   const expected = (leftCount == null ? "—" : leftCount.toLocaleString("en-US")) + " distinct " + leftKey;
   const landed = (rightCount == null ? "—" : rightCount.toLocaleString("en-US")) + " distinct " + rightKey;
+  const scoped =
+    !!(pair.ignoreLeftKeyPrefixes && pair.ignoreLeftKeyPrefixes.length) ||
+    !!(pair.alignToRightDateCoverage && leftDateCol && rightDateCol);
   const gapLabel =
     gapCount == null
       ? "Could not count orphans"
       : gapCount === 0
-        ? "No missing keys"
-        : gapCount.toLocaleString("en-US") + " left keys not on the right table";
+        ? scoped
+          ? "No missing in-scope keys"
+          : "No missing keys"
+        : gapCount.toLocaleString("en-US") +
+          (scoped ? " in-scope left keys not on the right table" : " left keys not on the right table");
+  let note =
+    status === "ok"
+      ? scoped
+        ? "In-scope key coverage matches. On-account documents and invoices older than the header extract window are excluded."
+        : "Key coverage matches."
+      : status === "watch"
+        ? "Small mismatch — watch the next extract."
+        : "Obvious gap between source expectation and landed keys.";
+  if (scoped && status !== "ok") {
+    note =
+      (status === "watch" ? "Small in-scope mismatch — watch the next extract. " : "Obvious in-scope gap. ") +
+      "On-account (OA*) documents and invoices older than the invoice-header extract window are excluded.";
+  }
   return {
     id: pair.id,
     label: pair.label,
@@ -423,12 +642,7 @@ async function runPair(opts: {
     landed: landed,
     gapCount: gapCount,
     gapLabel: gapLabel,
-    note:
-      status === "ok"
-        ? "Key coverage matches."
-        : status === "watch"
-          ? "Small mismatch — watch the next extract."
-          : "Obvious gap between source expectation and landed keys.",
+    note: note,
     samples: samples,
   };
 }

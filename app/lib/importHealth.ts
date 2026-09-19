@@ -44,6 +44,22 @@ import {
   type ImportHealthJobState,
   type ImportHealthLastFail,
 } from "./importHealthJobs";
+import {
+  activatedProductStatuses,
+  classifyBiProduct,
+  classifyCrmProduct,
+  domainHasPresentTables,
+  isCrmInformDomainId,
+  type ImportHealthProducts,
+} from "./importHealthProducts";
+
+export type { ImportHealthProduct, ImportHealthProductState, ImportHealthProducts } from "./importHealthProducts";
+export {
+  classifyBiProduct,
+  classifyCrmProduct,
+  isCrmInformDomainId,
+  summarizeProduct,
+} from "./importHealthProducts";
 
 export type ImportHealthQueryFn = FreshnessQueryFn;
 
@@ -100,6 +116,7 @@ export type ImportHealthReport = {
   thresholds: { lastSuccessHours: number; runningHours: number };
   sourceMode: FreshnessReport["sourceMode"];
   sourceSummary: string;
+  products: ImportHealthProducts;
   domains: ImportHealthDomain[];
   errors: ImportHealthError[];
   snapshotAt: string | null;
@@ -361,6 +378,16 @@ export function summarizeHealth(status: ImportHealthStatus): string {
   if (status === "running") return "Running";
   if (status === "queued") return "Queued";
   return "Healthy";
+}
+
+export function biDomainStatuses(domains: ImportHealthDomain[]): ImportHealthStatus[] {
+  const statuses: ImportHealthStatus[] = [];
+  for (let i = 0; i < domains.length; i++) {
+    if (isCrmInformDomainId(domains[i].id)) continue;
+    if (domains[i].missing) continue;
+    statuses.push(domains[i].status);
+  }
+  return statuses;
 }
 
 export function watermarkLooksFailed(status: string, error: string): boolean {
@@ -719,6 +746,8 @@ export async function loadImportHealth(opts: {
   companyTag: string;
   query?: ImportHealthQueryFn;
   crmQuery?: ImportHealthQueryFn | null;
+  crmLicensed?: boolean;
+  crmConfigured?: boolean;
   now?: Date;
   previousCounts?: Record<string, number> | null;
   reconPartialIds?: string[];
@@ -799,7 +828,15 @@ export async function loadImportHealth(opts: {
     );
   }
 
-  if (opts.crmQuery) {
+  const crmLicensed = opts.crmLicensed === true;
+  const crmConfigured = opts.crmConfigured != null ? !!opts.crmConfigured : !!opts.crmQuery;
+  let crmPresent = false;
+  let crmDomainStatus: ImportHealthStatus | null = null;
+  let crmDomainNote = "";
+  let crmProbeFailed = false;
+  let crmProbeDetail = "";
+
+  if (crmLicensed && crmConfigured && opts.crmQuery) {
     try {
       const crmSchema = await loadPublicSchema(opts.crmQuery);
       const crmCounts = await countDefinedTables({
@@ -809,37 +846,40 @@ export async function loadImportHealth(opts: {
         companyTag: companyTag,
         previous: opts.previousCounts || null,
       });
-      const crmHasRows = crmCounts.some(function (row) {
-        return (row.rows || 0) > 0;
-      });
-      domains.push(
-        buildDomainHealth({
+      crmPresent = domainHasPresentTables(crmCounts);
+      if (crmPresent) {
+        const crmDomain = buildDomainHealth({
           id: CRM_INFORM_DOMAIN.id,
           label: CRM_INFORM_DOMAIN.label,
           freshness: null,
           tables: crmCounts,
           defs: CRM_HEALTH_TABLES,
-          siblingsHaveRows: siblingsHaveRows || crmHasRows,
+          siblingsHaveRows: true,
           loadStale: false,
           watermarkFailed: false,
           runningTooLong: false,
           watermarkRunning: false,
           watermarkQueued: false,
           reconPartial: !!reconPartial[CRM_INFORM_DOMAIN.id],
-        })
-      );
+        });
+        crmDomainStatus = crmDomain.status;
+        crmDomainNote = crmDomain.note;
+        domains.push(crmDomain);
+      }
     } catch (e: unknown) {
       const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "CRM Inform probe failed";
+      crmProbeFailed = true;
+      crmProbeDetail = message.slice(0, 280);
       errors.push({
         source: "CRM Inform",
         summary: "Could not read CRM Inform tables",
         status: "error",
-        detail: message.slice(0, 280),
+        detail: crmProbeDetail,
       });
       domains.push({
         id: CRM_INFORM_DOMAIN.id,
         label: CRM_INFORM_DOMAIN.label,
-        status: "partial",
+        status: "failed",
         lastSuccess: null,
         asOf: null,
         missing: true,
@@ -848,6 +888,8 @@ export async function loadImportHealth(opts: {
         rowTotal: null,
         rowDelta: null,
       });
+      crmDomainStatus = "failed";
+      crmPresent = true;
     }
   }
 
@@ -861,17 +903,27 @@ export async function loadImportHealth(opts: {
     });
   }
 
-  const statuses: ImportHealthStatus[] = [];
-  for (let i = 0; i < domains.length; i++) {
-    if (domains[i].missing) continue;
-    statuses.push(domains[i].status);
-  }
-  let overallStatus = worstHealth(statuses);
-  if (watermarkFailed && rankHealth(overallStatus) < rankHealth("failed")) overallStatus = "failed";
-  if (runningTooLong && rankHealth(overallStatus) < rankHealth("stale")) overallStatus = "stale";
-  if (freshness.stale && rankHealth(overallStatus) < rankHealth("stale")) overallStatus = "stale";
-  if (watermarkRunning && rankHealth(overallStatus) < rankHealth("running")) overallStatus = "running";
-  if (watermarkQueued && rankHealth(overallStatus) < rankHealth("queued")) overallStatus = "queued";
+  let biStatus = worstHealth(biDomainStatuses(domains));
+  if (watermarkFailed && rankHealth(biStatus) < rankHealth("failed")) biStatus = "failed";
+  if (runningTooLong && rankHealth(biStatus) < rankHealth("stale")) biStatus = "stale";
+  if (freshness.stale && rankHealth(biStatus) < rankHealth("stale")) biStatus = "stale";
+  if (watermarkRunning && rankHealth(biStatus) < rankHealth("running")) biStatus = "running";
+  if (watermarkQueued && rankHealth(biStatus) < rankHealth("queued")) biStatus = "queued";
+
+  const products: ImportHealthProducts = {
+    bi: classifyBiProduct(biStatus),
+    crm: classifyCrmProduct({
+      licensed: crmLicensed,
+      configured: crmConfigured,
+      present: crmPresent,
+      domainStatus: crmDomainStatus,
+      domainNote: crmDomainNote,
+      probeFailed: crmProbeFailed,
+      probeDetail: crmProbeDetail,
+    }),
+  };
+
+  const overallStatus = worstHealth(activatedProductStatuses(products));
 
   return {
     timezone: freshness.timezone,
@@ -885,6 +937,7 @@ export async function loadImportHealth(opts: {
     thresholds: { lastSuccessHours: LAST_SUCCESS_STALE_HOURS, runningHours: RUNNING_STALE_HOURS },
     sourceMode: freshness.sourceMode,
     sourceSummary: freshness.sourceSummary,
+    products: products,
     domains: domains,
     errors: errors,
     snapshotAt: null,

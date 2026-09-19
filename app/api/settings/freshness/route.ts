@@ -10,6 +10,13 @@
  *   lastFail: { iso, source, summary } | null,
  *   stale, staleHours: 36, runningStaleHours: 3,
  *   thresholds: { lastSuccessHours: 36, runningHours: 3 },
+ *   products: {
+ *     bi: { id, label: "Ask Mike BI", licensed, configured, activated, status: fresh|stale|failed|partial|running|queued, summary, note },
+ *     crm: { id, label: "Ask Mike CRM", licensed, configured, activated,
+ *            status: fresh|stale|failed|partial|running|queued|not_licensed|not_configured, summary, note }
+ *   },
+ *   overallStatus is the worst of activated products only (licensed + configured).
+ *   Unlicensed / unconfigured CRM does not fail Ask Mike BI or tenant overall.
  *   domains: [{ id, label, status, lastSuccess, asOf, tables: [{table, rows, delta}], note }],
  *   errors: [{ source, summary, status, detail }],
  *   recon: { summary, checks: [{ id, label, status: ok|watch|gap|missing|skipped, expected, landed, gapLabel, samples }] },
@@ -31,7 +38,10 @@ export async function GET() {
   if (!scoped.ok) return scoped.response;
 
   try {
-    const report = await loadImportHealthPage({ companyTag: scoped.tenant.tenantCompanyTag });
+    const report = await loadImportHealthPage({
+      companyTag: scoped.tenant.tenantCompanyTag,
+      tenantId: scoped.tenant.tenantId,
+    });
     return demoJson(
       toImportHealthUiPayload(
         report,

@@ -53,10 +53,25 @@ function tableCountsFromDomains(domains: ImportHealthReport["domains"]): Record<
   return out;
 }
 
+async function resolveCrmLicensed(opts: { crmLicensed?: boolean; tenantId?: string }): Promise<boolean> {
+  if (opts.crmLicensed != null) return !!opts.crmLicensed;
+  const tenantId = String(opts.tenantId || "").trim();
+  if (!tenantId) return false;
+  try {
+    const store = await import("./auth/productAccessStore");
+    const flags = await store.loadTenantProductFlags(tenantId);
+    return !!flags.crm;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadImportHealthPage(opts: {
   companyTag: string;
+  tenantId?: string;
   query?: ImportHealthQueryFn;
   crmQuery?: ImportHealthQueryFn | null;
+  crmLicensed?: boolean;
   now?: Date;
   persist?: boolean;
 }): Promise<ImportHealthPageReport> {
@@ -80,7 +95,10 @@ export async function loadImportHealthPage(opts: {
     snapshotNote = "Snapshot table is not used in this probe.";
   }
 
-  const crmQuery = opts.crmQuery !== undefined ? opts.crmQuery : persist ? await crmQueryFn() : null;
+  const crmLicensed = await resolveCrmLicensed(opts);
+  const liveCrmQuery = opts.crmQuery !== undefined ? opts.crmQuery : persist ? await crmQueryFn() : null;
+  const crmQuery = crmLicensed ? liveCrmQuery : null;
+  const crmConfigured = crmLicensed && (crmQuery != null || isCrmDatabaseConfigured());
   const schema = await loadPublicSchema(opts.query);
   let crmSchema = null;
   if (crmQuery) {
@@ -103,6 +121,8 @@ export async function loadImportHealthPage(opts: {
     companyTag: companyTag,
     query: opts.query,
     crmQuery: crmQuery,
+    crmLicensed: crmLicensed,
+    crmConfigured: crmConfigured,
     now: opts.now,
     previousCounts: previousCounts,
     reconPartialIds: recon.partialDomainIds,
@@ -151,6 +171,7 @@ export async function loadImportHealthPage(opts: {
     thresholds: report.thresholds,
     sourceMode: report.sourceMode,
     sourceSummary: report.sourceSummary,
+    products: report.products,
     domains: report.domains,
     errors: report.errors,
     snapshotAt: report.snapshotAt,

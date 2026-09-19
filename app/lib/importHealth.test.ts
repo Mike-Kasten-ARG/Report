@@ -15,12 +15,14 @@ import {
   shouldWriteSnapshot,
   snapshotPayloadFromDomains,
   summarizeHealth,
+  summarizeProduct,
   watermarkLooksFailed,
   watermarkLooksQueued,
   watermarkLooksRunning,
   worstHealth,
   type ImportHealthQueryFn,
 } from "./importHealth";
+import { classifyBiProduct, classifyCrmProduct } from "./importHealthProducts";
 import {
   classifyLifecycleStatus,
   inferJobStateFromExtract,
@@ -526,6 +528,8 @@ test("live freshness payload satisfies the UI contract and never sets mock", asy
   assert.equal(payload.thresholds.runningHours, 3);
   assert.equal(payload.tenantLabel, "Mike's Supply House");
   assert.ok(Array.isArray(payload.recon.checks));
+  assert.equal(payload.products.bi.status, "fresh");
+  assert.equal(payload.products.crm.status, "not_licensed");
 });
 
 test("loadImportHealth stays off CREATE and nte ALTER", function () {
@@ -533,7 +537,10 @@ test("loadImportHealth stays off CREATE and nte ALTER", function () {
   const jobs = read("app/lib/importHealthJobs.ts");
   const recon = read("app/lib/importRecon.ts");
   const load = read("app/lib/importHealthLoad.ts");
+  const products = read("app/lib/importHealthProducts.ts");
   assert.doesNotMatch(lib, /CREATE TABLE/);
+  assert.doesNotMatch(products, /CREATE TABLE/);
+  assert.doesNotMatch(products, /ALTER TABLE/);
   assert.doesNotMatch(lib, /ALTER TABLE/);
   assert.doesNotMatch(jobs, /CREATE TABLE/);
   assert.doesNotMatch(jobs, /ALTER TABLE/);
@@ -544,6 +551,122 @@ test("loadImportHealth stays off CREATE and nte ALTER", function () {
   assert.doesNotMatch(read("app/lib/importHealthPayload.ts"), /ALTER TABLE/);
   assert.match(read("app/lib/importHealthStore.ts"), /SELECT 1 FROM public\.import_health_snapshots LIMIT 0/);
   assert.match(read("app/lib/importHealthStore.ts"), /CREATE TABLE IF NOT EXISTS public\.import_health_snapshots/);
+});
+
+function emptyCrmQuery(): ImportHealthQueryFn {
+  return async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [
+        { table_name: "nte_invoice_h" },
+        { table_name: "nte_invoice_d" },
+        { table_name: "nte_customer" },
+        { table_name: "nte_contacts" },
+      ];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_customer", column_name: "cust_num", data_type: "text" },
+        { table_name: "nte_customer", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_contacts", column_name: "nte_customer_id", data_type: "text" },
+        { table_name: "nte_contacts", column_name: "tenant_id", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_customer") >= 0) return [{ n: 0 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_contacts") >= 0) return [{ n: 0 }];
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 40 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T10:00:00.000Z" }];
+    return [];
+  };
+}
+
+test("product summaries keep CRM not-licensed and not-configured distinct from failed", function () {
+  assert.equal(summarizeProduct("not_licensed"), "Not licensed");
+  assert.equal(summarizeProduct("not_configured"), "Not configured");
+  assert.equal(summarizeProduct("failed"), "Failed");
+  assert.equal(summarizeProduct("fresh"), "Healthy");
+  assert.equal(classifyBiProduct("fresh").label, "Ask Mike BI");
+  assert.equal(classifyBiProduct("partial").summary, "Partial");
+  const unlicensed = classifyCrmProduct({ licensed: false, configured: false });
+  assert.equal(unlicensed.status, "not_licensed");
+  assert.equal(unlicensed.activated, false);
+  const unconfigured = classifyCrmProduct({ licensed: true, configured: false });
+  assert.equal(unconfigured.status, "not_configured");
+  assert.equal(unconfigured.activated, false);
+  const failed = classifyCrmProduct({
+    licensed: true,
+    configured: true,
+    present: true,
+    domainStatus: "failed",
+  });
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.activated, true);
+});
+
+test("empty CRM INFORM does not fail BI or overall when CRM is not licensed", async function () {
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: invoiceOnlyQuery("2026-09-19T10:00:00.000Z"),
+    crmQuery: emptyCrmQuery(),
+    crmLicensed: false,
+    crmConfigured: true,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(report.products.bi.status, "fresh");
+  assert.equal(report.products.bi.summary, "Healthy");
+  assert.equal(report.products.crm.status, "not_licensed");
+  assert.equal(report.products.crm.activated, false);
+  assert.equal(report.overallStatus, "fresh");
+  assert.equal(
+    report.domains.some(function (row) {
+      return row.id === "crm-inform";
+    }),
+    false
+  );
+});
+
+test("empty CRM INFORM does not fail BI or overall when CRM is not configured", async function () {
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: invoiceOnlyQuery("2026-09-19T10:00:00.000Z"),
+    crmQuery: emptyCrmQuery(),
+    crmLicensed: true,
+    crmConfigured: false,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(report.products.bi.status, "fresh");
+  assert.equal(report.products.crm.status, "not_configured");
+  assert.equal(report.products.crm.activated, false);
+  assert.equal(report.overallStatus, "fresh");
+});
+
+test("empty CRM INFORM fails CRM and overall only when CRM is licensed and configured", async function () {
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: invoiceOnlyQuery("2026-09-19T10:00:00.000Z"),
+    crmQuery: emptyCrmQuery(),
+    crmLicensed: true,
+    crmConfigured: true,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(report.products.bi.status, "fresh");
+  assert.equal(report.products.crm.status, "failed");
+  assert.equal(report.products.crm.activated, true);
+  assert.equal(report.overallStatus, "failed");
+  const crm = report.domains.find(function (row) {
+    return row.id === "crm-inform";
+  });
+  assert.equal(crm && crm.status, "failed");
+});
+
+test("page loader skips CRM INFORM when the tenant is not licensed", function () {
+  const load = read("app/lib/importHealthLoad.ts");
+  assert.match(load, /crmQuery = crmLicensed \? liveCrmQuery : null/);
+  assert.match(load, /loadTenantProductFlags/);
+  assert.match(load, /crmLicensed/);
 });
 
 test("Workspace Import health stays on the Data freshness route", function () {
