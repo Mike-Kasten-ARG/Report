@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
 import type { BuiltStatement, StatementAccountRow, StatementLineRow } from "../lib/glStatement";
 
@@ -43,6 +44,14 @@ function AmountLink({
   );
 }
 
+function periodHref(querySuffix: string, year: number, period: number) {
+  const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
+  params.set("year", String(year));
+  params.set("month", String(period));
+  const text = params.toString();
+  return text ? "?" + text : "";
+}
+
 export default function GlStatementView({
   data,
   kind,
@@ -52,6 +61,8 @@ export default function GlStatementView({
   kind: "pl" | "bs";
   querySuffix: string;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     revenue: true,
     cos: true,
@@ -117,6 +128,31 @@ export default function GlStatementView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+            Accounting period
+            <select
+              data-testid="gl-statement-period"
+              className="bg-m-dark border border-m-border rounded px-2 py-1 text-sm text-white min-w-[160px]"
+              value={data.asOf.year + "-" + data.asOf.period}
+              onChange={function (e) {
+                const bits = String(e.target.value || "").split("-");
+                const year = parseInt(bits[0], 10);
+                const period = parseInt(bits[1], 10);
+                if (!year || !period) return;
+                router.push(pathname + periodHref(querySuffix, year, period));
+              }}
+            >
+              {(data.asOf.availableYears.length ? data.asOf.availableYears : [data.asOf.year]).map(function (year) {
+                return (data.asOf.availablePeriods || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).map(function (period) {
+                  return (
+                    <option key={year + "-" + period} value={year + "-" + period}>
+                      FY {year} · Period {String(period).padStart(2, "0")}
+                    </option>
+                  );
+                });
+              })}
+            </select>
+          </label>
           <ReconBadge recon={data.recon} />
           <Link href={"/gl-dash/statements/mapping?kind=" + kind} className="ui-btn">
             Mapping
@@ -129,7 +165,17 @@ export default function GlStatementView({
           </a>
         </div>
       </div>
-      <p className="text-xs text-m-text-muted mb-4">{data.recon.note} Click a number to expand accounts, then open monthly activity.</p>
+      <p className="text-xs text-m-text-muted mb-2">
+        Current month is {data.asOf.label}. {data.recon.note} Click a number to expand accounts, then open monthly activity.
+      </p>
+      {data.isMaster && kind === "pl" && (data.recon.netIncome || data.recon.incomeSummary) ? (
+        <p className="text-xs text-amber-200/90 mb-4" data-testid="gl-statement-admin-recon-diff">
+          Admin: net income {fmtAcct(data.recon.netIncome)} vs Income Summary {fmtAcct(data.recon.incomeSummary)} ·
+          difference {fmtAcct(data.recon.difference)} ({fmtPct(data.recon.differencePct, true)})
+        </p>
+      ) : (
+        <div className="mb-4" />
+      )}
 
       <div className="bg-m-card rounded-lg border border-m-border overflow-auto">
         <table className="w-full text-sm">
@@ -146,6 +192,7 @@ export default function GlStatementView({
           <tbody>
             {data.lines.map(function (line) {
               if (line.kind === "spacer") return null;
+              if (line.id === "exclude-ni" && !line.accountCount) return null;
               if (line.kind !== "header" && line.kind !== "total" && !openSections[line.sectionId] && line.kind !== "subtotal") {
                 return null;
               }

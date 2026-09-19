@@ -18,8 +18,8 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
-            "P&L / Balance Sheet — expandable statement lines, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export.",
-            "Mapping — GL account to statement line, saved per tenant.",
+            "P&L / Balance Sheet — expandable statement lines, selected accounting period, reconciliation badge. Users see RECONCILED when net income ties to Income Summary within 0.1%. Masters also see the numeric difference.",
+            "Mapping — unmapped, misclassified, and Income Summary reconciling accounts listed first. Saved per tenant.",
             "Cash Flow — Cash Flow Statement, indirect method, YTD through the as-of date. Badge: Ties to cash, or Off by {amount}. Bridge from beginning cash through Operations, Investing, and Financing.",
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, draft/active/archived), Import CSV, compare to GL actuals. Not an ERP post.",
             "Raw Data — monthly GL rows with Report / GROUP / Item and export.",

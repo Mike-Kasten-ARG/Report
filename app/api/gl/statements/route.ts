@@ -47,7 +47,7 @@ export async function GET(request: Request) {
         note: built.asOf.label + " · " + built.recon.label,
       });
     }
-    return NextResponse.json(built);
+    return NextResponse.json(Object.assign({}, built, { isMaster: !!(scoped.tenant && scoped.tenant.isMaster) }));
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load statement" }, { status: 500 });
   }

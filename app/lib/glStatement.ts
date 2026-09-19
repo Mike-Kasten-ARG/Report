@@ -78,12 +78,19 @@ export type StatementRecon = {
   status: DollarReconStatus;
   label: string;
   note: string;
+  netIncome: number;
+  incomeSummary: number;
+  difference: number;
+  differencePct: number;
 };
 
 export type StatementAsOf = {
   year: number;
   period: number;
   label: string;
+  explicit: boolean;
+  availableYears: number[];
+  availablePeriods: number[];
 };
 
 export type BuiltStatement = {
@@ -97,6 +104,8 @@ export type BuiltStatement = {
   accounts: StatementAccountRow[];
   recon: StatementRecon;
   unmappedGroups: string[];
+  reconcilingGroups: string[];
+  isMaster?: boolean;
 };
 
 function normGroup(code: string) {
@@ -210,6 +219,12 @@ export function defaultPlLayout(): StatementLayout {
       line({ id: "other-opex", label: "Other operating", sectionId: "opex", groupCodes: [] }),
       subtotal("total-opex", "Total operating expenses", "opex", ["payroll", "occupancy", "selling", "ga", "other-opex"]),
       line({ id: "other-pl", label: "Other P&L", sectionId: "other", groupCodes: [] }),
+      line({
+        id: "exclude-ni",
+        label: "Reconciling items (excluded from net income)",
+        sectionId: "other",
+        groupCodes: [],
+      }),
       total("net-income", "Net income", "net", ["gross-profit", "neg-opex", "other-pl"]),
     ],
   };
@@ -301,30 +316,51 @@ export function periodYear(row: GlPeriod) {
   return 0;
 }
 
-export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, month: number | null): StatementAsOf {
-  let latestY = 0;
-  let latestP = 0;
+export function latestActivePeriod(periods: GlPeriod[], year: number): number {
+  const activity: Record<number, number> = {};
+  let latest = 0;
+  for (let i = 0; i < periods.length; i++) {
+    const row = periods[i];
+    if (periodYear(row) !== year) continue;
+    if (row.period > latest) latest = row.period;
+    if (row.statement !== "IS") continue;
+    activity[row.period] = (activity[row.period] || 0) + Math.abs(row.amount || 0);
+  }
+  for (let p = 12; p >= 1; p--) {
+    if ((activity[p] || 0) > 0.005) return p;
+  }
+  return latest || 12;
+}
+
+function uniqueYears(periods: GlPeriod[]) {
+  const years: number[] = [];
   for (let i = 0; i < periods.length; i++) {
     const y = periodYear(periods[i]);
-    const p = periods[i].period || 0;
-    if (y > latestY || (y === latestY && p > latestP)) {
-      latestY = y;
-      latestP = p;
-    }
+    if (y && years.indexOf(y) < 0) years.push(y);
   }
+  years.sort(function (a, b) {
+    return a - b;
+  });
+  return years;
+}
+
+export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, month: number | null): StatementAsOf {
+  const years = uniqueYears(periods);
+  let latestY = 0;
+  for (let i = 0; i < years.length; i++) if (years[i] > latestY) latestY = years[i];
   const asYear = year || latestY;
-  let asPeriod = month || 0;
-  if (!asPeriod) {
-    for (let i = 0; i < periods.length; i++) {
-      if (periodYear(periods[i]) !== asYear) continue;
-      if (periods[i].period > asPeriod) asPeriod = periods[i].period;
-    }
-  }
-  if (!asPeriod) asPeriod = latestP || 12;
+  const explicit = month != null && month >= 1 && month <= 12;
+  const asPeriod = explicit ? month : latestActivePeriod(periods, asYear);
+  const periodBit = "Period " + String(asPeriod).padStart(2, "0");
   return {
     year: asYear,
     period: asPeriod,
-    label: "FY " + asYear + " P" + String(asPeriod).padStart(2, "0"),
+    explicit: explicit,
+    availableYears: years.length ? years : asYear ? [asYear] : [],
+    availablePeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    label: explicit
+      ? "FY " + asYear + " · " + periodBit
+      : "FY " + asYear + " · " + periodBit + " · last period with activity",
   };
 }
 
@@ -340,9 +376,30 @@ export function defaultLineIdForGroup(kind: StatementKind, groupCode: string): s
   return kind === "bs" ? "other-eq" : "other-pl";
 }
 
-function catchAllId(kind: StatementKind, statement: string) {
-  if (kind === "pl") return statement === "BS" ? "" : "other-pl";
+function catchAllId(kind: StatementKind, statement: string, groupCode: string) {
+  if (kind === "pl") {
+    if (statement === "BS") return "";
+    return naturalBalance(groupCode, statement) === "credit" ? "other-pl" : "other-opex";
+  }
   return statement === "BS" ? "other-eq" : "";
+}
+
+export function plLineNiSign(lineId: string): 1 | -1 | 0 {
+  const id = String(lineId || "");
+  if (id === "exclude-ni") return 0;
+  const expense = [
+    "cogs",
+    "freight-in",
+    "freight-out",
+    "shrink",
+    "payroll",
+    "occupancy",
+    "selling",
+    "ga",
+    "other-opex",
+  ];
+  if (expense.indexOf(id) >= 0) return -1;
+  return 1;
 }
 
 export function resolveLineId(
@@ -358,7 +415,7 @@ export function resolveLineId(
   if (g && mapping.groups[g]) return mapping.groups[g];
   const mapped = defaultLineIdForGroup(kind, groupCode);
   if (mapped !== "other-pl" && mapped !== "other-eq") return mapped;
-  return catchAllId(kind, statement);
+  return catchAllId(kind, statement, groupCode);
 }
 
 type AccKey = string;
@@ -379,6 +436,8 @@ export function buildStatement(opts: {
   mapping?: StatementMapping;
   layoutName?: string;
   savedLayout?: boolean;
+  skipAutoExclude?: boolean;
+  reconcilingGroups?: string[];
 }): BuiltStatement {
   const kind = opts.kind;
   const layout = defaultLayoutFor(kind);
@@ -404,13 +463,13 @@ export function buildStatement(opts: {
       if (stored > 0) debit += stored;
       else credit += stored;
     }
-    if (kind === "pl" && isCurrentYear && row.period <= asOf.period && normGroup(row.groupCode) === "IS") {
-      incomeSummaryYtd += row.amount;
+    if (kind === "pl" && isCurrentYear && row.period === asOf.period && normGroup(row.groupCode) === "IS") {
+      incomeSummaryYtd += row.endBal;
     }
 
     const lineId = resolveLineId(kind, row.groupCode, row.glNum, row.statement, mapping);
     if (!lineId) continue;
-    if ((lineId === "other-pl" || lineId === "other-eq") && row.groupCode) {
+    if ((lineId === "other-pl" || lineId === "other-opex" || lineId === "other-eq") && row.groupCode) {
       const g = normGroup(row.groupCode);
       if (unmapped.indexOf(g) < 0) unmapped.push(g);
     }
@@ -502,6 +561,39 @@ export function buildStatement(opts: {
   }
 
   const recon = kind === "bs" ? bsRecon(debit, credit) : plRecon(computed["net-income"], incomeSummaryYtd);
+  const reconcilingGroups = (opts.reconcilingGroups || []).slice();
+
+  if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude) {
+    const residual = recon.difference;
+    const contrib: Record<string, number> = {};
+    for (let i = 0; i < accounts.length; i++) {
+      const acct = accounts[i];
+      if (mapping.accounts[String(acct.glNum || "").trim()] || mapping.groups[normGroup(acct.groupCode)]) continue;
+      const g = normGroup(acct.groupCode);
+      contrib[g] = (contrib[g] || 0) + acct.money.ytd * plLineNiSign(acct.lineId);
+    }
+    const found: string[] = [];
+    const groups = Object.keys(contrib);
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      if (contrib[g] && nearMoney(contrib[g], residual)) found.push(g);
+    }
+    if (found.length) {
+      const nextGroups: Record<string, string> = Object.assign({}, mapping.groups);
+      for (let i = 0; i < found.length; i++) nextGroups[found[i]] = "exclude-ni";
+      return buildStatement({
+        kind: kind,
+        periods: opts.periods,
+        year: opts.year,
+        month: opts.month,
+        mapping: { groups: nextGroups, accounts: mapping.accounts },
+        layoutName: opts.layoutName,
+        savedLayout: opts.savedLayout,
+        skipAutoExclude: true,
+        reconcilingGroups: found,
+      });
+    }
+  }
 
   return {
     kind: kind,
@@ -514,6 +606,19 @@ export function buildStatement(opts: {
     accounts: accounts,
     recon: recon,
     unmappedGroups: unmapped.sort(),
+    reconcilingGroups: reconcilingGroups.sort(),
+  };
+}
+
+function emptyRecon(status: DollarReconStatus, note: string): StatementRecon {
+  return {
+    status: status,
+    label: glBooksStatusLabel(status),
+    note: note,
+    netIncome: 0,
+    incomeSummary: 0,
+    difference: 0,
+    differencePct: 0,
   };
 }
 
@@ -527,17 +632,17 @@ function bsRecon(debit: number, credit: number): StatementRecon {
       status === "reconciled"
         ? "Balance sheet trial balance is RECONCILED within 0.1%."
         : "Balance sheet debit vs credit is over the 0.1% Inform tolerance.",
+    netIncome: 0,
+    incomeSummary: 0,
+    difference: books.variance,
+    differencePct: books.percent,
   };
 }
 
 function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): StatementRecon {
   const ni = net ? net.ytd : 0;
   if (!incomeSummaryYtd && !ni) {
-    return {
-      status: "incomplete",
-      label: "INCOMPLETE",
-      note: "No P&L activity or income-summary balance for this period.",
-    };
+    return emptyRecon("incomplete", "No P&L activity or income-summary balance for this period.");
   }
   const books = glBooksVariance(ni, incomeSummaryYtd);
   const status = classifyGlBooksVariance(books);
@@ -547,7 +652,11 @@ function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): Sta
     note:
       status === "reconciled"
         ? "Net income ties to Income Summary within 0.1%."
-        : "Net income does not tie to Income Summary within 0.1%.",
+        : "Net income does not tie to Income Summary within 0.1%. Open Mapping to place unmapped or misclassified accounts.",
+    netIncome: ni,
+    incomeSummary: incomeSummaryYtd,
+    difference: ni - incomeSummaryYtd,
+    differencePct: books.percent,
   };
 }
 
@@ -580,16 +689,80 @@ export function statementExportColumns() {
   ];
 }
 
+export type MappingIssue = "unmapped" | "misclassified" | "reconciling" | "";
+
+export type MappingCatalogRow = {
+  glNum: string;
+  glDesc: string;
+  groupCode: string;
+  statement: string;
+  lineId: string;
+  defaultLineId: string;
+  issue: MappingIssue;
+  issueLabel: string;
+};
+
+function nearMoney(a: number, b: number) {
+  return Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.02;
+}
+
+export function annotateMappingRows(rows: MappingCatalogRow[], built: BuiltStatement): MappingCatalogRow[] {
+  const residual = (built.recon.netIncome || 0) - (built.recon.incomeSummary || 0);
+  const groupContrib: Record<string, number> = {};
+  for (let i = 0; i < built.accounts.length; i++) {
+    const acct = built.accounts[i];
+    const g = normGroup(acct.groupCode);
+    groupContrib[g] = (groupContrib[g] || 0) + acct.money.ytd * plLineNiSign(acct.lineId);
+  }
+  const out: MappingCatalogRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    let issue: MappingIssue = "";
+    let issueLabel = "";
+    if (row.lineId === "other-pl" || row.lineId === "other-opex" || row.lineId === "other-eq") {
+      issue = "unmapped";
+      issueLabel = "Unmapped";
+    } else if (row.statement === "Other") {
+      issue = "misclassified";
+      issueLabel = "Not on Inform IS/BS";
+    } else if (
+      built.kind === "pl" &&
+      (built.reconcilingGroups.indexOf(normGroup(row.groupCode)) >= 0 ||
+        (Math.abs(residual) > 0.005 && nearMoney(groupContrib[normGroup(row.groupCode)] || 0, residual)))
+    ) {
+      issue = "reconciling";
+      issueLabel = "Explains Income Summary gap";
+    }
+    out.push({
+      glNum: row.glNum,
+      glDesc: row.glDesc,
+      groupCode: row.groupCode,
+      statement: row.statement,
+      lineId: row.lineId,
+      defaultLineId: row.defaultLineId,
+      issue: issue,
+      issueLabel: issueLabel,
+    });
+  }
+  out.sort(function (a, b) {
+    function rank(issue: MappingIssue) {
+      if (issue === "unmapped") return 0;
+      if (issue === "misclassified") return 1;
+      if (issue === "reconciling") return 2;
+      return 3;
+    }
+    const r = rank(a.issue) - rank(b.issue);
+    if (r) return r;
+    const g = a.groupCode.localeCompare(b.groupCode);
+    if (g) return g;
+    return a.glNum.localeCompare(b.glNum);
+  });
+  return out;
+}
+
 export function mappingCatalog(periods: GlPeriod[], kind: StatementKind, mapping: StatementMapping) {
   const seen: Record<string, boolean> = {};
-  const rows: Array<{
-    glNum: string;
-    glDesc: string;
-    groupCode: string;
-    statement: string;
-    lineId: string;
-    defaultLineId: string;
-  }> = [];
+  const rows: MappingCatalogRow[] = [];
   for (let i = 0; i < periods.length; i++) {
     const row = periods[i];
     const key = accountKey(row.glNum, row.groupCode);
@@ -604,6 +777,8 @@ export function mappingCatalog(periods: GlPeriod[], kind: StatementKind, mapping
       statement: row.statement,
       lineId: resolveLineId(kind, row.groupCode, row.glNum, row.statement, mapping),
       defaultLineId: defaultLineIdForGroup(kind, row.groupCode),
+      issue: "",
+      issueLabel: "",
     });
   }
   rows.sort(function (a, b) {

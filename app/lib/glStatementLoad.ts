@@ -3,6 +3,7 @@ import {
   accountActivity,
   buildStatement,
   emptyMapping,
+  annotateMappingRows,
   mappingCatalog,
   parseStatementKind,
   type BuiltStatement,
@@ -70,12 +71,22 @@ export async function loadStatementMappingPage(opts: {
     }
   }
   const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
+  const built = buildStatement({
+    kind: kind,
+    periods: loaded.periods,
+    year: q.year,
+    month: q.month,
+    mapping: mapping,
+    layoutName: layoutName,
+    savedLayout: saved,
+  });
   return {
     kind: kind,
     mapping: mapping,
     layoutName: layoutName,
     savedLayout: saved,
-    rows: mappingCatalog(loaded.periods, kind, mapping),
+    recon: built.recon,
+    rows: annotateMappingRows(mappingCatalog(loaded.periods, kind, mapping), built),
   };
 }
 
