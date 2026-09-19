@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { loadFinancialReportingPackage, parseReportingPeriodQuery } from "../../../lib/financial-reporting";
+import {
+  loadFinancialReportingPackage,
+  parseFinancialReportScope,
+  parseReportingPeriodQuery,
+} from "../../../lib/financial-reporting";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,11 +19,13 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
-    const query = parseReportingPeriodQuery(new URL(request.url).searchParams);
+    const search = new URL(request.url).searchParams;
+    const query = parseReportingPeriodQuery(search);
     const pack = await loadFinancialReportingPackage({
       companyTag: scoped.companyTag,
       tenantId: scoped.tenant && scoped.tenant.tenantId,
       query: query,
+      scope: parseFinancialReportScope(search),
     });
     return NextResponse.json(pack);
   } catch (err: any) {

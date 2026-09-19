@@ -1,7 +1,7 @@
 /**
- * Report + PDF column contracts.
- * Coder 2/3 use FINANCIAL_REPORT_COLUMNS; Coder 4 uses CASH_FLOW_REPORT_COLUMNS;
- * Coder 5 should consume these widths/labels instead of inventing a second set.
+ * Column defs + variance + PDF-ready rows.
+ * Coder 2: FINANCIAL_REPORT_COLUMNS + finishReportValues.
+ * Coders 3–4 / 5: lineToPdfRow / FinancialReportPdfRow.
  */
 
 import type { BuiltStatement, StatementLineRow } from "../glStatement";
@@ -15,12 +15,22 @@ import type {
   FinancialReportColumnId,
   FinancialReportKind,
   FinancialReportLine,
+  FinancialReportPdfCell,
+  FinancialReportPdfRow,
   FinancialReportStatement,
   FinancialReportValueFormat,
   FinancialReportValues,
   FinancialReportingHeadline,
   ReportingPeriod,
 } from "./types";
+
+export const FINANCIAL_REPORT_COLUMN_IDS: FinancialReportColumnId[] = [
+  "current",
+  "ytd",
+  "priorYear",
+  "variance",
+  "variancePct",
+];
 
 export const FINANCIAL_REPORT_COLUMNS: FinancialReportColumn<FinancialReportColumnId>[] = [
   { id: "current", label: "Current period", format: "money", pdfWidth: 78, pdfAlign: "right" },
@@ -56,6 +66,19 @@ export function emptyReportValues(): FinancialReportValues {
   return { current: 0, ytd: 0, priorYear: 0, variance: 0, variancePct: null };
 }
 
+/** Current / YTD / prior year → variance + var %. Coder 2 should reuse this, not reinvent it. */
+export function finishReportValues(current: number, ytd: number, priorYear: number): FinancialReportValues {
+  const variance = ytd - priorYear;
+  const variancePct = priorYear === 0 ? (ytd === 0 ? 0 : null) : variance / Math.abs(priorYear);
+  return {
+    current: current,
+    ytd: ytd,
+    priorYear: priorYear,
+    variance: variance,
+    variancePct: variancePct,
+  };
+}
+
 export function formatReportValue(format: FinancialReportValueFormat, value: number | null | undefined) {
   if (value == null || !Number.isFinite(value)) return "—";
   if (format === "pct") return fmtPct(value);
@@ -70,13 +93,7 @@ function lineFromStatement(row: StatementLineRow): FinancialReportLine {
     kind: row.kind,
     sectionId: row.sectionId,
     indent: row.indent,
-    values: {
-      current: row.money.current,
-      ytd: row.money.ytd,
-      priorYear: row.money.priorYear,
-      variance: row.money.variance,
-      variancePct: row.money.variancePct,
-    },
+    values: finishReportValues(row.money.current, row.money.ytd, row.money.priorYear),
   };
 }
 
@@ -210,6 +227,38 @@ export function packageHeadlines(opts: {
       value: opts.cf.netChange,
       format: "money",
     });
+  }
+  return out;
+}
+
+export function lineToPdfRow(line: FinancialReportLine): FinancialReportPdfRow {
+  const hideMoney = line.kind === "header" || line.kind === "spacer";
+  const cells: FinancialReportPdfCell[] = [
+    { key: "line", text: line.label, align: "left" },
+  ];
+  for (let i = 0; i < FINANCIAL_REPORT_COLUMNS.length; i++) {
+    const col = FINANCIAL_REPORT_COLUMNS[i];
+    cells.push({
+      key: col.id,
+      text: hideMoney ? "" : formatReportValue(col.format, line.values[col.id]),
+      align: col.pdfAlign,
+    });
+  }
+  return {
+    id: line.id,
+    kind: line.kind,
+    indent: line.indent,
+    bold: line.kind === "total" || line.kind === "subtotal" || line.kind === "header",
+    cells: cells,
+  };
+}
+
+export function statementToPdfRows(stmt: FinancialReportStatement | null): FinancialReportPdfRow[] {
+  const out: FinancialReportPdfRow[] = [];
+  if (!stmt) return out;
+  for (let i = 0; i < stmt.lines.length; i++) {
+    if (stmt.lines[i].kind === "spacer") continue;
+    out.push(lineToPdfRow(stmt.lines[i]));
   }
   return out;
 }

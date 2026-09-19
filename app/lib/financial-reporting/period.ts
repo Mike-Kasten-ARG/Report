@@ -6,7 +6,12 @@
 import { formatMonth } from "../format/display";
 import { fiscalYearNum, type GlPeriod } from "../glLib";
 import { periodYear } from "../glStatement";
-import type { ReportingPeriod, ReportingPeriodOption, ReportingPeriodQuery } from "./types";
+import type {
+  FinancialReportScope,
+  ReportingPeriod,
+  ReportingPeriodOption,
+  ReportingPeriodQuery,
+} from "./types";
 
 export function padPeriod(n: number) {
   return n < 10 ? "0" + n : String(n);
@@ -231,4 +236,15 @@ export function fiscalPeriodOptions(catalog: ReportingPeriod[], fiscalYear: numb
 
 export function emptyReportingPeriodQuery(): ReportingPeriodQuery {
   return { periodKey: "", calendarKey: "", fiscalYear: null, fiscalPeriod: null };
+}
+
+export function consolidatedReportScope(): FinancialReportScope {
+  return { kind: "consolidated", branch: "" };
+}
+
+/** Sidebar `branch` → layout scope. GL numbers stay company-level; Coders 3–4 own branch layouts. */
+export function parseFinancialReportScope(searchParams: URLSearchParams): FinancialReportScope {
+  const branch = String(searchParams.get("branch") || "").trim();
+  if (branch && branch !== "all") return { kind: "branch", branch: branch };
+  return consolidatedReportScope();
 }

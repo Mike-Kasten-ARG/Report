@@ -8,8 +8,8 @@ import { loadGlPeriods, type GlPeriod } from "../glLib";
 import { buildStatement, emptyMapping, periodYear, type StatementKind, type StatementMapping } from "../glStatement";
 import { loadActiveStatementLayout } from "../glStatement/store";
 import { CASH_FLOW_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMNS, cashFlowToReport, packageHeadlines, statementToReport } from "./columns";
-import { catalogReportingPeriods, resolveReportingPeriod } from "./period";
-import type { FinancialReportingPackage, ReportingPeriod, ReportingPeriodQuery } from "./types";
+import { catalogReportingPeriods, consolidatedReportScope, resolveReportingPeriod } from "./period";
+import type { FinancialReportingPackage, FinancialReportScope, ReportingPeriod, ReportingPeriodQuery } from "./types";
 
 async function loadMapping(tenantId: string | null | undefined, kind: StatementKind): Promise<{
   mapping: StatementMapping;
@@ -60,9 +60,13 @@ async function periodsForResolved(
   return again.periods;
 }
 
-export function emptyFinancialReportingPackage(catalog: ReportingPeriod[] = []): FinancialReportingPackage {
+export function emptyFinancialReportingPackage(
+  catalog: ReportingPeriod[] = [],
+  scope: FinancialReportScope = consolidatedReportScope()
+): FinancialReportingPackage {
   return {
     period: null,
+    scope: scope,
     catalog: catalog,
     columns: FINANCIAL_REPORT_COLUMNS,
     cashFlowColumns: CASH_FLOW_REPORT_COLUMNS,
@@ -80,11 +84,13 @@ export async function loadFinancialReportingPackage(opts: {
   companyTag: string | null;
   tenantId?: string | null;
   query: ReportingPeriodQuery;
+  scope?: FinancialReportScope;
 }): Promise<FinancialReportingPackage> {
+  const scope = opts.scope || consolidatedReportScope();
   const loaded = await loadGlPeriodsForReporting(opts.companyTag, opts.query.fiscalYear);
   const catalog = catalogReportingPeriods(loaded.periods);
   const period = resolveReportingPeriod(catalog, opts.query);
-  if (!period) return emptyFinancialReportingPackage(catalog);
+  if (!period) return emptyFinancialReportingPackage(catalog, scope);
 
   const periods = await periodsForResolved(opts.companyTag, loaded, period);
   const plMap = await loadMapping(opts.tenantId, "pl");
@@ -116,6 +122,7 @@ export async function loadFinancialReportingPackage(opts: {
 
   return {
     period: period,
+    scope: scope,
     catalog: catalog,
     columns: FINANCIAL_REPORT_COLUMNS,
     cashFlowColumns: CASH_FLOW_REPORT_COLUMNS,
