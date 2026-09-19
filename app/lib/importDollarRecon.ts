@@ -202,10 +202,9 @@ export function formatVariancePct(percent: number) {
   );
 }
 
-/** Reconciled rows show status only — never a $0 / variance amount. */
-export function displayDollarDiffLabel(status: DollarReconStatus, diffLabel: string) {
-  if (status === "reconciled") return "—";
-  return diffLabel;
+/** Dollar recon UI shows status only — never a difference / variance amount. */
+export function displayDollarDiffLabel(_status?: DollarReconStatus, _diffLabel?: string) {
+  return "—";
 }
 
 function glBooksRowFrom(opts: {
@@ -254,18 +253,10 @@ function glBooksRowFrom(opts: {
     status: status,
     note:
       status === "reconciled"
-        ? "GL books are RECONCILED. Debit vs credit variance is within 0.1%."
-        : "REVIEW REQUIRED. Debit vs credit variance is " +
-          formatDollarControl(books.variance) +
-          " (" +
-          formatVariancePct(books.percent) +
-          ").",
+        ? "GL books are RECONCILED within the 0.1% Inform tolerance."
+        : "GL books are REVIEW REQUIRED — debit vs credit is over the 0.1% Inform tolerance.",
   });
-  if (status === "reconciled") {
-    row.diffLabel = "—";
-  } else if (status === "review_required") {
-    row.diffLabel = formatDollarControl(row.diff) + " (" + formatVariancePct(books.percent) + ")";
-  }
+  row.diffLabel = "—";
   return row;
 }
 
@@ -337,7 +328,7 @@ function rowFrom(opts: {
     diff: diff,
     erpLabel: formatDollarControl(opts.erp),
     askMikeLabel: formatDollarControl(opts.askMike),
-    diffLabel: displayDollarDiffLabel(status, formatDollarControl(diff)),
+    diffLabel: "—",
     erpSource: opts.erpSource,
     askMikeSource: opts.askMikeSource,
     note: note,

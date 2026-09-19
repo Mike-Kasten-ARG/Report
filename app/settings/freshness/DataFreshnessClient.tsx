@@ -480,7 +480,7 @@ export default function DataFreshnessClient() {
         <p className="text-sm text-m-text-muted mb-4">
           Header / extract control totals versus the dollars Ask Mike BI actually rolls up. Dollar metrics
           reconcile at exact $0. GL books are RECONCILED within 0.1% — over that is REVIEW REQUIRED.
-          Reconciled rows show the status only; a difference amount appears when review is required.
+          This table shows ERP, Ask Mike, and overall status. It does not show a difference amount.
         </p>
         {dollarRecon && dollarRecon.summary ? <p className="text-sm text-m-text-muted mb-4">{dollarRecon.summary}</p> : null}
       </div>
@@ -493,7 +493,6 @@ export default function DataFreshnessClient() {
                 <th className="px-3 py-2 font-medium">Metric</th>
                 <th className="px-3 py-2 font-medium">ERP</th>
                 <th className="px-3 py-2 font-medium">Ask Mike</th>
-                <th className="px-3 py-2 font-medium">Difference</th>
                 <th className="px-3 py-2 font-medium">Status</th>
               </tr>
             </thead>
@@ -515,16 +514,13 @@ export default function DataFreshnessClient() {
                       </td>
                       <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.erpLabel}</td>
                       <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.askMikeLabel}</td>
-                      <td className="px-3 py-2.5 text-m-text-muted tabular-nums whitespace-nowrap">
-                        {row.status === "reconciled" ? "—" : row.diffLabel}
-                      </td>
                       <td className="px-3 py-2.5">
                         <StatusPill status={row.status} label={dollarLabel(row.status, row.id)} />
                       </td>
                     </tr>
                     {row.id === "gl-debits-credits" ? (
                       <tr className="border-t border-m-border/40" data-testid="gl-recon-policy-disclaimer-row">
-                        <td colSpan={5} className="px-3 pb-3 pt-1">
+                        <td colSpan={4} className="px-3 pb-3 pt-1">
                           <p className="text-xs text-m-text-muted leading-relaxed" data-testid="gl-recon-policy-disclaimer">
                             {GL_RECON_POLICY_DISCLAIMER}
                           </p>

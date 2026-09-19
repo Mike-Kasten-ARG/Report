@@ -150,7 +150,7 @@ test("loadImportDollarRecon marks matching header vs line merchandise Reconciled
   assert.equal(merch && merch.askMikeLabel, "$1,000");
   assert.equal(merch && merch.diffLabel, "—");
   assert.equal(displayDollarDiffLabel("reconciled", "$0"), "—");
-  assert.equal(displayDollarDiffLabel("diff", "−$20"), "−$20");
+  assert.equal(displayDollarDiffLabel("diff", "−$20"), "—");
 
   const revenue = report.rows.find(function (row) {
     return row.id === "invoice-revenue";
@@ -189,7 +189,7 @@ test("loadImportDollarRecon marks non-zero merchandise Diff", async function () 
   });
   assert.equal(merch && merch.status, "diff");
   assert.equal(merch && merch.diff, -20);
-  assert.equal(merch && merch.diffLabel, "−$20");
+  assert.equal(merch && merch.diffLabel, "—");
   assert.match(String(merch && merch.note), /do not agree/);
 
   const revenue = report.rows.find(function (row) {
@@ -236,7 +236,7 @@ test("GL books within 0.1% are RECONCILED; over 0.1% is REVIEW REQUIRED", functi
   assert.equal(bothZero.percent, 0);
   assert.equal(classifyGlBooksVariance(bothZero), "reconciled");
   assert.equal(displayDollarDiffLabel("reconciled", "$0 (0.05%)"), "—");
-  assert.equal(displayDollarDiffLabel("review_required", "−$200 (0.2%)"), "−$200 (0.2%)");
+  assert.equal(displayDollarDiffLabel("review_required", "−$200 (0.2%)"), "—");
 });
 
 test("loadImportDollarRecon marks GL over 0.1% REVIEW REQUIRED with variance", async function () {
@@ -259,8 +259,9 @@ test("loadImportDollarRecon marks GL over 0.1% REVIEW REQUIRED with variance", a
   assert.equal(gl && gl.erp, 100000);
   assert.equal(gl && gl.askMike, 99800);
   assert.equal(gl && gl.diff, -200);
-  assert.equal(gl && gl.diffLabel, "−$200 (0.2%)");
+  assert.equal(gl && gl.diffLabel, "—");
   assert.match(String(gl && gl.note), /REVIEW REQUIRED/);
+  assert.doesNotMatch(String(gl && gl.note), /\$/);
   assert.match(report.summary, /GL review required/);
 });
 
@@ -290,7 +291,8 @@ test("signed credit-normal period bals use magnitudes, not debit minus negative 
   assert.equal(gl && gl.askMike, 56590000);
   assert.equal(gl && gl.diff, 2380000);
   assert.notEqual(gl && gl.diff, -110800000);
-  assert.match(String(gl && gl.diffLabel), /\$2,380,000 \(4\.21%\)/);
+  assert.equal(gl && gl.diffLabel, "—");
+  assert.doesNotMatch(String(gl && gl.note), /4\.21%/);
 });
 
 test("missing GL extract is INCOMPLETE; thrown GL query is FAILED", async function () {
