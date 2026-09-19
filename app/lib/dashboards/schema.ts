@@ -1,6 +1,7 @@
 import { getSql } from "../db";
 import { newId, isUuid } from "./ids";
-import { emptyLayout, normalizeLayout, normalizeName, normalizeScope } from "./normalize";
+import { uniqueDashboardName } from "./names";
+import { emptyLayout, isDraftLayout, listWidgetTypes, normalizeLayout, normalizeName, normalizeScope } from "./normalize";
 import type { DashboardLayout, DashboardListItem, DashboardScope, SavedDashboard } from "./types";
 import { DASHBOARD_LIST_MAX } from "./types";
 
@@ -133,10 +134,18 @@ function toListItem(saved: SavedDashboard): DashboardListItem {
     canWrite: saved.canWrite,
     createdAt: saved.createdAt,
     updatedAt: saved.updatedAt,
+    archived: saved.layout.archived === true,
+    draft: isDraftLayout(saved.layout),
+    templateId: saved.layout.templateId || null,
+    widgetTypes: listWidgetTypes(saved.layout),
   };
 }
 
-export async function listDashboards(tenantId: string, userId: string): Promise<DashboardListItem[]> {
+export async function listDashboards(
+  tenantId: string,
+  userId: string,
+  opts?: { includeArchived?: boolean }
+): Promise<DashboardListItem[]> {
   if (!isUuid(tenantId)) throw new Error("Select a tenant");
   const owner = requireOwnerId(userId);
   await ensureDashboardsSchema();
@@ -151,7 +160,12 @@ export async function listDashboards(tenantId: string, userId: string): Promise<
       LIMIT ${DASHBOARD_LIST_MAX}
     `;
     const out: DashboardListItem[] = [];
-    for (let i = 0; i < rows.length; i++) out.push(toListItem(rowToSaved(rows[i], owner)));
+    const includeArchived = !!(opts && opts.includeArchived);
+    for (let i = 0; i < rows.length; i++) {
+      const item = toListItem(rowToSaved(rows[i], owner));
+      if (item.archived && !includeArchived) continue;
+      out.push(item);
+    }
     return out;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
@@ -159,6 +173,29 @@ export async function listDashboards(tenantId: string, userId: string): Promise<
     }
     throw e;
   }
+}
+
+async function ownerNames(tenantId: string, owner: string, exceptId?: string): Promise<string[]> {
+  const sql = getSql();
+  const rows = exceptId
+    ? await sql`
+        SELECT name, layout FROM public.mike_dashboards
+        WHERE tenant_id = ${tenantId}::uuid
+          AND created_by = ${owner}
+          AND id <> ${exceptId}::uuid
+      `
+    : await sql`
+        SELECT name, layout FROM public.mike_dashboards
+        WHERE tenant_id = ${tenantId}::uuid
+          AND created_by = ${owner}
+      `;
+  const names: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const layout = normalizeLayout(rows[i] && rows[i].layout);
+    if (layout.archived) continue;
+    names.push(String((rows[i] && rows[i].name) || ""));
+  }
+  return names;
 }
 
 export async function getDashboard(
@@ -212,7 +249,8 @@ export async function createDashboard(opts: {
   const owner = requireOwnerId(opts.userId);
   await ensureDashboardsSchema();
   const id = newId();
-  const name = normalizeName(opts.name);
+  const taken = await ownerNames(opts.tenantId, owner);
+  const name = uniqueDashboardName(opts.name || "Untitled dashboard", taken);
   const layout = normalizeLayout(opts.layout || emptyLayout());
   const layoutJson = JSON.stringify(layout);
   const ownerUsername = opts.username ? String(opts.username).trim().slice(0, 80) : null;
@@ -254,12 +292,25 @@ export async function updateDashboard(opts: {
   layout?: DashboardLayout;
   scope?: DashboardScope;
   pinned?: boolean;
+  archived?: boolean;
 }): Promise<SavedDashboard | null> {
   const existing = await getDashboard(opts.tenantId, opts.id, opts.userId, { forWrite: true });
   if (!existing) return null;
   const owner = requireOwnerId(opts.userId);
-  const name = opts.name != null ? normalizeName(opts.name, existing.name) : existing.name;
-  const layout = opts.layout != null ? normalizeLayout(opts.layout) : existing.layout;
+  let name = opts.name != null ? normalizeName(opts.name, existing.name) : existing.name;
+  if (opts.name != null && name !== existing.name) {
+    const taken = await ownerNames(opts.tenantId, owner, opts.id);
+    name = uniqueDashboardName(name, taken);
+  }
+  const nextLayout = opts.layout != null ? normalizeLayout(opts.layout) : normalizeLayout(existing.layout);
+  if (existing.layout.templateId && !nextLayout.templateId) nextLayout.templateId = existing.layout.templateId;
+  if (opts.archived != null) {
+    if (opts.archived) nextLayout.archived = true;
+    else delete nextLayout.archived;
+  } else if (existing.layout.archived) {
+    nextLayout.archived = true;
+  }
+  const layout = nextLayout;
   const pinned = opts.pinned != null ? opts.pinned === true : existing.pinned;
   const scope =
     opts.scope != null && existing.mine ? normalizeScope(opts.scope) : existing.scope;

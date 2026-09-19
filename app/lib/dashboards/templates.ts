@@ -222,7 +222,11 @@ export function listDashboardTemplates(): DashboardTemplateMeta[] {
 
 export function buildTemplateLayout(id: string): DashboardLayout | null {
   for (let i = 0; i < DASHBOARD_TEMPLATES.length; i++) {
-    if (DASHBOARD_TEMPLATES[i].meta.id === id) return DASHBOARD_TEMPLATES[i].build();
+    if (DASHBOARD_TEMPLATES[i].meta.id === id) {
+      const doc = DASHBOARD_TEMPLATES[i].build();
+      doc.templateId = DASHBOARD_TEMPLATES[i].meta.id;
+      return doc;
+    }
   }
   return null;
 }

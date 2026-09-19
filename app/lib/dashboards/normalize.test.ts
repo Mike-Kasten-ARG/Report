@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   buildDashboardAskPrompt,
   emptyLayout,
+  isDraftLayout,
+  listWidgetTypes,
   normalizeAskMode,
   normalizeLayout,
   normalizeName,
@@ -71,6 +73,27 @@ test("empty layout is valid", function () {
   assert.deepEqual(layout.widgets, []);
   assert.deepEqual(layout.askLinks, []);
   assert.equal(normalizeLayout(null).widgets.length, 0);
+});
+
+test("normalizeLayout keeps archive + templateId on the JSON layout (no SQL ALTER)", function () {
+  const layout = normalizeLayout({
+    archived: true,
+    templateId: "executive-snapshot",
+    widgets: [
+      { type: "kpi", title: "YTD", w: 12, tool: "get_executive_overview", bind: { kpis: [{ label: "YTD", path: "ytd", format: "money" }] } },
+    ],
+  });
+  assert.equal(layout.archived, true);
+  assert.equal(layout.templateId, "executive-snapshot");
+  assert.equal(isDraftLayout(layout), false);
+  assert.deepEqual(listWidgetTypes(layout), ["kpi"]);
+});
+
+test("isDraftLayout is true for empty or note-only-without-text", function () {
+  assert.equal(isDraftLayout(emptyLayout()), true);
+  assert.equal(isDraftLayout(normalizeLayout({ widgets: [{ type: "text", title: "Note" }] })), true);
+  assert.equal(isDraftLayout(normalizeLayout({ widgets: [{ type: "text", title: "Note", text: "hello" }] })), false);
+  assert.equal(isDraftLayout(normalizeLayout({ widgets: [{ type: "ask", askPrompt: "summarize" }] })), false);
 });
 
 test("unknown widget type is dropped", function () {
