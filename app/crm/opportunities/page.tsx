@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DataTimestamp } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
@@ -42,7 +43,12 @@ export default async function CrmOpportunitiesPage({
   try {
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
-    const listed = await listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope });
+    const [listed, accountRows] = await Promise.all([
+      listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope }),
+      listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function () {
+        return [] as Awaited<ReturnType<typeof listCrmAccounts>>;
+      }),
+    ]);
     const marked = await attachStalePipeline(listed.opportunities, { tenantId: tenantId, days: staleDays });
     const opportunities = await demoPayload(marked);
     dash = buildOpenOpportunitiesDash(opportunities);
@@ -52,14 +58,9 @@ export default async function CrmOpportunitiesPage({
         })
       : opportunities;
     pipeline = buildOpportunityPipeline(filtered);
-    try {
-      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope });
-      accounts = listed.map(function (account) {
-        return { nteCustomerId: account.nteCustomerId, name: account.name };
-      });
-    } catch {
-      accounts = [];
-    }
+    accounts = accountRows.map(function (account) {
+      return { nteCustomerId: account.nteCustomerId, name: account.name };
+    });
     accounts = await demoPayload(accounts);
   } catch (e: any) {
     error = e && e.message ? String(e.message) : "Failed to load CRM opportunities";
@@ -96,6 +97,10 @@ export default async function CrmOpportunitiesPage({
             </Link>
             .
           </p>
+          <DataTimestamp
+            asOf={dash ? dash.asOf : null}
+            extra="Open pipeline from public.crm_opportunities"
+          />
         </div>
       </div>
       {error ? (

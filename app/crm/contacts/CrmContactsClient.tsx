@@ -7,6 +7,7 @@ import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
 import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
 import ContactNameWithAccount from "../../components/crm/ContactNameWithAccount";
 import ContactsEmptyState from "../../components/crm/ContactsEmptyState";
+import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { CRM_CONTACT_TYPES, parseContactType } from "../../lib/crm/contactHygiene";
 import { contactsEmptyView, hasContactListFilters } from "../../lib/crm/contactsEmpty";
@@ -15,10 +16,22 @@ import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient"
 import type { CrmContact } from "../../lib/crm/contacts";
 import { formatMiles } from "../../lib/crm/geo";
 import { CRM_CONTACTS_HREF, contactAccountHref, crmAccountHref } from "../../lib/crm/routes";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { displayCompanyName, displayEmail, displayPhone, displayText } from "../../lib/format/quality";
+import { CRM_CONTACTS_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
 
+type ContactsCachePayload = {
+  contacts: CrmContact[];
+  total: number;
+  pageSize: number;
+  truncated: boolean;
+  sourceTable: string;
+  sort: "name" | "near";
+};
+
 function dash(value: string): string {
-  return value ? value : "—";
+  return displayText(value);
 }
 
 export default function CrmContactsClient({
@@ -52,6 +65,10 @@ export default function CrmContactsClient({
   const [contactTables, setContactTables] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [drawer, setDrawer] = useState<CrmContact | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [sort, setSort] = useState<"name" | "near">("name");
@@ -62,9 +79,36 @@ export default function CrmContactsClient({
   useEffect(
     function () {
       let cancelled = false;
-      setLoading(true);
       setError(null);
       const origin = nearMe.status === "ready" && nearMe.origin ? nearMe.origin : null;
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix([
+        applied.contactType,
+        applied.name,
+        applied.email,
+        nteCustomerId,
+        page,
+        origin && origin.lat,
+        origin && origin.lng,
+      ]);
+      const cached = readListCache<ContactsCachePayload>(CRM_CONTACTS_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.contacts) && cached.data.contacts.length) {
+        setContacts(cached.data.contacts);
+        setTotal(cached.data.total);
+        setPageSize(cached.data.pageSize || 50);
+        setTruncated(!!cached.data.truncated);
+        setSourceTable(cached.data.sourceTable || "public.nte_contacts");
+        setSort(cached.data.sort === "near" ? "near" : "name");
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setFromCache(false);
+        setCachedAt(null);
+        setLoading(true);
+        setRefreshing(true);
+      }
       const filters = {
         contactType: applied.contactType,
         name: applied.name,
@@ -85,6 +129,19 @@ export default function CrmContactsClient({
           setSort(data.sort === "near" ? "near" : "name");
           setError(data.error || null);
           setLoading(false);
+          setRefreshing(false);
+          setFetchedAt(new Date().toISOString());
+          if (!data.error) setFromCache(false);
+          if (!data.error && data.contacts.length) {
+            writeListCache(CRM_CONTACTS_CACHE_KIND, suffix, {
+              contacts: data.contacts,
+              total: data.total,
+              pageSize: data.pageSize,
+              truncated: !!data.truncated,
+              sourceTable: data.source.table,
+              sort: data.sort === "near" ? "near" : "name",
+            }, demoOn);
+          }
         })
         .catch(function (err) {
           if (cancelled) return;
@@ -92,6 +149,7 @@ export default function CrmContactsClient({
           setTotal(0);
           setError(err && err.message ? String(err.message) : "Failed to load contacts");
           setLoading(false);
+          setRefreshing(false);
         });
       fetchCrmContacts({ ...filters, meta: true }).then(function (data) {
         if (cancelled || data.error) return;
@@ -280,6 +338,15 @@ export default function CrmContactsClient({
         />
       </div>
 
+      <CrmTrust
+        asOf={fetchedAt || cachedAt}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !contacts.length}
+        refreshing={refreshing}
+        extra="Contacts from public.nte_contacts"
+      />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Contacts</p>
@@ -317,7 +384,7 @@ export default function CrmContactsClient({
         </p>
       ) : null}
 
-      {loading && !contacts.length ? <CrmListPending label="Loading contacts" /> : null}
+      {loading && !contacts.length ? <CrmListPending label="Reading the books…" /> : null}
       {!loading && emptyView ? (
         <ContactsEmptyState
           view={emptyView}
@@ -376,8 +443,8 @@ export default function CrmContactsClient({
                       ) : null}
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
                       <ContactHygieneCells contact={contact} />
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.phone)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{displayEmail(contact.email)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{displayPhone(contact.phone)}</td>
                       <td className="px-4 py-3">
                         {href && contact.nteCustomerId ? (
                           <Link
@@ -387,7 +454,7 @@ export default function CrmContactsClient({
                               event.stopPropagation();
                             }}
                           >
-                            {contact.accountName || contact.nteCustomerId}
+                            {displayCompanyName(contact.accountName, { empty: "" }) || contact.nteCustomerId}
                           </Link>
                         ) : (
                           <span className="text-m-text-muted">—</span>

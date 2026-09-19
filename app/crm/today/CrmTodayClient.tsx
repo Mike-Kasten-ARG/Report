@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import CrmActivityTypeChip from "../../components/crm/CrmActivityTypeChip";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
+import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { UiError } from "../../components/UiStates";
 import {
@@ -17,6 +18,14 @@ import {
   type CrmTodayItem,
 } from "../../lib/crm/activitiesMvpModel";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { displayText } from "../../lib/format/quality";
+import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
+
+type TodayDeskCachePayload = {
+  followUps: CrmTodayItem[];
+  asOf: string;
+};
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -61,8 +70,10 @@ function TodayGroup({
                     {formatCrmDay(row.followUpAt)}
                   </p>
                 </div>
-                <p className="mt-2 text-sm font-medium text-white">{todayItemTitle(row)}</p>
-                {row.body ? <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-m-text-muted">{row.body}</p> : null}
+                <p className="mt-2 text-sm font-medium text-white">{displayText(todayItemTitle(row))}</p>
+                {row.body ? (
+                  <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-m-text-muted">{displayText(row.body)}</p>
+                ) : null}
               </Link>
             </li>
           );
@@ -77,11 +88,30 @@ export default function CrmTodayClient() {
   const [asOf, setAsOf] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(function () {
     let cancelled = false;
-    setLoading(true);
     setError("");
+    const demoOn = demoCacheFlag();
+    const suffix = listCacheSuffix(["desk"]);
+    const cached = readListCache<TodayDeskCachePayload>(CRM_TODAY_CACHE_KIND, suffix, demoOn);
+    if (cached && cached.data && Array.isArray(cached.data.followUps) && cached.data.followUps.length) {
+      setRows(cached.data.followUps);
+      setAsOf(cached.data.asOf || "");
+      setCachedAt(cached.cachedAt);
+      setFromCache(true);
+      setLoading(false);
+      setRefreshing(true);
+    } else {
+      setFromCache(false);
+      setCachedAt(null);
+      setLoading(true);
+      setRefreshing(true);
+    }
     fetch(CRM_TODAY_API, { cache: "no-store" })
       .then(function (res) {
         return res.json().then(function (body) {
@@ -95,11 +125,18 @@ export default function CrmTodayClient() {
         setAsOf(String(data.body.asOf || ""));
         setError(data.ok ? "" : String(data.body.error || "Failed to load follow-ups"));
         setLoading(false);
+        setRefreshing(false);
+        setFetchedAt(new Date().toISOString());
+        if (data.ok) setFromCache(false);
+        if (data.ok && list.length) {
+          writeListCache(CRM_TODAY_CACHE_KIND, suffix, { followUps: list, asOf: String(data.body.asOf || "") }, demoOn);
+        }
       })
       .catch(function () {
         if (cancelled) return;
         setError("Failed to load follow-ups");
         setLoading(false);
+        setRefreshing(false);
       });
     return function () {
       cancelled = true;
@@ -119,14 +156,20 @@ export default function CrmTodayClient() {
     dueToday: buckets.dueToday.length,
   });
 
-  if (loading) {
-    return <CrmListPending label="Loading follow-ups" />;
-  }
-  if (error) {
-    return <UiError error={error} />;
-  }
-  if (!rows.length) {
-    return (
+  return (
+    <div>
+      <CrmTrust
+        asOf={asOf || fetchedAt || cachedAt}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !rows.length}
+        refreshing={refreshing}
+        extra="Today’s follow-ups from the CRM book"
+      />
+      {error && !rows.length ? <UiError error={error} /> : null}
+      {loading && !rows.length ? <CrmListPending label="Reading the books…" /> : null}
+      {!loading && !error && !rows.length ? (
       <CrmEmptyState
         title={empty.title}
         body={empty.body}
@@ -141,12 +184,8 @@ export default function CrmTodayClient() {
           </>
         }
       />
-    );
-  }
-
-  return (
-    <div>
-      {summary ? <p className="mb-4 text-sm text-m-text-muted">{summary}</p> : null}
+      ) : null}
+      {summary && rows.length ? <p className="mb-4 text-sm text-m-text-muted">{summary}</p> : null}
       <TodayGroup title="Overdue" items={buckets.overdue} overdue />
       <TodayGroup title="Due today" items={buckets.dueToday} />
     </div>

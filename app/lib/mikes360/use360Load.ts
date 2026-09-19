@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { demoCacheFlag } from "../format/dashCache";
+import { MIKES_360_CACHE_KIND, readListCache, writeListCache } from "../format/listCache";
 
 export function entitySelectedOn360Url(url: string) {
   if (url.indexOf("/mikes-360/customer") >= 0) return /[?&]customer=/.test(url);
@@ -53,7 +55,7 @@ function keepLists(prev: any, next: any) {
 function merge360(prev: any, next: any) {
   if (!next) return prev;
   if (next.partial === "slices" && prev) {
-    return keepLists(prev, Object.assign({}, prev, next, { partial: prev.partial || "full" }));
+    return keepLists(prev, Object.assign({}, prev, next, { partial: "full" }));
   }
   return keepLists(prev, next);
 }
@@ -95,29 +97,53 @@ function is360Body(d: any) {
 export function use360Load(url: string) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [filling, setFilling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
 
   useEffect(
     function () {
       if (!url) {
         setLoading(false);
+        setFilling(false);
         setError(null);
         setData(null);
+        setFromCache(false);
+        setCachedAt(null);
+        setFetchedAt(null);
         return;
       }
       const ac = new AbortController();
+      const demoOn = demoCacheFlag();
+      const cached = readListCache<any>(MIKES_360_CACHE_KIND, url, demoOn);
       setError(null);
-      setData(function (prev: any) {
-        if (!prev) return entitySelectedOn360Url(url) ? {} : prev;
-        return {
-          customers: prev.customers || [],
-          vendors: prev.vendors || [],
-          salesmen: prev.salesmen || [],
-          products: prev.products || [],
-          productLines: prev.productLines || [],
-        };
-      });
-      setLoading(true);
+      let latest: any = null;
+      if (cached && cached.data && is360Body(cached.data)) {
+        latest = cached.data;
+        setData(cached.data);
+        setFromCache(true);
+        setCachedAt(cached.cachedAt);
+        setLoading(false);
+        setFilling(true);
+      } else {
+        setFromCache(false);
+        setCachedAt(null);
+        setFetchedAt(null);
+        setData(function (prev: any) {
+          if (!prev) return entitySelectedOn360Url(url) ? {} : prev;
+          return {
+            customers: prev.customers || [],
+            vendors: prev.vendors || [],
+            salesmen: prev.salesmen || [],
+            products: prev.products || [],
+            productLines: prev.productLines || [],
+          };
+        });
+        setLoading(true);
+        setFilling(true);
+      }
 
       function apply(d: any) {
         const payloadError = errorFrom360Payload(d);
@@ -126,9 +152,13 @@ export function use360Load(url: string) {
         } else if (payloadError) setError(payloadError);
         else setError(null);
         if (is360Body(d)) {
-          setData(function (prev: any) {
-            return merge360(prev, d);
-          });
+          latest = merge360(latest, d);
+          setData(latest);
+          setFetchedAt(new Date().toISOString());
+          if (latest && !errorFrom360Payload(latest)) {
+            writeListCache(MIKES_360_CACHE_KIND, url, latest, demoOn);
+            setFromCache(false);
+          }
         }
       }
 
@@ -136,6 +166,7 @@ export function use360Load(url: string) {
         if (err && err.name === "AbortError") return;
         setError(err && err.message ? err.message : "Failed to fetch data");
         setLoading(false);
+        setFilling(false);
       }
 
       const progressive = progressive360Urls(url);
@@ -153,8 +184,9 @@ export function use360Load(url: string) {
             });
           })
           .then(function (d) {
-            if (!d || ac.signal.aborted) return;
-            apply(d);
+            if (ac.signal.aborted) return;
+            if (d) apply(d);
+            setFilling(false);
           })
           .catch(fail);
       } else {
@@ -166,6 +198,7 @@ export function use360Load(url: string) {
             if (ac.signal.aborted) return;
             apply(d);
             setLoading(false);
+            setFilling(false);
           })
           .catch(fail);
       }
@@ -177,7 +210,15 @@ export function use360Load(url: string) {
     [url]
   );
 
-  return { data: data, loading: loading, error: error };
+  return {
+    data: data,
+    loading: loading,
+    filling: filling,
+    error: error,
+    fromCache: fromCache,
+    cachedAt: cachedAt,
+    fetchedAt: fetchedAt,
+  };
 }
 
 export function withSkipNarrative(suffix: string) {

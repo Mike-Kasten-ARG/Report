@@ -20,6 +20,10 @@ test("withSkipNarrative does not duplicate the flag", function () {
 test("empty Customer 360 URL does not fetch a chooser list", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/mikes360/use360Load.ts"), "utf8");
   assert.match(src, /if \(!url\)/);
+  assert.match(src, /fromCache/);
+  assert.match(src, /cachedAt/);
+  assert.match(src, /filling/);
+  assert.match(src, /setFilling\(false\)/);
 });
 
 test("entitySelectedOn360Url ignores salesman on customer/vendor list filters", function () {
@@ -61,6 +65,18 @@ test("progressive360Urls only splits when an entity is selected", function () {
     core: "",
     slices: "",
   });
+});
+
+test("360 loading chrome uses layout skeletons and a visible timestamp", function () {
+  const shell = readFileSync(join(process.cwd(), "app/components/mikes360/shell.tsx"), "utf8");
+  assert.match(shell, /DashPageSkeleton/);
+  assert.match(shell, /Reading the books… KPIs first/);
+  assert.match(shell, /Mikes360Trust/);
+  assert.match(shell, /data-testid="data-timestamp"|DataTimestamp/);
+  const customer = readFileSync(join(process.cwd(), "app/mikes-360/customer/page.tsx"), "utf8");
+  assert.match(customer, /Mikes360Trust/);
+  assert.match(customer, /Mikes360SliceGate/);
+  assert.doesNotMatch(customer, /Loading \{identity\.name/);
 });
 
 test("mikes360LoadMode reads core and slices flags", function () {

@@ -1,3 +1,4 @@
+import { polishCompanyName, polishPersonName, polishStatus } from "../format/quality";
 import { getCrmSql } from "./db";
 import { crmTenantMatchers, isCrmTenantUuid } from "./accountsModel";
 import {
@@ -344,16 +345,16 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
   return {
     id: id,
     nteCustomerId: nteCustomerId,
-    accountName: textField(row.account_name),
+    accountName: polishCompanyName(row.account_name),
     accountHref: crmOpportunityAccountHref(nteCustomerId),
     contactId: textField(row.contact_id),
-    name: textField(row.name) || "Untitled opportunity",
+    name: polishCompanyName(row.name) || "Untitled opportunity",
     stage: parseOpportunityStage(stageRaw),
     stageRaw: stageRaw || "Lead",
     amount: parseAmount(row.amount),
     closeDate: parseDateField(row.close_date),
     probability: parseProbability(row.probability),
-    owner: textField(row.owner),
+    owner: polishPersonName(row.owner),
     notes: textField(row.notes),
     lostReason: textField(row.lost_reason),
     nextAction: textField(row.next_action),
@@ -373,14 +374,14 @@ function mapQuote(row: Record<string, unknown>): CrmQuote | null {
     id: id,
     opportunityId: opportunityId,
     nteCustomerId: nteCustomerId,
-    accountName: textField(row.account_name),
+    accountName: polishCompanyName(row.account_name),
     accountHref: crmOpportunityAccountHref(nteCustomerId),
-    opportunityName: textField(row.opportunity_name),
+    opportunityName: polishCompanyName(row.opportunity_name),
     opportunityHref: crmOpportunityHref(opportunityId),
     quoteNumber: textField(row.quote_number) || id,
-    name: textField(row.name),
+    name: polishCompanyName(row.name),
     amount: parseAmount(row.amount),
-    status: textField(row.status),
+    status: polishStatus(row.status),
     validUntil: parseDateField(row.valid_until),
     notes: textField(row.notes),
     createdAt: textField(row.created_at),

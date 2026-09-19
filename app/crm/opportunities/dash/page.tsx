@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DataTimestamp } from "../../../components/DashLoadStates";
 import { UiError } from "../../../components/UiStates";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
@@ -62,6 +63,10 @@ export default async function CrmOpportunitiesDashPage({
             Sales Scorecard pattern: metrics above, open list below. Account YTD softness sits on each open row.
             Stages Lead → Quote → Won | Lost.
           </p>
+          <DataTimestamp
+            asOf={dash ? dash.asOf : null}
+            extra="Open pipeline from public.crm_opportunities"
+          />
         </div>
         <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
           Pipeline board

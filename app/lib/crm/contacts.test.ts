@@ -252,12 +252,12 @@ test("normalizeCrmContact keeps joined accountName for the list client", functio
     accountName: "Acme Corp",
     accountHref: "/crm/accounts/YB-1001",
     dontSendMassMail: false,
-    geoLabel: "BROOKLYN, NY 11230",
+    geoLabel: "Brooklyn, NY 11230",
     distanceMiles: 4.1,
   });
   assert.equal(contact && contact.accountName, "Acme Corp");
   assert.equal(contact && contactPrimaryLine(contact), "Jane Doe · Acme Corp");
-  assert.equal(contact && contact.geoLabel, "BROOKLYN, NY 11230");
+  assert.equal(contact && contact.geoLabel, "Brooklyn, NY 11230");
   assert.equal(contact && contact.distanceMiles, 4.1);
   assert.equal(contact && contact.emailSource, "inform");
   const overridden = normalizeCrmContact({

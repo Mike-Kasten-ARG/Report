@@ -2,6 +2,7 @@ import Link from "next/link";
 import { UiEmpty } from "../../components/UiStates";
 import type { CrmQuote } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
+import { displayCompanyName, displayStatus, displayText } from "../../lib/format/quality";
 import { crmOpportunityHref, crmQuoteHref } from "../../lib/crm/opportunityRoutes";
 
 function statusClass(status: string) {
@@ -36,7 +37,7 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
               <tr key={quote.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
                 <td className="px-4 py-3">
                   <Link href={href} className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2">
-                    {quote.quoteNumber || quote.name || quote.id}
+                    {displayText(quote.quoteNumber || quote.name || quote.id)}
                   </Link>
                   {quote.name && quote.name !== quote.quoteNumber ? (
                     <p className="mt-0.5 text-xs text-m-text-muted">{quote.name}</p>
@@ -45,10 +46,10 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                 <td className="px-4 py-3">
                   {quote.accountHref ? (
                     <Link href={quote.accountHref} className="text-m-accent hover:underline">
-                      {quote.accountName || quote.nteCustomerId}
+                      {displayCompanyName(quote.accountName, { empty: "" }) || quote.nteCustomerId}
                     </Link>
                   ) : (
-                    <span className="text-white/90">{quote.accountName || "—"}</span>
+                    <span className="text-white/90">{displayCompanyName(quote.accountName)}</span>
                   )}
                   {quote.custNum ? (
                     <p className="mt-0.5 text-xs text-m-text-muted">cust {quote.custNum}</p>
@@ -56,7 +57,7 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                 </td>
                 <td className="px-4 py-3">
                   <span className={"inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize " + statusClass(quote.status)}>
-                    {quote.status || "—"}
+                    {displayStatus(quote.status)}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-white/90">{formatCrmMoney(quote.amount)}</td>

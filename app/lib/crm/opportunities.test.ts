@@ -190,6 +190,8 @@ test("column picker and parsers", function () {
   assert.equal(parseProbability(40), 40);
   assert.equal(parseDateField("2026-09-16T12:00:00.000Z"), "2026-09-16");
   assert.equal(formatCrmMoney(1200), "$1,200");
+  assert.equal(formatCrmMoney(-36.61), "-$36.61");
+  assert.equal(String(formatCrmMoney(-36.61)).indexOf("$-"), -1);
   assert.equal(formatCrmMoney(null), "—");
 });
 
@@ -312,6 +314,14 @@ test("opportunity book scope matches nte_customer cust_num, not opportunity.owne
   assert.match(src, /o\.\$\{ident\(cols\.stage\)\}::text AS stage/);
   assert.doesNotMatch(src, /customerSalesmanWhere/);
   assert.doesNotMatch(src, /CUST_SALESMAN/);
+});
+
+test("open opportunities page loads accounts in parallel with the pipeline", function () {
+  const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../crm/opportunities/page.tsx"), "utf8");
+  assert.match(page, /Promise\.all\(\[/);
+  assert.match(page, /listCrmOpportunities/);
+  assert.match(page, /listCrmAccounts/);
+  assert.doesNotMatch(page, /commission/i);
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {

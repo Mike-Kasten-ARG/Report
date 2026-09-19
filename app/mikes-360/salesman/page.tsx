@@ -30,6 +30,7 @@ import {
   Mikes360Header,
   Mikes360Identity,
   Mikes360Loading,
+  Mikes360Trust,
   SliceError,
   money,
   trendText,
@@ -81,7 +82,9 @@ export default function Salesman360Page() {
     },
     [query.year, query.month, salesman, query.branch, query.tenantId]
   );
-  const { data, loading, error } = use360Load("/api/mikes-360/salesman" + suffix);
+  const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
+    "/api/mikes-360/salesman" + suffix
+  );
 
   const identity = (data && data.identity) || (salesman ? { name: salesman, code: "", letter: "", letterLabel: "" } : null);
   const sales = data && data.sales;
@@ -133,11 +136,16 @@ export default function Salesman360Page() {
         />
       </div>
 
-      {error ? <Mikes360Error title="Salesman 360" error={error} /> : null}
+      <Mikes360Trust
+        asOf={data && (data.asOf || (data.windows && data.windows.asOf))}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !data}
+        filling={filling}
+      />
+      {error && !data ? <Mikes360Error title="Salesman 360" error={error} /> : null}
       {loading && !data ? <Mikes360Loading /> : null}
-      {loading && data && identity ? (
-        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "salesman"}…</p>
-      ) : null}
       {!identity && !loading ? (
         <p className="text-m-text-muted">Choose a salesman to open the 360.</p>
       ) : identity && data ? (
@@ -303,6 +311,7 @@ export default function Salesman360Page() {
                   { key: "growthPct", label: "YoY", format: "pct" },
                 ]}
                 rows={(topCustomers && topCustomers.rows) || []}
+                filling={filling}
               />
               <SliceError label="Top customers" error={data && data.topCustomers && data.topCustomers.error} />
             </div>
@@ -322,6 +331,7 @@ export default function Salesman360Page() {
                   { key: "drop", label: "GP vs LY", format: "money" },
                 ]}
                 rows={(margin && margin.needsAttention) || []}
+                filling={filling}
               />
               <SliceError label="Margin" error={data && data.margin && data.margin.error} />
             </div>
@@ -342,6 +352,7 @@ export default function Salesman360Page() {
                   { key: "gp", label: "GP $", format: "money" },
                 ]}
                 rows={(invoices && invoices.recent) || []}
+                filling={filling}
               />
               <SliceError label="Invoices" error={data && data.invoices && data.invoices.error} />
             </div>
@@ -362,6 +373,7 @@ export default function Salesman360Page() {
                   { key: "openMdse", label: "Open $", format: "money" },
                 ]}
                 rows={(orders && orders.recent) || []}
+                filling={filling}
               />
               <SliceError label="Orders" error={data && data.orders && data.orders.error} />
             </div>
@@ -382,6 +394,7 @@ export default function Salesman360Page() {
                   { key: "quoted", label: "Quoted $", format: "money" },
                 ]}
                 rows={(quotes && quotes.recent) || []}
+                filling={filling}
               />
               <SliceError label="Quotes" error={data && data.quotes && data.quotes.error} />
             </div>

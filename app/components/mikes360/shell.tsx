@@ -1,22 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { compactMoney } from "../OpenOrderControls";
-import { UiEmpty, UiError, UiLoading } from "../UiStates";
+import { formatDate, formatMoneyCompact, formatPct } from "../../lib/format/display";
+import { displayText } from "../../lib/format/quality";
+import {
+  ChartSkeleton,
+  DataTimestamp,
+  DashPageSkeleton,
+  KpiSkeletonGrid,
+  LoadStatus,
+  TableSkeleton,
+} from "../DashLoadStates";
+import { UiEmpty, UiError } from "../UiStates";
 
 export function money(n: any) {
-  return compactMoney(Number(n) || 0);
+  return formatMoneyCompact(n);
 }
 
 export function trendText(pct: any, vs: any) {
-  if (pct == null || !Number.isFinite(Number(pct))) return undefined;
-  const rounded = Number(pct);
-  return (rounded >= 0 ? "+" : "") + rounded.toFixed(1) + "% vs " + vs;
+  const n = Number(pct);
+  if (pct == null || !Number.isFinite(n)) return undefined;
+  return (n > 0 ? "+" : "") + formatPct(n, { alreadyPercent: true, digits: 1 }) + " vs " + vs;
 }
 
 export function fmtDate(value: any) {
-  const text = String(value || "").slice(0, 10);
-  return text || "—";
+  return formatDate(value);
 }
 
 export function KpiLink({ href, children }: { href: string; children: any }) {
@@ -36,7 +44,20 @@ export function SliceError({ label, error }: { label: string; error?: string }) 
   );
 }
 
-export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[]; empty: string }) {
+export function MiniTable({
+  columns,
+  rows,
+  empty,
+  filling,
+}: {
+  columns: any[];
+  rows: any[];
+  empty: string;
+  filling?: boolean;
+}) {
+  if (filling && (!rows || !rows.length)) {
+    return <TableSkeleton rows={4} />;
+  }
   if (!rows || !rows.length) {
     return <UiEmpty>{empty}</UiEmpty>;
   }
@@ -69,12 +90,8 @@ export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[
                       : col.format === "date"
                         ? fmtDate(raw)
                         : col.format === "pct"
-                          ? raw == null || !Number.isFinite(Number(raw))
-                            ? "—"
-                            : Number(raw).toFixed(1) + "%"
-                          : raw == null || raw === ""
-                            ? "—"
-                            : raw;
+                          ? formatPct(raw, { alreadyPercent: true, digits: 1 })
+                          : displayText(raw, { keepUnknown: true });
                   return (
                     <td key={col.key} className="px-3 py-2 text-white/90 whitespace-nowrap">
                       {col.href && raw ? (
@@ -97,7 +114,68 @@ export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[
 }
 
 export function Mikes360Loading() {
-  return <UiLoading label="Loading 360 view" />;
+  return <DashPageSkeleton kpis={4} charts={1} tables={1} />;
+}
+
+export function Mikes360Trust({
+  asOf,
+  cachedAt,
+  fetchedAt,
+  fromCache,
+  loading,
+  filling,
+}: {
+  asOf?: string | null;
+  cachedAt?: string | null;
+  fetchedAt?: string | null;
+  fromCache?: boolean;
+  loading?: boolean;
+  filling?: boolean;
+}) {
+  return (
+    <>
+      <DataTimestamp
+        asOf={asOf}
+        calculatedAt={fetchedAt}
+        cachedAt={fromCache ? cachedAt : null}
+        refreshing={!!(fromCache && (loading || filling))}
+        extra="360 numbers come from the same tenant dashes — not invented."
+      />
+      <LoadStatus
+        loading={!!loading}
+        filling={!!filling}
+        fromCache={fromCache}
+        personality={
+          filling
+            ? fromCache
+              ? "Cached 360 is up — filling charts and tables…"
+              : "Reading the books… KPIs first."
+            : loading
+              ? "Reading the books… KPIs first."
+              : undefined
+        }
+      />
+    </>
+  );
+}
+
+export function Mikes360SliceGate({
+  ready,
+  filling,
+  kind,
+  children,
+}: {
+  ready: boolean;
+  filling?: boolean;
+  kind: "chart" | "table" | "kpis";
+  children: any;
+}) {
+  if (!ready && filling) {
+    if (kind === "chart") return <ChartSkeleton />;
+    if (kind === "kpis") return <KpiSkeletonGrid count={4} />;
+    return <TableSkeleton rows={4} />;
+  }
+  return children;
 }
 
 export function Mikes360Error({ title, error }: { title: string; error: string }) {

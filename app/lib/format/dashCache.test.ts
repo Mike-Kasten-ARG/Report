@@ -2,23 +2,36 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   BRIEF_CACHE_KIND,
+  bindDashCacheSession,
   briefCacheKey,
+  clearAllDashCache,
   dashCacheKey,
+  dashCacheSessionStamp,
   readDashCache,
   writeDashCache,
 } from "./dashCache";
 
 function memory() {
   const map: Record<string, string> = {};
+  const keys: string[] = [];
   return {
     getItem: function (key: string) {
       return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
     },
     setItem: function (key: string, value: string) {
+      if (!Object.prototype.hasOwnProperty.call(map, key)) keys.push(key);
       map[key] = value;
     },
     removeItem: function (key: string) {
       delete map[key];
+      const idx = keys.indexOf(key);
+      if (idx >= 0) keys.splice(idx, 1);
+    },
+    key: function (index: number) {
+      return keys[index] || null;
+    },
+    get length() {
+      return keys.length;
     },
   };
 }
@@ -40,4 +53,17 @@ test("read/write keeps payload and expires stale rows", function () {
   assert.equal((hit.data as { ytd: number }).ytd, 100);
   const stale = readDashCache(key, 1000, store, now.getTime() + 5000);
   assert.equal(stale, null);
+});
+
+test("session stamp change and sign-out wipe Brief and CRM cache rows", function () {
+  const store = memory();
+  const key = briefCacheKey("?year=2026", false);
+  writeDashCache(key, BRIEF_CACHE_KIND, "?year=2026", { ytd: 100 }, false, store);
+  bindDashCacheSession(dashCacheSessionStamp({ userId: "u1", tenantId: "t1", isMaster: false }), store);
+  assert.ok(readDashCache(key, 60 * 60 * 1000, store));
+  bindDashCacheSession(dashCacheSessionStamp({ userId: "u1", tenantId: "t2", isMaster: false }), store);
+  assert.equal(readDashCache(key, 60 * 60 * 1000, store), null);
+  writeDashCache(key, BRIEF_CACHE_KIND, "?year=2026", { ytd: 200 }, false, store);
+  clearAllDashCache(store);
+  assert.equal(readDashCache(key, 60 * 60 * 1000, store), null);
 });

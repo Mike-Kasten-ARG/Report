@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   CRM_ACCOUNTS_FULL_LIMIT,
   CRM_ACCOUNTS_LITE_LIMIT,
@@ -11,6 +14,8 @@ import {
   parseLiteFlag,
   sliceLiteList,
 } from "./chromeLoad";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 test("parseLiteFlag treats 1/true/yes as lite", function () {
   assert.equal(parseLiteFlag("1"), true);
@@ -33,6 +38,23 @@ test("liteTotalGuess enables Next when the lite page was truncated", function ()
   assert.equal(liteTotalGuess(1, 50, 12, false), 12);
   assert.equal(liteTotalGuess(2, 50, 50, true), 101);
   assert.equal(CRM_ACCOUNTS_LITE_LIMIT < CRM_ACCOUNTS_FULL_LIMIT, true);
+});
+
+test("CRM list clients show a timestamp and never leave a blank spinner", function () {
+  const accounts = readFileSync(join(here, "../../crm/accounts/AccountsListClient.tsx"), "utf8");
+  const contacts = readFileSync(join(here, "../../crm/contacts/CrmContactsClient.tsx"), "utf8");
+  const today = readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8");
+  const activity = readFileSync(join(here, "../../crm/activity/CrmActivityClient.tsx"), "utf8");
+  const field = readFileSync(join(here, "../../crm/today/CrmFieldClient.tsx"), "utf8");
+  const pending = readFileSync(join(here, "../../components/crm/CrmListPending.tsx"), "utf8");
+  assert.match(accounts, /CrmTrust/);
+  assert.match(contacts, /CrmTrust/);
+  assert.match(today, /CrmTrust/);
+  assert.match(activity, /CrmTrust/);
+  assert.match(field, /CrmTrust/);
+  assert.match(pending, /Reading the books/);
+  assert.doesNotMatch(activity, /UiLoading/);
+  assert.doesNotMatch(field, /UiLoading/);
 });
 
 test("empty copy distinguishes search miss from a vacant book", function () {

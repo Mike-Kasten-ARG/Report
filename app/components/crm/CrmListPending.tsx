@@ -1,5 +1,5 @@
-/** Compact list placeholder — not a full-page hang spinner. */
-export default function CrmListPending({ label }: { label: string }) {
+/** Compact list placeholder matching the finished table — not a blank hang. */
+export default function CrmListPending({ label = "Reading the books…" }: { label?: string }) {
   return (
     <div className="ui-card overflow-hidden" role="status" aria-live="polite" aria-label={label}>
       <div className="border-b border-m-border px-4 py-3">

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DataTimestamp } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { listCrmQuotes, type CrmQuote } from "../../lib/crm/opportunities";
@@ -55,6 +56,7 @@ export default async function CrmQuotesPage({
         existing <code className="text-white/80">nte_customer.cust_num</code>. Converted quotes deep-link the booked
         SO.
       </p>
+      <DataTimestamp asOf={new Date().toISOString().slice(0, 10)} extra="Quote book from public.nte_quotes_h" />
       <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="ui-card px-4 py-3">
           <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Open</dt>

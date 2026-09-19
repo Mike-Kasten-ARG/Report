@@ -3,11 +3,22 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
-import { UiError, UiLoading } from "../../components/UiStates";
+import { CrmTrust } from "../../components/crm/CrmTrust";
+import CrmListPending from "../../components/crm/CrmListPending";
+import { UiError } from "../../components/UiStates";
 import { crmActivityNoteTypeLabel, type CrmActivityNote, type CrmLastTouch } from "../../lib/crm/activityModel";
 import { fetchCrmActivity } from "../../lib/crm/activityClient";
 import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF } from "../../lib/crm/nav";
+import { formatDateTime } from "../../lib/format/display";
+import { displayCompanyName, displayPersonName, displayText } from "../../lib/format/quality";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { CRM_ACTIVITY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
+
+type ActivityCachePayload = {
+  notes: CrmActivityNote[];
+  lastTouches: CrmLastTouch[];
+};
 
 function firstParam(value?: string | string[]): string {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -15,11 +26,7 @@ function firstParam(value?: string | string[]): string {
 }
 
 function fmtStamp(value: string) {
-  const raw = String(value || "");
-  if (!raw) return "—";
-  const date = raw.slice(0, 10);
-  const time = raw.length >= 16 ? raw.slice(11, 16) : "";
-  return time ? date + " " + time : date;
+  return formatDateTime(value);
 }
 
 export default function CrmActivityClient({
@@ -36,6 +43,10 @@ export default function CrmActivityClient({
   const [lastTouches, setLastTouches] = useState<CrmLastTouch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const filters = useMemo(
     function () {
@@ -52,15 +63,48 @@ export default function CrmActivityClient({
   useEffect(
     function () {
       let cancelled = false;
-      setLoading(true);
       setError("");
-      fetchCrmActivity(filters).then(function (data) {
-        if (cancelled) return;
-        setNotes(data.notes);
-        setLastTouches(data.lastTouches);
-        setError(data.error || "");
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix([filters.entityType, filters.entityId, filters.nteCustomerId]);
+      const cached = readListCache<ActivityCachePayload>(CRM_ACTIVITY_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.notes) && cached.data.notes.length) {
+        setNotes(cached.data.notes);
+        setLastTouches(cached.data.lastTouches || []);
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
         setLoading(false);
-      });
+        setRefreshing(true);
+      } else {
+        setFromCache(false);
+        setCachedAt(null);
+        setLoading(true);
+        setRefreshing(true);
+      }
+      fetchCrmActivity(filters)
+        .then(function (data) {
+          if (cancelled) return;
+          setNotes(data.notes);
+          setLastTouches(data.lastTouches);
+          setError(data.error || "");
+          setLoading(false);
+          setRefreshing(false);
+          setFetchedAt(new Date().toISOString());
+          if (!data.error) setFromCache(false);
+          if (!data.error && data.notes.length) {
+            writeListCache(
+              CRM_ACTIVITY_CACHE_KIND,
+              suffix,
+              { notes: data.notes, lastTouches: data.lastTouches },
+              demoOn
+            );
+          }
+        })
+        .catch(function () {
+          if (cancelled) return;
+          setError("Failed to load activity");
+          setLoading(false);
+          setRefreshing(false);
+        });
       return function () {
         cancelled = true;
       };
@@ -94,11 +138,23 @@ export default function CrmActivityClient({
         })}
       </div>
 
-      {loading ? (
+      <div className="mt-4">
+        <CrmTrust
+          asOf={fetchedAt || cachedAt}
+          cachedAt={cachedAt}
+          fetchedAt={fetchedAt}
+          fromCache={fromCache}
+          loading={loading && !notes.length && !lastTouches.length}
+          refreshing={refreshing}
+          extra="Notes and last-touch from public.crm_activities"
+        />
+      </div>
+
+      {loading && !notes.length && !lastTouches.length ? (
         <div className="mt-6">
-          <UiLoading label="Loading activity" />
+          <CrmListPending label="Reading the books…" />
         </div>
-      ) : error ? (
+      ) : error && !notes.length && !lastTouches.length ? (
         <div className="mt-6">
           <UiError title="Activity" error={error} />
         </div>
@@ -140,7 +196,7 @@ export default function CrmActivityClient({
                       <tr key={row.entityType + ":" + row.entityId} className="border-t border-m-border">
                         <td className="px-3 py-2">
                           <Link href={row.href} className="font-medium text-white hover:text-m-accent hover:underline">
-                            {row.entityName || row.entityId}
+                            {displayCompanyName(row.entityName, { empty: "" }) || row.entityId}
                           </Link>
                         </td>
                         <td className="px-3 py-2 capitalize text-m-text-muted">{row.entityType}</td>
@@ -163,7 +219,7 @@ export default function CrmActivityClient({
                   <li key={row.id} className="ui-card px-4 py-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <Link href={row.href} className="text-sm font-medium text-white hover:text-m-accent hover:underline">
-                        {row.entityName || row.entityId}
+                        {displayCompanyName(row.entityName, { empty: "" }) || row.entityId}
                       </Link>
                       <p className="text-xs text-m-text-muted">{fmtStamp(row.createdAt)}</p>
                     </div>
@@ -171,10 +227,10 @@ export default function CrmActivityClient({
                       {crmActivityNoteTypeLabel(row.noteType)} · {row.entityType}
                     </p>
                     {row.subject && row.subject !== row.body ? (
-                      <p className="mt-2 text-sm font-medium text-white">{row.subject}</p>
+                      <p className="mt-2 text-sm font-medium text-white">{displayText(row.subject)}</p>
                     ) : null}
-                    <p className="mt-2 whitespace-pre-wrap text-sm text-m-text">{row.body}</p>
-                    <p className="mt-2 text-xs text-m-text-muted">{row.createdBy || "Unknown"}</p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-m-text">{displayText(row.body)}</p>
+                    <p className="mt-2 text-xs text-m-text-muted">{displayPersonName(row.createdBy)}</p>
                   </li>
                 );
               })}

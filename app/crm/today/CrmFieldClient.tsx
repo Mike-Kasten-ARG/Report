@@ -7,7 +7,9 @@ import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
 import CrmTodayLogSlot from "../../components/crm/CrmTodayLogSlot";
 import CrmTodayStageSlot from "../../components/crm/CrmTodayStageSlot";
 import PrepThisMeetingButton from "../../components/crm/PrepThisMeetingButton";
-import { UiError, UiLoading } from "../../components/UiStates";
+import { CrmTrust } from "../../components/crm/CrmTrust";
+import CrmListPending from "../../components/crm/CrmListPending";
+import { UiError } from "../../components/UiStates";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import {
   applyNearMeDistances,
@@ -20,7 +22,15 @@ import {
 } from "../../lib/crm/fieldPath";
 import { fetchFieldFollowUps } from "../../lib/crm/fieldPathClient";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { displayCompanyName, displayText } from "../../lib/format/quality";
+import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
+
+type TodayCachePayload = {
+  followUps: CrmFieldFollowUp[];
+  source: string;
+};
 
 type FilterId = "all" | "calls" | "opps";
 
@@ -52,20 +62,52 @@ export default function CrmFieldClient({
   const [source, setSource] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<FilterId>("all");
 
   const load = useCallback(
     function () {
       let cancelled = false;
-      setLoading(true);
       setError("");
-      fetchFieldFollowUps(date).then(function (data) {
-        if (cancelled) return;
-        setRows(data.followUps);
-        setSource(data.source);
-        setError(data.error || "");
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix([date]);
+      const cached = readListCache<TodayCachePayload>(CRM_TODAY_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.followUps) && cached.data.followUps.length) {
+        setRows(cached.data.followUps);
+        setSource(cached.data.source || "");
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
         setLoading(false);
-      });
+        setRefreshing(true);
+      } else {
+        setFromCache(false);
+        setCachedAt(null);
+        setLoading(true);
+        setRefreshing(true);
+      }
+      fetchFieldFollowUps(date)
+        .then(function (data) {
+          if (cancelled) return;
+          setRows(data.followUps);
+          setSource(data.source);
+          setError(data.error || "");
+          setLoading(false);
+          setRefreshing(false);
+          setFetchedAt(new Date().toISOString());
+          if (!data.error) setFromCache(false);
+          if (!data.error && data.followUps.length) {
+            writeListCache(CRM_TODAY_CACHE_KIND, suffix, { followUps: data.followUps, source: data.source }, demoOn);
+          }
+        })
+        .catch(function () {
+          if (cancelled) return;
+          setError("Failed to load today’s list");
+          setLoading(false);
+          setRefreshing(false);
+        });
       return function () {
         cancelled = true;
       };
@@ -158,11 +200,23 @@ export default function CrmFieldClient({
         </p>
       ) : null}
 
-      {loading ? (
+      <div className="mt-4">
+        <CrmTrust
+          asOf={date || fetchedAt || cachedAt}
+          cachedAt={cachedAt}
+          fetchedAt={fetchedAt}
+          fromCache={fromCache}
+          loading={loading && !rows.length}
+          refreshing={refreshing}
+          extra="Today’s field list from the CRM book"
+        />
+      </div>
+
+      {loading && !rows.length ? (
         <div className="mt-6">
-          <UiLoading label="Loading today’s list" />
+          <CrmListPending label="Reading the books…" />
         </div>
-      ) : error ? (
+      ) : error && !rows.length ? (
         <div className="mt-6">
           <UiError title="Today" error={error} />
         </div>
@@ -198,16 +252,18 @@ export default function CrmFieldClient({
                       {nearMe.status === "ready" ? " · " + formatFieldMiles(row.distanceMiles) : ""}
                     </p>
                     <Link href={row.href} className="mt-1 block text-base font-semibold text-white hover:text-m-accent">
-                      {row.title}
+                      {displayCompanyName(row.title, { empty: "" }) || displayText(row.title)}
                     </Link>
                     {row.accountName && row.accountName !== row.title ? (
-                      <p className="mt-0.5 text-sm text-m-text-muted">{row.accountName}</p>
+                      <p className="mt-0.5 text-sm text-m-text-muted">{displayCompanyName(row.accountName)}</p>
                     ) : null}
                     {row.nextAction || row.body ? (
-                      <p className="mt-2 line-clamp-2 text-sm text-m-text">{row.nextAction || row.body}</p>
+                      <p className="mt-2 line-clamp-2 text-sm text-m-text">
+                        {displayText(row.nextAction || row.body)}
+                      </p>
                     ) : null}
                     {row.followUpAt ? (
-                      <p className="mt-1 text-xs text-m-text-muted">follow_up_at {row.followUpAt}</p>
+                      <p className="mt-1 text-xs text-m-text-muted">{formatFieldDateLabel(row.followUpAt)}</p>
                     ) : null}
                   </div>
                   {row.completed ? <p className="text-xs text-m-text-muted">Done</p> : null}
