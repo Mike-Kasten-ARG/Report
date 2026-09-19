@@ -15,12 +15,14 @@ import {
   type ImportHealthReport,
 } from "./importHealth";
 import { loadImportRecon, type ReconReport } from "./importRecon";
+import { loadImportDollarRecon, type DollarReconReport } from "./importDollarRecon";
 import { loadLatestImportHealthSnapshot, saveImportHealthSnapshot } from "./importHealthStore";
 
 export { toImportHealthUiPayload } from "./importHealthPayload";
 
 export type ImportHealthPageReport = ImportHealthReport & {
   recon: ReconReport;
+  dollarRecon: DollarReconReport;
   tenantLabel?: string;
 };
 
@@ -109,13 +111,20 @@ export async function loadImportHealthPage(opts: {
     }
   }
 
-  const recon = await loadImportRecon({
-    companyTag: companyTag,
-    query: opts.query,
-    schema: schema,
-    crmQuery: crmQuery,
-    crmSchema: crmSchema,
-  });
+  const [recon, dollarRecon] = await Promise.all([
+    loadImportRecon({
+      companyTag: companyTag,
+      query: opts.query,
+      schema: schema,
+      crmQuery: crmQuery,
+      crmSchema: crmSchema,
+    }),
+    loadImportDollarRecon({
+      companyTag: companyTag,
+      query: opts.query,
+      schema: schema,
+    }),
+  ]);
 
   const report = await loadImportHealth({
     companyTag: companyTag,
@@ -140,7 +149,13 @@ export async function loadImportHealthPage(opts: {
       ) {
         const saved = await saveImportHealthSnapshot({
           companyTag: companyTag,
-          payload: snapshotPayloadFromDomains(report.domains),
+          payload: Object.assign({}, snapshotPayloadFromDomains(report.domains), {
+            dollarRecon: {
+              summary: dollarRecon.summary,
+              toleranceCents: dollarRecon.toleranceCents,
+              rows: dollarRecon.rows,
+            },
+          }),
         });
         report.snapshotAt = saved ? saved.capturedAt : previousCapturedAt;
       } else {
@@ -178,5 +193,6 @@ export async function loadImportHealthPage(opts: {
     snapshotNote: report.snapshotNote,
     freshness: report.freshness,
     recon: recon,
+    dollarRecon: dollarRecon,
   };
 }

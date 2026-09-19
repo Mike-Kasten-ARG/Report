@@ -20,6 +20,8 @@ import {
   type ImportHealthUiPayload,
   type ImportHealthUiProduct,
   type ImportHealthUiProductState,
+  type ImportHealthUiDollarRow,
+  type ImportHealthUiDollarStatus,
   type ImportHealthUiReconCheck,
   type ImportHealthUiStatus,
 } from "../../lib/importHealth/uiContract";
@@ -46,8 +48,10 @@ function countReconByStatus(checks: ImportHealthUiReconCheck[]) {
   return counts;
 }
 
-function statusClass(status: ImportHealthUiStatus | ImportHealthUiProductState | ImportHealthUiReconCheck["status"] | "ok") {
-  if (status === "fresh" || status === "ok") {
+function statusClass(
+  status: ImportHealthUiStatus | ImportHealthUiProductState | ImportHealthUiReconCheck["status"] | ImportHealthUiDollarStatus | "ok"
+) {
+  if (status === "fresh" || status === "ok" || status === "reconciled") {
     return "bg-emerald-950/50 text-emerald-200 border-emerald-800/60";
   }
   if (status === "running") {
@@ -69,7 +73,7 @@ function StatusPill({
   status,
   label,
 }: {
-  status: ImportHealthUiStatus | ImportHealthUiProductState | ImportHealthUiReconCheck["status"] | "ok";
+  status: ImportHealthUiStatus | ImportHealthUiProductState | ImportHealthUiReconCheck["status"] | ImportHealthUiDollarStatus | "ok";
   label: string;
 }) {
   return (
@@ -117,6 +121,13 @@ function ProductCard({ product }: { product: ImportHealthUiProduct }) {
       {product.note ? <p className="text-xs text-m-text-muted leading-relaxed">{product.note}</p> : null}
     </div>
   );
+}
+
+function dollarLabel(status: ImportHealthUiDollarStatus) {
+  if (status === "reconciled") return "Reconciled";
+  if (status === "diff") return "Diff";
+  if (status === "skipped") return "Skipped";
+  return "Missing";
 }
 
 function reconLabel(status: ImportHealthUiReconCheck["status"]) {
@@ -230,6 +241,8 @@ export default function DataFreshnessClient() {
   for (let i = 0; i < allChecks.length; i++) {
     if (reconFilter === "all" || allChecks[i].status === reconFilter) checks.push(allChecks[i]);
   }
+  const dollarRecon = data.dollarRecon;
+  const dollarRows: ImportHealthUiDollarRow[] = dollarRecon && Array.isArray(dollarRecon.rows) ? dollarRecon.rows : [];
 
   return (
     <div>
@@ -449,6 +462,61 @@ export default function DataFreshnessClient() {
               ? "No reconciliation checks match this status filter."
               : "No reconciliation checks ran for this tenant."}
           </p>
+        </UiEmpty>
+      )}
+
+      <div className="mt-10 mb-2">
+        <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Dollar control totals</p>
+        <h2 className="text-lg font-semibold text-white mb-1">ERP vs Ask Mike</h2>
+        <p className="text-sm text-m-text-muted mb-4">
+          Header / extract control totals versus the dollars Ask Mike BI actually rolls up. Reconciled only
+          when the difference is exact $0. Key coverage is not enough — these values must agree.
+        </p>
+        {dollarRecon && dollarRecon.summary ? <p className="text-sm text-m-text-muted mb-4">{dollarRecon.summary}</p> : null}
+      </div>
+
+      {dollarRows.length ? (
+        <div className="overflow-x-auto border border-m-border rounded-xl" data-testid="import-health-dollar-recon">
+          <table className="w-full text-sm">
+            <thead className="bg-m-card text-left text-[11px] uppercase tracking-wider text-m-text-muted">
+              <tr>
+                <th className="px-3 py-2 font-medium">Metric</th>
+                <th className="px-3 py-2 font-medium">ERP</th>
+                <th className="px-3 py-2 font-medium">Ask Mike</th>
+                <th className="px-3 py-2 font-medium">Difference</th>
+                <th className="px-3 py-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dollarRows.map(function (row) {
+                return (
+                  <tr key={row.id} className="border-t border-m-border/70 align-top" data-testid={"import-health-dollar-" + row.id}>
+                    <td className="px-3 py-2.5 text-white">
+                      {row.label}
+                      {row.note ? <p className="text-xs text-m-text-muted mt-1 leading-relaxed">{row.note}</p> : null}
+                      {row.erpSource || row.askMikeSource ? (
+                        <p className="text-[11px] text-m-text-muted/80 mt-1 font-mono leading-relaxed">
+                          {row.erpSource}
+                          {row.erpSource && row.askMikeSource ? " → " : ""}
+                          {row.askMikeSource}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.erpLabel}</td>
+                    <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.askMikeLabel}</td>
+                    <td className="px-3 py-2.5 text-m-text-muted tabular-nums whitespace-nowrap">{row.diffLabel}</td>
+                    <td className="px-3 py-2.5">
+                      <StatusPill status={row.status} label={dollarLabel(row.status)} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <UiEmpty>
+          <p className="text-sm text-m-text-muted">No dollar control totals ran for this tenant.</p>
         </UiEmpty>
       )}
     </div>

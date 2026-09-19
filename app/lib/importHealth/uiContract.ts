@@ -11,6 +11,7 @@ export type ImportHealthUiStatus = "fresh" | "stale" | "failed" | "partial" | "r
 export type ImportHealthUiProductState = ImportHealthUiStatus | "not_licensed" | "not_configured";
 export type ImportHealthUiJobState = "success" | "failed" | "running" | "queued" | "unknown";
 export type ImportHealthUiReconStatus = "ok" | "watch" | "gap" | "missing" | "skipped";
+export type ImportHealthUiDollarStatus = "reconciled" | "diff" | "missing" | "skipped";
 
 export type ImportHealthUiProduct = {
   id: "bi" | "crm";
@@ -81,6 +82,28 @@ export type ImportHealthUiReconCheck = {
   samples: ImportHealthUiReconSample[];
 };
 
+export type ImportHealthUiDollarRow = {
+  id: string;
+  label: string;
+  domainId: string;
+  status: ImportHealthUiDollarStatus;
+  erp: number | null;
+  askMike: number | null;
+  diff: number | null;
+  erpLabel: string;
+  askMikeLabel: string;
+  diffLabel: string;
+  erpSource: string;
+  askMikeSource: string;
+  note: string;
+};
+
+export type ImportHealthUiDollarRecon = {
+  summary: string;
+  toleranceCents: number;
+  rows: ImportHealthUiDollarRow[];
+};
+
 export type ImportHealthUiPayload = {
   timezone: string;
   overall: ImportHealthUiStamp | null;
@@ -95,6 +118,7 @@ export type ImportHealthUiPayload = {
   domains: ImportHealthUiDomain[];
   errors: ImportHealthUiError[];
   recon: { summary: string; checks: ImportHealthUiReconCheck[]; partialDomainIds?: string[] };
+  dollarRecon: ImportHealthUiDollarRecon;
   sourceMode: "watermark" | "load-column" | "as-of-fallback" | "empty";
   sourceSummary: string;
   snapshotAt: string | null;
@@ -205,6 +229,57 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
       },
     ],
     partialDomainIds: ["inventory"],
+  },
+  dollarRecon: {
+    summary: "Sample dollar control — merchandise agrees; freight is a $40 Diff so the table is not empty.",
+    toleranceCents: 0,
+    rows: [
+      {
+        id: "invoice-revenue",
+        label: "Invoice revenue",
+        domainId: "invoices",
+        status: "reconciled",
+        erp: 8061245,
+        askMike: 8061245,
+        diff: 0,
+        erpLabel: "$8,061,245",
+        askMikeLabel: "$8,061,245",
+        diffLabel: "$0",
+        erpSource: "SUM(nte_invoice_h.inv_amount)",
+        askMikeSource: "SUM(nte_invoice_d LINE.EXT) + header frt + tax + misc",
+        note: "Sample: ERP control and Ask Mike agree to the dollar.",
+      },
+      {
+        id: "merchandise",
+        label: "Merchandise amount",
+        domainId: "invoices",
+        status: "reconciled",
+        erp: 7800000,
+        askMike: 7800000,
+        diff: 0,
+        erpLabel: "$7,800,000",
+        askMikeLabel: "$7,800,000",
+        diffLabel: "$0",
+        erpSource: "SUM(nte_invoice_h.mdse_amt)",
+        askMikeSource: "SUM(nte_invoice_d.LINE.EXT)",
+        note: "Sample merchandise header vs lines.",
+      },
+      {
+        id: "freight",
+        label: "Freight",
+        domainId: "invoices",
+        status: "diff",
+        erp: 18400,
+        askMike: 18360,
+        diff: -40,
+        erpLabel: "$18,400",
+        askMikeLabel: "$18,360",
+        diffLabel: "−$40",
+        erpSource: "SUM(nte_invoice_h.frt)",
+        askMikeSource: "Invoice Dash header frt",
+        note: "Sample Diff — dollar values must agree.",
+      },
+    ],
   },
   sourceMode: "load-column",
   sourceSummary: "Sample load columns for UI review. Live extract stamps replace this when GET /api/settings/freshness succeeds.",

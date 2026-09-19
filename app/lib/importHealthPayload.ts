@@ -20,11 +20,23 @@ export type ImportHealthUiSource = {
   domains: ImportHealthUiPayload["domains"];
   errors: ImportHealthUiPayload["errors"];
   recon: ImportHealthUiPayload["recon"];
+  dollarRecon?: ImportHealthUiPayload["dollarRecon"];
   sourceMode: ImportHealthUiPayload["sourceMode"];
   sourceSummary: string;
   snapshotAt: string | null;
   snapshotNote: string;
 };
+
+function dollarReconFromReport(report: ImportHealthUiSource): ImportHealthUiPayload["dollarRecon"] {
+  if (report.dollarRecon && Array.isArray(report.dollarRecon.rows)) {
+    return {
+      summary: report.dollarRecon.summary || "",
+      toleranceCents: report.dollarRecon.toleranceCents == null ? 0 : report.dollarRecon.toleranceCents,
+      rows: report.dollarRecon.rows,
+    };
+  }
+  return { summary: "", toleranceCents: 0, rows: [] };
+}
 
 function productsFromReport(report: ImportHealthUiSource): ImportHealthUiPayload["products"] {
   if (report.products && report.products.bi && report.products.crm) {
@@ -62,6 +74,7 @@ export function toImportHealthUiPayload(report: ImportHealthUiSource, tenantLabe
     }),
     errors: report.errors,
     recon: report.recon,
+    dollarRecon: dollarReconFromReport(report),
     sourceMode: report.sourceMode,
     sourceSummary: report.sourceSummary,
     snapshotAt: report.snapshotAt,
