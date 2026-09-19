@@ -17,6 +17,8 @@ import {
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
+import StatementChrome from "../../components/StatementChrome";
+import StatementLayoutPicker from "../../components/StatementLayoutPicker";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { fmtAcct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
@@ -170,6 +172,7 @@ export default function GlCashFlowPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     setLoading(true);
@@ -185,7 +188,7 @@ export default function GlCashFlowPage() {
         setError(err.message || "Failed to fetch data");
         setLoading(false);
       });
-  }, [query.suffix]);
+  }, [query.suffix, reload]);
 
   if (loading && !data) {
     return <DashPageSkeleton title="Cash Flow Statement" kpis={4} charts={1} tables={1} />;
@@ -213,9 +216,17 @@ export default function GlCashFlowPage() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
-        <h1 className="text-2xl font-bold text-white">Cash Flow Statement</h1>
-        <div className="flex flex-wrap items-center gap-2">
+      <StatementChrome
+        title="Cash Flow Statement"
+        subtitle={
+          "Indirect method · YTD through " +
+          (data?.asOfLabel || "—") +
+          " · starting cash as of " +
+          (data?.beginLabel || "prior year-end") +
+          (data?.layoutName ? " · " + data.layoutName : "") +
+          (data?.savedLayout ? " (saved for this customer)" : "")
+        }
+        badge={
           <span
             className={
               "text-xs px-2.5 py-1 rounded-full border " +
@@ -226,13 +237,23 @@ export default function GlCashFlowPage() {
           >
             {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
           </span>
-          <GlStatementPackageButton querySuffix={query.suffix} />
-        </div>
-      </div>
-      <p className="text-lg text-m-text-muted mb-2">
-        Indirect method · YTD through {data?.asOfLabel || "—"} · starting cash as of {data?.beginLabel || "prior year-end"}
-      </p>
-      <p className="text-sm text-white mb-6 max-w-4xl">{data?.story}</p>
+        }
+        actions={
+          <>
+            <StatementLayoutPicker
+              kind="cf"
+              onActivated={function () {
+                setReload(function (n) {
+                  return n + 1;
+                });
+              }}
+            />
+            <GlStatementPackageButton querySuffix={query.suffix} />
+          </>
+        }
+      >
+        <p className="text-sm text-white mb-6 max-w-4xl">{data?.story}</p>
+      </StatementChrome>
 
       <div className="flex flex-wrap items-stretch gap-2 mb-8">
         <BridgeCard label="Beginning cash" value={data?.beginCash || 0} sub={data?.beginLabel} color={COLORS.cash} />

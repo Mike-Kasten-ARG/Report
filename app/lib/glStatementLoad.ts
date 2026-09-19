@@ -1,34 +1,51 @@
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
-import { loadGlPeriods, parseGlQuery } from "./glLib";
+import { loadGlPeriods, parseGlQuery } from "./glStatement/periodAdapter";
 import {
   accountActivity,
   buildStatement,
   emptyMapping,
+  layoutLineChoices,
   mappingCatalog,
   parseStatementKind,
   type BuiltStatement,
   type StatementKind,
+  type StatementLayout,
   type StatementMapping,
 } from "./glStatement";
-import { loadActiveStatementLayout } from "./glStatement/store";
+import { applyCashFlowLayout } from "./glStatementLayout";
+import { loadActiveStatementLayout, loadStatementLayout } from "./glStatement/store";
 
-async function loadLayoutMeta(tenantId: string | null | undefined, kind: StatementKind) {
+async function resolveSavedLayout(opts: {
+  request?: Request;
+  tenantId?: string | null;
+  kind: StatementKind;
+  layoutId?: string | null;
+}) {
   let mapping: StatementMapping = emptyMapping();
   let layoutName = "";
   let saved = false;
-  if (tenantId) {
-    try {
-      const savedLayout = await loadActiveStatementLayout(tenantId, kind);
-      if (savedLayout) {
-        mapping = savedLayout.mapping;
-        layoutName = savedLayout.name;
-        saved = true;
-      }
-    } catch {
-      mapping = emptyMapping();
-    }
+  let layout: StatementLayout | undefined;
+  if (!opts.tenantId) {
+    return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout };
   }
-  return { mapping: mapping, layoutName: layoutName, savedLayout: saved };
+  let layoutId = String(opts.layoutId || "").trim();
+  if (!layoutId && opts.request) {
+    layoutId = String(new URL(opts.request.url).searchParams.get("layout") || "").trim();
+  }
+  try {
+    const savedLayout = layoutId
+      ? await loadStatementLayout(opts.tenantId, layoutId)
+      : await loadActiveStatementLayout(opts.tenantId, opts.kind);
+    if (savedLayout && savedLayout.kind === opts.kind) {
+      mapping = savedLayout.mapping;
+      layoutName = savedLayout.name;
+      saved = true;
+      layout = savedLayout.definition;
+    }
+  } catch {
+    mapping = emptyMapping();
+  }
+  return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout };
 }
 
 export async function loadBuiltStatement(opts: {
@@ -39,16 +56,21 @@ export async function loadBuiltStatement(opts: {
 }): Promise<BuiltStatement> {
   const q = parseGlQuery(opts.request);
   const kind = opts.kind || parseStatementKind(new URL(opts.request.url).searchParams.get("kind"));
-  const layout = await loadLayoutMeta(opts.tenantId, kind);
+  const saved = await resolveSavedLayout({
+    request: opts.request,
+    tenantId: opts.tenantId,
+    kind: kind,
+  });
   const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
   return buildStatement({
     kind: kind,
     periods: loaded.periods,
     year: q.year,
     month: q.month,
-    mapping: layout.mapping,
-    layoutName: layout.layoutName,
-    savedLayout: layout.savedLayout,
+    mapping: saved.mapping,
+    layout: saved.layout,
+    layoutName: saved.layoutName,
+    savedLayout: saved.saved,
   });
 }
 
@@ -67,8 +89,27 @@ export async function loadStatementPackage(opts: {
   const q = parseGlQuery(opts.request);
   const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
   const year = q.year || loaded.pair.latest;
-  const plLayout = await loadLayoutMeta(opts.tenantId, "pl");
-  const bsLayout = await loadLayoutMeta(opts.tenantId, "bs");
+  const plLayout = await resolveSavedLayout({
+    request: opts.request,
+    tenantId: opts.tenantId,
+    kind: "pl",
+  });
+  const bsLayout = await resolveSavedLayout({
+    request: opts.request,
+    tenantId: opts.tenantId,
+    kind: "bs",
+  });
+  let cashFlow = buildCashFlowStatement(loaded.periods, year, q.month);
+  if (cashFlow && opts.tenantId) {
+    try {
+      const cfSaved = await loadActiveStatementLayout(opts.tenantId, "cf");
+      if (cfSaved && cfSaved.kind === "cf") {
+        cashFlow = applyCashFlowLayout(cashFlow, cfSaved.definition);
+      }
+    } catch {
+      /* keep computed cash flow if layout store is unset */
+    }
+  }
   return {
     year: year,
     month: q.month,
@@ -79,8 +120,9 @@ export async function loadStatementPackage(opts: {
       year: q.year,
       month: q.month,
       mapping: plLayout.mapping,
+      layout: plLayout.layout,
       layoutName: plLayout.layoutName,
-      savedLayout: plLayout.savedLayout,
+      savedLayout: plLayout.saved,
     }),
     bs: buildStatement({
       kind: "bs",
@@ -88,10 +130,11 @@ export async function loadStatementPackage(opts: {
       year: q.year,
       month: q.month,
       mapping: bsLayout.mapping,
+      layout: bsLayout.layout,
       layoutName: bsLayout.layoutName,
-      savedLayout: bsLayout.savedLayout,
+      savedLayout: bsLayout.saved,
     }),
-    cashFlow: buildCashFlowStatement(loaded.periods, year, q.month),
+    cashFlow: cashFlow,
   };
 }
 
@@ -102,15 +145,20 @@ export async function loadStatementMappingPage(opts: {
   kind: StatementKind;
 }) {
   const q = parseGlQuery(opts.request);
-  const kind = opts.kind;
-  const layout = await loadLayoutMeta(opts.tenantId, kind);
+  const saved = await resolveSavedLayout({
+    request: opts.request,
+    tenantId: opts.tenantId,
+    kind: opts.kind,
+  });
   const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
   return {
-    kind: kind,
-    mapping: layout.mapping,
-    layoutName: layout.layoutName,
-    savedLayout: layout.savedLayout,
-    rows: mappingCatalog(loaded.periods, kind, layout.mapping),
+    kind: opts.kind,
+    mapping: saved.mapping,
+    layoutName: saved.layoutName,
+    savedLayout: saved.saved,
+    definition: saved.layout || null,
+    rows: mappingCatalog(loaded.periods, opts.kind, saved.mapping),
+    choices: layoutLineChoices(opts.kind, saved.layout),
   };
 }
 

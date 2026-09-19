@@ -18,6 +18,9 @@ const CHROME = [
   "app/components/AskMike.tsx",
   "app/executive-overview/page.tsx",
   "app/executive-overview/custom/page.tsx",
+  "app/components/StatementChrome.tsx",
+  "app/components/StatementBuilder.tsx",
+  "app/components/StatementLayoutPicker.tsx",
 ];
 
 test("key chrome files have no emoji", function () {

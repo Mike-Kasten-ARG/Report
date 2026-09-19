@@ -13,6 +13,8 @@ export default function GlBalanceSheetPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [reload, setReload] = useState(0);
+
   useEffect(function () {
     const params = new URLSearchParams(query.suffix && query.suffix.charAt(0) === "?" ? query.suffix.slice(1) : query.suffix || "");
     params.set("kind", "bs");
@@ -31,7 +33,7 @@ export default function GlBalanceSheetPage() {
         setError(err.message || "Failed to load balance sheet");
         setLoading(false);
       });
-  }, [query.suffix]);
+  }, [query.suffix, reload]);
 
   if (loading && !data) return <DashPageSkeleton title="Balance Sheet" kpis={0} charts={0} tables={1} />;
   if (error && !data) {
@@ -43,5 +45,16 @@ export default function GlBalanceSheetPage() {
     );
   }
   if (!data) return null;
-  return <GlStatementView data={data} kind="bs" querySuffix={query.suffix} />;
+  return (
+    <GlStatementView
+      data={data}
+      kind="bs"
+      querySuffix={query.suffix}
+      onLayoutChange={function () {
+        setReload(function (n) {
+          return n + 1;
+        });
+      }}
+    />
+  );
 }

@@ -149,7 +149,7 @@ No further owner DDL is required for the 2026-09-16 pack unless `CRM_DATABASE_UR
 | `mom_snapshots` | TODO CREATE | MoM | S/I/U | **DML OK** |
 | `gl_budget` | TODO CREATE | GL budget | S/I/U/D | **DML OK** |
 | `gl_budget_line` | TODO CREATE | GL budget | S/I/U/D | **DML OK** |
-| `gl_statement_layout` | TODO CREATE | GL statement layouts | S/I/U/D | App-owned mapping |
+| `gl_statement_layout` | TODO CREATE | GL statement layouts | S/I/U/D | App-owned mapping + `mapping.definition` jsonb; kind `pl`/`bs`/`cf` (Hermes: `owner-setup.sql`) |
 | `audit_events` | TODO CREATE | audit | S/I | **DML OK** |
 | `user_theme_preferences` | TODO CREATE | user_theme | S/I/U | **DML OK** |
 | `membership_tab_permissions` | TODO CREATE | membership tabs | S/I/U/D | **DML OK** |

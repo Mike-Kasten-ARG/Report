@@ -13,6 +13,8 @@ export default function GlProfitLossPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [reload, setReload] = useState(0);
+
   useEffect(function () {
     const params = new URLSearchParams(query.suffix && query.suffix.charAt(0) === "?" ? query.suffix.slice(1) : query.suffix || "");
     params.set("kind", "pl");
@@ -31,7 +33,7 @@ export default function GlProfitLossPage() {
         setError(err.message || "Failed to load P&L");
         setLoading(false);
       });
-  }, [query.suffix]);
+  }, [query.suffix, reload]);
 
   if (loading && !data) return <DashPageSkeleton title="Profit & Loss" kpis={0} charts={0} tables={1} />;
   if (error && !data) {
@@ -43,5 +45,16 @@ export default function GlProfitLossPage() {
     );
   }
   if (!data) return null;
-  return <GlStatementView data={data} kind="pl" querySuffix={query.suffix} />;
+  return (
+    <GlStatementView
+      data={data}
+      kind="pl"
+      querySuffix={query.suffix}
+      onLayoutChange={function () {
+        setReload(function (n) {
+          return n + 1;
+        });
+      }}
+    />
+  );
 }

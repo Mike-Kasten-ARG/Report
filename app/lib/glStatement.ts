@@ -29,6 +29,8 @@ export type StatementLayoutLine = {
   groupCodes?: string[];
   sumIds?: string[];
   sign?: 1 | -1;
+  /** Presentation only. Hidden lines still roll into subtotals. */
+  hidden?: boolean;
 };
 
 export type StatementLayoutSection = {
@@ -37,7 +39,7 @@ export type StatementLayoutSection = {
 };
 
 export type StatementLayout = {
-  kind: StatementKind;
+  kind: StatementKind | "cf";
   name: string;
   sections: StatementLayoutSection[];
   lines: StatementLayoutLine[];
@@ -377,11 +379,12 @@ export function buildStatement(opts: {
   year: number | null;
   month: number | null;
   mapping?: StatementMapping;
+  layout?: StatementLayout;
   layoutName?: string;
   savedLayout?: boolean;
 }): BuiltStatement {
   const kind = opts.kind;
-  const layout = defaultLayoutFor(kind);
+  const layout = opts.layout && opts.layout.lines && opts.layout.lines.length ? opts.layout : defaultLayoutFor(kind);
   const mapping = opts.mapping || emptyMapping();
   const asOf = resolveStatementAsOf(opts.periods, opts.year, opts.month);
   const priorYear = asOf.year - 1;
@@ -490,6 +493,7 @@ export function buildStatement(opts: {
       }
     }
     computed[def.id] = money;
+    if (def.hidden) continue;
     lines.push({
       id: def.id,
       label: def.label,
@@ -614,12 +618,12 @@ export function mappingCatalog(periods: GlPeriod[], kind: StatementKind, mapping
   return rows;
 }
 
-export function layoutLineChoices(kind: StatementKind) {
-  const layout = defaultLayoutFor(kind);
+export function layoutLineChoices(kind: StatementKind, layout?: StatementLayout) {
+  const src = layout && layout.lines && layout.lines.length ? layout : defaultLayoutFor(kind);
   const out: Array<{ id: string; label: string }> = [];
-  for (let i = 0; i < layout.lines.length; i++) {
-    if (layout.lines[i].kind !== "line") continue;
-    out.push({ id: layout.lines[i].id, label: layout.lines[i].label });
+  for (let i = 0; i < src.lines.length; i++) {
+    if (src.lines[i].kind !== "line") continue;
+    out.push({ id: src.lines[i].id, label: src.lines[i].label });
   }
   return out;
 }
