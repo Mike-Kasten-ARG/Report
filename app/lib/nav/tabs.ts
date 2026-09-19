@@ -142,6 +142,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Cash Flow", path: "/gl-dash/cash-flow" },
       { name: "Statement Builder", path: "/gl-dash/statements/builder" },
       { name: "Mapping", path: "/gl-dash/statements/mapping" },
+      { name: "Financial Reports", path: "/gl-dash/financial-reporting" },
       { name: "Budgets", path: "/gl-dash/budgets" },
       { name: "Raw Data", path: "/gl-dash/raw" },
       { name: "Financial Ratios", path: "/gl-dash/ratios" },

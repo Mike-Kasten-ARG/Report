@@ -4,7 +4,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
   slug: "gl-dash",
   title: "GL Dash",
   summary:
-    "Formatted P&L and balance sheet, account-to-line mapping, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year and month apply. This is not a salesman book.",
+    "Formatted P&L and balance sheet, financial report period close, account-to-line mapping, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year and month apply. This is not a salesman book.",
   sections: [
     {
       id: "what-it-is",
@@ -20,6 +20,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
             "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
             "P&L / Balance Sheet — expandable statement lines, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export, and Download PDF package (P&L + Balance Sheet + Cash Flow for the selected period and layout).",
             "Statement Builder — save and load customer-specific layouts for P&L, Balance Sheet, and Cash Flow. Reorder sections, move lines, show or hide rows. Hidden lines still count in totals.",
+            "Financial Reports — pick a calendar month and the matching fiscal period, then load statement numbers for that close. Other report pages and PDF use the same period.",
             "Mapping — GL account to statement line, saved per customer on the active layout.",
             "Cash Flow — Cash Flow Statement, indirect method, YTD through the as-of date. Badge: Ties to cash, or Off by {amount}. Bridge from beginning cash through Operations, Investing, and Financing. Same Download PDF package control as P&L and Balance Sheet.",
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, draft/active/archived), Import CSV, compare to GL actuals. Not an ERP post.",
@@ -56,7 +57,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Set Year and Month, then pick Report and GROUP on the page.",
+            "Set Year and Month, then pick Report and GROUP on the page. On Financial Reports, use calendar month or fiscal period — they stay tied to the same GL close.",
             "On Statement Builder, arrange P&L, Balance Sheet, or Cash Flow rows for this customer, then Save. Hidden lines still count in totals.",
             "On Cash Flow, read Brought in versus Used (green in, red out) and the Ties to cash badge.",
             "Download PDF package from P&L, Balance Sheet, or Cash Flow to get a customer-delivery PDF of all three statements for the sidebar year/month and this customer's saved layouts.",
