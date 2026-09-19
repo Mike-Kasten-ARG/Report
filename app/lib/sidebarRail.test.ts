@@ -7,6 +7,7 @@ import {
   matchingNavSubtabs,
   navSectionMatches,
   navSubtabActive,
+  sidebarFilterChips,
   sidebarFilterSummary,
   stripSidebarFilterParams,
 } from "./sidebarRail";
@@ -38,8 +39,8 @@ test("countActiveSidebarFilters counts scalars plus each line/group", function (
   );
 });
 
-test("sidebarFilterSummary lists compact chips and month names", function () {
-  assert.equal(sidebarFilterSummary(empty), "");
+test("sidebarFilterSummary stays readable when only tenant is set", function () {
+  assert.equal(sidebarFilterSummary(empty), "3yr · All sls · All br");
   assert.equal(
     sidebarFilterSummary({
       year: "2024",
@@ -49,7 +50,7 @@ test("sidebarFilterSummary lists compact chips and month names", function () {
       productLines: ["PIPE", "VALVE"],
       priceGroups: ["A"],
     }),
-    "2024 · Mar · Midwest · 2 lines · A"
+    "2024 · Mar · All sls · Midwest · 2 lines · A"
   );
   assert.equal(
     sidebarFilterSummary({
@@ -61,7 +62,31 @@ test("sidebarFilterSummary lists compact chips and month names", function () {
       productLines: [],
       priceGroups: [],
     }),
-    "Y&B"
+    "Y&B · 3yr · All sls · All br"
+  );
+});
+
+test("sidebarFilterChips always expose year, salesperson, branch, and tenant", function () {
+  const chips = sidebarFilterChips({
+    tenantLabel: "Y&B",
+    year: "all",
+    month: "all",
+    salesman: "all",
+    branch: "all",
+    productLines: [],
+    priceGroups: [],
+  });
+  assert.deepEqual(
+    chips.map(function (chip) {
+      return chip.id + ":" + chip.compact;
+    }),
+    ["tenant:Y&B", "year:3yr", "salesman:All sls", "branch:All br"]
+  );
+  assert.equal(
+    chips.some(function (chip) {
+      return chip.active;
+    }),
+    false
   );
 });
 

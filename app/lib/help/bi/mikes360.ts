@@ -51,8 +51,8 @@ export const CUSTOMER_360_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Open Customer 360. Use the customer chooser. The URL keeps ?customer=.",
-            "Empty state: Choose a customer to open the 360. Loading 360 view / Loading {name}… is normal.",
+            "Open Customer 360. Search customer # or name first. Each result is one row: # plus name. The URL keeps ?customer=.",
+            "Empty state: Recent, Favorites, and Top accounts. The list is virtualized — it does not render the full customer universe. Search a customer # or name to open the 360.",
             "Set sidebar Year, Month, Salesman, and Branch first — the score and variance follow that window.",
             "Use Ask Mike a follow-up chips if you have the Ask Mike grant.",
           ],
