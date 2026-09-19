@@ -33,6 +33,26 @@ type FreshnessPayload = {
 };
 
 type StatusFilter = "all" | ImportHealthStatus;
+type ReconFilter = "all" | ReconCheck["status"];
+
+function countByStatus(domains: ImportHealthDomain[]) {
+  const counts: Record<string, number> = { all: 0 };
+  for (let i = 0; i < domains.length; i++) {
+    const listed = !domains[i].missing || domains[i].lastSuccess || (domains[i].tables && domains[i].tables.length);
+    if (!listed) continue;
+    counts.all += 1;
+    counts[domains[i].status] = (counts[domains[i].status] || 0) + 1;
+  }
+  return counts;
+}
+
+function countReconByStatus(checks: ReconCheck[]) {
+  const counts: Record<string, number> = { all: checks.length };
+  for (let i = 0; i < checks.length; i++) {
+    counts[checks[i].status] = (counts[checks[i].status] || 0) + 1;
+  }
+  return counts;
+}
 
 function statusClass(status: ImportHealthStatus | ReconCheck["status"] | "ok") {
   if (status === "fresh" || status === "ok") {
@@ -118,6 +138,8 @@ export default function DataFreshnessClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
+  const [reconFilter, setReconFilter] = useState<ReconFilter>("all");
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(function () {
     const ac = new AbortController();
@@ -144,10 +166,27 @@ export default function DataFreshnessClient() {
     return function () {
       ac.abort();
     };
-  }, []);
+  }, [reloadTick]);
 
   if (loading) return <UiLoading label="Loading import health" />;
-  if (error) return <UiError error={error} />;
+  if (error) {
+    return (
+      <div>
+        <UiError error={error} />
+        <button
+          type="button"
+          className="mt-3 text-sm text-sky-200 underline underline-offset-2"
+          onClick={function () {
+            setReloadTick(function (n) {
+              return n + 1;
+            });
+          }}
+        >
+          Retry import health
+        </button>
+      </div>
+    );
+  }
   if (!data) return <UiError error="No freshness data returned" />;
 
   const overall = data.overall;
@@ -161,9 +200,16 @@ export default function DataFreshnessClient() {
     }
   }
   const filters: StatusFilter[] = ["all", "fresh", "stale", "partial", "failed", "running", "queued"];
+  const domainCounts = countByStatus(domains);
   const errors = Array.isArray(data.errors) ? data.errors : [];
   const recon = data.recon;
-  const checks = recon && Array.isArray(recon.checks) ? recon.checks : [];
+  const allChecks = recon && Array.isArray(recon.checks) ? recon.checks : [];
+  const reconCounts = countReconByStatus(allChecks);
+  const reconFilters: ReconFilter[] = ["all", "ok", "watch", "gap", "missing", "skipped"];
+  const checks: ReconCheck[] = [];
+  for (let i = 0; i < allChecks.length; i++) {
+    if (reconFilter === "all" || allChecks[i].status === reconFilter) checks.push(allChecks[i]);
+  }
 
   return (
     <div>
@@ -206,6 +252,7 @@ export default function DataFreshnessClient() {
               }
             >
               {id === "all" ? "All" : summarizeHealth(id)}
+              {domainCounts[id] != null ? " · " + domainCounts[id] : ""}
             </button>
           );
         })}
@@ -277,6 +324,27 @@ export default function DataFreshnessClient() {
           and salesman names in samples follow Demo Mode.
         </p>
         {recon && recon.summary ? <p className="text-sm text-m-text-muted mb-4">{recon.summary}</p> : null}
+        <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter reconciliation checks">
+          {reconFilters.map(function (id) {
+            const active = reconFilter === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={function () {
+                  setReconFilter(id);
+                }}
+                className={
+                  "rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide " +
+                  (active ? "bg-white/10 text-white border-white/30" : "text-m-text-muted border-m-border hover:text-white")
+                }
+              >
+                {id === "all" ? "All" : reconLabel(id)}
+                {reconCounts[id] != null ? " · " + reconCounts[id] : ""}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {checks.length ? (
@@ -314,7 +382,11 @@ export default function DataFreshnessClient() {
           </table>
         </div>
       ) : (
-        <p className="text-sm text-m-text-muted">No reconciliation checks ran for this tenant.</p>
+        <p className="text-sm text-m-text-muted">
+          {allChecks.length && reconFilter !== "all"
+            ? "No reconciliation checks match this status filter."
+            : "No reconciliation checks ran for this tenant."}
+        </p>
       )}
     </div>
   );
