@@ -12,6 +12,12 @@ test("parseLastOpenedPayload accepts Coder 2 map and list shapes", function () {
     }),
     { b: "2026-02-01T00:00:00.000Z" }
   );
+  assert.deepEqual(
+    parseLastOpenedPayload({
+      opens: [{ itemId: "c", openedAt: "2026-04-01T00:00:00.000Z", kind: "dashboard" }],
+    }),
+    { c: "2026-04-01T00:00:00.000Z" }
+  );
   assert.deepEqual(parseLastOpenedPayload({ error: "not found" }), {});
   assert.deepEqual(parseLastOpenedPayload(null), {});
 });

@@ -2,18 +2,20 @@
  * List-sort glue for Dashboard Builder last-opened.
  *
  * Coder 2 owns persistence (do not implement here):
- *   - tables: dashboard_last_opened, dashboard_saved_views
- *   - APIs: POST/GET /api/dashboard-builder/last-opened
- *           GET|POST /api/dashboard-builder/saved-views
- *           PATCH|DELETE /api/dashboard-builder/saved-views/[id]
- *   - localStorage migrate-once for askmike.dashboard.* / dashboardBuilder.savedViews
+ *   - tables / store: dashboard_last_opened or builder opens
+ *   - spec APIs: POST/GET /api/dashboard-builder/last-opened
+ *   - published branch (cursor/dash-builder-persistence-5f26): GET /api/builder/opens?kind=dashboard
+ *     returns { opens: [{ itemId, openedAt, kind }] } and may also stamp lastOpenedAt on list rows
+ *   - saved-views + localStorage migrate-once stay on Coder 2
  *
- * This module is READ-ONLY. It never writes last-opened or saved-views,
- * never dual-writes, and never invents a competing localStorage schema.
- * Temporary client sort falls back to updatedAt until Coder 2's GET lands.
+ * This module is READ-ONLY. It never POSTs last-opened, never imports localStorage,
+ * never dual-writes, and never invents askmike.dashboard.* / dashboardBuilder.savedViews.
+ * Temporary client sort falls back to updatedAt until a GET succeeds.
  */
 
 export const CODER2_LAST_OPENED_GET = "/api/dashboard-builder/last-opened";
+/** Published Coder 2 read path (bc-316513c5). Spec path above is tried first. */
+export const CODER2_BUILDER_OPENS_GET = "/api/builder/opens?kind=dashboard";
 
 export function compareDashboardOpened(
   aUpdated: string,
@@ -52,7 +54,11 @@ export function parseLastOpenedPayload(data: unknown): Record<string, string> {
       const row = raw[i];
       if (!row || typeof row !== "object") continue;
       const item = row as Record<string, unknown>;
-      const id = typeof item.id === "string" ? item.id : typeof item.dashboardId === "string" ? item.dashboardId : "";
+      const id =
+        (typeof item.itemId === "string" && item.itemId) ||
+        (typeof item.id === "string" && item.id) ||
+        (typeof item.dashboardId === "string" && item.dashboardId) ||
+        "";
       const iso =
         (typeof item.lastOpenedAt === "string" && item.lastOpenedAt) ||
         (typeof item.openedAt === "string" && item.openedAt) ||
@@ -67,19 +73,30 @@ export function parseLastOpenedPayload(data: unknown): Record<string, string> {
   takeMap(obj.opened);
   takeList(obj.items);
   takeList(obj.dashboards);
+  takeList(obj.opens);
   takeList(obj.lastOpened);
   return out;
+}
+
+async function readOpenedGet(url: string): Promise<Record<string, string>> {
+  const res = await fetch(url);
+  if (!res.ok) return {};
+  const data = await res.json().catch(function () {
+    return null;
+  });
+  return parseLastOpenedPayload(data);
 }
 
 export async function fetchCoder2LastOpened(): Promise<Record<string, string>> {
   if (typeof fetch !== "function") return {};
   try {
-    const res = await fetch(CODER2_LAST_OPENED_GET);
-    if (!res.ok) return {};
-    const data = await res.json().catch(function () {
-      return null;
-    });
-    return parseLastOpenedPayload(data);
+    const spec = await readOpenedGet(CODER2_LAST_OPENED_GET);
+    if (Object.keys(spec).length) return spec;
+  } catch {
+    /* spec route not published yet */
+  }
+  try {
+    return await readOpenedGet(CODER2_BUILDER_OPENS_GET);
   } catch {
     return {};
   }

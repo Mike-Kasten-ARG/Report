@@ -58,6 +58,8 @@ export type SavedDashboard = {
   canWrite: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Read-only. Coder 2 persistence may stamp this; list hygiene never writes it. */
+  lastOpenedAt?: string | null;
 };
 
 export type DashboardListItem = {
