@@ -42,6 +42,8 @@ test("watermark table names match ETL metadata and skip domain facts", function 
   assert.equal(isWatermarkTableName("nte_sync_log"), true);
   assert.equal(isWatermarkTableName("etl_watermark"), true);
   assert.equal(isWatermarkTableName("inform_load_log"), true);
+  assert.equal(isWatermarkTableName("job_log"), true);
+  assert.equal(isWatermarkTableName("sync_job"), true);
   assert.equal(isWatermarkTableName("nte_invoice_h"), false);
   assert.equal(isWatermarkTableName("nte_inventory_value"), false);
   assert.equal(isWatermarkTableName("nte_accounting_open_ar"), false);
@@ -245,6 +247,8 @@ test("Data freshness page is chrome-first and the API is Workspace-gated", funct
   assert.match(client, /import-health-last-fail/);
   assert.match(client, /UiEmpty/);
   assert.match(api, /loadImportHealthPage/);
+  assert.match(api, /toImportHealthUiPayload/);
+  assert.doesNotMatch(api, /mock:\s*true/);
   assert.doesNotMatch(page + client, /Hermes/i);
   assert.match(api, /requireApiSessionTab\("settings"\)/);
   assert.match(api, /tenantDisplayLabel/);

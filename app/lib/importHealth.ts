@@ -7,6 +7,7 @@
 import {
   FRESHNESS_DOMAINS,
   FRESHNESS_STALE_HOURS,
+  isoStamp,
   isStaleLoad,
   isWatermarkTableName,
   listWatermarkTables,
@@ -21,17 +22,36 @@ import {
   type FreshnessReport,
   type SchemaColumn,
 } from "./dataFreshness";
+import {
+  JOB_ERROR_CANDIDATES,
+  JOB_FAILED_AT_CANDIDATES,
+  JOB_FINISHED_CANDIDATES,
+  JOB_NAME_CANDIDATES,
+  JOB_QUEUED_CANDIDATES,
+  JOB_STARTED_CANDIDATES,
+  JOB_STATUS_CANDIDATES,
+  LAST_SUCCESS_STALE_HOURS,
+  RUNNING_STALE_HOURS,
+  applyJobOverlay,
+  classifyLifecycleStatus,
+  inferJobStateFromExtract,
+  inferLifecycleFromRow,
+  isJobRunningStale,
+  jobOverlayFor,
+  matchJobToDomain,
+  preferJobState,
+  type DomainJobOverlay,
+  type ImportHealthJobState,
+  type ImportHealthLastFail,
+} from "./importHealthJobs";
 
 export type ImportHealthQueryFn = FreshnessQueryFn;
 
 /** Last-success older than this is stale (same overnight window as Data freshness). */
-export { FRESHNESS_STALE_HOURS };
-/** A watermark still marked running/in_progress longer than this is treated as stale. */
-export const RUNNING_STALE_HOURS = 3;
+export { FRESHNESS_STALE_HOURS, LAST_SUCCESS_STALE_HOURS, RUNNING_STALE_HOURS };
+export type { ImportHealthJobState, ImportHealthLastFail };
 
 export type ImportHealthStatus = "fresh" | "stale" | "failed" | "partial" | "running" | "queued";
-
-export type ImportHealthJobState = "success" | "failed" | "running" | "queued" | "unknown";
 
 export type ImportHealthTableCount = {
   table: string;
@@ -61,11 +81,6 @@ export type ImportHealthError = {
   detail: string;
 };
 
-export type ImportHealthLastFail = {
-  iso: string | null;
-  source: string;
-  summary: string;
-};
 
 export type PublicSchema = {
   tableNames: string[];
@@ -126,17 +141,6 @@ export const CRM_INFORM_DOMAIN = {
   label: "CRM Inform",
 };
 
-const WATERMARK_STATUS_CANDIDATES = ["status", "state", "result", "outcome", "run_status"];
-const WATERMARK_ERROR_CANDIDATES = [
-  "error",
-  "error_message",
-  "last_error",
-  "err",
-  "message",
-  "detail",
-  "notes",
-  "fail_reason",
-];
 
 function asRows(raw: unknown): Record<string, unknown>[] {
   if (Array.isArray(raw)) return raw as Record<string, unknown>[];
@@ -553,28 +557,41 @@ async function loadWatermarkJobs(opts: {
   jobState: ImportHealthJobState;
   runningTooLong: boolean;
   lastFail: ImportHealthLastFail | null;
+  domainOverlays: Record<string, DomainJobOverlay>;
 }> {
   const names = listWatermarkTables(opts.schema.tableNames);
   const out: ImportHealthError[] = [];
   let jobState: ImportHealthJobState = "unknown";
   let runningTooLong = false;
   let lastFail: ImportHealthLastFail | null = null;
+  const domainOverlays: Record<string, DomainJobOverlay> = {};
   for (let i = 0; i < names.length; i++) {
     const table = names[i];
     if (!isWatermarkTableName(table)) continue;
     const cols = opts.schema.byTable[table] || [];
     const namesList = colNames(cols);
     const stampCol = pickWatermarkStampColumn(namesList);
-    const statusCol = pickNamedColumn(namesList, WATERMARK_STATUS_CANDIDATES);
-    const errorCol = pickNamedColumn(namesList, WATERMARK_ERROR_CANDIDATES);
-    if (!statusCol && !errorCol) continue;
+    const statusCol = pickNamedColumn(namesList, JOB_STATUS_CANDIDATES);
+    const errorCol = pickNamedColumn(namesList, JOB_ERROR_CANDIDATES);
+    const startedCol = pickNamedColumn(namesList, JOB_STARTED_CANDIDATES);
+    const finishedCol = pickNamedColumn(namesList, JOB_FINISHED_CANDIDATES);
+    const queuedCol = pickNamedColumn(namesList, JOB_QUEUED_CANDIDATES);
+    const failedAtCol = pickNamedColumn(namesList, JOB_FAILED_AT_CANDIDATES);
+    const nameCol = pickNamedColumn(namesList, JOB_NAME_CANDIDATES);
+    if (!statusCol && !errorCol && !startedCol && !finishedCol && !stampCol) continue;
     const tenantCol = pickTenantColumn(namesList);
     const filt = tenantPred("t", tenantCol, opts.companyTag, 1);
     const select: string[] = [];
     if (statusCol) select.push(quoteIdent(statusCol) + " AS status");
     if (errorCol) select.push(quoteIdent(errorCol) + " AS detail");
     if (stampCol) select.push(quoteIdent(stampCol) + "::text AS stamp");
-    const order = stampCol ? " ORDER BY t." + quoteIdent(stampCol) + " DESC" : "";
+    if (startedCol) select.push(quoteIdent(startedCol) + "::text AS started");
+    if (finishedCol) select.push(quoteIdent(finishedCol) + "::text AS finished");
+    if (queuedCol) select.push(quoteIdent(queuedCol) + "::text AS queued");
+    if (failedAtCol) select.push(quoteIdent(failedAtCol) + "::text AS failed_at");
+    if (nameCol) select.push(quoteIdent(nameCol) + " AS job_name");
+    const orderCol = stampCol || finishedCol || startedCol || queuedCol;
+    const order = orderCol ? " ORDER BY t." + quoteIdent(orderCol) + " DESC" : "";
     const sql =
       "SELECT " +
       select.join(", ") +
@@ -589,11 +606,26 @@ async function loadWatermarkJobs(opts: {
       for (let r = 0; r < rows.length; r++) {
         const status = String(rows[r].status == null ? "" : rows[r].status).trim();
         const detail = String(rows[r].detail == null ? "" : rows[r].detail).trim();
-        const state = classifyWatermarkJob(status, detail);
-        if (r === 0 && state !== "unknown") jobState = state;
-        if (state === "running" && rows[r].stamp != null && isStaleLoad(String(rows[r].stamp), opts.now, RUNNING_STALE_HOURS)) {
-          runningTooLong = true;
-        }
+        const startedAt = isoStamp(rows[r].started);
+        const finishedAt = isoStamp(rows[r].finished);
+        const queuedAt = isoStamp(rows[r].queued);
+        const failedAt = isoStamp(rows[r].failed_at);
+        const loadedAt = isoStamp(rows[r].stamp);
+        const classified = classifyLifecycleStatus(status) || classifyWatermarkJob(status, detail);
+        const state = inferLifecycleFromRow({
+          status: classified === "unknown" ? null : classified,
+          startedAt: startedAt,
+          finishedAt: finishedAt,
+          queuedAt: queuedAt,
+          failedAt: failedAt,
+          error: detail || null,
+          loadedAt: loadedAt,
+        });
+        if (r === 0) jobState = preferJobState(jobState, state);
+        const runStart = startedAt || loadedAt;
+        const tooLong = state === "running" && isJobRunningStale(runStart, opts.now);
+        if (tooLong) runningTooLong = true;
+        applyJobOverlay(domainOverlays, matchJobToDomain(String(rows[r].job_name || table)), state, tooLong);
         if (state !== "failed") continue;
         const fail = {
           source: quoteRelation(table),
@@ -604,17 +636,23 @@ async function loadWatermarkJobs(opts: {
         out.push(fail);
         if (!lastFail) {
           lastFail = {
-            iso: rows[r].stamp != null ? String(rows[r].stamp) : null,
+            iso: failedAt || finishedAt || loadedAt,
             source: fail.source,
             summary: fail.summary,
           };
         }
       }
     } catch {
-      // Watermark error reads are best-effort.
+      // Watermark / job-log reads are best-effort so extract stamps still return.
     }
   }
-  return { errors: out, jobState: jobState, runningTooLong: runningTooLong, lastFail: lastFail };
+  return {
+    errors: out,
+    jobState: jobState,
+    runningTooLong: runningTooLong,
+    lastFail: lastFail,
+    domainOverlays: domainOverlays,
+  };
 }
 
 export const SNAPSHOT_MIN_INTERVAL_MS = 60 * 60 * 1000;
@@ -711,9 +749,14 @@ export async function loadImportHealth(opts: {
     now: now,
   });
   const errors = watermark.errors;
-  const watermarkFailed = errors.length > 0 || watermark.jobState === "failed";
-  const watermarkRunning = watermark.jobState === "running" && !watermark.runningTooLong;
-  const watermarkQueued = watermark.jobState === "queued";
+  const jobState = inferJobStateFromExtract({
+    jobState: watermark.jobState,
+    overallKind: freshness.overall ? freshness.overall.kind : null,
+    overallIso: freshness.overall ? freshness.overall.iso : null,
+  });
+  const watermarkFailed = errors.length > 0 || jobState === "failed";
+  const watermarkRunning = jobState === "running" && !watermark.runningTooLong;
+  const watermarkQueued = jobState === "queued";
   const runningTooLong = watermark.runningTooLong;
 
   const reconPartial: Record<string, boolean> = {};
@@ -737,6 +780,7 @@ export async function loadImportHealth(opts: {
       (freshRow.stamp.kind === "load" || freshRow.stamp.kind === "watermark") &&
       isStaleLoad(freshRow.stamp.iso, now)
     );
+    const overlay = jobOverlayFor(watermark.domainOverlays, def.id);
     domains.push(
       buildDomainHealth({
         id: def.id,
@@ -746,10 +790,10 @@ export async function loadImportHealth(opts: {
         defs: tablesForDomain(def.id),
         siblingsHaveRows: siblingsHaveRows,
         loadStale: loadStale,
-        watermarkFailed: false,
-        runningTooLong: false,
-        watermarkRunning: false,
-        watermarkQueued: false,
+        watermarkFailed: overlay.watermarkFailed,
+        runningTooLong: overlay.runningTooLong,
+        watermarkRunning: overlay.watermarkRunning,
+        watermarkQueued: overlay.watermarkQueued,
         reconPartial: !!reconPartial[def.id],
       })
     );
@@ -836,9 +880,9 @@ export async function loadImportHealth(opts: {
     stale: freshness.stale || overallStatus === "stale",
     staleHours: FRESHNESS_STALE_HOURS,
     runningStaleHours: RUNNING_STALE_HOURS,
-    jobState: watermark.jobState,
+    jobState: jobState,
     lastFail: watermark.lastFail,
-    thresholds: { lastSuccessHours: FRESHNESS_STALE_HOURS, runningHours: RUNNING_STALE_HOURS },
+    thresholds: { lastSuccessHours: LAST_SUCCESS_STALE_HOURS, runningHours: RUNNING_STALE_HOURS },
     sourceMode: freshness.sourceMode,
     sourceSummary: freshness.sourceSummary,
     domains: domains,

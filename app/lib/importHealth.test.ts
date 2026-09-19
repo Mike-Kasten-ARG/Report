@@ -21,6 +21,15 @@ import {
   worstHealth,
   type ImportHealthQueryFn,
 } from "./importHealth";
+import {
+  classifyLifecycleStatus,
+  inferJobStateFromExtract,
+  inferLifecycleFromRow,
+  isJobRunningStale,
+  matchJobToDomain,
+} from "./importHealthJobs";
+import { toImportHealthUiPayload } from "./importHealthPayload";
+import { isImportHealthUiPayload } from "./importHealth/uiContract";
 import { NAV_SECTIONS, SETTINGS_TAB_ID } from "./nav/tabs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -266,6 +275,7 @@ test("loadImportHealth marks invoices fresh with counts and inventory partial wh
   assert.equal(invoices && invoices.tables[0].delta, 20);
   assert.equal(inventory && inventory.status, "partial");
   assert.equal(report.overallStatus, "partial");
+  assert.equal(report.jobState, "success");
   assert.doesNotMatch(report.sourceSummary, /Hermes/i);
   assert.doesNotMatch(JSON.stringify(report.domains), /commission/i);
 });
@@ -302,6 +312,7 @@ test("last success older than 36 hours is stale", async function () {
   });
   assert.equal(report.stale, true);
   assert.equal(report.overallStatus, "stale");
+  assert.equal(report.jobState, "success");
   assert.equal(report.thresholds.lastSuccessHours, 36);
   assert.equal(report.thresholds.runningHours, 3);
 });
@@ -385,15 +396,152 @@ test("failed watermark sets jobState failed and lastFail", async function () {
   assert.match(report.lastFail && report.lastFail.source ? report.lastFail.source : "", /nte_sync_log/);
 });
 
+test("running uses started_at for the 3 hour stale window", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [{ table_name: "job_log" }, { table_name: "nte_invoice_h" }, { table_name: "nte_invoice_d" }];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "job_log", column_name: "started_at", data_type: "timestamp with time zone" },
+        { table_name: "job_log", column_name: "status", data_type: "text" },
+        { table_name: "job_log", column_name: "job_name", data_type: "text" },
+        { table_name: "job_log", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("job_log") >= 0 && text.indexOf("status") >= 0) {
+      return [{ status: "running", started: "2026-09-19T06:00:00.000Z", job_name: "invoices" }];
+    }
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 10 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T10:00:00.000Z" }];
+    return [];
+  };
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: query,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(report.jobState, "running");
+  assert.equal(report.overallStatus, "stale");
+  const invoices = report.domains.find(function (row) {
+    return row.id === "invoices";
+  });
+  assert.equal(invoices && invoices.status, "stale");
+});
+
+test("queued job log sets jobState queued", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [{ table_name: "sync_job" }, { table_name: "nte_invoice_h" }, { table_name: "nte_invoice_d" }];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "sync_job", column_name: "queued_at", data_type: "timestamp with time zone" },
+        { table_name: "sync_job", column_name: "status", data_type: "text" },
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("sync_job") >= 0) {
+      return [{ status: "queued", queued: "2026-09-19T11:50:00.000Z" }];
+    }
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 4 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T10:00:00.000Z" }];
+    return [];
+  };
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: query,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(report.jobState, "queued");
+  assert.equal(report.overallStatus, "queued");
+});
+
+test("job helpers classify lifecycle, running-stale, and extract fallback", function () {
+  assert.equal(classifyLifecycleStatus("in_progress"), "running");
+  assert.equal(classifyLifecycleStatus("enqueued"), "queued");
+  assert.equal(
+    inferLifecycleFromRow({
+      status: null,
+      startedAt: "2026-09-19T11:00:00.000Z",
+      finishedAt: null,
+      queuedAt: null,
+      failedAt: null,
+      error: null,
+      loadedAt: null,
+    }),
+    "running"
+  );
+  assert.equal(isJobRunningStale("2026-09-19T06:00:00.000Z", new Date("2026-09-19T12:00:00.000Z")), true);
+  assert.equal(isJobRunningStale("2026-09-19T11:30:00.000Z", new Date("2026-09-19T12:00:00.000Z")), false);
+  assert.equal(isJobRunningStale("2026-09-17", new Date("2026-09-19T12:00:00.000Z")), false);
+  assert.equal(matchJobToDomain("invoice extract"), "invoices");
+  assert.equal(
+    inferJobStateFromExtract({ jobState: "unknown", overallKind: "load", overallIso: "2026-09-19T10:00:00.000Z" }),
+    "success"
+  );
+  assert.equal(
+    inferJobStateFromExtract({ jobState: "unknown", overallKind: "as-of", overallIso: "2026-09-18" }),
+    "unknown"
+  );
+});
+
+test("live freshness payload satisfies the UI contract and never sets mock", async function () {
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: invoiceOnlyQuery("2026-09-19T10:00:00.000Z"),
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  const payload = toImportHealthUiPayload(
+    {
+      timezone: report.timezone,
+      overall: report.overall,
+      overallStatus: report.overallStatus,
+      jobState: report.jobState,
+      lastFail: report.lastFail,
+      stale: report.stale,
+      staleHours: report.staleHours,
+      runningStaleHours: report.runningStaleHours,
+      thresholds: report.thresholds,
+      domains: report.domains,
+      errors: report.errors,
+      recon: { summary: "ok", checks: [], partialDomainIds: [] },
+      sourceMode: report.sourceMode,
+      sourceSummary: report.sourceSummary,
+      snapshotAt: report.snapshotAt,
+      snapshotNote: report.snapshotNote,
+    },
+    "Mike's Supply House"
+  );
+  assert.equal(isImportHealthUiPayload(payload), true);
+  assert.equal(payload.mock, undefined);
+  assert.equal(payload.jobState, "success");
+  assert.equal(payload.thresholds.lastSuccessHours, 36);
+  assert.equal(payload.thresholds.runningHours, 3);
+  assert.equal(payload.tenantLabel, "Mike's Supply House");
+  assert.ok(Array.isArray(payload.recon.checks));
+});
+
 test("loadImportHealth stays off CREATE and nte ALTER", function () {
   const lib = read("app/lib/importHealth.ts");
+  const jobs = read("app/lib/importHealthJobs.ts");
   const recon = read("app/lib/importRecon.ts");
   const load = read("app/lib/importHealthLoad.ts");
   assert.doesNotMatch(lib, /CREATE TABLE/);
   assert.doesNotMatch(lib, /ALTER TABLE/);
+  assert.doesNotMatch(jobs, /CREATE TABLE/);
+  assert.doesNotMatch(jobs, /ALTER TABLE/);
   assert.doesNotMatch(recon, /CREATE TABLE/);
   assert.doesNotMatch(recon, /ALTER TABLE/);
   assert.doesNotMatch(load, /ALTER TABLE/);
+  assert.match(read("app/lib/importHealthPayload.ts"), /Never sets mock/);
+  assert.doesNotMatch(read("app/lib/importHealthPayload.ts"), /ALTER TABLE/);
   assert.match(read("app/lib/importHealthStore.ts"), /SELECT 1 FROM public\.import_health_snapshots LIMIT 0/);
   assert.match(read("app/lib/importHealthStore.ts"), /CREATE TABLE IF NOT EXISTS public\.import_health_snapshots/);
 });

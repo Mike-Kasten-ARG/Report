@@ -29,3 +29,13 @@ test("Import health client calls the contract path and can fall back to the mock
   assert.doesNotMatch(client, /getSql/);
   assert.doesNotMatch(client, /ALTER TABLE/);
 });
+
+test("live freshness route maps the contract payload and does not ship mock: true", function () {
+  const api = readFileSync(join(root, "app/api/settings/freshness/route.ts"), "utf8");
+  const load = readFileSync(join(root, "app/lib/importHealthLoad.ts"), "utf8");
+  assert.match(api, /toImportHealthUiPayload/);
+  assert.match(api, /requireApiSessionTab\("settings"\)/);
+  assert.doesNotMatch(api, /mock:\s*true/);
+  assert.match(load, /toImportHealthUiPayload/);
+  assert.doesNotMatch(load, /ALTER TABLE/);
+});

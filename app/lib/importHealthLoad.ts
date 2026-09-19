@@ -17,10 +17,13 @@ import {
 import { loadImportRecon, type ReconReport } from "./importRecon";
 import { loadLatestImportHealthSnapshot, saveImportHealthSnapshot } from "./importHealthStore";
 
+export { toImportHealthUiPayload } from "./importHealthPayload";
+
 export type ImportHealthPageReport = ImportHealthReport & {
   recon: ReconReport;
   tenantLabel?: string;
 };
+
 
 async function crmQueryFn(): Promise<ImportHealthQueryFn | null> {
   if (!isCrmDatabaseConfigured()) return null;

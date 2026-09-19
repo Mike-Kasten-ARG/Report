@@ -1,6 +1,7 @@
 /**
  * Import health UI contract for GET /api/settings/freshness.
- * Client-only types + temporary mock until a backend agent lands the live loader.
+ * Client-only types + mock fallback if GET /api/settings/freshness fails.
+ * Live loader is loadImportHealthPage → toImportHealthUiPayload (never mock: true).
  * No SQL. No NTE_* ALTER. Demo Mode overlays customer/salesman on samples.
  */
 
