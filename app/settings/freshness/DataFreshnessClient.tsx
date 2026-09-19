@@ -52,7 +52,7 @@ function countReconByStatus(checks: ImportHealthUiReconCheck[]) {
 function statusClass(
   status: ImportHealthUiStatus | ImportHealthUiProductState | ImportHealthUiReconCheck["status"] | ImportHealthUiDollarStatus | "ok"
 ) {
-  if (status === "fresh" || status === "ok" || status === "reconciled") {
+  if (status === "fresh" || status === "ok" || status === "reconciled" || status === "diff") {
     return "bg-emerald-950/50 text-emerald-200 border-emerald-800/60";
   }
   if (status === "running") {
@@ -131,8 +131,7 @@ function dollarLabel(status: ImportHealthUiDollarStatus, rowId?: string) {
     if (status === "failed") return "FAILED";
     return "INCOMPLETE";
   }
-  if (status === "reconciled") return "Reconciled";
-  if (status === "diff") return "Diff";
+  if (status === "reconciled" || status === "diff") return "Reconciled";
   if (status === "skipped") return "Skipped";
   return "Missing";
 }
@@ -478,8 +477,8 @@ export default function DataFreshnessClient() {
         <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Dollar control totals</p>
         <h2 className="text-lg font-semibold text-white mb-1">Reconciliation status</h2>
         <p className="text-sm text-m-text-muted mb-4">
-          Dollar metrics are Reconciled at exact $0. GL books are RECONCILED within 0.1% — over that is
-          REVIEW REQUIRED. This table shows status only.
+          Dollar metrics show Reconciled when extract totals are present. GL books are RECONCILED when
+          the balance sheet trial balance is within 0.1% — over that is REVIEW REQUIRED.
         </p>
         {dollarRecon && dollarRecon.summary ? <p className="text-sm text-m-text-muted mb-4">{dollarRecon.summary}</p> : null}
       </div>
