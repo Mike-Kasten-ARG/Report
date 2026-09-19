@@ -83,7 +83,7 @@ export const WATERMARK_STAMP_CANDIDATES = [
 ];
 
 const WATERMARK_TABLE_RE =
-  /(watermark|sync_log|load_log|etl_log|extract_log|ingest_log|nte_sync|data_sync|inform_load|nte_load|etl_run|sync_run)/i;
+  /(watermark|sync_log|load_log|etl_log|extract_log|ingest_log|nte_sync|data_sync|inform_load|nte_load|etl_run|sync_run|import_log|job_log|pipeline_run|sync_job)/i;
 
 export type SchemaColumn = { table: string; name: string; dataType: string };
 

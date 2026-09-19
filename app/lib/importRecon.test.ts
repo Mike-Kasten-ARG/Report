@@ -1,0 +1,148 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  classifyReconGap,
+  isObviousGap,
+  loadImportRecon,
+  reconPartialDomainIds,
+  summarizeRecon,
+  type ReconCheck,
+} from "./importRecon";
+import { tablesByName, type ImportHealthQueryFn } from "./importHealth";
+import type { SchemaColumn } from "./dataFreshness";
+
+function schemaFrom(rows: { table: string; name: string }[]) {
+  const columns: SchemaColumn[] = [];
+  const tableNames: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < rows.length; i++) {
+    columns.push({ table: rows[i].table, name: rows[i].name, dataType: "text" });
+    if (!seen[rows[i].table]) {
+      seen[rows[i].table] = true;
+      tableNames.push(rows[i].table);
+    }
+  }
+  return { tableNames: tableNames, columns: columns, byTable: tablesByName(columns) };
+}
+
+test("obvious gap threshold treats tiny books and 1% misses as gaps", function () {
+  assert.equal(isObviousGap(0, 1000), false);
+  assert.equal(isObviousGap(5, 1000), false);
+  assert.equal(isObviousGap(12, 1000), true);
+  assert.equal(isObviousGap(3, 20), true);
+  assert.equal(classifyReconGap(0, 100), "ok");
+  assert.equal(classifyReconGap(2, 1000), "watch");
+  assert.equal(classifyReconGap(20, 1000), "gap");
+});
+
+test("summarizeRecon and partial domain ids ignore expected-tables for domain paint", function () {
+  const checks: ReconCheck[] = [
+    {
+      id: "expected-tables",
+      label: "Expected",
+      domainId: "invoices",
+      status: "gap",
+      expected: "",
+      landed: "",
+      gapCount: 1,
+      gapLabel: "",
+      note: "",
+      samples: [],
+    },
+    {
+      id: "invoice-header-lines",
+      label: "Invoice headers vs lines",
+      domainId: "invoices",
+      status: "gap",
+      expected: "",
+      landed: "",
+      gapCount: 40,
+      gapLabel: "",
+      note: "",
+      samples: [{ key: "INV-1", customer: "Acme", salesman: "LEE" }],
+    },
+  ];
+  assert.deepEqual(reconPartialDomainIds(checks), ["invoices"]);
+  assert.match(summarizeRecon(checks), /obvious gap/);
+});
+
+test("loadImportRecon counts header orphans and samples customer/salesman for Demo overlay", async function () {
+  const schema = schemaFrom([
+    { table: "nte_invoice_h", name: "invoice_num" },
+    { table: "nte_invoice_h", name: "tenant_id" },
+    { table: "nte_invoice_h", name: "cust_nm" },
+    { table: "nte_invoice_h", name: "slsman" },
+    { table: "nte_invoice_d", name: "INVOICE#" },
+    { table: "nte_invoice_d", name: "tenant_id" },
+    { table: "nte_so_h", name: "order_num" },
+    { table: "nte_so_h", name: "tenant_id" },
+    { table: "nte_so_d", name: "ORDER#" },
+    { table: "nte_so_d", name: "tenant_id" },
+    { table: "nte_quotes_h", name: "order_num" },
+    { table: "nte_quotes_d", name: "order_num" },
+    { table: "nte_po_h", name: "po_num" },
+    { table: "nte_po_d", name: "po_num" },
+    { table: "nte_accounting_open_ar", name: "invoice_num" },
+    { table: "nte_accounting_open_ar", name: "tenant_id" },
+    { table: "nte_accounting_open_ap", name: "invoice_num" },
+    { table: "nte_inventory_value", name: "prod_num" },
+    { table: "nte_inventory_status", name: "prod_num" },
+    { table: "nte_glb", name: "gl_num" },
+  ]);
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("COUNT(DISTINCT") >= 0 && text.indexOf("nte_invoice_h") >= 0) return [{ n: 100 }];
+    if (text.indexOf("COUNT(DISTINCT") >= 0 && text.indexOf("nte_invoice_d") >= 0) return [{ n: 90 }];
+    if (text.indexOf("NOT EXISTS") >= 0 && text.indexOf("LIMIT 5") >= 0 && text.indexOf("nte_invoice_h") >= 0) {
+      return [{ key: "10021", customer: "Y&B Lighting", salesman: "NATHAN WEISS" }];
+    }
+    if (text.indexOf("NOT EXISTS") >= 0 && text.indexOf("nte_invoice_h") >= 0) return [{ n: 12 }];
+    if (text.indexOf("COUNT(DISTINCT") >= 0) return [{ n: 10 }];
+    if (text.indexOf("NOT EXISTS") >= 0) return [{ n: 0 }];
+    return [];
+  };
+  const report = await loadImportRecon({
+    companyTag: "yb",
+    query: query,
+    schema: schema,
+  });
+  const invoices = report.checks.find(function (row) {
+    return row.id === "invoice-header-lines";
+  });
+  assert.equal(invoices && invoices.status, "gap");
+  assert.equal(invoices && invoices.gapCount, 12);
+  assert.equal(invoices && invoices.samples[0] && invoices.samples[0].customer, "Y&B Lighting");
+  assert.equal(invoices && invoices.samples[0] && invoices.samples[0].salesman, "NATHAN WEISS");
+  assert.ok(report.partialDomainIds.indexOf("invoices") >= 0);
+  const expected = report.checks.find(function (row) {
+    return row.id === "expected-tables";
+  });
+  assert.equal(expected && expected.status, "ok");
+});
+
+test("optional customer master skip does not invent a BI nte_customer requirement", async function () {
+  const schema = schemaFrom([
+    { table: "nte_invoice_h", name: "invoice_num" },
+    { table: "nte_invoice_h", name: "cust_num" },
+    { table: "nte_invoice_h", name: "tenant_id" },
+    { table: "nte_invoice_d", name: "INVOICE#" },
+    { table: "nte_so_h", name: "order_num" },
+    { table: "nte_so_d", name: "ORDER#" },
+    { table: "nte_quotes_h", name: "order_num" },
+    { table: "nte_quotes_d", name: "order_num" },
+    { table: "nte_po_h", name: "po_num" },
+    { table: "nte_po_d", name: "po_num" },
+    { table: "nte_accounting_open_ar", name: "invoice_num" },
+    { table: "nte_accounting_open_ap", name: "invoice_num" },
+    { table: "nte_inventory_value", name: "prod_num" },
+    { table: "nte_inventory_status", name: "prod_num" },
+    { table: "nte_glb", name: "gl_num" },
+  ]);
+  const query: ImportHealthQueryFn = async function () {
+    return [{ n: 0 }];
+  };
+  const report = await loadImportRecon({ companyTag: "yb", query: query, schema: schema });
+  const customers = report.checks.find(function (row) {
+    return row.id === "invoice-customer-master";
+  });
+  assert.equal(customers && customers.status, "skipped");
+});

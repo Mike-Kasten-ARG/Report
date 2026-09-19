@@ -1,0 +1,58 @@
+/**
+ * Map the live import-health report onto ImportHealthUiPayload.
+ * Never sets mock — the freshness client banner only appears when GET fails.
+ */
+
+import type { ImportHealthUiPayload } from "./importHealth/uiContract";
+
+export type ImportHealthUiSource = {
+  timezone: string;
+  overall: ImportHealthUiPayload["overall"];
+  overallStatus: ImportHealthUiPayload["overallStatus"];
+  jobState: ImportHealthUiPayload["jobState"];
+  lastFail: ImportHealthUiPayload["lastFail"];
+  stale: boolean;
+  staleHours: number;
+  runningStaleHours: number;
+  thresholds: ImportHealthUiPayload["thresholds"];
+  domains: ImportHealthUiPayload["domains"];
+  errors: ImportHealthUiPayload["errors"];
+  recon: ImportHealthUiPayload["recon"];
+  sourceMode: ImportHealthUiPayload["sourceMode"];
+  sourceSummary: string;
+  snapshotAt: string | null;
+  snapshotNote: string;
+};
+
+export function toImportHealthUiPayload(report: ImportHealthUiSource, tenantLabel?: string): ImportHealthUiPayload {
+  return {
+    timezone: report.timezone,
+    overall: report.overall,
+    overallStatus: report.overallStatus,
+    jobState: report.jobState,
+    lastFail: report.lastFail,
+    stale: report.stale,
+    staleHours: report.staleHours,
+    runningStaleHours: report.runningStaleHours,
+    thresholds: report.thresholds,
+    domains: report.domains.map(function (domain) {
+      return {
+        id: domain.id,
+        label: domain.label,
+        status: domain.status,
+        lastSuccess: domain.lastSuccess,
+        asOf: domain.asOf,
+        missing: domain.missing,
+        note: domain.note,
+        tables: domain.tables,
+      };
+    }),
+    errors: report.errors,
+    recon: report.recon,
+    sourceMode: report.sourceMode,
+    sourceSummary: report.sourceSummary,
+    snapshotAt: report.snapshotAt,
+    snapshotNote: report.snapshotNote,
+    tenantLabel: tenantLabel,
+  };
+}

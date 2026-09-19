@@ -46,6 +46,7 @@ test("BI core stores probe tables before CREATE on public", function () {
   probeBeforeCreate(read("app/lib/askSaved/store.ts"), "ask_mike_saved_prompts");
   probeBeforeCreate(read("app/lib/askSchedules/store.ts"), "ask_mike_schedules");
   probeBeforeCreate(read("app/lib/crm/contactOverrides.ts"), "crm_contact_overrides");
+  probeBeforeCreate(read("app/lib/importHealthStore.ts"), "import_health_snapshots");
 });
 
 test("setup errors stay TODO(backend) and list APIs stay usable", function () {
@@ -66,6 +67,7 @@ test("setup errors stay TODO(backend) and list APIs stay usable", function () {
   assert.match(read("app/lib/theme/store.ts"), /TODO\(backend\): create public\.user_theme_preferences/);
   assert.match(read("app/lib/auth/tabPermissions.ts"), /TODO\(backend\): create public\.membership_tab_permissions/);
   assert.match(read("app/lib/auth/productAccessStore.ts"), /TODO\(backend\): create public\.tenant_product_access/);
+  assert.match(read("app/lib/importHealthStore.ts"), /TODO\(backend\): create public\.import_health_snapshots/);
 });
 
 test("Custom Brief columns are probed and never ALTER-ed on the request path", function () {

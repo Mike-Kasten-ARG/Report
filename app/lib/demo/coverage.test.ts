@@ -38,6 +38,7 @@ const IDENTITY_ROUTES = [
   "app/api/mikes-360/salesman/route.ts",
   "app/api/mikes-360/product-line/route.ts",
   "app/api/filters/route.ts",
+  "app/api/settings/freshness/route.ts",
   "app/api/top-products/route.ts",
   "app/api/purchasing/overview/route.ts",
   "app/api/purchasing/overview/core/route.ts",

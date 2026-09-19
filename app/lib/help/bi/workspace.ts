@@ -4,7 +4,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
   slug: "workspace",
   title: "Workspace",
   summary:
-    "Themes, Data freshness, Audit Trail, and this Help desk. Workspace is available to every signed-in tenant user — it is not a User Master checkbox.",
+    "Themes, Data freshness / Import health, Audit Trail, and this Help desk. Workspace is available to every signed-in tenant user — it is not a User Master checkbox.",
   sections: [
     {
       id: "what-it-is",
@@ -12,13 +12,13 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Workspace is the file-cabinet section in the Settings group of the Ask Mike BI sidebar. It is always there for a signed-in tenant user. It does not change invoices, inventory, or CRM records. Home copy: Themes, Inform NTE data freshness, the workspace audit trail, and Help.",
+          text: "Workspace is the file-cabinet section in the Settings group of the Ask Mike BI sidebar. It is always there for a signed-in tenant user. It does not change invoices, inventory, or CRM records. Home copy: Themes, Inform NTE import health, the workspace audit trail, and Help.",
         },
         {
           type: "ul",
           items: [
             "Themes — /settings/themes — color scheme for the dark BI shell.",
-            "Data freshness — /settings/freshness — when this tenant’s Inform NTE extract last landed.",
+            "Data freshness — /settings/freshness — Import health: last-success time, row counts / deltas, and whether Inform domains are fresh, stale, failed, or partial.",
             "Audit Trail — /settings/audit — who changed settings, managed users, imported data, or exported files in this tenant.",
             "Help — /settings/help — this catalog. Ask Mike BI, Ask Mike CRM, and Ask Mike Collections tabs.",
           ],
@@ -54,12 +54,15 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Use this page to trust dashboards after the nightly sync. Times are America/New_York. The hero stamp is Inform NTE last updated, plus per-domain stamps: Invoices, AR, AP, Inventory, Customers, Open orders, Purchasing, Quotes, and GL.",
+          text: "Use this page to trust dashboards after the nightly sync. The page title is Import health. Times are America/New_York. The hero stamp is Inform NTE last updated, plus an overall pill: Healthy (fresh), Stale, Partial, or Failed. Per-domain cards cover Invoices, AR, AP, Inventory, Customers, Open orders, Purchasing, Quotes, GL, and CRM Inform when that warehouse is configured.",
         },
         {
           type: "ul",
           items: [
-            "If the amber banner says the last extract load is older than a typical overnight sync, confirm tonight’s Inform NTE job finished before trusting live dashes.",
+            "Healthy — last-success stamps are inside 36 hours and required tables have rows. Stale — last extract load is older than 36 hours, or a job has been running longer than 3 hours. Running / Queued — extract log says the job is in progress or waiting.",
+            "Partial — a required sibling table is missing, a domain is incomplete, or reconciliation found an obvious key-coverage gap. Failed — a domain is empty while others loaded, or an extract log reported an error.",
+            "Each domain shows last-success time, row counts, and deltas versus the last stored snapshot for this tenant. First visit has no delta; refresh later to see the change.",
+            "Reconciliation (Expected vs landed) is read-only. It checks expected Inform tables and header/line / customer key coverage. Sample keys may include customer or salesman names — Demo Mode overlays those. Invoice and order numbers stay real.",
             "Inventory, some warehouse numbers, and Morning Brief position cards are as-of this extract. Year/month filters do not rewind inventory.",
             "You cannot trigger a sync from Workspace. If every user on the tenant is a day behind, ask the person who owns the extract.",
             "Mike does not narrate sync gaps. If a number looks off, confirm tenant, then open Data freshness, then open the named dash.",
@@ -128,6 +131,8 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
           items: [
             "Data freshness spinner never ends. — Retry. If it repeats, the freshness API is down; the dashes may still load.",
             "No freshness data returned / domain missing. — That domain may not be on this tenant’s extract. Trust the stamps that do appear.",
+            "Healthy vs stale vs partial vs failed. — Green Healthy means last-success is in the overnight window. Amber Stale means the load stamp is old. Orange Partial means incomplete tables or a recon gap. Red Failed means an empty or erroring domain while others loaded.",
+            "Row delta says no prior snapshot. — Expected on the first open. Refresh later; deltas compare to the last stored snapshot.",
             "Theme does not stick. — Stay signed in; theme is saved to your user. A failed save leaves Saving… then reverts.",
             "Audit looks empty. — There may be no settings/export events in the retention window.",
             "Help article 404. — You are on a slug that is not in the catalog. Open Help and pick an article from the list.",
