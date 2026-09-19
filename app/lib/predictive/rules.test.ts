@@ -318,6 +318,26 @@ test("insufficient-data predictions never carry a medium confidence band", funct
   assert.match(row.confidenceReason, /Insufficient data/);
 });
 
+test("forecast sentences scrub raw JS Date dumps", function () {
+  const dumped = "Tue Mar 04 2025 00:00:00 GMT+0000 (Coordinated Universal Time)";
+  const row = makePrediction({
+    type: "late_po",
+    typeLabel: "Late PO / inbound risk",
+    subjectKey: "PO-1",
+    title: "Forecast late inbound · PO-1 " + dumped,
+    forecast: "PO-1 is forecast to slip past " + dumped + ".",
+    confidencePct: 70,
+    drivers: ["Due " + dumped],
+    action: "Open this late PO.",
+    href: "/purchasing-dash/late-inbound",
+  });
+  assert.equal(row.title.indexOf("GMT"), -1);
+  assert.equal(row.forecast.indexOf("GMT"), -1);
+  assert.equal(row.drivers[0].indexOf("GMT"), -1);
+  assert.match(row.forecast, /Mar 4, 2025/);
+  assert.equal(row.drivers[0], "Due Mar 4, 2025");
+});
+
 test("forecast sentences stay labeled", function () {
   assert.equal(predictionSentence("risk ahead"), "Prediction: risk ahead");
   assert.equal(predictionSentence("Forecast: already labeled"), "Forecast: already labeled");

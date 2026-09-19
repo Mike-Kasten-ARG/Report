@@ -8,6 +8,8 @@
  * Dates: never raw JS Date strings like "Tue Mar 04 2025 00:00:00 GMT+0000".
  */
 
+import { capIsoToNyToday, nyCalendarIso } from "../years";
+
 export const DISPLAY_TZ = "America/New_York";
 export const DISPLAY_LOCALE = "en-US";
 
@@ -65,6 +67,9 @@ export type PctOpts = {
 
 const JS_DATE_DUMP =
   /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{4}\s+\d{2}:\d{2}:\d{2}\s+GMT/i;
+
+const JS_DATE_DUMP_G =
+  /(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{4}\s+\d{2}:\d{2}:\d{2}\s+GMT[^\s)]*(?:\s+\([^)]+\))?/gi;
 
 function emptyLabel(opts?: { empty?: string }) {
   return opts && opts.empty != null ? opts.empty : "—";
@@ -183,50 +188,113 @@ function pad2(n: number) {
 
 export type DateParts = { year: number; month: number; day?: number };
 
+/**
+ * Repair Inform / 2-digit / 3-digit year bugs (06 → 2006, 206 → 2006, 2206 → 2006).
+ * Years already in 1900–2099 stay. Absurd years are dropped.
+ */
+export function sanitizeCalendarYear(year: number): number | null {
+  if (!Number.isFinite(year)) return null;
+  const y = Math.trunc(year);
+  if (y >= 1900 && y <= 2099) return y;
+  if (y >= 0 && y <= 99) return y >= 70 ? 1900 + y : 2000 + y;
+  if (y >= 100 && y <= 999) return 2000 + (y % 100);
+  if (y >= 2100 && y <= 2299) return 2000 + (y % 100);
+  return null;
+}
+
+function withSanitizedYear(parts: DateParts | null): DateParts | null {
+  if (!parts) return null;
+  const year = sanitizeCalendarYear(parts.year);
+  if (year == null) return null;
+  const month = parts.month;
+  if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+  const day = parts.day;
+  if (day != null && (!Number.isInteger(day) || day < 1 || day > 31)) {
+    return { year: year, month: month };
+  }
+  return { year: year, month: month, day: day };
+}
+
 export function parseDateParts(value: unknown): DateParts | null {
   if (value == null || value === "") return null;
   if (value instanceof Date) {
     if (isNaN(value.getTime())) return null;
-    return {
+    return withSanitizedYear({
       year: value.getUTCFullYear(),
       month: value.getUTCMonth() + 1,
       day: value.getUTCDate(),
-    };
+    });
   }
   const text = String(value).trim();
   if (!text) return null;
-  const iso = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:[T\s].*)?$/.exec(text);
+  const iso = /^(\d{3,4})-(\d{2})(?:-(\d{2}))?(?:[T\s].*)?$/.exec(text);
   if (iso) {
-    const year = Number(iso[1]);
+    const year = sanitizeCalendarYear(Number(iso[1]));
     const month = Number(iso[2]);
     const day = iso[3] ? Number(iso[3]) : undefined;
-    if (year >= 1000 && month >= 1 && month <= 12) {
-      return { year: year, month: month, day: day };
-    }
+    return withSanitizedYear(year == null ? null : { year: year, month: month, day: day });
   }
   const yyyymm = /^(\d{4})(\d{2})$/.exec(text);
   if (yyyymm) {
     const month = Number(yyyymm[2]);
-    if (month >= 1 && month <= 12) return { year: Number(yyyymm[1]), month: month };
+    if (month >= 1 && month <= 12) return withSanitizedYear({ year: Number(yyyymm[1]), month: month });
+  }
+  const us = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:[T\s].*)?$/.exec(text);
+  if (us) {
+    const month = Number(us[1]);
+    const day = Number(us[2]);
+    const year = sanitizeCalendarYear(Number(us[3]));
+    if (year != null && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return withSanitizedYear({ year: year, month: month, day: day });
+    }
   }
   if (typeof value === "object" && value) {
     const rec = value as { year?: unknown; month?: unknown; day?: unknown };
-    const year = Number(rec.year);
+    const year = sanitizeCalendarYear(Number(rec.year));
     const month = Number(rec.month);
-    if (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12) {
+    if (year != null && Number.isInteger(month) && month >= 1 && month <= 12) {
       const day = rec.day == null ? undefined : Number(rec.day);
-      return { year: year, month: month, day: Number.isInteger(day) ? day : undefined };
+      return withSanitizedYear({
+        year: year,
+        month: month,
+        day: Number.isInteger(day) ? day : undefined,
+      });
     }
   }
-  const dumped = JS_DATE_DUMP.test(text) ? new Date(text) : new Date(text);
+  const dumped = new Date(text);
   if (!isNaN(dumped.getTime()) && (JS_DATE_DUMP.test(text) || /T|\d{4}-\d{2}/.test(text))) {
-    return {
+    return withSanitizedYear({
       year: dumped.getUTCFullYear(),
       month: dumped.getUTCMonth() + 1,
       day: dumped.getUTCDate(),
-    };
+    });
   }
   return null;
+}
+
+/** Latest plausible calendar stamp, capped at the NY review date. Never a future book-through. */
+export function pickAsOfStamp(values: unknown[], now = new Date()): string | null {
+  let best = "";
+  for (let i = 0; i < values.length; i++) {
+    const iso = formatDateISO(values[i], "");
+    if (!iso) continue;
+    const capped = capIsoToNyToday(iso, now);
+    if (capped > best) best = capped;
+  }
+  return best || null;
+}
+
+export function reviewAsOfIso(now = new Date()) {
+  return nyCalendarIso(now);
+}
+
+/** Replace raw `Tue Mar 04 2025 00:00:00 GMT+0000` dumps inside forecast / driver copy. */
+export function scrubJsDateDumps(text: unknown, empty = ""): string {
+  const raw = String(text == null ? "" : text);
+  if (!raw) return empty;
+  return raw.replace(JS_DATE_DUMP_G, function (match) {
+    return formatDate(match, match);
+  });
 }
 
 function monthName(month: number, long = false) {

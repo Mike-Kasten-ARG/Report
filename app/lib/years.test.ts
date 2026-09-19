@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   briefSalesScanStart,
+  capIsoToNyToday,
   executiveWindows,
+  nyCalendarIso,
   sundayOnOrBefore,
   weekSalesWindows,
+  yoyYearWindow,
 } from "./years";
 
 test("sundayOnOrBefore uses calendar ISO dates, not the host timezone", function () {
@@ -66,6 +69,19 @@ test("executiveWindows live as-of uses America/New_York, not UTC", function () {
   assert.equal(wedNy.thisWeekEnd, "2026-09-16");
   assert.equal(wedNy.lastWeekStart, "2026-09-06");
   assert.equal(wedNy.lastWeekEnd, "2026-09-12");
+});
+
+test("default YoY / drill-down window ends on the NY current date, not Dec 31", function () {
+  const now = new Date("2026-09-19T16:00:00.000Z");
+  const yoy = yoyYearWindow(now);
+  assert.equal(yoy.currentYear, 2026);
+  assert.equal(yoy.startDate, "2024-01-01");
+  assert.equal(yoy.endDate, "2026-09-19");
+  assert.notEqual(yoy.endDate, "2026-12-31");
+  assert.equal(nyCalendarIso(now), "2026-09-19");
+  assert.equal(capIsoToNyToday("2026-12-31", now), "2026-09-19");
+  assert.equal(capIsoToNyToday("2026-09-22", now), "2026-09-19");
+  assert.equal(capIsoToNyToday("2025-12-31", now), "2025-12-31");
 });
 
 test("sidebar month as-of still uses Sunday–Saturday weeks through that month", function () {

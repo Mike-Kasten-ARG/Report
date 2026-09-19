@@ -5,6 +5,7 @@ import { makePrediction } from "./format";
 import {
   buyGapThreshold,
   churnScore,
+  dateLabel,
   isBuyGap,
   limitPredictions,
   moneyLabel,
@@ -110,7 +111,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
           "-day invoice gap continues.",
         confidencePct: score,
         drivers: [
-          "Last invoice " + String(row.last_invoice || "n/a") + " · " + String(daysSince) + " days ago",
+          "Last invoice " + dateLabel(row.last_invoice) + " · " + String(daysSince) + " days ago",
           "Last 90 days " + moneyLabel(Number(row.last90) || 0) + " vs prior 90 " + moneyLabel(Number(row.prior90) || 0),
           "YTD " + moneyLabel(Number(row.ytd) || 0) + " vs LYTD " + moneyLabel(Number(row.lytd) || 0),
         ],
@@ -240,7 +241,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
           " if their usual cadence holds — they are still buying other lines.",
         confidencePct: score,
         drivers: [
-          "Last " + line + " buy " + String(row.last_buy || "n/a") + " · " + String(daysSinceLine) + " days ago",
+          "Last " + line + " buy " + dateLabel(row.last_buy) + " · " + String(daysSinceLine) + " days ago",
           "Typical gap ~" + String(Math.round(typical || 0)) + " days · flag after " + String(Math.round(threshold)) + " days",
           String(invoices) + " invoices on the line in 12 months · " + moneyLabel(lineSales),
           "Still invoicing elsewhere (last any invoice " + String(daysSinceAny) + " days ago)",

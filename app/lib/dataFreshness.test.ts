@@ -7,6 +7,7 @@ import {
   FRESHNESS_DOMAINS,
   FRESHNESS_TZ,
   formatNyLabel,
+  isoStamp,
   isStaleLoad,
   isWatermarkTableName,
   listWatermarkTables,
@@ -56,6 +57,29 @@ test("load and fallback columns prefer known Inform extract aliases", function (
   assert.equal(pickLoadColumn(["inv_date"]), null);
   assert.equal(pickWatermarkStampColumn(["table_name", "finished_at"]), "finished_at");
   assert.equal(pickFallbackColumn(["invoice_num", "invoice_date"], ["invoice_date"]), "invoice_date");
+});
+
+test("book-through stamps repair year 2206 and never claim a date after review", function () {
+  const now = new Date("2026-09-19T16:00:00.000Z");
+  assert.equal(isoStamp("2206-07-21", now), "2006-07-21");
+  assert.equal(isoStamp("07/21/06", now), "2006-07-21");
+  assert.equal(isoStamp("2026-09-22", now), "2026-09-19");
+  const ap = makeStamp({
+    value: "2206-07-21",
+    kind: "as-of",
+    source: 'MAX(public."nte_accounting_open_ap"."invoice_date")',
+    now: now,
+  });
+  assert.equal(ap && ap.iso, "2006-07-21");
+  assert.match(ap && ap.nyLabel ? ap.nyLabel : "", /2006/);
+  assert.doesNotMatch(ap && ap.nyLabel ? ap.nyLabel : "", /2206/);
+  const future = makeStamp({
+    value: "2026-09-22",
+    kind: "as-of",
+    source: 'MAX(public."nte_invoice_h"."inv_date")',
+    now: now,
+  });
+  assert.equal(future && future.iso, "2026-09-19");
 });
 
 test("America/New_York labels and relative clocks", function () {
@@ -254,5 +278,7 @@ test("Data freshness page is chrome-first and the API is Workspace-gated", funct
   assert.match(api, /tenantDisplayLabel/);
   assert.match(lib, /information_schema/);
   assert.match(lib, /loaded_at/);
+  assert.match(lib, /sqlDate/);
+  assert.match(lib, /America\/New_York/);
   assert.doesNotMatch(lib, /CREATE TABLE/);
 });

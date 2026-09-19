@@ -81,12 +81,11 @@ export function DataTimestamp({
   refreshing?: boolean;
   extra?: string;
 }) {
-  const asOfLabel = asOf ? formatAsOf(asOf) : "";
+  const asOfLabel = asOf ? formatAsOf(asOf, "") : "";
   const calcLabel = calculatedAt ? formatDateTime(calculatedAt) : "";
   const cacheRel = cachedAt ? formatRelativeTime(cachedAt) : "";
   const parts: string[] = [];
   if (asOfLabel) parts.push(asOfLabel);
-  else parts.push("As of —");
   if (calcLabel) parts.push("calculated " + calcLabel);
   if (cachedAt && refreshing) parts.push("cached brief · refreshing");
   else if (cachedAt && cacheRel) parts.push("cached " + cacheRel);

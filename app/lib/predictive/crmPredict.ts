@@ -12,6 +12,7 @@ import { makePrediction } from "./format";
 import {
   accountHoldScore,
   contactGapScore,
+  dateLabel,
   daysLabel,
   limitPredictions,
   moneyLabel,
@@ -153,7 +154,7 @@ export function predictCrmQuoteExpiry(
       daysToExpiry != null && daysToExpiry < 0
         ? "expired " + daysLabel(Math.abs(daysToExpiry)) + " ago"
         : until
-          ? "expires " + until
+          ? "expires " + dateLabel(until)
           : "has no valid-until";
     out.push(
       makePrediction({
@@ -165,7 +166,7 @@ export function predictCrmQuoteExpiry(
         confidencePct: score,
         drivers: [
           "Status " + (String(row.status || "open") || "open"),
-          until ? "Valid until " + until : "No valid-until date",
+          until ? "Valid until " + dateLabel(until) : "No valid-until date",
           "Amount " + moneyLabel(Number(row.amount) || 0),
         ],
         action: "Open Quotes and chase before the date lapses.",

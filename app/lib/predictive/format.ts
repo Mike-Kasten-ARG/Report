@@ -1,3 +1,4 @@
+import { scrubJsDateDumps } from "../format/display";
 import type { Prediction, PredictionMethod, PredictionSample } from "./types";
 import { predictionSentence } from "./rules";
 
@@ -54,13 +55,15 @@ export function makePrediction(opts: {
         ? "Med"
         : "Low";
   const method: PredictionMethod = opts.method || "rules";
-  const drivers = opts.drivers.filter(Boolean).slice(0, 4);
+  const drivers = opts.drivers.filter(Boolean).slice(0, 4).map(function (row) {
+    return scrubJsDateDumps(row);
+  });
   return {
     id: opts.type + ":" + opts.subjectKey,
     type: opts.type,
     typeLabel: opts.typeLabel,
     kind: "prediction",
-    title: opts.title,
+    title: scrubJsDateDumps(opts.title),
     forecast: predictionSentence(opts.forecast),
     confidence: band,
     confidencePct: insufficient ? 0 : pct,

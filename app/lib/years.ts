@@ -1,25 +1,5 @@
 export const YOY_PRIOR_YEARS = 2;
 
-export function yoyYearWindow(now = new Date()) {
-  const currentYear = now.getFullYear();
-  const startYear = currentYear - YOY_PRIOR_YEARS;
-  const years: number[] = [];
-  for (let year = startYear; year <= currentYear; year++) {
-    years.push(year);
-  }
-  return {
-    currentYear,
-    startYear,
-    years,
-    startDate: `${startYear}-01-01`,
-    endDate: `${currentYear}-12-31`,
-  };
-}
-
-export function sidebarYears(now = new Date()) {
-  return yoyYearWindow(now).years.slice().reverse();
-}
-
 function pad2(n: number) {
   return String(n).padStart(2, "0");
 }
@@ -45,6 +25,43 @@ function lastDayOfMonth(year: number, month: number) {
 function isoDay(year: number, month: number, day: number) {
   const max = lastDayOfMonth(year, month);
   return `${year}-${pad2(month)}-${pad2(day > max ? max : day)}`;
+}
+
+/** America/New_York calendar Y-M-D. Shared as-of / review stamp — not a fake UTC clock. */
+export function nyCalendarIso(now = new Date()) {
+  const asOf = asOfParts(now);
+  return isoDay(asOf.year, asOf.month, asOf.day);
+}
+
+export function nyCalendarParts(now = new Date()) {
+  return asOfParts(now);
+}
+
+/** Never let a filter / book-through window run past today's NY calendar date. */
+export function capIsoToNyToday(iso: string, now = new Date()) {
+  const today = nyCalendarIso(now);
+  return iso > today ? today : iso;
+}
+
+export function yoyYearWindow(now = new Date()) {
+  const asOf = asOfParts(now);
+  const currentYear = asOf.year;
+  const startYear = currentYear - YOY_PRIOR_YEARS;
+  const years: number[] = [];
+  for (let year = startYear; year <= currentYear; year++) {
+    years.push(year);
+  }
+  return {
+    currentYear,
+    startYear,
+    years,
+    startDate: `${startYear}-01-01`,
+    endDate: isoDay(asOf.year, asOf.month, asOf.day),
+  };
+}
+
+export function sidebarYears(now = new Date()) {
+  return yoyYearWindow(now).years.slice().reverse();
 }
 
 /** YTD vs the same calendar span last year (LYTD). Incomplete years/months stop at as-of date. */

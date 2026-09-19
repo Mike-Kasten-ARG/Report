@@ -15,13 +15,20 @@ import {
   formatNumber,
   formatPct,
   parseDateParts,
+  pickAsOfStamp,
+  sanitizeCalendarYear,
+  scrubJsDateDumps,
 } from "./display";
 
 test("money never emits $- and supports signed vs accounting", function () {
   assert.equal(formatMoneyExact(-36.61), "-$36.61");
   assert.equal(formatMoneyExact(-36.61, "accounting"), "($36.61)");
+  assert.equal(formatMoneyExact(-891.95), "-$891.95");
+  assert.equal(formatMoneyExact(-891.95, "accounting"), "($891.95)");
   assert.equal(formatMoneyExact(36.61), "$36.61");
   assert.equal(formatMoney(-36.61), "-$36.61");
+  assert.equal(formatMoney(-891.95), "-$891.95");
+  assert.equal(String(formatMoney(-891.95)).indexOf("$-"), -1);
   assert.equal(String(formatMoney(-36.61)).indexOf("$-"), -1);
   assert.equal(formatMoney(null), "—");
   assert.equal(formatMoney(undefined, { empty: "$0.00" }), "$0.00");
@@ -64,4 +71,27 @@ test("dates never leak raw JS Date dumps", function () {
   assert.equal(formatDate(dumped), "Mar 4, 2025");
   assert.equal(formatDate(dumped).indexOf("GMT"), -1);
   assert.ok(parseDateParts(dumped));
+  assert.equal(
+    scrubJsDateDumps("Due " + dumped + " before it slips."),
+    "Due Mar 4, 2025 before it slips."
+  );
+});
+
+test("year bugs 2206 / 206 / 06 parse to 2006, never a 22xx book date", function () {
+  assert.equal(sanitizeCalendarYear(2206), 2006);
+  assert.equal(sanitizeCalendarYear(206), 2006);
+  assert.equal(sanitizeCalendarYear(6), 2006);
+  assert.equal(formatDate("2206-07-21"), "Jul 21, 2006");
+  assert.equal(formatDate("07/21/06"), "Jul 21, 2006");
+  assert.equal(formatDate("07/21/206"), "Jul 21, 2006");
+  assert.equal(formatDateISO("2206-07-21"), "2006-07-21");
+  assert.equal(formatAsOf("2206-07-21"), "As of Jul 21, 2006");
+});
+
+test("as-of stamps cap at the NY review date and pick the latest real book date", function () {
+  const now = new Date("2026-09-19T16:00:00.000Z");
+  assert.equal(pickAsOfStamp(["2026-09-22", "2026-09-18"], now), "2026-09-19");
+  assert.equal(pickAsOfStamp(["2026-09-15", "2026-09-18"], now), "2026-09-18");
+  assert.equal(pickAsOfStamp(["2206-07-21", "2026-09-18"], now), "2026-09-18");
+  assert.equal(pickAsOfStamp(["2206-07-21"], now), "2006-07-21");
 });
