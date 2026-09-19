@@ -61,8 +61,8 @@ test("wordmark ice plate keeps navy logo letters readable on dark chrome", funct
   assert.ok(contrastRatio("#0a2d8c", "#070c12") < 2, "navy type on header is the unreadable baseline");
 });
 
-test("login gate uses Ask Mike AI Tools and the default blue/cyan palette", function () {
-  assert.equal(AUTH_SUITE_NAME, "Ask Mike AI Tools");
+test("login gate uses AskMike.AI and the default blue/cyan palette", function () {
+  assert.equal(AUTH_SUITE_NAME, "AskMike.AI");
   assert.equal(AUTH_COMPANY_LINE, "an MCubed company");
   assert.equal(LOGIN_GATE_TOKENS.accent.toLowerCase(), "#1e90ff");
   assert.equal(LOGIN_GATE_TOKENS.dark.toLowerCase(), "#0a1018");

@@ -7,7 +7,7 @@
 export const PRODUCT_NAME = "Ask Mike BI";
 export const CRM_PRODUCT_NAME = "Ask Mike CRM";
 export const COLLECTIONS_PRODUCT_NAME = "Ask Mike Collections";
-export const AUTH_SUITE_NAME = "Ask Mike AI Tools";
+export const AUTH_SUITE_NAME = "AskMike.AI";
 export const AUTH_COMPANY_LINE = "an MCubed company";
 export const PRODUCT_LOGO_SRC = "/ask-mike-bi-logo.png";
 export const PRODUCT_ICON_SRC = "/ask-mike-bi-icon.png";
