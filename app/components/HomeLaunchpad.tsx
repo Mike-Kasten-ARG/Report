@@ -46,9 +46,8 @@ export default function HomeLaunchpad({
         <div className="flex items-center gap-4">
           <BrandMark
             variant="sidebar"
-            size="lg"
+            size="xl"
             alt={SUITE_NAME + " logo"}
-            className="h-16 w-16 sm:h-20 sm:w-20"
           />
           <div className="min-w-0">
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{COPY.commandCenter}</p>

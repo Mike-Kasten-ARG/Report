@@ -21,13 +21,12 @@ type AuthScreenProps = {
   footer?: ReactNode;
 };
 
-export function AuthBrandMark({ size = "lg" }: { size?: "md" | "lg" }) {
+export function AuthBrandMark(_props: { size?: "md" | "lg" } = {}) {
   return (
     <BrandMark
       variant="sidebar"
-      size={size}
+      size="xl"
       alt={AUTH_SUITE_NAME + " logo"}
-      className={size === "lg" ? "h-16 w-16 sm:h-20 sm:w-20" : "h-14 w-14"}
     />
   );
 }

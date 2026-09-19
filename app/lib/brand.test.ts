@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   AUTH_COMPANY_LINE,
   AUTH_SUITE_NAME,
+  BRAND_FULL_USES_RASTER,
   BRAND_SLOT_SRC,
   BRAND_SLOTS,
   COLLECTIONS_PRODUCT_NAME,
@@ -90,6 +91,38 @@ test("homepage suite chrome is Ask Mike AI Suite — not Ask Mike BI as the suit
   assert.match(home, /variant="sidebar"/);
   assert.match(full, /Ask Mike AI Suite/);
   assert.match(preview, /Ask Mike AI Suite/);
+});
+
+test("img-served brand SVGs bake light ink instead of currentColor", function () {
+  const slots = ["public/brand/sidebar.svg", "public/brand/mono.svg", "public/brand/full.svg"];
+  for (let i = 0; i < slots.length; i++) {
+    const svg = readFileSync(join(process.cwd(), slots[i]), "utf8");
+    assert.doesNotMatch(svg, /currentColor/, slots[i]);
+    assert.match(svg, /#e8f4ff|#1E90FF|#5ea8ba/i, slots[i]);
+  }
+});
+
+test("BrandMark sizes the img itself and keeps the glossy raster off chrome", function () {
+  assert.equal(BRAND_FULL_USES_RASTER, false);
+  const mark = readFileSync(join(process.cwd(), "app/components/BrandMark.tsx"), "utf8");
+  const home = readFileSync(join(process.cwd(), "app/components/HomeLaunchpad.tsx"), "utf8");
+  const auth = readFileSync(join(process.cwd(), "app/components/AuthScreen.tsx"), "utf8");
+  const crm = readFileSync(join(process.cwd(), "app/components/crm/CrmHomepage.tsx"), "utf8");
+  const collections = readFileSync(join(process.cwd(), "app/components/collections/CollectionsHomepage.tsx"), "utf8");
+  const themes = readFileSync(join(process.cwd(), "app/settings/themes/page.tsx"), "utf8");
+  assert.match(mark, /<img/);
+  assert.match(mark, /dim\.className/);
+  assert.match(mark, /width=\{dim\.width\}/);
+  assert.match(mark, /height=\{dim\.height\}/);
+  assert.match(mark, /h-16 w-16 sm:h-20 sm:w-20/);
+  assert.match(home, /size="xl"/);
+  assert.doesNotMatch(home, /className="h-16 w-16/);
+  assert.match(auth, /size="xl"/);
+  assert.doesNotMatch(crm, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(collections, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(themes, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(home, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(auth, /ask-mike-bi-logo\.png/);
 });
 
 test("login gate uses AskMike.AI and the default blue/cyan palette", function () {

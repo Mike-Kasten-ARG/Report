@@ -30,14 +30,16 @@ Replace the file, keep the path. `BrandMark` variants: `full` | `sidebar` | `fav
 
 | Slot | Path | Notes |
 | --- | --- | --- |
-| Full mark | `/brand/full.svg` and optional `/ask-mike-bi-logo.png` | Suite wordmark is **Ask Mike AI Suite**. Login compact lockup stays **AskMike.AI** (#261). Raster optional until WD art. |
+| Full mark | `/brand/full.svg` | Suite wordmark is **Ask Mike AI Suite**. Login compact lockup stays **AskMike.AI** (#261). Glossy `/ask-mike-bi-logo.png` is not served on chrome (CRM / Collections / Themes / home / login). |
 | Sidebar | `/brand/sidebar.svg` | **Required.** Monochrome / single-ink, even padding. No ice plate, no glow banner. |
 | Favicon | `/brand/favicon.svg` | Simplified mark for ≤32px. Less glow than the current 3D PNG. |
 | Mono | `/brand/mono.svg` | Single-ink fill for inverted / print chrome. |
 
-Current sidebar / favicon / mono files are **clean placeholders**. Web Designer
-must drop final brand art. The glossy 3D speech-bubble PNGs remain only as the
-optional full-mark raster.
+Current sidebar / favicon / mono / full files are **clean placeholders** with
+baked light fill/stroke so `<img>` reads on dark chrome (`currentColor` does
+not inherit through `<img>`). Web Designer must drop final brand art. The
+glossy 3D speech-bubble PNG remains on disk only — `BRAND_FULL_USES_RASTER`
+is false.
 
 Suite chrome (homepage wordmark + `/brand/full.svg`) is **Ask Mike AI Suite**.
 The product switcher stays Ask Mike BI / CRM / Collections. Login h1 stays

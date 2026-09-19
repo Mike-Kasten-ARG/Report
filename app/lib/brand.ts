@@ -49,5 +49,9 @@ export const BRAND_SLOT_SRC: Record<BrandSlot, string> = {
   mono: BRAND_SLOTS.mono,
 };
 
-/** Raster still used for the large home/login full mark until WD drops new art. */
-export const BRAND_FULL_USES_RASTER = true;
+/**
+ * Full mark is the fixed SVG on every chrome surface (home, login, CRM,
+ * Collections, Themes). The glossy PNG stays on disk as an optional WD
+ * drop-in but is not served from BrandMark.
+ */
+export const BRAND_FULL_USES_RASTER = false;
