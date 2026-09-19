@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
+import { pickAsOfStamp } from "../../lib/format/display";
 import { ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
@@ -43,7 +44,8 @@ export async function GET(request: Request) {
         COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date), 0) as current_mdse,
         COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date) as current_count,
         COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date), 0) as prev_mdse,
-        COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date) as prev_count
+        COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date) as prev_count,
+        MAX(h.inv_date) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) as max_inv_date
       FROM public.nte_invoice_h h
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -118,6 +120,8 @@ export async function GET(request: Request) {
         revenue: Number(row.revenue) || 0,
         invoices: Number(row.invoices) || 0,
       })),
+      asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]),
+      windows: { asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]) },
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

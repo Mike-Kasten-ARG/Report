@@ -8,8 +8,8 @@
  *   overall, overallStatus: fresh|stale|failed|partial|running|queued,
  *   jobState: success|failed|running|queued|unknown,
  *   lastFail: { iso, source, summary } | null,
- *   stale, staleHours: 36, runningStaleHours: 3,
- *   thresholds: { lastSuccessHours: 36, runningHours: 3 },
+ *   stale, staleHours: 24, runningStaleHours: 3,
+ *   thresholds: { lastSuccessHours: 24, runningHours: 3 },
  *   products: {
  *     bi: { id, label: "Ask Mike BI", licensed, configured, activated, status: fresh|stale|failed|partial|running|queued, summary, note },
  *     crm: { id, label: "Ask Mike CRM", licensed, configured, activated,
@@ -17,6 +17,7 @@
  *   },
  *   overallStatus is the worst of activated products only (licensed + configured).
  *   Unlicensed / unconfigured CRM does not fail Ask Mike BI or tenant overall.
+ *   Fresh = last-success / load / max timestamp younger than 24h; calendar book-through alone is not Fresh.
  *   domains: [{ id, label, status, lastSuccess, asOf, tables: [{table, rows, delta}], note }],
  *   errors: [{ source, summary, status, detail }],
  *   recon: { summary, checks: [{ id, label, status: ok|watch|gap|missing|skipped, expected, landed, gapLabel, samples }] },

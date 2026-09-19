@@ -4,9 +4,10 @@
  * There is no first-class import_job table. We:
  *   1. Classify watermark / sync_log / etl_run rows when information_schema finds them
  *   2. Infer last success from Inform load stamps when no job log exists
- *   3. Mark stale when last success is older than 36h, or a run exceeds 3h
+ *   3. Mark stale when last success is older than 24h, or a run exceeds 3h
  *
- * Date-only YYYY-MM-DD stamps are never stale. as-of business dates are not last success.
+ * Fresh = a real last-success / load / max timestamp younger than 24h vs now (America/New_York).
+ * Date-only YYYY-MM-DD book-through is a books-through label, not a Fresh clock.
  * Reads only. Never ALTER nte_*.
  */
 
@@ -20,7 +21,7 @@ export type ImportHealthLastFail = {
   summary: string;
 };
 
-/** Last-success older than this is stale (same overnight window as Data freshness). */
+/** Last-success older than this is stale (Fresh = younger than 24h). */
 export const LAST_SUCCESS_STALE_HOURS = FRESHNESS_STALE_HOURS;
 /** A job still marked running/in_progress longer than this is treated as stale. */
 export const RUNNING_STALE_HOURS = 3;

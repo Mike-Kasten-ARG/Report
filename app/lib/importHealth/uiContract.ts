@@ -122,9 +122,9 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
   jobState: "success",
   lastFail: null,
   stale: false,
-  staleHours: 36,
+  staleHours: 24,
   runningStaleHours: 3,
-  thresholds: { lastSuccessHours: 36, runningHours: 3 },
+  thresholds: { lastSuccessHours: 24, runningHours: 3 },
   products: {
     bi: {
       id: "bi",

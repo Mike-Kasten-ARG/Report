@@ -223,18 +223,7 @@ export function sqlMoneyNull(expr: string) {
   return "NULLIF(REPLACE(REPLACE(TRIM((" + expr + ")::text), ',', ''), ' ', ''), '')::numeric";
 }
 
-export function sqlDate(expr: string) {
-  return (
-    "CASE" +
-    " WHEN NULLIF(TRIM((" + expr + ")::text), '') IS NULL THEN NULL" +
-    " WHEN TRIM((" + expr + ")::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM((" + expr + ")::text)::timestamp::date" +
-    " WHEN TRIM((" + expr + ")::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM((" + expr + ")::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')" +
-    " WHEN TRIM((" + expr + ")::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM((" + expr + ")::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')" +
-    " WHEN TRIM((" + expr + ")::text) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM((" + expr + ")::text) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')" +
-    " WHEN TRIM((" + expr + ")::text) ~ '^[0-9]{8}' THEN to_date(substring(TRIM((" + expr + ")::text) from '^[0-9]{8}'), 'YYYYMMDD')" +
-    " ELSE NULL END"
-  );
-}
+export { sqlDate } from "./sqlDate";
 
 export function sqlWhse(expr: string) {
   return (
