@@ -271,7 +271,7 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(view.indexOf("fmtPct") >= 0, true);
   assert.equal(pdf.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
   assert.equal(pdf.indexOf("fmtAcct") >= 0, true);
-  assert.equal(load.indexOf("parseGlQuery") >= 0, true);
+  assert.equal(load.indexOf("resolveStatementPeriod") >= 0, true);
   assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
   assert.equal(load.indexOf("FinancialPeriodSelector") >= 0, false);
