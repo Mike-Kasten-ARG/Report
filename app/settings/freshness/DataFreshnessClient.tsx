@@ -7,7 +7,9 @@ import {
   formatRowCount,
   formatRowDelta,
   healthBanner,
+  isCrmInformDomainId,
   summarizeHealth,
+  summarizeProduct,
   type ImportHealthStatus,
 } from "../../lib/importHealth";
 import {
@@ -16,6 +18,8 @@ import {
   isImportHealthUiPayload,
   type ImportHealthUiDomain,
   type ImportHealthUiPayload,
+  type ImportHealthUiProduct,
+  type ImportHealthUiProductState,
   type ImportHealthUiReconCheck,
   type ImportHealthUiStatus,
 } from "../../lib/importHealth/uiContract";
@@ -42,14 +46,14 @@ function countReconByStatus(checks: ImportHealthUiReconCheck[]) {
   return counts;
 }
 
-function statusClass(status: ImportHealthUiStatus | ImportHealthUiReconCheck["status"] | "ok") {
+function statusClass(status: ImportHealthUiStatus | ImportHealthUiProductState | ImportHealthUiReconCheck["status"] | "ok") {
   if (status === "fresh" || status === "ok") {
     return "bg-emerald-950/50 text-emerald-200 border-emerald-800/60";
   }
   if (status === "running") {
     return "bg-sky-950/50 text-sky-200 border-sky-800/60";
   }
-  if (status === "queued") {
+  if (status === "queued" || status === "not_licensed" || status === "not_configured") {
     return "bg-slate-800/70 text-slate-200 border-slate-600/60";
   }
   if (status === "stale" || status === "watch") {
@@ -65,7 +69,7 @@ function StatusPill({
   status,
   label,
 }: {
-  status: ImportHealthUiStatus | ImportHealthUiReconCheck["status"] | "ok";
+  status: ImportHealthUiStatus | ImportHealthUiProductState | ImportHealthUiReconCheck["status"] | "ok";
   label: string;
 }) {
   return (
@@ -98,6 +102,21 @@ function bannerClass(tone: string) {
   if (tone === "queued") return "text-slate-200 bg-slate-900/60 border-slate-600/60";
   if (tone === "ok") return "text-emerald-200 bg-emerald-950/30 border-emerald-800/50";
   return "text-amber-200 bg-amber-950/40 border-amber-800/60";
+}
+
+function ProductCard({ product }: { product: ImportHealthUiProduct }) {
+  return (
+    <div
+      className="bg-m-card/60 rounded-lg p-4 border border-m-border"
+      data-testid={product.id === "crm" ? "import-health-product-crm" : "import-health-product-bi"}
+    >
+      <div className="flex items-start justify-between gap-2 mb-1.5">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">{product.label}</p>
+        <StatusPill status={product.status} label={product.summary || summarizeProduct(product.status)} />
+      </div>
+      {product.note ? <p className="text-xs text-m-text-muted leading-relaxed">{product.note}</p> : null}
+    </div>
+  );
 }
 
 function reconLabel(status: ImportHealthUiReconCheck["status"]) {
@@ -189,9 +208,13 @@ export default function DataFreshnessClient() {
   const overall = data.overall;
   const overallStatus: ImportHealthStatus = data.overallStatus || (data.stale ? "stale" : "fresh");
   const banner = healthBanner(overallStatus);
+  const products = data.products;
   const domains = Array.isArray(data.domains) ? data.domains : [];
   const visible: ImportHealthUiDomain[] = [];
   for (let i = 0; i < domains.length; i++) {
+    if (isCrmInformDomainId(domains[i].id) && products && products.crm && !products.crm.activated) {
+      continue;
+    }
     if (!domains[i].missing || domains[i].lastSuccess || (domains[i].tables && domains[i].tables.length)) {
       if (filter === "all" || domains[i].status === filter) visible.push(domains[i]);
     }
@@ -237,6 +260,13 @@ export default function DataFreshnessClient() {
         <span className="font-semibold">{summarizeHealth(overallStatus)}. </span>
         {banner.text}
       </p>
+
+      {products && products.bi && products.crm ? (
+        <div className="grid gap-4 sm:grid-cols-2 mb-6" data-testid="import-health-products">
+          <ProductCard product={products.bi} />
+          <ProductCard product={products.crm} />
+        </div>
+      ) : null}
 
       <div className="bg-m-card rounded-xl p-4 sm:p-5 border border-m-border mb-6">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">

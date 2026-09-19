@@ -15,6 +15,10 @@ test("UI contract documents GET /api/settings/freshness and a Demo-safe mock", f
   assert.equal(IMPORT_HEALTH_UI_MOCK.thresholds.runningHours, 3);
   assert.equal(IMPORT_HEALTH_UI_MOCK.domains[0].status, "fresh");
   assert.equal(IMPORT_HEALTH_UI_MOCK.domains[1].status, "partial");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.products.bi.status, "fresh");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.products.bi.summary, "Healthy");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.products.crm.status, "not_licensed");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.products.crm.activated, false);
   assert.equal(IMPORT_HEALTH_UI_MOCK.recon.checks[1].samples[0].customer, "Alder Electric");
   assert.equal(IMPORT_HEALTH_UI_MOCK.recon.checks[1].samples[0].salesman, "Avery Walsh");
   assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /Hermes/i);
@@ -26,6 +30,8 @@ test("Import health client calls the contract path and can fall back to the mock
   assert.match(client, /IMPORT_HEALTH_API_PATH/);
   assert.match(client, /IMPORT_HEALTH_UI_MOCK/);
   assert.match(client, /sample import-health data/);
+  assert.match(client, /import-health-product-bi/);
+  assert.match(client, /import-health-product-crm/);
   assert.doesNotMatch(client, /getSql/);
   assert.doesNotMatch(client, /ALTER TABLE/);
 });

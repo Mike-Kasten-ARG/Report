@@ -296,6 +296,11 @@ test("Data freshness page is chrome-first and the API is Workspace-gated", funct
   assert.match(client, /Filter domains by status/);
   assert.match(client, /Filter reconciliation checks/);
   assert.match(client, /import-health-last-fail/);
+  assert.match(client, /import-health-products/);
+  assert.match(client, /import-health-product-bi/);
+  assert.match(client, /import-health-product-crm/);
+  assert.match(page, /Ask Mike BI/);
+  assert.match(page, /Ask Mike CRM/);
   assert.match(client, /UiEmpty/);
   assert.match(api, /loadImportHealthPage/);
   assert.match(api, /toImportHealthUiPayload/);
