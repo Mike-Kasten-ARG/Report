@@ -1,10 +1,17 @@
 /**
  * Financial reporting package — period foundation (Coder 1).
  *
- * Single import path (use this, not deep paths):
+ * Barrel import (Coder 2 #285 shims — keep these exact names):
  *
- *   import { … } from "app/lib/financial-reporting"
- *   // or relative: "../../lib/financial-reporting"
+ *   import {
+ *     parseReportingPeriodQuery,
+ *     catalogReportingPeriods,
+ *     resolveReportingPeriod,
+ *     type ReportingPeriod,
+ *   } from "app/lib/financial-reporting";
+ *
+ * Also valid: "@/app/lib/financial-reporting" or relative "../../lib/financial-reporting".
+ * Do not import ./period ./columns ./types directly.
  *
  * Coder 2 (columns + variance):
  *   FINANCIAL_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMN_IDS,

@@ -24,6 +24,11 @@ import {
   statementToPdfRows,
   statementToReport,
 } from "./index";
+import {
+  catalogReportingPeriods as catalogFromBarrelPath,
+  parseReportingPeriodQuery as parseFromBarrelPath,
+  resolveReportingPeriod as resolveFromBarrelPath,
+} from "app/lib/financial-reporting";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
   return {
@@ -218,6 +223,12 @@ test("finishReportValues is the Coder 2 variance helper", function () {
   assert.equal(fromZero.variancePct, null);
   const flat = finishReportValues(0, 0, 0);
   assert.equal(flat.variancePct, 0);
+});
+
+test("Coder 2 #285 barrel path exports parse/catalog/resolve under exact names", function () {
+  assert.equal(parseFromBarrelPath, parseReportingPeriodQuery);
+  assert.equal(catalogFromBarrelPath, catalogReportingPeriods);
+  assert.equal(resolveFromBarrelPath, resolveReportingPeriod);
 });
 
 test("consolidated vs branch scope is a layout contract, not a second GL cut", function () {
