@@ -241,7 +241,7 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
     partialDomainIds: ["inventory"],
   },
   dollarRecon: {
-    summary: "Sample dollar control — merchandise agrees; freight is a $40 Diff so the table is not empty.",
+    summary: "Sample dollar control — merchandise agrees; freight is Diff so the table is not empty.",
     toleranceCents: 0,
     rows: [
       {
@@ -284,7 +284,7 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
         diff: -40,
         erpLabel: "$18,400",
         askMikeLabel: "$18,360",
-        diffLabel: "−$40",
+        diffLabel: "—",
         erpSource: "SUM(nte_invoice_h.frt)",
         askMikeSource: "Invoice Dash header frt",
         note: "Sample Diff — dollar values must agree.",
@@ -302,7 +302,7 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
         diffLabel: "—",
         erpSource: "SUM(nte_glb latest-period debit-normal end bals)",
         askMikeSource: "SUM(nte_glb latest-period credit-normal end bals) — Ask Mike GL natural side",
-        note: "GL books are RECONCILED. Debit vs credit variance is within 0.1%.",
+        note: "GL books are RECONCILED within the 0.1% Inform tolerance.",
       },
     ],
   },

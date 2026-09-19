@@ -52,7 +52,8 @@ test("Import health client calls the contract path and can fall back to the mock
   assert.match(client, /REVIEW REQUIRED/);
   assert.match(client, /INCOMPLETE/);
   assert.match(client, /FAILED/);
-  assert.match(client, /status === "reconciled" \? "—" : row\.diffLabel/);
+  assert.doesNotMatch(client, />Difference</);
+  assert.doesNotMatch(client, /row\.diffLabel/);
   assert.doesNotMatch(client, /importDollarRecon/);
   assert.equal(
     GL_RECON_POLICY_DISCLAIMER,
