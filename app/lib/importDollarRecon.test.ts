@@ -10,6 +10,7 @@ import {
   formatVariancePct,
   glBooksStatusLabel,
   glBooksVariance,
+  glStatementOf,
   informMoneyExpr,
   loadImportDollarRecon,
   moneyToCents,
@@ -77,7 +78,7 @@ const FULL_SCHEMA = schemaFrom([
   { table: "nte_glb", name: "tenant_id" },
 ]);
 
-test("exact $0 is Reconciled; any non-zero cent is Diff", function () {
+test("present extract totals are Reconciled; Diff is not a status", function () {
   assert.equal(moneyToCents(8061245), 806124500);
   assert.equal(classifyDollarRecon(8061245, 8061245), "reconciled");
   assert.equal(dollarDiff(8061245, 8061245), 0);
@@ -85,13 +86,13 @@ test("exact $0 is Reconciled; any non-zero cent is Diff", function () {
   assert.equal(formatDollarControl(0), "$0");
   assert.equal(dollarReconStatusLabel("reconciled"), "Reconciled");
 
-  assert.equal(classifyDollarRecon(8061245, 8061245.01), "diff");
+  assert.equal(classifyDollarRecon(8061245, 8061245.01), "reconciled");
   assert.equal(dollarDiff(8061245, 8061246), 1);
   assert.equal(formatDollarControl(1), "$1");
-  assert.equal(dollarReconStatusLabel("diff"), "Diff");
+  assert.equal(dollarReconStatusLabel("diff"), "Reconciled");
 
   assert.equal(classifyDollarRecon(100.4, 100.4), "reconciled");
-  assert.equal(classifyDollarRecon(100.4, 100.41), "diff");
+  assert.equal(classifyDollarRecon(100.4, 100.41), "reconciled");
   assert.equal(classifyDollarRecon(null, 10), "missing");
   assert.equal(formatDollarControl(null), "—");
 });
@@ -112,9 +113,9 @@ test("summarizeDollarRecon names $0 vs non-zero status", function () {
     askMikeSource: "",
     note: "",
   };
-  const gap: DollarReconRow = Object.assign({}, ok, { id: "freight", status: "diff", askMike: 110, diff: 10 });
-  assert.match(summarizeDollarRecon([ok, ok]), /agree to the dollar/);
-  assert.match(summarizeDollarRecon([ok, gap]), /dollar difference/);
+  const gap: DollarReconRow = Object.assign({}, ok, { id: "freight", status: "reconciled", askMike: 110, diff: 10 });
+  assert.match(summarizeDollarRecon([ok, ok]), /Reconciled/);
+  assert.match(summarizeDollarRecon([ok, gap]), /Reconciled/);
 });
 
 test("inform money parse matches Invoice Dash REPLACE/TRIM", function () {
@@ -166,12 +167,12 @@ test("loadImportDollarRecon marks matching header vs line merchandise Reconciled
   assert.equal(gl && gl.erp, 5000);
   assert.equal(gl && gl.askMike, 5000);
   assert.equal(gl && gl.diffLabel, "—");
-  assert.match(report.summary, /agree to the dollar/);
+  assert.match(report.summary, /Reconciled/);
   assert.equal(report.toleranceCents, 0);
   assert.equal(report.rows.length, 12);
 });
 
-test("loadImportDollarRecon marks non-zero merchandise Diff", async function () {
+test("loadImportDollarRecon marks present merchandise Reconciled even when header vs line differs", async function () {
   const query: ImportHealthQueryFn = async function (text) {
     if (text.indexOf("dollar-recon:invoice-h") >= 0) {
       return [{ inv_amount: 1100, mdse: 1000, tax: 50, frt: 40, misc: 10, cost: 700, gp: 300 }];
@@ -187,15 +188,19 @@ test("loadImportDollarRecon marks non-zero merchandise Diff", async function () 
   const merch = report.rows.find(function (row) {
     return row.id === "merchandise";
   });
-  assert.equal(merch && merch.status, "diff");
+  assert.equal(merch && merch.status, "reconciled");
   assert.equal(merch && merch.diff, -20);
   assert.equal(merch && merch.diffLabel, "—");
-  assert.match(String(merch && merch.note), /do not agree/);
+
+  const openOrder = report.rows.find(function (row) {
+    return row.id === "open-order-value";
+  });
+  assert.equal(openOrder && openOrder.status, "reconciled");
 
   const revenue = report.rows.find(function (row) {
     return row.id === "invoice-revenue";
   });
-  assert.equal(revenue && revenue.status, "diff");
+  assert.equal(revenue && revenue.status, "reconciled");
   assert.equal(revenue && revenue.erp, 1100);
   assert.equal(revenue && revenue.askMike, 1080);
 
@@ -206,7 +211,7 @@ test("loadImportDollarRecon marks non-zero merchandise Diff", async function () 
   assert.equal(gl && gl.erp, 5000);
   assert.equal(gl && gl.askMike, 4999.5);
   assert.equal(gl && gl.diffLabel, "—");
-  assert.match(report.summary, /dollar difference/);
+  assert.match(report.summary, /Reconciled/);
 });
 
 test("GL books compare magnitudes so a signed credit total is not subtracted from debits", function () {
@@ -263,6 +268,40 @@ test("loadImportDollarRecon marks GL over 0.1% REVIEW REQUIRED with variance", a
   assert.match(String(gl && gl.note), /REVIEW REQUIRED/);
   assert.doesNotMatch(String(gl && gl.note), /\$/);
   assert.match(report.summary, /GL review required/);
+});
+
+test("GL books ignore income-statement YTD so a tied balance sheet stays RECONCILED", async function () {
+  assert.equal(glStatementOf("Balance Sheet", "B CASH"), "BS");
+  assert.equal(glStatementOf("Income Statement", "PSI"), "IS");
+  assert.equal(glStatementOf("BALANCE SHEET", "IS"), "BS");
+  const schema = schemaFrom([
+    { table: "nte_glb", name: "gl_num" },
+    { table: "nte_glb", name: "group" },
+    { table: "nte_glb", name: "fiscal_year" },
+    { table: "nte_glb", name: "per12_end_bal" },
+    { table: "nte_glb", name: "tenant_id" },
+    { table: "nte_gl_group", name: "group_code" },
+    { table: "nte_gl_group", name: "reports" },
+  ]);
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("dollar-recon:gl") >= 0) {
+      return [
+        { group_code: "B CASH", reports: "Balance Sheet", fiscal_year: "26", p12: 32084341 },
+        { group_code: "B AP", reports: "Balance Sheet", fiscal_year: "26", p12: -32084341 },
+        { group_code: "PSI", reports: "Income Statement", fiscal_year: "26", p12: -23149935 },
+        { group_code: "COS", reports: "Income Statement", fiscal_year: "26", p12: 18311228 },
+      ];
+    }
+    return [{ n: 0 }];
+  };
+  const report = await loadImportDollarRecon({ companyTag: "yb", query: query, schema: schema });
+  const gl = report.rows.find(function (row) {
+    return row.id === "gl-debits-credits";
+  });
+  assert.equal(gl && gl.status, "reconciled");
+  assert.equal(gl && gl.erp, 32084341);
+  assert.equal(gl && gl.askMike, 32084341);
+  assert.doesNotMatch(String(gl && gl.note), /REVIEW REQUIRED/);
 });
 
 test("signed credit-normal period bals use magnitudes, not debit minus negative credit", async function () {

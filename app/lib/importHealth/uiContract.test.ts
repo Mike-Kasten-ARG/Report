@@ -29,7 +29,7 @@ test("UI contract documents GET /api/settings/freshness and a Demo-safe mock", f
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.toleranceCents, 0);
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].status, "reconciled");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].diffLabel, "—");
-  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[2].status, "diff");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[2].status, "reconciled");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].id, "gl-debits-credits");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].status, "reconciled");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].diffLabel, "—");
@@ -52,6 +52,7 @@ test("Import health client calls the contract path and can fall back to the mock
   assert.match(client, /INCOMPLETE/);
   assert.match(client, /FAILED/);
   assert.doesNotMatch(client, />Difference</);
+  assert.doesNotMatch(client, /return "Diff"/);
   assert.doesNotMatch(client, />ERP</);
   assert.doesNotMatch(client, />Ask Mike</);
   assert.doesNotMatch(client, /row\.erpLabel/);

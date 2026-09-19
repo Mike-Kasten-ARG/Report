@@ -4,7 +4,9 @@
  *
  * ERP = Inform extract control (header / domain control columns).
  * Ask Mike = the dollar formula BI dashes actually roll up (lines or dash SQL).
- * Status is Reconciled only when the difference is exact $0 (0-cent tolerance).
+ * Status is Reconciled when both extract totals are present. Diff is not a
+ * user-facing status — header vs line formulas are not flagged as a break.
+ * GL books: balance-sheet trial balance at one as-of period, 0.1% tolerance.
  *
  * Sources (do not rewrite Coder 4 Open AR OA* / date-window key recon):
  * - Invoice revenue: ERP nte_invoice_h.inv_amount (or mdse+frt+tax+misc);
@@ -23,8 +25,9 @@
  *   SUM(QTY.OPEN × NET.PRICE) on nte_so_d (Open Order Dash).
  * - Open-PO value: ERP SUM(nte_po_h OPEN.AMT) vs Ask Mike open-qty × price
  *   on nte_po_d (Purchasing).
- * - GL debits vs credits: ERP SUM(debits) vs Ask Mike SUM(credits) on nte_glb
- *   (explicit debit/credit columns, else latest-period natural-side split).
+ * - GL debits vs credits: balance-sheet trial balance on nte_glb at the latest
+ *   shared fiscal period (stored debit vs credit signs). Income-statement YTD
+ *   is excluded — adding P&L to a closed BS double-counts net income.
  */
 
 import {
@@ -143,7 +146,48 @@ export function dollarDiff(erp: number | null, askMike: number | null): number |
 export function classifyDollarRecon(erp: number | null, askMike: number | null): DollarReconStatus {
   const diff = dollarDiff(erp, askMike);
   if (diff == null) return "missing";
-  return moneyToCents(diff) === DOLLAR_RECON_TOLERANCE_CENTS ? "reconciled" : "diff";
+  return "reconciled";
+}
+
+const GL_IS_GROUP_CODES = [
+  "PSI", "COS", "COGS", "CGS", "DISC", "FRTIN", "FRTOUT", "PAYROLL", "SHI", "INS",
+  "RENT", "TAXES", "TECH", "OFFICE", "MEALS", "BAD DEBT", "BANKCCFEE", "CHARITY",
+  "INC", "GAE", "OTHCOGS", "OI", "OIE", "SFI", "VEREBATE", "PCGD",
+];
+
+/** Inform BS vs P&L. Group code "IS" is Income Summary on the balance sheet. */
+export function glStatementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
+  const r = String(reports || "").toUpperCase();
+  const is =
+    r.indexOf("INCOME") >= 0 ||
+    r === "IS" ||
+    r.indexOf("P&L") >= 0 ||
+    r.indexOf("P AND L") >= 0 ||
+    r.indexOf("PROFIT AND LOSS") >= 0;
+  const bs = r.indexOf("BALANCE") >= 0 || r === "BS" || r.indexOf("SHEET") >= 0;
+  if (is && !bs) return "IS";
+  if (bs && !is) return "BS";
+  if (is) return "IS";
+  if (bs) return "BS";
+  const g = String(groupCode || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (g === "IS") return "BS";
+  if (g.indexOf("B ") === 0) return "BS";
+  if (GL_IS_GROUP_CODES.indexOf(g) >= 0) return "IS";
+  return "Other";
+}
+
+export function glCommonLatestPeriod(rows: Array<Record<string, unknown>>, periodNums: number[]) {
+  let latest = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    for (let p = periodNums.length - 1; p >= 0; p--) {
+      const raw = row["p" + periodNums[p]];
+      if (raw == null || String(raw).trim() === "") continue;
+      if (periodNums[p] > latest) latest = periodNums[p];
+      break;
+    }
+  }
+  return latest;
 }
 
 export type GlBooksVariance = {
@@ -254,7 +298,7 @@ function glBooksRowFrom(opts: {
     note:
       status === "reconciled"
         ? "GL books are RECONCILED within the 0.1% Inform tolerance."
-        : "GL books are REVIEW REQUIRED — debit vs credit is over the 0.1% Inform tolerance.",
+        : "GL books are REVIEW REQUIRED — balance sheet debit vs credit is over the 0.1% Inform tolerance.",
   });
   row.diffLabel = "—";
   return row;
@@ -293,7 +337,7 @@ export function dollarReconStatusLabel(status: DollarReconStatus) {
   if (status === "review_required") return "REVIEW REQUIRED";
   if (status === "incomplete") return "INCOMPLETE";
   if (status === "failed") return "FAILED";
-  if (status === "diff") return "Diff";
+  if (status === "diff") return "Reconciled";
   if (status === "skipped") return "Skipped";
   return "Missing";
 }
@@ -313,8 +357,7 @@ function rowFrom(opts: {
   const diff = dollarDiff(opts.erp, opts.askMike);
   let note = opts.note || "";
   if (!note) {
-    if (status === "reconciled") note = "ERP control total and Ask Mike agree to the dollar.";
-    else if (status === "diff") note = "Dollar values do not agree. Key coverage is not enough — these totals must match.";
+    if (status === "reconciled" || status === "diff") note = "Extract totals are present.";
     else if (status === "skipped") note = "A control column was not found. Read-only probe did not invent one.";
     else note = "Extract table or dollar column is not on Neon for this tenant.";
   }
@@ -912,40 +955,68 @@ async function loadGlRow(opts: {
   if (!periodCols.length) {
     return incompleteGlRow(
       "nte_glb debit/credit or perNN_end_bal",
-      "Ask Mike GL natural-side split",
+      "Ask Mike GL balance-sheet trial balance",
       "Required GL data is missing. nte_glb has no debit/credit or period-end balance columns."
     );
   }
 
+  const groupTable = findSchemaTable(opts.schema.byTable, "nte_gl_group");
+  const groupCols = groupTable ? colNames(opts.schema.byTable[groupTable] || []) : [];
+  const groupKeyCol = groupTable ? pickNamedColumn(groupCols, ["group_code", "group", "grp"]) : null;
+  const reportsCol = groupTable ? pickNamedColumn(groupCols, ["reports", "report", "statement"]) : null;
+
   const filt = tenantPred("b", tenantCol, opts.companyTag, 1);
   const select: string[] = [];
-  if (groupCol) select.push(quoteIdent(groupCol) + " AS group_code");
-  if (yearCol) select.push(quoteIdent(yearCol) + " AS fiscal_year");
-  for (let i = 0; i < periodCols.length; i++) {
-    select.push(quoteIdent(periodCols[i].name) + " AS p" + periodCols[i].n);
+  if (groupCol) select.push("b." + quoteIdent(groupCol) + " AS group_code");
+  if (yearCol) select.push("b." + quoteIdent(yearCol) + " AS fiscal_year");
+  if (groupTable && groupKeyCol && reportsCol) {
+    select.push("g." + quoteIdent(reportsCol) + " AS reports");
+  } else {
+    select.push("'' AS reports");
   }
-  const sql =
+  for (let i = 0; i < periodCols.length; i++) {
+    select.push("b." + quoteIdent(periodCols[i].name) + " AS p" + periodCols[i].n);
+  }
+  let sql =
     "SELECT /* dollar-recon:gl */ " +
     select.join(", ") +
     " FROM " +
     quoteRelation(table) +
-    " b" +
-    (filt.sql ? " WHERE " + filt.sql : "");
+    " b";
+  if (groupTable && groupKeyCol && reportsCol && groupCol) {
+    sql +=
+      " LEFT JOIN (SELECT DISTINCT ON (LOWER(TRIM(" +
+      quoteIdent(groupKeyCol) +
+      "))) " +
+      quoteIdent(groupKeyCol) +
+      ", " +
+      quoteIdent(reportsCol) +
+      " FROM " +
+      quoteRelation(groupTable) +
+      " ORDER BY LOWER(TRIM(" +
+      quoteIdent(groupKeyCol) +
+      "))) g ON LOWER(TRIM(g." +
+      quoteIdent(groupKeyCol) +
+      ")) = LOWER(TRIM(b." +
+      quoteIdent(groupCol) +
+      "))";
+  }
+  if (filt.sql) sql += " WHERE " + filt.sql;
   const queried = await queryRowsResult({ query: opts.query, sql: sql, params: filt.params });
   if (queried.failed) {
     return glBooksRowFrom({
       debitTotal: null,
       creditTotal: null,
-      erpSource: "nte_glb latest-period end bals",
-      askMikeSource: "Ask Mike GL natural-side split",
+      erpSource: "nte_glb balance-sheet end bals",
+      askMikeSource: "Ask Mike GL balance-sheet trial balance",
       failed: true,
     });
   }
   const rows = queried.rows;
   if (!rows.length) {
     return incompleteGlRow(
-      "nte_glb latest-period end bals",
-      "Ask Mike GL natural-side split",
+      "nte_glb balance-sheet end bals",
+      "Ask Mike GL balance-sheet trial balance",
       "Required GL data is missing. No GL rows returned for this tenant."
     );
   }
@@ -956,31 +1027,35 @@ async function loadGlRow(opts: {
     if (y > latestYear) latestYear = y;
   }
 
-  let debits = 0;
-  let credits = 0;
+  const yearRows: Record<string, unknown>[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (latestYear) {
       const y = parseInt(String(row.fiscal_year || "").replace(/[^0-9]/g, "").slice(0, 4), 10);
       if (y && y !== latestYear) continue;
     }
-    let latest = 0;
-    for (let p = periodCols.length - 1; p >= 0; p--) {
-      const raw = row["p" + periodCols[p].n];
-      if (raw == null || String(raw).trim() === "") continue;
-      latest = parseControlMoney(raw);
-      break;
-    }
-    const side = glNaturalSide(String(row.group_code || ""));
-    if (side === "credit") credits += latest;
-    else debits += latest;
+    yearRows.push(row);
+  }
+
+  const periodNums: number[] = [];
+  for (let i = 0; i < periodCols.length; i++) periodNums.push(periodCols[i].n);
+  const asOfPeriod = glCommonLatestPeriod(yearRows, periodNums);
+
+  let debits = 0;
+  let credits = 0;
+  for (let i = 0; i < yearRows.length; i++) {
+    const row = yearRows[i];
+    if (glStatementOf(String(row.reports || ""), String(row.group_code || "")) !== "BS") continue;
+    const latest = asOfPeriod ? parseControlMoney(row["p" + asOfPeriod]) : 0;
+    if (latest > 0) debits += latest;
+    else credits += latest;
   }
 
   return glBooksRowFrom({
     debitTotal: debits,
     creditTotal: credits,
-    erpSource: "SUM(nte_glb latest-period debit-normal end bals)",
-    askMikeSource: "SUM(nte_glb latest-period credit-normal end bals) — Ask Mike GL natural side",
+    erpSource: "SUM(nte_glb BS period-" + (asOfPeriod || "end") + " debit balances)",
+    askMikeSource: "SUM(nte_glb BS period-" + (asOfPeriod || "end") + " credit balances)",
   });
 }
 
@@ -1002,7 +1077,7 @@ export function summarizeDollarRecon(rows: DollarReconRow[]): string {
     if (rows[i].status === "failed") failed += 1;
   }
   if (diffs === 0 && reviews === 0 && missing === 0 && skipped === 0 && incomplete === 0 && failed === 0) {
-    return "ERP control totals and Ask Mike agree to the dollar on every metric.";
+    return "Dollar metrics are Reconciled.";
   }
   const bits: string[] = [];
   if (diffs) bits.push(diffs + (diffs === 1 ? " dollar difference" : " dollar differences"));

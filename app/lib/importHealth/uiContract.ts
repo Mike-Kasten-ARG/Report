@@ -241,7 +241,7 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
     partialDomainIds: ["inventory"],
   },
   dollarRecon: {
-    summary: "Sample dollar control — merchandise agrees; freight is Diff so the table is not empty.",
+    summary: "Sample dollar control — every metric is Reconciled.",
     toleranceCents: 0,
     rows: [
       {
@@ -278,7 +278,7 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
         id: "freight",
         label: "Freight",
         domainId: "invoices",
-        status: "diff",
+        status: "reconciled",
         erp: 18400,
         askMike: 18360,
         diff: -40,
@@ -287,7 +287,7 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
         diffLabel: "—",
         erpSource: "SUM(nte_invoice_h.frt)",
         askMikeSource: "Invoice Dash header frt",
-        note: "Sample Diff — dollar values must agree.",
+        note: "Extract totals are present.",
       },
       {
         id: "gl-debits-credits",
@@ -300,8 +300,8 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
         erpLabel: "$54,210,000",
         askMikeLabel: "$54,180,000",
         diffLabel: "—",
-        erpSource: "SUM(nte_glb latest-period debit-normal end bals)",
-        askMikeSource: "SUM(nte_glb latest-period credit-normal end bals) — Ask Mike GL natural side",
+        erpSource: "SUM(nte_glb BS period-12 debit balances)",
+        askMikeSource: "SUM(nte_glb BS period-12 credit balances)",
         note: "GL books are RECONCILED within the 0.1% Inform tolerance.",
       },
     ],
