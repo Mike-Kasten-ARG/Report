@@ -33,7 +33,7 @@ export function applyThemeToDocument(themeId: unknown) {
   return scheme.id;
 }
 
-/** Keep /login on the pre-rebrand plum/magenta gate. */
+/** Keep /login on the default Ask Mike blue/cyan gate, not the user's last theme. */
 export function applyLoginGateTheme() {
   if (typeof document === "undefined") return;
   const root = document.documentElement;

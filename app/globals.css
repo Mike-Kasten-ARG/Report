@@ -4,24 +4,24 @@
 
 :root {
   color-scheme: dark;
-  --m-dark: 26 16 36;
-  --m-sidebar: 19 13 26;
-  --m-card: 35 26 48;
-  --m-border: 45 34 64;
+  --m-dark: 10 16 24;
+  --m-sidebar: 7 12 18;
+  --m-card: 18 26 40;
+  --m-border: 30 51 72;
   --m-text: 255 255 255;
-  --m-text-muted: 158 143 184;
-  --m-accent: 194 24 91;
+  --m-text-muted: 138 168 196;
+  --m-accent: 30 144 255;
   --m-on-accent: 255 255 255;
-  --m-accent-2: 109 43 120;
-  --m-dark-hex: #1a1024;
-  --m-sidebar-hex: #130d1a;
-  --m-card-hex: #231a30;
-  --m-border-hex: #2d2240;
+  --m-accent-2: 0 212 200;
+  --m-dark-hex: #0a1018;
+  --m-sidebar-hex: #070c12;
+  --m-card-hex: #121a28;
+  --m-border-hex: #1e3348;
   --m-text-hex: #ffffff;
-  --m-text-muted-hex: #9e8fb8;
-  --m-accent-hex: #c2185b;
+  --m-text-muted-hex: #8aa8c4;
+  --m-accent-hex: #1E90FF;
   --m-on-accent-hex: #ffffff;
-  --m-accent-2-hex: #6d2b78;
+  --m-accent-2-hex: #00D4C8;
 }
 
 html {
@@ -144,7 +144,7 @@ summary {
 /*
  * Ask Mike BI wordmark/icon on dark chrome.
  * The PNG is navy 3D type meant for light backgrounds — lift it with an ice
- * plate, brighter neon fills, and a white/cyan outline. Login does not use this.
+ * plate, brighter neon fills, and a white/cyan outline. Login uses the same plate.
  */
 .brand-mark {
   display: inline-flex;

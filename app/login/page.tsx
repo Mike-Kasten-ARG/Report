@@ -9,6 +9,8 @@ import {
 } from "../components/AuthScreen";
 import { loginAction } from "./actions";
 
+const LOGIN_SUBTITLE = "Use your username and password to open the command center.";
+
 function LoginForm() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -60,7 +62,7 @@ function LoginForm() {
   return (
     <AuthScreen
       title="Sign in"
-      subtitle="Use your MCubed BI username and password to open the command center."
+      subtitle={LOGIN_SUBTITLE}
     >
       <form onSubmit={onSubmit} noValidate>
         {error ? (
@@ -114,7 +116,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <AuthScreen title="Sign in" subtitle="Use your MCubed BI username and password to open the command center.">
+        <AuthScreen title="Sign in" subtitle={LOGIN_SUBTITLE}>
           {null}
         </AuthScreen>
       }

@@ -1,6 +1,7 @@
 export {
   COLOR_SCHEMES,
   DEFAULT_THEME_ID,
+  CLASSIC_MAGENTA_TOKENS,
   LOGIN_GATE_TOKENS,
   getColorScheme,
   hexToRgbChannels,
