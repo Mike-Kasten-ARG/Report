@@ -1,15 +1,48 @@
-import { fmtAcct } from "./glFormat";
-import type { BuiltStatement } from "./glStatement";
+import type { CashFlowStatement, CfSection } from "./glCashFlow";
+import { formatDate, formatMoneyExact } from "./format/display";
+import type { BuiltStatement, StatementLineRow } from "./glStatement";
+import { statementPackageFilename, statementPackageScopeLabel } from "./glStatementPackage";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
-const MARGIN = 36;
+const MARGIN = 40;
+const HEADER_H = 62;
+const FOOTER_H = 28;
+const COL = {
+  label: MARGIN,
+  current: 348,
+  ytd: 424,
+  prior: 500,
+  variance: PAGE_W - MARGIN,
+};
+
+export type StatementPdfContext = {
+  tenantName?: string | null;
+  companyTag?: string | null;
+  generatedAt?: string | null;
+};
+
+type TextAlign = "left" | "right" | "center";
+
+type DrawOp =
+  | { t: "text"; x: number; y: number; text: string; size: number; bold?: boolean; gray?: number; align?: TextAlign }
+  | { t: "rule"; x: number; y: number; w: number; lw?: number; gray?: number };
+
+type Page = { ops: DrawOp[] };
+
+type Flow = {
+  pages: Page[];
+  y: number;
+};
 
 function toWinAnsi(value: string) {
   return String(value == null ? "" : value)
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u2022/g, "-")
+    .replace(/\u00B7/g, "-")
+    .replace(/\u2192/g, "->")
     .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, "");
 }
 
@@ -17,71 +50,514 @@ function pdfEscape(value: string) {
   return toWinAnsi(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 }
 
-type PdfLine = { text: string; size: number; bold?: boolean; gap?: number };
-
-function money(n: number) {
-  return fmtAcct(n);
+function textWidth(value: string, size: number, bold?: boolean) {
+  return toWinAnsi(value).length * size * (bold ? 0.55 : 0.5);
 }
 
-export function buildStatementPdf(built: BuiltStatement): Buffer {
-  const lines: PdfLine[] = [];
-  const scopeLabel = built.scope && built.scope.label ? built.scope.label : "Consolidated company";
-  lines.push({ text: built.title.toUpperCase(), size: 14, bold: true, gap: 18 });
-  lines.push({
-    text: built.asOf.label + "  ·  " + scopeLabel + "  ·  " + built.layoutName + "  ·  " + built.recon.label,
-    size: 9,
-    gap: 14,
-  });
-  lines.push({
-    text:
-      pad("Line", 42) +
-      rpad("Current", 14) +
-      rpad("YTD", 14) +
-      rpad("Prior year", 14) +
-      rpad("Variance", 14),
-    size: 8,
-    bold: true,
-    gap: 12,
-  });
-  for (let i = 0; i < built.lines.length; i++) {
-    const row = built.lines[i];
-    if (row.kind === "spacer") continue;
-    const indent = row.indent ? "  ".repeat(row.indent) : "";
-    if (row.kind === "header") {
-      lines.push({ text: indent + row.label.toUpperCase(), size: 8, bold: true, gap: 11 });
-      continue;
+function clipToWidth(text: string, size: number, maxW: number, bold?: boolean) {
+  const raw = toWinAnsi(String(text || ""));
+  if (textWidth(raw, size, bold) <= maxW) return raw;
+  let out = raw;
+  while (out.length > 1 && textWidth(out + "...", size, bold) > maxW) {
+    out = out.slice(0, -1);
+  }
+  return out + "...";
+}
+
+function wrapToWidth(text: string, size: number, maxW: number, bold?: boolean) {
+  const raw = toWinAnsi(String(text || "")).replace(/\s+/g, " ").trim();
+  if (!raw) return [""];
+  const words = raw.split(" ");
+  const lines: string[] = [];
+  let cur = "";
+  for (let i = 0; i < words.length; i++) {
+    const next = cur ? cur + " " + words[i] : words[i];
+    if (textWidth(next, size, bold) > maxW && cur) {
+      lines.push(cur);
+      cur = words[i];
+    } else {
+      cur = next;
     }
-    const label = (indent + row.label).slice(0, 42);
-    lines.push({
-      text:
-        pad(label, 42) +
-        rpad(money(row.money.current), 14) +
-        rpad(money(row.money.ytd), 14) +
-        rpad(money(row.money.priorYear), 14) +
-        rpad(money(row.money.variance), 14),
-      size: 8,
-      bold: row.kind === "total" || row.kind === "subtotal",
-      gap: 11,
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function money(n: number) {
+  return formatMoneyExact(n, "accounting");
+}
+
+function preparedLabel(value?: string | null) {
+  const raw = String(value || "").trim();
+  if (!raw) return formatDate(new Date().toISOString().slice(0, 10));
+  return formatDate(raw.slice(0, 10), raw);
+}
+
+function scopeLine(ctx?: StatementPdfContext) {
+  return statementPackageScopeLabel({
+    tenantName: ctx && ctx.tenantName,
+    companyTag: ctx && ctx.companyTag,
+  });
+}
+
+function contentTop() {
+  return PAGE_H - MARGIN - HEADER_H;
+}
+
+function contentBottom() {
+  return MARGIN + FOOTER_H;
+}
+
+function newFlow(): Flow {
+  return { pages: [], y: contentTop() };
+}
+
+function startPage(flow: Flow) {
+  flow.pages.push({ ops: [] });
+  flow.y = contentTop();
+}
+
+function currentPage(flow: Flow) {
+  if (!flow.pages.length) startPage(flow);
+  return flow.pages[flow.pages.length - 1];
+}
+
+function ensureSpace(flow: Flow, height: number, onNewPage?: (next: Flow) => void) {
+  if (!flow.pages.length) startPage(flow);
+  if (flow.y - height >= contentBottom()) return;
+  startPage(flow);
+  if (onNewPage) onNewPage(flow);
+}
+
+function addOp(flow: Flow, op: DrawOp) {
+  currentPage(flow).ops.push(op);
+}
+
+function addText(
+  flow: Flow,
+  text: string,
+  opts: { x: number; size: number; bold?: boolean; gray?: number; align?: TextAlign; gap?: number }
+) {
+  const size = opts.size;
+  const gap = opts.gap != null ? opts.gap : size + 4;
+  ensureSpace(flow, gap);
+  flow.y -= gap;
+  addOp(flow, {
+    t: "text",
+    x: opts.x,
+    y: flow.y,
+    text: text,
+    size: size,
+    bold: opts.bold,
+    gray: opts.gray,
+    align: opts.align,
+  });
+}
+
+function addRule(flow: Flow, gray = 0.55, gap = 8) {
+  ensureSpace(flow, gap + 1);
+  flow.y -= gap;
+  addOp(flow, { t: "rule", x: MARGIN, y: flow.y, w: PAGE_W - MARGIN * 2, lw: 0.6, gray: gray });
+}
+
+function writeWrapped(flow: Flow, text: string, size: number, opts?: { bold?: boolean; gray?: number; gap?: number }) {
+  const lines = wrapToWidth(text, size, PAGE_W - MARGIN * 2, opts && opts.bold);
+  for (let i = 0; i < lines.length; i++) {
+    addText(flow, lines[i], {
+      x: MARGIN,
+      size: size,
+      bold: opts && opts.bold,
+      gray: opts && opts.gray,
+      gap: opts && opts.gap != null ? opts.gap : size + 3,
     });
   }
-  lines.push({ text: "", size: 8, gap: 14 });
-  lines.push({ text: built.recon.note, size: 8, gap: 10 });
-  lines.push({ text: "Ask Mike BI  ·  " + scopeLabel, size: 8, gap: 10 });
+}
 
-  const content = pageStream(lines);
+function drawColumnHeads(flow: Flow) {
+  ensureSpace(flow, 16);
+  flow.y -= 14;
+  const heads = [
+    { text: "Line", x: COL.label, align: "left" as TextAlign },
+    { text: "Current", x: COL.current, align: "right" as TextAlign },
+    { text: "YTD", x: COL.ytd, align: "right" as TextAlign },
+    { text: "Prior year", x: COL.prior, align: "right" as TextAlign },
+    { text: "Variance", x: COL.variance, align: "right" as TextAlign },
+  ];
+  for (let i = 0; i < heads.length; i++) {
+    addOp(flow, {
+      t: "text",
+      x: heads[i].x,
+      y: flow.y,
+      text: heads[i].text.toUpperCase(),
+      size: 7.5,
+      bold: true,
+      gray: 0.35,
+      align: heads[i].align,
+    });
+  }
+  addOp(flow, { t: "rule", x: MARGIN, y: flow.y - 3, w: PAGE_W - MARGIN * 2, lw: 0.5, gray: 0.7 });
+  flow.y -= 6;
+}
+
+function writeStatementRow(flow: Flow, row: StatementLineRow, onNewPage: (next: Flow) => void) {
+  if (row.kind === "spacer") return;
+  const indent = row.indent ? row.indent * 10 : 0;
+  const labelX = COL.label + indent;
+  const labelW = COL.current - labelX - 12;
+  const isHead = row.kind === "header";
+  const bold = row.kind === "total" || row.kind === "subtotal" || isHead;
+  const size = row.kind === "total" ? 9 : 8;
+  const gap = row.kind === "total" ? 13 : 11;
+  ensureSpace(flow, gap + 2, onNewPage);
+  flow.y -= gap;
+  addOp(flow, {
+    t: "text",
+    x: labelX,
+    y: flow.y,
+    text: clipToWidth(isHead ? row.label.toUpperCase() : row.label, size, labelW, bold),
+    size: size,
+    bold: bold,
+    gray: isHead ? 0.35 : 0,
+  });
+  if (isHead) return;
+  const cells = [
+    { text: money(row.money.current), x: COL.current },
+    { text: money(row.money.ytd), x: COL.ytd },
+    { text: money(row.money.priorYear), x: COL.prior },
+    { text: money(row.money.variance), x: COL.variance },
+  ];
+  for (let i = 0; i < cells.length; i++) {
+    addOp(flow, {
+      t: "text",
+      x: cells[i].x,
+      y: flow.y,
+      text: cells[i].text,
+      size: size,
+      bold: bold,
+      align: "right",
+    });
+  }
+  if (row.kind === "total" || row.kind === "subtotal") {
+    addOp(flow, { t: "rule", x: MARGIN, y: flow.y + size + 1, w: PAGE_W - MARGIN * 2, lw: 0.4, gray: 0.75 });
+  }
+}
+
+function writeBuiltStatement(flow: Flow, built: BuiltStatement) {
+  const onNewPage = function () {
+    drawColumnHeads(flow);
+  };
+  drawColumnHeads(flow);
+  for (let i = 0; i < built.lines.length; i++) {
+    writeStatementRow(flow, built.lines[i], onNewPage);
+  }
+  addRule(flow, 0.7, 12);
+  writeWrapped(flow, built.recon.note, 8, { gray: 0.25, gap: 11 });
+  if (built.unmappedGroups && built.unmappedGroups.length) {
+    writeWrapped(flow, "Unmapped groups: " + built.unmappedGroups.join(", "), 8, { gray: 0.3, gap: 11 });
+  }
+}
+
+function writeCashFlowSection(flow: Flow, section: CfSection) {
+  addText(flow, section.title.toUpperCase(), { x: MARGIN, size: 9, bold: true, gap: 16 });
+  const lines = section.lines || [];
+  if (!lines.length) {
+    addText(flow, "No movement in this section.", { x: MARGIN + 10, size: 8, gray: 0.4, gap: 12 });
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    ensureSpace(flow, 12);
+    flow.y -= 12;
+    addOp(flow, {
+      t: "text",
+      x: MARGIN + 10,
+      y: flow.y,
+      text: clipToWidth(line.label, 8, 360, false),
+      size: 8,
+    });
+    addOp(flow, {
+      t: "text",
+      x: COL.variance,
+      y: flow.y,
+      text: money(line.amount),
+      size: 8,
+      align: "right",
+    });
+  }
+  ensureSpace(flow, 14);
+  flow.y -= 13;
+  addOp(flow, { t: "rule", x: MARGIN, y: flow.y + 10, w: PAGE_W - MARGIN * 2, lw: 0.4, gray: 0.75 });
+  addOp(flow, {
+    t: "text",
+    x: MARGIN + 10,
+    y: flow.y,
+    text: "Total " + section.title.toLowerCase(),
+    size: 8.5,
+    bold: true,
+  });
+  addOp(flow, {
+    t: "text",
+    x: COL.variance,
+    y: flow.y,
+    text: money(section.total),
+    size: 8.5,
+    bold: true,
+    align: "right",
+  });
+}
+
+function writeCashFlow(flow: Flow, cf: CashFlowStatement) {
+  if (cf.story) writeWrapped(flow, cf.story, 9, { gap: 12 });
+  addRule(flow, 0.65, 10);
+  const summary = [
+    { label: "Beginning cash", value: cf.beginCash, sub: cf.beginLabel },
+    { label: "Operations", value: cf.operating },
+    { label: "Investing", value: cf.investing },
+    { label: "Financing", value: cf.financing },
+    { label: "Ending cash", value: cf.endCash, sub: cf.asOfLabel },
+  ];
+  for (let i = 0; i < summary.length; i++) {
+    ensureSpace(flow, 13);
+    flow.y -= 13;
+    addOp(flow, { t: "text", x: MARGIN, y: flow.y, text: summary[i].label, size: 9, bold: true });
+    if (summary[i].sub) {
+      addOp(flow, {
+        t: "text",
+        x: COL.current,
+        y: flow.y,
+        text: String(summary[i].sub),
+        size: 8,
+        gray: 0.35,
+      });
+    }
+    addOp(flow, {
+      t: "text",
+      x: COL.variance,
+      y: flow.y,
+      text: money(summary[i].value),
+      size: 9,
+      bold: true,
+      align: "right",
+    });
+  }
+  addText(flow, "Net change  " + money(cf.netChange), {
+    x: COL.variance,
+    size: 9,
+    bold: true,
+    align: "right",
+    gap: 16,
+  });
+  const sections = cf.sections || [];
+  for (let i = 0; i < sections.length; i++) {
+    writeCashFlowSection(flow, sections[i]);
+  }
+  addRule(flow, 0.7, 14);
+  writeWrapped(
+    flow,
+    cf.ties
+      ? "Cash flow ties to the change in cash."
+      : "Cash flow is off by " + money(cf.tieDiff) + " versus the change in cash.",
+    8,
+    { gray: 0.25, gap: 11 }
+  );
+  if (cf.prior) {
+    writeWrapped(
+      flow,
+      "Prior year through the same month: operations " +
+        money(cf.prior.operating) +
+        ", investing " +
+        money(cf.prior.investing) +
+        ", financing " +
+        money(cf.prior.financing) +
+        ", net change " +
+        money(cf.prior.netChange) +
+        ".",
+      8,
+      { gray: 0.3, gap: 11 }
+    );
+  }
+}
+
+function writeCover(flow: Flow, input: {
+  pl: BuiltStatement;
+  bs: BuiltStatement;
+  cashFlow: CashFlowStatement;
+  ctx?: StatementPdfContext;
+}) {
+  startPage(flow);
+  addText(flow, "ASK MIKE BI", { x: MARGIN, size: 10, bold: true, gray: 0.35, gap: 14 });
+  addText(flow, "Financial statements", { x: MARGIN, size: 22, bold: true, gap: 26 });
+  addText(flow, scopeLine(input.ctx), { x: MARGIN, size: 13, bold: true, gap: 18 });
+  addRule(flow, 0.45, 10);
+  const period = input.pl.asOf.label;
+  const rows = [
+    ["Period", period + (input.cashFlow.asOfLabel ? "  ·  cash through " + input.cashFlow.asOfLabel : "")],
+    [
+      "Layouts",
+      input.pl.layoutName +
+        (input.pl.savedLayout ? " (saved)" : "") +
+        "  ·  " +
+        input.bs.layoutName +
+        (input.bs.savedLayout ? " (saved)" : ""),
+    ],
+    ["Prepared", preparedLabel(input.ctx && input.ctx.generatedAt)],
+    ["Contents", "Profit & Loss, Balance Sheet, Cash Flow"],
+  ];
+  for (let i = 0; i < rows.length; i++) {
+    ensureSpace(flow, 16);
+    flow.y -= 16;
+    addOp(flow, { t: "text", x: MARGIN, y: flow.y, text: rows[i][0].toUpperCase(), size: 8, bold: true, gray: 0.4 });
+    addOp(flow, { t: "text", x: MARGIN + 70, y: flow.y, text: rows[i][1], size: 10 });
+  }
+  addRule(flow, 0.7, 16);
+  writeWrapped(
+    flow,
+    "This package uses the same period, tenant scope, and statement layouts as the GL Dash statement pages. Each statement starts on a new page.",
+    9,
+    { gray: 0.25, gap: 13 }
+  );
+}
+
+type Stamp = {
+  title: string;
+  meta: string;
+  ctx?: StatementPdfContext;
+};
+
+function stampPages(pages: Page[], stamp: Stamp) {
+  const count = pages.length || 1;
+  const scope = scopeLine(stamp.ctx);
+  for (let i = 0; i < pages.length; i++) {
+    const ops = pages[i].ops;
+    ops.push({
+      t: "text",
+      x: MARGIN,
+      y: PAGE_H - MARGIN + 4,
+      text: "ASK MIKE BI",
+      size: 8,
+      bold: true,
+      gray: 0.4,
+    });
+    ops.push({
+      t: "text",
+      x: PAGE_W - MARGIN,
+      y: PAGE_H - MARGIN + 4,
+      text: scope,
+      size: 8,
+      align: "right",
+      gray: 0.35,
+    });
+    ops.push({
+      t: "text",
+      x: MARGIN,
+      y: PAGE_H - MARGIN - 16,
+      text: stamp.title,
+      size: 14,
+      bold: true,
+    });
+    ops.push({
+      t: "text",
+      x: MARGIN,
+      y: PAGE_H - MARGIN - 32,
+      text: stamp.meta,
+      size: 8,
+      gray: 0.3,
+    });
+    ops.push({
+      t: "rule",
+      x: MARGIN,
+      y: PAGE_H - MARGIN - 40,
+      w: PAGE_W - MARGIN * 2,
+      lw: 0.8,
+      gray: 0.2,
+    });
+    ops.push({
+      t: "rule",
+      x: MARGIN,
+      y: MARGIN + 16,
+      w: PAGE_W - MARGIN * 2,
+      lw: 0.4,
+      gray: 0.7,
+    });
+    ops.push({
+      t: "text",
+      x: MARGIN,
+      y: MARGIN + 4,
+      text: "Ask Mike BI  ·  tenant-scoped GL statement",
+      size: 7.5,
+      gray: 0.4,
+    });
+    ops.push({
+      t: "text",
+      x: PAGE_W - MARGIN,
+      y: MARGIN + 4,
+      text: "Page " + (i + 1) + " of " + count,
+      size: 7.5,
+      align: "right",
+      gray: 0.4,
+    });
+  }
+}
+
+function pageStream(page: Page) {
+  const ops: string[] = [];
+  for (let i = 0; i < page.ops.length; i++) {
+    const item = page.ops[i];
+    if (item.t === "rule") {
+      const g = item.gray == null ? 0.4 : item.gray;
+      ops.push(g.toFixed(3) + " g");
+      ops.push((item.lw || 0.6).toFixed(2) + " w");
+      ops.push(item.x.toFixed(2) + " " + item.y.toFixed(2) + " m");
+      ops.push((item.x + item.w).toFixed(2) + " " + item.y.toFixed(2) + " l S");
+      ops.push("0 g");
+    } else {
+      const g = item.gray == null ? 0 : item.gray;
+      const size = item.size;
+      const text = pdfEscape(item.text);
+      let x = item.x;
+      if (item.align === "right") x = item.x - textWidth(item.text, size, item.bold);
+      if (item.align === "center") x = item.x - textWidth(item.text, size, item.bold) / 2;
+      ops.push(g.toFixed(3) + " g");
+      ops.push("BT");
+      ops.push("/" + (item.bold ? "F2" : "F1") + " " + size.toFixed(1) + " Tf");
+      ops.push("1 0 0 1 " + x.toFixed(2) + " " + item.y.toFixed(2) + " Tm");
+      ops.push("(" + text + ") Tj");
+      ops.push("ET");
+      ops.push("0 g");
+    }
+  }
+  return ops.join("\n");
+}
+
+function assemblePdf(pages: Page[]): Buffer {
+  const safe = pages.length ? pages : [{ ops: [] }];
+  const pageCount = safe.length;
+  const font1 = 3 + pageCount * 2;
+  const font2 = 4 + pageCount * 2;
   const objects: string[] = [];
   objects.push("<< /Type /Catalog /Pages 2 0 R >>");
-  objects.push("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-  objects.push(
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
-      PAGE_W +
-      " " +
-      PAGE_H +
-      "] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>"
-  );
-  objects.push("<< /Length " + Buffer.byteLength(content, "utf8") + " >>\nstream\n" + content + "\nendstream");
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>");
+  const kids: string[] = [];
+  for (let i = 0; i < pageCount; i++) kids.push(3 + i * 2 + " 0 R");
+  objects.push("<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + pageCount + " >>");
+  for (let i = 0; i < pageCount; i++) {
+    const content = pageStream(safe[i]);
+    const contentId = 4 + i * 2;
+    objects.push(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
+        PAGE_W +
+        " " +
+        PAGE_H +
+        "] /Contents " +
+        contentId +
+        " 0 R /Resources << /Font << /F1 " +
+        font1 +
+        " 0 R /F2 " +
+        font2 +
+        " 0 R >> >> >>"
+    );
+    objects.push("<< /Length " + Buffer.byteLength(content, "utf8") + " >>\nstream\n" + content + "\nendstream");
+  }
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
 
   let out = "%PDF-1.4\n";
   const offsets = [0];
@@ -104,33 +580,92 @@ export function buildStatementPdf(built: BuiltStatement): Buffer {
   return Buffer.from(out, "utf8");
 }
 
-function pad(text: string, width: number) {
-  const t = toWinAnsi(text);
-  if (t.length >= width) return t.slice(0, width);
-  return t + " ".repeat(width - t.length);
+function statementMeta(built: BuiltStatement) {
+  return (
+    built.asOf.label +
+    "  ·  " +
+    built.layoutName +
+    (built.savedLayout ? " (saved for this tenant)" : "") +
+    "  ·  " +
+    built.recon.label
+  );
 }
 
-function rpad(text: string, width: number) {
-  const t = toWinAnsi(text);
-  if (t.length >= width) return t.slice(0, width);
-  return " ".repeat(width - t.length) + t;
+function cashFlowMeta(cf: CashFlowStatement, layoutHint?: string) {
+  return (
+    "Indirect method  ·  YTD through " +
+    (cf.asOfLabel || cf.asOf) +
+    "  ·  starting cash as of " +
+    (cf.beginLabel || "prior year-end") +
+    (layoutHint ? "  ·  " + layoutHint : "")
+  );
 }
 
-function pageStream(lines: PdfLine[]) {
-  const ops: string[] = [];
-  let y = PAGE_H - MARGIN;
-  const minY = MARGIN + 20;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const gap = line.gap || line.size + 3;
-    if (y - gap < minY) break;
-    y -= gap;
-    const font = line.bold ? "F2" : "F1";
-    ops.push("BT");
-    ops.push("/" + font + " " + line.size + " Tf");
-    ops.push("1 0 0 1 " + MARGIN + " " + y + " Tm");
-    ops.push("(" + pdfEscape(line.text) + ") Tj");
-    ops.push("ET");
-  }
-  return ops.join("\n");
+export function buildStatementPdf(built: BuiltStatement, ctx?: StatementPdfContext): Buffer {
+  const flow = newFlow();
+  startPage(flow);
+  writeBuiltStatement(flow, built);
+  stampPages(flow.pages, {
+    title: built.title.toUpperCase(),
+    meta: statementMeta(built),
+    ctx: ctx,
+  });
+  return assemblePdf(flow.pages);
 }
+
+export function buildCashFlowStatementPdf(cf: CashFlowStatement, ctx?: StatementPdfContext): Buffer {
+  const flow = newFlow();
+  startPage(flow);
+  writeCashFlow(flow, cf);
+  stampPages(flow.pages, {
+    title: "CASH FLOW STATEMENT",
+    meta: cashFlowMeta(cf),
+    ctx: ctx,
+  });
+  return assemblePdf(flow.pages);
+}
+
+export function buildStatementPackagePdf(input: {
+  pl: BuiltStatement;
+  bs: BuiltStatement;
+  cashFlow: CashFlowStatement;
+  tenantName?: string | null;
+  companyTag?: string | null;
+  generatedAt?: string | null;
+}): Buffer {
+  const ctx: StatementPdfContext = {
+    tenantName: input.tenantName,
+    companyTag: input.companyTag,
+    generatedAt: input.generatedAt,
+  };
+  const cover = newFlow();
+  writeCover(cover, { pl: input.pl, bs: input.bs, cashFlow: input.cashFlow, ctx: ctx });
+  stampPages(cover.pages, {
+    title: "FINANCIAL STATEMENTS",
+    meta: input.pl.asOf.label + "  ·  " + scopeLine(ctx) + "  ·  Prepared " + preparedLabel(ctx.generatedAt),
+    ctx: ctx,
+  });
+
+  const pl = newFlow();
+  startPage(pl);
+  writeBuiltStatement(pl, input.pl);
+  stampPages(pl.pages, { title: "PROFIT & LOSS", meta: statementMeta(input.pl), ctx: ctx });
+
+  const bs = newFlow();
+  startPage(bs);
+  writeBuiltStatement(bs, input.bs);
+  stampPages(bs.pages, { title: "BALANCE SHEET", meta: statementMeta(input.bs), ctx: ctx });
+
+  const cf = newFlow();
+  startPage(cf);
+  writeCashFlow(cf, input.cashFlow);
+  stampPages(cf.pages, {
+    title: "CASH FLOW STATEMENT",
+    meta: cashFlowMeta(input.cashFlow, input.pl.layoutName),
+    ctx: ctx,
+  });
+
+  return assemblePdf(cover.pages.concat(pl.pages, bs.pages, cf.pages));
+}
+
+export { statementPackageFilename };

@@ -18,9 +18,9 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
-            "P&L / Balance Sheet — expandable statement lines, Consolidated or Branch chip from Filters, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export.",
+            "P&L / Balance Sheet — expandable statement lines, Consolidated or Branch chip from Filters, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export, and Download PDF package (P&L + Balance Sheet + Cash Flow for the selected period and layout).",
             "Mapping — GL account to statement line, saved per tenant.",
-            "Cash Flow — Cash Flow Statement, indirect method, YTD through the as-of date. Badge: Ties to cash, or Off by {amount}. Bridge from beginning cash through Operations, Investing, and Financing.",
+            "Cash Flow — Cash Flow Statement, indirect method, YTD through the as-of date. Badge: Ties to cash, or Off by {amount}. Bridge from beginning cash through Operations, Investing, and Financing. Same Download PDF package control as P&L and Balance Sheet.",
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, draft/active/archived), Import CSV, compare to GL actuals. Not an ERP post.",
             "Raw Data — monthly GL rows with Report / GROUP / Item and export.",
             "Financial Ratios — wholesale distribution metrics from GL group balances, featured cards, 24-month trend, cash conversion days, and Why it matters for distribution.",
@@ -57,6 +57,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           items: [
             "Set Year and Month. All branches is consolidated; pick one Branch in Filters for a branch statement. Then pick Report and GROUP on Overview / Raw Data.",
             "On Cash Flow, read Brought in versus Used (green in, red out) and the Ties to cash badge.",
+            "Download PDF package from P&L, Balance Sheet, or Cash Flow to get a customer-delivery PDF of all three statements for the sidebar year/month and this tenant's saved layouts.",
             "On Budgets, create or import, then open a budget to compare to actuals.",
             "On Financial Ratios, use the detail table’s Why it matters column before you escalate a ratio that looks “off.”",
           ],
@@ -114,6 +115,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
             "Statement still says Consolidated after you picked a branch. — These books are posted company-wide. Clear filters or keep the Branch chip; the layout is the same either way.",
             "No groups for this filter. — Widen GROUP or change Report.",
             "Off by {amount} on Cash Flow. — The bridge does not tie; open Raw Data and the as-of date before you escalate.",
+            "PDF package was not created. — The selected period is missing P&L activity, Balance Sheet balances, or a cash-flow statement. The app will not download an empty PDF.",
             "Budget import fails. — Use GL account or group/dimension columns the page expects. This is not an ERP import.",
             "Tab missing. — GL Dash is a User Master grant.",
           ],
