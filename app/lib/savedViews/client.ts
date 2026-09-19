@@ -1,4 +1,5 @@
-import { tableViewsStorageKey } from "./normalize";
+import { DASHBOARD_BUILDER_SAVED_VIEWS_PATH, LEGACY_DASHBOARD_SAVED_VIEW_KEYS } from "../dashboardBuilder/contract";
+import { tableViewsStorageKey, normalizeSavedViews } from "./normalize";
 import type { SavedTableViewPayload, SavedTableViewRow } from "./types";
 
 export function readLocalSavedViews(viewId: string): SavedTableViewPayload[] {
@@ -62,6 +63,24 @@ export async function deleteSavedViewRemote(id: string): Promise<void> {
   if (!res.ok) throw new Error((data && data.error) || "Failed to delete view");
 }
 
+function readLegacyDashboardSavedViews(): SavedTableViewPayload[] {
+  if (typeof window === "undefined") return [];
+  const out: SavedTableViewPayload[] = [];
+  for (let i = 0; i < LEGACY_DASHBOARD_SAVED_VIEW_KEYS.length; i++) {
+    try {
+      const raw = window.localStorage.getItem(LEGACY_DASHBOARD_SAVED_VIEW_KEYS[i]);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      const rows = Array.isArray(parsed) ? parsed : parsed && parsed.views;
+      const normalized = normalizeSavedViews(rows);
+      for (let j = 0; j < normalized.length; j++) out.push(normalized[j]);
+    } catch {
+      /* ignore unreadable legacy blobs */
+    }
+  }
+  return out;
+}
+
 /** Fall forward: if the server is empty, POST any localStorage views for this table. */
 export async function importLocalSavedViews(viewId: string): Promise<SavedTableViewRow[]> {
   const local = readLocalSavedViews(viewId);
@@ -76,6 +95,30 @@ export async function importLocalSavedViews(viewId: string): Promise<SavedTableV
   });
   if (!res.ok) return fetchSavedViews(viewId);
   return Array.isArray(data.views) ? data.views : [];
+}
+
+/** Read-once migrate of spec keys that are not in-repo. Does not keep writing them. */
+export async function importLegacyDashboardSavedViews(): Promise<number> {
+  const local = readLegacyDashboardSavedViews();
+  if (!local.length || typeof fetch !== "function") return 0;
+  let imported = 0;
+  for (let i = 0; i < local.length; i++) {
+    try {
+      const res = await fetch(DASHBOARD_BUILDER_SAVED_VIEWS_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          viewId: "dashboard-builder",
+          name: local[i].name,
+          config: local[i],
+        }),
+      });
+      if (res.ok) imported += 1;
+    } catch {
+      /* keep going */
+    }
+  }
+  return imported;
 }
 
 /**

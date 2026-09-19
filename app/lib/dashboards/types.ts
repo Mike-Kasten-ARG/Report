@@ -58,7 +58,7 @@ export type SavedDashboard = {
   canWrite: boolean;
   createdAt: string;
   updatedAt: string;
-  /** Tenant+user last open from mike_builder_opens. List hygiene never writes it. */
+  /** Tenant+user last open from mike_builder_opens (GET/POST /api/dashboard-builder/last-opened). List hygiene never writes it. */
   lastOpenedAt: string | null;
 };
 

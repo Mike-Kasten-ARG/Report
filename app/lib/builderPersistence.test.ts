@@ -86,5 +86,25 @@ test("localStorage keys are preserved for Coder 5 fall-forward", function () {
 test("Mike's Builder API prefix covers /api/builder and table-views is session-open", function () {
   const tabs = read("app/lib/nav/tabs.ts");
   assert.match(tabs, /"\/api\/builder"/);
+  assert.match(tabs, /"\/api\/dashboard-builder"/);
   assert.match(tabs, /"\/api\/table-views"/);
+});
+
+test("contract APIs wrap existing stores and never CREATE dashboard_last_opened", function () {
+  const lastOpened = read("app/api/dashboard-builder/last-opened/route.ts");
+  const views = read("app/api/dashboard-builder/saved-views/route.ts");
+  const viewsItem = read("app/api/dashboard-builder/saved-views/[id]/route.ts");
+  const opensSql = read("app/lib/builderOpens/schema.sql");
+  const viewsSql = read("app/lib/savedViews/schema.sql");
+  const blob = lastOpened + views + viewsItem + opensSql + viewsSql;
+  assert.match(lastOpened, /requireDashboardId/);
+  assert.match(lastOpened, /kind: "dashboard"/);
+  assert.match(lastOpened, /listOpenedAt/);
+  assert.match(views, /listSavedViewsForOwner/);
+  assert.match(views, /upsertSavedView/);
+  assert.match(viewsItem, /updateSavedView/);
+  assert.match(viewsItem, /deleteSavedView/);
+  assert.doesNotMatch(blob, /CREATE TABLE[\s\S]{0,80}dashboard_last_opened/);
+  assert.doesNotMatch(blob, /CREATE TABLE[\s\S]{0,80}dashboard_saved_views/);
+  assert.doesNotMatch(lastOpened + views, /body\.tenantId/);
 });

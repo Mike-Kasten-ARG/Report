@@ -95,7 +95,7 @@ check("reads coder2 opens get without posting", /CODER2_BUILDER_OPENS_GET/.test(
 check("lastOpenedAt on list items", /lastOpenedAt: string \| null/.test(types));
 check("opens attached without ALTER mike_dashboards", /openedAtMapSafe/.test(schemaTs) && !/ALTER TABLE/.test(schemaTs) && !/ALTER TABLE/.test(schemaSql));
 check("GET marks last opened", /markOpenedSafe/.test(itemApi));
-check("builder opens prefix", /"\/api\/builder"/.test(tabs));
+check("builder opens prefix", /"\/api\/builder"/.test(tabs) && /"\/api\/dashboard-builder"/.test(tabs));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

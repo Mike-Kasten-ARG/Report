@@ -161,6 +161,39 @@ export async function listSavedViews(
   }
 }
 
+/** Unfiltered owner list for GET /api/dashboard-builder/saved-views (same mike_table_views rows). */
+export async function listSavedViewsForOwner(
+  tenantId: string,
+  userId: string,
+  viewId?: unknown
+): Promise<SavedTableViewRow[]> {
+  if (viewId != null && String(viewId).trim()) {
+    return listSavedViews(tenantId, userId, viewId);
+  }
+  if (!isUuid(tenantId)) throw new Error("Select a tenant");
+  const owner = requireOwnerId(userId);
+  await ensureSavedViewsSchema();
+  const sql = getSql();
+  try {
+    const rows = await sql`
+      SELECT id, tenant_id, user_id, view_id, name, hidden_keys, sort_key, sort_dir, page_size, q, created_at, updated_at
+      FROM public.mike_table_views
+      WHERE tenant_id = ${tenantId}::uuid
+        AND user_id = ${owner}
+      ORDER BY updated_at DESC
+      LIMIT 200
+    `;
+    const out: SavedTableViewRow[] = [];
+    for (let i = 0; i < rows.length; i++) out.push(rowToSaved(rows[i]));
+    return out;
+  } catch (e: any) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      throw new Error(savedViewsDbSetupError(e));
+    }
+    throw e;
+  }
+}
+
 export async function getSavedView(tenantId: string, userId: string, id: string): Promise<SavedTableViewRow | null> {
   if (!isUuid(tenantId) || !isUuid(id)) return null;
   const owner = requireOwnerId(userId);

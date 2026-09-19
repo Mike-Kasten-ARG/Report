@@ -1,4 +1,8 @@
 import {
+  DASHBOARD_BUILDER_LAST_OPENED_PATH,
+  LEGACY_DASHBOARD_OPENED_KEYS,
+} from "../dashboardBuilder/contract";
+import {
   DASHBOARD_OPENED_STORAGE_KEY,
   REPORT_OPENED_STORAGE_KEY,
   type BuilderOpenKind,
@@ -50,12 +54,11 @@ export function localOpenedAt(kind: BuilderOpenKind, id: string): string | null 
 export function postOpened(kind: BuilderOpenKind, itemId: string, openedAt?: string) {
   if (typeof window === "undefined" || !itemId) return;
   try {
-    const body: { kind: BuilderOpenKind; itemId: string; openedAt?: string } = {
-      kind: kind,
-      itemId: itemId,
-    };
+    const url = kind === "dashboard" ? DASHBOARD_BUILDER_LAST_OPENED_PATH : "/api/builder/opens";
+    const body: Record<string, string> =
+      kind === "dashboard" ? { dashboardId: itemId } : { kind: kind, itemId: itemId };
     if (openedAt) body.openedAt = openedAt;
-    fetch("/api/builder/opens", {
+    fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -68,8 +71,25 @@ export function postOpened(kind: BuilderOpenKind, itemId: string, openedAt?: str
   }
 }
 
+function mergeOpenedMap(into: Record<string, string>, extra: Record<string, string>) {
+  const ids = Object.keys(extra);
+  for (let i = 0; i < ids.length; i++) {
+    const prev = into[ids[i]];
+    if (!prev || prev < extra[ids[i]]) into[ids[i]] = extra[ids[i]];
+  }
+}
+
+function readLegacyDashboardOpenedMap(): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (let i = 0; i < LEGACY_DASHBOARD_OPENED_KEYS.length; i++) {
+    mergeOpenedMap(map, readLocalMap(LEGACY_DASHBOARD_OPENED_KEYS[i]));
+  }
+  return map;
+}
+
 export function localOpenedImportItems(kind: BuilderOpenKind): BuilderOpenRow[] {
   const map = readLocalOpenedMap(kind);
+  if (kind === "dashboard") mergeOpenedMap(map, readLegacyDashboardOpenedMap());
   const ids = Object.keys(map);
   const out: BuilderOpenRow[] = [];
   for (let i = 0; i < ids.length; i++) {

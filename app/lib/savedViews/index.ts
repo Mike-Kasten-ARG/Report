@@ -26,6 +26,7 @@ export {
   getSavedView,
   importSavedViews,
   listSavedViews,
+  listSavedViewsForOwner,
   payloadFromRow,
   savedViewsDbSetupError,
   updateSavedView,

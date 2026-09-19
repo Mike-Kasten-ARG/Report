@@ -250,7 +250,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "📰",
     href: MIKES_BUILDER_REPORT_SUBTAB.path,
     pathPrefixes: mikesBuilderPathPrefixes(),
-    apiPrefixes: ["/api/reports", "/api/dashboards", "/api/builder"],
+    apiPrefixes: ["/api/reports", "/api/dashboards", "/api/builder", "/api/dashboard-builder"],
     subtabs: MIKES_BUILDER_SUBTABS,
   },
   {
