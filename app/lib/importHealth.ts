@@ -24,7 +24,14 @@ import {
 
 export type ImportHealthQueryFn = FreshnessQueryFn;
 
-export type ImportHealthStatus = "fresh" | "stale" | "failed" | "partial";
+/** Last-success older than this is stale (same overnight window as Data freshness). */
+export { FRESHNESS_STALE_HOURS };
+/** A watermark still marked running/in_progress longer than this is treated as stale. */
+export const RUNNING_STALE_HOURS = 3;
+
+export type ImportHealthStatus = "fresh" | "stale" | "failed" | "partial" | "running" | "queued";
+
+export type ImportHealthJobState = "success" | "failed" | "running" | "queued" | "unknown";
 
 export type ImportHealthTableCount = {
   table: string;
@@ -66,6 +73,8 @@ export type ImportHealthReport = {
   overallStatus: ImportHealthStatus;
   stale: boolean;
   staleHours: number;
+  runningStaleHours: number;
+  jobState: ImportHealthJobState;
   sourceMode: FreshnessReport["sourceMode"];
   sourceSummary: string;
   domains: ImportHealthDomain[];
@@ -231,9 +240,11 @@ export async function countTableRows(opts: {
 }
 
 export function rankHealth(status: ImportHealthStatus): number {
-  if (status === "failed") return 3;
-  if (status === "partial") return 2;
-  if (status === "stale") return 1;
+  if (status === "failed") return 5;
+  if (status === "partial") return 4;
+  if (status === "stale") return 3;
+  if (status === "running") return 2;
+  if (status === "queued") return 1;
   return 0;
 }
 
@@ -253,6 +264,9 @@ export function classifyDomainHealth(input: {
   emptyWhileSiblingsHaveRows: boolean;
   loadStale: boolean;
   watermarkFailed: boolean;
+  runningTooLong: boolean;
+  watermarkRunning: boolean;
+  watermarkQueued: boolean;
   reconPartial: boolean;
   hasRows: boolean;
   hasStamp: boolean;
@@ -265,7 +279,9 @@ export function classifyDomainHealth(input: {
     return "partial";
   }
   if (input.reconPartial) return "partial";
-  if (input.loadStale) return "stale";
+  if (input.loadStale || input.runningTooLong) return "stale";
+  if (input.watermarkRunning) return "running";
+  if (input.watermarkQueued) return "queued";
   if (input.hasRows || input.hasStamp) return "fresh";
   if (input.present && !input.hasRows) return input.emptyWhileSiblingsHaveRows ? "failed" : "partial";
   if (input.missingOptionalOnly || input.missingRequired) return "partial";
@@ -284,7 +300,7 @@ export function formatRowCount(n: number | null): string {
   return n.toLocaleString("en-US");
 }
 
-export function healthBanner(status: ImportHealthStatus): { tone: "ok" | "stale" | "partial" | "failed"; text: string } {
+export function healthBanner(status: ImportHealthStatus): { tone: "ok" | "stale" | "partial" | "failed" | "running" | "queued"; text: string } {
   if (status === "failed") {
     return {
       tone: "failed",
@@ -300,7 +316,24 @@ export function healthBanner(status: ImportHealthStatus): { tone: "ok" | "stale"
   if (status === "stale") {
     return {
       tone: "stale",
-      text: "Last extract load is older than a typical overnight sync. Confirm tonight’s Inform NTE job finished before trusting live dashboards.",
+      text:
+        "Last extract load is older than " +
+        FRESHNESS_STALE_HOURS +
+        " hours, or a job has been running longer than " +
+        RUNNING_STALE_HOURS +
+        " hours. Confirm tonight’s Inform NTE job finished before trusting live dashboards.",
+    };
+  }
+  if (status === "running") {
+    return {
+      tone: "running",
+      text: "An Inform extract is still running. Dashboards may move until it finishes.",
+    };
+  }
+  if (status === "queued") {
+    return {
+      tone: "queued",
+      text: "An Inform extract is queued and has not started landing yet.",
     };
   }
   return {
@@ -313,6 +346,8 @@ export function summarizeHealth(status: ImportHealthStatus): string {
   if (status === "failed") return "Failed";
   if (status === "partial") return "Partial";
   if (status === "stale") return "Stale";
+  if (status === "running") return "Running";
+  if (status === "queued") return "Queued";
   return "Healthy";
 }
 
@@ -323,6 +358,25 @@ export function watermarkLooksFailed(status: string, error: string): boolean {
     return false;
   }
   return /(fail|error|abort|partial|incomplete|timeout)/.test(blob);
+}
+
+export function watermarkLooksRunning(status: string): boolean {
+  const blob = String(status || "").toLowerCase();
+  return /\b(running|in[_ ]?progress|started|loading|syncing)\b/.test(blob);
+}
+
+export function watermarkLooksQueued(status: string): boolean {
+  const blob = String(status || "").toLowerCase();
+  return /\b(queued|pending|scheduled|waiting)\b/.test(blob);
+}
+
+export function classifyWatermarkJob(status: string, error: string): ImportHealthJobState {
+  if (watermarkLooksFailed(status, error)) return "failed";
+  if (watermarkLooksRunning(status)) return "running";
+  if (watermarkLooksQueued(status)) return "queued";
+  const blob = (String(status || "") + " " + String(error || "")).toLowerCase();
+  if (/\b(ok|success|succeeded|complete|completed|done)\b/.test(blob)) return "success";
+  return "unknown";
 }
 
 function tablesForDomain(domainId: string, extra?: HealthTableDef[]) {
@@ -404,6 +458,9 @@ export function buildDomainHealth(opts: {
   siblingsHaveRows: boolean;
   loadStale: boolean;
   watermarkFailed: boolean;
+  runningTooLong: boolean;
+  watermarkRunning: boolean;
+  watermarkQueued: boolean;
   reconPartial: boolean;
 }): ImportHealthDomain {
   const defs = opts.defs;
@@ -440,6 +497,9 @@ export function buildDomainHealth(opts: {
     emptyWhileSiblingsHaveRows: emptyWhileSiblingsHaveRows,
     loadStale: opts.loadStale,
     watermarkFailed: opts.watermarkFailed,
+    runningTooLong: opts.runningTooLong,
+    watermarkRunning: opts.watermarkRunning,
+    watermarkQueued: opts.watermarkQueued,
     reconPartial: opts.reconPartial,
     hasRows: hasRows,
     hasStamp: !!(stamp && stamp.iso),
@@ -452,8 +512,14 @@ export function buildDomainHealth(opts: {
     note = "A required sibling table is missing on Neon for this tenant.";
   } else if (status === "partial" && opts.reconPartial) {
     note = "Reconciliation found an obvious key-coverage gap in this domain.";
+  } else if (status === "stale" && opts.runningTooLong) {
+    note = "Extract job has been running longer than " + RUNNING_STALE_HOURS + " hours.";
   } else if (status === "stale") {
-    note = "Extract load timestamp is older than a typical overnight sync.";
+    note = "Extract load timestamp is older than " + FRESHNESS_STALE_HOURS + " hours.";
+  } else if (status === "running") {
+    note = "Extract watermark is still running.";
+  } else if (status === "queued") {
+    note = "Extract watermark is queued.";
   }
   return {
     id: opts.id,
@@ -469,13 +535,16 @@ export function buildDomainHealth(opts: {
   };
 }
 
-async function loadWatermarkErrors(opts: {
+async function loadWatermarkJobs(opts: {
   query?: ImportHealthQueryFn;
   schema: PublicSchema;
   companyTag: string;
-}): Promise<ImportHealthError[]> {
+  now: Date;
+}): Promise<{ errors: ImportHealthError[]; jobState: ImportHealthJobState; runningTooLong: boolean }> {
   const names = listWatermarkTables(opts.schema.tableNames);
   const out: ImportHealthError[] = [];
+  let jobState: ImportHealthJobState = "unknown";
+  let runningTooLong = false;
   for (let i = 0; i < names.length; i++) {
     const table = names[i];
     if (!isWatermarkTableName(table)) continue;
@@ -506,7 +575,12 @@ async function loadWatermarkErrors(opts: {
       for (let r = 0; r < rows.length; r++) {
         const status = String(rows[r].status == null ? "" : rows[r].status).trim();
         const detail = String(rows[r].detail == null ? "" : rows[r].detail).trim();
-        if (!watermarkLooksFailed(status, detail)) continue;
+        const state = classifyWatermarkJob(status, detail);
+        if (r === 0 && state !== "unknown") jobState = state;
+        if (state === "running" && rows[r].stamp != null && isStaleLoad(String(rows[r].stamp), opts.now, RUNNING_STALE_HOURS)) {
+          runningTooLong = true;
+        }
+        if (state !== "failed") continue;
         out.push({
           source: quoteRelation(table),
           summary: status || "Extract reported a failure",
@@ -518,7 +592,7 @@ async function loadWatermarkErrors(opts: {
       // Watermark error reads are best-effort.
     }
   }
-  return out;
+  return { errors: out, jobState: jobState, runningTooLong: runningTooLong };
 }
 
 export const SNAPSHOT_MIN_INTERVAL_MS = 60 * 60 * 1000;
@@ -608,12 +682,17 @@ export async function loadImportHealth(opts: {
     return (row.rows || 0) > 0;
   });
 
-  const errors = await loadWatermarkErrors({
+  const watermark = await loadWatermarkJobs({
     query: opts.query,
     schema: schema,
     companyTag: companyTag,
+    now: now,
   });
-  const watermarkFailed = errors.length > 0;
+  const errors = watermark.errors;
+  const watermarkFailed = errors.length > 0 || watermark.jobState === "failed";
+  const watermarkRunning = watermark.jobState === "running" && !watermark.runningTooLong;
+  const watermarkQueued = watermark.jobState === "queued";
+  const runningTooLong = watermark.runningTooLong;
 
   const reconPartial: Record<string, boolean> = {};
   const reconIds = opts.reconPartialIds || [];
@@ -646,6 +725,9 @@ export async function loadImportHealth(opts: {
         siblingsHaveRows: siblingsHaveRows,
         loadStale: loadStale,
         watermarkFailed: false,
+        runningTooLong: false,
+        watermarkRunning: false,
+        watermarkQueued: false,
         reconPartial: !!reconPartial[def.id],
       })
     );
@@ -674,6 +756,9 @@ export async function loadImportHealth(opts: {
           siblingsHaveRows: siblingsHaveRows || crmHasRows,
           loadStale: false,
           watermarkFailed: false,
+          runningTooLong: false,
+          watermarkRunning: false,
+          watermarkQueued: false,
           reconPartial: !!reconPartial[CRM_INFORM_DOMAIN.id],
         })
       );
@@ -717,7 +802,10 @@ export async function loadImportHealth(opts: {
   }
   let overallStatus = worstHealth(statuses);
   if (watermarkFailed && rankHealth(overallStatus) < rankHealth("failed")) overallStatus = "failed";
+  if (runningTooLong && rankHealth(overallStatus) < rankHealth("stale")) overallStatus = "stale";
   if (freshness.stale && rankHealth(overallStatus) < rankHealth("stale")) overallStatus = "stale";
+  if (watermarkRunning && rankHealth(overallStatus) < rankHealth("running")) overallStatus = "running";
+  if (watermarkQueued && rankHealth(overallStatus) < rankHealth("queued")) overallStatus = "queued";
 
   return {
     timezone: freshness.timezone,
@@ -725,6 +813,8 @@ export async function loadImportHealth(opts: {
     overallStatus: overallStatus,
     stale: freshness.stale || overallStatus === "stale",
     staleHours: FRESHNESS_STALE_HOURS,
+    runningStaleHours: RUNNING_STALE_HOURS,
+    jobState: watermark.jobState,
     sourceMode: freshness.sourceMode,
     sourceSummary: freshness.sourceSummary,
     domains: domains,

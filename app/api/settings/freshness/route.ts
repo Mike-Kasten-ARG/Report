@@ -1,3 +1,18 @@
+/**
+ * GET /api/settings/freshness
+ * Workspace Import health + reconciliation (read-only).
+ *
+ * JSON (demoJson overlays customer/salesman on recon.samples):
+ * {
+ *   overall, overallStatus: fresh|stale|failed|partial|running|queued,
+ *   jobState: success|failed|running|queued|unknown,
+ *   stale, staleHours: 36, runningStaleHours: 3,
+ *   domains: [{ id, label, status, lastSuccess, asOf, tables: [{table, rows, delta}], note }],
+ *   errors: [{ source, summary, status, detail }],
+ *   recon: { summary, checks: [{ id, label, status: ok|watch|gap|missing|skipped, expected, landed, gapLabel, samples }] },
+ *   sourceMode, sourceSummary, snapshotAt, snapshotNote, tenantLabel
+ * }
+ */
 import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { tenantDisplayLabel } from "../../../lib/auth/tenantFilter";
@@ -18,8 +33,10 @@ export async function GET() {
       timezone: report.timezone,
       overall: report.overall,
       overallStatus: report.overallStatus,
+      jobState: report.jobState,
       stale: report.stale,
       staleHours: report.staleHours,
+      runningStaleHours: report.runningStaleHours,
       domains: report.domains,
       errors: report.errors,
       recon: report.recon,

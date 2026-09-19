@@ -18,7 +18,10 @@ type FreshnessPayload = {
   timezone?: string;
   overall: FreshnessStamp | null;
   overallStatus?: ImportHealthStatus;
+  jobState?: string;
   stale?: boolean;
+  staleHours?: number;
+  runningStaleHours?: number;
   domains: ImportHealthDomain[];
   errors?: ImportHealthError[];
   recon?: ReconReport;
@@ -29,9 +32,17 @@ type FreshnessPayload = {
   error?: string;
 };
 
+type StatusFilter = "all" | ImportHealthStatus;
+
 function statusClass(status: ImportHealthStatus | ReconCheck["status"] | "ok") {
   if (status === "fresh" || status === "ok") {
     return "bg-emerald-950/50 text-emerald-200 border-emerald-800/60";
+  }
+  if (status === "running") {
+    return "bg-sky-950/50 text-sky-200 border-sky-800/60";
+  }
+  if (status === "queued") {
+    return "bg-slate-800/70 text-slate-200 border-slate-600/60";
   }
   if (status === "stale" || status === "watch") {
     return "bg-amber-950/50 text-amber-200 border-amber-800/60";
@@ -75,6 +86,8 @@ function StampBlock({ stamp, empty }: { stamp: FreshnessStamp | null; empty: str
 function bannerClass(tone: string) {
   if (tone === "failed") return "text-red-200 bg-red-950/40 border-red-800/60";
   if (tone === "partial") return "text-orange-200 bg-orange-950/40 border-orange-800/60";
+  if (tone === "running") return "text-sky-200 bg-sky-950/40 border-sky-800/60";
+  if (tone === "queued") return "text-slate-200 bg-slate-900/60 border-slate-600/60";
   if (tone === "ok") return "text-emerald-200 bg-emerald-950/30 border-emerald-800/50";
   return "text-amber-200 bg-amber-950/40 border-amber-800/60";
 }
@@ -104,6 +117,7 @@ export default function DataFreshnessClient() {
   const [data, setData] = useState<FreshnessPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState<StatusFilter>("all");
 
   useEffect(function () {
     const ac = new AbortController();
@@ -143,9 +157,10 @@ export default function DataFreshnessClient() {
   const visible: ImportHealthDomain[] = [];
   for (let i = 0; i < domains.length; i++) {
     if (!domains[i].missing || domains[i].lastSuccess || (domains[i].tables && domains[i].tables.length)) {
-      visible.push(domains[i]);
+      if (filter === "all" || domains[i].status === filter) visible.push(domains[i]);
     }
   }
+  const filters: StatusFilter[] = ["all", "fresh", "stale", "partial", "failed", "running", "queued"];
   const errors = Array.isArray(data.errors) ? data.errors : [];
   const recon = data.recon;
   const checks = recon && Array.isArray(recon.checks) ? recon.checks : [];
@@ -168,6 +183,32 @@ export default function DataFreshnessClient() {
         <StampBlock stamp={overall} empty="No extract timestamp found on Neon." />
         <p className="text-xs text-m-text-muted mt-3 leading-relaxed">{data.sourceSummary}</p>
         {data.snapshotNote ? <p className="text-xs text-m-text-muted mt-2 leading-relaxed">{data.snapshotNote}</p> : null}
+        <p className="text-[11px] text-m-text-muted mt-2">
+          Stale if last success is older than {data.staleHours || 36} hours, or a job stays running longer than{" "}
+          {data.runningStaleHours || 3} hours.
+          {data.jobState && data.jobState !== "unknown" ? " Extract log: " + data.jobState + "." : ""}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter domains by status">
+        {filters.map(function (id) {
+          const active = filter === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={function () {
+                setFilter(id);
+              }}
+              className={
+                "rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide " +
+                (active ? "bg-white/10 text-white border-white/30" : "text-m-text-muted border-m-border hover:text-white")
+              }
+            >
+              {id === "all" ? "All" : summarizeHealth(id)}
+            </button>
+          );
+        })}
       </div>
 
       {errors.length ? (
@@ -221,7 +262,11 @@ export default function DataFreshnessClient() {
           })}
         </div>
       ) : (
-        <p className="text-sm text-m-text-muted">No Inform NTE domain tables were found on Neon for this tenant.</p>
+        <p className="text-sm text-m-text-muted">
+          {filter === "all"
+            ? "No Inform NTE domain tables were found on Neon for this tenant."
+            : "No domains match this status filter."}
+        </p>
       )}
 
       <div className="mb-2">

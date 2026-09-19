@@ -59,7 +59,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Healthy — last-success stamps are inside the overnight window and required tables have rows. Stale — last extract load is older than a typical overnight sync; confirm tonight’s Inform NTE job finished before trusting live dashes.",
+            "Healthy — last-success stamps are inside 36 hours and required tables have rows. Stale — last extract load is older than 36 hours, or a job has been running longer than 3 hours. Running / Queued — extract log says the job is in progress or waiting.",
             "Partial — a required sibling table is missing, a domain is incomplete, or reconciliation found an obvious key-coverage gap. Failed — a domain is empty while others loaded, or an extract log reported an error.",
             "Each domain shows last-success time, row counts, and deltas versus the last stored snapshot for this tenant. First visit has no delta; refresh later to see the change.",
             "Reconciliation (Expected vs landed) is read-only. It checks expected Inform tables and header/line / customer key coverage. Sample keys may include customer or salesman names — Demo Mode overlays those. Invoice and order numbers stay real.",

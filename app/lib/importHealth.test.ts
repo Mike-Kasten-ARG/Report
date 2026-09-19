@@ -5,6 +5,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
   classifyDomainHealth,
+  classifyWatermarkJob,
   countsChanged,
   formatRowCount,
   formatRowDelta,
@@ -15,6 +16,8 @@ import {
   snapshotPayloadFromDomains,
   summarizeHealth,
   watermarkLooksFailed,
+  watermarkLooksQueued,
+  watermarkLooksRunning,
   worstHealth,
   type ImportHealthQueryFn,
 } from "./importHealth";
@@ -27,15 +30,18 @@ function read(rel: string) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-test("health rank prefers failed over partial over stale over fresh", function () {
-  assert.equal(worstHealth(["fresh", "stale"]), "stale");
+test("health rank prefers failed over partial over stale over running over queued", function () {
+  assert.equal(worstHealth(["fresh", "queued"]), "queued");
+  assert.equal(worstHealth(["queued", "running"]), "running");
+  assert.equal(worstHealth(["running", "stale"]), "stale");
   assert.equal(worstHealth(["stale", "partial"]), "partial");
   assert.equal(worstHealth(["partial", "failed", "fresh"]), "failed");
   assert.equal(summarizeHealth("fresh"), "Healthy");
   assert.equal(summarizeHealth("stale"), "Stale");
+  assert.equal(summarizeHealth("running"), "Running");
   assert.equal(healthBanner("stale").tone, "stale");
   assert.equal(healthBanner("failed").tone, "failed");
-  assert.match(healthBanner("stale").text, /overnight sync/);
+  assert.match(healthBanner("stale").text, /hours/);
 });
 
 test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function () {
@@ -48,6 +54,9 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       emptyWhileSiblingsHaveRows: true,
       loadStale: false,
       watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: false,
+      watermarkQueued: false,
       reconPartial: false,
       hasRows: false,
       hasStamp: false,
@@ -64,6 +73,9 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       emptyWhileSiblingsHaveRows: false,
       loadStale: false,
       watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: false,
+      watermarkQueued: false,
       reconPartial: false,
       hasRows: true,
       hasStamp: true,
@@ -80,6 +92,9 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       emptyWhileSiblingsHaveRows: false,
       loadStale: true,
       watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: false,
+      watermarkQueued: false,
       reconPartial: false,
       hasRows: true,
       hasStamp: true,
@@ -96,6 +111,9 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       emptyWhileSiblingsHaveRows: false,
       loadStale: false,
       watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: false,
+      watermarkQueued: false,
       reconPartial: false,
       hasRows: true,
       hasStamp: true,
@@ -112,12 +130,34 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       emptyWhileSiblingsHaveRows: false,
       loadStale: false,
       watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: false,
+      watermarkQueued: false,
       reconPartial: true,
       hasRows: true,
       hasStamp: true,
       present: true,
     }),
     "partial"
+  );
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: false,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 0,
+      tablesExpectedRequired: 1,
+      emptyWhileSiblingsHaveRows: false,
+      loadStale: false,
+      watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: true,
+      watermarkQueued: false,
+      reconPartial: false,
+      hasRows: true,
+      hasStamp: true,
+      present: true,
+    }),
+    "running"
   );
 });
 
@@ -126,6 +166,11 @@ test("watermarkLooksFailed reads extract status language and ignores success", f
   assert.equal(watermarkLooksFailed("failed", "timeout"), true);
   assert.equal(watermarkLooksFailed("partial", "lines skipped"), true);
   assert.equal(watermarkLooksFailed("", ""), false);
+  assert.equal(watermarkLooksRunning("running"), true);
+  assert.equal(watermarkLooksQueued("queued"), true);
+  assert.equal(classifyWatermarkJob("in_progress", ""), "running");
+  assert.equal(classifyWatermarkJob("pending", ""), "queued");
+  assert.equal(classifyWatermarkJob("success", ""), "success");
 });
 
 test("row count and delta labels stay coach-readable", function () {
