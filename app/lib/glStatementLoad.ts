@@ -1,5 +1,12 @@
+import {
+  catalogReportingPeriods,
+  parseFinancialReportScope,
+  parseReportingPeriodQuery,
+  resolveReportingPeriod,
+  type ReportingPeriod,
+} from "./financial-reporting";
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
-import { loadGlPeriods, parseGlQuery } from "./glLib";
+import { loadGlPeriods, type GlPeriod } from "./glLib";
 import {
   accountActivity,
   buildStatement,
@@ -12,6 +19,25 @@ import {
 } from "./glStatement";
 import { parseStatementScope, resolveStatementScope } from "./glStatementScope";
 import { loadActiveStatementLayout } from "./glStatement/store";
+
+function resolveStatementPeriod(request: Request, periods: GlPeriod[]): {
+  period: ReportingPeriod | null;
+  year: number | null;
+  month: number | null;
+} {
+  const query = parseReportingPeriodQuery(new URL(request.url).searchParams);
+  const period = resolveReportingPeriod(catalogReportingPeriods(periods), query);
+  return {
+    period: period,
+    year: period ? period.fiscalYear : query.fiscalYear,
+    month: period ? period.fiscalPeriod : query.fiscalPeriod,
+  };
+}
+
+function scopeFromRequest(request: Request, periods: GlPeriod[]) {
+  const reportScope = parseFinancialReportScope(new URL(request.url).searchParams);
+  return resolveStatementScope(parseStatementScope(reportScope.branch), periods);
+}
 
 async function loadLayoutMeta(tenantId: string | null | undefined, kind: StatementKind) {
   let mapping: StatementMapping = emptyMapping();
@@ -38,16 +64,17 @@ export async function loadBuiltStatement(opts: {
   tenantId?: string | null;
   kind?: StatementKind;
 }): Promise<BuiltStatement> {
-  const q = parseGlQuery(opts.request);
   const kind = opts.kind || parseStatementKind(new URL(opts.request.url).searchParams.get("kind"));
   const layout = await loadLayoutMeta(opts.tenantId, kind);
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
-  const scoped = resolveStatementScope(parseStatementScope(q.branch), loaded.periods);
+  const hint = parseReportingPeriodQuery(new URL(opts.request.url).searchParams);
+  const loaded = await loadGlPeriods(hint.fiscalYear, 3, opts.companyTag);
+  const asOf = resolveStatementPeriod(opts.request, loaded.periods);
+  const scoped = scopeFromRequest(opts.request, loaded.periods);
   return buildStatement({
     kind: kind,
     periods: scoped.periods,
-    year: q.year,
-    month: q.month,
+    year: asOf.year,
+    month: asOf.month,
     mapping: layout.mapping,
     layoutName: layout.layoutName,
     savedLayout: layout.savedLayout,
@@ -67,21 +94,22 @@ export async function loadStatementPackage(opts: {
   bs: BuiltStatement;
   cashFlow: CashFlowStatement | null;
 }> {
-  const q = parseGlQuery(opts.request);
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
-  const scoped = resolveStatementScope(parseStatementScope(q.branch), loaded.periods);
-  const year = q.year || loaded.pair.latest;
+  const hint = parseReportingPeriodQuery(new URL(opts.request.url).searchParams);
+  const loaded = await loadGlPeriods(hint.fiscalYear, 3, opts.companyTag);
+  const asOf = resolveStatementPeriod(opts.request, loaded.periods);
+  const scoped = scopeFromRequest(opts.request, loaded.periods);
+  const year = asOf.year || loaded.pair.latest;
   const plLayout = await loadLayoutMeta(opts.tenantId, "pl");
   const bsLayout = await loadLayoutMeta(opts.tenantId, "bs");
   return {
     year: year,
-    month: q.month,
+    month: asOf.month,
     periodCount: scoped.periods.length,
     pl: buildStatement({
       kind: "pl",
       periods: scoped.periods,
-      year: q.year,
-      month: q.month,
+      year: asOf.year,
+      month: asOf.month,
       mapping: plLayout.mapping,
       layoutName: plLayout.layoutName,
       savedLayout: plLayout.savedLayout,
@@ -90,14 +118,14 @@ export async function loadStatementPackage(opts: {
     bs: buildStatement({
       kind: "bs",
       periods: scoped.periods,
-      year: q.year,
-      month: q.month,
+      year: asOf.year,
+      month: asOf.month,
       mapping: bsLayout.mapping,
       layoutName: bsLayout.layoutName,
       savedLayout: bsLayout.savedLayout,
       scope: scoped.scope,
     }),
-    cashFlow: buildCashFlowStatement(scoped.periods, year, q.month),
+    cashFlow: buildCashFlowStatement(scoped.periods, year, asOf.month),
   };
 }
 
@@ -107,10 +135,10 @@ export async function loadStatementMappingPage(opts: {
   tenantId?: string | null;
   kind: StatementKind;
 }) {
-  const q = parseGlQuery(opts.request);
+  const hint = parseReportingPeriodQuery(new URL(opts.request.url).searchParams);
   const kind = opts.kind;
   const layout = await loadLayoutMeta(opts.tenantId, kind);
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
+  const loaded = await loadGlPeriods(hint.fiscalYear, 3, opts.companyTag);
   return {
     kind: kind,
     mapping: layout.mapping,
@@ -125,9 +153,9 @@ export async function loadAccountActivity(opts: {
   companyTag: string | null;
   glNum: string;
 }) {
-  const q = parseGlQuery(opts.request);
-  const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
-  const scoped = resolveStatementScope(parseStatementScope(q.branch), loaded.periods);
+  const hint = parseReportingPeriodQuery(new URL(opts.request.url).searchParams);
+  const loaded = await loadGlPeriods(hint.fiscalYear, 3, opts.companyTag);
+  const scoped = scopeFromRequest(opts.request, loaded.periods);
   return {
     glNum: opts.glNum,
     scope: scoped.scope,

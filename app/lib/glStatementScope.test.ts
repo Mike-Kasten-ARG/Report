@@ -6,6 +6,11 @@ import { fileURLToPath } from "url";
 import type { GlPeriod } from "./glLib";
 import { buildStatement, defaultLayoutFor } from "./glStatement";
 import {
+  catalogReportingPeriods,
+  parseReportingPeriodQuery,
+  resolveReportingPeriod,
+} from "./financial-reporting";
+import {
   emptyToNullBranch,
   filterPeriodsForScope,
   matchesStatementBranch,
@@ -151,10 +156,66 @@ test("GL query suffix and statement chrome keep the sidebar branch filter", func
   const viewSrc = readFileSync(join(root, "app/components/GlStatementView.tsx"), "utf8");
   const loadSrc = readFileSync(join(root, "app/lib/glStatementLoad.ts"), "utf8");
   assert.match(querySrc, /params\.set\("branch", base\.branch\)/);
+  assert.match(querySrc, /params\.set\("cal", cal\)/);
+  assert.match(querySrc, /params\.set\("periodKey", periodKey\)/);
   assert.match(viewSrc, /data-testid="gl-statement-scope"/);
   assert.match(viewSrc, /ScopeBadge/);
-  assert.match(loadSrc, /resolveStatementScope/);
-  assert.match(loadSrc, /parseStatementScope\(q\.branch\)/);
+  assert.match(loadSrc, /parseReportingPeriodQuery/);
+  assert.match(loadSrc, /catalogReportingPeriods/);
+  assert.match(loadSrc, /resolveReportingPeriod/);
+  assert.match(loadSrc, /parseFinancialReportScope/);
+});
+
+test("Coder 1 period contracts resolve fiscal close for both statement scopes", function () {
+  const periods = [
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      fiscalYear: "26",
+      period: 3,
+      endDate: "2025-09-30",
+      amount: 80,
+      branch: "01",
+    }),
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      fiscalYear: "26",
+      period: 3,
+      endDate: "2025-09-30",
+      amount: 20,
+      branch: "02",
+    }),
+  ];
+  const catalog = catalogReportingPeriods(periods);
+  const query = parseReportingPeriodQuery(new URLSearchParams("year=2026&month=3&cal=2025-09"));
+  const asOf = resolveReportingPeriod(catalog, query);
+  assert.ok(asOf);
+  assert.equal(asOf && asOf.fiscalYear, 2026);
+  assert.equal(asOf && asOf.fiscalPeriod, 3);
+  const consolidated = resolveStatementScope(parseStatementScope("all"), periods);
+  const branch = resolveStatementScope(parseStatementScope("01"), periods);
+  const plAll = buildStatement({
+    kind: "pl",
+    periods: consolidated.periods,
+    year: asOf.fiscalYear,
+    month: asOf.fiscalPeriod,
+    scope: consolidated.scope,
+  });
+  const plBr = buildStatement({
+    kind: "pl",
+    periods: branch.periods,
+    year: asOf.fiscalYear,
+    month: asOf.fiscalPeriod,
+    scope: branch.scope,
+  });
+  assert.equal(plAll.asOf.year, 2026);
+  assert.equal(plAll.asOf.period, 3);
+  assert.equal(plBr.asOf.period, 3);
+  assert.equal(plAll.scope.kind, "consolidated");
+  assert.equal(plBr.scope.kind, "branch");
 });
 
 test("branch with no matching ledger suffix stays company-wide and says so", function () {
