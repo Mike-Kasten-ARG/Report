@@ -1,4 +1,4 @@
-import { formatDays, formatMoneyCompact, formatNumber, formatPct } from "../format/display";
+import { formatDate, formatDays, formatMoneyCompact, formatNumber, formatPct, scrubJsDateDumps } from "../format/display";
 import type { ConfidenceBand, Prediction, PredictorGroup, PredictorId } from "./types";
 import { CRM_PREDICTORS, PREDICT_ITEM_LIMIT, PREDICTORS } from "./types";
 
@@ -19,6 +19,10 @@ export function clampScore(score: number) {
 
 export function moneyLabel(value: number) {
   return formatMoneyCompact(value, "$0");
+}
+
+export function dateLabel(value: unknown, empty = "n/a") {
+  return formatDate(value, empty);
 }
 
 export function qtyLabel(value: number, digits = 1) {
@@ -358,7 +362,7 @@ export function topPredictions(rows: Prediction[], n: number) {
 }
 
 export function predictionSentence(body: string) {
-  const text = String(body || "").trim();
+  const text = scrubJsDateDumps(String(body || "")).trim();
   if (!text) return "Prediction: not enough dashboard data to forecast this.";
   if (/^prediction\b/i.test(text) || /^forecast\b/i.test(text)) return text;
   return "Prediction: " + text;

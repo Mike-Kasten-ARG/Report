@@ -64,7 +64,7 @@ export function classifyBiProduct(status: ImportHealthProductHealth): ImportHeal
         : status === "partial"
           ? "Some Ask Mike BI Inform tables landed incompletely."
           : status === "stale"
-            ? "Ask Mike BI last-success is outside the overnight window, or a job is running-stale."
+            ? "Ask Mike BI last-success is older than 24 hours, or a job is running-stale. Calendar book-through alone is not Fresh."
             : status === "running"
               ? "An Ask Mike BI extract is still running."
               : status === "queued"

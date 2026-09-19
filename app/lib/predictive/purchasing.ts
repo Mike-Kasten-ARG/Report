@@ -5,7 +5,7 @@ import { parsePurchasingQuery } from "../purchasingQuery";
 import { loadPoSchema, qi, runSql, sqlDate, sqlText } from "../purchasingSchema";
 import { ytdLytdWindow } from "../years";
 import { makePrediction } from "./format";
-import { daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
+import { dateLabel, daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
 import type { Prediction, PredictContext } from "./types";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
@@ -215,12 +215,12 @@ export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBun
           " (" +
           String(row.vendor || "vendor") +
           ") is forecast to keep missing the dock if it stays open past " +
-          String(row.dueDate || "promise") +
+          dateLabel(row.dueDate, "promise") +
           ".",
         confidencePct: score,
         drivers: [
           "Vendor " + String(row.vendor || "Unknown"),
-          row.dueDate ? "Due " + String(row.dueDate) : "Aged " + daysLabel(age) + " from PO date",
+          row.dueDate ? "Due " + dateLabel(row.dueDate) : "Aged " + daysLabel(age) + " from PO date",
           row.openValue != null ? "Open " + moneyLabel(Number(row.openValue) || 0) : "Open $ not mapped",
           row.products ? "Open lines " + String(row.products) : "Header-level late PO",
         ],

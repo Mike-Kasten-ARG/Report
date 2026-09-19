@@ -77,6 +77,14 @@ test("360 loading chrome uses layout skeletons and a visible timestamp", functio
   assert.match(customer, /Mikes360Trust/);
   assert.match(customer, /Mikes360SliceGate/);
   assert.doesNotMatch(customer, /Loading \{identity\.name/);
+  const loader = readFileSync(join(process.cwd(), "app/lib/mikes360/customer360.ts"), "utf8");
+  assert.match(loader, /pickAsOfStamp/);
+  assert.match(loader, /asOf:/);
+  const stamp = readFileSync(join(process.cwd(), "app/components/DashLoadStates.tsx"), "utf8");
+  assert.doesNotMatch(stamp, /As of —/);
+  const kpis = readFileSync(join(process.cwd(), "app/api/kpis/route.ts"), "utf8");
+  assert.match(kpis, /max_inv_date/);
+  assert.match(kpis, /pickAsOfStamp/);
 });
 
 test("mikes360LoadMode reads core and slices flags", function () {

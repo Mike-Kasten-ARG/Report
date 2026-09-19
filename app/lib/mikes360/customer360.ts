@@ -22,6 +22,8 @@ import {
   type Mikes360Filters,
   type Mikes360LoadMode,
 } from "./assemble";
+import { pickAsOfStamp } from "../format/display";
+import { ytdLytdWindow } from "../years";
 import {
   buildCustomer360Brief,
   customer360Prompt,
@@ -62,10 +64,17 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   };
   const customer = text(opts.customer);
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
+  const yearNum = parseInt(String(opts.year || ""), 10);
+  const monthNum = parseInt(String(opts.month || ""), 10);
+  const windowAsOf = ytdLytdWindow(
+    Number.isInteger(yearNum) && yearNum >= 1900 ? yearNum : null,
+    Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12 ? monthNum : null
+  ).ytdEnd;
   if (!customer) {
     return {
       customers: [],
       selectedCustomer: "",
+      asOf: pickAsOfStamp([windowAsOf]),
       identity: null,
       sales: null,
       ar: null,
@@ -168,6 +177,11 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const name = text((selected && selected.name) || customer);
 
   const invoiceRows = !invoices.error && Array.isArray(invoices.rows) ? invoices.rows : [];
+  const invoiceAsOfs: unknown[] = [windowAsOf, invoices && invoices.asOf, scorecard.data && (scorecard.data.asOf || (scorecard.data.windows && scorecard.data.windows.asOf))];
+  for (let i = 0; i < invoiceRows.length; i++) {
+    invoiceAsOfs.push(invoiceRows[i].lastInvoice || invoiceRows[i].last_invoice || invoiceRows[i].invDate || invoiceRows[i].inv_date);
+  }
+  const asOf = pickAsOfStamp(invoiceAsOfs);
   const openArRows = !arRows.error && Array.isArray(arRows.rows) ? arRows.rows : [];
   const openOrderList = !orderRows.error && Array.isArray(orderRows.rows) ? orderRows.rows : [];
   const openQuoteList = !quoteRows.error && Array.isArray(quoteRows.rows) ? quoteRows.rows : [];
@@ -274,6 +288,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const payload: any = {
     customers: customers,
     selectedCustomer: cust,
+    asOf: asOf,
+    windows: { asOf: asOf },
     identity: {
       cust: cust,
       name: name || cust,
@@ -346,6 +362,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   if (mode === "slices") {
     return {
       selectedCustomer: payload.selectedCustomer,
+      asOf: asOf,
+      windows: { asOf: asOf },
       ar: payload.ar,
       orders: payload.orders,
       invoices: payload.invoices,

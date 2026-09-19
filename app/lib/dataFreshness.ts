@@ -5,8 +5,13 @@
  * Else MAX of the domain's business date (as-of), never an invented table.
  */
 
+import { formatDateISO, parseDateParts } from "./format/display";
+import { sqlDate } from "./sqlDate";
+import { capIsoToNyToday } from "./years";
+
 export const FRESHNESS_TZ = "America/New_York";
-export const FRESHNESS_STALE_HOURS = 36;
+/** Fresh = a real last-success / load / max timestamp younger than this. Book-through dates are not a clock. */
+export const FRESHNESS_STALE_HOURS = 24;
 
 export type FreshnessKind = "watermark" | "load" | "as-of";
 
@@ -209,18 +214,34 @@ function utcCalendarLabel(ymd: string) {
   });
 }
 
-export function isoStamp(value: unknown): string | null {
+function sanitizeStampIso(iso: string, now = new Date()): string | null {
+  const parts = parseDateParts(iso);
+  if (!parts) return null;
+  const date = formatDateISO(parts, "");
+  if (!date) return null;
+  const timeIdx = iso.indexOf("T");
+  if (timeIdx >= 0 && iso.length > 10) {
+    return date + iso.slice(timeIdx);
+  }
+  return capIsoToNyToday(date, now);
+}
+
+export function isoStamp(value: unknown, now = new Date()): string | null {
   if (value == null) return null;
   if (value instanceof Date) {
     if (isNaN(value.getTime())) return null;
-    return value.toISOString();
+    return sanitizeStampIso(value.toISOString(), now);
   }
   const t = String(value).trim();
   if (!t) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  if (/^\d{3,4}-\d{2}-\d{2}$/.test(t)) return sanitizeStampIso(t, now);
+  const parsed = parseDateParts(t);
+  if (parsed && /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/.test(t)) {
+    return sanitizeStampIso(formatDateISO(parsed, ""), now);
+  }
   const d = new Date(t);
-  if (!isNaN(d.getTime())) return d.toISOString();
-  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+  if (!isNaN(d.getTime())) return sanitizeStampIso(d.toISOString(), now);
+  if (/^\d{3,4}-\d{2}-\d{2}/.test(t)) return sanitizeStampIso(t.slice(0, 10), now);
   return null;
 }
 
@@ -251,8 +272,26 @@ export function relativeFromNow(iso: string | null, now = new Date()) {
   return days === 1 ? "1 day ago" : days + " days ago";
 }
 
+export function isDateOnlyStamp(iso: string | null) {
+  return !!(iso && /^\d{4}-\d{2}-\d{2}$/.test(iso));
+}
+
+/**
+ * Fresh clock: real as-of / last-success / max timestamp age vs now (America/New_York product clock).
+ * Date-only book-through YYYY-MM-DD is never Fresh — it is a books-through label, not last success.
+ */
+export function isFreshClock(iso: string | null, now = new Date(), hours = FRESHNESS_STALE_HOURS) {
+  if (!iso || isDateOnlyStamp(iso)) return false;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  const ageMs = now.getTime() - d.getTime();
+  if (ageMs < 0) return true;
+  return ageMs < hours * 3600000;
+}
+
 export function isStaleLoad(iso: string | null, now = new Date(), hours = FRESHNESS_STALE_HOURS) {
-  if (!iso || /^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  if (!iso) return false;
+  if (isDateOnlyStamp(iso)) return true;
   const d = new Date(iso);
   if (isNaN(d.getTime())) return false;
   return now.getTime() - d.getTime() > hours * 3600000;
@@ -264,7 +303,7 @@ export function makeStamp(opts: {
   source: string;
   now?: Date;
 }): FreshnessStamp | null {
-  const iso = isoStamp(opts.value);
+  const iso = isoStamp(opts.value, opts.now);
   if (!iso) return null;
   return {
     iso: iso,
@@ -299,7 +338,22 @@ function dataTypeOf(cols: SchemaColumn[], name: string) {
 function maxExpr(alias: string, column: string, dataType: string) {
   const ref = alias + "." + quoteIdent(column);
   if (isTimestampType(dataType)) return "MAX(" + ref + ")::text";
-  return "MAX((" + ref + ")::date)::text";
+  const parsed = sqlDate(ref);
+  return (
+    "MAX(CASE" +
+    " WHEN " +
+    parsed +
+    " IS NULL THEN NULL" +
+    " WHEN EXTRACT(YEAR FROM " +
+    parsed +
+    ") < 1990 THEN NULL" +
+    " WHEN " +
+    parsed +
+    " > ((CURRENT_TIMESTAMP AT TIME ZONE 'America/New_York')::date) THEN NULL" +
+    " ELSE " +
+    parsed +
+    " END)::text"
+  );
 }
 
 function tenantPred(alias: string, tenantCol: string | null, companyTag: string, paramIndex: number) {
@@ -573,7 +627,7 @@ export async function loadDataFreshness(opts: {
     }
   }
 
-  const stale = overall && (overall.kind === "watermark" || overall.kind === "load") ? isStaleLoad(overall.iso, now) : false;
+  const stale = overall ? !isFreshClock(overall.iso, now) : false;
 
   return {
     timezone: FRESHNESS_TZ,

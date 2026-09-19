@@ -59,7 +59,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Healthy — last-success stamps are inside 36 hours and required tables have rows. Stale — last extract load is older than 36 hours, or a job has been running longer than 3 hours. Running / Queued — extract log says the job is in progress or waiting.",
+            "Healthy — last-success / load / max data timestamps are less than 24 hours old (America/New_York) and required tables have rows. Calendar book-through dates alone are not Fresh. Stale — last extract load is older than 24 hours, or a job has been running longer than 3 hours. Running / Queued — extract log says the job is in progress or waiting.",
             "Partial — a required sibling table is missing, a domain is incomplete, or reconciliation found an obvious key-coverage gap. Failed — a domain is empty while others loaded, or an extract log reported an error.",
             "Each domain shows last-success time, row counts, and deltas versus the last stored snapshot for this tenant. First visit has no delta; refresh later to see the change.",
             "Reconciliation (Expected vs landed) is read-only. It checks expected Inform tables and header/line / customer key coverage. Sample keys may include customer or salesman names — Demo Mode overlays those. Invoice and order numbers stay real.",
@@ -131,7 +131,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
           items: [
             "Data freshness spinner never ends. — Retry. If it repeats, the freshness API is down; the dashes may still load.",
             "No freshness data returned / domain missing. — That domain may not be on this tenant’s extract. Trust the stamps that do appear.",
-            "Healthy vs stale vs partial vs failed. — Green Healthy means last-success is in the overnight window. Amber Stale means the load stamp is old. Orange Partial means incomplete tables or a recon gap. Red Failed means an empty or erroring domain while others loaded.",
+            "Healthy vs stale vs partial vs failed. — Green Healthy means last-success is less than 24 hours old — not merely that books run through today. Amber Stale means the load stamp is old or only a book-through date is present. Orange Partial means incomplete tables or a recon gap. Red Failed means an empty or erroring domain while others loaded.",
             "Row delta says no prior snapshot. — Expected on the first open. Refresh later; deltas compare to the last stored snapshot.",
             "Theme does not stick. — Stay signed in; theme is saved to your user. A failed save leaves Saving… then reverts.",
             "Audit looks empty. — There may be no settings/export events in the retention window.",

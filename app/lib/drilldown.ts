@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { formatDateISO, formatMoneyExact } from "./format/display";
+import { formatDate as formatDisplayDate, formatMoneyExact } from "./format/display";
 
 export type DrilldownDash =
   | "invoice"
@@ -170,7 +170,7 @@ export function formatMoney(n: number | null | undefined) {
 
 export function formatDate(value: unknown) {
   if (value == null || value === "") return "";
-  return formatDateISO(value, String(value));
+  return formatDisplayDate(value, "");
 }
 
 export function emptyToNull(value: string | null | undefined) {

@@ -293,8 +293,10 @@ export default function DataFreshnessClient() {
         <p className="text-xs text-m-text-muted mt-3 leading-relaxed">{data.sourceSummary}</p>
         {data.snapshotNote ? <p className="text-xs text-m-text-muted mt-2 leading-relaxed">{data.snapshotNote}</p> : null}
         <p className="text-[11px] text-m-text-muted mt-2">
-          Stale if last success is older than {data.thresholds && data.thresholds.lastSuccessHours ? data.thresholds.lastSuccessHours : data.staleHours || 36}{" "}
-          hours, or a job stays running longer than{" "}
+          Fresh if last success, load, or max data timestamp is less than{" "}
+          {data.thresholds && data.thresholds.lastSuccessHours ? data.thresholds.lastSuccessHours : data.staleHours || 24}{" "}
+          hours old (America/New_York). Calendar book-through alone is not Fresh. Stale if that clock is older, or a job
+          stays running longer than{" "}
           {data.thresholds && data.thresholds.runningHours ? data.thresholds.runningHours : data.runningStaleHours || 3} hours.
           {data.jobState && data.jobState !== "unknown" ? " Extract log: " + data.jobState + "." : ""}
         </p>

@@ -8,7 +8,7 @@ import {
   FRESHNESS_DOMAINS,
   FRESHNESS_STALE_HOURS,
   isoStamp,
-  isStaleLoad,
+  isFreshClock,
   isWatermarkTableName,
   listWatermarkTables,
   loadDataFreshness,
@@ -299,6 +299,7 @@ export function classifyDomainHealth(input: {
   reconPartial: boolean;
   hasRows: boolean;
   hasStamp: boolean;
+  hasFreshClock: boolean;
   present: boolean;
 }): ImportHealthStatus {
   if (input.watermarkFailed) return "failed";
@@ -311,7 +312,8 @@ export function classifyDomainHealth(input: {
   if (input.loadStale || input.runningTooLong) return "stale";
   if (input.watermarkRunning) return "running";
   if (input.watermarkQueued) return "queued";
-  if (input.hasRows || input.hasStamp) return "fresh";
+  if (input.hasFreshClock) return "fresh";
+  if (input.hasRows || input.hasStamp) return "stale";
   if (input.present && !input.hasRows) return input.emptyWhileSiblingsHaveRows ? "failed" : "partial";
   if (input.missingOptionalOnly || input.missingRequired) return "partial";
   return "partial";
@@ -350,7 +352,7 @@ export function healthBanner(status: ImportHealthStatus): { tone: "ok" | "stale"
         FRESHNESS_STALE_HOURS +
         " hours, or a job has been running longer than " +
         RUNNING_STALE_HOURS +
-        " hours. Confirm tonight’s Inform NTE job finished before trusting live dashboards.",
+        " hours. Calendar book-through alone is not Fresh. Confirm tonight’s Inform NTE job finished before trusting live dashboards.",
     };
   }
   if (status === "running") {
@@ -367,7 +369,10 @@ export function healthBanner(status: ImportHealthStatus): { tone: "ok" | "stale"
   }
   return {
     tone: "ok",
-    text: "Inform extracts look healthy for this tenant. Last-success stamps are inside the overnight window and required tables have rows.",
+    text:
+      "Inform extracts look healthy for this tenant. Last-success / load / max data timestamps are less than " +
+      FRESHNESS_STALE_HOURS +
+      " hours old (America/New_York). Calendar book-through alone is not Fresh.",
   };
 }
 
@@ -501,6 +506,7 @@ export function buildDomainHealth(opts: {
   watermarkRunning: boolean;
   watermarkQueued: boolean;
   reconPartial: boolean;
+  now?: Date;
 }): ImportHealthDomain {
   const defs = opts.defs;
   let missingRequired = false;
@@ -542,6 +548,7 @@ export function buildDomainHealth(opts: {
     reconPartial: opts.reconPartial,
     hasRows: hasRows,
     hasStamp: !!(stamp && stamp.iso),
+    hasFreshClock: !!(stamp && stamp.iso && isFreshClock(stamp.iso, opts.now)),
     present: present,
   });
   let note = opts.freshness && opts.freshness.note ? opts.freshness.note : "";
@@ -554,7 +561,12 @@ export function buildDomainHealth(opts: {
   } else if (status === "stale" && opts.runningTooLong) {
     note = "Extract job has been running longer than " + RUNNING_STALE_HOURS + " hours.";
   } else if (status === "stale") {
-    note = "Extract load timestamp is older than " + FRESHNESS_STALE_HOURS + " hours.";
+    note =
+      stamp && stamp.kind === "as-of"
+        ? "Calendar book-through is not Fresh — no last-success timestamp younger than " +
+          FRESHNESS_STALE_HOURS +
+          " hours."
+        : "Extract load timestamp is older than " + FRESHNESS_STALE_HOURS + " hours.";
   } else if (status === "running") {
     note = "Extract watermark is still running.";
   } else if (status === "queued") {
@@ -803,12 +815,7 @@ export async function loadImportHealth(opts: {
     const freshRow = freshness.domains.filter(function (row) {
       return row.id === def.id;
     })[0];
-    const loadStale = !!(
-      freshRow &&
-      freshRow.stamp &&
-      (freshRow.stamp.kind === "load" || freshRow.stamp.kind === "watermark") &&
-      isStaleLoad(freshRow.stamp.iso, now)
-    );
+    const loadStale = !!(freshRow && freshRow.stamp && !isFreshClock(freshRow.stamp.iso, now));
     const overlay = jobOverlayFor(watermark.domainOverlays, def.id);
     domains.push(
       buildDomainHealth({
@@ -824,6 +831,7 @@ export async function loadImportHealth(opts: {
         watermarkRunning: overlay.watermarkRunning,
         watermarkQueued: overlay.watermarkQueued,
         reconPartial: !!reconPartial[def.id],
+        now: now,
       })
     );
   }
@@ -861,6 +869,7 @@ export async function loadImportHealth(opts: {
           watermarkRunning: false,
           watermarkQueued: false,
           reconPartial: !!reconPartial[CRM_INFORM_DOMAIN.id],
+          now: now,
         });
         crmDomainStatus = crmDomain.status;
         crmDomainNote = crmDomain.note;
