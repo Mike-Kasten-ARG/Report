@@ -12,6 +12,7 @@ import {
   PRODUCT_ICON_SRC,
   PRODUCT_LOGO_SRC,
   PRODUCT_NAME,
+  SUITE_NAME,
 } from "./brand";
 import { PRODUCTS } from "./products";
 import { DEFAULT_THEME_ID, LOGIN_GATE_TOKENS, getColorScheme } from "./theme/schemes";
@@ -39,6 +40,7 @@ function contrastRatio(foreground: string, background: string) {
 }
 
 test("signed-in suite product names are Ask Mike BI / CRM / Collections", function () {
+  assert.equal(SUITE_NAME, "Ask Mike AI Suite");
   assert.equal(PRODUCT_NAME, "Ask Mike BI");
   assert.equal(CRM_PRODUCT_NAME, "Ask Mike CRM");
   assert.equal(COLLECTIONS_PRODUCT_NAME, "Ask Mike Collections");
@@ -77,6 +79,17 @@ test("sidebar mark CSS rejects the ice-plate banner treatment", function () {
   assert.match(mark, /sidebar/);
   assert.doesNotMatch(mark, /PRODUCT_MARK_PLATE/);
   assert.ok(contrastRatio("#e8f4ff", "#070c12") >= 7, "old plate was a light rect on dark chrome");
+});
+
+test("homepage suite chrome is Ask Mike AI Suite — not Ask Mike BI as the suite title", function () {
+  const home = readFileSync(join(process.cwd(), "app/components/HomeLaunchpad.tsx"), "utf8");
+  const full = readFileSync(join(process.cwd(), "public/brand/full.svg"), "utf8");
+  const preview = readFileSync(join(process.cwd(), "public/brand/preview.html"), "utf8");
+  assert.match(home, /SUITE_NAME/);
+  assert.doesNotMatch(home, /PRODUCT_NAME/);
+  assert.match(home, /variant="sidebar"/);
+  assert.match(full, /Ask Mike AI Suite/);
+  assert.match(preview, /Ask Mike AI Suite/);
 });
 
 test("login gate uses AskMike.AI and the default blue/cyan palette", function () {

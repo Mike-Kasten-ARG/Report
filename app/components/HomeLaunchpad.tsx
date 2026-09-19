@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { PRODUCT_NAME } from "../lib/brand";
+import { SUITE_NAME } from "../lib/brand";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLeadIn } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
@@ -43,23 +43,26 @@ export default function HomeLaunchpad({
       </div>
 
       <header className="relative mb-8 sm:mb-10">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{COPY.commandCenter}</p>
-        <div className="mt-3">
+        <div className="flex items-center gap-4">
           <BrandMark
-            variant="full"
+            variant="sidebar"
             size="lg"
-            alt={PRODUCT_NAME + " logo"}
-            className="mb-4"
+            alt={SUITE_NAME + " logo"}
+            className="h-16 w-16 sm:h-20 sm:w-20"
           />
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              {username ? "Welcome back, " + username : "Welcome back"}
-            </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-m-text-muted">
-              {brandLeadIn}
-              Choose a destination — only workspaces you can access are shown.
-            </p>
+            <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">{COPY.commandCenter}</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight text-white sm:text-3xl">{SUITE_NAME}</p>
           </div>
+        </div>
+        <div className="mt-5 min-w-0">
+          <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+            {username ? "Welcome back, " + username : "Welcome back"}
+          </h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-m-text-muted">
+            {brandLeadIn}
+            Choose a destination — only workspaces you can access are shown.
+          </p>
         </div>
       </header>
 

@@ -1,16 +1,18 @@
 /**
- * User-facing suite brand (signed-in chrome).
- * Login / AuthScreen use AUTH_SUITE_NAME + AUTH_COMPANY_LINE and the
- * default Ask Mike blue/cyan gate (same tokens as the homepage theme).
- * The AI chat feature stays "Ask Mike".
+ * Suite chrome vs product chrome:
+ *   SUITE_NAME        — homepage / signed-in suite wordmark (“Ask Mike AI Suite”)
+ *   AUTH_SUITE_NAME   — login compact lockup from #261 (“AskMike.AI”)
+ *   PRODUCT_NAME etc. — product switcher: BI / CRM / Collections
+ * Same BrandMark slots and blue/cyan gate as login. Chat feature stays “Ask Mike”.
  *
  * Logo slots (Web Designer drop-in):
- *   full     — transparent product mark + wordmark (home / login)
+ *   full     — transparent suite mark + wordmark
  *   sidebar  — monochrome / single-ink mark, consistent padding, no plate
  *   favicon  — simplified mark for ≤32px (less glow)
  *   mono     — single-ink fill for print / inverted chrome
  * Raster paths stay as optional WD overrides. Placeholders live in /brand/*.svg.
  */
+export const SUITE_NAME = "Ask Mike AI Suite";
 export const PRODUCT_NAME = "Ask Mike BI";
 export const CRM_PRODUCT_NAME = "Ask Mike CRM";
 export const COLLECTIONS_PRODUCT_NAME = "Ask Mike Collections";

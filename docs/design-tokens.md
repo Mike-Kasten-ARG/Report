@@ -30,7 +30,7 @@ Replace the file, keep the path. `BrandMark` variants: `full` | `sidebar` | `fav
 
 | Slot | Path | Notes |
 | --- | --- | --- |
-| Full mark | `/brand/full.svg` and optional `/ask-mike-bi-logo.png` | Transparent product mark. Raster still used for large home/login until new art lands. |
+| Full mark | `/brand/full.svg` and optional `/ask-mike-bi-logo.png` | Suite wordmark is **Ask Mike AI Suite**. Login compact lockup stays **AskMike.AI** (#261). Raster optional until WD art. |
 | Sidebar | `/brand/sidebar.svg` | **Required.** Monochrome / single-ink, even padding. No ice plate, no glow banner. |
 | Favicon | `/brand/favicon.svg` | Simplified mark for ≤32px. Less glow than the current 3D PNG. |
 | Mono | `/brand/mono.svg` | Single-ink fill for inverted / print chrome. |
@@ -38,6 +38,10 @@ Replace the file, keep the path. `BrandMark` variants: `full` | `sidebar` | `fav
 Current sidebar / favicon / mono files are **clean placeholders**. Web Designer
 must drop final brand art. The glossy 3D speech-bubble PNGs remain only as the
 optional full-mark raster.
+
+Suite chrome (homepage wordmark + `/brand/full.svg`) is **Ask Mike AI Suite**.
+The product switcher stays Ask Mike BI / CRM / Collections. Login h1 stays
+**AskMike.AI**. Same sidebar mark and blue/cyan tokens as the #261 gate.
 
 ## Product writing (BI home + chrome)
 
