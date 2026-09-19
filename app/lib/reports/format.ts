@@ -1,33 +1,23 @@
+import { displayCell } from "../displayCell";
+import { formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
 import type { ValueFormat } from "./types";
 
 export function money(value: unknown) {
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatSignedMoney(n, { compact: Math.abs(n) >= 1000, digits: 0 });
 }
 
 export function pct(value: unknown, alreadyPercent = false) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "—";
-  const v = alreadyPercent ? n : n * 100;
-  const sign = v > 0 ? "+" : "";
-  return sign + v.toFixed(1) + "%";
+  return formatSignedPct(value, alreadyPercent);
 }
 
 export function num(value: unknown) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "—";
-  return n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  return formatSignedNumber(value, { digits: 1 });
 }
 
 export function int(value: unknown) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "—";
-  return Math.round(n).toLocaleString("en-US");
+  return formatSignedInt(value);
 }
 
 export function formatValue(value: unknown, format?: ValueFormat) {
@@ -40,8 +30,7 @@ export function formatValue(value: unknown, format?: ValueFormat) {
   }
   if (format === "int") return int(value);
   if (format === "number") return num(value);
-  if (value == null || value === "") return "—";
-  return String(value);
+  return displayCell(value);
 }
 
 export function getPath(obj: unknown, path: string): unknown {

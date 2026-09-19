@@ -231,6 +231,8 @@ export default function InventoryShortsPage() {
 
       <ChartContainer title={"Worst shortages (" + (data?.worst || []).length + " of " + (data?.totalAtRisk || 0) + ")"}>
         <DataTable
+          viewId="inventory-shorts-worst"
+          filename="inventory-shorts"
           pageSize={20}
           columns={[
             { key: "prod", label: "PROD#" },

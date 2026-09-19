@@ -61,6 +61,8 @@ const IDENTITY_ROUTES = [
   "app/crm/opportunities/page.tsx",
   "app/crm/quotes/page.tsx",
   "app/crm/orders/[id]/page.tsx",
+  "app/lib/reports/resolve.ts",
+  "app/lib/dashboards/resolve.ts",
 ];
 
 test("identity list/detail paths apply demo overlay", function () {

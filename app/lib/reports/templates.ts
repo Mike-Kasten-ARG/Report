@@ -253,7 +253,11 @@ export function listReportTemplates(): ReportTemplateMeta[] {
 
 export function buildTemplateDoc(id: string): ReportDoc | null {
   for (let i = 0; i < REPORT_TEMPLATES.length; i++) {
-    if (REPORT_TEMPLATES[i].meta.id === id) return REPORT_TEMPLATES[i].build();
+    if (REPORT_TEMPLATES[i].meta.id === id) {
+      const doc = REPORT_TEMPLATES[i].build();
+      doc.templateId = REPORT_TEMPLATES[i].meta.id;
+      return doc;
+    }
   }
   return null;
 }

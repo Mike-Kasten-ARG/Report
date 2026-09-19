@@ -430,7 +430,7 @@ export function tabIdForPagePath(pathname: string): string | null {
   return null;
 }
 
-const OPEN_API_PREFIXES = ["/api/filters", "/api/version", "/api/auth", "/api/schema"];
+const OPEN_API_PREFIXES = ["/api/filters", "/api/version", "/api/auth", "/api/schema", "/api/freshness"];
 
 function isOpenApiPath(path: string): boolean {
   for (let i = 0; i < OPEN_API_PREFIXES.length; i++) {

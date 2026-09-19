@@ -85,6 +85,10 @@ export type ReportDoc = {
   header: ReportHeader;
   footer: ReportFooter;
   pages: ReportPage[];
+  /** Soft-delete. Stored on the doc JSON so we never ALTER mike_reports / NTE_*. */
+  archived?: boolean;
+  /** Starter used to create this copy — used to collapse template sprawl. */
+  templateId?: string;
 };
 
 export type SavedReport = {
@@ -115,6 +119,10 @@ export type ReportListItem = {
   emailEnabled: boolean;
   pageCount: number;
   blockCount: number;
+  archived: boolean;
+  draft: boolean;
+  templateId: string | null;
+  blockTypes: string[];
 };
 
 export type ReportSchedule = {

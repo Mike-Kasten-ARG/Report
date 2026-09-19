@@ -1,6 +1,7 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
+import { demoPayload } from "../demo/session";
 import { fallbackMorningBrief } from "../executiveExceptions";
 import type { ReportDoc, ReportFilters, ResolvedBlock, ResolvedMap } from "./types";
 
@@ -118,7 +119,7 @@ export async function resolveReportDoc(
       resolved[block.id] = byTool[block.tool] || { ok: false, error: "Unknown tool" };
     }
   }
-  return resolved;
+  return demoPayload(resolved);
 }
 
 export function filtersFromSearch(searchParams: URLSearchParams | { get(name: string): string | null }): ReportFilters {

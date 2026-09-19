@@ -24,6 +24,7 @@ import {
   type FreightShipViaRow,
   type FreightSlice,
 } from "../../lib/invoiceDashFreight";
+import { formatSignedMoney } from "../../lib/formatSigned";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -32,15 +33,11 @@ function money(n: unknown) {
   if (n == null || n === "") return "$0.00";
   const value = Number(n);
   if (Number.isNaN(value)) return "$0.00";
-  return "$" + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatSignedMoney(value, { digits: 2 });
 }
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatSignedMoney(n, { compact: true, digits: 0 });
 }
 
 function pts(n: unknown) {
