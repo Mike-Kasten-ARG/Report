@@ -10,19 +10,19 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { ChartSkeleton, DataTimestamp, KpiSkeletonGrid } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import Drillable from "../../components/Drillable";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { UiError } from "../../components/UiStates";
+import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  if (abs >= 1000000) return "$" + (n / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return "$" + (n / 1000).toFixed(1) + "K";
-  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "$0");
 }
 
 function SalesmanTooltip({ active, payload }: any) {
@@ -32,7 +32,7 @@ function SalesmanTooltip({ active, payload }: any) {
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.salesman}</p>
       <p className="text-m-accent">Sales: {compactMoney(Number(row.total) || 0)}</p>
-      <p className="text-m-text-muted">Invoices: {Number(row.count || 0).toLocaleString("en-US")}</p>
+      <p className="text-m-text-muted">Invoices: {formatNumber(row.count || 0)}</p>
       <p className="text-m-text-muted">Avg: {compactMoney(Number(row.avg) || 0)}</p>
     </div>
   );
@@ -81,41 +81,47 @@ export default function InvoiceOverview() {
     return () => ac.abort();
   }, [year, month, suffix]);
 
-  const fmt = (n: number) =>
-    n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
+  const fmt = (n: number) => formatMoneyExact(n, "signed", "$0.00");
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
-
-  if (error)
+  if (error && !kpis)
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
+        <UiError error={error} />
+      </div>
+    );
+
+  if (loading && !kpis)
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
+        <p className="text-sm text-m-text-muted mb-4" role="status">
+          Reading the books… KPIs first.
+        </p>
+        <KpiSkeletonGrid count={5} colsClass="grid-cols-1 md:grid-cols-2 lg:grid-cols-5" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <ChartSkeleton />
+          <ChartSkeleton />
         </div>
+        <ChartSkeleton />
       </div>
     );
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <h1 className="text-2xl font-bold text-white">Invoice Overview</h1>
         <Link href={"/invoice-dash/variance" + hrefSuffix} className="text-sm text-m-accent hover:text-white">
           Salesman &amp; customer variance
         </Link>
       </div>
+      <DataTimestamp asOf={kpis?.asOf || kpis?.windows?.asOf} extra="Invoice books follow sidebar year / month" />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} drilldown={{ metric: "totalRevenue" }} />
-        <KPICard title="Invoice Count" value={kpis?.invoiceCount?.toLocaleString() || "0"} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} drilldown={{ metric: "invoiceCount" }} />
+        <KPICard title="Invoice Count" value={formatNumber(kpis?.invoiceCount, { empty: "0" })} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} drilldown={{ metric: "invoiceCount" }} />
         <KPICard title="Avg Invoice Value" value={fmt(kpis?.avgInvoiceValue)} drilldown={{ metric: "avgInvoiceValue" }} />
-        <KPICard title="Active Customers" value={kpis?.activeCustomers?.toLocaleString() || "0"} drilldown={{ metric: "activeCustomers" }} />
+        <KPICard title="Active Customers" value={formatNumber(kpis?.activeCustomers, { empty: "0" })} drilldown={{ metric: "activeCustomers" }} />
         <KPICard title="Gross Profit %" value={kpis?.grossProfitPct ? kpis.grossProfitPct + "%" : "0%"} drilldown={{ metric: "grossProfit" }} />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
@@ -138,7 +144,7 @@ export default function InvoiceOverview() {
               return (
                 <Drillable key={i} className="w-6 shrink-0 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
                   <div className="w-full bg-green-500/70 rounded-t" style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}></div>
-                  <span className="text-[10px] text-m-text-muted mt-1">{String(m.month).slice(2)}</span>
+                  <span className="text-[10px] text-m-text-muted mt-1">{formatMonth(m.month)}</span>
                 </Drillable>
               );
             })}

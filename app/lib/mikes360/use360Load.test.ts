@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { mikes360LoadMode } from "./assemble";
 import { entitySelectedOn360Url, errorFrom360Payload, progressive360Urls, withSkipNarrative } from "./use360Load";
 
@@ -13,6 +15,11 @@ test("withSkipNarrative appends to an existing query", function () {
 
 test("withSkipNarrative does not duplicate the flag", function () {
   assert.equal(withSkipNarrative("?skipNarrative=1"), "?skipNarrative=1");
+});
+
+test("empty Customer 360 URL does not fetch a chooser list", function () {
+  const src = readFileSync(join(process.cwd(), "app/lib/mikes360/use360Load.ts"), "utf8");
+  assert.match(src, /if \(!url\)/);
 });
 
 test("entitySelectedOn360Url ignores salesman on customer/vendor list filters", function () {

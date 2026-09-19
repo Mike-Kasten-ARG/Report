@@ -17,6 +17,7 @@ import {
   type CollectionLetterType,
 } from "./letterTypes";
 import { normalizeCustomerEmail, type CustomerEmailResolution } from "./customerEmailXref";
+import { formatMoneyExact } from "../format/display";
 
 export const LETTERS_BLAST_EMAIL_PATH = "/api/collections/letters/blast-email";
 export const BLAST_CUSTOMER_MAX = 40;
@@ -383,9 +384,7 @@ function esc(value: unknown) {
 }
 
 function money(value: number) {
-  const n = Number.isFinite(value) ? value : 0;
-  const sign = n < 0 ? "-" : "";
-  return sign + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatMoneyExact(Number.isFinite(value) ? value : 0, "signed", "$0.00");
 }
 
 export function composeLetterBlastMail(opts: {

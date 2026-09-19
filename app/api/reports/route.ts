@@ -5,6 +5,7 @@ import {
   MIKES_REPORT_BUILDER_TAB_ID,
   createReport,
   emptyDoc,
+  findReusableEmpty,
   getReport,
   listReports,
   listReportTemplates,
@@ -15,11 +16,15 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const scoped = await requireApiSessionTab(MIKES_REPORT_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
-    const items = await listReports(scoped.tenant.tenantId, scoped.tenant.userId);
+    const url = new URL(request.url);
+    const includeArchived = url.searchParams.get("archived") === "1";
+    const items = await listReports(scoped.tenant.tenantId, scoped.tenant.userId, {
+      includeArchived: includeArchived,
+    });
     return NextResponse.json({
       reports: items,
       templates: listReportTemplates(),
@@ -40,10 +45,23 @@ export async function POST(request: Request) {
     const templateId = String((body && body.templateId) || "").trim();
     let doc = body && body.doc ? normalizeDoc(body.doc) : emptyDoc();
     let name = String((body && body.name) || "").trim();
+    const reuseEmpty = body && body.reuseEmpty !== false;
+    if (reuseEmpty && !copyFromId) {
+      const mine = await listReports(scoped.tenant.tenantId, scoped.tenant.userId);
+      const existing = findReusableEmpty(mine, {
+        templateId: templateId || undefined,
+        blank: !templateId,
+      });
+      if (existing && (templateId || !name || name === "Untitled report")) {
+        const reused = await getReport(scoped.tenant.tenantId, existing.id, scoped.tenant.userId);
+        if (reused) return NextResponse.json({ report: reused, reused: true });
+      }
+    }
     if (copyFromId) {
       const source = await getReport(scoped.tenant.tenantId, copyFromId, scoped.tenant.userId);
       if (!source) return NextResponse.json({ error: "Report not found" }, { status: 404 });
       doc = source.doc;
+      if (doc.archived) delete doc.archived;
       name = name || source.name + " (copy)";
     } else if (templateId) {
       const fromTemplate = buildTemplateDoc(templateId);

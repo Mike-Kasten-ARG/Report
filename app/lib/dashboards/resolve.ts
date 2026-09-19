@@ -1,5 +1,6 @@
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
+import { demoPayload } from "../demo/session";
 import type { DashboardFilters, DashboardLayout, DashboardResolvedMap, ResolvedWidget } from "./types";
 
 function filterValue(value: unknown) {
@@ -58,7 +59,7 @@ export async function resolveDashboardLayout(
     }
     resolved[widget.id] = byTool[widget.tool] || { ok: false, error: "Unknown tool" };
   }
-  return resolved;
+  return demoPayload(resolved);
 }
 
 export function filtersFromSearch(searchParams: URLSearchParams | { get(name: string): string | null }): DashboardFilters {

@@ -1,6 +1,7 @@
 "use client";
 
 import MikeChart from "../MikeChart";
+import DataTable from "../DataTable";
 import { asRows, formatValue, getPath } from "../../lib/reports/format";
 import { openAskMike } from "../../lib/askMikeOpen";
 import { buildDashboardAskPrompt } from "../../lib/dashboards/normalize";
@@ -132,36 +133,23 @@ export default function DashboardWidgetCard({
       const rows = asRows(getPath(data, table.rowsPath)).slice(0, table.limit || 12);
       if (!rows.length) return <p className="text-sm text-m-text-muted">No rows for this year / month / branch window.</p>;
       return (
-        <div className="overflow-x-auto table-scroll">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
-                {table.columns.map(function (col) {
-                  return (
-                    <th key={col.key} className="px-3 py-2 font-medium">
-                      {col.label}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(function (row, idx) {
-                return (
-                  <tr key={idx} className="border-b border-m-border/50">
-                    {table.columns.map(function (col) {
-                      return (
-                        <td key={col.key} className="px-3 py-2 text-m-text">
-                          {formatValue(row[col.key], col.format)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          viewId={"dash-widget-" + widget.id}
+          filename={widget.title || "dashboard-table"}
+          savedViews={false}
+          pageSize={Math.min(table.limit || 12, 20)}
+          columns={table.columns.map(function (col) {
+            return {
+              key: col.key,
+              label: col.label,
+              format: function (value: unknown) {
+                return formatValue(value, col.format);
+              },
+              total: col.format === "money" || col.format === "number" || col.format === "int",
+            };
+          })}
+          data={rows}
+        />
       );
     }
     return null;

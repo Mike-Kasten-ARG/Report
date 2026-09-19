@@ -1,0 +1,136 @@
+/**
+ * Ask Mike BI sidebar groups. Product switcher stays BI / CRM / Collections.
+ * Groups wrap existing NAV_SECTIONS — ids, hrefs, and grants do not change.
+ */
+
+import {
+  MASTER_SETTINGS_TAB_ID,
+  MIKES_360_TAB_ID,
+  MIKES_BUILDER_TAB_ID,
+  NAV_SECTIONS,
+  SETTINGS_TAB_ID,
+  type NavSection,
+} from "./tabs";
+
+export type NavGroupId =
+  | "overview"
+  | "sales"
+  | "finance"
+  | "inventory-ops"
+  | "build"
+  | "settings"
+  | "administration";
+
+export type NavGroup = {
+  id: NavGroupId;
+  name: string;
+  sectionIds: string[];
+};
+
+export const NAV_GROUP_NAMES = [
+  "Overview",
+  "Sales",
+  "Finance",
+  "Inventory & Operations",
+  "Build",
+  "Settings",
+  "Administration",
+] as const;
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "overview",
+    name: "Overview",
+    sectionIds: ["executive-overview", "executive-scorecards", MIKES_360_TAB_ID],
+  },
+  {
+    id: "sales",
+    name: "Sales",
+    sectionIds: ["invoice-dash", "returns-dash", "open-order-dash"],
+  },
+  {
+    id: "finance",
+    name: "Finance",
+    sectionIds: ["gl-dash", "ar-ap-dash"],
+  },
+  {
+    id: "inventory-ops",
+    name: "Inventory & Operations",
+    sectionIds: ["inventory-dash", "operations-dash", "purchasing-dash"],
+  },
+  {
+    id: "build",
+    name: "Build",
+    sectionIds: [MIKES_BUILDER_TAB_ID],
+  },
+  {
+    id: "settings",
+    name: "Settings",
+    sectionIds: [SETTINGS_TAB_ID, "executive-scorecard-sliders", "briefing"],
+  },
+  {
+    id: "administration",
+    name: "Administration",
+    sectionIds: [MASTER_SETTINGS_TAB_ID],
+  },
+];
+
+const GROUP_BY_SECTION: Record<string, NavGroup> = {};
+for (let i = 0; i < NAV_GROUPS.length; i++) {
+  const group = NAV_GROUPS[i];
+  for (let j = 0; j < group.sectionIds.length; j++) {
+    GROUP_BY_SECTION[group.sectionIds[j]] = group;
+  }
+}
+
+export function navGroupForSectionId(sectionId: string): NavGroup | null {
+  return GROUP_BY_SECTION[sectionId] || null;
+}
+
+export type NavGroupBucket<T extends { id: string }> = {
+  group: NavGroup;
+  sections: T[];
+};
+
+/** Keep catalog section order inside each group; drop empty groups. */
+export function groupNavSections<T extends { id: string }>(sections: T[]): NavGroupBucket<T>[] {
+  const byId: Record<string, T> = {};
+  for (let i = 0; i < sections.length; i++) byId[sections[i].id] = sections[i];
+  const out: NavGroupBucket<T>[] = [];
+  for (let i = 0; i < NAV_GROUPS.length; i++) {
+    const group = NAV_GROUPS[i];
+    const rows: T[] = [];
+    for (let j = 0; j < group.sectionIds.length; j++) {
+      const row = byId[group.sectionIds[j]];
+      if (row) rows.push(row);
+    }
+    if (rows.length) out.push({ group: group, sections: rows });
+  }
+  return out;
+}
+
+export function navGroupMatches(group: { name: string }, query: string): boolean {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) return true;
+  return group.name.toLowerCase().indexOf(needle) >= 0;
+}
+
+/** Jump-to needle also matches the parent group name. */
+export function navSectionSearchName(section: { id: string; name: string }): string {
+  const group = navGroupForSectionId(section.id);
+  return group ? section.name + " " + group.name : section.name;
+}
+
+export function everyNavSectionIsGrouped(): boolean {
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    if (!navGroupForSectionId(NAV_SECTIONS[i].id)) return false;
+  }
+  return true;
+}
+
+export function navSectionById(sectionId: string): NavSection | null {
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    if (NAV_SECTIONS[i].id === sectionId) return NAV_SECTIONS[i];
+  }
+  return null;
+}

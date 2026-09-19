@@ -147,7 +147,7 @@ export function trailingScoreMonths(
 
 export function monthShortLabel(year: number, month: number) {
   const name = MONTH_SHORT[month - 1] || String(month);
-  return name + " " + String(year).slice(2);
+  return name + " " + String(year);
 }
 
 /**

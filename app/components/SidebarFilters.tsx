@@ -6,6 +6,7 @@ import { FilterMultiSelect } from "./OpenOrderControls";
 import {
   countActiveSidebarFilters,
   readSidebarFiltersOpen,
+  sidebarFilterChips,
   sidebarFilterSummary,
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
@@ -31,6 +32,7 @@ type SidebarFiltersProps = {
   updateFilter: (key: string, value: string) => void;
   updateList: (key: string, values: string[]) => void;
   clearFilters: () => void;
+  collapsed?: boolean;
 };
 
 function tenantOptionLabel(tenant: FilterTenant, demo: boolean, activeId: string) {
@@ -57,6 +59,7 @@ export default function SidebarFilters({
   updateFilter,
   updateList,
   clearFilters,
+  collapsed = false,
 }: SidebarFiltersProps) {
   const { enabled: demoMode } = useDemoMode();
   const [open, setOpen] = useState(false);
@@ -84,21 +87,65 @@ export default function SidebarFilters({
         : "",
     year: selectedYear,
     month: selectedMonth,
-    salesman: selectedSalesman,
+    salesman: demoMode && selectedSalesman !== "all" ? overlaySalesmanName(selectedSalesman) : selectedSalesman,
     branch: selectedBranch,
     productLines: demoMode ? selectedProductLines.map(overlayProductLine) : selectedProductLines,
     priceGroups: demoMode ? selectedPriceGroups.map(overlayProductLine) : selectedPriceGroups,
   };
-  const activeCount = countActiveSidebarFilters(snapshot);
+  const activeCount = countActiveSidebarFilters({
+    tenantLabel: snapshot.tenantLabel,
+    year: selectedYear,
+    month: selectedMonth,
+    salesman: selectedSalesman,
+    branch: selectedBranch,
+    productLines: selectedProductLines,
+    priceGroups: selectedPriceGroups,
+  });
+  const chips = sidebarFilterChips(snapshot);
   const summary = sidebarFilterSummary(snapshot);
   const label = activeCount > 0 ? "Filters (" + activeCount + " active)" : "Filters";
   const tenantIds = tenants.map(function (t) {
     return t.id;
   });
 
+  if (collapsed) {
+    return (
+      <div className="shrink-0 border-b border-m-border bg-m-sidebar px-1 py-1.5" data-testid="sidebar-filter-summary">
+        <div className="flex flex-col items-center gap-1" data-testid="sidebar-filter-chips" title={summary}>
+          {chips.map(function (chip) {
+            return (
+              <span
+                key={chip.id}
+                title={chip.label + ": " + chip.value}
+                className={`block w-full truncate text-center text-[10px] leading-tight ${
+                  chip.active ? "font-semibold text-white" : "text-m-text-muted"
+                }`}
+              >
+                {chip.compact}
+              </span>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={clearFilters}
+          disabled={activeCount === 0}
+          data-testid="clear-filters"
+          title="Clear filters"
+          aria-label="Clear filters"
+          className={`mt-1.5 w-full rounded px-0.5 py-1 text-[10px] font-semibold leading-tight ${
+            activeCount === 0 ? "cursor-not-allowed text-m-text-muted/50" : "text-m-accent hover:bg-m-card/70 hover:text-white"
+          }`}
+        >
+          Clear
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="shrink-0 border-b border-m-border bg-m-sidebar">
-      <div className="flex items-stretch gap-1 px-2 py-2">
+    <div className="shrink-0 border-b border-m-border bg-m-sidebar" data-testid="sidebar-filter-summary">
+      <div className="flex items-stretch gap-1 px-2 pt-2">
         <button
           type="button"
           onClick={toggleOpen}
@@ -112,20 +159,39 @@ export default function SidebarFilters({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-white">{label}</span>
-            {!open && summary ? (
-              <span className="mt-0.5 block truncate text-[11px] text-m-text-muted">{summary}</span>
-            ) : null}
           </span>
         </button>
-        {activeCount > 0 ? (
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="shrink-0 rounded-lg px-2 text-xs font-medium text-m-accent hover:bg-m-card/70 hover:text-white"
-          >
-            Clear
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={clearFilters}
+          disabled={activeCount === 0}
+          data-testid="clear-filters"
+          className={`shrink-0 self-center rounded-lg px-2 py-1.5 text-xs font-semibold ${
+            activeCount === 0
+              ? "cursor-not-allowed text-m-text-muted/50"
+              : "text-m-accent hover:bg-m-card/70 hover:text-white"
+          }`}
+        >
+          Clear filters
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-1 px-3 pb-2 pt-1.5" data-testid="sidebar-filter-chips">
+        {chips.map(function (chip) {
+          return (
+            <span
+              key={chip.id}
+              title={chip.label + ": " + chip.value}
+              className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-4 ${
+                chip.active
+                  ? "border-m-accent/40 bg-m-accent/10 text-white"
+                  : "border-m-border bg-m-card/50 text-m-text"
+              }`}
+            >
+              <span className="shrink-0 text-m-text-muted">{chip.label}</span>
+              <span className="min-w-0 truncate font-medium">{chip.value}</span>
+            </span>
+          );
+        })}
       </div>
       {open ? (
         <div id="sidebar-filters-panel" className="max-h-[min(38vh,22rem)] overflow-y-auto px-3 pb-3">

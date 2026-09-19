@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import { fmtAcct } from "../../../lib/glFormat";
 
 type BudgetOpt = { id: string; name: string; fiscalYear: string; status: string };
@@ -223,11 +224,7 @@ export default function GlBudgetImportPage() {
   }
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Import GL Budget" kpis={0} charts={0} tables={1} />;
   }
 
   return (

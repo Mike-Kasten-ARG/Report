@@ -8,6 +8,7 @@ import {
 import type { LetterInvoice } from "./loadLetterInvoices";
 import { promiseNotesForInvoices, type LetterPromiseNote } from "./letterPromiseNotes";
 import { fitLetterLogo, type LetterPdfLogo } from "./pdfImage";
+import { formatDate, formatMoneyExact } from "../format/display";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -91,25 +92,11 @@ function clipToWidth(text: string, size: number, maxW: number, bold?: boolean) {
 }
 
 function money(value: number) {
-  const n = Number.isFinite(value) ? value : 0;
-  const sign = n < 0 ? "-" : "";
-  return sign + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatMoneyExact(Number.isFinite(value) ? value : 0, "signed", "$0.00");
 }
 
 function displayDate(value: string | null | undefined) {
-  const raw = String(value || "").trim();
-  if (!raw) return "—";
-  const iso = raw.slice(0, 10);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
-    const y = Number(iso.slice(0, 4));
-    const m = Number(iso.slice(5, 7));
-    const d = Number(iso.slice(8, 10));
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return months[m - 1] + " " + d + ", " + y;
-    }
-  }
-  return raw;
+  return formatDate(value, "—");
 }
 
 export function letterSenderName(senderName?: string | null, tenantName?: string | null) {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { compareLastOpened } from "../../lib/reports/lastOpened";
 import type { ReportListItem, ReportTemplateMeta } from "../../lib/reports/types";
 import {
   BuilderEmpty,
@@ -13,11 +14,19 @@ import {
   builderPrimaryBtn,
   toolListLabel,
 } from "../builder/chrome";
+import DataStaleBadge from "../DataStaleBadge";
+import ReportThumb from "./ReportThumb";
 
 function timeLabel(iso: string) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
   return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function sortOpened(rows: ReportListItem[]) {
+  return rows.slice().sort(function (a, b) {
+    return compareLastOpened(a.id, a.updatedAt, b.id, b.updatedAt);
+  });
 }
 
 export default function ReportList() {
@@ -28,8 +37,9 @@ export default function ReportList() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
-  const mine = useMemo(
+  const mineAll = useMemo(
     function () {
       return reports.filter(function (row) {
         return row.mine;
@@ -37,19 +47,65 @@ export default function ReportList() {
     },
     [reports]
   );
+  const mine = useMemo(
+    function () {
+      return sortOpened(
+        mineAll.filter(function (row) {
+          return !row.archived;
+        })
+      );
+    },
+    [mineAll]
+  );
+  const archived = useMemo(
+    function () {
+      return sortOpened(
+        mineAll.filter(function (row) {
+          return row.archived;
+        })
+      );
+    },
+    [mineAll]
+  );
   const shared = useMemo(
     function () {
-      return reports.filter(function (row) {
-        return !row.mine;
-      });
+      return sortOpened(
+        reports.filter(function (row) {
+          return !row.mine && !row.archived;
+        })
+      );
     },
     [reports]
+  );
+
+  const copiesByTemplate = useMemo(
+    function () {
+      const map: Record<string, ReportListItem[]> = {};
+      for (let i = 0; i < mine.length; i++) {
+        const id = mine[i].templateId;
+        if (!id) continue;
+        if (!map[id]) map[id] = [];
+        map[id].push(mine[i]);
+      }
+      return map;
+    },
+    [mine]
+  );
+
+  const emptyUntitled = useMemo(
+    function () {
+      for (let i = 0; i < mine.length; i++) {
+        if (mine[i].draft && /^untitled report(?: \(\d+\))?$/i.test(mine[i].name)) return mine[i];
+      }
+      return null;
+    },
+    [mine]
   );
 
   const loadList = useCallback(function () {
     setLoading(true);
     setError(null);
-    fetch("/api/reports")
+    fetch("/api/reports?archived=1")
       .then(function (r) {
         return r.json();
       })
@@ -78,7 +134,13 @@ export default function ReportList() {
     return "/mikes-report-builder/" + id + (search.toString() ? "?" + search.toString() : "");
   }
 
-  async function createFrom(opts: { templateId?: string; copyFromId?: string; name?: string; key: string }) {
+  async function createFrom(opts: {
+    templateId?: string;
+    copyFromId?: string;
+    name?: string;
+    key: string;
+    reuseEmpty?: boolean;
+  }) {
     if (creating) return;
     setCreating(opts.key);
     setError(null);
@@ -90,6 +152,7 @@ export default function ReportList() {
           templateId: opts.templateId || undefined,
           copyFromId: opts.copyFromId || undefined,
           name: opts.name,
+          reuseEmpty: opts.reuseEmpty !== false,
         }),
       });
       const data = await res.json();
@@ -102,10 +165,49 @@ export default function ReportList() {
     }
   }
 
-  async function remove(id: string, name: string) {
-    if (!window.confirm("Delete “" + name + "”? This cannot be undone.")) return;
+  async function archive(id: string, name: string) {
+    if (!window.confirm("Archive “" + name + "”? You can restore it later.")) return;
     try {
       const res = await fetch("/api/reports/" + id, { method: "DELETE" });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok) throw new Error(data.error || "Archive failed");
+      setReports(
+        reports.map(function (row) {
+          if (row.id !== id) return row;
+          return Object.assign({}, row, { archived: true });
+        })
+      );
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Archive failed");
+    }
+  }
+
+  async function restore(id: string) {
+    try {
+      const res = await fetch("/api/reports/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived: false }),
+      });
+      const data = await res.json();
+      if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Restore failed");
+      setReports(
+        reports.map(function (row) {
+          if (row.id !== id) return row;
+          return Object.assign({}, row, { archived: false });
+        })
+      );
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Restore failed");
+    }
+  }
+
+  async function removePermanent(id: string, name: string) {
+    if (!window.confirm("Permanently delete “" + name + "”? This cannot be undone.")) return;
+    try {
+      const res = await fetch("/api/reports/" + id + "?permanent=1", { method: "DELETE" });
       const data = await res.json().catch(function () {
         return {};
       });
@@ -120,7 +222,7 @@ export default function ReportList() {
     }
   }
 
-  function renderTable(rows: ReportListItem[], kind: "mine" | "shared") {
+  function renderTable(rows: ReportListItem[], kind: "mine" | "shared" | "archived") {
     return (
       <div className="bg-m-card border border-m-border rounded-lg overflow-hidden">
         <table className="w-full text-sm">
@@ -128,7 +230,7 @@ export default function ReportList() {
             <tr className="border-b border-m-border text-left text-[11px] uppercase tracking-wide text-m-text-muted">
               <th className="px-4 py-2 font-medium">Name</th>
               <th className="px-4 py-2 font-medium">Pages</th>
-              <th className="px-4 py-2 font-medium">{kind === "mine" ? "Who can see it" : "Owner"}</th>
+              <th className="px-4 py-2 font-medium">{kind === "shared" ? "Owner" : "Who can see it"}</th>
               <th className="px-4 py-2 font-medium">Updated</th>
               <th className="px-4 py-2 font-medium text-right">Actions</th>
             </tr>
@@ -138,22 +240,30 @@ export default function ReportList() {
               return (
                 <tr key={row.id} className="border-b border-m-border/60 hover:bg-m-dark/40">
                   <td className="px-4 py-3">
-                    <Link href={rowHref(row.id)} className="text-white font-medium hover:text-m-accent">
-                      {row.name}
-                    </Link>
-                    {row.emailEnabled ? (
-                      <span className="ml-2 text-[10px] uppercase tracking-wide text-m-accent">Email on</span>
-                    ) : null}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ReportThumb blockTypes={row.blockTypes || []} draft={row.draft} archived={row.archived} />
+                      <div className="min-w-0">
+                        <Link href={rowHref(row.id)} className="text-white font-medium hover:text-m-accent">
+                          {row.name}
+                        </Link>
+                        {row.draft ? (
+                          <span className="ml-2 text-[10px] uppercase tracking-wide text-amber-300">Draft</span>
+                        ) : null}
+                        {row.emailEnabled ? (
+                          <span className="ml-2 text-[10px] uppercase tracking-wide text-m-accent">Email on</span>
+                        ) : null}
+                      </div>
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">
                     {row.pageCount} · {row.blockCount} blocks
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">
-                    {kind === "mine"
-                      ? row.shared
+                    {kind === "shared"
+                      ? row.ownerUsername || "Another user"
+                      : row.shared
                         ? "Shared with tenant"
-                        : "Only you"
-                      : row.ownerUsername || "Another user"}
+                        : "Only you"}
                   </td>
                   <td className="px-4 py-3 text-m-text-muted">{timeLabel(row.updatedAt)}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -176,6 +286,7 @@ export default function ReportList() {
                             copyFromId: row.id,
                             name: row.name + " (copy)",
                             key: "copy-" + row.id,
+                            reuseEmpty: false,
                           });
                         }}
                         disabled={!!creating}
@@ -183,15 +294,36 @@ export default function ReportList() {
                       >
                         {creating === "copy-" + row.id ? "Copying…" : "Copy to mine"}
                       </button>
+                    ) : kind === "archived" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={function () {
+                            restore(row.id);
+                          }}
+                          className="text-xs text-m-accent hover:text-white mr-3"
+                        >
+                          Restore
+                        </button>
+                        <button
+                          type="button"
+                          onClick={function () {
+                            removePermanent(row.id, row.name);
+                          }}
+                          className="text-xs text-m-text-muted hover:text-red-300"
+                        >
+                          Delete forever
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"
                         onClick={function () {
-                          remove(row.id, row.name);
+                          archive(row.id, row.name);
                         }}
-                        className="text-xs text-m-text-muted hover:text-red-300"
+                        className="text-xs text-m-text-muted hover:text-amber-200"
                       >
-                        Delete
+                        Archive
                       </button>
                     )}
                   </td>
@@ -212,7 +344,10 @@ export default function ReportList() {
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-m-text-muted font-semibold">Mike&apos;s Builder</p>
-          <h1 className="text-2xl font-bold text-white mt-1">Report Builder</h1>
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <h1 className="text-2xl font-bold text-white">Report Builder</h1>
+            <DataStaleBadge />
+          </div>
           <p className="text-sm text-m-text-muted mt-2 max-w-2xl leading-relaxed">
             Build a printable page from your live numbers. Start from a template (easiest), then save, preview, export
             PDF/CSV, or email it. Layout is saved; <strong className="text-white font-medium">metrics refresh</strong>{" "}
@@ -228,12 +363,16 @@ export default function ReportList() {
         <button
           type="button"
           onClick={function () {
+            if (emptyUntitled) {
+              router.push(rowHref(emptyUntitled.id));
+              return;
+            }
             createFrom({ name: "Untitled report", key: "blank" });
           }}
           disabled={!!creating}
           className={builderPrimaryBtn}
         >
-          {creating === "blank" ? "Creating…" : "Start blank report"}
+          {creating === "blank" ? "Opening…" : emptyUntitled ? "Resume blank draft" : "Start blank report"}
         </button>
       </div>
 
@@ -262,32 +401,77 @@ export default function ReportList() {
       <p className="text-xs text-m-text-muted mb-3">
         {firstRun
           ? "Best first step. Using a template creates your own private copy — you can edit it after."
-          : "Tenant-wide read-only starters. Use one to copy it into your private reports."}
+          : "Tenant-wide read-only starters. A new copy gets a unique name so Executive one-pager / Sales flash do not pile up."}
       </p>
       {loading ? (
         <BuilderTemplateSkeleton />
       ) : (
         <div className="grid md:grid-cols-2 gap-3 mb-10">
           {templates.map(function (tpl) {
+            const copies = copiesByTemplate[tpl.id] || [];
+            const latest = copies[0];
+            const draftCopy = copies.filter(function (row) { return row.draft; })[0];
             return (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={function () {
-                  createFrom({ templateId: tpl.id, name: tpl.name, key: tpl.id });
-                }}
-                disabled={!!creating}
-                className="text-left bg-m-card border border-m-border rounded-lg p-4 hover:border-m-accent/60 disabled:opacity-50"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-white font-semibold">{tpl.name}</h3>
-                  <span className="text-[11px] text-m-accent shrink-0">
-                    {creating === tpl.id ? "Creating…" : "Use template"}
-                  </span>
+              <div key={tpl.id} className="text-left bg-m-card border border-m-border rounded-lg p-4">
+                <div className="flex items-start gap-3">
+                  <ReportThumb blockTypes={["kpi", "table", "narrative"]} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-white font-semibold">{tpl.name}</h3>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {copies.length && !draftCopy ? (
+                          <button
+                            type="button"
+                            onClick={function () {
+                              createFrom({
+                                templateId: tpl.id,
+                                name: tpl.name,
+                                key: tpl.id + "-new",
+                                reuseEmpty: false,
+                              });
+                            }}
+                            disabled={!!creating}
+                            className="text-[11px] text-m-text-muted hover:text-white disabled:opacity-50"
+                          >
+                            {creating === tpl.id + "-new" ? "Creating…" : "New copy"}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={function () {
+                            if (draftCopy) {
+                              router.push(rowHref(draftCopy.id));
+                              return;
+                            }
+                            createFrom({
+                              templateId: tpl.id,
+                              name: tpl.name,
+                              key: tpl.id,
+                              reuseEmpty: true,
+                            });
+                          }}
+                          disabled={!!creating}
+                          className="text-[11px] text-m-accent disabled:opacity-50"
+                        >
+                          {creating === tpl.id ? "Creating…" : draftCopy ? "Resume draft" : "Use template"}
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-sm text-m-text-muted mt-2 leading-relaxed">{tpl.description}</p>
+                    <p className="text-[11px] text-m-text-muted mt-3">Uses {toolListLabel(tpl.tools)}</p>
+                    {copies.length ? (
+                      <p className="text-[11px] text-amber-200/90 mt-2">
+                        You already have {copies.length} {copies.length === 1 ? "copy" : "copies"}.{" "}
+                        {latest ? (
+                          <Link href={rowHref(latest.id)} className="text-m-accent hover:text-white">
+                            Open {latest.name}
+                          </Link>
+                        ) : null}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-                <p className="text-sm text-m-text-muted mt-2 leading-relaxed">{tpl.description}</p>
-                <p className="text-[11px] text-m-text-muted mt-3">Uses {toolListLabel(tpl.tools)}</p>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -295,6 +479,7 @@ export default function ReportList() {
 
       <h2 className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3">
         Your reports{!loading && mine.length ? " (" + mine.length + ")" : ""}
+        <span className="normal-case tracking-normal font-normal text-m-text-muted ml-2">sorted by last opened</span>
       </h2>
       {loading ? (
         <BuilderLoading label="Loading reports…" />
@@ -326,6 +511,21 @@ export default function ReportList() {
           </h2>
           <p className="text-xs text-m-text-muted mb-3">Read-only. Copy one to edit it as your own report.</p>
           {renderTable(shared, "shared")}
+        </div>
+      ) : null}
+
+      {!loading && archived.length > 0 ? (
+        <div className="mt-10">
+          <button
+            type="button"
+            onClick={function () {
+              setShowArchived(!showArchived);
+            }}
+            className="text-xs uppercase tracking-wide text-m-text-muted font-semibold mb-3 hover:text-white"
+          >
+            Archived ({archived.length}) {showArchived ? "▾" : "▸"}
+          </button>
+          {showArchived ? renderTable(archived, "archived") : null}
         </div>
       ) : null}
     </div>

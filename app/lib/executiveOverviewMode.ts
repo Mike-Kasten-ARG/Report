@@ -44,6 +44,7 @@ export function pickBriefSlicePayload(payload: Record<string, unknown>) {
     predictions: payload.predictions,
     predictionGroups: payload.predictionGroups,
     predictDisclaimer: payload.predictDisclaimer,
+    predictAsOf: payload.predictAsOf,
     exceptions: payload.exceptions,
     hrefs: payload.hrefs,
   };

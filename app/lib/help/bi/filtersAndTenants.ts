@@ -12,7 +12,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "The collapsible Filters panel in the left sidebar is the same window for Invoice, Morning Brief, scorecards, 360s, and Ask Mike. Header reads Filters or Filters (N active). Clear resets the URL filters. Jump to… searches sidebar sections and subtabs. Home at the top of the rail returns to the command center.",
+          text: "The Filters panel in the left sidebar is the same window for Invoice, Morning Brief, scorecards, 360s, and Ask Mike. A compact chip summary of year, branch, salesperson, and tenant/company stays readable even when the panel is collapsed. Header reads Filters or Filters (N active). Clear filters resets the URL filters. Jump to… searches sidebar groups, sections, and subtabs. Home at the top of the rail returns to the command center. The rail is grouped as Overview, Sales, Finance, Inventory & Operations, Build, Settings, and Administration — BI / CRM / Collections stay in the logo product switcher.",
         },
         {
           type: "ul",
@@ -135,7 +135,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Wrong company. — Check Tenant in Filters. Mike never mixes tenants.",
-            "Filters (N active) after you thought you cleared. — Click Clear. Some pages also have local filters (Customer, Vendor, WHSE) that Clear does not wipe.",
+            "Filters (N active) after you thought you cleared. — Click Clear filters. Some pages also have local filters (Customer, Vendor, WHSE) that Clear filters does not wipe.",
             "Salesman list empty after tenant switch. — Wait for / refresh. Lists load for the new tenant.",
             "Numbers look like last year. — Confirm Year is not a closed year, and Month is not still set from a drill.",
             "Inventory did not change when you picked a month. — Expected. Open Data freshness if the as-of date is old.",

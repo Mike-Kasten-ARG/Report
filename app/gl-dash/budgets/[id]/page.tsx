@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import ExportButtons from "../../../components/ExportButtons";
 import KPICard from "../../../components/KPICard";
 import { fmtAcct, fmtPct } from "../../../lib/glFormat";
@@ -132,11 +133,7 @@ export default function GlBudgetDetailPage() {
   }
 
   if (loading && !budget) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="GL Budget" kpis={2} charts={0} tables={1} />;
   }
 
   if (error && !budget) {

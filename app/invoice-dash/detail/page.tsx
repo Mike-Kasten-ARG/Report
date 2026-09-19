@@ -12,10 +12,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
+import { UiError } from "../../components/UiStates";
 import Drillable from "../../components/Drillable";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { formatMoneyCompact, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -23,10 +26,7 @@ const YEAR_COLORS = ["#6d2b78", "#22c55e", "#c2185b", "#3b82f6"];
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  if (abs >= 1000000) return "$" + (n / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return "$" + (n / 1000).toFixed(1) + "K";
-  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "$0");
 }
 
 function uniqueYears(rows: { year: string }[]) {
@@ -75,14 +75,13 @@ export default function InvoiceDetail() {
       });
   }, [year, month, suffix]);
 
-  const fmt = (n: number) =>
-    n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
+  const fmt = (n: number) => formatMoneyExact(n, "signed", "$0.00");
 
   const monthly = data?.monthlyRevenue || [];
   const timeSeries = useMemo(
     () =>
       monthly.map((row: any) => ({
-        label: String(row.month).slice(2),
+        label: formatMonth(row.month),
         period: row.month,
         revenue: Number(row.revenue) || 0,
         invoices: Number(row.invoices) || 0,
@@ -122,20 +121,13 @@ export default function InvoiceDetail() {
   }, [monthly]);
 
   if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Invoice Detail" kpis={4} charts={2} />;
 
   if (error)
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 
@@ -164,7 +156,7 @@ export default function InvoiceDetail() {
                       style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}
                       title={`${m.month}: ${fmt(m.revenue)}`}
                     ></div>
-                    <span className="text-[10px] text-m-text-muted mt-1">{String(m.month).slice(2)}</span>
+                    <span className="text-[10px] text-m-text-muted mt-1">{formatMonth(m.month)}</span>
                   </Drillable>
                 );
               })}

@@ -22,6 +22,7 @@ import { MomDelta, ScoreLookbackToggle, ScoreTrendBlock, lookbackCopy, loadScore
 import { WhyDownChip } from "../../components/WhyDownChip";
 import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 function formatRaw(id: CustomerScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
   if (raw == null) return "—";
@@ -156,11 +157,7 @@ export default function CustomerScorecardPage() {
   }, [suffix, weights]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Customer Scorecard" kpis={4} charts={1} tables={1} />;
   }
 
   if (error) {

@@ -145,7 +145,7 @@ export async function runPredictions(
     ordered.push(byId[PREDICTORS[i].id] || emptyGroup(PREDICTORS[i].id, "Unavailable"));
   }
 
-  const asOf = new Date().toISOString().slice(0, 10);
+  const asOf = new Date().toISOString();
   return {
     asOf: asOf,
     labeled: true,

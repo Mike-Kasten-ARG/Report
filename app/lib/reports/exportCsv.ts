@@ -1,3 +1,4 @@
+import { displayLabel } from "../displayCell";
 import { csvEscape } from "../export/tableExport";
 import { asOfLabel, asRows, formatValue, getPath, todayStamp } from "./format";
 import type { ReportBlock, ReportDoc, ReportFilters, ResolvedMap } from "./types";
@@ -64,7 +65,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
       lines,
       sectionTitle(block, "Table"),
       cols.map(function (col) {
-        return col.label;
+        return displayLabel(col.label, col.key);
       }),
       rows
     );

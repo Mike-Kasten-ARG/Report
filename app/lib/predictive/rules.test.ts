@@ -187,6 +187,21 @@ test("supplier reliability combines on-time and fill", function () {
   assert.ok(bad.score >= 75);
 });
 
+test("supplier reliability does not invent medium confidence on empty books", function () {
+  const empty = supplierRiskScore({
+    openCount: 0,
+    overdueOpens: 0,
+    pctComplete: 0,
+    fillPct: null,
+    onTimePct: null,
+    completedCount: 0,
+    lineCount: 0,
+  });
+  assert.equal(empty.insufficient, true);
+  assert.equal(empty.score, 0);
+  assert.ok(empty.sampleActual < empty.sampleRequired);
+});
+
 test("prediction contract is labeled and includes confidence, drivers, action", function () {
   const row = makePrediction({
     type: "stockout",
@@ -205,6 +220,11 @@ test("prediction contract is labeled and includes confidence, drivers, action", 
   assert.equal(row.drivers.length, 2);
   assert.ok(row.action);
   assert.ok(row.href);
+  assert.equal(row.method, "rules");
+  assert.equal(row.insufficientData, false);
+  assert.ok(row.confidenceReason);
+  assert.ok(row.calculatedAt);
+  assert.ok(row.dataUsed.length);
 });
 
 test("CRM pipeline slip needs an open stage and aging or overdue close", function () {
@@ -275,6 +295,27 @@ test("CRM account / prospect / contact scores stay pipeline-scoped", function ()
     0
   );
   assert.ok(contactGapScore({ openOpp: true, hasContactId: false, hasEmail: false, hasPhone: false }) >= 60);
+});
+
+test("insufficient-data predictions never carry a medium confidence band", function () {
+  const row = makePrediction({
+    type: "supplier_reliability",
+    typeLabel: "Supplier reliability",
+    subjectKey: "empty",
+    title: "Supplier reliability · insufficient data",
+    forecast: "Not enough open POs or completed lines to score supplier reliability.",
+    confidencePct: 62,
+    drivers: ["0 open POs", "0 completed lines"],
+    action: "Wait for receipts.",
+    href: "/purchasing-dash/vendors",
+    insufficientData: true,
+    minSample: { required: 3, actual: 0, unit: "open POs or completed lines" },
+  });
+  assert.equal(row.insufficientData, true);
+  assert.equal(row.confidence, "Low");
+  assert.equal(row.confidencePct, 0);
+  assert.equal(row.method, "rules");
+  assert.match(row.confidenceReason, /Insufficient data/);
 });
 
 test("forecast sentences stay labeled", function () {

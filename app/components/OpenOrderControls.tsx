@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { overlayFilterOption } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
+import { formatMoney, formatNumber } from "../lib/format/display";
 
 function optionValue(opt: unknown): string {
   if (opt == null) return "";
@@ -431,26 +432,15 @@ export function FilterMultiSelect({
 }
 
 export function compactMoney(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(2) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoney(n, { compact: true, digits: 2, empty: "$0" });
 }
 
 export function compactCount(n: number) {
-  const abs = Math.abs(n || 0);
-  if (abs >= 1000000) return (abs / 1000000).toFixed(3) + "M";
-  if (abs >= 1000) return (abs / 1000).toFixed(3) + "K";
-  return abs.toLocaleString("en-US");
+  return formatNumber(n, { compact: true, digits: 3, empty: "0" });
 }
 
 export function compactQty(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + (abs / 1000).toFixed(0) + "K";
-  return sign + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatNumber(n, { compact: true, empty: "0" });
 }
 
 export function clip(text: string, n: number) {

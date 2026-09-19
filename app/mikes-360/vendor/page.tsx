@@ -27,6 +27,7 @@ import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { overlaySalesmanName, overlayVendorName } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -188,11 +189,7 @@ export default function Vendor360Page() {
           <p className="text-red-300 text-sm mt-1">{error}</p>
         </div>
       ) : null}
-      {loading && !data ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-        </div>
-      ) : null}
+      {loading && !data ? <DashPageSkeleton kpis={4} charts={1} tables={1} /> : null}
       {loading && data && identity ? (
         <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "vendor"}…</p>
       ) : null}

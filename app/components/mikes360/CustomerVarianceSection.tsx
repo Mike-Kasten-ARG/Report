@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { compactMoney } from "../OpenOrderControls";
+import { formatMoney } from "../../lib/format/display";
 import { UiEmpty, UiError, UiLoading } from "../UiStates";
 import {
   filterVarianceRows,
@@ -23,9 +24,7 @@ type Filters = {
 };
 
 function money(n: number) {
-  const abs = Math.abs(Number(n) || 0);
-  const formatted = abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
-  return (n < 0 ? "-" : "") + "$" + formatted;
+  return formatMoney(n, { compact: false, digits: 0, empty: "$0" });
 }
 
 function signedMoney(n: number) {

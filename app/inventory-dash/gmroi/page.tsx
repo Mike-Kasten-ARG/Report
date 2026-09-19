@@ -21,6 +21,7 @@ import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { fmtDio, fmtGmPct, fmtTurns } from "../../lib/inventoryRatios";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -126,11 +127,7 @@ export default function InventoryGmroiPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="GMROI / Turns" kpis={4} charts={1} tables={1} />;
   }
 
   if (error) {

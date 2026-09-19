@@ -48,20 +48,142 @@ export function countActiveSidebarFilters(filters: SidebarFilterSnapshot): numbe
   return n;
 }
 
-export function sidebarFilterSummary(filters: SidebarFilterSnapshot): string {
-  const parts: string[] = [];
-  if (filters.tenantLabel) parts.push(filters.tenantLabel);
-  if (filters.year && filters.year !== "all") parts.push(filters.year);
-  if (filters.month && filters.month !== "all") {
-    const idx = Number(filters.month);
-    parts.push(MONTH_SHORT[idx] || filters.month);
+export type SidebarFilterChipId =
+  | "tenant"
+  | "year"
+  | "month"
+  | "salesman"
+  | "branch"
+  | "productLine"
+  | "priceGroup";
+
+export type SidebarFilterChip = {
+  id: SidebarFilterChipId;
+  label: string;
+  value: string;
+  compact: string;
+  active: boolean;
+};
+
+function clipChip(value: string, max: number): string {
+  const text = String(value || "").trim();
+  if (text.length <= max) return text;
+  return text.slice(0, Math.max(1, max - 1)) + "…";
+}
+
+function monthChip(month: string): string {
+  if (!month || month === "all") return "";
+  const idx = Number(month);
+  return MONTH_SHORT[idx] || month;
+}
+
+/** Always-on chips: tenant, year, salesman, branch. Extras only when set. */
+export function sidebarFilterChips(filters: SidebarFilterSnapshot): SidebarFilterChip[] {
+  const yearActive = !!(filters.year && filters.year !== "all");
+  const monthActive = !!(filters.month && filters.month !== "all");
+  const salesmanActive = !!(filters.salesman && filters.salesman !== "all");
+  const branchActive = !!(filters.branch && filters.branch !== "all");
+  const tenant = String(filters.tenantLabel || "").trim();
+  const chips: SidebarFilterChip[] = [];
+  if (tenant) {
+    chips.push({
+      id: "tenant",
+      label: "Company",
+      value: tenant,
+      compact: clipChip(tenant, 8),
+      active: false,
+    });
   }
-  if (filters.salesman && filters.salesman !== "all") parts.push(filters.salesman);
-  if (filters.branch && filters.branch !== "all") parts.push(filters.branch);
-  if (filters.productLines.length === 1) parts.push(filters.productLines[0]);
-  else if (filters.productLines.length > 1) parts.push(filters.productLines.length + " lines");
-  if (filters.priceGroups.length === 1) parts.push(filters.priceGroups[0]);
-  else if (filters.priceGroups.length > 1) parts.push(filters.priceGroups.length + " groups");
+  chips.push({
+    id: "year",
+    label: "Year",
+    value: yearActive ? filters.year : "Last 3 years",
+    compact: yearActive ? filters.year : "3yr",
+    active: yearActive,
+  });
+  if (monthActive) {
+    const label = monthChip(filters.month);
+    chips.push({
+      id: "month",
+      label: "Month",
+      value: label,
+      compact: label,
+      active: true,
+    });
+  }
+  chips.push({
+    id: "salesman",
+    label: "Salesperson",
+    value: salesmanActive ? filters.salesman : "All salespeople",
+    compact: salesmanActive ? clipChip(filters.salesman, 8) : "All sls",
+    active: salesmanActive,
+  });
+  chips.push({
+    id: "branch",
+    label: "Branch",
+    value: branchActive ? filters.branch : "All branches",
+    compact: branchActive ? clipChip(filters.branch, 8) : "All br",
+    active: branchActive,
+  });
+  if (filters.productLines.length === 1) {
+    chips.push({
+      id: "productLine",
+      label: "Product line",
+      value: filters.productLines[0],
+      compact: clipChip(filters.productLines[0], 8),
+      active: true,
+    });
+  } else if (filters.productLines.length > 1) {
+    chips.push({
+      id: "productLine",
+      label: "Product line",
+      value: filters.productLines.length + " lines",
+      compact: filters.productLines.length + " lines",
+      active: true,
+    });
+  }
+  if (filters.priceGroups.length === 1) {
+    chips.push({
+      id: "priceGroup",
+      label: "Price group",
+      value: filters.priceGroups[0],
+      compact: clipChip(filters.priceGroups[0], 8),
+      active: true,
+    });
+  } else if (filters.priceGroups.length > 1) {
+    chips.push({
+      id: "priceGroup",
+      label: "Price group",
+      value: filters.priceGroups.length + " groups",
+      compact: filters.priceGroups.length + " groups",
+      active: true,
+    });
+  }
+  return chips;
+}
+
+export function sidebarFilterSummary(filters: SidebarFilterSnapshot): string {
+  const chips = sidebarFilterChips(filters);
+  const parts: string[] = [];
+  let pendingYear = "";
+  for (let i = 0; i < chips.length; i++) {
+    const chip = chips[i];
+    if (chip.id === "year") {
+      pendingYear = chip.compact;
+      continue;
+    }
+    if (chip.id === "month" && pendingYear && pendingYear !== "3yr") {
+      parts.push(chip.compact + " " + pendingYear);
+      pendingYear = "";
+      continue;
+    }
+    if (pendingYear) {
+      parts.push(pendingYear);
+      pendingYear = "";
+    }
+    parts.push(chip.compact);
+  }
+  if (pendingYear) parts.push(pendingYear);
   return parts.join(" · ");
 }
 

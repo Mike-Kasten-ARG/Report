@@ -6,15 +6,11 @@
 
 import { formatVariancePct, variancePct, type InvoiceVarianceWindows, type VarianceCompare } from "../invoiceDashVariance";
 import { applyDemoOverlay, isDemoSalesmanDisplayName, overlaySalesmanCode, overlaySalesmanName, overlaySalesmanQueryValue } from "../demo/overlay";
+import { formatMoneyCompact } from "../format/display";
 
 function moneyLabel(n: number | null | undefined) {
   if (n == null || !Number.isFinite(Number(n))) return "";
-  const v = Number(n);
-  const abs = Math.abs(v);
-  const sign = v < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "");
 }
 
 export const WHY_DOWN_CHIP_LABEL = "Why is this down?";

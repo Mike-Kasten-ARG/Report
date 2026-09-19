@@ -15,6 +15,8 @@ import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { formatMoney } from "../../lib/format/display";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const MIX_COLORS = {
@@ -25,11 +27,7 @@ const MIX_COLORS = {
 };
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
 function formatPct(pct: number | null | undefined) {
@@ -165,12 +163,7 @@ export default function InvoiceTrends() {
       });
   }, [year, month, suffix]);
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+  if (loading) return <DashPageSkeleton title="Trends" kpis={4} charts={2} tables={1} />;
 
   if (error)
     return (

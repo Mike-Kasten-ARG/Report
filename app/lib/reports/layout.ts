@@ -1,3 +1,4 @@
+import { displayLabel } from "../displayCell";
 import { asOfLabel, asRows, formatValue, getPath, todayStamp } from "./format";
 import { normalizeMargins, pageBoxFromDoc } from "./geometry";
 import type {
@@ -249,7 +250,8 @@ function drawChrome(cur: Cursor, header: boolean) {
 }
 
 function titleBlock(cur: Cursor, title?: string) {
-  if (!title) return;
+  const label = displayLabel(title, "");
+  if (!title || label === "Column") return;
   ensureRoom(cur, 16);
   cur.items.push({
     kind: "text",
@@ -301,7 +303,7 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
       x: x + 6,
       y: y + 7,
       w: cardW - 12,
-      text: kpis[i].label,
+      text: displayLabel(kpis[i].label, kpis[i].path),
       size: 7,
       color: PAPER_THEME.muted,
     });
@@ -367,7 +369,7 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
         x: cur.x + c * colW + 4,
         y: y + 4,
         w: colW - 8,
-        text: cols[c].label.toUpperCase(),
+        text: displayLabel(cols[c].label, cols[c].key).toUpperCase(),
         size: 7,
         bold: true,
         color: PAPER_THEME.muted,

@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DataTable from "../../components/DataTable";
 import DonutChart from "../../components/DonutChart";
@@ -73,11 +74,7 @@ export default function InventoryShortsPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Inventory Shorts" kpis={4} charts={1} tables={1} />;
   }
 
   if (error) {
@@ -231,6 +228,8 @@ export default function InventoryShortsPage() {
 
       <ChartContainer title={"Worst shortages (" + (data?.worst || []).length + " of " + (data?.totalAtRisk || 0) + ")"}>
         <DataTable
+          viewId="inventory-shorts-worst"
+          filename="inventory-shorts"
           pageSize={20}
           columns={[
             { key: "prod", label: "PROD#" },

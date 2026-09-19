@@ -1,0 +1,327 @@
+/**
+ * Single display-format layer for Ask Mike BI / CRM / Collections.
+ * Every on-screen number, date, month, and currency should go through here
+ * so signs, decimals, and calendar labels stay consistent.
+ *
+ * Money: negatives are -$36.61 or ($36.61) — never $-36.61.
+ * Months: Jan 2024 — never 24-01.
+ * Dates: never raw JS Date strings like "Tue Mar 04 2025 00:00:00 GMT+0000".
+ */
+
+export const DISPLAY_TZ = "America/New_York";
+export const DISPLAY_LOCALE = "en-US";
+
+export const MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export const MONTH_LONG = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+export type MoneyStyle = "signed" | "accounting";
+
+export type MoneyOpts = {
+  style?: MoneyStyle;
+  compact?: boolean;
+  /** Exact money defaults to 2. Compact under-$1k defaults to 0. */
+  digits?: number;
+  empty?: string;
+};
+
+export type NumberOpts = {
+  digits?: number;
+  compact?: boolean;
+  empty?: string;
+};
+
+export type PctOpts = {
+  alreadyPercent?: boolean;
+  digits?: number;
+  empty?: string;
+};
+
+const JS_DATE_DUMP =
+  /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{4}\s+\d{2}:\d{2}:\d{2}\s+GMT/i;
+
+function emptyLabel(opts?: { empty?: string }) {
+  return opts && opts.empty != null ? opts.empty : "—";
+}
+
+export function toFiniteNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function groupNumber(abs: number, digits: number) {
+  return abs.toLocaleString(DISPLAY_LOCALE, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+
+function moneyBody(abs: number, digits: number) {
+  return "$" + groupNumber(abs, digits);
+}
+
+function withMoneySign(value: number, body: string, style: MoneyStyle) {
+  if (value < 0) return style === "accounting" ? "(" + body + ")" : "-" + body;
+  return body;
+}
+
+export function formatMoney(value: unknown, opts?: MoneyOpts): string {
+  const n = toFiniteNumber(value);
+  if (n == null) return emptyLabel(opts);
+  const style: MoneyStyle = opts && opts.style ? opts.style : "signed";
+  const abs = Math.abs(n);
+  if (opts && opts.compact) {
+    const kDigits = opts.digits != null ? opts.digits : 0;
+    const mDigits = opts.digits != null ? opts.digits : 2;
+    if (abs >= 1000000) return withMoneySign(n, moneyBody(abs / 1000000, mDigits) + "M", style);
+    if (abs >= 1000) return withMoneySign(n, moneyBody(abs / 1000, kDigits) + "K", style);
+    return withMoneySign(n, moneyBody(abs, 0), style);
+  }
+  const digits = opts && opts.digits != null ? opts.digits : 2;
+  return withMoneySign(n, moneyBody(abs, digits), style);
+}
+
+export function formatMoneyCompact(value: unknown, empty = "—") {
+  return formatMoney(value, { compact: true, empty: empty });
+}
+
+export function formatMoneyExact(value: unknown, style: MoneyStyle = "signed", empty = "—") {
+  return formatMoney(value, { style: style, digits: 2, empty: empty });
+}
+
+export function formatNumber(value: unknown, opts?: NumberOpts): string {
+  const n = toFiniteNumber(value);
+  if (n == null) return emptyLabel(opts);
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (opts && opts.compact) {
+    const digits = opts.digits != null ? opts.digits : 2;
+    if (abs >= 1000000) return sign + (abs / 1000000).toFixed(digits) + "M";
+    if (abs >= 1000) return sign + (abs / 1000).toFixed(opts.digits != null ? opts.digits : 0) + "K";
+    return sign + groupNumber(abs, 0);
+  }
+  const digits = opts && opts.digits != null ? opts.digits : 0;
+  return sign + groupNumber(abs, digits);
+}
+
+export function formatCount(value: unknown, empty = "—") {
+  return formatNumber(value, { compact: true, empty: empty });
+}
+
+export function formatQty(value: unknown, empty = "—") {
+  const n = toFiniteNumber(value);
+  if (n == null) return empty;
+  if (Math.abs(n) >= 100) return formatNumber(n, { digits: 0, empty: empty });
+  const sign = n < 0 ? "-" : "";
+  return sign + Math.abs(n).toFixed(1);
+}
+
+export function formatPct(value: unknown, opts?: PctOpts): string {
+  const n = toFiniteNumber(value);
+  if (n == null) return emptyLabel(opts);
+  const digits = opts && opts.digits != null ? opts.digits : 1;
+  const v = opts && opts.alreadyPercent ? n : n * 100;
+  return v.toFixed(digits) + "%";
+}
+
+export function formatRatio(value: unknown, empty = "—") {
+  const n = toFiniteNumber(value);
+  if (n == null) return empty;
+  return n.toFixed(2) + "x";
+}
+
+export function formatDays(value: unknown, empty = "—") {
+  const n = toFiniteNumber(value);
+  if (n == null) return empty;
+  const days = Math.round(n);
+  return String(days) + (days === 1 ? " day" : " days");
+}
+
+export function formatCard(format: string, value: unknown) {
+  if (format === "pct") return formatPct(value);
+  if (format === "ratio") return formatRatio(value);
+  if (format === "days") {
+    const n = toFiniteNumber(value);
+    if (n == null) return "—";
+    return n.toFixed(1);
+  }
+  if (format === "count" || format === "qty") return formatNumber(value);
+  return formatMoneyExact(value, format === "accounting" ? "accounting" : "signed");
+}
+
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+export type DateParts = { year: number; month: number; day?: number };
+
+export function parseDateParts(value: unknown): DateParts | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return null;
+    return {
+      year: value.getUTCFullYear(),
+      month: value.getUTCMonth() + 1,
+      day: value.getUTCDate(),
+    };
+  }
+  const text = String(value).trim();
+  if (!text) return null;
+  const iso = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:[T\s].*)?$/.exec(text);
+  if (iso) {
+    const year = Number(iso[1]);
+    const month = Number(iso[2]);
+    const day = iso[3] ? Number(iso[3]) : undefined;
+    if (year >= 1000 && month >= 1 && month <= 12) {
+      return { year: year, month: month, day: day };
+    }
+  }
+  const yyyymm = /^(\d{4})(\d{2})$/.exec(text);
+  if (yyyymm) {
+    const month = Number(yyyymm[2]);
+    if (month >= 1 && month <= 12) return { year: Number(yyyymm[1]), month: month };
+  }
+  if (typeof value === "object" && value) {
+    const rec = value as { year?: unknown; month?: unknown; day?: unknown };
+    const year = Number(rec.year);
+    const month = Number(rec.month);
+    if (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12) {
+      const day = rec.day == null ? undefined : Number(rec.day);
+      return { year: year, month: month, day: Number.isInteger(day) ? day : undefined };
+    }
+  }
+  const dumped = JS_DATE_DUMP.test(text) ? new Date(text) : new Date(text);
+  if (!isNaN(dumped.getTime()) && (JS_DATE_DUMP.test(text) || /T|\d{4}-\d{2}/.test(text))) {
+    return {
+      year: dumped.getUTCFullYear(),
+      month: dumped.getUTCMonth() + 1,
+      day: dumped.getUTCDate(),
+    };
+  }
+  return null;
+}
+
+function monthName(month: number, long = false) {
+  return (long ? MONTH_LONG[month - 1] : MONTH_SHORT[month - 1]) || String(month);
+}
+
+/** Jan 2024 — never 24-01 or YY-MM. */
+export function formatMonth(value: unknown, empty = "—"): string {
+  if (value && typeof value === "object" && !(value instanceof Date) && "year" in (value as object)) {
+    const rec = value as DateParts;
+    const year = Number(rec.year);
+    const month = Number(rec.month);
+    if (Number.isInteger(year) && month >= 1 && month <= 12) {
+      return monthName(month) + " " + String(year);
+    }
+  }
+  const parts = parseDateParts(value);
+  if (!parts) {
+    const text = String(value == null ? "" : value).trim();
+    return text ? text : empty;
+  }
+  return monthName(parts.month) + " " + String(parts.year);
+}
+
+export function formatDate(value: unknown, empty = "—"): string {
+  if (value == null || value === "") return empty;
+  const text = String(value).trim();
+  if (JS_DATE_DUMP.test(text)) {
+    const parsed = parseDateParts(text);
+    if (parsed && parsed.day) {
+      return monthName(parsed.month) + " " + Number(parsed.day) + ", " + parsed.year;
+    }
+  }
+  const parts = parseDateParts(value);
+  if (!parts || !parts.day) {
+    if (parts) return formatMonth(parts, empty);
+    return text || empty;
+  }
+  return monthName(parts.month) + " " + Number(parts.day) + ", " + parts.year;
+}
+
+export function formatDateLong(value: unknown, empty = "—"): string {
+  const parts = parseDateParts(value);
+  if (!parts || !parts.day) return formatDate(value, empty);
+  return monthName(parts.month, true) + " " + Number(parts.day) + ", " + parts.year;
+}
+
+export function formatDateISO(value: unknown, empty = ""): string {
+  const parts = parseDateParts(value);
+  if (!parts) return empty;
+  const day = parts.day != null ? pad2(parts.day) : "01";
+  return parts.year + "-" + pad2(parts.month) + "-" + day;
+}
+
+export function formatDateTime(value: unknown, empty = "—"): string {
+  if (value == null || value === "") return empty;
+  if (value instanceof Date && isNaN(value.getTime())) return empty;
+  const raw = value instanceof Date ? value : new Date(String(value));
+  if (isNaN(raw.getTime())) return formatDate(value, empty);
+  return raw.toLocaleString(DISPLAY_LOCALE, {
+    timeZone: DISPLAY_TZ,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+export function formatDateRange(start: unknown, end: unknown, empty = "—"): string {
+  const a = formatDate(start, "");
+  const b = formatDate(end, "");
+  if (!a && !b) return empty;
+  if (!a) return b;
+  if (!b) return a;
+  return a + " → " + b;
+}
+
+export function formatAsOf(value: unknown, empty = "—"): string {
+  const label = formatDate(value, "");
+  return label ? "As of " + label : empty;
+}
+
+export function formatRelativeTime(value: unknown, now = new Date()): string {
+  if (value == null || value === "") return "";
+  const raw = value instanceof Date ? value : new Date(String(value));
+  if (isNaN(raw.getTime())) return "";
+  const ms = now.getTime() - raw.getTime();
+  if (ms < 0) return "just now";
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes === 1 ? "1 minute ago" : minutes + " minutes ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : hours + " hours ago";
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 day ago" : days + " days ago";
+}

@@ -15,7 +15,9 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
+import { UiError } from "../../components/UiStates";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { fmtAcct, fmtPct, fmtRatio } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
@@ -70,21 +72,14 @@ export default function GlOverviewPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="GL Overview" kpis={4} charts={2} />;
   }
 
-  if (error) {
+  if (error && !data) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">GL Overview</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }

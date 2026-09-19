@@ -51,8 +51,8 @@ export const MIKES_BUILDER_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "Open Mike's Builder → Report Builder or Dashboard Builder.",
-            "Start from a template or a blank studio. Assist chips (for example add YTD sales vs LY by branch, AR aging table, Morning Brief exceptions, Purchasing open book, Sales scorecard grade) insert grounded blocks.",
-            "Preview with the current sidebar filters. Save. Share if the tenant should see it; keep Only you for a personal board.",
+            "Start from a template or a blank studio. Assist chips (for example add YTD sales vs LY by branch, AR aging table, Morning Brief exceptions, Purchasing open book, Sales scorecard grade) insert grounded blocks. Duplicate template names get (2), (3); empty Untitled drafts are reused instead of multiplied.",
+            "Preview with the current sidebar filters. Autosave keeps the layout. Share if the tenant should see it; keep Only you for a personal board. Archive a report instead of deleting it.",
             "Schedule email or export from Report Builder when you need a recurring send.",
             "On a live dashboard, use an Ask Mike card or Summarize with Ask Mike — same drawer as the rail.",
           ],

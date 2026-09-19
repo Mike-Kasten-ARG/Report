@@ -3,6 +3,7 @@ import { GET as getSalesScorecard } from "../../api/sales-scorecard/route";
 import { GET as getSalespersonScorecard } from "../../api/salesperson-scorecard/route";
 import { GET as getVendorScorecard } from "../../api/vendor-scorecard/route";
 import { internalBriefRequest } from "../auth/sessionTenant";
+import { formatMoneyCompact } from "../format/display";
 import { CUSTOMER_SCORE_METRICS } from "../customerScorecard";
 import { SALES_SCORE_METRICS } from "../salesScorecard";
 import { SALESPERSON_SCORE_METRICS } from "../salespersonScorecard";
@@ -57,11 +58,7 @@ function fmtPct(value: number | null) {
 }
 
 function money(value: number) {
-  const abs = Math.abs(value || 0);
-  const sign = value < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(value, "$0");
 }
 
 async function salesBriefSection(ctx: BriefContext): Promise<BriefSection> {

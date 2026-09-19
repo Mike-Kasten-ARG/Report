@@ -27,17 +27,14 @@ import {
   priorityFormulaLabel,
   rankLetterCustomers,
 } from "../../lib/collections/worklistPriority";
+import { formatDate, formatMoneyCompact } from "../../lib/format/display";
 
 function fmtDate(value: string | null): string {
-  return value ? value.slice(0, 10) : "—";
+  return formatDate(value, "—");
 }
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(2) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "$0");
 }
 
 function compactCount(n: number) {

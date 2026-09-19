@@ -1,15 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDrillMenu } from "./ContextMenu";
 import type { DrilldownQuery } from "../lib/drilldown";
+import { displayCell, displayLabel } from "../lib/displayCell";
+import { formatSignedMoney, formatSignedNumber, finiteNumber } from "../lib/formatSigned";
+import DataStaleBadge from "./DataStaleBadge";
+import {
+  deleteSavedView,
+  downloadTextFile,
+  filterRows,
+  looksTotalable,
+  normalizePageSize,
+  pageSizeOptions,
+  readSavedViews,
+  rowsToCsv,
+  sortRows,
+  sumColumn,
+  upsertSavedView,
+  type SavedTableView,
+  type TableSortDir,
+} from "../lib/tableViews";
 import { UiEmpty } from "./UiStates";
 
 interface Column {
   key: string;
   label: string;
   format?: (value: any) => string;
+  total?: boolean;
 }
 
 interface DataTableProps {
@@ -17,48 +36,337 @@ interface DataTableProps {
   data: any[];
   pageSize?: number;
   drilldown?: (row: any) => DrilldownQuery | null | undefined;
+  viewId?: string;
+  toolbar?: boolean;
+  savedViews?: boolean;
+  filename?: string;
 }
 
-export default function DataTable({ columns, data, pageSize = 20, drilldown }: DataTableProps) {
+function defaultCell(key: string, value: unknown): string {
+  if (displayCell(value) === "—") return "—";
+  const n = finiteNumber(value);
+  if (n != null && (typeof value === "number" || /^-?\d+(\.\d+)?$/.test(String(value).trim()))) {
+    if (/amt|amount|sales|gp|ext|value|money|freight|balance|cost|billed|damage|openAmt|shortValue/i.test(key)) {
+      return formatSignedMoney(n, { compact: Math.abs(n) >= 1000, digits: 2 });
+    }
+    return formatSignedNumber(n, { digits: Math.abs(n) >= 100 ? 0 : 1 });
+  }
+  return displayCell(value);
+}
+
+function cellText(col: Column, row: Record<string, unknown>): string {
+  const raw = row[col.key];
+  if (col.format) return displayCell(raw, col.format(raw));
+  return defaultCell(col.key, raw);
+}
+
+export default function DataTable({
+  columns,
+  data,
+  pageSize = 20,
+  drilldown,
+  viewId,
+  toolbar = true,
+  savedViews = true,
+  filename,
+}: DataTableProps) {
+  const tableId = viewId || columns.map(function (col) { return col.key; }).join("-").slice(0, 80) || "table";
   const [sortKey, setSortKey] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [sortDir, setSortDir] = useState<TableSortDir>("asc");
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(function () {
+    return normalizePageSize(pageSize);
+  });
+  const [q, setQ] = useState("");
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [views, setViews] = useState<SavedTableView[]>([]);
+  const [viewName, setViewName] = useState("");
+  const [activeView, setActiveView] = useState("");
   const { hrefFor, go } = useDrillMenu();
   const router = useRouter();
 
-  const sorted = [...data].sort((a, b) => {
-    if (!sortKey) return 0;
-    const va = a[sortKey], vb = b[sortKey];
-    if (typeof va === "number" && typeof vb === "number") return sortDir === "asc" ? va - vb : vb - va;
-    return sortDir === "asc" ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
-  });
+  useEffect(
+    function () {
+      setSize(normalizePageSize(pageSize));
+    },
+    [pageSize]
+  );
 
-  const paged = sorted.slice(page * pageSize, (page + 1) * pageSize);
-  const totalPages = Math.ceil(data.length / pageSize);
+  useEffect(
+    function () {
+      setViews(readSavedViews(tableId));
+    },
+    [tableId]
+  );
+
+  const visibleCols = useMemo(
+    function () {
+      const shown = columns.filter(function (col) {
+        return !hidden[col.key];
+      });
+      return shown.length ? shown : columns.slice(0, 1);
+    },
+    [columns, hidden]
+  );
+
+  const searchKeys = useMemo(
+    function () {
+      return visibleCols.map(function (col) {
+        return col.key;
+      });
+    },
+    [visibleCols]
+  );
+
+  const filtered = useMemo(
+    function () {
+      return filterRows((data || []) as Record<string, unknown>[], q, searchKeys);
+    },
+    [data, q, searchKeys]
+  );
+
+  const sorted = useMemo(
+    function () {
+      return sortRows(filtered, sortKey, sortDir);
+    },
+    [filtered, sortKey, sortDir]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / size));
+  const safePage = Math.min(page, totalPages - 1);
+  const paged = sorted.slice(safePage * size, (safePage + 1) * size);
+
+  const totalable = useMemo(
+    function () {
+      const keys: Record<string, boolean> = {};
+      for (let i = 0; i < visibleCols.length; i++) {
+        const col = visibleCols[i];
+        keys[col.key] = col.total === true || (col.total !== false && looksTotalable(col.key, col.label, filtered));
+      }
+      return keys;
+    },
+    [visibleCols, filtered]
+  );
+
+  function applyView(view: SavedTableView) {
+    const nextHidden: Record<string, boolean> = {};
+    for (let i = 0; i < view.hiddenKeys.length; i++) nextHidden[view.hiddenKeys[i]] = true;
+    setHidden(nextHidden);
+    setSortKey(view.sortKey);
+    setSortDir(view.sortDir);
+    setSize(normalizePageSize(view.pageSize, pageSize));
+    setQ(view.q || "");
+    setPage(0);
+    setActiveView(view.name);
+  }
+
+  function currentHiddenKeys() {
+    return columns
+      .filter(function (col) {
+        return hidden[col.key];
+      })
+      .map(function (col) {
+        return col.key;
+      });
+  }
+
+  function saveView() {
+    const name = viewName.trim();
+    if (!name) return;
+    const next = upsertSavedView(tableId, {
+      name: name,
+      hiddenKeys: currentHiddenKeys(),
+      sortKey: sortKey,
+      sortDir: sortDir,
+      pageSize: size,
+      q: q,
+    });
+    setViews(next);
+    setActiveView(name);
+    setViewName("");
+  }
+
+  function exportRows(scope: "view" | "all") {
+    const cols = scope === "view" ? visibleCols : columns;
+    const rows = scope === "view" ? sorted : ((data || []) as Record<string, unknown>[]);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const base = (filename || tableId || "table").replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60);
+    downloadTextFile(
+      base + (scope === "view" ? "-view-" : "-all-") + stamp + ".csv",
+      rowsToCsv(rows, cols.map(function (col) {
+        return {
+          key: col.key,
+          label: col.label,
+          format: function (value: unknown, row: Record<string, unknown>) {
+            return cellText(col, row);
+          },
+        };
+      }))
+    );
+  }
 
   if (!data || !data.length) {
     return <UiEmpty>No rows to show.</UiEmpty>;
   }
 
+  const sizes = pageSizeOptions(pageSize);
+
   return (
     <div>
-      <div className="overflow-x-auto table-scroll">
+      {toolbar ? (
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <label className="sr-only" htmlFor={"dt-search-" + tableId}>
+            Search results
+          </label>
+          <input
+            id={"dt-search-" + tableId}
+            value={q}
+            onChange={function (e) {
+              setQ(e.target.value);
+              setPage(0);
+              setActiveView("");
+            }}
+            placeholder="Search this table"
+            className="ui-input min-h-9 py-1.5 text-xs w-44 sm:w-56"
+          />
+          <label className="text-[11px] text-m-text-muted flex items-center gap-1">
+            Rows
+            <select
+              value={size}
+              onChange={function (e) {
+                setSize(normalizePageSize(e.target.value, pageSize));
+                setPage(0);
+              }}
+              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white"
+            >
+              {sizes.map(function (n) {
+                return (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <div className="relative">
+            <button
+              type="button"
+              className="ui-btn text-xs min-h-9 py-1.5"
+              onClick={function () {
+                setChooserOpen(!chooserOpen);
+              }}
+            >
+              Columns
+            </button>
+            {chooserOpen ? (
+              <div className="absolute z-30 mt-1 w-52 rounded-lg border border-m-border bg-m-card p-2 shadow-xl">
+                {columns.map(function (col) {
+                  return (
+                    <label key={col.key} className="flex items-center gap-2 px-1 py-1 text-xs text-m-text">
+                      <input
+                        type="checkbox"
+                        checked={!hidden[col.key]}
+                        onChange={function () {
+                          const next = Object.assign({}, hidden);
+                          if (next[col.key]) delete next[col.key];
+                          else next[col.key] = true;
+                          const still = columns.some(function (c) {
+                            return !next[c.key];
+                          });
+                          if (!still) return;
+                          setHidden(next);
+                        }}
+                      />
+                      {displayLabel(col.label, col.key)}
+                    </label>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+          <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("view"); }}>
+            Export view
+          </button>
+          <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("all"); }}>
+            Export all
+          </button>
+          <DataStaleBadge />
+          {savedViews ? (
+            <div className="flex items-center gap-1 ml-auto">
+              <select
+                value={activeView}
+                onChange={function (e) {
+                  const name = e.target.value;
+                  if (!name) {
+                    setActiveView("");
+                    return;
+                  }
+                  const hit = views.filter(function (v) { return v.name === name; })[0];
+                  if (hit) applyView(hit);
+                }}
+                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white max-w-[9rem]"
+                aria-label="Saved views"
+              >
+                <option value="">Saved views</option>
+                {views.map(function (view) {
+                  return (
+                    <option key={view.name} value={view.name}>
+                      {view.name}
+                    </option>
+                  );
+                })}
+              </select>
+              <input
+                value={viewName}
+                onChange={function (e) {
+                  setViewName(e.target.value);
+                }}
+                placeholder="Name view"
+                className="ui-input min-h-9 py-1.5 text-xs w-28"
+              />
+              <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={saveView} disabled={!viewName.trim()}>
+                Save view
+              </button>
+              {activeView ? (
+                <button
+                  type="button"
+                  className="text-[11px] text-m-text-muted hover:text-red-300"
+                  onClick={function () {
+                    setViews(deleteSavedView(tableId, activeView));
+                    setActiveView("");
+                  }}
+                >
+                  Forget
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="overflow-auto table-scroll max-h-[32rem]">
         <table className="w-full text-sm min-w-[36rem]">
           <thead>
             <tr className="border-b border-m-border">
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  onClick={() => { setSortKey(col.key); setSortDir(sortKey === col.key && sortDir === "asc" ? "desc" : "asc"); }}
-                  className="px-4 py-3 text-left text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap"
-                >
-                  {col.label} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
-                </th>
-              ))}
+              {visibleCols.map(function (col) {
+                return (
+                  <th
+                    key={col.key}
+                    onClick={function () {
+                      setSortKey(col.key);
+                      setSortDir(sortKey === col.key && sortDir === "asc" ? "desc" : "asc");
+                    }}
+                    className="sticky top-0 z-20 bg-m-card px-4 py-3 text-left text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap"
+                  >
+                    {displayLabel(col.label, col.key)} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
-            {paged.map((row, i) => {
+            {paged.map(function (row, i) {
               const query = drilldown ? drilldown(row) : null;
               const href = query ? hrefFor(query) : "";
               return (
@@ -68,14 +376,14 @@ export default function DataTable({ columns, data, pageSize = 20, drilldown }: D
                   title={query ? "Tap for raw data" : undefined}
                   onClick={
                     query
-                      ? () => {
+                      ? function () {
                           router.push(href);
                         }
                       : undefined
                   }
                   onContextMenu={
                     query
-                      ? (e) => {
+                      ? function (e) {
                           e.preventDefault();
                           e.stopPropagation();
                           go(query, true);
@@ -83,24 +391,72 @@ export default function DataTable({ columns, data, pageSize = 20, drilldown }: D
                       : undefined
                   }
                 >
-                  {columns.map((col) => (
-                    <td key={col.key} className="px-4 py-3 text-white/90">
-                      {col.format ? col.format(row[col.key]) : row[col.key]}
-                    </td>
-                  ))}
+                  {visibleCols.map(function (col) {
+                    return (
+                      <td key={col.key} className="px-4 py-3 text-white/90">
+                        {cellText(col, row)}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
           </tbody>
+          {filtered.length ? (
+            <tfoot>
+              <tr className="border-t border-m-border bg-m-dark/40">
+                {visibleCols.map(function (col, idx) {
+                  const canTotal = totalable[col.key];
+                  const sum = canTotal ? sumColumn(filtered, col.key) : null;
+                  return (
+                    <td key={col.key} className="px-4 py-2 text-xs text-m-text-muted font-medium">
+                      {idx === 0 && !canTotal
+                        ? "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
+                        : sum == null
+                          ? ""
+                          : cellText(col, Object.assign({}, filtered[0] || {}, { [col.key]: sum }))}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          ) : null}
         </table>
       </div>
-      {totalPages > 1 && (
+      {sorted.length === 0 ? (
+        <p className="text-sm text-m-text-muted mt-3">No rows match “{q}”.</p>
+      ) : (
         <div className="flex justify-between items-center mt-4 px-1 sm:px-4 gap-3">
-          <span className="text-sm text-m-text-muted">Page {page + 1} of {totalPages}</span>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="ui-btn disabled:opacity-50">Prev</button>
-            <button type="button" onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="ui-btn disabled:opacity-50">Next</button>
-          </div>
+          <span className="text-sm text-m-text-muted">
+            {filtered.length === data.length
+              ? data.length.toLocaleString("en-US") + " rows"
+              : filtered.length.toLocaleString("en-US") + " of " + data.length.toLocaleString("en-US") + " rows"}
+            {totalPages > 1 ? " · Page " + (safePage + 1) + " of " + totalPages : ""}
+          </span>
+          {totalPages > 1 ? (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={function () {
+                  setPage(Math.max(0, safePage - 1));
+                }}
+                disabled={safePage === 0}
+                className="ui-btn disabled:opacity-50"
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                onClick={function () {
+                  setPage(Math.min(totalPages - 1, safePage + 1));
+                }}
+                disabled={safePage >= totalPages - 1}
+                className="ui-btn disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

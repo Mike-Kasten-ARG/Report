@@ -23,6 +23,7 @@ import { useSession } from "next-auth/react";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
+import { PredictionCredibility } from "./PredictionCredibility";
 
 type Source = { label: string; href: string; metric?: string };
 type NextStep = { label: string; href: string };
@@ -37,6 +38,12 @@ type PredictItem = {
   drivers: string[];
   action: string;
   href: string;
+  method?: string;
+  insufficientData?: boolean;
+  dataUsed?: string[];
+  minSample?: { required: number; actual: number; unit: string } | null;
+  confidenceReason?: string;
+  calculatedAt?: string;
 };
 type PredictGroup = {
   type: string;
@@ -550,22 +557,18 @@ export default function AskMike({
                               <div key={item.id} className="mt-2 rounded border border-m-border bg-m-dark px-2 py-2">
                                 <div className="flex flex-wrap items-center gap-1">
                                   <span className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">
-                                    Prediction
+                                    {item.method === "ai" ? "AI interpretation" : item.method === "trend" ? "Trend" : "Rules"}
                                   </span>
-                                  <span className="text-[10px] text-m-text-muted">
-                                    {item.confidence} · {item.confidencePct}%
-                                  </span>
+                                  {item.insufficientData ? (
+                                    <span className="text-[10px] text-yellow-200">Insufficient data</span>
+                                  ) : (
+                                    <span className="text-[10px] text-m-text-muted">
+                                      {item.confidence} · {item.confidencePct}%
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-xs text-white mt-1">{item.forecast}</p>
-                                <ul className="mt-1 space-y-0.5">
-                                  {(item.drivers || []).slice(0, 3).map(function (driver, idx) {
-                                    return (
-                                      <li key={idx} className="text-[11px] text-m-text-muted">
-                                        · {driver}
-                                      </li>
-                                    );
-                                  })}
-                                </ul>
+                                <PredictionCredibility item={item} />
                                 {item.href ? (
                                   <a
                                     href={sanitizeAskHref(item.href)}

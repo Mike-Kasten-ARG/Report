@@ -1259,6 +1259,8 @@ export async function loadVendors(q) {
       receivedYtd: schema.hasReceipts && recAmt ? received[v] || 0 : null,
       avgLeadDays: lead[v] != null ? lead[v] : null,
       pctComplete: lineN[v] ? clampRate(completeN[v] || 0, lineN[v]) : null,
+      completeCount: completeN[v] || 0,
+      lineCount: lineN[v] || 0,
       overdueOpens: dueCol ? overdue[v] || 0 : null,
     });
   }

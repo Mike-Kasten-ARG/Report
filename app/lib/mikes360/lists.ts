@@ -1,4 +1,10 @@
 import { getSql, parseYearMonth } from "../db";
+import {
+  CUSTOMER_TOP_LIMIT,
+  clampCustomerSearchLimit,
+  customerSearchNeedle,
+  escapeLikePattern,
+} from "./customerSearch";
 
 export type CustomerListRow = { cust: string; name: string };
 export type VendorListRow = { vendor: string; name: string };
@@ -31,6 +37,95 @@ export async function listCustomersLite(request: Request, companyTag: string | n
   for (let i = 0; i < rows.length; i++) {
     const cust = rowText(rows[i].cust);
     if (!cust) continue;
+    out.push({ cust: cust, name: rowText(rows[i].name) || cust });
+  }
+  return out;
+}
+
+function invoiceCustomerWhere(
+  companyTag: string | null,
+  startDate: string | null,
+  endDate: string | null,
+  salesman: string | null,
+  branch: string | null,
+  like: string | null
+) {
+  return {
+    companyTag: companyTag,
+    startDate: startDate,
+    endDate: endDate,
+    salesman: salesman,
+    branch: branch,
+    like: like,
+  };
+}
+
+/** Search-first Customer 360 pick list. Never dumps the full customer universe. */
+export async function searchCustomersLite(
+  request: Request,
+  companyTag: string | null,
+  query: string,
+  limit?: unknown
+): Promise<CustomerListRow[]> {
+  const needle = customerSearchNeedle(query);
+  if (!needle) return [];
+  const sql = getSql();
+  const { startDate, endDate, salesman, branch } = parseYearMonth(request);
+  const like = "%" + escapeLikePattern(needle.replace(/[%_]/g, "")) + "%";
+  if (like === "%%") return [];
+  const cap = clampCustomerSearchLimit(limit);
+  const scope = invoiceCustomerWhere(companyTag, startDate, endDate, salesman, branch, like);
+  const rows = await sql`
+    SELECT
+      COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
+      MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name
+    FROM public.nte_invoice_h h
+    WHERE 1=1
+      AND (${scope.companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${scope.companyTag})
+      AND (${scope.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${scope.startDate}::date AND ${scope.endDate}::date)
+      AND (${scope.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${scope.salesman}))
+      AND (${scope.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${scope.branch})
+      AND (
+        LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) LIKE LOWER(${scope.like})
+        OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), '')) LIKE LOWER(${scope.like})
+      )
+    GROUP BY 1
+    ORDER BY name
+    LIMIT ${cap}
+  `;
+  const out: CustomerListRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const cust = rowText(rows[i].cust);
+    if (!cust || cust.toLowerCase() === "unknown") continue;
+    out.push({ cust: cust, name: rowText(rows[i].name) || cust });
+  }
+  return out;
+}
+
+/** Top YTD accounts for the Customer 360 empty state. Small cap only. */
+export async function listTopCustomersLite(request: Request, companyTag: string | null): Promise<CustomerListRow[]> {
+  const sql = getSql();
+  const { startDate, endDate, salesman, branch } = parseYearMonth(request);
+  const rows = await sql`
+    SELECT
+      COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
+      MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
+      COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric), 0) as sales
+    FROM public.nte_invoice_h h
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND h.mdse_amt IS NOT NULL
+      AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    GROUP BY 1
+    ORDER BY sales DESC
+    LIMIT ${CUSTOMER_TOP_LIMIT}
+  `;
+  const out: CustomerListRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const cust = rowText(rows[i].cust);
+    if (!cust || cust.toLowerCase() === "unknown") continue;
     out.push({ cust: cust, name: rowText(rows[i].name) || cust });
   }
   return out;
