@@ -120,7 +120,22 @@ test("mapCrmAccountRow uses nteCustomerId and normalizes credit_hold", function 
     distance_miles: 2.4,
   });
   assert.equal(near && near.distanceMiles, 2.4);
-  assert.equal(near && near.geoLabel, "BROOKLYN, NY 11230");
+  assert.equal(near && near.geoLabel, "Brooklyn, NY 11230");
+  const junk = mapCrmAccountRow({
+    id: "4",
+    name: "N/A",
+    status: "null",
+    phone: "undefined",
+    email: "n/a",
+    city: "BROOKLYN",
+  });
+  assert.equal(junk && junk.name, "");
+  assert.equal(junk && junk.status, "");
+  assert.equal(junk && junk.phone, "");
+  assert.equal(junk && junk.email, "");
+  assert.equal(junk && junk.city, "Brooklyn");
+  const caps = mapCrmAccountRow({ id: "5", name: "ACME ELECTRIC LLC" });
+  assert.equal(caps && caps.name, "Acme Electric LLC");
   assert.equal(near && near.geoSource, "ship_to");
 });
 

@@ -1,3 +1,11 @@
+import {
+  polishCompanyName,
+  polishEmail,
+  polishJobTitle,
+  polishPersonName,
+  polishPhone,
+  polishPlace,
+} from "../format/quality";
 import { CRM_CONTACTS_LITE_PAGE_SIZE, liteTotalGuess, sliceLiteList } from "./chromeLoad";
 import {
   ACCOUNT_GEO_ALIAS_COLUMNS,
@@ -164,10 +172,10 @@ function rawFields(row: Record<string, unknown>): Record<string, string> {
 }
 
 export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap): CrmContact {
-  const firstName = pick(row, map.firstName);
-  const lastName = pick(row, map.lastName);
-  const named = pick(row, map.name);
-  const email = pick(row, map.email);
+  const firstName = polishPersonName(pick(row, map.firstName));
+  const lastName = polishPersonName(pick(row, map.lastName));
+  const named = polishPersonName(pick(row, map.name));
+  const email = polishEmail(pick(row, map.email));
   const nteCustomerId = pick(row, map.nteCustomerId);
   const nativeId = pick(row, map.id);
   const id =
@@ -196,18 +204,18 @@ export function shapeContact(row: Record<string, unknown>, map: ContactColumnMap
     firstName: firstName,
     lastName: lastName,
     email: email,
-    phone: pick(row, map.phone),
-    title: pick(row, map.title),
+    phone: polishPhone(pick(row, map.phone)),
+    title: polishJobTitle(pick(row, map.title)),
     emailSource: "inform",
     phoneSource: "inform",
     titleSource: "inform",
     nteCustomerId: nteCustomerId,
-    accountName: pick(row, "account_name") || pick(row, "accountName"),
+    accountName: polishCompanyName(pick(row, "account_name") || pick(row, "accountName")),
     informCustomerId: pick(row, map.informCustomerId),
     accountHref: crmAccountHref(nteCustomerId),
     fields: rawFields(row),
   };
-  const geoLabel = pick(row, "geo_label") || pick(row, "geoLabel");
+  const geoLabel = polishPlace(pick(row, "geo_label") || pick(row, "geoLabel"));
   const geoSource = pick(row, "geo_source") || pick(row, "geoSource");
   const distanceRaw = pickRaw(row, "distance_miles") != null ? pickRaw(row, "distance_miles") : pickRaw(row, "distanceMiles");
   const distanceMiles = distanceRaw == null || distanceRaw === "" ? NaN : Number(distanceRaw);

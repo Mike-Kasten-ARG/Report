@@ -1,3 +1,12 @@
+import { formatDate } from "../format/display";
+import {
+  polishCompanyName,
+  polishEmail,
+  polishPersonName,
+  polishPhone,
+  polishPlace,
+  polishStatus,
+} from "../format/quality";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,13 +93,13 @@ export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined
   if (!nteCustomerId) return null;
   const account: CrmAccount = {
     nteCustomerId: nteCustomerId,
-    name: textField(row.name != null ? row.name : row.customer_name),
+    name: polishCompanyName(row.name != null ? row.name : row.customer_name),
     accountNumber: textField(
       row.account_number != null ? row.account_number : row.accountNumber != null ? row.accountNumber : row.acct_num
     ),
-    status: textField(row.status),
-    phone: textField(row.phone != null ? row.phone : row.phone_number),
-    email: textField(row.email != null ? row.email : row.email_address),
+    status: polishStatus(row.status),
+    phone: polishPhone(row.phone != null ? row.phone : row.phone_number),
+    email: polishEmail(row.email != null ? row.email : row.email_address),
     creditHold: parseCreditHold(row.credit_hold != null ? row.credit_hold : row.creditHold),
     informCustomerId: textField(
       row.inform_customer_id != null
@@ -100,16 +109,16 @@ export function mapCrmAccountRow(row: Record<string, unknown> | null | undefined
           : row.cust_num
     ),
   };
-  const salesman = textField(
+  const salesman = polishPersonName(
     row.salesman != null ? row.salesman : row.slsman != null ? row.slsman : row.slsmn != null ? row.slsmn : row.slmn_name_full
   );
   if (salesman) account.salesman = salesman;
   const addressLine = textField(row.address_line != null ? row.address_line : row.addressLine);
-  const city = textField(row.city);
-  const state = textField(row.state);
+  const city = polishPlace(row.city);
+  const state = textField(row.state).toUpperCase();
   const postalCode = textField(row.postal_code != null ? row.postal_code : row.postalCode);
   const geoSource = textField(row.geo_source != null ? row.geo_source : row.geoSource);
-  const geoLabel = textField(row.geo_label != null ? row.geo_label : row.geoLabel);
+  const geoLabel = polishPlace(row.geo_label != null ? row.geo_label : row.geoLabel);
   const distanceRaw = row.distance_miles != null ? row.distance_miles : row.distanceMiles;
   const distanceMiles = distanceRaw == null || distanceRaw === "" ? NaN : Number(distanceRaw);
   if (addressLine) account.addressLine = addressLine;
@@ -221,14 +230,7 @@ export function applyAccountLastTouches(accounts: CrmAccount[], byKey: Record<st
 export function formatAccountLastTouch(value: unknown): string {
   const iso = isoStamp(value);
   if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "America/New_York",
-  }).format(d);
+  return formatDate(iso, "");
 }
 
 export function mapCrmAccountRows(rows: unknown): CrmAccount[] {

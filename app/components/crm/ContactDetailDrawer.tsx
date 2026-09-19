@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import Customer360Link from "../Customer360Link";
 import type { CrmContact } from "../../lib/crm/contacts";
 import { contactAccountHref } from "../../lib/crm/routes";
+import { displayText } from "../../lib/format/quality";
 import ContactActivitySlot from "./ContactActivitySlot";
 import ContactHygieneEditor from "./ContactHygieneEditor";
 import ContactNameWithAccount from "./ContactNameWithAccount";
@@ -14,7 +15,7 @@ function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="ui-card px-3 py-2">
       <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">{label}</dt>
-      <dd className="mt-1 break-words text-sm text-white">{value || "—"}</dd>
+      <dd className="mt-1 break-words text-sm text-white">{displayText(value)}</dd>
     </div>
   );
 }

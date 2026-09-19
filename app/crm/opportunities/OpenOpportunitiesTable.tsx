@@ -9,6 +9,8 @@ import { UiEmpty } from "../../components/UiStates";
 import OpportunityStaleBadge from "../../components/crm/OpportunityStaleBadge";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney, hasRequiredNextAction } from "../../lib/crm/opportunityModel";
+import { formatDate } from "../../lib/format/display";
+import { displayCompanyName, displayPersonName } from "../../lib/format/quality";
 import { crmOpportunityApiHref, crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
 import { staleEmptyCopy, type CrmStaleOpportunity } from "../../lib/crm/stalePipeline";
 
@@ -96,7 +98,7 @@ export default function OpenOpportunitiesTable({
                         href={crmOpportunityHref(opp.id)}
                         className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
                       >
-                        {opp.name}
+                        {displayCompanyName(opp.name, { empty: "Untitled opportunity" })}
                       </Link>
                       <OpportunityStaleBadge mark={"stale" in opp ? opp : null} />
                     </div>
@@ -104,10 +106,10 @@ export default function OpenOpportunitiesTable({
                   <td className="px-4 py-3">
                     {opp.accountHref ? (
                       <Link href={opp.accountHref} className="text-m-accent hover:underline">
-                        {opp.accountName || opp.nteCustomerId || "—"}
+                        {displayCompanyName(opp.accountName, { empty: "" }) || opp.nteCustomerId || "—"}
                       </Link>
                     ) : (
-                      <span className="text-white/90">{opp.accountName || "—"}</span>
+                      <span className="text-white/90">{displayCompanyName(opp.accountName)}</span>
                     )}
                   </td>
                   <td className="px-4 py-3">
@@ -119,8 +121,8 @@ export default function OpenOpportunitiesTable({
                   </td>
                   <td className="px-4 py-3 text-white/90">{opp.stage}</td>
                   <td className="px-4 py-3 tabular-nums text-white/90">{formatCrmMoney(opp.amount)}</td>
-                  <td className="px-4 py-3 text-white/90">{opp.owner || "Unassigned"}</td>
-                  <td className="px-4 py-3 text-white/90">{opp.closeDate || "—"}</td>
+                  <td className="px-4 py-3 text-white/90">{displayPersonName(opp.owner, { empty: "Unassigned" })}</td>
+                  <td className="px-4 py-3 text-white/90">{formatDate(opp.closeDate)}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
                       <button

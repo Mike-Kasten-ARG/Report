@@ -15,10 +15,22 @@ import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient"
 import type { CrmContact } from "../../lib/crm/contacts";
 import { formatMiles } from "../../lib/crm/geo";
 import { CRM_CONTACTS_HREF, contactAccountHref, crmAccountHref } from "../../lib/crm/routes";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { displayCompanyName, displayEmail, displayPhone, displayText } from "../../lib/format/quality";
+import { CRM_CONTACTS_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
 
+type ContactsCachePayload = {
+  contacts: CrmContact[];
+  total: number;
+  pageSize: number;
+  truncated: boolean;
+  sourceTable: string;
+  sort: "name" | "near";
+};
+
 function dash(value: string): string {
-  return value ? value : "—";
+  return displayText(value);
 }
 
 export default function CrmContactsClient({
@@ -62,9 +74,30 @@ export default function CrmContactsClient({
   useEffect(
     function () {
       let cancelled = false;
-      setLoading(true);
       setError(null);
       const origin = nearMe.status === "ready" && nearMe.origin ? nearMe.origin : null;
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix([
+        applied.contactType,
+        applied.name,
+        applied.email,
+        nteCustomerId,
+        page,
+        origin && origin.lat,
+        origin && origin.lng,
+      ]);
+      const cached = readListCache<ContactsCachePayload>(CRM_CONTACTS_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.contacts) && cached.data.contacts.length) {
+        setContacts(cached.data.contacts);
+        setTotal(cached.data.total);
+        setPageSize(cached.data.pageSize || 50);
+        setTruncated(!!cached.data.truncated);
+        setSourceTable(cached.data.sourceTable || "public.nte_contacts");
+        setSort(cached.data.sort === "near" ? "near" : "name");
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       const filters = {
         contactType: applied.contactType,
         name: applied.name,
@@ -85,6 +118,16 @@ export default function CrmContactsClient({
           setSort(data.sort === "near" ? "near" : "name");
           setError(data.error || null);
           setLoading(false);
+          if (!data.error && data.contacts.length) {
+            writeListCache(CRM_CONTACTS_CACHE_KIND, suffix, {
+              contacts: data.contacts,
+              total: data.total,
+              pageSize: data.pageSize,
+              truncated: !!data.truncated,
+              sourceTable: data.source.table,
+              sort: data.sort === "near" ? "near" : "name",
+            }, demoOn);
+          }
         })
         .catch(function (err) {
           if (cancelled) return;
@@ -376,8 +419,8 @@ export default function CrmContactsClient({
                       ) : null}
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
                       <ContactHygieneCells contact={contact} />
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.email)}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{dash(contact.phone)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{displayEmail(contact.email)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">{displayPhone(contact.phone)}</td>
                       <td className="px-4 py-3">
                         {href && contact.nteCustomerId ? (
                           <Link
@@ -387,7 +430,7 @@ export default function CrmContactsClient({
                               event.stopPropagation();
                             }}
                           >
-                            {contact.accountName || contact.nteCustomerId}
+                            {displayCompanyName(contact.accountName, { empty: "" }) || contact.nteCustomerId}
                           </Link>
                         ) : (
                           <span className="text-m-text-muted">—</span>

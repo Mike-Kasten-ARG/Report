@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { demoCacheFlag } from "../format/dashCache";
+import { MIKES_360_CACHE_KIND, readListCache, writeListCache } from "../format/listCache";
 
 export function entitySelectedOn360Url(url: string) {
   if (url.indexOf("/mikes-360/customer") >= 0) return /[?&]customer=/.test(url);
@@ -106,18 +108,27 @@ export function use360Load(url: string) {
         return;
       }
       const ac = new AbortController();
+      const demoOn = demoCacheFlag();
+      const cached = readListCache<any>(MIKES_360_CACHE_KIND, url, demoOn);
       setError(null);
-      setData(function (prev: any) {
-        if (!prev) return entitySelectedOn360Url(url) ? {} : prev;
-        return {
-          customers: prev.customers || [],
-          vendors: prev.vendors || [],
-          salesmen: prev.salesmen || [],
-          products: prev.products || [],
-          productLines: prev.productLines || [],
-        };
-      });
-      setLoading(true);
+      let latest: any = null;
+      if (cached && cached.data && is360Body(cached.data)) {
+        latest = cached.data;
+        setData(cached.data);
+        setLoading(false);
+      } else {
+        setData(function (prev: any) {
+          if (!prev) return entitySelectedOn360Url(url) ? {} : prev;
+          return {
+            customers: prev.customers || [],
+            vendors: prev.vendors || [],
+            salesmen: prev.salesmen || [],
+            products: prev.products || [],
+            productLines: prev.productLines || [],
+          };
+        });
+        setLoading(true);
+      }
 
       function apply(d: any) {
         const payloadError = errorFrom360Payload(d);
@@ -126,9 +137,11 @@ export function use360Load(url: string) {
         } else if (payloadError) setError(payloadError);
         else setError(null);
         if (is360Body(d)) {
-          setData(function (prev: any) {
-            return merge360(prev, d);
-          });
+          latest = merge360(latest, d);
+          setData(latest);
+          if (latest && !errorFrom360Payload(latest)) {
+            writeListCache(MIKES_360_CACHE_KIND, url, latest, demoOn);
+          }
         }
       }
 

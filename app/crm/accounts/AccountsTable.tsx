@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatAccountLastTouch, type CrmAccount } from "../../lib/crm/accountsModel";
 import { crmAccountHref } from "../../lib/crm/accountsRoutes";
 import { formatMiles } from "../../lib/crm/geo";
+import { displayCode, displayCompanyName, displayEmail, displayPhone, displayStatus } from "../../lib/format/quality";
 
 function holdLabel(hold: boolean) {
   return hold ? "Hold" : "OK";
@@ -37,7 +38,7 @@ export default function AccountsTable({
               <tr key={account.nteCustomerId} className="border-b border-m-border/50 hover:bg-white/[0.03]">
                 <td className="px-4 py-3">
                   <Link href={crmAccountHref(account.nteCustomerId)} className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2">
-                    {account.name || "Untitled account"}
+                    {displayCompanyName(account.name, { empty: "Untitled account" })}
                   </Link>
                   {showDistance && account.geoLabel ? (
                     <p className="mt-0.5 text-xs text-m-text-muted">{account.geoLabel}</p>
@@ -46,13 +47,13 @@ export default function AccountsTable({
                 {showDistance ? (
                   <td className="px-4 py-3 text-white/90">{formatMiles(account.distanceMiles) || "—"}</td>
                 ) : null}
-                <td className="px-4 py-3 text-white/90">{account.accountNumber || "—"}</td>
-                <td className="px-4 py-3 text-white/90">{account.status || "—"}</td>
+                <td className="px-4 py-3 text-white/90">{displayCode(account.accountNumber)}</td>
+                <td className="px-4 py-3 text-white/90">{displayStatus(account.status)}</td>
                 <td className="px-4 py-3 text-white/90">
                   {formatAccountLastTouch(account.lastTouchAt) || "—"}
                 </td>
-                <td className="px-4 py-3 text-white/90">{account.phone || "—"}</td>
-                <td className="px-4 py-3 text-white/90">{account.email || "—"}</td>
+                <td className="px-4 py-3 text-white/90">{displayPhone(account.phone)}</td>
+                <td className="px-4 py-3 text-white/90">{displayEmail(account.email)}</td>
                 <td className="px-4 py-3">
                   <span
                     className={

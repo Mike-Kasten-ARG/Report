@@ -1,3 +1,11 @@
+import {
+  polishCompanyName,
+  polishEmail,
+  polishJobTitle,
+  polishPersonName,
+  polishPhone,
+  polishPlace,
+} from "../format/quality";
 import { hygieneFromRow, type CrmContactHygienePatch } from "./contactHygiene";
 import type { CrmContactProfilePatch } from "./contactOverrides";
 import type { CrmContact, CrmContactsPage } from "./contacts";
@@ -33,22 +41,22 @@ export function normalizeCrmContact(value: unknown): CrmContact | null {
     contactType: hygiene.contactType,
     isPrimaryEmail: hygiene.isPrimaryEmail,
     dontSendMassMail: hygiene.dontSendMassMail,
-    name: text(row.name) || id,
-    firstName: text(row.firstName),
-    lastName: text(row.lastName),
-    email: text(row.email),
-    phone: text(row.phone),
-    title: text(row.title),
+    name: polishPersonName(row.name) || text(row.name) || id,
+    firstName: polishPersonName(row.firstName),
+    lastName: polishPersonName(row.lastName),
+    email: polishEmail(row.email),
+    phone: polishPhone(row.phone),
+    title: polishJobTitle(row.title),
     emailSource: text(row.emailSource) === "override" ? "override" : "inform",
     phoneSource: text(row.phoneSource) === "override" ? "override" : "inform",
     titleSource: text(row.titleSource) === "override" ? "override" : "inform",
     nteCustomerId: text(row.nteCustomerId),
-    accountName: text(row.accountName) || text(row.account_name),
+    accountName: polishCompanyName(row.accountName || row.account_name),
     informCustomerId: text(row.informCustomerId),
     accountHref: text(row.accountHref) || null,
     fields: fieldText,
   };
-  const geoLabel = text(row.geoLabel) || text(row.geo_label);
+  const geoLabel = polishPlace(row.geoLabel || row.geo_label);
   const geoSource = text(row.geoSource) || text(row.geo_source);
   const distanceRaw = row.distanceMiles != null ? row.distanceMiles : row.distance_miles;
   const distanceMiles = distanceRaw == null || distanceRaw === "" ? NaN : Number(distanceRaw);

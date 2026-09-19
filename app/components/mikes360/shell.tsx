@@ -1,22 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { compactMoney } from "../OpenOrderControls";
+import { formatDate, formatMoneyCompact, formatPct } from "../../lib/format/display";
+import { displayText } from "../../lib/format/quality";
 import { UiEmpty, UiError, UiLoading } from "../UiStates";
 
 export function money(n: any) {
-  return compactMoney(Number(n) || 0);
+  return formatMoneyCompact(n);
 }
 
 export function trendText(pct: any, vs: any) {
-  if (pct == null || !Number.isFinite(Number(pct))) return undefined;
-  const rounded = Number(pct);
-  return (rounded >= 0 ? "+" : "") + rounded.toFixed(1) + "% vs " + vs;
+  const n = Number(pct);
+  if (pct == null || !Number.isFinite(n)) return undefined;
+  return (n > 0 ? "+" : "") + formatPct(n, { alreadyPercent: true, digits: 1 }) + " vs " + vs;
 }
 
 export function fmtDate(value: any) {
-  const text = String(value || "").slice(0, 10);
-  return text || "—";
+  return formatDate(value);
 }
 
 export function KpiLink({ href, children }: { href: string; children: any }) {
@@ -69,12 +69,8 @@ export function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[
                       : col.format === "date"
                         ? fmtDate(raw)
                         : col.format === "pct"
-                          ? raw == null || !Number.isFinite(Number(raw))
-                            ? "—"
-                            : Number(raw).toFixed(1) + "%"
-                          : raw == null || raw === ""
-                            ? "—"
-                            : raw;
+                          ? formatPct(raw, { alreadyPercent: true, digits: 1 })
+                          : displayText(raw, { keepUnknown: true });
                   return (
                     <td key={col.key} className="px-3 py-2 text-white/90 whitespace-nowrap">
                       {col.href && raw ? (

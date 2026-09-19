@@ -41,10 +41,9 @@ export default async function CrmIndexPage() {
   let exceptions = null;
   let exceptionsError = "";
   if (canAccess) {
-    const loaded = await loadCrmHomepage();
+    const [loaded, ctx] = await Promise.all([loadCrmHomepage(), resolveCrmPageContext()]);
     kpis = loaded.kpis;
     warnings = loaded.warnings;
-    const ctx = await resolveCrmPageContext();
     showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
     if (showManagerExceptions) {
       const extras = await loadCrmInactivityExceptionsSafe(ctx.tenantId);

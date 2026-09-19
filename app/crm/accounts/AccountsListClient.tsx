@@ -10,8 +10,16 @@ import type { CrmAccount } from "../../lib/crm/accountsModel";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import { accountsEmptyCopy } from "../../lib/crm/chromeLoad";
 import { CRM_ACCOUNTS_HREF } from "../../lib/crm/accountsRoutes";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { CRM_ACCOUNTS_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
 import AccountsTable from "./AccountsTable";
+
+type AccountsCachePayload = {
+  accounts: CrmAccount[];
+  truncated: boolean;
+  sort: "name" | "near";
+};
 
 export default function AccountsListClient({ q }: { q: string }) {
   const [accounts, setAccounts] = useState<CrmAccount[]>([]);
@@ -24,9 +32,19 @@ export default function AccountsListClient({ q }: { q: string }) {
   useEffect(
     function () {
       let cancelled = false;
-      setLoading(true);
       setError("");
       const origin = nearMe.status === "ready" && nearMe.origin ? nearMe.origin : null;
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix([q, origin && origin.lat, origin && origin.lng]);
+      const cached = readListCache<AccountsCachePayload>(CRM_ACCOUNTS_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.accounts) && cached.data.accounts.length) {
+        setAccounts(cached.data.accounts);
+        setTruncated(!!cached.data.truncated);
+        setSort(cached.data.sort === "near" ? "near" : "name");
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       fetchCrmAccounts({ q: q, lite: true, origin: origin })
         .then(function (lite) {
           if (cancelled) return;
@@ -35,12 +53,24 @@ export default function AccountsListClient({ q }: { q: string }) {
           setSort(lite.sort);
           setError(lite.error);
           setLoading(false);
+          if (!lite.error && lite.accounts.length) {
+            writeListCache(CRM_ACCOUNTS_CACHE_KIND, suffix, {
+              accounts: lite.accounts,
+              truncated: lite.truncated,
+              sort: lite.sort,
+            }, demoOn);
+          }
           if (!lite.truncated || lite.error) return;
           return fetchCrmAccounts({ q: q, lite: false, origin: origin }).then(function (full) {
             if (cancelled || full.error) return;
             setAccounts(full.accounts);
             setTruncated(full.truncated);
             setSort(full.sort);
+            writeListCache(CRM_ACCOUNTS_CACHE_KIND, suffix, {
+              accounts: full.accounts,
+              truncated: full.truncated,
+              sort: full.sort,
+            }, demoOn);
           });
         })
         .catch(function () {

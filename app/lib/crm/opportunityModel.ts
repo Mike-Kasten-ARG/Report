@@ -1,3 +1,5 @@
+import { formatMoney, toFiniteNumber } from "../format/display";
+
 export const CRM_OPPORTUNITY_STAGES = ["Lead", "Quote", "Won", "Lost"] as const;
 export type CrmOpportunityStage = (typeof CRM_OPPORTUNITY_STAGES)[number];
 export const CRM_OPEN_OPPORTUNITY_STAGES = ["Lead", "Quote"] as const;
@@ -236,12 +238,9 @@ export function quoteMatchesQuery(
 }
 
 export function formatCrmMoney(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: value % 1 === 0 ? 0 : 2,
-  }).format(value);
+  const n = toFiniteNumber(value);
+  if (n == null) return "—";
+  return formatMoney(n, { digits: n % 1 === 0 ? 0 : 2, empty: "—" });
 }
 
 export function pickColumn(available: Set<string>, candidates: string[]): string | null {
