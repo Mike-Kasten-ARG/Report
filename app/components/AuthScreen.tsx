@@ -1,4 +1,10 @@
 import type { ReactNode } from "react";
+import {
+  AUTH_COMPANY_LINE,
+  AUTH_SUITE_NAME,
+  PRODUCT_ICON_SRC,
+  PRODUCT_MARK_PLATE,
+} from "../lib/brand";
 
 export const authLabelClass =
   "mb-1.5 block text-xs font-medium uppercase tracking-[0.14em] text-m-text-muted";
@@ -20,29 +26,37 @@ export function AuthBrandMark({ size = "lg" }: { size?: "md" | "lg" }) {
   const box = size === "lg" ? "h-28 w-28 sm:h-32 sm:w-32" : "h-20 w-20";
   const px = size === "lg" ? 128 : 80;
   return (
-    <img
-      src="/mcubed-bi-logo.png"
-      alt="MCubed BI logo"
-      width={px}
-      height={px}
-      decoding="async"
-      fetchPriority="high"
-      className={"object-contain " + box}
-    />
+    <span
+      className={"brand-mark brand-mark-icon inline-flex overflow-hidden p-3 " + box}
+      style={{ background: PRODUCT_MARK_PLATE }}
+    >
+      <img
+        src={PRODUCT_ICON_SRC}
+        alt={AUTH_SUITE_NAME + " logo"}
+        width={px}
+        height={px}
+        decoding="async"
+        fetchPriority="high"
+        className="h-full w-full object-contain"
+      />
+    </span>
   );
 }
 
 function BrandCopy() {
   return (
     <>
-      <h1 className="mt-6 text-3xl font-semibold tracking-tight text-white">MCubed BI</h1>
+      <h1 className="mt-6 text-3xl font-semibold tracking-tight text-white">{AUTH_SUITE_NAME}</h1>
       <p className="mt-3 max-w-sm text-sm leading-relaxed text-m-text-muted">
-        Business intelligence for operators — one command center for the numbers that run the
-        company.
+        AI tools for operators — one command center for the numbers that run the company.
       </p>
       <div className="mt-8 h-px w-16 bg-m-accent" aria-hidden="true" />
     </>
   );
+}
+
+function CompanyLine() {
+  return <p className="text-xs tracking-wide text-m-text-muted">{AUTH_COMPANY_LINE}</p>;
 }
 
 export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProps) {
@@ -71,7 +85,7 @@ export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProp
           <div className="w-full max-w-[24rem]">
             <header className="mb-8 text-center lg:hidden">
               <AuthBrandMark size="md" />
-              <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">MCubed BI</h1>
+              <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">{AUTH_SUITE_NAME}</h1>
               <div className="mx-auto mt-5 h-px w-12 bg-m-accent" aria-hidden="true" />
             </header>
 
@@ -83,7 +97,10 @@ export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProp
                 ) : null}
               </div>
               {children}
-              {footer ? <div className="mt-5 text-center">{footer}</div> : null}
+              <div className="mt-6 text-center">
+                {footer ? <div className="mb-3">{footer}</div> : null}
+                <CompanyLine />
+              </div>
             </div>
           </div>
         </div>

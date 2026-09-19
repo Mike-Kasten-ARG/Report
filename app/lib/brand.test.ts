@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  AUTH_COMPANY_LINE,
+  AUTH_SUITE_NAME,
   COLLECTIONS_PRODUCT_NAME,
   CRM_PRODUCT_NAME,
   PRODUCT_ICON_SRC,
@@ -59,10 +61,13 @@ test("wordmark ice plate keeps navy logo letters readable on dark chrome", funct
   assert.ok(contrastRatio("#0a2d8c", "#070c12") < 2, "navy type on header is the unreadable baseline");
 });
 
-test("login gate keeps the pre-rebrand plum/magenta palette", function () {
-  assert.equal(LOGIN_GATE_TOKENS.accent.toLowerCase(), "#c2185b");
-  assert.equal(LOGIN_GATE_TOKENS.dark.toLowerCase(), "#1a1024");
-  assert.equal(LOGIN_GATE_TOKENS.accent2.toLowerCase(), "#6d2b78");
+test("login gate uses AskMike.AI and the default blue/cyan palette", function () {
+  assert.equal(AUTH_SUITE_NAME, "AskMike.AI");
+  assert.equal(AUTH_COMPANY_LINE, "an MCubed company");
+  assert.equal(LOGIN_GATE_TOKENS.accent.toLowerCase(), "#1e90ff");
+  assert.equal(LOGIN_GATE_TOKENS.dark.toLowerCase(), "#0a1018");
+  assert.equal(LOGIN_GATE_TOKENS.accent2.toLowerCase(), "#00d4c8");
+  assert.deepEqual(LOGIN_GATE_TOKENS, getColorScheme(DEFAULT_THEME_ID).tokens);
   assert.equal(isLoginGatePath("/login"), true);
   assert.equal(isLoginGatePath("/login/select-tenant"), true);
   assert.equal(isLoginGatePath("/login/continue"), true);

@@ -33,10 +33,23 @@ export type ColorScheme = {
 export const DEFAULT_THEME_ID: ThemeId = "classic-teal";
 
 /**
- * Frozen login-gate palette — the pre-rebrand plum/magenta shell.
- * Auth screens must keep this look even when the signed-in default shifts.
+ * Login-gate palette — same neon blue/cyan as the default Ask Mike homepage.
+ * Auth screens stay on this look even when a signed-in user last used another theme.
  */
 export const LOGIN_GATE_TOKENS: ThemeTokens = {
+  dark: "#0a1018",
+  sidebar: "#070c12",
+  card: "#121a28",
+  border: "#1e3348",
+  text: "#ffffff",
+  muted: "#8aa8c4",
+  accent: "#1E90FF",
+  onAccent: "#ffffff",
+  accent2: "#00D4C8",
+};
+
+/** Original plum/magenta shell — kept as the Classic Magenta signed-in theme. */
+export const CLASSIC_MAGENTA_TOKENS: ThemeTokens = {
   dark: "#1a1024",
   sidebar: "#130d1a",
   card: "#231a30",
@@ -66,23 +79,13 @@ export const COLOR_SCHEMES: ColorScheme[] = [
     id: "classic-teal",
     name: "Ask Mike",
     description: "Default Ask Mike BI shell — near-black chrome with the logo's electric blue and cyan.",
-    tokens: {
-      dark: "#0a1018",
-      sidebar: "#070c12",
-      card: "#121a28",
-      border: "#1e3348",
-      text: "#ffffff",
-      muted: "#8aa8c4",
-      accent: "#1E90FF",
-      onAccent: "#ffffff",
-      accent2: "#00D4C8",
-    },
+    tokens: LOGIN_GATE_TOKENS,
   },
   {
     id: "classic-magenta",
     name: "Classic Magenta",
     description: "The original plum panels with the magenta accent.",
-    tokens: LOGIN_GATE_TOKENS,
+    tokens: CLASSIC_MAGENTA_TOKENS,
   },
   {
     id: "mediterranean-gold",
