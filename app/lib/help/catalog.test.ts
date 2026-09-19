@@ -40,7 +40,7 @@ test("Workspace Help is a Workspace subtab under /settings", function () {
     workspace.subtabs.map(function (tab) {
       return tab.name;
     }),
-    ["Themes", "Data freshness", "Audit Trail", "Help"]
+    ["Themes", "Data Freshness", "Audit Trail", "Help"]
   );
   assert.equal(workspace.subtabs[3].path, HELP_BASE_PATH);
   assert.equal(tabIdForPagePath(HELP_BASE_PATH), SETTINGS_TAB_ID);

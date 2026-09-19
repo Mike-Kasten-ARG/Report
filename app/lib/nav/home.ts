@@ -1,3 +1,4 @@
+import type { IconName } from "../icons";
 import {
   ASK_MIKE_TAB_ID,
   NAV_SECTIONS,
@@ -8,28 +9,28 @@ import {
 export type HomeTile = {
   id: string;
   name: string;
-  icon: string;
+  icon: IconName;
   href: string;
   blurb: string;
 };
 
 const HOME_BLURBS: Record<string, string> = {
   "executive-overview": "Start the day with the CEO decision cockpit.",
-  settings: "Themes, Inform NTE import health, the workspace audit trail, and Help.",
-  "mikes-360": "Customer, vendor, and salesman 360 views.",
+  settings: "Themes, Import Health, the workspace audit trail, and Help.",
+  "mikes-360": "Customer 360 plus vendor, salesman, product, and product-line views.",
   "mikes-report-builder": "Report Builder and Dashboard Builder in one studio.",
-  "invoice-dash": "Revenue, margin, freight eaters, margin leaks, trends, variance, and customer mix.",
+  "invoice-dash": "Revenue, margin, freight, leaks, trends, variance, and customer mix.",
   "returns-dash": "Returns by customer, product, and line.",
   "gl-dash": "P&L, cash flow, budgets, and ratios.",
   "ar-ap-dash": "Open and paid AR/AP, plus month-over-month.",
-  "inventory-dash": "On-hand value, shorts, and inventory MoM.",
-  "operations-dash": "Backorders, writers, cycle times, warehouse.",
-  "purchasing-dash": "Open POs, receipts, vendors, late inbound.",
+  "inventory-dash": "On-hand value, shorts, and inventory month-over-month.",
+  "operations-dash": "Backorders, writers, cycle times, and warehouse.",
+  "purchasing-dash": "Open POs, receipts, vendors, and late inbound.",
   "open-order-dash": "Open orders, quotes, and customer backlog.",
   "executive-scorecards": "Customer, vendor, and sales scorecards.",
   "executive-scorecard-sliders": "Tune scorecard sliders and weights.",
-  briefing: "Morning brief delivery and briefing settings.",
-  "master-settings": "Tenants, User Master, CRM salesman, tab grants, and master audit.",
+  briefing: "Morning Brief delivery and Briefing Settings.",
+  "master-settings": "Tenants, User Master, CRM Salesman, tab grants, and master audit.",
   "ask-mike": "Ask a question across the business in plain English.",
 };
 

@@ -1,14 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   AUTH_COMPANY_LINE,
   AUTH_SUITE_NAME,
+  BRAND_FULL_USES_RASTER,
+  BRAND_SLOT_SRC,
+  BRAND_SLOTS,
   COLLECTIONS_PRODUCT_NAME,
   CRM_PRODUCT_NAME,
   PRODUCT_ICON_SRC,
   PRODUCT_LOGO_SRC,
-  PRODUCT_MARK_PLATE,
   PRODUCT_NAME,
+  SUITE_NAME,
 } from "./brand";
 import { PRODUCTS } from "./products";
 import { DEFAULT_THEME_ID, LOGIN_GATE_TOKENS, getColorScheme } from "./theme/schemes";
@@ -36,6 +41,7 @@ function contrastRatio(foreground: string, background: string) {
 }
 
 test("signed-in suite product names are Ask Mike BI / CRM / Collections", function () {
+  assert.equal(SUITE_NAME, "Ask Mike AI Suite");
   assert.equal(PRODUCT_NAME, "Ask Mike BI");
   assert.equal(CRM_PRODUCT_NAME, "Ask Mike CRM");
   assert.equal(COLLECTIONS_PRODUCT_NAME, "Ask Mike Collections");
@@ -55,10 +61,68 @@ test("default theme uses the Ask Mike BI blue/cyan logo palette", function () {
   assert.equal(getColorScheme("classic-magenta").tokens.accent.toLowerCase(), "#c2185b");
 });
 
-test("wordmark ice plate keeps navy logo letters readable on dark chrome", function () {
-  assert.equal(PRODUCT_MARK_PLATE.toLowerCase(), "#e8f4ff");
-  assert.ok(contrastRatio("#0a2d8c", PRODUCT_MARK_PLATE) >= 7, "navy type on ice plate");
-  assert.ok(contrastRatio("#0a2d8c", "#070c12") < 2, "navy type on header is the unreadable baseline");
+test("brand slots cover full, sidebar, favicon, and mono marks", function () {
+  assert.equal(BRAND_SLOTS.full, "/brand/full.svg");
+  assert.equal(BRAND_SLOTS.sidebar, "/brand/sidebar.svg");
+  assert.equal(BRAND_SLOTS.favicon, "/brand/favicon.svg");
+  assert.equal(BRAND_SLOTS.mono, "/brand/mono.svg");
+  assert.equal(BRAND_SLOT_SRC.sidebar, "/brand/sidebar.svg");
+  assert.equal(PRODUCT_LOGO_SRC, "/ask-mike-bi-logo.png");
+  assert.equal(PRODUCT_ICON_SRC, "/ask-mike-bi-icon.png");
+});
+
+test("sidebar mark CSS rejects the ice-plate banner treatment", function () {
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  const mark = readFileSync(join(process.cwd(), "app/components/BrandMark.tsx"), "utf8");
+  assert.match(css, /brand-mark-sidebar/);
+  assert.match(css, /no ice plate/);
+  assert.match(mark, /data-brand-slot/);
+  assert.match(mark, /sidebar/);
+  assert.doesNotMatch(mark, /PRODUCT_MARK_PLATE/);
+  assert.ok(contrastRatio("#e8f4ff", "#070c12") >= 7, "old plate was a light rect on dark chrome");
+});
+
+test("homepage suite chrome is Ask Mike AI Suite — not Ask Mike BI as the suite title", function () {
+  const home = readFileSync(join(process.cwd(), "app/components/HomeLaunchpad.tsx"), "utf8");
+  const full = readFileSync(join(process.cwd(), "public/brand/full.svg"), "utf8");
+  const preview = readFileSync(join(process.cwd(), "public/brand/preview.html"), "utf8");
+  assert.match(home, /SUITE_NAME/);
+  assert.doesNotMatch(home, /PRODUCT_NAME/);
+  assert.match(home, /variant="sidebar"/);
+  assert.match(full, /Ask Mike AI Suite/);
+  assert.match(preview, /Ask Mike AI Suite/);
+});
+
+test("img-served brand SVGs bake light ink instead of currentColor", function () {
+  const slots = ["public/brand/sidebar.svg", "public/brand/mono.svg", "public/brand/full.svg"];
+  for (let i = 0; i < slots.length; i++) {
+    const svg = readFileSync(join(process.cwd(), slots[i]), "utf8");
+    assert.doesNotMatch(svg, /currentColor/, slots[i]);
+    assert.match(svg, /#e8f4ff|#1E90FF|#5ea8ba/i, slots[i]);
+  }
+});
+
+test("BrandMark sizes the img itself and keeps the glossy raster off chrome", function () {
+  assert.equal(BRAND_FULL_USES_RASTER, false);
+  const mark = readFileSync(join(process.cwd(), "app/components/BrandMark.tsx"), "utf8");
+  const home = readFileSync(join(process.cwd(), "app/components/HomeLaunchpad.tsx"), "utf8");
+  const auth = readFileSync(join(process.cwd(), "app/components/AuthScreen.tsx"), "utf8");
+  const crm = readFileSync(join(process.cwd(), "app/components/crm/CrmHomepage.tsx"), "utf8");
+  const collections = readFileSync(join(process.cwd(), "app/components/collections/CollectionsHomepage.tsx"), "utf8");
+  const themes = readFileSync(join(process.cwd(), "app/settings/themes/page.tsx"), "utf8");
+  assert.match(mark, /<img/);
+  assert.match(mark, /dim\.className/);
+  assert.match(mark, /width=\{dim\.width\}/);
+  assert.match(mark, /height=\{dim\.height\}/);
+  assert.match(mark, /h-16 w-16 sm:h-20 sm:w-20/);
+  assert.match(home, /size="xl"/);
+  assert.doesNotMatch(home, /className="h-16 w-16/);
+  assert.match(auth, /size="xl"/);
+  assert.doesNotMatch(crm, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(collections, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(themes, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(home, /ask-mike-bi-logo\.png/);
+  assert.doesNotMatch(auth, /ask-mike-bi-logo\.png/);
 });
 
 test("login gate uses AskMike.AI and the default blue/cyan palette", function () {

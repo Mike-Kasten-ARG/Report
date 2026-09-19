@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import {
   AUTH_COMPANY_LINE,
   AUTH_SUITE_NAME,
-  PRODUCT_ICON_SRC,
-  PRODUCT_MARK_PLATE,
 } from "../lib/brand";
+import BrandMark from "./BrandMark";
 
 export const authLabelClass =
   "mb-1.5 block text-xs font-medium uppercase tracking-[0.14em] text-m-text-muted";
@@ -22,24 +21,13 @@ type AuthScreenProps = {
   footer?: ReactNode;
 };
 
-export function AuthBrandMark({ size = "lg" }: { size?: "md" | "lg" }) {
-  const box = size === "lg" ? "h-28 w-28 sm:h-32 sm:w-32" : "h-20 w-20";
-  const px = size === "lg" ? 128 : 80;
+export function AuthBrandMark(_props: { size?: "md" | "lg" } = {}) {
   return (
-    <span
-      className={"brand-mark brand-mark-icon inline-flex overflow-hidden p-3 " + box}
-      style={{ background: PRODUCT_MARK_PLATE }}
-    >
-      <img
-        src={PRODUCT_ICON_SRC}
-        alt={AUTH_SUITE_NAME + " logo"}
-        width={px}
-        height={px}
-        decoding="async"
-        fetchPriority="high"
-        className="h-full w-full object-contain"
-      />
-    </span>
+    <BrandMark
+      variant="sidebar"
+      size="xl"
+      alt={AUTH_SUITE_NAME + " logo"}
+    />
   );
 }
 

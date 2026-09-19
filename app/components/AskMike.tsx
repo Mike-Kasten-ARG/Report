@@ -20,6 +20,7 @@ import { readRawClientDemoValue } from "../lib/demo/persist";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { useSession } from "next-auth/react";
+import { COPY, formatForecastConfidence, formatForecastKind } from "../lib/copy/format";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
@@ -538,7 +539,7 @@ export default function AskMike({
                 {predictDisclaimer ||
                   (crmSurface
                     ? "Rule-based CRM predictions from the tenant pipeline, quotes, accounts, contacts, and prospects."
-                    : "Rule-based predictions from the tenant dashboards.")}
+                    : "Rule-based forecasts from the tenant dashboards.")}
               </p>
               {predictLoading ? <p className="text-xs text-m-text-muted mt-2">Loading labeled forecasts…</p> : null}
               {predictError ? <p className="text-xs text-red-300 mt-2">{predictError}</p> : null}
@@ -548,16 +549,25 @@ export default function AskMike({
                       <div key={group.type} className="mt-3 border-t border-m-border pt-2">
                         <p className="text-[11px] font-semibold text-white">{group.typeLabel}</p>
                         {group.skipped ? (
-                          <p className="text-[11px] text-m-text-muted mt-1">Skipped: {group.skipReason}</p>
+                          <p className="text-[11px] text-m-text-muted mt-1">
+                            {COPY.insufficientData}
+                            {group.skipReason ? " · " + group.skipReason : ""}
+                          </p>
                         ) : !group.items.length ? (
-                          <p className="text-[11px] text-m-text-muted mt-1">No forecast signal from the current books.</p>
+                          <p className="text-[11px] text-m-text-muted mt-1">{COPY.emptyForecasts}</p>
                         ) : (
                           group.items.slice(0, 3).map(function (item) {
                             return (
                               <div key={item.id} className="mt-2 rounded border border-m-border bg-m-dark px-2 py-2">
                                 <div className="flex flex-wrap items-center gap-1">
                                   <span className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">
-                                    {item.method === "ai" ? "AI interpretation" : item.method === "trend" ? "Trend" : "Rules"}
+                                    {COPY.forecast}
+                                  </span>
+                                  <span className="text-[10px] uppercase tracking-wide text-m-text-muted">
+                                    {formatForecastKind(item.method || item.type)}
+                                  </span>
+                                  <span className="text-[10px] text-m-text-muted">
+                                    {formatForecastConfidence(item.confidence)}
                                   </span>
                                   {item.insufficientData ? (
                                     <span className="text-[10px] text-yellow-200">Insufficient data</span>

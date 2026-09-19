@@ -4,6 +4,7 @@
  * KPIs come from the existing manager-strip contract (aging, PTP, letters, FUs, over-promise).
  */
 
+import type { IconName } from "../icons";
 import type { CollectionsManagerStripPayload, StripCountMetric } from "./managerStrip";
 import {
   COLLECTIONS_HOME_HREF,
@@ -46,7 +47,7 @@ export type CollectionsHomepageTile = {
     | "ask-mike";
   name: string;
   href: string;
-  icon: string;
+  icon: IconName;
   blurb: string;
   metric?: string;
   metricLabel?: string;
@@ -164,7 +165,7 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       id: "aging",
       name: "Aging",
       href: COLLECTIONS_HOME_HREF,
-      icon: "📊",
+      icon: "bar-chart-3",
       blurb: "Days-past-due buckets. Drill a band into Letters.",
       metric: formatCollectionsHomepageMoney(kpis.pastDueAmount),
       metricLabel: "past due",
@@ -173,7 +174,7 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       id: "task-list",
       name: "Task list",
       href: COLLECTIONS_TASK_LIST_HREF,
-      icon: "✅",
+      icon: "circle-check",
       blurb: "Chase queue, calendar follow-ups, and create-task.",
       metric: formatCollectionsHomepageCount(kpis.tasksDue),
       metricLabel: "due",
@@ -182,7 +183,7 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       id: "over-promise",
       name: "Exceeding promise",
       href: COLLECTIONS_OVER_PROMISE_HREF,
-      icon: "⚠️",
+      icon: "triangle-alert",
       blurb: "Customers whose open AR is bigger than promised.",
       metric: formatCollectionsHomepageCount(kpis.overPromiseCount),
       metricLabel: "invoices",
@@ -191,7 +192,7 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       id: "letters",
       name: "Letters",
       href: COLLECTIONS_LETTERS_HREF,
-      icon: "✉️",
+      icon: "mail",
       blurb: "Assign, print, and blast collection letters.",
       metric: formatCollectionsHomepageCount(kpis.lettersSent),
       metricLabel: "sent",
@@ -200,28 +201,28 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       id: "letter-types",
       name: "Letter types",
       href: COLLECTIONS_LETTER_TYPES_HREF,
-      icon: "📝",
+      icon: "file-pen",
       blurb: "Template catalog the print pack reads.",
     },
     {
       id: "letterhead",
       name: "Document settings",
       href: COLLECTIONS_LETTERHEAD_HREF,
-      icon: "🖼",
+      icon: "image",
       blurb: "Company letterhead and sender name on the pack.",
     },
     {
       id: "notes",
       name: "Notes",
       href: COLLECTIONS_NOTES_HREF,
-      icon: "🗒",
+      icon: "notebook",
       blurb: "Call logs and collection notes by customer.",
     },
     {
       id: "ask-mike",
       name: "Ask Mike Collections",
       href: COLLECTIONS_LANDING_HREF,
-      icon: "AI",
+      icon: "sparkles",
       blurb: "Ask who is past due, who broke PTP, or what to chase today.",
       askMike: true,
     },

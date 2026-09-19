@@ -23,6 +23,10 @@ const PUBLIC_BRAND_ASSETS = new Set([
   "/ask-mike-bi-logo.png",
   "/ask-mike-bi-icon.png",
   "/mcubed-bi-logo.png",
+  "/brand/full.svg",
+  "/brand/sidebar.svg",
+  "/brand/favicon.svg",
+  "/brand/mono.svg",
   "/robots.txt",
   "/sitemap.xml",
 ]);
@@ -53,7 +57,7 @@ function productAccess(user: { isMaster?: boolean; allowedProducts?: string[] | 
 export default auth((req) => {
   const path = req.nextUrl.pathname;
 
-  if (PUBLIC_BRAND_ASSETS.has(path)) {
+  if (PUBLIC_BRAND_ASSETS.has(path) || path.startsWith("/brand/")) {
     return;
   }
 
@@ -146,6 +150,6 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|ask-mike-bi-logo.png|ask-mike-bi-icon.png|mcubed-bi-logo.png|robots.txt|sitemap.xml|api/auth|api/cron).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|ask-mike-bi-logo.png|ask-mike-bi-icon.png|mcubed-bi-logo.png|brand/|robots.txt|sitemap.xml|api/auth|api/cron).*)",
   ],
 };

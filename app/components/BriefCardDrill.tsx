@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { openAskMike } from "../lib/askMikeOpen";
 import type { BriefCardDrill, BriefFollowUp } from "../lib/briefCardDrill";
+import Icon from "./icons/Icon";
 
 export function BriefDrillChrome({
   drill,
@@ -26,15 +27,16 @@ export function BriefDrillChrome({
               whyDownContext: drill.whyDownContext || null,
             });
           }}
-          className="min-h-11 text-[11px] font-medium text-m-accent hover:text-white"
+          className="min-h-11 inline-flex items-center gap-0.5 text-[11px] font-medium text-drill hover:text-white"
         >
           {drill.whyLabel || "Ask why"}
+          <Icon name="chevron-right" size={16} />
         </button>
       ) : null}
       {show360 ? (
         <Link
           href={drill.mike360!.href}
-          className="min-h-11 inline-flex items-center text-[11px] font-medium text-m-text-muted hover:text-m-accent"
+          className="min-h-11 inline-flex items-center text-[11px] font-medium text-drill hover:text-white"
           title={"Open " + drill.mike360!.label + " with current filters"}
         >
           {drill.mike360!.label}

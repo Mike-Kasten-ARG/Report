@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useDrillMenu } from "./ContextMenu";
 import type { DrilldownQuery } from "../lib/drilldown";
+import { COPY } from "../lib/copy/format";
+import type { IconName } from "../lib/icons";
+import Icon from "./icons/Icon";
 
 interface KPICardProps {
   title: string;
@@ -12,23 +15,49 @@ interface KPICardProps {
   subtitle?: string;
   drilldown?: DrilldownQuery;
   valueClassName?: string;
+  /** Strongest ink for the 2-second exec number. */
+  tone?: "primary" | "secondary";
+  icon?: IconName;
 }
 
-export default function KPICard({ title, value, trend, trendUp, subtitle, drilldown, valueClassName }: KPICardProps) {
+export default function KPICard({
+  title,
+  value,
+  trend,
+  trendUp,
+  subtitle,
+  drilldown,
+  valueClassName,
+  tone = "secondary",
+  icon,
+}: KPICardProps) {
   const { bind } = useDrillMenu();
   const handlers = drilldown ? bind(drilldown) : null;
+  const valueTone = tone === "primary" ? "text-kpi-primary text-2xl sm:text-3xl" : "text-kpi-secondary text-xl sm:text-2xl";
 
   const card = (
     <>
-      <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted mb-1.5">{title}</p>
-      <p className={`text-xl sm:text-2xl font-semibold tracking-tight break-words ${valueClassName || "text-white"}`}>{value}</p>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-commentary">{title}</p>
+        {icon ? (
+          <span className="icon-well icon-well-nav shrink-0">
+            <Icon name={icon} size={16} />
+          </span>
+        ) : null}
+      </div>
+      <p className={`font-semibold tracking-tight break-words ${valueClassName || valueTone}`}>{value}</p>
       {trend && (
-        <p className={`text-sm mt-1.5 ${trendUp ? "text-green-400" : "text-red-400"}`}>
-          {trendUp ? "→" : "↓"} {trend}
+        <p className={`text-sm mt-1.5 ${trendUp ? "text-green-400" : "text-alert-critical"}`}>
+          {trend}
         </p>
       )}
-      {subtitle && <p className="text-xs text-m-text-muted mt-1.5 leading-relaxed">{subtitle}</p>}
-      {drilldown && <p className="text-[11px] text-m-text-muted/80 mt-2">Tap for raw data</p>}
+      {subtitle && <p className="text-xs text-commentary mt-1.5 leading-relaxed">{subtitle}</p>}
+      {drilldown && (
+        <p className="mt-2 inline-flex items-center gap-0.5 text-[11px] text-drill">
+          {COPY.viewRawData}
+          <Icon name="chevron-right" size={16} />
+        </p>
+      )}
     </>
   );
 

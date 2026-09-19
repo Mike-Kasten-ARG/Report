@@ -271,13 +271,13 @@ export default function BriefingSettingsPage() {
   }
 
   if (loading && !settings) {
-    return <DashPageSkeleton title="Briefing settings" kpis={0} charts={0} tables={1} />;
+    return <DashPageSkeleton title="Briefing Settings" kpis={0} charts={0} tables={1} />;
   }
 
   if (!settings) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Briefing settings</h1>
+        <h1 className="text-2xl font-bold text-white mb-6">Briefing Settings</h1>
         <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
           <p className="text-red-400 font-medium">Could not load settings</p>
           <p className="text-red-300 text-sm mt-1">{error || "Unknown error"}</p>
@@ -293,7 +293,7 @@ export default function BriefingSettingsPage() {
 
   return (
     <div className="max-w-3xl">
-      <h1 className="text-2xl font-bold text-white mb-1">Briefing settings</h1>
+      <h1 className="text-2xl font-bold text-white mb-1">Briefing Settings</h1>
       <p className="text-sm text-m-text-muted mb-6">
         Recipients, schedule, and scorecards are stored in the database. The Vercel cron only ticks; it does not
         choose who gets the mail.

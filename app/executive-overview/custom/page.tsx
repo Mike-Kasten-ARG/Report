@@ -7,6 +7,7 @@ import MorningBriefSubnav from "../../components/MorningBriefSubnav";
 import { UiError } from "../../components/UiStates";
 import AskMikeSchedules from "../../components/AskMikeSchedules";
 import { openAskMike } from "../../lib/askMikeOpen";
+import { formatAsOf } from "../../lib/copy/format";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -119,7 +120,9 @@ export default function CustomBriefPage() {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-white">☕ Custom Brief</h1>
+        <h1 className="inline-flex items-center gap-2 text-2xl font-semibold tracking-tight text-kpi-primary">
+          Custom Brief
+        </h1>
         <div className="flex flex-wrap gap-2">
           {canAskMike ? (
             <button
@@ -139,7 +142,7 @@ export default function CustomBriefPage() {
       </div>
       <MorningBriefSubnav suffix={query.hrefSuffix} />
       <p className="text-sm text-m-text-muted mb-4 leading-relaxed">
-        As of {data && data.asOf ? data.asOf : "—"} · America/New_York · built from Ask Mike saved prompts
+        {formatAsOf(data && data.asOf)} · America/New_York · built from Ask Mike saved prompts
       </p>
 
       {error && !data ? <UiError title="" error={error} /> : null}
@@ -160,10 +163,10 @@ export default function CustomBriefPage() {
 
       {data && emptyReason === "disabled" && !data.dbError ? (
         <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
-          <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">Not enabled</p>
+          <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">Not Enabled</p>
           <p className="text-white text-base leading-relaxed mt-3">
             Custom Brief is off. Save the questions you want in Ask Mike, then turn Custom Brief on in Briefing
-            settings and pick those saved prompts.
+            Settings and pick those saved prompts.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {canAskMike ? (
@@ -181,7 +184,7 @@ export default function CustomBriefPage() {
             )}
             {canBriefing ? (
               <Link href={"/briefing" + query.hrefSuffix} className="ui-btn">
-                Open Briefing settings
+                View Briefing Settings
               </Link>
             ) : null}
           </div>
@@ -190,20 +193,20 @@ export default function CustomBriefPage() {
 
       {enabled && emptyReason === "no_prompts" && !loading && data && !data.dbError ? (
         <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
-          <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">No prompts selected</p>
+          <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">No Prompts Selected</p>
           <p className="text-white text-base leading-relaxed mt-3">
-            Custom Brief is on, but no Ask Mike saved prompts are picked yet. Choose up to 5 in Briefing settings.
+            Custom Brief is on, but no Ask Mike saved prompts are picked yet. Choose up to 5 in Briefing Settings.
             Until then this tab stays empty, and neither the Morning Brief email nor Ask Mike schedules have Custom
             Brief prompts to send.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {canBriefing ? (
               <Link href={"/briefing" + query.hrefSuffix} className="ui-btn-primary">
-                Choose saved prompts in Briefing settings
+                View Briefing Settings
               </Link>
             ) : (
               <p className="text-sm text-m-text-muted">
-                Ask someone with Briefing settings access to pick up to 5 saved prompts.
+                Briefing Settings access is needed to pick up to 5 saved prompts.
               </p>
             )}
             {canAskMike ? (

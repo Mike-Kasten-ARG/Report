@@ -338,7 +338,7 @@ function withMoney(question: string, amount: number | null | undefined, prior?: 
 }
 
 function defaultDash(id: BriefCardId, filters?: BriefDrillFilters | null, snap?: BriefCardSnapshot | null) {
-  if (snap && snap.dashHref) return { href: snap.dashHref, label: snap.dashLabel || "Open dash" };
+  if (snap && snap.dashHref) return { href: snap.dashHref, label: snap.dashLabel || "View Dashboard" };
   const chrome = chromeFilters(filters);
   if (id === "ar" || id === "working-capital") {
     const customer = customer360Id(filters && filters.customer);
@@ -363,10 +363,10 @@ function defaultDash(id: BriefCardId, filters?: BriefDrillFilters | null, snap?:
   }
   if (id === "mike-says") return { href: salesInvoiceHref(filters), label: "Invoice Overview" };
   if (id === "exception" && snap && snap.exception && snap.exception.href) {
-    return { href: snap.exception.href, label: snap.exception.title || "Open dash" };
+    return { href: snap.exception.href, label: snap.exception.title || "View Dashboard" };
   }
   if (id === "prediction" && snap && snap.prediction && snap.prediction.href) {
-    return { href: snap.prediction.href, label: snap.prediction.action || "Open dash" };
+    return { href: snap.prediction.href, label: snap.prediction.action || "View Dashboard" };
   }
   return { href: salesInvoiceHref(filters), label: "Invoice Overview" };
 }

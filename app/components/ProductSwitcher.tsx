@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
 import BrandMark from "./BrandMark";
+import Icon from "./icons/Icon";
 import { productSwitcherRootClass } from "../lib/productSwitcherChrome";
 import { productFromPath, productsForSession, sessionIsMaster } from "../lib/products";
 
@@ -69,14 +70,7 @@ export default function ProductSwitcher({
     };
   }, [open]);
 
-  const useWordmark = showName && current.id === "bi" && !compactMark;
-  const markSize = useWordmark
-    ? variant === "inline"
-      ? "sm"
-      : "md"
-    : variant === "inline"
-      ? "md"
-      : "lg";
+  const markSize = compactMark || variant === "inline" ? "sm" : "md";
 
   return (
     <div
@@ -92,9 +86,7 @@ export default function ProductSwitcher({
             ? `flex min-w-0 w-full overflow-hidden ${
                 !showName
                   ? "items-center justify-center"
-                  : useWordmark
-                    ? "items-center gap-1.5 p-1"
-                    : "flex-col items-start gap-2 p-1"
+                  : "items-center gap-2 p-1"
               } rounded-lg text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60`
             : "flex min-h-11 min-w-0 items-center gap-2 overflow-hidden rounded-lg py-1 pr-1.5 text-left hover:bg-m-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/60"
         }
@@ -115,30 +107,24 @@ export default function ProductSwitcher({
               : "inline-flex shrink-0 items-center justify-center"
           }
         >
-          <BrandMark
-            variant={useWordmark ? "wordmark" : "icon"}
-            size={markSize}
-            className={variant === "stacked" && useWordmark ? "max-w-[7.25rem]" : ""}
-          />
+          <BrandMark variant="sidebar" size={markSize} alt="" />
         </span>
         {showName ? (
           <span className="flex min-w-0 items-center gap-1">
-            {useWordmark ? (
-              <span className="sr-only">{current.label}</span>
-            ) : (
-              <span
-                className={
-                  variant === "inline"
-                    ? "truncate font-semibold tracking-tight text-white"
-                    : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
-                }
-              >
-                {current.label}
-              </span>
-            )}
-            <span aria-hidden="true" className="shrink-0 text-xs text-m-text-muted">
-              {open ? "▴" : "▾"}
+            <span
+              className={
+                variant === "inline"
+                  ? "truncate font-semibold tracking-tight text-white"
+                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
+              }
+            >
+              {current.label}
             </span>
+            <Icon
+              name={open ? "chevron-up" : "chevron-down"}
+              size={16}
+              className="shrink-0 text-commentary"
+            />
           </span>
         ) : null}
       </button>

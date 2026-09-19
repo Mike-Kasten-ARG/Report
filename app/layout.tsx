@@ -20,11 +20,11 @@ export const metadata: Metadata = {
   description: "Business Intelligence Dashboard",
   icons: {
     icon: [
+      { url: "/brand/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico" },
-      { url: "/mcubed-bi-logo.png", type: "image/png" },
     ],
-    shortcut: "/favicon.ico",
-    apple: "/mcubed-bi-logo.png",
+    shortcut: "/brand/favicon.svg",
+    apple: "/brand/favicon.svg",
   },
 };
 

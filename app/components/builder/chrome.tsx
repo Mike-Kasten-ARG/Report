@@ -9,8 +9,8 @@ export const builderSecondaryBtn = "ui-btn text-xs disabled:cursor-not-allowed d
 
 const TOOL_LABELS: Record<string, string> = {
   get_executive_overview: "Morning Brief",
-  get_sales_scorecard: "Sales scorecard",
-  get_invoice_kpis: "Invoice Dash",
+  get_sales_scorecard: "Sales Scorecard",
+  get_invoice_kpis: "Invoice Dashboard",
   get_ar_ap_summary: "AR & AP",
   get_purchasing_overview: "Purchasing",
 };
