@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
 import { buildCashFlowStatement } from "../../../lib/glCashFlow";
-import { loadGlPeriods, parseGlQuery } from "../../../lib/glLib";
+import { loadGlPeriods, parseGlQuery } from "../../../lib/glStatement/periodAdapter";
 import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";

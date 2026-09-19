@@ -181,6 +181,15 @@ test("statement chrome keeps a Coder 4 filter slot and does not own branch filte
   assert.doesNotMatch(builder, /company vs branch/i);
 });
 
+test("statement UI consumes period data through the Coder 1 adapter", function () {
+  const adapter = readFileSync(join(process.cwd(), "app/lib/glStatement/periodAdapter.ts"), "utf8");
+  const load = readFileSync(join(process.cwd(), "app/lib/glStatementLoad.ts"), "utf8");
+  assert.match(adapter, /Coder 1/);
+  assert.match(adapter, /loadGlPeriods/);
+  assert.match(load, /glStatement\/periodAdapter/);
+  assert.doesNotMatch(load, /from "\.\/glLib"/);
+});
+
 test("layout store stays probe-before-CREATE and definition lives in mapping jsonb", function () {
   const store = readFileSync(join(process.cwd(), "app/lib/glStatement/store.ts"), "utf8");
   const schema = readFileSync(join(process.cwd(), "app/lib/glStatement/schema.sql"), "utf8");
