@@ -137,7 +137,6 @@ export const HEALTH_TABLES: HealthTableDef[] = [
   { domainId: "ap", table: "nte_accounting_open_ap", required: true },
   { domainId: "inventory", table: "nte_inventory_value", required: true },
   { domainId: "inventory", table: "nte_inventory_status", required: true },
-  { domainId: "customers", table: "nte_customer", required: false },
   { domainId: "open-orders", table: "nte_so_h", required: true },
   { domainId: "open-orders", table: "nte_so_d", required: true },
   { domainId: "purchasing", table: "nte_po_h", required: true },

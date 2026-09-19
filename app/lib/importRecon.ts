@@ -107,16 +107,6 @@ export const RECON_PAIRS: ReconPairDef[] = [
     nameCols: ["vname", "vendor_name", "vendor", "name"],
   },
   {
-    id: "invoice-customer-master",
-    label: "Invoice customers on customer master",
-    domainId: "customers",
-    left: { table: "nte_invoice_h", keys: ["cust_num"] },
-    right: { table: "nte_customer", keys: ["cust_num", "inform_customer_id", "account_number"] },
-    nameCols: ["cust_nm", "cname", "name"],
-    salesmanCols: ["slsman"],
-    optionalRight: true,
-  },
-  {
     id: "ar-invoice-headers",
     label: "Open AR invoices on invoice headers",
     domainId: "ar",
@@ -739,7 +729,6 @@ export async function loadImportRecon(opts: {
     { table: "nte_quotes_h" },
     { table: "nte_quotes_d" },
     { table: "nte_glb" },
-    { table: "nte_customer", required: false },
   ];
   const checks: ReconCheck[] = [expectedTablesCheck(opts.schema, expectedDefs)];
   const pairJobs = RECON_PAIRS.map(function (pair) {

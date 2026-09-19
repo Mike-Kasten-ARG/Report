@@ -105,16 +105,21 @@ test("America/New_York labels and relative clocks", function () {
   assert.equal(isStaleLoad(iso, new Date("2026-09-17T12:12:00.000Z")), true);
 });
 
-test("key domains cover invoices AR inventory customers without inventing tables", function () {
+test("key domains cover invoices AR inventory without inventing a BI customer field", function () {
   const ids = FRESHNESS_DOMAINS.map(function (d) {
     return d.id;
   });
-  assert.deepEqual(ids.slice(0, 5), ["invoices", "ar", "ap", "inventory", "customers"]);
+  assert.deepEqual(ids.slice(0, 5), ["invoices", "ar", "ap", "inventory", "open-orders"]);
+  assert.equal(ids.indexOf("customers"), -1);
   const invoices = FRESHNESS_DOMAINS[0];
   assert.deepEqual(invoices.tables, ["nte_invoice_h"]);
   assert.deepEqual(invoices.fallbackColumns, ["inv_date"]);
   const inventory = FRESHNESS_DOMAINS[3];
   assert.ok(inventory.tables.indexOf("nte_inventory_value") >= 0);
+  assert.equal(
+    JSON.stringify(FRESHNESS_DOMAINS).indexOf("nte_customer"),
+    -1
+  );
 });
 
 test("loadDataFreshness prefers a watermark table when information_schema finds one", async function () {
@@ -193,7 +198,7 @@ test("loadDataFreshness falls back to MAX(loaded_at) then MAX(inv_date)", async 
   const customers = report.domains.find(function (row) {
     return row.id === "customers";
   });
-  assert.equal(customers && customers.missing, true);
+  assert.equal(customers, undefined);
 });
 
 test("as-of-only extracts do not invent watermark tables", async function () {

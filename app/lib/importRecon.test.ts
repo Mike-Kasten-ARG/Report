@@ -245,7 +245,7 @@ test("Open AR recon does not invent a deposit-note filter when the column is abs
   }
 });
 
-test("optional customer master skip does not invent a BI nte_customer requirement", async function () {
+test("BI recon does not treat nte_customer as a BI field — customer master is CRM only", async function () {
   const schema = schemaFrom([
     { table: "nte_invoice_h", name: "invoice_num" },
     { table: "nte_invoice_h", name: "cust_num" },
@@ -270,5 +270,9 @@ test("optional customer master skip does not invent a BI nte_customer requiremen
   const customers = report.checks.find(function (row) {
     return row.id === "invoice-customer-master";
   });
-  assert.equal(customers && customers.status, "skipped");
+  assert.equal(customers, undefined);
+  const expected = report.checks.find(function (row) {
+    return row.id === "expected-tables";
+  });
+  assert.doesNotMatch(JSON.stringify(expected || {}), /nte_customer/);
 });

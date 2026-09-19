@@ -136,7 +136,7 @@ export function matchJobToDomain(name: string) {
   if (n.indexOf("openar") >= 0 || n.indexOf("accountingopenar") >= 0 || n === "ar") return "ar";
   if (n.indexOf("openap") >= 0 || n.indexOf("accountingopenap") >= 0 || n === "ap") return "ap";
   if (n.indexOf("inventory") >= 0) return "inventory";
-  if (n.indexOf("customer") >= 0) return "customers";
+  if (n.indexOf("customer") >= 0) return "crm-inform";
   if (n.indexOf("openorder") >= 0 || n.indexOf("ntesoh") >= 0 || n === "so") return "open-orders";
   if (n.indexOf("purchas") >= 0 || n.indexOf("ntepoh") >= 0 || n === "po") return "purchasing";
   if (n.indexOf("quote") >= 0) return "quotes";

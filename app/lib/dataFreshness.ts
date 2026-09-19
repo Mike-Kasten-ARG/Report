@@ -53,7 +53,6 @@ export const FRESHNESS_DOMAINS: FreshnessDomainDef[] = [
   { id: "ar", label: "AR", tables: ["nte_accounting_open_ar"], fallbackColumns: ["invoice_date"] },
   { id: "ap", label: "AP", tables: ["nte_accounting_open_ap"], fallbackColumns: ["invoice_date"] },
   { id: "inventory", label: "Inventory", tables: ["nte_inventory_value", "nte_inventory_status"], fallbackColumns: [] },
-  { id: "customers", label: "Customers", tables: ["nte_customer"], fallbackColumns: [] },
   { id: "open-orders", label: "Open orders", tables: ["nte_so_h"], fallbackColumns: ["ord_date", "date"] },
   { id: "purchasing", label: "Purchasing", tables: ["nte_po_h"], fallbackColumns: ["po_date"] },
   { id: "quotes", label: "Quotes", tables: ["nte_quotes_h"], fallbackColumns: ["quote_date", "date"] },

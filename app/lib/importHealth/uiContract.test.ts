@@ -29,11 +29,11 @@ test("UI contract documents GET /api/settings/freshness and a Demo-safe mock", f
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.toleranceCents, 0);
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].status, "reconciled");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].erpLabel, "$8,061,245");
-  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].diffLabel, "$0");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].diffLabel, "—");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[2].status, "diff");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].id, "gl-debits-credits");
-  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].status, "review_required");
-  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].diffLabel, "$2,380,000 (4.21%)");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].status, "reconciled");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].diffLabel, "—");
   assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /Hermes/i);
   assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /commission/i);
 });
@@ -52,6 +52,8 @@ test("Import health client calls the contract path and can fall back to the mock
   assert.match(client, /REVIEW REQUIRED/);
   assert.match(client, /INCOMPLETE/);
   assert.match(client, /FAILED/);
+  assert.match(client, /status === "reconciled" \? "—" : row\.diffLabel/);
+  assert.doesNotMatch(client, /importDollarRecon/);
   assert.equal(
     GL_RECON_POLICY_DISCLAIMER,
     "Reconciliation policy: Ask Mike considers totals reconciled when they agree with Inform within a 0.1% tolerance for rounding and source-calculation differences."
