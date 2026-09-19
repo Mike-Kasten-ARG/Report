@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
+import GlStatementPackageButton from "./GlStatementPackageButton";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
 import type { BuiltStatement, StatementAccountRow, StatementLineRow } from "../lib/glStatement";
 
@@ -124,9 +125,10 @@ export default function GlStatementView({
           <a href={exportBase + (exportBase.indexOf("?") >= 0 ? "&" : "?") + "format=xlsx"} className="ui-btn">
             Excel
           </a>
-          <a href={exportBase + (exportBase.indexOf("?") >= 0 ? "&" : "?") + "format=pdf"} className="ui-btn-primary">
+          <a href={exportBase + (exportBase.indexOf("?") >= 0 ? "&" : "?") + "format=pdf"} className="ui-btn">
             PDF
           </a>
+          <GlStatementPackageButton querySuffix={querySuffix} />
         </div>
       </div>
       <p className="text-xs text-m-text-muted mb-4">{data.recon.note} Click a number to expand accounts, then open monthly activity.</p>
