@@ -5,22 +5,29 @@
 
 import { buildCashFlowStatement } from "../glCashFlow";
 import { loadGlPeriods, type GlPeriod } from "../glLib";
-import { buildStatement, emptyMapping, periodYear, type StatementKind, type StatementMapping } from "../glStatement";
+import { buildStatement, emptyMapping, periodYear, type StatementMapping } from "../glStatement";
+import { applyCashFlowLayout, type StatementLayoutDefinition, type StatementLayoutKind } from "../glStatementLayout";
 import { loadActiveStatementLayout } from "../glStatement/store";
 import { CASH_FLOW_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMNS, cashFlowToReport, packageHeadlines, statementToReport } from "./columns";
 import { catalogReportingPeriods, consolidatedReportScope, resolveReportingPeriod } from "./period";
 import type { FinancialReportingPackage, FinancialReportScope, ReportingPeriod, ReportingPeriodQuery } from "./types";
 
-async function loadMapping(tenantId: string | null | undefined, kind: StatementKind): Promise<{
+async function loadMapping(tenantId: string | null | undefined, kind: StatementLayoutKind): Promise<{
   mapping: StatementMapping;
   layoutName: string;
   savedLayout: boolean;
+  layout?: StatementLayoutDefinition;
 }> {
   if (!tenantId) return { mapping: emptyMapping(), layoutName: "", savedLayout: false };
   try {
     const saved = await loadActiveStatementLayout(tenantId, kind);
     if (saved) {
-      return { mapping: saved.mapping, layoutName: saved.name, savedLayout: true };
+      return {
+        mapping: saved.mapping,
+        layoutName: saved.name,
+        savedLayout: true,
+        layout: saved.definition,
+      };
     }
   } catch {
     return { mapping: emptyMapping(), layoutName: "", savedLayout: false };
@@ -95,6 +102,7 @@ export async function loadFinancialReportingPackage(opts: {
   const periods = await periodsForResolved(opts.companyTag, loaded, period);
   const plMap = await loadMapping(opts.tenantId, "pl");
   const bsMap = await loadMapping(opts.tenantId, "bs");
+  const cfMap = await loadMapping(opts.tenantId, "cf");
 
   const plBuilt = buildStatement({
     kind: "pl",
@@ -102,6 +110,7 @@ export async function loadFinancialReportingPackage(opts: {
     year: period.fiscalYear,
     month: period.fiscalPeriod,
     mapping: plMap.mapping,
+    layout: plMap.layout,
     layoutName: plMap.layoutName,
     savedLayout: plMap.savedLayout,
   });
@@ -111,10 +120,14 @@ export async function loadFinancialReportingPackage(opts: {
     year: period.fiscalYear,
     month: period.fiscalPeriod,
     mapping: bsMap.mapping,
+    layout: bsMap.layout,
     layoutName: bsMap.layoutName,
     savedLayout: bsMap.savedLayout,
   });
-  const cfBuilt = buildCashFlowStatement(periods, period.calendarYear, period.calendarMonth);
+  let cfBuilt = buildCashFlowStatement(periods, period.calendarYear, period.calendarMonth);
+  if (cfBuilt && cfMap.layout) {
+    cfBuilt = applyCashFlowLayout(cfBuilt, cfMap.layout);
+  }
 
   const pl = statementToReport(plBuilt, period);
   const bs = statementToReport(bsBuilt, period);
