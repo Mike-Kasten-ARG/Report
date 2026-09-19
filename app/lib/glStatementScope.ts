@@ -4,6 +4,12 @@
  * Uses the existing sidebar `branch` filter (same chip / Clear filters contract).
  * All branches → consolidated company. One branch → recut when the ledger
  * posts a matching GL suffix. Do not invent a second report stack.
+ *
+ * Period math stays on Coder 1 contracts when #287 lands:
+ *   `parseReportingPeriodQuery` / `resolveReportingPeriod` /
+ *   `loadFinancialReportingPackage` from `app/lib/financial-reporting`.
+ * This module only adds branch scope after periods are loaded. It does not
+ * redefine fiscal period, statement columns, or saved layouts.
  */
 
 export type StatementScopeKind = "consolidated" | "branch";
