@@ -21,6 +21,7 @@ import { compactMoney } from "../../components/OpenOrderControls";
 import { fmtAcct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import GlStatementPackageButton from "../../components/GlStatementPackageButton";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const COLORS = {
@@ -214,16 +215,19 @@ export default function GlCashFlowPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
         <h1 className="text-2xl font-bold text-white">Cash Flow Statement</h1>
-        <span
-          className={
-            "text-xs px-2.5 py-1 rounded-full border " +
-            (data?.ties
-              ? "text-green-300 border-green-500/40 bg-green-500/10"
-              : "text-amber-300 border-amber-500/40 bg-amber-500/10")
-          }
-        >
-          {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={
+              "text-xs px-2.5 py-1 rounded-full border " +
+              (data?.ties
+                ? "text-green-300 border-green-500/40 bg-green-500/10"
+                : "text-amber-300 border-amber-500/40 bg-amber-500/10")
+            }
+          >
+            {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
+          </span>
+          <GlStatementPackageButton querySuffix={query.suffix} />
+        </div>
       </div>
       <p className="text-lg text-m-text-muted mb-2">
         Indirect method · YTD through {data?.asOfLabel || "—"} · starting cash as of {data?.beginLabel || "prior year-end"}
