@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import type { FreshnessStamp } from "../../lib/dataFreshness";
 import {
@@ -13,6 +13,7 @@ import {
   type ImportHealthStatus,
 } from "../../lib/importHealth";
 import {
+  GL_RECON_POLICY_DISCLAIMER,
   IMPORT_HEALTH_API_PATH,
   IMPORT_HEALTH_UI_MOCK,
   isImportHealthUiPayload,
@@ -57,10 +58,10 @@ function statusClass(
   if (status === "running") {
     return "bg-sky-950/50 text-sky-200 border-sky-800/60";
   }
-  if (status === "queued" || status === "not_licensed" || status === "not_configured") {
+  if (status === "queued" || status === "not_licensed" || status === "not_configured" || status === "incomplete") {
     return "bg-slate-800/70 text-slate-200 border-slate-600/60";
   }
-  if (status === "stale" || status === "watch") {
+  if (status === "stale" || status === "watch" || status === "review_required") {
     return "bg-amber-950/50 text-amber-200 border-amber-800/60";
   }
   if (status === "partial") {
@@ -123,7 +124,13 @@ function ProductCard({ product }: { product: ImportHealthUiProduct }) {
   );
 }
 
-function dollarLabel(status: ImportHealthUiDollarStatus) {
+function dollarLabel(status: ImportHealthUiDollarStatus, rowId?: string) {
+  if (rowId === "gl-debits-credits") {
+    if (status === "reconciled") return "RECONCILED";
+    if (status === "review_required" || status === "diff") return "REVIEW REQUIRED";
+    if (status === "failed") return "FAILED";
+    return "INCOMPLETE";
+  }
   if (status === "reconciled") return "Reconciled";
   if (status === "diff") return "Diff";
   if (status === "skipped") return "Skipped";
@@ -492,25 +499,36 @@ export default function DataFreshnessClient() {
             <tbody>
               {dollarRows.map(function (row) {
                 return (
-                  <tr key={row.id} className="border-t border-m-border/70 align-top" data-testid={"import-health-dollar-" + row.id}>
-                    <td className="px-3 py-2.5 text-white">
-                      {row.label}
-                      {row.note ? <p className="text-xs text-m-text-muted mt-1 leading-relaxed">{row.note}</p> : null}
-                      {row.erpSource || row.askMikeSource ? (
-                        <p className="text-[11px] text-m-text-muted/80 mt-1 font-mono leading-relaxed">
-                          {row.erpSource}
-                          {row.erpSource && row.askMikeSource ? " → " : ""}
-                          {row.askMikeSource}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.erpLabel}</td>
-                    <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.askMikeLabel}</td>
-                    <td className="px-3 py-2.5 text-m-text-muted tabular-nums whitespace-nowrap">{row.diffLabel}</td>
-                    <td className="px-3 py-2.5">
-                      <StatusPill status={row.status} label={dollarLabel(row.status)} />
-                    </td>
-                  </tr>
+                  <Fragment key={row.id}>
+                    <tr className="border-t border-m-border/70 align-top" data-testid={"import-health-dollar-" + row.id}>
+                      <td className="px-3 py-2.5 text-white">
+                        {row.label}
+                        {row.note ? <p className="text-xs text-m-text-muted mt-1 leading-relaxed">{row.note}</p> : null}
+                        {row.erpSource || row.askMikeSource ? (
+                          <p className="text-[11px] text-m-text-muted/80 mt-1 font-mono leading-relaxed">
+                            {row.erpSource}
+                            {row.erpSource && row.askMikeSource ? " → " : ""}
+                            {row.askMikeSource}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.erpLabel}</td>
+                      <td className="px-3 py-2.5 text-white tabular-nums whitespace-nowrap">{row.askMikeLabel}</td>
+                      <td className="px-3 py-2.5 text-m-text-muted tabular-nums whitespace-nowrap">{row.diffLabel}</td>
+                      <td className="px-3 py-2.5">
+                        <StatusPill status={row.status} label={dollarLabel(row.status, row.id)} />
+                      </td>
+                    </tr>
+                    {row.id === "gl-debits-credits" ? (
+                      <tr className="border-t border-m-border/40" data-testid="gl-recon-policy-disclaimer-row">
+                        <td colSpan={5} className="px-3 pb-3 pt-1">
+                          <p className="text-xs text-m-text-muted leading-relaxed" data-testid="gl-recon-policy-disclaimer">
+                            {GL_RECON_POLICY_DISCLAIMER}
+                          </p>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>

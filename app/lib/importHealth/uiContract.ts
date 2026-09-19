@@ -11,7 +11,17 @@ export type ImportHealthUiStatus = "fresh" | "stale" | "failed" | "partial" | "r
 export type ImportHealthUiProductState = ImportHealthUiStatus | "not_licensed" | "not_configured";
 export type ImportHealthUiJobState = "success" | "failed" | "running" | "queued" | "unknown";
 export type ImportHealthUiReconStatus = "ok" | "watch" | "gap" | "missing" | "skipped";
-export type ImportHealthUiDollarStatus = "reconciled" | "diff" | "missing" | "skipped";
+export type ImportHealthUiDollarStatus =
+  | "reconciled"
+  | "diff"
+  | "missing"
+  | "skipped"
+  | "review_required"
+  | "incomplete"
+  | "failed";
+
+export const GL_RECON_POLICY_DISCLAIMER =
+  "Reconciliation policy: Ask Mike considers totals reconciled when they agree with Inform within a 0.1% tolerance for rounding and source-calculation differences.";
 
 export type ImportHealthUiProduct = {
   id: "bi" | "crm";
@@ -278,6 +288,21 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
         erpSource: "SUM(nte_invoice_h.frt)",
         askMikeSource: "Invoice Dash header frt",
         note: "Sample Diff — dollar values must agree.",
+      },
+      {
+        id: "gl-debits-credits",
+        label: "GL debits vs credits",
+        domainId: "gl",
+        status: "review_required",
+        erp: 54210000,
+        askMike: 56590000,
+        diff: 2380000,
+        erpLabel: "$54,210,000",
+        askMikeLabel: "$56,590,000",
+        diffLabel: "$2,380,000 (4.21%)",
+        erpSource: "SUM(nte_glb latest-period debit-normal end bals)",
+        askMikeSource: "SUM(nte_glb latest-period credit-normal end bals) — Ask Mike GL natural side",
+        note: "REVIEW REQUIRED. Debit vs credit variance is $2,380,000 (4.21%).",
       },
     ],
   },

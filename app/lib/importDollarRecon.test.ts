@@ -2,9 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyDollarRecon,
+  classifyGlBooksVariance,
   dollarDiff,
   dollarReconStatusLabel,
   formatDollarControl,
+  formatVariancePct,
+  glBooksStatusLabel,
+  glBooksVariance,
   informMoneyExpr,
   loadImportDollarRecon,
   moneyToCents,
@@ -194,9 +198,123 @@ test("loadImportDollarRecon marks non-zero merchandise Diff", async function () 
   const gl = report.rows.find(function (row) {
     return row.id === "gl-debits-credits";
   });
-  assert.equal(gl && gl.status, "diff");
-  assert.equal(gl && gl.diff, -0.5);
+  assert.equal(gl && gl.status, "reconciled");
+  assert.equal(gl && gl.erp, 5000);
+  assert.equal(gl && gl.askMike, 4999.5);
   assert.match(report.summary, /dollar difference/);
+});
+
+test("GL books compare magnitudes so a signed credit total is not subtracted from debits", function () {
+  const books = glBooksVariance(54210000, -56590000);
+  assert.equal(books.debitMagnitude, 54210000);
+  assert.equal(books.creditMagnitude, 56590000);
+  assert.equal(books.variance, -2380000);
+  assert.equal(books.absVariance, 2380000);
+  assert.ok(books.percent > 4.2 && books.percent < 4.21);
+  assert.equal(classifyGlBooksVariance(books), "review_required");
+  assert.notEqual(books.variance, -110800000);
+  assert.equal(glBooksStatusLabel("review_required"), "REVIEW REQUIRED");
+  assert.equal(formatVariancePct(books.percent), "4.21%");
+});
+
+test("GL books within 0.1% are RECONCILED; over 0.1% is REVIEW REQUIRED", function () {
+  const atTolerance = glBooksVariance(100000, 99900);
+  assert.equal(atTolerance.percent, 0.1);
+  assert.equal(classifyGlBooksVariance(atTolerance), "reconciled");
+  assert.equal(glBooksStatusLabel("reconciled"), "RECONCILED");
+
+  const over = glBooksVariance(100000, 99899);
+  assert.ok(over.percent > 0.1);
+  assert.equal(classifyGlBooksVariance(over), "review_required");
+
+  const bothZero = glBooksVariance(0, 0);
+  assert.equal(bothZero.percent, 0);
+  assert.equal(classifyGlBooksVariance(bothZero), "reconciled");
+});
+
+test("loadImportDollarRecon marks GL over 0.1% REVIEW REQUIRED with variance", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("dollar-recon:invoice-h") >= 0) {
+      return [{ inv_amount: 1100, mdse: 1000, tax: 50, frt: 40, misc: 10, cost: 700, gp: 300 }];
+    }
+    if (text.indexOf("dollar-recon:invoice-d") >= 0) {
+      return [{ merch: 1000, cost: 700 }];
+    }
+    if (text.indexOf("dollar-recon:gl-debits") >= 0) return [{ n: 100000 }];
+    if (text.indexOf("dollar-recon:gl-credits") >= 0) return [{ n: 99800 }];
+    return [{ n: 100 }];
+  };
+  const report = await loadImportDollarRecon({ companyTag: "yb", query: query, schema: FULL_SCHEMA });
+  const gl = report.rows.find(function (row) {
+    return row.id === "gl-debits-credits";
+  });
+  assert.equal(gl && gl.status, "review_required");
+  assert.equal(gl && gl.erp, 100000);
+  assert.equal(gl && gl.askMike, 99800);
+  assert.equal(gl && gl.diff, -200);
+  assert.equal(gl && gl.diffLabel, "−$200 (0.2%)");
+  assert.match(String(gl && gl.note), /REVIEW REQUIRED/);
+  assert.match(report.summary, /GL review required/);
+});
+
+test("signed credit-normal period bals use magnitudes, not debit minus negative credit", async function () {
+  const schema = schemaFrom([
+    { table: "nte_glb", name: "gl_num" },
+    { table: "nte_glb", name: "group" },
+    { table: "nte_glb", name: "fiscal_year" },
+    { table: "nte_glb", name: "per12_end_bal" },
+    { table: "nte_glb", name: "tenant_id" },
+  ]);
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("dollar-recon:gl") >= 0) {
+      return [
+        { group_code: "B CASH", fiscal_year: "2026", p12: 54210000 },
+        { group_code: "B AP", fiscal_year: "2026", p12: -56590000 },
+      ];
+    }
+    return [{ n: 0 }];
+  };
+  const report = await loadImportDollarRecon({ companyTag: "yb", query: query, schema: schema });
+  const gl = report.rows.find(function (row) {
+    return row.id === "gl-debits-credits";
+  });
+  assert.equal(gl && gl.status, "review_required");
+  assert.equal(gl && gl.erp, 54210000);
+  assert.equal(gl && gl.askMike, 56590000);
+  assert.equal(gl && gl.diff, 2380000);
+  assert.notEqual(gl && gl.diff, -110800000);
+  assert.match(String(gl && gl.diffLabel), /\$2,380,000 \(4\.21%\)/);
+});
+
+test("missing GL extract is INCOMPLETE; thrown GL query is FAILED", async function () {
+  const missingSchema = schemaFrom([{ table: "nte_invoice_h", name: "inv_amount" }]);
+  const missingReport = await loadImportDollarRecon({
+    companyTag: "yb",
+    query: async function () {
+      return [{ n: 1 }];
+    },
+    schema: missingSchema,
+  });
+  const missingGl = missingReport.rows.find(function (row) {
+    return row.id === "gl-debits-credits";
+  });
+  assert.equal(missingGl && missingGl.status, "incomplete");
+  assert.equal(glBooksStatusLabel("incomplete"), "INCOMPLETE");
+  assert.match(missingReport.summary, /incomplete metric/);
+
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("dollar-recon:gl-debits") >= 0 || text.indexOf("dollar-recon:gl-credits") >= 0) {
+      throw new Error("import failed");
+    }
+    return [{ n: 1 }];
+  };
+  const failedReport = await loadImportDollarRecon({ companyTag: "yb", query: query, schema: FULL_SCHEMA });
+  const failedGl = failedReport.rows.find(function (row) {
+    return row.id === "gl-debits-credits";
+  });
+  assert.equal(failedGl && failedGl.status, "failed");
+  assert.equal(glBooksStatusLabel("failed"), "FAILED");
+  assert.match(failedReport.summary, /failed import/);
 });
 
 test("missing invoice extract is Missing, not invented Reconciled", async function () {
