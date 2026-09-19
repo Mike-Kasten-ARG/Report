@@ -117,6 +117,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
         action: "Open Customer 360 and call before the gap hardens.",
         href: href(ctx, "/mikes-360/customer", { customer: cust }),
         subject: { kind: "customer", key: cust, name: name },
+        minSample: { required: 1, actual: Number(row.prior90) > 0 || Number(row.lytd) > 0 ? 1 : 0, unit: "prior-activity windows" },
         metrics: {
           daysSinceLast: daysSince,
           last90: Number(row.last90) || 0,

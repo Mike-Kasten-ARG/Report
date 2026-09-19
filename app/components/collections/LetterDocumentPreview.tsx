@@ -1,3 +1,5 @@
+import { formatMoneyExact } from "../../lib/format/display";
+
 type PreviewInvoice = {
   invoiceId: string;
   invoiceDate?: string | null;
@@ -7,8 +9,7 @@ type PreviewInvoice = {
 };
 
 function money(value: number) {
-  const n = Number.isFinite(value) ? value : 0;
-  return "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatMoneyExact(Number.isFinite(value) ? value : 0, "signed", "$0.00");
 }
 
 export default function LetterDocumentPreview({

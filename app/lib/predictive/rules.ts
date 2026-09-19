@@ -1,5 +1,8 @@
+import { formatDays, formatMoneyCompact, formatNumber, formatPct } from "../format/display";
 import type { ConfidenceBand, Prediction, PredictorGroup, PredictorId } from "./types";
 import { CRM_PREDICTORS, PREDICT_ITEM_LIMIT, PREDICTORS } from "./types";
+
+export const MIN_SUPPLIER_SAMPLE = 3;
 
 export function confidenceBand(score: number): ConfidenceBand {
   if (score >= 75) return "High";
@@ -15,28 +18,22 @@ export function clampScore(score: number) {
 }
 
 export function moneyLabel(value: number) {
-  const n = Number(value) || 0;
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(value, "$0");
 }
 
 export function qtyLabel(value: number, digits = 1) {
   const n = Number(value) || 0;
-  if (Math.abs(n) >= 100) return n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  if (Math.abs(n) >= 100) return formatNumber(n, { digits: 0, empty: "0" });
   return (Math.round(n * Math.pow(10, digits)) / Math.pow(10, digits)).toFixed(digits);
 }
 
 export function pctLabel(value: number, digits = 0) {
   if (!Number.isFinite(value)) return "n/a";
-  return (value * 100).toFixed(digits) + "%";
+  return formatPct(value, { digits: digits, empty: "n/a" });
 }
 
 export function daysLabel(value: number) {
-  const n = Math.round(Number(value) || 0);
-  return String(n) + (n === 1 ? " day" : " days");
+  return formatDays(value, "0 days");
 }
 
 /** Cover weeks needed from velocity + vendor lead time (fallback = 4-week inventory cover). */
@@ -162,39 +159,61 @@ export function collectionsAcceleration(row: CollectionsInput) {
   return 0;
 }
 
+function rateOrNull(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return null;
+  return value > 1 ? value / 100 : value;
+}
+
 export function supplierRiskScore(opts: {
   openCount: number;
   overdueOpens: number | null;
   pctComplete: number | null;
   fillPct: number | null;
   onTimePct: number | null;
+  completedCount?: number | null;
+  lineCount?: number | null;
 }) {
   const open = Math.max(0, opts.openCount);
+  const completed = Math.max(0, Number(opts.completedCount) || 0);
+  const lines = Math.max(0, Number(opts.lineCount) || 0);
   const overdue = opts.overdueOpens == null ? 0 : Math.max(0, opts.overdueOpens);
   const overdueShare = open > 0 ? overdue / open : 0;
-  const fill =
-    opts.fillPct != null && Number.isFinite(opts.fillPct)
-      ? opts.fillPct > 1
-        ? opts.fillPct / 100
-        : opts.fillPct
-      : opts.pctComplete;
+  const invoiceFill = rateOrNull(opts.fillPct);
+  // Zero completed lines is not a 0% fill rate — that was scoring Med on empty books.
+  const poFill = completed > 0 ? rateOrNull(opts.pctComplete) : null;
+  const fill = invoiceFill != null ? invoiceFill : poFill;
   const onTime =
-    opts.onTimePct != null && Number.isFinite(opts.onTimePct)
-      ? opts.onTimePct > 1
-        ? opts.onTimePct / 100
-        : opts.onTimePct
+    rateOrNull(opts.onTimePct) != null
+      ? rateOrNull(opts.onTimePct)
       : open > 0
         ? 1 - overdueShare
         : null;
+  const sampleActual = open + completed;
+  const hasExternalSample = invoiceFill != null || opts.onTimePct != null;
+  const insufficient = sampleActual < MIN_SUPPLIER_SAMPLE && !hasExternalSample;
   let score = 0;
-  if (overdueShare >= 0.25) score += 35 + Math.min(20, overdueShare * 40);
-  if (fill != null && fill < 0.9) score += 30 + Math.min(20, (0.9 - fill) * 80);
-  if (onTime != null && onTime < 0.85) score += 25 + Math.min(15, (0.85 - onTime) * 60);
+  if (!insufficient) {
+    if (overdueShare >= 0.25) score += 35 + Math.min(20, overdueShare * 40);
+    if (fill != null && fill < 0.9) score += 30 + Math.min(20, (0.9 - fill) * 80);
+    if (onTime != null && onTime < 0.85) score += 25 + Math.min(15, (0.85 - onTime) * 60);
+  }
   return {
-    score: clampScore(score),
+    score: insufficient ? 0 : clampScore(score),
     overdueShare: overdueShare,
     fill: fill,
     onTime: onTime,
+    insufficient: insufficient,
+    sampleActual: sampleActual,
+    sampleRequired: MIN_SUPPLIER_SAMPLE,
+    completedCount: completed,
+    lineCount: lines,
+    confidenceReason: insufficient
+      ? "Need at least " +
+        String(MIN_SUPPLIER_SAMPLE) +
+        " open POs or completed lines (or invoice fill / on-time receipts). Have " +
+        String(sampleActual) +
+        " PO-line samples."
+      : "",
   };
 }
 

@@ -70,7 +70,7 @@ export function monthLabel(monthKey: string) {
 export function monthShortLabel(monthKey: string) {
   const parsed = parseMonthKey(monthKey);
   if (!parsed) return monthKey || "—";
-  return MONTH_SHORT[parsed.month - 1] + " " + String(parsed.year).slice(2);
+  return MONTH_SHORT[parsed.month - 1] + " " + String(parsed.year);
 }
 
 /**

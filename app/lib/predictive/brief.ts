@@ -8,7 +8,10 @@ export function briefPredictions(result: PredictResult | null | undefined, limit
 }
 
 export function applyPredictionsToBrief(brief: MorningBrief, predictions: Prediction[]): MorningBrief {
-  const top = topPredictions(predictions, 1)[0];
+  const usable = (predictions || []).filter(function (row) {
+    return row && !row.insufficientData;
+  });
+  const top = topPredictions(usable, 1)[0];
   if (!top) return brief;
   const forecastDriver = "Forecast (not a fact): " + top.forecast;
   const drivers = brief.drivers ? brief.drivers.slice() : [];
@@ -65,6 +68,11 @@ export function predictionBriefLines(groups: PredictorGroup[], limit = 8) {
       continue;
     }
     const item = group.items[0];
+    if (item.insufficientData) {
+      lines.push(group.typeLabel + " — insufficient data: " + (item.confidenceReason || item.forecast));
+      n += 1;
+      continue;
+    }
     lines.push(
       "PREDICTION · " +
         group.typeLabel +
@@ -72,7 +80,9 @@ export function predictionBriefLines(groups: PredictorGroup[], limit = 8) {
         item.confidence +
         " (" +
         String(item.confidencePct) +
-        "%): " +
+        "%) · " +
+        (item.method || "rules") +
+        ": " +
         item.forecast
     );
     n += 1;

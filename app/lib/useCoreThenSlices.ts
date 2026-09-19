@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 
 export const DASH_SLICES_START_DELAY_MS = 250;
 
@@ -28,14 +29,30 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
   const [loading, setLoading] = useState(true);
   const [filling, setFilling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
 
   useEffect(
     function () {
       const ac = new AbortController();
+      const demoOn = demoCacheFlag();
+      const cacheKey = dashCacheKey("core-slices:" + coreUrl, slicesUrl, demoOn);
+      const cached = readDashCache(cacheKey);
       setError(null);
-      setLoading(true);
-      setFilling(true);
-      setData(null);
+      if (cached && cached.data) {
+        setData(cached.data);
+        setFromCache(true);
+        setCachedAt(cached.cachedAt);
+        setLoading(false);
+        setFilling(true);
+      } else {
+        setData(null);
+        setFromCache(false);
+        setCachedAt(null);
+        setLoading(true);
+        setFilling(true);
+      }
 
       let coreApplied = false;
       let coreFailed = false;
@@ -45,8 +62,14 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
         if (d && d.error) setError(d.error);
         else {
           setError(null);
+          setFetchedAt(new Date().toISOString());
           setData(function (prev: any) {
-            return mergeCoreSlices(prev, d);
+            const next = mergeCoreSlices(prev, d);
+            if (next && !next.error) {
+              writeDashCache(cacheKey, "core-slices", coreUrl + "|" + slicesUrl, next, demoOn);
+              setFromCache(false);
+            }
+            return next;
           });
         }
       }
@@ -114,5 +137,13 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
     [coreUrl, slicesUrl]
   );
 
-  return { data: data, loading: loading, filling: filling, error: error };
+  return {
+    data: data,
+    loading: loading,
+    filling: filling,
+    error: error,
+    fromCache: fromCache,
+    cachedAt: cachedAt,
+    fetchedAt: fetchedAt,
+  };
 }

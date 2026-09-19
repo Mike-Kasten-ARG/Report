@@ -15,6 +15,7 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const CHART_LIMIT = 15;
@@ -76,11 +77,7 @@ export default function ReturnsCustomersPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Return Customers" kpis={4} charts={1} tables={1} />;
   }
 
   if (error) {

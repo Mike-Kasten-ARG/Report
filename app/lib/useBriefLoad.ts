@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { applyMergedBriefSalesGrade, briefWeightsFromSuffix, scoredSalesGrade } from "./briefSalesGrade";
+import { BRIEF_CACHE_KIND, briefCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 
 export const BRIEF_SLICES_START_DELAY_MS = 250;
 
@@ -90,13 +91,30 @@ export function useBriefLoad(suffix: string) {
   const [loading, setLoading] = useState(true);
   const [filling, setFilling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
 
   useEffect(
     function () {
       const ac = new AbortController();
+      const demoOn = demoCacheFlag();
+      const cacheKey = briefCacheKey(suffix, demoOn);
+      const cached = readDashCache(cacheKey);
       setError(null);
-      setLoading(true);
-      setFilling(true);
+      if (cached && cached.data) {
+        setData(cached.data);
+        setFromCache(true);
+        setCachedAt(cached.cachedAt);
+        setLoading(false);
+        setFilling(true);
+      } else {
+        setData(null);
+        setFromCache(false);
+        setCachedAt(null);
+        setLoading(true);
+        setFilling(true);
+      }
 
       let coreApplied = false;
       let coreFailed = false;
@@ -107,8 +125,14 @@ export function useBriefLoad(suffix: string) {
         if (d && d.error) setError(d.error);
         else {
           setError(null);
+          setFetchedAt(new Date().toISOString());
           setData(function (prev: any) {
-            return mergeBrief(prev, d, suffix);
+            const next = mergeBrief(prev, d, suffix);
+            if (next && !next.error) {
+              writeDashCache(cacheKey, BRIEF_CACHE_KIND, suffix, next, demoOn);
+              setFromCache(false);
+            }
+            return next;
           });
         }
       }
@@ -183,5 +207,13 @@ export function useBriefLoad(suffix: string) {
     [suffix]
   );
 
-  return { data: data, loading: loading, filling: filling, error: error };
+  return {
+    data: data,
+    loading: loading,
+    filling: filling,
+    error: error,
+    fromCache: fromCache,
+    cachedAt: cachedAt,
+    fetchedAt: fetchedAt,
+  };
 }

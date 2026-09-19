@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDrillMenu } from "./ContextMenu";
 import { useTheme } from "./ThemeProvider";
+import { formatMoney } from "../lib/format/display";
 import { hexToRgbChannels } from "../lib/theme/schemes";
 
 const FIPS: Record<string, string> = {
@@ -63,10 +64,7 @@ type StateStat = { state: string; total: number; count: number; avg: number };
 type Shape = { abbr: string; name: string; d: string };
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  if (abs >= 1000000) return "$" + (n / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return "$" + (n / 1000).toFixed(1) + "K";
-  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
 function rgbParts(hex: string): [number, number, number] {

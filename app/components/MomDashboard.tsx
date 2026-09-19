@@ -11,9 +11,11 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "./ChartContainer";
+import { DashPageSkeleton } from "./DashLoadStates";
 import KPICard from "./KPICard";
 import { formatDelta, formatMomValue } from "../lib/mom/format";
 import { monthLabel } from "../lib/mom/clock";
+import { formatDate, formatDateTime } from "../lib/format/display";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
@@ -134,11 +136,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
   }, [selected]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Month-over-month" kpis={4} charts={1} />;
   }
 
   const previewHref = selected
@@ -207,11 +205,11 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
         <>
           <p className="text-sm text-m-text-muted mb-6">
             {monthLabel(selected.monthKey)}
-            {selected.asOf ? " · as of " + selected.asOf : ""}
+            {selected.asOf ? " · " + formatDate(selected.asOf) : ""}
             {" · "}
             {selected.captureKind === "backfill" ? "backfill" : "day-1 auto"}
             {" · captured "}
-            {new Date(selected.capturedAt).toLocaleString("en-US", { timeZone: "America/New_York" })}
+            {formatDateTime(selected.capturedAt)}
           </p>
 
           {previewHref ? (

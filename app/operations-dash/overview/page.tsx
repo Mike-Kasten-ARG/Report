@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { DataTimestamp, KpiSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import OpsFilters from "../../components/OpsFilters";
 import { UiError } from "../../components/UiStates";
@@ -18,7 +19,7 @@ const OpsOverviewCharts = dynamic(function () {
 });
 
 function PulseCard() {
-  return <div className="h-[7.5rem] rounded-xl border border-m-border bg-m-card animate-pulse" />;
+  return <KpiSkeleton tall />;
 }
 
 export default function OpsOverviewPage() {
@@ -48,7 +49,7 @@ export default function OpsOverviewPage() {
           yearMonth={query.yearMonth}
         />
       </div>
-      <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote || "Fill = qty shipped ÷ qty ordered, clamped 0–100%."}</p>
+      <DataTimestamp asOf={data?.windows?.asOf || data?.asOf} extra={data?.ruleNote || "Fill = qty shipped ÷ qty ordered, clamped 0–100%."} />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
         {showFill ? (

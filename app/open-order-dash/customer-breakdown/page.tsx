@@ -16,6 +16,7 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
 import { FilterSelect, clip, compactMoney } from "../../components/OpenOrderControls";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -104,11 +105,7 @@ export default function QuoteCustomerBreakdownPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Customer Breakdown" kpis={4} charts={1} tables={1} />;
   }
 
   if (error) {

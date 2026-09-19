@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { formatMoneyCompact, formatNumber } from "./format/display";
 
 export type ExceptionSeverityLabel = "critical" | "high" | "watch";
 
@@ -28,11 +29,7 @@ export type MorningBrief = {
 };
 
 function compact(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "$0");
 }
 
 function capWords(text: string, max: number) {
@@ -44,7 +41,7 @@ function capWords(text: string, max: number) {
 }
 
 function countLabel(n: number) {
-  return Math.round(Number(n) || 0).toLocaleString("en-US");
+  return formatNumber(Math.round(Number(n) || 0), { empty: "0" });
 }
 
 function pctPoints(n: number, digits: number) {

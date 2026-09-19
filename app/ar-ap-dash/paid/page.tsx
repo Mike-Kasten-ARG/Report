@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
@@ -106,11 +107,7 @@ export default function ArPaidInvoicesPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="AR Paid Invoices" kpis={4} charts={1} />;
   }
 
   if (error) {

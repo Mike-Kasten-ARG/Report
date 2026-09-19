@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { fmtAcct } from "../../lib/glFormat";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 type BudgetRow = {
   id: string;
@@ -72,11 +73,7 @@ export default function GlBudgetsPage() {
   }
 
   if (loading && !budgets.length) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="GL Budgets" kpis={0} charts={0} tables={1} />;
   }
 
   return (

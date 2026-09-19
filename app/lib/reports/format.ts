@@ -1,4 +1,5 @@
 import { displayCell } from "../displayCell";
+import { formatMonth } from "../format/display";
 import { formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
 import type { ValueFormat } from "./types";
 
@@ -60,8 +61,7 @@ export function asOfLabel(filters: { year: string; month: string }) {
   const now = new Date();
   const year = filters.year && filters.year !== "all" ? filters.year : String(now.getUTCFullYear());
   const month = filters.month && filters.month !== "all" ? filters.month : String(now.getUTCMonth() + 1);
-  const d = new Date(Date.UTC(Number(year), Number(month) - 1, 1));
-  return d.toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+  return formatMonth({ year: Number(year), month: Number(month) });
 }
 
 export function todayStamp() {

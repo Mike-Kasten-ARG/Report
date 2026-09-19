@@ -50,7 +50,7 @@ test("sidebarFilterSummary stays readable when only tenant is set", function () 
       productLines: ["PIPE", "VALVE"],
       priceGroups: ["A"],
     }),
-    "2024 · Mar · All sls · Midwest · 2 lines · A"
+    "Mar 2024 · All sls · Midwest · 2 lines · A"
   );
   assert.equal(
     sidebarFilterSummary({

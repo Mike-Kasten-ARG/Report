@@ -24,20 +24,18 @@ import {
   type FreightShipViaRow,
   type FreightSlice,
 } from "../../lib/invoiceDashFreight";
-import { formatSignedMoney } from "../../lib/formatSigned";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { formatMoney, formatMoneyExact } from "../../lib/format/display";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function money(n: unknown) {
-  if (n == null || n === "") return "$0.00";
-  const value = Number(n);
-  if (Number.isNaN(value)) return "$0.00";
-  return formatSignedMoney(value, { digits: 2 });
+  return formatMoneyExact(n, "signed", "$0.00");
 }
 
 function compactMoney(n: number) {
-  return formatSignedMoney(n, { compact: true, digits: 0 });
+  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
 function pts(n: unknown) {
@@ -316,12 +314,7 @@ export default function InvoiceFreightPage() {
     [query.suffix, compare]
   );
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+  if (loading) return <DashPageSkeleton title="Freight" kpis={4} charts={1} tables={1} />;
 
   if (error)
     return (

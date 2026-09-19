@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import type { LetterCustomer } from "../../lib/collections/invoiceShape";
+import { formatMoney } from "../../lib/format/display";
 import Customer360Link from "../Customer360Link";
 import CustomerLogoUploader from "./CustomerLogoUploader";
 
@@ -75,7 +76,7 @@ export default function CollectionCustomerDrawer({
             <div className="ui-card px-3 py-2">
               <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Open balance</dt>
               <dd className="mt-1 text-white">
-                {"$" + customer.balance.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                {formatMoney(customer.balance, { digits: 0, empty: "$0" })}
               </dd>
             </div>
           </dl>

@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import DataTable from "../../components/DataTable";
 import ChartContainer from "../../components/ChartContainer";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import UsHeatMap from "../../components/UsHeatMap";
+import { formatMoneyExact } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function StateBreakdown() {
@@ -31,15 +33,9 @@ export default function StateBreakdown() {
       });
   }, [year, month, suffix]);
 
-  const fmt = (n: number) =>
-    n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
+  const fmt = (n: number) => formatMoneyExact(n, "signed", "$0.00");
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+  if (loading) return <DashPageSkeleton title="State Breakdown" kpis={0} charts={1} tables={1} />;
 
   if (error)
     return (

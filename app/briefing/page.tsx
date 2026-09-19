@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import CustomBriefSettings from "../components/CustomBriefSettings";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
+import { DashPageSkeleton } from "../components/DashLoadStates";
 
 type ScorecardMeta = {
   id: string;
@@ -270,11 +271,7 @@ export default function BriefingSettingsPage() {
   }
 
   if (loading && !settings) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Briefing settings" kpis={0} charts={0} tables={1} />;
   }
 
   if (!settings) {

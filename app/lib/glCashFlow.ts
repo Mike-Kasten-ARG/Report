@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { formatMoneyCompact } from "./format/display";
 import {
   classifyGroup,
   monthKey,
@@ -112,11 +113,7 @@ function round2(n: number) {
 }
 
 function compact(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "$0");
 }
 
 function isDepreciation(code: string) {

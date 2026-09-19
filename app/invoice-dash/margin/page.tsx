@@ -15,20 +15,19 @@ import {
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
-import { formatSignedMoney } from "../../lib/formatSigned";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
+import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function compactMoney(n: number) {
-  return formatSignedMoney(n, { compact: true, digits: 0 });
+  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
 function money(n: unknown) {
-  if (n == null || n === "") return "$0.00";
-  const value = Number(n);
-  if (Number.isNaN(value)) return "$0.00";
-  return formatSignedMoney(value, { digits: 2 });
+  return formatMoneyExact(n, "signed", "$0.00");
 }
 
 function pct(n: unknown) {
@@ -174,27 +173,19 @@ export default function InvoiceMargin() {
       });
   }, [year, month, suffix]);
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+  if (loading) return <DashPageSkeleton title="Margin Report" kpis={4} charts={2} />;
 
   if (error)
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Margin Report</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 
   const monthly = (data?.monthly || []).map((row: any) => ({
     ...row,
-    label: String(row.month || "").slice(2),
+    label: formatMonth(row.month),
     period: row.month,
   }));
   const vsLabel = data?.vsLabel || "LYTD";
