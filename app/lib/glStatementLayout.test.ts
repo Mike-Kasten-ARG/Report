@@ -187,6 +187,8 @@ test("statement UI consumes period data through the Coder 1 adapter", function (
   assert.match(adapter, /Coder 1/);
   assert.match(adapter, /loadGlPeriods/);
   assert.match(load, /glStatement\/periodAdapter/);
+  assert.match(load, /loadStatementPackage/);
+  assert.match(load, /applyCashFlowLayout/);
   assert.doesNotMatch(load, /from "\.\/glLib"/);
 });
 

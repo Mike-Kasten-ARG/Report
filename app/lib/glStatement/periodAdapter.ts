@@ -12,9 +12,9 @@
  * Coder 2 owns statement columns / variance (CM, YTD, PY, budget). Do not
  * fork column defs in the builder — reuse `statementExportColumns`.
  *
- * Coder 5 owns the one-click P&L+BS+CF PDF package. Layouts are consumable
- * via `loadActiveStatementLayout` / `mapping.definition`. Do not add a
- * package export here.
+ * Coder 5 owns the one-click P&L+BS+CF PDF package (`loadStatementPackage`).
+ * That loader already applies this customer's active layouts. Do not add a
+ * second package export here.
  */
 
 export { loadGlPeriods, parseGlQuery } from "../glLib";
