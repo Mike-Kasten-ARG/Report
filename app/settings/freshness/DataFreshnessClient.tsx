@@ -2,12 +2,62 @@
 
 import { useEffect, useState } from "react";
 import { UiError, UiLoading } from "../../components/UiStates";
-import type { FreshnessDomainRow, FreshnessReport, FreshnessStamp } from "../../lib/dataFreshness";
+import type { FreshnessStamp } from "../../lib/dataFreshness";
+import {
+  formatRowCount,
+  formatRowDelta,
+  healthBanner,
+  summarizeHealth,
+  type ImportHealthDomain,
+  type ImportHealthError,
+  type ImportHealthStatus,
+} from "../../lib/importHealth";
+import type { ReconCheck, ReconReport } from "../../lib/importRecon";
 
-type FreshnessPayload = FreshnessReport & {
+type FreshnessPayload = {
+  timezone?: string;
+  overall: FreshnessStamp | null;
+  overallStatus?: ImportHealthStatus;
+  stale?: boolean;
+  domains: ImportHealthDomain[];
+  errors?: ImportHealthError[];
+  recon?: ReconReport;
+  sourceSummary: string;
+  snapshotAt?: string | null;
+  snapshotNote?: string;
   tenantLabel?: string;
   error?: string;
 };
+
+function statusClass(status: ImportHealthStatus | ReconCheck["status"] | "ok") {
+  if (status === "fresh" || status === "ok") {
+    return "bg-emerald-950/50 text-emerald-200 border-emerald-800/60";
+  }
+  if (status === "stale" || status === "watch") {
+    return "bg-amber-950/50 text-amber-200 border-amber-800/60";
+  }
+  if (status === "partial") {
+    return "bg-orange-950/40 text-orange-200 border-orange-800/60";
+  }
+  return "bg-red-950/40 text-red-200 border-red-800/60";
+}
+
+function StatusPill({
+  status,
+  label,
+}: {
+  status: ImportHealthStatus | ReconCheck["status"] | "ok";
+  label: string;
+}) {
+  return (
+    <span
+      className={"inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide " + statusClass(status)}
+      data-testid={"import-health-pill-" + status}
+    >
+      {label}
+    </span>
+  );
+}
 
 function StampBlock({ stamp, empty }: { stamp: FreshnessStamp | null; empty: string }) {
   if (!stamp || !stamp.iso) {
@@ -20,6 +70,34 @@ function StampBlock({ stamp, empty }: { stamp: FreshnessStamp | null; empty: str
       <p className="text-[11px] text-m-text-muted/80 mt-2 break-all font-mono">{stamp.source}</p>
     </>
   );
+}
+
+function bannerClass(tone: string) {
+  if (tone === "failed") return "text-red-200 bg-red-950/40 border-red-800/60";
+  if (tone === "partial") return "text-orange-200 bg-orange-950/40 border-orange-800/60";
+  if (tone === "ok") return "text-emerald-200 bg-emerald-950/30 border-emerald-800/50";
+  return "text-amber-200 bg-amber-950/40 border-amber-800/60";
+}
+
+function reconLabel(status: ReconCheck["status"]) {
+  if (status === "ok") return "OK";
+  if (status === "watch") return "Watch";
+  if (status === "gap") return "Gap";
+  if (status === "skipped") return "Skipped";
+  return "Missing";
+}
+
+function sampleLine(check: ReconCheck) {
+  if (!check.samples || !check.samples.length) return null;
+  const bits: string[] = [];
+  for (let i = 0; i < check.samples.length; i++) {
+    const sample = check.samples[i];
+    let line = sample.key;
+    if (sample.customer) line += " · " + sample.customer;
+    if (sample.salesman) line += " · " + sample.salesman;
+    bits.push(line);
+  }
+  return bits.join("; ");
 }
 
 export default function DataFreshnessClient() {
@@ -39,12 +117,12 @@ export default function DataFreshnessClient() {
       })
       .then(function (result) {
         if (ac.signal.aborted) return;
-        if (!result.ok) throw new Error(result.body.error || "Failed to load data freshness");
+        if (!result.ok) throw new Error(result.body.error || "Failed to load import health");
         setData(result.body);
       })
       .catch(function (e: unknown) {
         if (e && (e as { name?: string }).name === "AbortError") return;
-        setError(e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Failed to load data freshness");
+        setError(e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Failed to load import health");
       })
       .finally(function () {
         if (!ac.signal.aborted) setLoading(false);
@@ -54,46 +132,88 @@ export default function DataFreshnessClient() {
     };
   }, []);
 
-  if (loading) return <UiLoading label="Loading data freshness" />;
+  if (loading) return <UiLoading label="Loading import health" />;
   if (error) return <UiError error={error} />;
   if (!data) return <UiError error="No freshness data returned" />;
 
   const overall = data.overall;
+  const overallStatus: ImportHealthStatus = data.overallStatus || (data.stale ? "stale" : "fresh");
+  const banner = healthBanner(overallStatus);
   const domains = Array.isArray(data.domains) ? data.domains : [];
-  const visible: FreshnessDomainRow[] = [];
+  const visible: ImportHealthDomain[] = [];
   for (let i = 0; i < domains.length; i++) {
-    if (!domains[i].missing || domains[i].stamp) visible.push(domains[i]);
+    if (!domains[i].missing || domains[i].lastSuccess || (domains[i].tables && domains[i].tables.length)) {
+      visible.push(domains[i]);
+    }
   }
+  const errors = Array.isArray(data.errors) ? data.errors : [];
+  const recon = data.recon;
+  const checks = recon && Array.isArray(recon.checks) ? recon.checks : [];
 
   return (
     <div>
-      {data.stale ? (
-        <p className="mb-4 text-sm text-amber-200 bg-amber-950/40 border border-amber-800/60 rounded-lg px-4 py-3" role="status">
-          Last extract load is older than a typical overnight sync. Confirm tonight&apos;s Inform NTE job
-          finished before trusting live dashboards.
-        </p>
-      ) : null}
+      <p className={"mb-4 text-sm border rounded-lg px-4 py-3 " + bannerClass(banner.tone)} role="status">
+        <span className="font-semibold">{summarizeHealth(overallStatus)}. </span>
+        {banner.text}
+      </p>
 
       <div className="bg-m-card rounded-xl p-4 sm:p-5 border border-m-border mb-6">
-        <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted mb-1.5">
-          Inform NTE last updated
-          {data.tenantLabel ? " · " + data.tenantLabel : ""}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">
+            Inform NTE last updated
+            {data.tenantLabel ? " · " + data.tenantLabel : ""}
+          </p>
+          <StatusPill status={overallStatus} label={summarizeHealth(overallStatus)} />
+        </div>
         <StampBlock stamp={overall} empty="No extract timestamp found on Neon." />
         <p className="text-xs text-m-text-muted mt-3 leading-relaxed">{data.sourceSummary}</p>
+        {data.snapshotNote ? <p className="text-xs text-m-text-muted mt-2 leading-relaxed">{data.snapshotNote}</p> : null}
       </div>
 
+      {errors.length ? (
+        <div className="bg-red-950/20 border border-red-800/50 rounded-xl p-4 sm:p-5 mb-6" data-testid="import-health-errors">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-red-200 mb-2">Error summary</p>
+          <ul className="space-y-2">
+            {errors.map(function (row, idx) {
+              return (
+                <li key={row.source + idx} className="text-sm text-red-100/90">
+                  <span className="font-medium">{row.summary}</span>
+                  <span className="text-red-200/70"> · {row.source}</span>
+                  {row.detail ? <p className="text-xs text-red-200/80 mt-0.5">{row.detail}</p> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       {visible.length ? (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 mb-8">
           {visible.map(function (domain) {
             return (
               <div key={domain.id} className="bg-m-card/60 rounded-lg p-4 border border-m-border">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted mb-1.5">
-                  {domain.label}
-                </p>
-                <StampBlock stamp={domain.stamp} empty="No timestamp for this domain." />
+                <div className="flex items-start justify-between gap-2 mb-1.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">{domain.label}</p>
+                  <StatusPill status={domain.status} label={summarizeHealth(domain.status)} />
+                </div>
+                <StampBlock stamp={domain.lastSuccess} empty="No timestamp for this domain." />
                 {domain.asOf ? (
                   <p className="text-xs text-m-text-muted mt-3">Latest books: {domain.asOf.nyLabel}</p>
+                ) : null}
+                {domain.tables && domain.tables.length ? (
+                  <ul className="mt-3 space-y-1">
+                    {domain.tables.map(function (table) {
+                      return (
+                        <li key={table.table} className="text-xs text-m-text-muted font-mono flex justify-between gap-2">
+                          <span className="truncate">{table.present ? table.table : table.table + " (missing)"}</span>
+                          <span className="whitespace-nowrap text-white/80">
+                            {table.present ? formatRowCount(table.rows) : "—"}
+                            {table.delta != null ? " · " + formatRowDelta(table.delta) : ""}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 ) : null}
                 {domain.note ? <p className="text-xs text-m-text-muted mt-2 leading-relaxed">{domain.note}</p> : null}
               </div>
@@ -102,6 +222,54 @@ export default function DataFreshnessClient() {
         </div>
       ) : (
         <p className="text-sm text-m-text-muted">No Inform NTE domain tables were found on Neon for this tenant.</p>
+      )}
+
+      <div className="mb-2">
+        <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Reconciliation</p>
+        <h2 className="text-lg font-semibold text-white mb-1">Expected vs landed</h2>
+        <p className="text-sm text-m-text-muted mb-4">
+          Read-only checks of Inform table presence and key coverage. No warehouse columns are changed. Customer
+          and salesman names in samples follow Demo Mode.
+        </p>
+        {recon && recon.summary ? <p className="text-sm text-m-text-muted mb-4">{recon.summary}</p> : null}
+      </div>
+
+      {checks.length ? (
+        <div className="overflow-x-auto border border-m-border rounded-xl">
+          <table className="w-full text-sm">
+            <thead className="bg-m-card text-left text-[11px] uppercase tracking-wider text-m-text-muted">
+              <tr>
+                <th className="px-3 py-2 font-medium">Check</th>
+                <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">Expected</th>
+                <th className="px-3 py-2 font-medium">Landed</th>
+                <th className="px-3 py-2 font-medium">Gap</th>
+              </tr>
+            </thead>
+            <tbody>
+              {checks.map(function (check) {
+                const samples = sampleLine(check);
+                return (
+                  <tr key={check.id} className="border-t border-m-border/70 align-top">
+                    <td className="px-3 py-2.5 text-white">
+                      {check.label}
+                      {check.note ? <p className="text-xs text-m-text-muted mt-1 leading-relaxed">{check.note}</p> : null}
+                      {samples ? <p className="text-xs text-m-text-muted mt-1 font-mono">{samples}</p> : null}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <StatusPill status={check.status} label={reconLabel(check.status)} />
+                    </td>
+                    <td className="px-3 py-2.5 text-m-text-muted">{check.expected}</td>
+                    <td className="px-3 py-2.5 text-m-text-muted">{check.landed}</td>
+                    <td className="px-3 py-2.5 text-m-text-muted">{check.gapLabel}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-sm text-m-text-muted">No reconciliation checks ran for this tenant.</p>
       )}
     </div>
   );

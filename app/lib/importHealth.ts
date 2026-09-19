@@ -1,0 +1,736 @@
+/**
+ * Workspace Import health: classify Inform NTE / CRM Inform extracts as
+ * fresh, stale, failed, or partial. Read-only against warehouse tables.
+ * Deltas live on app-owned import_health_snapshots — never ALTER nte_*.
+ */
+
+import {
+  FRESHNESS_DOMAINS,
+  FRESHNESS_STALE_HOURS,
+  isStaleLoad,
+  isWatermarkTableName,
+  listWatermarkTables,
+  loadDataFreshness,
+  pickNamedColumn,
+  pickTenantColumn,
+  pickWatermarkStampColumn,
+  quoteIdent,
+  quoteRelation,
+  type FreshnessDomainRow,
+  type FreshnessQueryFn,
+  type FreshnessReport,
+  type SchemaColumn,
+} from "./dataFreshness";
+
+export type ImportHealthQueryFn = FreshnessQueryFn;
+
+export type ImportHealthStatus = "fresh" | "stale" | "failed" | "partial";
+
+export type ImportHealthTableCount = {
+  table: string;
+  present: boolean;
+  rows: number | null;
+  delta: number | null;
+  error: string | null;
+};
+
+export type ImportHealthDomain = {
+  id: string;
+  label: string;
+  status: ImportHealthStatus;
+  lastSuccess: FreshnessDomainRow["stamp"];
+  asOf: FreshnessDomainRow["asOf"];
+  missing: boolean;
+  note: string;
+  tables: ImportHealthTableCount[];
+  rowTotal: number | null;
+  rowDelta: number | null;
+};
+
+export type ImportHealthError = {
+  source: string;
+  summary: string;
+  status: string;
+  detail: string;
+};
+
+export type PublicSchema = {
+  tableNames: string[];
+  columns: SchemaColumn[];
+  byTable: Record<string, SchemaColumn[]>;
+};
+
+export type ImportHealthReport = {
+  timezone: string;
+  overall: FreshnessReport["overall"];
+  overallStatus: ImportHealthStatus;
+  stale: boolean;
+  staleHours: number;
+  sourceMode: FreshnessReport["sourceMode"];
+  sourceSummary: string;
+  domains: ImportHealthDomain[];
+  errors: ImportHealthError[];
+  snapshotAt: string | null;
+  snapshotNote: string;
+  freshness: FreshnessReport;
+};
+
+export type HealthTableDef = {
+  domainId: string;
+  table: string;
+  required: boolean;
+};
+
+export const HEALTH_TABLES: HealthTableDef[] = [
+  { domainId: "invoices", table: "nte_invoice_h", required: true },
+  { domainId: "invoices", table: "nte_invoice_d", required: true },
+  { domainId: "ar", table: "nte_accounting_open_ar", required: true },
+  { domainId: "ap", table: "nte_accounting_open_ap", required: true },
+  { domainId: "inventory", table: "nte_inventory_value", required: true },
+  { domainId: "inventory", table: "nte_inventory_status", required: true },
+  { domainId: "customers", table: "nte_customer", required: false },
+  { domainId: "open-orders", table: "nte_so_h", required: true },
+  { domainId: "open-orders", table: "nte_so_d", required: true },
+  { domainId: "purchasing", table: "nte_po_h", required: true },
+  { domainId: "purchasing", table: "nte_po_d", required: true },
+  { domainId: "purchasing", table: "nte_po_receipts", required: false },
+  { domainId: "quotes", table: "nte_quotes_h", required: true },
+  { domainId: "quotes", table: "nte_quotes_d", required: true },
+  { domainId: "gl", table: "nte_glb", required: true },
+];
+
+export const CRM_HEALTH_TABLES: HealthTableDef[] = [
+  { domainId: "crm-inform", table: "nte_customer", required: true },
+  { domainId: "crm-inform", table: "nte_contacts", required: true },
+];
+
+export const CRM_INFORM_DOMAIN = {
+  id: "crm-inform",
+  label: "CRM Inform",
+};
+
+const WATERMARK_STATUS_CANDIDATES = ["status", "state", "result", "outcome", "run_status"];
+const WATERMARK_ERROR_CANDIDATES = [
+  "error",
+  "error_message",
+  "last_error",
+  "err",
+  "message",
+  "detail",
+  "notes",
+  "fail_reason",
+];
+
+function asRows(raw: unknown): Record<string, unknown>[] {
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[];
+  if (raw && typeof raw === "object" && Array.isArray((raw as { rows?: unknown[] }).rows)) {
+    return (raw as { rows: Record<string, unknown>[] }).rows;
+  }
+  return [];
+}
+
+async function runSql(text: string, params?: unknown[]) {
+  const db = await import("./db");
+  const sql = db.getSql() as { query?: (q: string, p?: unknown[]) => Promise<unknown> } & ((
+    q: string,
+    p?: unknown[]
+  ) => Promise<unknown>);
+  const result = typeof sql.query === "function" ? await sql.query(text, params || []) : await sql(text, params || []);
+  return asRows(result);
+}
+
+export async function execHealthQuery(
+  query: ImportHealthQueryFn | undefined,
+  text: string,
+  params?: unknown[]
+) {
+  if (query) return asRows(await query(text, params || []));
+  return runSql(text, params);
+}
+
+function colNames(cols: SchemaColumn[]) {
+  const out: string[] = [];
+  for (let i = 0; i < cols.length; i++) out.push(cols[i].name);
+  return out;
+}
+
+export function findSchemaTable(byTable: Record<string, SchemaColumn[]>, wanted: string) {
+  if (byTable[wanted]) return wanted;
+  const want = wanted.toLowerCase();
+  const names = Object.keys(byTable);
+  for (let i = 0; i < names.length; i++) {
+    if (names[i].toLowerCase() === want) return names[i];
+  }
+  return null;
+}
+
+export function tablesByName(columns: SchemaColumn[]): Record<string, SchemaColumn[]> {
+  const map: Record<string, SchemaColumn[]> = {};
+  for (let i = 0; i < columns.length; i++) {
+    const table = columns[i].table;
+    if (!map[table]) map[table] = [];
+    map[table].push(columns[i]);
+  }
+  return map;
+}
+
+export async function loadPublicSchema(query?: ImportHealthQueryFn): Promise<PublicSchema> {
+  const [tableRows, columnRows] = await Promise.all([
+    execHealthQuery(
+      query,
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+    ),
+    execHealthQuery(
+      query,
+      "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public'"
+    ),
+  ]);
+  const tableNames: string[] = [];
+  for (let i = 0; i < tableRows.length; i++) {
+    const name = String(tableRows[i].table_name || "").trim();
+    if (name) tableNames.push(name);
+  }
+  const columns: SchemaColumn[] = [];
+  for (let i = 0; i < columnRows.length; i++) {
+    const table = String(columnRows[i].table_name || "").trim();
+    const name = String(columnRows[i].column_name || "").trim();
+    if (!table || !name) continue;
+    columns.push({
+      table: table,
+      name: name,
+      dataType: String(columnRows[i].data_type || ""),
+    });
+  }
+  return { tableNames: tableNames, columns: columns, byTable: tablesByName(columns) };
+}
+
+function tenantPred(alias: string, tenantCol: string | null, companyTag: string, paramIndex: number) {
+  if (!tenantCol || !companyTag) return { sql: "", params: [] as string[] };
+  return {
+    sql: " WHERE TRIM(" + alias + "." + quoteIdent(tenantCol) + "::text) = $" + paramIndex,
+    params: [companyTag],
+  };
+}
+
+export async function countTableRows(opts: {
+  query?: ImportHealthQueryFn;
+  table: string;
+  tenantCol: string | null;
+  companyTag: string;
+}): Promise<{ rows: number | null; error: string | null }> {
+  const filt = tenantPred("t", opts.tenantCol, opts.companyTag, 1);
+  const sql = "SELECT COUNT(*)::bigint AS n FROM " + quoteRelation(opts.table) + " t" + filt.sql;
+  try {
+    const rows = await execHealthQuery(opts.query, sql, filt.params);
+    const n = rows[0] && rows[0].n != null ? Number(rows[0].n) : 0;
+    return { rows: Number.isFinite(n) ? n : 0, error: null };
+  } catch (e: unknown) {
+    const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "count failed";
+    return { rows: null, error: message };
+  }
+}
+
+export function rankHealth(status: ImportHealthStatus): number {
+  if (status === "failed") return 3;
+  if (status === "partial") return 2;
+  if (status === "stale") return 1;
+  return 0;
+}
+
+export function worstHealth(statuses: ImportHealthStatus[]): ImportHealthStatus {
+  let worst: ImportHealthStatus = "fresh";
+  for (let i = 0; i < statuses.length; i++) {
+    if (rankHealth(statuses[i]) > rankHealth(worst)) worst = statuses[i];
+  }
+  return worst;
+}
+
+export function classifyDomainHealth(input: {
+  missingRequired: boolean;
+  missingOptionalOnly: boolean;
+  tablesMissingRequired: number;
+  tablesExpectedRequired: number;
+  emptyWhileSiblingsHaveRows: boolean;
+  loadStale: boolean;
+  watermarkFailed: boolean;
+  reconPartial: boolean;
+  hasRows: boolean;
+  hasStamp: boolean;
+  present: boolean;
+}): ImportHealthStatus {
+  if (input.watermarkFailed) return "failed";
+  if (input.missingRequired && input.emptyWhileSiblingsHaveRows) return "failed";
+  if (input.emptyWhileSiblingsHaveRows) return "failed";
+  if (input.tablesMissingRequired > 0 && input.tablesExpectedRequired > input.tablesMissingRequired) {
+    return "partial";
+  }
+  if (input.reconPartial) return "partial";
+  if (input.loadStale) return "stale";
+  if (input.hasRows || input.hasStamp) return "fresh";
+  if (input.present && !input.hasRows) return input.emptyWhileSiblingsHaveRows ? "failed" : "partial";
+  if (input.missingOptionalOnly || input.missingRequired) return "partial";
+  return "partial";
+}
+
+export function formatRowDelta(delta: number | null): string {
+  if (delta == null || !Number.isFinite(delta)) return "";
+  if (delta === 0) return "Δ 0";
+  const abs = Math.abs(delta).toLocaleString("en-US");
+  return delta > 0 ? "Δ +" + abs : "Δ −" + abs;
+}
+
+export function formatRowCount(n: number | null): string {
+  if (n == null || !Number.isFinite(n)) return "—";
+  return n.toLocaleString("en-US");
+}
+
+export function healthBanner(status: ImportHealthStatus): { tone: "ok" | "stale" | "partial" | "failed"; text: string } {
+  if (status === "failed") {
+    return {
+      tone: "failed",
+      text: "An Inform domain failed to land or is empty while other domains loaded. Confirm tonight’s extract before trusting those dashes.",
+    };
+  }
+  if (status === "partial") {
+    return {
+      tone: "partial",
+      text: "Some Inform tables landed incompletely — missing siblings, header/line gaps, or empty required extracts. Treat those domains as partial.",
+    };
+  }
+  if (status === "stale") {
+    return {
+      tone: "stale",
+      text: "Last extract load is older than a typical overnight sync. Confirm tonight’s Inform NTE job finished before trusting live dashboards.",
+    };
+  }
+  return {
+    tone: "ok",
+    text: "Inform extracts look healthy for this tenant. Last-success stamps are inside the overnight window and required tables have rows.",
+  };
+}
+
+export function summarizeHealth(status: ImportHealthStatus): string {
+  if (status === "failed") return "Failed";
+  if (status === "partial") return "Partial";
+  if (status === "stale") return "Stale";
+  return "Healthy";
+}
+
+export function watermarkLooksFailed(status: string, error: string): boolean {
+  const blob = (String(status || "") + " " + String(error || "")).toLowerCase();
+  if (!blob.trim()) return false;
+  if (/\b(ok|success|succeeded|complete|completed|done)\b/.test(blob) && !/(fail|error|abort)/.test(blob)) {
+    return false;
+  }
+  return /(fail|error|abort|partial|incomplete|timeout)/.test(blob);
+}
+
+function tablesForDomain(domainId: string, extra?: HealthTableDef[]) {
+  const out: HealthTableDef[] = [];
+  const source = extra && extra.length ? extra : HEALTH_TABLES;
+  for (let i = 0; i < source.length; i++) {
+    if (source[i].domainId === domainId) out.push(source[i]);
+  }
+  return out;
+}
+
+async function countDefinedTables(opts: {
+  query?: ImportHealthQueryFn;
+  schema: PublicSchema;
+  defs: HealthTableDef[];
+  companyTag: string;
+  previous?: Record<string, number> | null;
+}): Promise<ImportHealthTableCount[]> {
+  const jobs = opts.defs.map(function (def) {
+    const table = findSchemaTable(opts.schema.byTable, def.table);
+    if (!table) {
+      return Promise.resolve({
+        table: def.table,
+        present: false,
+        rows: null,
+        delta: null,
+        error: null,
+      } as ImportHealthTableCount);
+    }
+    const cols = opts.schema.byTable[table] || [];
+    const tenantCol = pickTenantColumn(colNames(cols));
+    return countTableRows({
+      query: opts.query,
+      table: table,
+      tenantCol: tenantCol,
+      companyTag: opts.companyTag,
+    }).then(function (result) {
+      const prior = opts.previous && opts.previous[def.table];
+      return {
+        table: def.table,
+        present: true,
+        rows: result.rows,
+        delta: result.rows != null && prior != null ? result.rows - prior : null,
+        error: result.error,
+      } as ImportHealthTableCount;
+    });
+  });
+  return Promise.all(jobs);
+}
+
+function sumRows(tables: ImportHealthTableCount[]) {
+  let total = 0;
+  let saw = false;
+  for (let i = 0; i < tables.length; i++) {
+    if (tables[i].rows == null) continue;
+    saw = true;
+    total += tables[i].rows || 0;
+  }
+  return saw ? total : null;
+}
+
+function sumDelta(tables: ImportHealthTableCount[]) {
+  let total = 0;
+  let saw = false;
+  for (let i = 0; i < tables.length; i++) {
+    if (tables[i].delta == null) continue;
+    saw = true;
+    total += tables[i].delta || 0;
+  }
+  return saw ? total : null;
+}
+
+export function buildDomainHealth(opts: {
+  id: string;
+  label: string;
+  freshness?: FreshnessDomainRow | null;
+  tables: ImportHealthTableCount[];
+  defs: HealthTableDef[];
+  siblingsHaveRows: boolean;
+  loadStale: boolean;
+  watermarkFailed: boolean;
+  reconPartial: boolean;
+}): ImportHealthDomain {
+  const defs = opts.defs;
+  let missingRequired = false;
+  let missingOptionalOnly = true;
+  let tablesMissingRequired = 0;
+  let tablesExpectedRequired = 0;
+  let present = false;
+  let hasRows = false;
+  for (let i = 0; i < defs.length; i++) {
+    const def = defs[i];
+    const row = opts.tables.filter(function (t) {
+      return t.table === def.table;
+    })[0];
+    const isPresent = !!(row && row.present);
+    if (isPresent) present = true;
+    if (isPresent && row && (row.rows || 0) > 0) hasRows = true;
+    if (def.required) {
+      tablesExpectedRequired += 1;
+      missingOptionalOnly = false;
+      if (!isPresent) {
+        missingRequired = true;
+        tablesMissingRequired += 1;
+      }
+    }
+  }
+  const emptyWhileSiblingsHaveRows = present && !hasRows && opts.siblingsHaveRows && tablesExpectedRequired > 0;
+  const stamp = opts.freshness ? opts.freshness.stamp : null;
+  const status = classifyDomainHealth({
+    missingRequired: missingRequired && !present,
+    missingOptionalOnly: missingOptionalOnly && !present,
+    tablesMissingRequired: tablesMissingRequired,
+    tablesExpectedRequired: tablesExpectedRequired,
+    emptyWhileSiblingsHaveRows: emptyWhileSiblingsHaveRows,
+    loadStale: opts.loadStale,
+    watermarkFailed: opts.watermarkFailed,
+    reconPartial: opts.reconPartial,
+    hasRows: hasRows,
+    hasStamp: !!(stamp && stamp.iso),
+    present: present,
+  });
+  let note = opts.freshness && opts.freshness.note ? opts.freshness.note : "";
+  if (status === "failed" && emptyWhileSiblingsHaveRows) {
+    note = "This domain is empty while other Inform extracts have rows.";
+  } else if (status === "partial" && tablesMissingRequired > 0) {
+    note = "A required sibling table is missing on Neon for this tenant.";
+  } else if (status === "partial" && opts.reconPartial) {
+    note = "Reconciliation found an obvious key-coverage gap in this domain.";
+  } else if (status === "stale") {
+    note = "Extract load timestamp is older than a typical overnight sync.";
+  }
+  return {
+    id: opts.id,
+    label: opts.label,
+    status: status,
+    lastSuccess: stamp,
+    asOf: opts.freshness ? opts.freshness.asOf : null,
+    missing: !present,
+    note: note,
+    tables: opts.tables,
+    rowTotal: sumRows(opts.tables),
+    rowDelta: sumDelta(opts.tables),
+  };
+}
+
+async function loadWatermarkErrors(opts: {
+  query?: ImportHealthQueryFn;
+  schema: PublicSchema;
+  companyTag: string;
+}): Promise<ImportHealthError[]> {
+  const names = listWatermarkTables(opts.schema.tableNames);
+  const out: ImportHealthError[] = [];
+  for (let i = 0; i < names.length; i++) {
+    const table = names[i];
+    if (!isWatermarkTableName(table)) continue;
+    const cols = opts.schema.byTable[table] || [];
+    const namesList = colNames(cols);
+    const stampCol = pickWatermarkStampColumn(namesList);
+    const statusCol = pickNamedColumn(namesList, WATERMARK_STATUS_CANDIDATES);
+    const errorCol = pickNamedColumn(namesList, WATERMARK_ERROR_CANDIDATES);
+    if (!statusCol && !errorCol) continue;
+    const tenantCol = pickTenantColumn(namesList);
+    const filt = tenantPred("t", tenantCol, opts.companyTag, 1);
+    const select: string[] = [];
+    if (statusCol) select.push(quoteIdent(statusCol) + " AS status");
+    if (errorCol) select.push(quoteIdent(errorCol) + " AS detail");
+    if (stampCol) select.push(quoteIdent(stampCol) + "::text AS stamp");
+    const order = stampCol ? " ORDER BY t." + quoteIdent(stampCol) + " DESC" : "";
+    const sql =
+      "SELECT " +
+      select.join(", ") +
+      " FROM " +
+      quoteRelation(table) +
+      " t" +
+      filt.sql +
+      order +
+      " LIMIT 8";
+    try {
+      const rows = await execHealthQuery(opts.query, sql, filt.params);
+      for (let r = 0; r < rows.length; r++) {
+        const status = String(rows[r].status == null ? "" : rows[r].status).trim();
+        const detail = String(rows[r].detail == null ? "" : rows[r].detail).trim();
+        if (!watermarkLooksFailed(status, detail)) continue;
+        out.push({
+          source: quoteRelation(table),
+          summary: status || "Extract reported a failure",
+          status: status,
+          detail: detail.slice(0, 280),
+        });
+      }
+    } catch {
+      // Watermark error reads are best-effort.
+    }
+  }
+  return out;
+}
+
+export const SNAPSHOT_MIN_INTERVAL_MS = 60 * 60 * 1000;
+
+export function shouldWriteSnapshot(opts: {
+  previousCapturedAt: string | null;
+  now?: Date;
+  countsChanged: boolean;
+  intervalMs?: number;
+}) {
+  if (!opts.previousCapturedAt) return true;
+  if (opts.countsChanged) return true;
+  const prev = new Date(opts.previousCapturedAt);
+  if (isNaN(prev.getTime())) return true;
+  const now = opts.now || new Date();
+  const gap = opts.intervalMs == null ? SNAPSHOT_MIN_INTERVAL_MS : opts.intervalMs;
+  return now.getTime() - prev.getTime() >= gap;
+}
+
+export function countsChanged(previous: Record<string, number> | null, next: Record<string, number> | null) {
+  if (!previous || !next) return true;
+  const keys: Record<string, boolean> = {};
+  const prevKeys = Object.keys(previous);
+  const nextKeys = Object.keys(next);
+  for (let i = 0; i < prevKeys.length; i++) keys[prevKeys[i]] = true;
+  for (let i = 0; i < nextKeys.length; i++) keys[nextKeys[i]] = true;
+  const all = Object.keys(keys);
+  for (let i = 0; i < all.length; i++) {
+    if ((previous[all[i]] || 0) !== (next[all[i]] || 0)) return true;
+  }
+  return false;
+}
+
+export function previousCountsFromSnapshot(payload: unknown): Record<string, number> | null {
+  if (!payload || typeof payload !== "object") return null;
+  const tables = (payload as { tables?: unknown }).tables;
+  if (!Array.isArray(tables)) return null;
+  const out: Record<string, number> = {};
+  for (let i = 0; i < tables.length; i++) {
+    const row = tables[i] as { table?: unknown; rows?: unknown };
+    const table = String(row.table || "").trim();
+    const rows = row.rows == null ? NaN : Number(row.rows);
+    if (!table || !Number.isFinite(rows)) continue;
+    out[table] = rows;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+export function snapshotPayloadFromDomains(domains: ImportHealthDomain[]) {
+  const tables: { table: string; rows: number | null; status: ImportHealthStatus }[] = [];
+  for (let i = 0; i < domains.length; i++) {
+    for (let t = 0; t < domains[i].tables.length; t++) {
+      tables.push({
+        table: domains[i].tables[t].table,
+        rows: domains[i].tables[t].rows,
+        status: domains[i].status,
+      });
+    }
+  }
+  return { tables: tables };
+}
+
+export async function loadImportHealth(opts: {
+  companyTag: string;
+  query?: ImportHealthQueryFn;
+  crmQuery?: ImportHealthQueryFn | null;
+  now?: Date;
+  previousCounts?: Record<string, number> | null;
+  reconPartialIds?: string[];
+}): Promise<ImportHealthReport> {
+  const companyTag = String(opts.companyTag || "").trim();
+  const now = opts.now || new Date();
+  const [freshness, schema] = await Promise.all([
+    loadDataFreshness({ companyTag: companyTag, query: opts.query, now: now }),
+    loadPublicSchema(opts.query),
+  ]);
+
+  const biCounts = await countDefinedTables({
+    query: opts.query,
+    schema: schema,
+    defs: HEALTH_TABLES,
+    companyTag: companyTag,
+    previous: opts.previousCounts || null,
+  });
+
+  const siblingsHaveRows = biCounts.some(function (row) {
+    return (row.rows || 0) > 0;
+  });
+
+  const errors = await loadWatermarkErrors({
+    query: opts.query,
+    schema: schema,
+    companyTag: companyTag,
+  });
+  const watermarkFailed = errors.length > 0;
+
+  const reconPartial: Record<string, boolean> = {};
+  const reconIds = opts.reconPartialIds || [];
+  for (let i = 0; i < reconIds.length; i++) reconPartial[reconIds[i]] = true;
+
+  const domains: ImportHealthDomain[] = [];
+  for (let d = 0; d < FRESHNESS_DOMAINS.length; d++) {
+    const def = FRESHNESS_DOMAINS[d];
+    const tables = biCounts.filter(function (row) {
+      return tablesForDomain(def.id).some(function (item) {
+        return item.table === row.table;
+      });
+    });
+    const freshRow = freshness.domains.filter(function (row) {
+      return row.id === def.id;
+    })[0];
+    const loadStale = !!(
+      freshRow &&
+      freshRow.stamp &&
+      (freshRow.stamp.kind === "load" || freshRow.stamp.kind === "watermark") &&
+      isStaleLoad(freshRow.stamp.iso, now)
+    );
+    domains.push(
+      buildDomainHealth({
+        id: def.id,
+        label: def.label,
+        freshness: freshRow || null,
+        tables: tables,
+        defs: tablesForDomain(def.id),
+        siblingsHaveRows: siblingsHaveRows,
+        loadStale: loadStale,
+        watermarkFailed: false,
+        reconPartial: !!reconPartial[def.id],
+      })
+    );
+  }
+
+  if (opts.crmQuery) {
+    try {
+      const crmSchema = await loadPublicSchema(opts.crmQuery);
+      const crmCounts = await countDefinedTables({
+        query: opts.crmQuery,
+        schema: crmSchema,
+        defs: CRM_HEALTH_TABLES,
+        companyTag: companyTag,
+        previous: opts.previousCounts || null,
+      });
+      const crmHasRows = crmCounts.some(function (row) {
+        return (row.rows || 0) > 0;
+      });
+      domains.push(
+        buildDomainHealth({
+          id: CRM_INFORM_DOMAIN.id,
+          label: CRM_INFORM_DOMAIN.label,
+          freshness: null,
+          tables: crmCounts,
+          defs: CRM_HEALTH_TABLES,
+          siblingsHaveRows: siblingsHaveRows || crmHasRows,
+          loadStale: false,
+          watermarkFailed: false,
+          reconPartial: !!reconPartial[CRM_INFORM_DOMAIN.id],
+        })
+      );
+    } catch (e: unknown) {
+      const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "CRM Inform probe failed";
+      errors.push({
+        source: "CRM Inform",
+        summary: "Could not read CRM Inform tables",
+        status: "error",
+        detail: message.slice(0, 280),
+      });
+      domains.push({
+        id: CRM_INFORM_DOMAIN.id,
+        label: CRM_INFORM_DOMAIN.label,
+        status: "partial",
+        lastSuccess: null,
+        asOf: null,
+        missing: true,
+        note: "CRM Inform warehouse could not be read. Ask Mike CRM accounts and contacts may still load on their own APIs.",
+        tables: [],
+        rowTotal: null,
+        rowDelta: null,
+      });
+    }
+  }
+
+  for (let i = 0; i < biCounts.length; i++) {
+    if (!biCounts[i].error) continue;
+    errors.push({
+      source: quoteRelation(biCounts[i].table),
+      summary: "Row count failed",
+      status: "error",
+      detail: String(biCounts[i].error).slice(0, 280),
+    });
+  }
+
+  const statuses: ImportHealthStatus[] = [];
+  for (let i = 0; i < domains.length; i++) {
+    if (domains[i].missing) continue;
+    statuses.push(domains[i].status);
+  }
+  let overallStatus = worstHealth(statuses);
+  if (watermarkFailed && rankHealth(overallStatus) < rankHealth("failed")) overallStatus = "failed";
+  if (freshness.stale && rankHealth(overallStatus) < rankHealth("stale")) overallStatus = "stale";
+
+  return {
+    timezone: freshness.timezone,
+    overall: freshness.overall,
+    overallStatus: overallStatus,
+    stale: freshness.stale || overallStatus === "stale",
+    staleHours: FRESHNESS_STALE_HOURS,
+    sourceMode: freshness.sourceMode,
+    sourceSummary: freshness.sourceSummary,
+    domains: domains,
+    errors: errors,
+    snapshotAt: null,
+    snapshotNote: "",
+    freshness: freshness,
+  };
+}

@@ -247,6 +247,7 @@ App: never CREATE on request path; probe + 503 `TODO(backend)` (**#164 LIVE**).
 | `ensureFollowUpSchema` | `collection_task_follow_ups` | Collections | **#163 LIVE** | S/I/U/D | **GRANTs applied** | A3 |
 | `ensureCustomerLogoSchema` | `collection_customer_logos` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
 | `ensureLetterheadSchema` | `collection_letterhead_settings` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
+| `ensureImportHealthSchema` | `import_health_snapshots` | Workspace Import health | Probe + CREATE IF NOT EXISTS | S/I | **app SQL** | — |
 
 No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABASE_URL`, not app DDL. `crm_user_salesman` is probe-only on BI (never CREATE).
 
@@ -279,6 +280,7 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 | `app/lib/nteReadIndexes.sql` | indexes on NTE extracts | BI | BI | **owner only** — not GET path; **never ADD COLUMN** |
 | `app/lib/crm/schema.sql` | crm_* + nte GRANT | CRM | CRM | **#164 canonical Pack B — applied** (pack adds `password_hash` REVOKE). Post-pack: quotes/SO SELECT, `crm_geo_cache`, crm_* follow-up columns. **No commission columns. No NTE_* ALTER.** |
 | `app/lib/crm/contactOverrides.sql` | `crm_contact_overrides` | CRM contacts | BI | App-owned email / phone / job-title overrides. Probe then CREATE IF NOT EXISTS on **BI** `DATABASE_URL`. Never ALTER `NTE_*`. |
+| `app/lib/importHealth/schema.sql` | `import_health_snapshots` | Workspace Import health | BI | App-owned row-count snapshots for extract deltas. Probe then CREATE IF NOT EXISTS. **No NTE_* ALTER.** |
 | `app/lib/crm/activity.sql` | `crm_activities` | CRM | CRM | Schema lock |
 | `app/lib/crm/audit.sql` | `crm_audit_events` | CRM | CRM | Schema lock |
 

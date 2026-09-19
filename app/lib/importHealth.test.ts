@@ -1,0 +1,251 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+import {
+  classifyDomainHealth,
+  countsChanged,
+  formatRowCount,
+  formatRowDelta,
+  healthBanner,
+  loadImportHealth,
+  previousCountsFromSnapshot,
+  shouldWriteSnapshot,
+  snapshotPayloadFromDomains,
+  summarizeHealth,
+  watermarkLooksFailed,
+  worstHealth,
+  type ImportHealthQueryFn,
+} from "./importHealth";
+import { NAV_SECTIONS, SETTINGS_TAB_ID } from "./nav/tabs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../..");
+
+function read(rel: string) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+test("health rank prefers failed over partial over stale over fresh", function () {
+  assert.equal(worstHealth(["fresh", "stale"]), "stale");
+  assert.equal(worstHealth(["stale", "partial"]), "partial");
+  assert.equal(worstHealth(["partial", "failed", "fresh"]), "failed");
+  assert.equal(summarizeHealth("fresh"), "Healthy");
+  assert.equal(summarizeHealth("stale"), "Stale");
+  assert.equal(healthBanner("stale").tone, "stale");
+  assert.equal(healthBanner("failed").tone, "failed");
+  assert.match(healthBanner("stale").text, /overnight sync/);
+});
+
+test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function () {
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: true,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 1,
+      tablesExpectedRequired: 1,
+      emptyWhileSiblingsHaveRows: true,
+      loadStale: false,
+      watermarkFailed: false,
+      reconPartial: false,
+      hasRows: false,
+      hasStamp: false,
+      present: false,
+    }),
+    "failed"
+  );
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: false,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 1,
+      tablesExpectedRequired: 2,
+      emptyWhileSiblingsHaveRows: false,
+      loadStale: false,
+      watermarkFailed: false,
+      reconPartial: false,
+      hasRows: true,
+      hasStamp: true,
+      present: true,
+    }),
+    "partial"
+  );
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: false,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 0,
+      tablesExpectedRequired: 1,
+      emptyWhileSiblingsHaveRows: false,
+      loadStale: true,
+      watermarkFailed: false,
+      reconPartial: false,
+      hasRows: true,
+      hasStamp: true,
+      present: true,
+    }),
+    "stale"
+  );
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: false,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 0,
+      tablesExpectedRequired: 1,
+      emptyWhileSiblingsHaveRows: false,
+      loadStale: false,
+      watermarkFailed: false,
+      reconPartial: false,
+      hasRows: true,
+      hasStamp: true,
+      present: true,
+    }),
+    "fresh"
+  );
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: false,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 0,
+      tablesExpectedRequired: 1,
+      emptyWhileSiblingsHaveRows: false,
+      loadStale: false,
+      watermarkFailed: false,
+      reconPartial: true,
+      hasRows: true,
+      hasStamp: true,
+      present: true,
+    }),
+    "partial"
+  );
+});
+
+test("watermarkLooksFailed reads extract status language and ignores success", function () {
+  assert.equal(watermarkLooksFailed("success", ""), false);
+  assert.equal(watermarkLooksFailed("failed", "timeout"), true);
+  assert.equal(watermarkLooksFailed("partial", "lines skipped"), true);
+  assert.equal(watermarkLooksFailed("", ""), false);
+});
+
+test("row count and delta labels stay coach-readable", function () {
+  assert.equal(formatRowCount(12481), "12,481");
+  assert.equal(formatRowCount(null), "—");
+  assert.equal(formatRowDelta(32), "Δ +32");
+  assert.equal(formatRowDelta(-8), "Δ −8");
+  assert.equal(formatRowDelta(0), "Δ 0");
+  assert.equal(formatRowDelta(null), "");
+});
+
+test("snapshot payload round-trips table counts for deltas", function () {
+  const payload = snapshotPayloadFromDomains([
+    {
+      id: "invoices",
+      label: "Invoices",
+      status: "fresh",
+      lastSuccess: null,
+      asOf: null,
+      missing: false,
+      note: "",
+      tables: [
+        { table: "nte_invoice_h", present: true, rows: 100, delta: null, error: null },
+        { table: "nte_invoice_d", present: true, rows: 400, delta: null, error: null },
+      ],
+      rowTotal: 500,
+      rowDelta: null,
+    },
+  ]);
+  const counts = previousCountsFromSnapshot(payload);
+  assert.equal(counts && counts["nte_invoice_h"], 100);
+  assert.equal(counts && counts["nte_invoice_d"], 400);
+  assert.equal(countsChanged(counts, { "nte_invoice_h": 100, "nte_invoice_d": 400 }), false);
+  assert.equal(countsChanged(counts, { "nte_invoice_h": 120, "nte_invoice_d": 400 }), true);
+  assert.equal(shouldWriteSnapshot({ previousCapturedAt: null, countsChanged: false }), true);
+  assert.equal(
+    shouldWriteSnapshot({
+      previousCapturedAt: "2026-09-19T12:00:00.000Z",
+      now: new Date("2026-09-19T12:10:00.000Z"),
+      countsChanged: false,
+    }),
+    false
+  );
+  assert.equal(
+    shouldWriteSnapshot({
+      previousCapturedAt: "2026-09-19T12:00:00.000Z",
+      now: new Date("2026-09-19T12:10:00.000Z"),
+      countsChanged: true,
+    }),
+    true
+  );
+});
+
+test("loadImportHealth marks invoices fresh with counts and inventory partial when a sibling is missing", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [{ table_name: "nte_invoice_h" }, { table_name: "nte_invoice_d" }, { table_name: "nte_inventory_value" }];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "inv_date", data_type: "text" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_inventory_value", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_inventory_value", column_name: "tenant_id", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_invoice_h") >= 0) return [{ n: 120 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_invoice_d") >= 0) return [{ n: 480 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_inventory_value") >= 0) return [{ n: 900 }];
+    if (text.indexOf("nte_invoice_h") >= 0 && text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T06:00:00.000Z" }];
+    if (text.indexOf("nte_inventory_value") >= 0 && text.indexOf("loaded_at") >= 0) {
+      return [{ stamp: "2026-09-19T06:02:00.000Z" }];
+    }
+    return [];
+  };
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: query,
+    now: new Date("2026-09-19T10:00:00.000Z"),
+    previousCounts: { "nte_invoice_h": 100, "nte_invoice_d": 470 },
+  });
+  const invoices = report.domains.find(function (row) {
+    return row.id === "invoices";
+  });
+  const inventory = report.domains.find(function (row) {
+    return row.id === "inventory";
+  });
+  assert.equal(invoices && invoices.status, "fresh");
+  assert.equal(invoices && invoices.tables[0].rows, 120);
+  assert.equal(invoices && invoices.tables[0].delta, 20);
+  assert.equal(inventory && inventory.status, "partial");
+  assert.equal(report.overallStatus, "partial");
+  assert.doesNotMatch(report.sourceSummary, /Hermes/i);
+  assert.doesNotMatch(JSON.stringify(report.domains), /commission/i);
+});
+
+test("loadImportHealth stays off CREATE and nte ALTER", function () {
+  const lib = read("app/lib/importHealth.ts");
+  const recon = read("app/lib/importRecon.ts");
+  const load = read("app/lib/importHealthLoad.ts");
+  assert.doesNotMatch(lib, /CREATE TABLE/);
+  assert.doesNotMatch(lib, /ALTER TABLE/);
+  assert.doesNotMatch(recon, /CREATE TABLE/);
+  assert.doesNotMatch(recon, /ALTER TABLE/);
+  assert.doesNotMatch(load, /ALTER TABLE/);
+  assert.match(read("app/lib/importHealthStore.ts"), /SELECT 1 FROM public\.import_health_snapshots LIMIT 0/);
+  assert.match(read("app/lib/importHealthStore.ts"), /CREATE TABLE IF NOT EXISTS public\.import_health_snapshots/);
+});
+
+test("Workspace Import health stays on the Data freshness route", function () {
+  const workspace = NAV_SECTIONS.find(function (section) {
+    return section.id === SETTINGS_TAB_ID;
+  });
+  if (!workspace) throw new Error("missing Workspace");
+  const freshness = workspace.subtabs.find(function (tab) {
+    return tab.path === "/settings/freshness";
+  });
+  assert.ok(freshness);
+  assert.equal(freshness.name, "Data freshness");
+});
