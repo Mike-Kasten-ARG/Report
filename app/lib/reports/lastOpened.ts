@@ -1,4 +1,11 @@
-const KEY = "mcubed.report-opened.v1";
+import { compareLastOpenedAt } from "../builderOpens/normalize";
+import {
+  DASHBOARD_OPENED_STORAGE_KEY,
+  REPORT_OPENED_STORAGE_KEY,
+} from "../builderOpens/types";
+import { localOpenedAt, markOpenedLocal, postOpened } from "../builderOpens/client";
+
+const KEY = REPORT_OPENED_STORAGE_KEY;
 
 function readMap(): Record<string, string> {
   if (typeof window === "undefined") return {};
@@ -21,18 +28,35 @@ export function markReportOpened(id: string) {
   } catch {
     /* ignore quota */
   }
+  postOpened("report", id);
+}
+
+export function markDashboardOpened(id: string) {
+  markOpenedLocal("dashboard", id);
+  postOpened("dashboard", id);
 }
 
 export function reportOpenedAt(id: string): string | null {
   const value = readMap()[id];
-  return value || null;
+  return value || localOpenedAt("report", id);
 }
 
-export function compareLastOpened(aId: string, aUpdated: string, bId: string, bUpdated: string): number {
-  const aOpen = reportOpenedAt(aId);
-  const bOpen = reportOpenedAt(bId);
-  const a = aOpen || aUpdated || "";
-  const b = bOpen || bUpdated || "";
-  if (a === b) return 0;
-  return a < b ? 1 : -1;
+export function dashboardOpenedAt(id: string): string | null {
+  return localOpenedAt("dashboard", id);
 }
+
+export function compareLastOpened(
+  aId: string,
+  aUpdated: string,
+  bId: string,
+  bUpdated: string,
+  aOpened?: string | null,
+  bOpened?: string | null
+): number {
+  const aOpen = aOpened || reportOpenedAt(aId);
+  const bOpen = bOpened || reportOpenedAt(bId);
+  return compareLastOpenedAt(aOpen, aUpdated, bOpen, bUpdated);
+}
+
+export { DASHBOARD_OPENED_STORAGE_KEY, REPORT_OPENED_STORAGE_KEY, compareLastOpenedAt };
+export { sortByLastOpened } from "../builderOpens/normalize";

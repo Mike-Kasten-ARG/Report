@@ -58,8 +58,8 @@ export type SavedDashboard = {
   canWrite: boolean;
   createdAt: string;
   updatedAt: string;
-  /** Read-only. Coder 2 persistence may stamp this; list hygiene never writes it. */
-  lastOpenedAt?: string | null;
+  /** Tenant+user last open from mike_builder_opens. List hygiene never writes it. */
+  lastOpenedAt: string | null;
 };
 
 export type DashboardListItem = {
@@ -79,11 +79,8 @@ export type DashboardListItem = {
   draft: boolean;
   templateId: string | null;
   widgetTypes: string[];
-  /**
-   * Read-only sort hint. Coder 2 owns last-opened persistence
-   * (GET /api/dashboard-builder/last-opened). List hygiene never writes this.
-   */
-  lastOpenedAt?: string | null;
+  /** Read-only. Stamped by GET /api/builder/opens + list attach. */
+  lastOpenedAt: string | null;
 };
 
 export type DashboardTemplateMeta = {

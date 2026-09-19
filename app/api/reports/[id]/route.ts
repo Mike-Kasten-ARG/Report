@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
+import { markOpenedSafe } from "../../../lib/builderOpens";
 import { deleteReport, getReport, MIKES_REPORT_BUILDER_TAB_ID, normalizeDoc, updateReport } from "../../../lib/reports";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,15 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
     if (!scoped.ok) return scoped.response;
     const report = await getReport(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
-    return NextResponse.json({ report: report });
+    const openedAt = await markOpenedSafe({
+      tenantId: scoped.tenant.tenantId,
+      userId: scoped.tenant.userId,
+      kind: "report",
+      itemId: report.id,
+    });
+    return NextResponse.json({
+      report: Object.assign({}, report, { lastOpenedAt: openedAt || report.lastOpenedAt }),
+    });
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to load report" }, { status: 500 });
   }

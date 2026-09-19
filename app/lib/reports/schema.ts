@@ -1,3 +1,4 @@
+import { attachLastOpenedAt, openedAtMapSafe } from "../builderOpens";
 import { getSql } from "../db";
 import { newId, isUuid } from "./ids";
 import { uniqueReportName } from "./names";
@@ -175,6 +176,7 @@ function rowToSaved(row: any, viewerUserId: string): SavedReport {
     mine: !!(createdBy && createdBy === viewerUserId),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),
+    lastOpenedAt: null,
   };
 }
 
@@ -195,6 +197,7 @@ function toListItem(saved: SavedReport, emailEnabled: boolean): ReportListItem {
     draft: isDraftDoc(saved.doc),
     templateId: saved.doc.templateId || null,
     blockTypes: listBlockTypes(saved.doc),
+    lastOpenedAt: saved.lastOpenedAt,
   };
 }
 
@@ -225,7 +228,8 @@ export async function listReports(
       if (item.archived && !includeArchived) continue;
       out.push(item);
     }
-    return out;
+    const opens = await openedAtMapSafe(tenantId, owner, "report");
+    return attachLastOpenedAt(out, opens);
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(reportsDbSetupError(e));
@@ -285,7 +289,10 @@ export async function getReport(
             AND (created_by = ${owner} OR shared IS TRUE)
           LIMIT 1
         `;
-    return rows && rows[0] ? rowToSaved(rows[0], owner) : null;
+    if (!(rows && rows[0])) return null;
+    const saved = rowToSaved(rows[0], owner);
+    const opens = await openedAtMapSafe(tenantId, owner, "report");
+    return attachLastOpenedAt([saved], opens)[0];
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(reportsDbSetupError(e));

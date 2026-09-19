@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
+import { markOpenedSafe } from "../../../lib/builderOpens";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
 import {
   deleteDashboard,
@@ -26,7 +27,15 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
     if (!scoped.ok) return scoped.response;
     const dashboard = await getDashboard(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     if (!dashboard) return NextResponse.json({ error: "Dashboard not found" }, { status: 404 });
-    return NextResponse.json({ dashboard: dashboard });
+    const openedAt = await markOpenedSafe({
+      tenantId: scoped.tenant.tenantId,
+      userId: scoped.tenant.userId,
+      kind: "dashboard",
+      itemId: dashboard.id,
+    });
+    return NextResponse.json({
+      dashboard: Object.assign({}, dashboard, { lastOpenedAt: openedAt || dashboard.lastOpenedAt }),
+    });
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to load dashboard" }, { status: 500 });
   }

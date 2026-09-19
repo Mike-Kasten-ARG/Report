@@ -1,3 +1,11 @@
+import {
+  normalizePageSize as normalizeSavedPageSize,
+  normalizeSavedView,
+  normalizeSavedViews,
+  tableViewsStorageKey,
+} from "./savedViews/normalize";
+import { TABLE_VIEWS_STORAGE_PREFIX } from "./savedViews/types";
+
 export const TABLE_PAGE_SIZES = [10, 20, 50, 100] as const;
 
 export type TableSortDir = "asc" | "desc";
@@ -19,8 +27,6 @@ export type TableViewState = {
   q: string;
 };
 
-const STORAGE_PREFIX = "mcubed.table-views.v1.";
-
 export function defaultTableView(pageSize: number): TableViewState {
   return {
     hiddenKeys: [],
@@ -32,16 +38,11 @@ export function defaultTableView(pageSize: number): TableViewState {
 }
 
 export function normalizePageSize(value: unknown, fallback = 20): number {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  const rounded = Math.round(n);
-  if (rounded < 5) return 5;
-  if (rounded > 200) return 200;
-  return rounded;
+  return normalizeSavedPageSize(value, fallback);
 }
 
 export function storageKey(viewId: string): string {
-  return STORAGE_PREFIX + String(viewId || "default").slice(0, 120);
+  return tableViewsStorageKey(viewId);
 }
 
 export function readSavedViews(viewId: string): SavedTableView[] {
@@ -49,28 +50,13 @@ export function readSavedViews(viewId: string): SavedTableView[] {
   try {
     const raw = window.localStorage.getItem(storageKey(viewId));
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: SavedTableView[] = [];
-    for (let i = 0; i < parsed.length; i++) {
-      const row = parsed[i];
-      if (!row || typeof row !== "object") continue;
-      const name = String(row.name || "").trim().slice(0, 40);
-      if (!name) continue;
-      out.push({
-        name: name,
-        hiddenKeys: Array.isArray(row.hiddenKeys) ? row.hiddenKeys.map(String).slice(0, 40) : [],
-        sortKey: row.sortKey ? String(row.sortKey).slice(0, 60) : null,
-        sortDir: row.sortDir === "desc" ? "desc" : "asc",
-        pageSize: normalizePageSize(row.pageSize),
-        q: String(row.q || "").slice(0, 80),
-      });
-    }
-    return out.slice(0, 12);
+    return normalizeSavedViews(JSON.parse(raw));
   } catch {
     return [];
   }
 }
+
+export { normalizeSavedView, normalizeSavedViews, TABLE_VIEWS_STORAGE_PREFIX };
 
 export function writeSavedViews(viewId: string, views: SavedTableView[]) {
   if (typeof window === "undefined") return;

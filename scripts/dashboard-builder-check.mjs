@@ -92,6 +92,10 @@ check("thumbnails", /DashboardThumb/.test(listUi));
 check("no coder2 persistence tables here", !/dashboard_last_opened/.test(schemaTs) && !/dashboard_saved_views/.test(schemaTs) && !/dashboard_last_opened/.test(schemaSql));
 check("no dashboard-builder write routes", !/method: "POST"/.test(read("app/lib/dashboards/lastOpenedRead.ts")));
 check("reads coder2 opens get without posting", /CODER2_BUILDER_OPENS_GET/.test(read("app/lib/dashboards/lastOpenedRead.ts")) && !/\/api\/builder\/opens/.test(studioUi));
+check("lastOpenedAt on list items", /lastOpenedAt: string \| null/.test(types));
+check("opens attached without ALTER mike_dashboards", /openedAtMapSafe/.test(schemaTs) && !/ALTER TABLE/.test(schemaTs) && !/ALTER TABLE/.test(schemaSql));
+check("GET marks last opened", /markOpenedSafe/.test(itemApi));
+check("builder opens prefix", /"\/api\/builder"/.test(tabs));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

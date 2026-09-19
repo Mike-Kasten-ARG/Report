@@ -105,6 +105,8 @@ export type SavedReport = {
   mine: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Tenant+user last open. Null until this viewer opens it. */
+  lastOpenedAt: string | null;
 };
 
 export type ReportListItem = {
@@ -123,6 +125,7 @@ export type ReportListItem = {
   draft: boolean;
   templateId: string | null;
   blockTypes: string[];
+  lastOpenedAt: string | null;
 };
 
 export type ReportSchedule = {
