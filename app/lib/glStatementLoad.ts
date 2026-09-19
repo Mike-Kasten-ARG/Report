@@ -93,10 +93,11 @@ export async function loadBuiltStatement(opts: {
   tenantId?: string | null;
   kind?: StatementKind;
 }): Promise<BuiltStatement> {
+  const url = new URL(opts.request.url);
   const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-  const asOf = statementAsOfForColumns(resolved.periods, fiscal.year, fiscal.month);
-  const kind = opts.kind || parseStatementKind(new URL(opts.request.url).searchParams.get("kind"));
+  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
   const saved = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -105,7 +106,7 @@ export async function loadBuiltStatement(opts: {
   const budget = await loadStatementBudget(
     opts.tenantId,
     asOf.year || fiscal.year || 0,
-    new URL(opts.request.url).searchParams.get("budgetId")
+    url.searchParams.get("budgetId")
   );
   return buildStatement({
     kind: kind,
@@ -134,16 +135,14 @@ export async function loadStatementPackage(opts: {
   bs: BuiltStatement;
   cashFlow: CashFlowStatement | null;
 }> {
+  const url = new URL(opts.request.url);
   const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const calendar = statementCalendarAsOf(resolved.period, resolved.query);
-  const asOf = statementAsOfForColumns(resolved.periods, fiscal.year, fiscal.month);
+  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const year = asOf.year || fiscal.year;
-  const budget = await loadStatementBudget(
-    opts.tenantId,
-    asOf.year || fiscal.year || 0,
-    new URL(opts.request.url).searchParams.get("budgetId")
-  );
+  const month = asOf.period || fiscal.month;
+  const budget = await loadStatementBudget(opts.tenantId, asOf.year || fiscal.year || 0, url.searchParams.get("budgetId"));
   const plLayout = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -168,13 +167,13 @@ export async function loadStatementPackage(opts: {
   }
   return {
     year: year,
-    month: fiscal.month,
+    month: month,
     periodCount: resolved.periods.length,
     pl: buildStatement({
       kind: "pl",
       periods: resolved.periods,
-      year: asOf.year || fiscal.year,
-      month: asOf.period || fiscal.month,
+      year: year,
+      month: month,
       mapping: plLayout.mapping,
       layout: plLayout.layout,
       layoutName: plLayout.layoutName,
@@ -186,8 +185,8 @@ export async function loadStatementPackage(opts: {
     bs: buildStatement({
       kind: "bs",
       periods: resolved.periods,
-      year: asOf.year || fiscal.year,
-      month: asOf.period || fiscal.month,
+      year: year,
+      month: month,
       mapping: bsLayout.mapping,
       layout: bsLayout.layout,
       layoutName: bsLayout.layoutName,

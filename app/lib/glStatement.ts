@@ -5,9 +5,10 @@
  *
  * This lane: statement columns + $/% variance (CM / YTD / PY / budget / vs PY / vs budget).
  *
- * Coder 1 (period foundation, draft #287, not Ready): selector + fetch live in
- * app/lib/financial-reporting. Do not add those here. Period as-of goes through
- * statementAsOfForColumns (shim) until we rebase onto #287.
+ * Coder 1 period contract: import parseReportingPeriodQuery /
+ * catalogReportingPeriods / resolveReportingPeriod from
+ * app/lib/financial-reporting (see glStatementPeriod.ts). Do not add selector
+ * UI or loadFinancialReportingPackage here.
  *
  * Coder 3 owns Statement UI chrome + saved layouts builder — do not expand
  * mapping/layout store from this file.

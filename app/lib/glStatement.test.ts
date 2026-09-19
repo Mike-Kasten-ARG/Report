@@ -17,6 +17,7 @@ import {
 } from "./glStatement";
 import { buildStatementPdf } from "./glStatementPdf";
 import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
+import { catalogReportingPeriods, parseReportingPeriodQuery, resolveReportingPeriod } from "app/lib/financial-reporting";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
   return {
@@ -154,14 +155,43 @@ test("pickStatementBudget prefers an active budget for the fiscal year", functio
   assert.equal(pinned && pinned.id, "other");
 });
 
-test("period adapter shims existing as-of and points at Coder 1 financial-reporting", function () {
+test("period adapter uses resolveReportingPeriod from app/lib/financial-reporting", function () {
   const periods = [
-    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, fiscalYear: "26", amount: 100, endBal: 1200 }),
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      period: 3,
+      fiscalYear: "26",
+      endDate: "2025-09-30",
+      amount: 100,
+      endBal: 100,
+    }),
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      period: 1,
+      fiscalYear: "26",
+      endDate: "2025-07-31",
+      amount: 10,
+      endBal: 10,
+    }),
   ];
-  const shim = statementAsOfForColumns(periods, 2026, 12);
-  const existing = resolveStatementAsOf(periods, 2026, 12);
-  assert.deepEqual(shim, existing);
+  const params = new URLSearchParams("year=2026&month=3");
+  const asOf = statementAsOfForColumns(periods, params);
+  const selected = resolveReportingPeriod(
+    catalogReportingPeriods(periods),
+    parseReportingPeriodQuery(params)
+  );
   assert.equal(CODER_1_PERIOD_IMPORT, "app/lib/financial-reporting");
+  assert.ok(selected);
+  assert.equal(asOf.year, selected.fiscalYear);
+  assert.equal(asOf.period, selected.fiscalPeriod);
+  assert.equal(asOf.label, selected.fiscalLabel);
+  assert.equal(asOf.year, 2026);
+  assert.equal(asOf.period, 3);
+  assert.equal(asOf.label, "FY 2026 P03");
 });
 
 test("shared statement columns cover current, YTD, prior year, budget, and both variances", function () {
@@ -245,8 +275,11 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
   assert.equal(load.indexOf("FinancialPeriodSelector") >= 0, false);
+  assert.equal(load.indexOf("loadFinancialReportingPackage") >= 0, false);
   const periodAdapter = readFileSync(new URL("./glStatementPeriod.ts", import.meta.url), "utf8");
-  assert.equal(periodAdapter.indexOf("TODO(coder-1)") >= 0, true);
-  assert.equal(periodAdapter.indexOf("app/lib/financial-reporting") >= 0, true);
-  assert.equal(periodAdapter.indexOf("FinancialPeriodSelector") >= 0, true);
+  assert.equal(periodAdapter.indexOf("TODO(coder-1)") >= 0, false);
+  assert.equal(periodAdapter.indexOf("from \"app/lib/financial-reporting\"") >= 0, true);
+  assert.equal(periodAdapter.indexOf("parseReportingPeriodQuery") >= 0, true);
+  assert.equal(periodAdapter.indexOf("catalogReportingPeriods") >= 0, true);
+  assert.equal(periodAdapter.indexOf("resolveReportingPeriod") >= 0, true);
 });
