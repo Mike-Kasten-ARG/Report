@@ -46,7 +46,19 @@ export type ImportHealthSourceMode = "job-log" | "watermark" | "load-column" | "
 
 export type ImportHealthError = {
   source: string;
-  message: string;
+  summary: string;
+  status: string;
+  detail: string;
+  /** Alias of summary — older callers / docs. */
+  message?: string;
+};
+
+export type ImportHealthTableCount = {
+  table: string;
+  present: boolean;
+  rows: number | null;
+  delta: number | null;
+  error: string | null;
 };
 
 export type ImportJobRow = {
@@ -71,11 +83,17 @@ export type ImportHealthDomainRow = {
   label: string;
   status: ImportHealthStatus;
   lifecycle: ImportJobLifecycle;
+  /** Same as lastSuccess — current Workspace freshness cards read `stamp`. */
+  stamp: FreshnessStamp | null;
   lastSuccess: FreshnessStamp | null;
   lastFailure: FreshnessStamp | null;
+  asOf: FreshnessStamp | null;
   stale: boolean;
   missing: boolean;
   note: string;
+  tables: ImportHealthTableCount[];
+  rowTotal: number | null;
+  rowDelta: number | null;
 };
 
 export type ImportHealthOverall = {
@@ -265,11 +283,14 @@ export function classifyJobHealth(opts: {
   return { health: "fresh", stale: false, staleReason: null };
 }
 
-export function overallHealthFromJobs(jobs: Array<{ health: ImportHealthStatus; missing?: boolean }>) {
+export function overallHealthFromJobs(
+  jobs: Array<{ health?: ImportHealthStatus; status?: ImportHealthStatus; missing?: boolean }>
+) {
   const statuses: ImportHealthStatus[] = [];
   for (let i = 0; i < jobs.length; i++) {
     if (jobs[i].missing) continue;
-    statuses.push(jobs[i].health);
+    const status = jobs[i].health || jobs[i].status;
+    if (status) statuses.push(status);
   }
   if (!statuses.length) return "failed";
   const hasFailed = statuses.indexOf("failed") >= 0;
@@ -410,11 +431,16 @@ export function domainToHealthRow(
     label: row.label,
     status: status,
     lifecycle: lifecycle,
-    lastSuccess: lastSuccess,
+    stamp: lastSuccess || row.stamp,
+    lastSuccess: lastSuccess || row.stamp,
     lastFailure: overlay && overlay.lastFailure ? overlay.lastFailure : null,
+    asOf: row.asOf,
     stale: classified.stale,
     missing: row.missing,
     note: overlay && overlay.error ? overlay.error : row.note,
+    tables: [],
+    rowTotal: null,
+    rowDelta: null,
   };
 }
 
@@ -682,7 +708,7 @@ async function loadJobLogs(opts: {
       rows = await execQuery(opts.query, sql, filt.params);
     } catch (e: unknown) {
       const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "job log query failed";
-      errors.push({ source: table, message: message });
+      errors.push({ source: table, summary: message, status: "error", detail: message, message: message });
       continue;
     }
     if (!rows.length) continue;
@@ -769,12 +795,36 @@ function jobsFromFreshness(freshness: FreshnessReport, now: Date): ImportJobRow[
   return jobs;
 }
 
+export function emptyReconReport() {
+  return {
+    checks: [] as Array<{
+      id: string;
+      label: string;
+      domainId: string;
+      status: "ok" | "watch" | "gap" | "missing" | "skipped";
+      expected: string;
+      landed: string;
+      gapCount: number | null;
+      gapLabel: string;
+      note: string;
+      samples: Array<{ key: string; customer?: string; salesman?: string }>;
+    }>,
+    partialDomainIds: [] as string[],
+    summary: "Reconciliation checks are not computed on this job-health path. pipeline.jobs has last success, last failure, running, and queued.",
+  };
+}
+
 export function importHealthForFreshnessApi(report: ImportHealthReport) {
   return {
     health: report.overall.health,
+    overallStatus: report.overall.health,
     errors: report.errors,
     healthDomains: report.domains,
     pipeline: report,
+    snapshotAt: report.checkedAt,
+    snapshotNote:
+      "Row-count deltas are not stored on this job-health path. Use pipeline.jobs for last success, last failure, running, and queued.",
+    recon: emptyReconReport(),
   };
 }
 

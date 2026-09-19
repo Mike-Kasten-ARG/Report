@@ -241,8 +241,10 @@ test("Data freshness page is chrome-first and the API is Workspace-gated", funct
   assert.match(api, /timezone: report.timezone/);
   assert.match(api, /overall: report.overall/);
   assert.match(api, /stale: report.stale/);
+  assert.match(api, /overallStatus: extra.overallStatus/);
   assert.match(api, /health: extra.health/);
   assert.match(api, /pipeline: extra.pipeline/);
+  assert.match(api, /lastSuccess/);
   assert.match(lib, /information_schema/);
   assert.match(lib, /loaded_at/);
   assert.doesNotMatch(lib, /CREATE TABLE/);

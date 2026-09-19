@@ -51,21 +51,47 @@ export async function GET() {
         })
       );
     } catch (healthErr: unknown) {
+      const message =
+        healthErr && (healthErr as { message?: string }).message
+          ? String((healthErr as { message: string }).message)
+          : "Failed to load import pipeline health";
       extra.errors = [
         {
           source: "import-health",
-          message:
-            healthErr && (healthErr as { message?: string }).message
-              ? String((healthErr as { message: string }).message)
-              : "Failed to load import pipeline health",
+          summary: message,
+          status: "error",
+          detail: message,
+          message: message,
         },
       ];
     }
+    const healthById: Record<string, (typeof extra.healthDomains)[number]> = {};
+    for (let i = 0; i < extra.healthDomains.length; i++) {
+      healthById[extra.healthDomains[i].id] = extra.healthDomains[i];
+    }
+    const domains = report.domains.map(function (row) {
+      const health = healthById[row.id];
+      return {
+        id: row.id,
+        label: row.label,
+        stamp: row.stamp,
+        lastSuccess: health ? health.lastSuccess : row.stamp,
+        asOf: row.asOf,
+        missing: row.missing,
+        note: health && health.note ? health.note : row.note,
+        status: health ? health.status : report.stale ? "stale" : "fresh",
+        tables: health ? health.tables : [],
+        rowTotal: health ? health.rowTotal : null,
+        rowDelta: health ? health.rowDelta : null,
+      };
+    });
     return demoJson({
       timezone: report.timezone,
       overall: report.overall,
+      overallStatus: extra.overallStatus,
       stale: report.stale,
-      domains: report.domains,
+      staleHours: IMPORT_HEALTH_STALE_HOURS,
+      domains: domains,
       sourceMode: report.sourceMode,
       sourceSummary: report.sourceSummary,
       tenantLabel: tenantDisplayLabel({
@@ -76,6 +102,9 @@ export async function GET() {
       errors: extra.errors,
       healthDomains: extra.healthDomains,
       pipeline: extra.pipeline,
+      snapshotAt: extra.snapshotAt,
+      snapshotNote: extra.snapshotNote,
+      recon: extra.recon,
     });
   } catch (e: unknown) {
     const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Failed to load data freshness";

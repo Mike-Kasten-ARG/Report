@@ -354,7 +354,7 @@ test("as-of-only extracts stay fresh and never invent a failed job", async funct
   });
   assert.equal(invoices && invoices.status, "fresh");
   assert.equal(invoices && invoices.lifecycle, "unknown");
-  assert.equal(invoices && invoices.lastSuccess, null);
+  assert.equal(invoices && invoices.lastSuccess && invoices.lastSuccess.kind, "as-of");
 });
 
 test("freshness API helper keeps existing fields and adds health / pipeline", function () {
@@ -381,9 +381,12 @@ test("freshness API helper keeps existing fields and adds health / pipeline", fu
     sourceSummary: "empty",
   });
   assert.equal(extra.health, "fresh");
+  assert.equal(extra.overallStatus, "fresh");
   assert.deepEqual(extra.errors, []);
   assert.ok(extra.pipeline);
   assert.equal(extra.pipeline.overall.lifecycle, "success");
+  assert.ok(extra.recon);
+  assert.deepEqual(extra.recon.checks, []);
 });
 
 test("import health is read-only, Workspace-gated, and never mentions Hermes", function () {
@@ -398,6 +401,8 @@ test("import health is read-only, Workspace-gated, and never mentions Hermes", f
   assert.match(freshnessApi, /requireApiSessionTab\("settings"\)/);
   assert.match(freshnessApi, /loadImportHealth/);
   assert.match(freshnessApi, /demoJson/);
+  assert.match(freshnessApi, /overallStatus/);
+  assert.match(freshnessApi, /stamp: row.stamp/);
   assert.match(healthApi, /requireApiSessionTab\("settings"\)/);
   assert.match(healthApi, /loadImportHealth/);
   assert.match(healthApi, /demoJson/);

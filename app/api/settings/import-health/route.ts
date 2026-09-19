@@ -20,6 +20,7 @@ export async function GET() {
       staleHours: report.staleHours,
       runningStaleMinutes: report.runningStaleMinutes,
       overall: report.overall,
+      overallStatus: report.overall.health,
       jobs: report.jobs,
       domains: report.domains,
       errors: report.errors,
