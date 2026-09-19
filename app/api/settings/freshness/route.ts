@@ -21,6 +21,8 @@
  *   domains: [{ id, label, status, lastSuccess, asOf, tables: [{table, rows, delta}], note }],
  *   errors: [{ source, summary, status, detail }],
  *   recon: { summary, checks: [{ id, label, status: ok|watch|gap|missing|skipped, expected, landed, gapLabel, samples }] },
+ *   dollarRecon: { summary, toleranceCents: 0, rows: [{ id, label, status: reconciled|diff|missing|skipped,
+ *     erp, askMike, diff, erpLabel, askMikeLabel, diffLabel, erpSource, askMikeSource, note }] },
  *   sourceMode, sourceSummary, snapshotAt, snapshotNote, tenantLabel
  * }
  */

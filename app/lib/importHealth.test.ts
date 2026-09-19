@@ -572,6 +572,7 @@ test("live freshness payload satisfies the UI contract and never sets mock", asy
       domains: report.domains,
       errors: report.errors,
       recon: { summary: "ok", checks: [], partialDomainIds: [] },
+      dollarRecon: { summary: "", toleranceCents: 0, rows: [] },
       sourceMode: report.sourceMode,
       sourceSummary: report.sourceSummary,
       snapshotAt: report.snapshotAt,
@@ -586,6 +587,8 @@ test("live freshness payload satisfies the UI contract and never sets mock", asy
   assert.equal(payload.thresholds.runningHours, 3);
   assert.equal(payload.tenantLabel, "Mike's Supply House");
   assert.ok(Array.isArray(payload.recon.checks));
+  assert.ok(Array.isArray(payload.dollarRecon.rows));
+  assert.equal(payload.dollarRecon.toleranceCents, 0);
   assert.equal(payload.products.bi.status, "fresh");
   assert.equal(payload.products.crm.status, "not_licensed");
 });
@@ -594,6 +597,7 @@ test("loadImportHealth stays off CREATE and nte ALTER", function () {
   const lib = read("app/lib/importHealth.ts");
   const jobs = read("app/lib/importHealthJobs.ts");
   const recon = read("app/lib/importRecon.ts");
+  const dollar = read("app/lib/importDollarRecon.ts");
   const load = read("app/lib/importHealthLoad.ts");
   const products = read("app/lib/importHealthProducts.ts");
   assert.doesNotMatch(lib, /CREATE TABLE/);
@@ -604,6 +608,10 @@ test("loadImportHealth stays off CREATE and nte ALTER", function () {
   assert.doesNotMatch(jobs, /ALTER TABLE/);
   assert.doesNotMatch(recon, /CREATE TABLE/);
   assert.doesNotMatch(recon, /ALTER TABLE/);
+  assert.doesNotMatch(dollar, /CREATE TABLE/);
+  assert.doesNotMatch(dollar, /ALTER TABLE/);
+  assert.doesNotMatch(dollar, /ALTER\s+TABLE/);
+  assert.doesNotMatch(dollar, /ADD\s+COLUMN/);
   assert.doesNotMatch(load, /ALTER TABLE/);
   assert.match(read("app/lib/importHealthPayload.ts"), /Never sets mock/);
   assert.doesNotMatch(read("app/lib/importHealthPayload.ts"), /ALTER TABLE/);

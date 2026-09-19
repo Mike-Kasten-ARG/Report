@@ -21,6 +21,11 @@ test("UI contract documents GET /api/settings/freshness and a Demo-safe mock", f
   assert.equal(IMPORT_HEALTH_UI_MOCK.products.crm.activated, false);
   assert.equal(IMPORT_HEALTH_UI_MOCK.recon.checks[1].samples[0].customer, "Alder Electric");
   assert.equal(IMPORT_HEALTH_UI_MOCK.recon.checks[1].samples[0].salesman, "Avery Walsh");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.toleranceCents, 0);
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].status, "reconciled");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].erpLabel, "$8,061,245");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].diffLabel, "$0");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[2].status, "diff");
   assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /Hermes/i);
   assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /commission/i);
 });
@@ -32,6 +37,8 @@ test("Import health client calls the contract path and can fall back to the mock
   assert.match(client, /sample import-health data/);
   assert.match(client, /import-health-product-bi/);
   assert.match(client, /import-health-product-crm/);
+  assert.match(client, /import-health-dollar-recon/);
+  assert.match(client, /ERP vs Ask Mike/);
   assert.doesNotMatch(client, /getSql/);
   assert.doesNotMatch(client, /ALTER TABLE/);
 });
@@ -43,5 +50,6 @@ test("live freshness route maps the contract payload and does not ship mock: tru
   assert.match(api, /requireApiSessionTab\("settings"\)/);
   assert.doesNotMatch(api, /mock:\s*true/);
   assert.match(load, /toImportHealthUiPayload/);
+  assert.match(load, /loadImportDollarRecon/);
   assert.doesNotMatch(load, /ALTER TABLE/);
 });
