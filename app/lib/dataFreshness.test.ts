@@ -101,7 +101,8 @@ test("America/New_York labels and relative clocks", function () {
   assert.equal(isFreshClock(iso, new Date("2026-09-17T06:13:00.000Z")), false);
   assert.equal(isStaleLoad("2026-09-15", now), true);
   assert.equal(isFreshClock("2026-09-15", now), false);
-  assert.equal(isFreshClock("2026-09-16T06:12:00.000Z", new Date("2026-09-17T05:00:00.000Z")), false);
+  assert.equal(isFreshClock(iso, new Date("2026-09-17T12:12:00.000Z")), false);
+  assert.equal(isStaleLoad(iso, new Date("2026-09-17T12:12:00.000Z")), true);
 });
 
 test("key domains cover invoices AR inventory customers without inventing tables", function () {
