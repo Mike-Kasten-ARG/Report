@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { useTheme } from "./ThemeProvider";
+import { useChartDensity } from "./charts/useContainerWidth";
 
 export type MikeChartSpec = {
   type: "bar" | "line" | "pie";
@@ -38,11 +39,13 @@ function chartData(spec: MikeChartSpec) {
 
 export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
   const { scheme } = useTheme();
+  const { ref, tickInterval } = useChartDensity();
   const fill = scheme.tokens.accent;
   const fill2 = scheme.tokens.accent2;
   const tick = { fill: scheme.tokens.muted, fontSize: 11 };
   const grid = scheme.tokens.border;
   const data = chartData(chart);
+  const xInterval = tickInterval(data.length);
   if (!chart.xKey || !chart.yKey || data.length === 0) {
     return <p className="text-sm text-m-text-muted">No chart data returned.</p>;
   }
@@ -50,12 +53,12 @@ export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
   return (
     <div className="mt-3 rounded-lg border border-m-border bg-m-dark p-3">
       <p className="text-sm font-medium text-white mb-2">{chart.title}</p>
-      <div className="h-56">
+      <div ref={ref} className="h-56 min-w-0 overflow-hidden">
         <ResponsiveContainer width="100%" height="100%">
           {chart.type === "line" ? (
             <LineChart data={data}>
               <CartesianGrid stroke={grid} strokeDasharray="3 3" />
-              <XAxis dataKey={chart.xKey} tick={tick} />
+              <XAxis dataKey={chart.xKey} tick={tick} interval={xInterval} />
               <YAxis tick={tick} />
               <Tooltip />
               <Line type="monotone" dataKey={chart.yKey} stroke={fill} strokeWidth={2} dot={false} />
@@ -72,7 +75,7 @@ export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
           ) : (
             <BarChart data={data}>
               <CartesianGrid stroke={grid} strokeDasharray="3 3" />
-              <XAxis dataKey={chart.xKey} tick={tick} />
+              <XAxis dataKey={chart.xKey} tick={tick} interval={xInterval} />
               <YAxis tick={tick} />
               <Tooltip />
               <Bar dataKey={chart.yKey} fill={fill} radius={[4, 4, 0, 0]} />

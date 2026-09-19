@@ -10,6 +10,8 @@ import Icon from "./icons/Icon";
 interface KPICardProps {
   title: string;
   value: string;
+  /** Exact amount for hover / SR when the card shows an abbreviated value. */
+  exactValue?: string;
   trend?: string;
   trendUp?: boolean;
   subtitle?: string;
@@ -23,6 +25,7 @@ interface KPICardProps {
 export default function KPICard({
   title,
   value,
+  exactValue,
   trend,
   trendUp,
   subtitle,
@@ -34,6 +37,7 @@ export default function KPICard({
   const { bind } = useDrillMenu();
   const handlers = drilldown ? bind(drilldown) : null;
   const valueTone = tone === "primary" ? "text-kpi-primary text-2xl sm:text-3xl" : "text-kpi-secondary text-xl sm:text-2xl";
+  const hoverExact = exactValue && exactValue !== value ? exactValue : undefined;
 
   const card = (
     <>
@@ -45,7 +49,13 @@ export default function KPICard({
           </span>
         ) : null}
       </div>
-      <p className={`font-semibold tracking-tight break-words ${valueClassName || valueTone}`}>{value}</p>
+      <p
+        className={`font-semibold tracking-tight whitespace-nowrap tabular-nums overflow-hidden ${valueClassName || valueTone}`}
+        title={hoverExact || value}
+      >
+        {value}
+        {hoverExact ? <span className="sr-only"> Exact {hoverExact}</span> : null}
+      </p>
       {trend && (
         <p className={`text-sm mt-1.5 ${trendUp ? "text-green-400" : "text-alert-critical"}`}>
           {trend}
@@ -69,7 +79,7 @@ export default function KPICard({
       <Link
         href={handlers.href}
         className={`${className} cursor-pointer`}
-        title={handlers.title}
+        title={hoverExact ? hoverExact + " — " + handlers.title : handlers.title}
         onContextMenu={handlers.onContextMenu}
       >
         {card}

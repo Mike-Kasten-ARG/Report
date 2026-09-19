@@ -4,7 +4,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
   ResponsiveContainer,
   Tooltip,
@@ -13,10 +12,12 @@ import {
 } from "recharts";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
+import CategoryBarChart from "../../components/charts/CategoryBarChart";
+import { useChartDensity } from "../../components/charts/useContainerWidth";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
-import { formatMoney } from "../../lib/format/display";
+import { formatMoney, formatMoneyExact } from "../../lib/format/display";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const MIX_COLORS = {
@@ -36,10 +37,21 @@ function formatPct(pct: number | null | undefined) {
   return (n >= 0 ? "+" : "") + n.toFixed(1) + "%";
 }
 
-function clip(text: string, n: number) {
-  const value = String(text || "");
-  if (value.length <= n) return value;
-  return value.slice(0, n - 1) + "…";
+function exactMoney(n: unknown) {
+  return formatMoneyExact(n, "signed", "$0.00");
+}
+
+function DensityFrame({
+  count,
+  className,
+  children,
+}: {
+  count: number;
+  className?: string;
+  children: (interval: number) => any;
+}) {
+  const { ref, tickInterval } = useChartDensity();
+  return <div ref={ref} className={className || "h-72 min-w-0 overflow-hidden"}>{children(tickInterval(count))}</div>;
 }
 
 function MixTooltip({ active, payload, label }: any) {
@@ -112,31 +124,22 @@ function MoverChart({
     return <p className="text-sm text-m-text-muted px-1">No {positive ? "gains" : "drops"} vs last year in this filter.</p>;
   }
   return (
-    <div style={{ height: Math.max(220, rows.length * 42) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={rows}
-          layout="vertical"
-          margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
-          onClick={(e: any) => {
-            const name = e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
-              ? e.activePayload[0].payload.fullName
-              : "";
-            if (name) onSelect(name);
-          }}
-        >
-          <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-          <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-          <YAxis type="category" dataKey="name" tick={TICK} width={128} interval={0} />
-          <Tooltip content={<MoverTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
-          <Bar dataKey="delta" name="Change" radius={[0, 4, 4, 0]} cursor="pointer">
-            {rows.map((row: any, i: number) => (
-              <Cell key={i} fill={row.delta >= 0 ? "#22c55e" : "#ef4444"} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <CategoryBarChart
+      rows={rows}
+      labelKey="name"
+      fullLabelKey="fullName"
+      bars={[{ dataKey: "delta", name: "Change", fill: positive ? "#22c55e" : "#ef4444" }]}
+      tickFormatter={compactMoney}
+      tooltip={<MoverTooltip />}
+      fillForRow={function (row) {
+        return Number(row.delta) >= 0 ? "#22c55e" : "#ef4444";
+      }}
+      onSelect={function (row) {
+        if (row && row.fullName) onSelect(row.fullName);
+      }}
+      minHeight={220}
+      rowHeight={42}
+    />
   );
 }
 
@@ -185,17 +188,17 @@ export default function InvoiceTrends() {
   const heating = (trends?.heating || []).map((row: any) => ({
     ...row,
     fullName: row.name,
-    name: clip(row.name, 16),
+    name: row.name,
   }));
   const cooling = (trends?.cooling || []).map((row: any) => ({
     ...row,
     fullName: row.name,
-    name: clip(row.name, 16),
+    name: row.name,
   }));
   const customers = (trends?.customerSwings || []).map((row: any) => ({
     ...row,
     fullName: row.name,
-    name: clip(row.name, 18),
+    name: row.name,
   }));
   const beat = trends?.beatLastYear || { wins: 0, months: 0 };
   const vs = trends?.vsLabel || "LYTD";
@@ -235,6 +238,7 @@ export default function InvoiceTrends() {
         <KPICard
           title="Ticket Size"
           value={headlines.ticket ? compactMoney(headlines.ticket.current) : "$0"}
+          exactValue={headlines.ticket ? exactMoney(headlines.ticket.current) : "$0.00"}
           subtitle={"Avg invoice vs " + vs}
           trend={headlines.ticket ? formatPct(headlines.ticket.pct) + " vs " + vs : undefined}
           trendUp={headlines.ticket ? headlines.ticket.pct >= 0 : undefined}
@@ -252,7 +256,8 @@ export default function InvoiceTrends() {
         {yoyMonths.length === 0 ? (
           <p className="text-sm text-m-text-muted px-1">No monthly trend data for this filter.</p>
         ) : (
-          <div className="h-72">
+          <DensityFrame count={yoyMonths.length}>
+            {(interval) => (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={yoyMonths}
@@ -264,7 +269,7 @@ export default function InvoiceTrends() {
                 }}
               >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                <XAxis dataKey="month" tick={TICK} />
+                <XAxis dataKey="month" tick={TICK} interval={interval} />
                 <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} width={56} />
                 <Tooltip content={<YoYTooltip />} />
                 <Legend wrapperStyle={{ color: "#9e8fb8", fontSize: 12 }} />
@@ -272,7 +277,8 @@ export default function InvoiceTrends() {
                 <Bar dataKey="current" name={String(trends.compareYear)} fill="#c2185b" radius={[3, 3, 0, 0]} cursor="pointer" />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+            )}
+          </DensityFrame>
         )}
       </ChartContainer>
 
@@ -293,31 +299,20 @@ export default function InvoiceTrends() {
           {customers.length === 0 ? (
             <p className="text-sm text-m-text-muted px-1">No material customer swings for this filter.</p>
           ) : (
-            <div style={{ height: Math.max(280, customers.length * 36) }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={customers}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
-                  onClick={(e: any) => {
-                    const cust = e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
-                      ? e.activePayload[0].payload.cust
-                      : "";
-                    if (cust) go({ metric: "invoices", cust });
-                  }}
-                >
-                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                  <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-                  <YAxis type="category" dataKey="name" tick={TICK} width={140} interval={0} />
-                  <Tooltip content={<MoverTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
-                  <Bar dataKey="delta" name="Change" radius={[0, 4, 4, 0]} cursor="pointer">
-                    {customers.map((row: any, i: number) => (
-                      <Cell key={i} fill={row.delta >= 0 ? "#22c55e" : "#ef4444"} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <CategoryBarChart
+              rows={customers}
+              labelKey="name"
+              fullLabelKey="fullName"
+              bars={[{ dataKey: "delta", name: "Change", fill: "#22c55e" }]}
+              tickFormatter={compactMoney}
+              tooltip={<MoverTooltip />}
+              fillForRow={function (row) {
+                return Number(row.delta) >= 0 ? "#22c55e" : "#ef4444";
+              }}
+              onSelect={function (row) {
+                if (row && row.cust) go({ metric: "invoices", cust: row.cust });
+              }}
+            />
           )}
         </ChartContainer>
         <ChartContainer title="Where the Dollars Sit">

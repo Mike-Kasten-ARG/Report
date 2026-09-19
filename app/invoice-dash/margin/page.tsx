@@ -17,6 +17,8 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
+import CategoryBarChart from "../../components/charts/CategoryBarChart";
+import { useChartDensity } from "../../components/charts/useContainerWidth";
 import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -26,7 +28,7 @@ function compactMoney(n: number) {
   return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
-function money(n: unknown) {
+function exactMoney(n: unknown) {
   return formatMoneyExact(n, "signed", "$0.00");
 }
 
@@ -34,12 +36,6 @@ function pct(n: unknown) {
   const value = Number(n);
   if (n == null || Number.isNaN(value)) return "0.0%";
   return value.toFixed(1) + "%";
-}
-
-function clip(text: string, n: number) {
-  const value = String(text || "");
-  if (value.length <= n) return value;
-  return value.slice(0, n - 1) + "…";
 }
 
 function TrendTooltip({ active, payload, label }: any) {
@@ -111,39 +107,37 @@ function DropTooltip({ active, payload }: any) {
 
 function RankedBars({
   rows,
-  yWidth,
   tooltip,
   fill,
   onSelect,
 }: {
   rows: any[];
-  yWidth: number;
   tooltip: any;
   fill: string;
   onSelect: (row: any) => void;
 }) {
-  if (!rows.length) return <p className="text-sm text-m-text-muted px-1">No rows for this filter.</p>;
   return (
-    <div style={{ height: Math.max(280, rows.length * 36) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={rows}
-          layout="vertical"
-          margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
-          onClick={(e: any) => {
-            const row = e && e.activePayload && e.activePayload[0] ? e.activePayload[0].payload : null;
-            if (row) onSelect(row);
-          }}
-        >
-          <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-          <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-          <YAxis type="category" dataKey="label" tick={TICK} width={yWidth} interval={0} />
-          <Tooltip content={tooltip} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
-          <Bar dataKey="rankValue" name="GP$" fill={fill} radius={[0, 4, 4, 0]} cursor="pointer" />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <CategoryBarChart
+      rows={rows}
+      bars={[{ dataKey: "rankValue", name: "GP$", fill: fill }]}
+      tickFormatter={compactMoney}
+      tooltip={tooltip}
+      onSelect={onSelect}
+    />
   );
+}
+
+function DensityFrame({
+  count,
+  className,
+  children,
+}: {
+  count: number;
+  className?: string;
+  children: (interval: number) => any;
+}) {
+  const { ref, tickInterval } = useChartDensity();
+  return <div ref={ref} className={className || "h-72 min-w-0 overflow-hidden"}>{children(tickInterval(count))}</div>;
 }
 
 export default function InvoiceMargin() {
@@ -195,27 +189,27 @@ export default function InvoiceMargin() {
   ];
   const topCustomers = (data?.topCustomers || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: clip(row.name, 22),
+    label: row.name,
     rankValue: Number(row.margin) || 0,
   }));
   const bottomCustomers = (data?.bottomCustomers || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: clip(row.name, 22),
+    label: row.name,
     rankValue: Number(row.margin) || 0,
   }));
   const topProducts = (data?.topProducts || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: clip(row.product, 14),
+    label: row.product,
     rankValue: Number(row.margin) || 0,
   }));
   const bottomProducts = (data?.bottomProducts || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: clip(row.product, 14),
+    label: row.product,
     rankValue: Number(row.margin) || 0,
   }));
   const attention = (data?.needsAttention || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: clip((row.kind === "product" ? "SKU · " : "") + (row.name || ""), 22),
+    label: (row.kind === "product" ? "SKU · " : "") + (row.name || ""),
     rankValue: Number(row.drop) || 0,
   }));
 
@@ -224,10 +218,11 @@ export default function InvoiceMargin() {
       <h1 className="text-2xl font-bold text-white mb-6">Margin Report</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <KPICard title="Sales $ YTD" value={money(data?.salesYtd)} drilldown={{ metric: "totalRevenue" }} />
+        <KPICard title="Sales $ YTD" value={compactMoney(data?.salesYtd)} exactValue={exactMoney(data?.salesYtd)} drilldown={{ metric: "totalRevenue" }} />
         <KPICard
           title="Margin $ YTD"
-          value={money(data?.marginYtd)}
+          value={compactMoney(data?.marginYtd)}
+          exactValue={exactMoney(data?.marginYtd)}
           trend={data?.marginTrend}
           trendUp={data?.marginTrendUp}
           drilldown={{ metric: "grossProfit" }}
@@ -239,7 +234,7 @@ export default function InvoiceMargin() {
           trendUp={data?.marginPctTrendUp}
           drilldown={{ metric: "grossProfit" }}
         />
-        <KPICard title="Margin $ MTD" value={money(data?.marginMtd)} drilldown={{ metric: "grossProfit" }} />
+        <KPICard title="Margin $ MTD" value={compactMoney(data?.marginMtd)} exactValue={exactMoney(data?.marginMtd)} drilldown={{ metric: "grossProfit" }} />
         <KPICard title="Margin % MTD" value={pct(data?.marginPctMtd)} drilldown={{ metric: "grossProfit" }} />
       </div>
 
@@ -248,7 +243,8 @@ export default function InvoiceMargin() {
           {monthly.length === 0 ? (
             <p className="text-sm text-m-text-muted px-4">No monthly margin data for this filter.</p>
           ) : (
-            <div className="h-72">
+            <DensityFrame count={monthly.length}>
+              {(interval) => (
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={monthly}
@@ -261,7 +257,7 @@ export default function InvoiceMargin() {
                   }}
                 >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                  <XAxis dataKey="label" tick={TICK} interval={Math.max(0, Math.floor(monthly.length / 12) - 1)} />
+                  <XAxis dataKey="label" tick={TICK} interval={interval} />
                   <YAxis yAxisId="m" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} width={56} />
                   <YAxis yAxisId="p" orientation="right" tick={TICK} tickFormatter={(v) => Number(v).toFixed(0) + "%"} width={44} />
                   <Tooltip content={<TrendTooltip />} />
@@ -270,7 +266,8 @@ export default function InvoiceMargin() {
                   <Line yAxisId="p" type="monotone" dataKey="marginPct" name="Margin %" stroke="#22c55e" strokeWidth={2} dot={false} />
                 </ComposedChart>
               </ResponsiveContainer>
-            </div>
+              )}
+            </DensityFrame>
           )}
         </ChartContainer>
         <ChartContainer title={"YTD vs " + vsLabel}>
@@ -294,7 +291,6 @@ export default function InvoiceMargin() {
       <ChartContainer title="Top 12 by GP$">
         <RankedBars
           rows={topCustomers}
-          yWidth={168}
           tooltip={<CustomerTooltip />}
           fill="#c2185b"
           onSelect={(row) => row.cust && go({ metric: "invoices", cust: row.cust })}
@@ -305,7 +301,6 @@ export default function InvoiceMargin() {
       <ChartContainer title="Bottom 12 by GP$">
         <RankedBars
           rows={bottomCustomers}
-          yWidth={168}
           tooltip={<CustomerTooltip />}
           fill="#c2185b"
           onSelect={(row) => row.cust && go({ metric: "invoices", cust: row.cust })}
@@ -316,7 +311,6 @@ export default function InvoiceMargin() {
       <ChartContainer title="Top 12 by GP$">
         <RankedBars
           rows={topProducts}
-          yWidth={118}
           tooltip={<ProductTooltip />}
           fill="#c2185b"
           onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
@@ -327,7 +321,6 @@ export default function InvoiceMargin() {
       <ChartContainer title="Bottom 12 by GP$">
         <RankedBars
           rows={bottomProducts}
-          yWidth={118}
           tooltip={<ProductTooltip />}
           fill="#c2185b"
           onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
@@ -338,7 +331,6 @@ export default function InvoiceMargin() {
       <ChartContainer title={"Biggest GP$ drops vs " + vsLabel}>
         <RankedBars
           rows={attention}
-          yWidth={168}
           tooltip={<DropTooltip />}
           fill="#ef4444"
           onSelect={(row) => {
