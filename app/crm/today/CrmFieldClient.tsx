@@ -7,7 +7,9 @@ import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
 import CrmTodayLogSlot from "../../components/crm/CrmTodayLogSlot";
 import CrmTodayStageSlot from "../../components/crm/CrmTodayStageSlot";
 import PrepThisMeetingButton from "../../components/crm/PrepThisMeetingButton";
-import { UiError, UiLoading } from "../../components/UiStates";
+import { CrmTrust } from "../../components/crm/CrmTrust";
+import CrmListPending from "../../components/crm/CrmListPending";
+import { UiError } from "../../components/UiStates";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import {
   applyNearMeDistances,
@@ -59,6 +61,10 @@ export default function CrmFieldClient({
   const [source, setSource] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<FilterId>("all");
 
   const load = useCallback(
@@ -71,20 +77,36 @@ export default function CrmFieldClient({
       if (cached && cached.data && Array.isArray(cached.data.followUps) && cached.data.followUps.length) {
         setRows(cached.data.followUps);
         setSource(cached.data.source || "");
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
         setLoading(false);
+        setRefreshing(true);
       } else {
+        setFromCache(false);
+        setCachedAt(null);
         setLoading(true);
+        setRefreshing(true);
       }
-      fetchFieldFollowUps(date).then(function (data) {
-        if (cancelled) return;
-        setRows(data.followUps);
-        setSource(data.source);
-        setError(data.error || "");
-        setLoading(false);
-        if (!data.error && data.followUps.length) {
-          writeListCache(CRM_TODAY_CACHE_KIND, suffix, { followUps: data.followUps, source: data.source }, demoOn);
-        }
-      });
+      fetchFieldFollowUps(date)
+        .then(function (data) {
+          if (cancelled) return;
+          setRows(data.followUps);
+          setSource(data.source);
+          setError(data.error || "");
+          setLoading(false);
+          setRefreshing(false);
+          setFetchedAt(new Date().toISOString());
+          if (!data.error) setFromCache(false);
+          if (!data.error && data.followUps.length) {
+            writeListCache(CRM_TODAY_CACHE_KIND, suffix, { followUps: data.followUps, source: data.source }, demoOn);
+          }
+        })
+        .catch(function () {
+          if (cancelled) return;
+          setError("Failed to load today’s list");
+          setLoading(false);
+          setRefreshing(false);
+        });
       return function () {
         cancelled = true;
       };
@@ -177,11 +199,23 @@ export default function CrmFieldClient({
         </p>
       ) : null}
 
-      {loading ? (
+      <div className="mt-4">
+        <CrmTrust
+          asOf={date || fetchedAt || cachedAt}
+          cachedAt={cachedAt}
+          fetchedAt={fetchedAt}
+          fromCache={fromCache}
+          loading={loading && !rows.length}
+          refreshing={refreshing}
+          extra="Today’s field list from the CRM book"
+        />
+      </div>
+
+      {loading && !rows.length ? (
         <div className="mt-6">
-          <UiLoading label="Loading today’s list" />
+          <CrmListPending label="Reading the books…" />
         </div>
-      ) : error ? (
+      ) : error && !rows.length ? (
         <div className="mt-6">
           <UiError title="Today" error={error} />
         </div>

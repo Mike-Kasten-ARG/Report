@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
 import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
+import { CrmTrust } from "../../components/crm/CrmTrust";
 import { UiError } from "../../components/UiStates";
 import type { CrmAccount } from "../../lib/crm/accountsModel";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
@@ -27,6 +28,10 @@ export default function AccountsListClient({ q }: { q: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [sort, setSort] = useState<"name" | "near">("name");
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const nearMe = useNearMe();
 
   useEffect(
@@ -41,9 +46,15 @@ export default function AccountsListClient({ q }: { q: string }) {
         setAccounts(cached.data.accounts);
         setTruncated(!!cached.data.truncated);
         setSort(cached.data.sort === "near" ? "near" : "name");
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
         setLoading(false);
+        setRefreshing(true);
       } else {
+        setFromCache(false);
+        setCachedAt(null);
         setLoading(true);
+        setRefreshing(true);
       }
       fetchCrmAccounts({ q: q, lite: true, origin: origin })
         .then(function (lite) {
@@ -53,6 +64,9 @@ export default function AccountsListClient({ q }: { q: string }) {
           setSort(lite.sort);
           setError(lite.error);
           setLoading(false);
+          setRefreshing(false);
+          setFetchedAt(new Date().toISOString());
+          if (!lite.error) setFromCache(false);
           if (!lite.error && lite.accounts.length) {
             writeListCache(CRM_ACCOUNTS_CACHE_KIND, suffix, {
               accounts: lite.accounts,
@@ -77,6 +91,7 @@ export default function AccountsListClient({ q }: { q: string }) {
           if (cancelled) return;
           setError("Failed to load CRM accounts");
           setLoading(false);
+          setRefreshing(false);
         });
       return function () {
         cancelled = true;
@@ -95,26 +110,22 @@ export default function AccountsListClient({ q }: { q: string }) {
     />
   );
 
-  if (loading && !accounts.length) {
-    return (
-      <div className="mt-6 space-y-4">
-        {nearMeControl}
-        <CrmListPending label="Loading accounts" />
-      </div>
-    );
-  }
-
-  if (error && !accounts.length) {
-    return (
-      <div className="mt-6 space-y-4">
-        {nearMeControl}
-        <UiError error={error} />
-      </div>
-    );
-  }
-
   return (
-    <div className="ui-card mt-6 overflow-hidden" aria-busy={loading}>
+    <div className="mt-6 space-y-4">
+      <CrmTrust
+        asOf={fetchedAt || cachedAt}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !accounts.length}
+        refreshing={refreshing}
+        extra="Accounts from public.nte_customer"
+      />
+      {nearMeControl}
+      {error && !accounts.length ? <UiError error={error} /> : null}
+      {loading && !accounts.length ? <CrmListPending label="Reading the books…" /> : null}
+      {accounts.length || (!loading && !error) ? (
+    <div className="ui-card overflow-hidden" aria-busy={loading || refreshing}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-m-border px-4 py-3">
         <p className="text-sm text-m-text-muted">
           {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
@@ -122,7 +133,6 @@ export default function AccountsListClient({ q }: { q: string }) {
           {sort === "near" ? " · closest first" : ""}
           {truncated ? " · more loading" : ""}
         </p>
-        {nearMeControl}
       </div>
       {accounts.length ? (
         <AccountsTable accounts={accounts} showDistance={sort === "near"} />
@@ -139,6 +149,8 @@ export default function AccountsListClient({ q }: { q: string }) {
           }
         />
       )}
+    </div>
+      ) : null}
     </div>
   );
 }

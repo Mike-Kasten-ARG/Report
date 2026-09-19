@@ -34,6 +34,8 @@ test("Today WD polish stays on Coder 5 slots and persist helpers", function () {
   assert.match(list, /fetchFieldFollowUps/);
   assert.match(list, /CRM_TODAY_CACHE_KIND/);
   assert.match(list, /readListCache/);
+  assert.match(list, /CrmTrust/);
+  assert.match(list, /Reading the books/);
   assert.match(page, /searchParams\.log/);
   assert.match(page, /searchParams\.account/);
   assert.match(page, /searchParams\.opp/);

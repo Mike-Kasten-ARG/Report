@@ -27,7 +27,7 @@ import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { overlaySalesmanName, overlayVendorName } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
-import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { DataTimestamp, DashPageSkeleton, LoadStatus, TableSkeleton } from "../../components/DashLoadStates";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -60,7 +60,21 @@ function SliceError({ label, error }: { label: string; error?: string }) {
   return <p className="text-xs text-red-300 mt-2">{label} unavailable: {error}</p>;
 }
 
-function MiniTable({ columns, rows, empty }: { columns: any[]; rows: any[]; empty: string }) {
+function MiniTable({
+  columns,
+  rows,
+  empty,
+  filling,
+}: {
+  columns: any[];
+  rows: any[];
+  empty: string;
+  filling?: boolean;
+}) {
+  if (filling && (!rows || !rows.length)) {
+    return <TableSkeleton rows={4} />;
+    filling={filling}
+  }
   if (!rows || !rows.length) {
     return <p className="text-sm text-m-text-muted">{empty}</p>;
   }
@@ -139,7 +153,9 @@ export default function Vendor360Page() {
     },
     [query.year, query.month, query.salesman, query.branch, query.tenantId, vendor]
   );
-  const { data, loading, error } = use360Load("/api/mikes-360/vendor" + suffix);
+  const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
+    "/api/mikes-360/vendor" + suffix
+  );
 
   const identity =
     (data && data.identity) || (vendor ? { vendor: vendor, name: vendor, letter: "", letterLabel: "" } : null);
@@ -183,16 +199,34 @@ export default function Vendor360Page() {
         <VendorChooser vendors={(data && data.vendors) || []} value={(identity && identity.vendor) || vendor} onChange={setVendor} />
       </div>
 
-      {error ? (
+      <DataTimestamp
+        asOf={data && (data.asOf || (data.windows && data.windows.asOf))}
+        calculatedAt={fetchedAt}
+        cachedAt={fromCache ? cachedAt : null}
+        refreshing={!!(fromCache && (loading || filling))}
+        extra="360 numbers come from the same tenant dashes — not invented."
+      />
+      <LoadStatus
+        loading={loading && !data}
+        filling={filling}
+        fromCache={fromCache}
+        personality={
+          filling
+            ? fromCache
+              ? "Cached 360 is up — filling charts and tables…"
+              : "Reading the books… KPIs first."
+            : loading && !data
+              ? "Reading the books… KPIs first."
+              : undefined
+        }
+      />
+      {error && !data ? (
         <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-4">
           <p className="text-red-400 font-medium">API Error</p>
           <p className="text-red-300 text-sm mt-1">{error}</p>
         </div>
       ) : null}
       {loading && !data ? <DashPageSkeleton kpis={4} charts={1} tables={1} /> : null}
-      {loading && data && identity ? (
-        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "vendor"}…</p>
-      ) : null}
       {!identity && !loading ? (
         <p className="text-m-text-muted">Choose a vendor to open the 360.</p>
       ) : identity && data ? (
@@ -409,6 +443,7 @@ export default function Vendor360Page() {
                   { key: "openValue", label: "Open $", format: "money" },
                 ]}
                 rows={(purchasing && purchasing.openPos) || []}
+                filling={filling}
               />
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
@@ -428,6 +463,7 @@ export default function Vendor360Page() {
                   { key: "ext", label: "Ext $", format: "money" },
                 ]}
                 rows={(purchasing && purchasing.receipts) || []}
+                filling={filling}
               />
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
@@ -448,6 +484,7 @@ export default function Vendor360Page() {
                   { key: "products", label: "Products" },
                 ]}
                 rows={(purchasing && purchasing.late) || []}
+                filling={filling}
               />
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
@@ -467,6 +504,7 @@ export default function Vendor360Page() {
                   { key: "balance", label: "Balance", format: "money" },
                 ]}
                 rows={(ap && ap.recent) || []}
+                filling={filling}
               />
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">

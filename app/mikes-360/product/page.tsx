@@ -27,6 +27,7 @@ import {
   Mikes360Header,
   Mikes360Identity,
   Mikes360Loading,
+  Mikes360Trust,
   SliceError,
   money,
   trendText,
@@ -85,7 +86,9 @@ export default function Product360Page() {
     },
     [query.year, query.month, query.salesman, query.branch, query.productLine, query.priceGroup, query.tenantId, product]
   );
-  const { data, loading, error } = use360Load("/api/mikes-360/product" + suffix);
+  const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
+    "/api/mikes-360/product" + suffix
+  );
 
   const identity =
     (data && data.identity) ||
@@ -141,11 +144,16 @@ export default function Product360Page() {
         />
       </div>
 
-      {error ? <Mikes360Error title="Product 360" error={error} /> : null}
+      <Mikes360Trust
+        asOf={data && (data.asOf || (data.inventory && data.inventory.asOf))}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !data}
+        filling={filling}
+      />
+      {error && !data ? <Mikes360Error title="Product 360" error={error} /> : null}
       {loading && !data ? <Mikes360Loading /> : null}
-      {loading && data && identity ? (
-        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || identity.product || "product"}…</p>
-      ) : null}
       {!identity && !loading ? (
         <p className="text-m-text-muted">Choose a product to open the 360.</p>
       ) : identity && data ? (
@@ -311,6 +319,7 @@ export default function Product360Page() {
                   { key: "gpPct", label: "GP%", format: "pct" },
                 ]}
                 rows={(customers && customers.rows) || []}
+                filling={filling}
               />
               <SliceError label="Customers" error={data && data.customers && data.customers.error} />
             </div>
@@ -328,6 +337,7 @@ export default function Product360Page() {
                   { key: "value", label: "Stock $", format: "money" },
                 ]}
                 rows={(inventory && inventory.warehouses) || []}
+                filling={filling}
               />
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
@@ -347,6 +357,7 @@ export default function Product360Page() {
                   { key: "salesman", label: "Salesman" },
                 ]}
                 rows={(invoices && invoices.recent) || []}
+                filling={filling}
               />
               <SliceError label="Invoices" error={data && data.invoices && data.invoices.error} />
             </div>
@@ -367,6 +378,7 @@ export default function Product360Page() {
                   { key: "openMdse", label: "Open $", format: "money" },
                 ]}
                 rows={(orders && orders.recent) || []}
+                filling={filling}
               />
               <SliceError label="Orders" error={data && data.orders && data.orders.error} />
             </div>

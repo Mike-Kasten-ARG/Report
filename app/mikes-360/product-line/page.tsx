@@ -27,6 +27,7 @@ import {
   Mikes360Header,
   Mikes360Identity,
   Mikes360Loading,
+  Mikes360Trust,
   SliceError,
   money,
   trendText,
@@ -82,7 +83,9 @@ export default function ProductLine360Page() {
     },
     [query.year, query.month, query.salesman, query.branch, query.tenantId, productLine, query.priceGroup]
   );
-  const { data, loading, error } = use360Load("/api/mikes-360/product-line" + suffix);
+  const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
+    "/api/mikes-360/product-line" + suffix
+  );
 
   const identity =
     (data && data.identity) || (productLine ? { name: productLine, letter: "", letterLabel: "", score: null } : null);
@@ -137,11 +140,16 @@ export default function ProductLine360Page() {
         />
       </div>
 
-      {error ? <Mikes360Error title="Product Line 360" error={error} /> : null}
+      <Mikes360Trust
+        asOf={data && (data.asOf || (data.inventory && data.inventory.asOf))}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !data}
+        filling={filling}
+      />
+      {error && !data ? <Mikes360Error title="Product Line 360" error={error} /> : null}
       {loading && !data ? <Mikes360Loading /> : null}
-      {loading && data && identity ? (
-        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "product line"}…</p>
-      ) : null}
       {!identity && !loading ? (
         <p className="text-m-text-muted">
           {query.productLines.length > 1
@@ -321,6 +329,7 @@ export default function ProductLine360Page() {
                   { key: "gpPct", label: "GP%", format: "pct" },
                 ]}
                 rows={(products && products.rows) || []}
+                filling={filling}
               />
               <SliceError label="Top products" error={data && data.products && data.products.error} />
             </div>
@@ -341,6 +350,7 @@ export default function ProductLine360Page() {
                   { key: "growthPct", label: "YoY", format: "pct" },
                 ]}
                 rows={(customers && customers.rows) || []}
+                filling={filling}
               />
               <SliceError label="Top customers" error={data && data.customers && data.customers.error} />
             </div>
@@ -360,6 +370,7 @@ export default function ProductLine360Page() {
                   { key: "drop", label: "GP vs LY", format: "money" },
                 ]}
                 rows={(margin && margin.needsAttention) || []}
+                filling={filling}
               />
               <SliceError label="Margin" error={data && data.margin && data.margin.error} />
             </div>
@@ -380,6 +391,7 @@ export default function ProductLine360Page() {
                   { key: "vendor", label: "Vendor" },
                 ]}
                 rows={(invoices && invoices.recent) || []}
+                filling={filling}
               />
               <SliceError label="Invoices" error={data && data.invoices && data.invoices.error} />
             </div>
@@ -400,6 +412,7 @@ export default function ProductLine360Page() {
                   { key: "weeksCover", label: "Weeks cover" },
                 ]}
                 rows={(shorts && shorts.worst) || []}
+                filling={filling}
               />
               <SliceError label="Shorts" error={data && data.shorts && data.shorts.error} />
             </div>
@@ -420,6 +433,7 @@ export default function ProductLine360Page() {
                   { key: "revenue12w", label: "12w sales", format: "money" },
                 ]}
                 rows={(gmroi && gmroi.lowGmroi) || []}
+                filling={filling}
               />
               <SliceError label="GMROI" error={data && data.gmroi && data.gmroi.error} />
             </div>

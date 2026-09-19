@@ -29,6 +29,8 @@ import {
   Mikes360Header,
   Mikes360Identity,
   Mikes360Loading,
+  Mikes360SliceGate,
+  Mikes360Trust,
   SliceError,
   money,
   trendText,
@@ -81,7 +83,9 @@ export default function Customer360Page() {
     },
     [query.year, query.month, query.salesman, query.branch, query.tenantId, customer]
   );
-  const { data, loading, error } = use360Load(customer ? "/api/mikes-360/customer" + suffix : "");
+  const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
+    customer ? "/api/mikes-360/customer" + suffix : ""
+  );
 
   const identity =
     (data && data.identity) || (customer ? { cust: customer, name: customer, letter: "", letterLabel: "", salesman: "", branch: "" } : null);
@@ -127,11 +131,16 @@ export default function Customer360Page() {
         />
       </div>
 
-      {error ? <Mikes360Error title="Customer 360" error={error} /> : null}
+      <Mikes360Trust
+        asOf={data && (data.asOf || (data.windows && data.windows.asOf))}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !data}
+        filling={filling}
+      />
+      {error && !data ? <Mikes360Error title="Customer 360" error={error} /> : null}
       {loading && !data ? <Mikes360Loading /> : null}
-      {loading && data && identity ? (
-        <p className="text-sm text-m-text-muted mb-4">Loading {identity.name || "customer"}…</p>
-      ) : null}
       {!identity && !loading ? (
         <p className="text-m-text-muted">Search a customer # or name to open the 360.</p>
       ) : identity && data ? (
@@ -226,24 +235,27 @@ export default function Customer360Page() {
                 </ResponsiveContainer>
               </div>
             </ChartContainer>
-            <ChartContainer title="Open AR aging">
-              <p className="text-[10px] text-m-text-muted mb-2">Balance by days-open from AR Open invoices.</p>
-              <div className="h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={(ar && ar.aging) || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                    <XAxis dataKey="label" tick={TICK} />
-                    <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
-                    <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
-                    <Bar dataKey="value" name="Balance" fill="#c2185b" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              <SliceError label="AR" error={data && data.ar && data.ar.error} />
-            </ChartContainer>
+            <Mikes360SliceGate ready={!!(ar && ar.aging)} filling={filling} kind="chart">
+              <ChartContainer title="Open AR aging">
+                <p className="text-[10px] text-m-text-muted mb-2">Balance by days-open from AR Open invoices.</p>
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={(ar && ar.aging) || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                      <XAxis dataKey="label" tick={TICK} />
+                      <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
+                      <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
+                      <Bar dataKey="value" name="Balance" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <SliceError label="AR" error={data && data.ar && data.ar.error} />
+              </ChartContainer>
+            </Mikes360SliceGate>
           </div>
 
           <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Open AR</h2>
+          <Mikes360SliceGate ready={!!ar} filling={filling} kind="kpis">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             <KpiLink href={hrefs.ar || "/ar-ap-dash/open"}>
               <KPICard title="Open AR" value={money(ar && ar.kpis && ar.kpis.balance)} subtitle={ar && ar.kpis ? ar.kpis.invoices + " invoices" : "Current receivables"} />
@@ -276,6 +288,7 @@ export default function Customer360Page() {
               />
             </KpiLink>
           </div>
+          </Mikes360SliceGate>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
             <div className="bg-m-card rounded-lg border border-m-border p-5">
@@ -295,6 +308,7 @@ export default function Customer360Page() {
                   { key: "gp", label: "GP $", format: "money" },
                 ]}
                 rows={(invoices && invoices.recent) || []}
+                filling={filling}
               />
               <SliceError label="Invoices" error={data && data.invoices && data.invoices.error} />
             </div>
@@ -315,6 +329,7 @@ export default function Customer360Page() {
                   { key: "openMdse", label: "Open $", format: "money" },
                 ]}
                 rows={(orders && orders.recent) || []}
+                filling={filling}
               />
               <SliceError label="Orders" error={data && data.orders && data.orders.error} />
             </div>
@@ -335,6 +350,7 @@ export default function Customer360Page() {
                   { key: "quoted", label: "Quoted $", format: "money" },
                 ]}
                 rows={(quotes && quotes.recent) || []}
+                filling={filling}
               />
               <SliceError label="Quotes" error={data && data.quotes && data.quotes.error} />
             </div>

@@ -65,6 +65,7 @@ export default async function CrmIndexPage() {
       showManagerExceptions={showManagerExceptions}
       exceptions={exceptions}
       exceptionsError={exceptionsError}
+      asOf={exceptions && exceptions.asOf ? exceptions.asOf : new Date().toISOString().slice(0, 10)}
     />
   );
 }

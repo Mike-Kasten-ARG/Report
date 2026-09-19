@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DataTimestamp } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
@@ -96,6 +97,10 @@ export default async function CrmOpportunitiesPage({
             </Link>
             .
           </p>
+          <DataTimestamp
+            asOf={dash ? dash.asOf : null}
+            extra="Open pipeline from public.crm_opportunities"
+          />
         </div>
       </div>
       {error ? (

@@ -11,6 +11,7 @@ import {
   type CrmHomepageWedge,
 } from "../../lib/crm/homepage";
 import type { CrmInactivityPayload } from "../../lib/crm/inactivityExceptionsModel";
+import { DataTimestamp } from "../DashLoadStates";
 import BrandMark from "../BrandMark";
 import CrmManagerExceptionsPanel from "./CrmManagerExceptionsPanel";
 
@@ -26,6 +27,7 @@ type CrmHomepageProps = {
   showManagerExceptions?: boolean;
   exceptions?: CrmInactivityPayload | null;
   exceptionsError?: string;
+  asOf?: string | null;
 };
 
 function launchAskMike(question?: string, predict?: boolean) {
@@ -44,6 +46,7 @@ export default function CrmHomepage({
   showManagerExceptions,
   exceptions,
   exceptionsError,
+  asOf,
 }: CrmHomepageProps) {
   if (!canAccess) {
     return (
@@ -76,6 +79,10 @@ export default function CrmHomepage({
             {tenantName ? tenantName + ". " : ""}
             {CRM_HOMEPAGE_HERO}
           </p>
+          <DataTimestamp
+            asOf={asOf || (exceptions && exceptions.asOf)}
+            extra="Pipeline KPIs from CRM opportunities, prospects, and quotes"
+          />
         </div>
       </header>
 

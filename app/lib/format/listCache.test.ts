@@ -49,5 +49,6 @@ test("list cache round-trips the last CRM page without leaking Demo", function (
   const hit = readListCache<typeof payload>(CRM_ACCOUNTS_CACHE_KIND, "q=", false, store);
   assert.ok(hit);
   assert.equal(hit.data.accounts[0].name, "Acme Electric");
+  assert.ok(hit.cachedAt);
   assert.equal(readListCache(CRM_ACCOUNTS_CACHE_KIND, "q=", true, store), null);
 });

@@ -7,6 +7,7 @@ import ContactDetailDrawer from "../../components/crm/ContactDetailDrawer";
 import ContactHygieneCells from "../../components/crm/ContactHygieneCells";
 import ContactNameWithAccount from "../../components/crm/ContactNameWithAccount";
 import ContactsEmptyState from "../../components/crm/ContactsEmptyState";
+import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { CRM_CONTACT_TYPES, parseContactType } from "../../lib/crm/contactHygiene";
 import { contactsEmptyView, hasContactListFilters } from "../../lib/crm/contactsEmpty";
@@ -64,6 +65,10 @@ export default function CrmContactsClient({
   const [contactTables, setContactTables] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [drawer, setDrawer] = useState<CrmContact | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [sort, setSort] = useState<"name" | "near">("name");
@@ -94,9 +99,15 @@ export default function CrmContactsClient({
         setTruncated(!!cached.data.truncated);
         setSourceTable(cached.data.sourceTable || "public.nte_contacts");
         setSort(cached.data.sort === "near" ? "near" : "name");
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
         setLoading(false);
+        setRefreshing(true);
       } else {
+        setFromCache(false);
+        setCachedAt(null);
         setLoading(true);
+        setRefreshing(true);
       }
       const filters = {
         contactType: applied.contactType,
@@ -118,6 +129,9 @@ export default function CrmContactsClient({
           setSort(data.sort === "near" ? "near" : "name");
           setError(data.error || null);
           setLoading(false);
+          setRefreshing(false);
+          setFetchedAt(new Date().toISOString());
+          if (!data.error) setFromCache(false);
           if (!data.error && data.contacts.length) {
             writeListCache(CRM_CONTACTS_CACHE_KIND, suffix, {
               contacts: data.contacts,
@@ -135,6 +149,7 @@ export default function CrmContactsClient({
           setTotal(0);
           setError(err && err.message ? String(err.message) : "Failed to load contacts");
           setLoading(false);
+          setRefreshing(false);
         });
       fetchCrmContacts({ ...filters, meta: true }).then(function (data) {
         if (cancelled || data.error) return;
@@ -323,6 +338,15 @@ export default function CrmContactsClient({
         />
       </div>
 
+      <CrmTrust
+        asOf={fetchedAt || cachedAt}
+        cachedAt={cachedAt}
+        fetchedAt={fetchedAt}
+        fromCache={fromCache}
+        loading={loading && !contacts.length}
+        refreshing={refreshing}
+        extra="Contacts from public.nte_contacts"
+      />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Contacts</p>
@@ -360,7 +384,7 @@ export default function CrmContactsClient({
         </p>
       ) : null}
 
-      {loading && !contacts.length ? <CrmListPending label="Loading contacts" /> : null}
+      {loading && !contacts.length ? <CrmListPending label="Reading the books…" /> : null}
       {!loading && emptyView ? (
         <ContactsEmptyState
           view={emptyView}

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
-import { UiError, UiLoading } from "../../components/UiStates";
+import { CrmTrust } from "../../components/crm/CrmTrust";
+import CrmListPending from "../../components/crm/CrmListPending";
+import { UiError } from "../../components/UiStates";
 import { crmActivityNoteTypeLabel, type CrmActivityNote, type CrmLastTouch } from "../../lib/crm/activityModel";
 import { fetchCrmActivity } from "../../lib/crm/activityClient";
 import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
@@ -40,6 +42,10 @@ export default function CrmActivityClient({
   const [lastTouches, setLastTouches] = useState<CrmLastTouch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const filters = useMemo(
     function () {
@@ -63,25 +69,41 @@ export default function CrmActivityClient({
       if (cached && cached.data && Array.isArray(cached.data.notes) && cached.data.notes.length) {
         setNotes(cached.data.notes);
         setLastTouches(cached.data.lastTouches || []);
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
         setLoading(false);
+        setRefreshing(true);
       } else {
+        setFromCache(false);
+        setCachedAt(null);
         setLoading(true);
+        setRefreshing(true);
       }
-      fetchCrmActivity(filters).then(function (data) {
-        if (cancelled) return;
-        setNotes(data.notes);
-        setLastTouches(data.lastTouches);
-        setError(data.error || "");
-        setLoading(false);
-        if (!data.error && data.notes.length) {
-          writeListCache(
-            CRM_ACTIVITY_CACHE_KIND,
-            suffix,
-            { notes: data.notes, lastTouches: data.lastTouches },
-            demoOn
-          );
-        }
-      });
+      fetchCrmActivity(filters)
+        .then(function (data) {
+          if (cancelled) return;
+          setNotes(data.notes);
+          setLastTouches(data.lastTouches);
+          setError(data.error || "");
+          setLoading(false);
+          setRefreshing(false);
+          setFetchedAt(new Date().toISOString());
+          if (!data.error) setFromCache(false);
+          if (!data.error && data.notes.length) {
+            writeListCache(
+              CRM_ACTIVITY_CACHE_KIND,
+              suffix,
+              { notes: data.notes, lastTouches: data.lastTouches },
+              demoOn
+            );
+          }
+        })
+        .catch(function () {
+          if (cancelled) return;
+          setError("Failed to load activity");
+          setLoading(false);
+          setRefreshing(false);
+        });
       return function () {
         cancelled = true;
       };
@@ -115,11 +137,23 @@ export default function CrmActivityClient({
         })}
       </div>
 
-      {loading ? (
+      <div className="mt-4">
+        <CrmTrust
+          asOf={fetchedAt || cachedAt}
+          cachedAt={cachedAt}
+          fetchedAt={fetchedAt}
+          fromCache={fromCache}
+          loading={loading && !notes.length && !lastTouches.length}
+          refreshing={refreshing}
+          extra="Notes and last-touch from public.crm_activities"
+        />
+      </div>
+
+      {loading && !notes.length && !lastTouches.length ? (
         <div className="mt-6">
-          <UiLoading label="Loading activity" />
+          <CrmListPending label="Reading the books…" />
         </div>
-      ) : error ? (
+      ) : error && !notes.length && !lastTouches.length ? (
         <div className="mt-6">
           <UiError title="Activity" error={error} />
         </div>
