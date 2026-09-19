@@ -50,5 +50,6 @@ test("live freshness route maps the contract payload and does not ship mock: tru
   assert.match(api, /requireApiSessionTab\("settings"\)/);
   assert.doesNotMatch(api, /mock:\s*true/);
   assert.match(load, /toImportHealthUiPayload/);
+  assert.match(load, /loadImportDollarRecon/);
   assert.doesNotMatch(load, /ALTER TABLE/);
 });
