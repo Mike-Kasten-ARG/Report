@@ -1,29 +1,23 @@
 /**
  * Financial reporting package — period foundation (Coder 1).
  *
- * Import surface for Coders 2–5 (P&L, balance sheet, cash flow, PDF):
+ * Single import path (use this, not deep paths):
  *
- *   import {
- *     FINANCIAL_REPORT_COLUMNS,
- *     CASH_FLOW_REPORT_COLUMNS,
- *     pdfColumnsFor,
- *     formatReportValue,
- *     statementToReport,
- *     cashFlowToReport,
- *     loadFinancialReportingPackage,
- *     parseReportingPeriodQuery,
- *     resolveReportingPeriod,
- *     type FinancialReportingPackage,
- *     type FinancialReportStatement,
- *     type CashFlowReportStatement,
- *     type ReportingPeriod,
- *   } from "../../lib/financial-reporting";
+ *   import { … } from "app/lib/financial-reporting"
+ *   // or relative: "../../lib/financial-reporting"
  *
- * - Coder 2 (P&L): `statements.pl` + `FINANCIAL_REPORT_COLUMNS`
- * - Coder 3 (Balance sheet): `statements.bs` + same columns
- * - Coder 4 (Cash flow): `statements.cf` + `CASH_FLOW_REPORT_COLUMNS`;
- *   use `period.calendarYear` / `calendarMonth` (cash-flow API is calendar-keyed)
- * - Coder 5 (PDF): `pdfColumnsFor(kind)`, `FinancialReportLine`, `formatReportValue`
+ * Coder 2 (columns + variance):
+ *   FINANCIAL_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMN_IDS,
+ *   finishReportValues, FinancialReportValues, FinancialReportColumnId
+ *
+ * Coders 3–4 (UI / layouts, consolidated vs branch):
+ *   ReportingPeriod, FinancialReportLine, FinancialReportStatement,
+ *   FinancialReportScope, parseFinancialReportScope,
+ *   FinancialPeriodSelector from "app/components/FinancialPeriodSelector"
+ *
+ * PDF (Coder 5 or layout export):
+ *   pdfColumnsFor, lineToPdfRow, statementToPdfRows,
+ *   FinancialReportPdfRow, formatReportValue
  *
  * BI only. SELECT via existing `loadGlPeriods` — do not ALTER NTE_*.
  */
@@ -39,6 +33,10 @@ export type {
   FinancialReportKind,
   FinancialReportLine,
   FinancialReportLineKind,
+  FinancialReportPdfCell,
+  FinancialReportPdfRow,
+  FinancialReportScope,
+  FinancialReportScopeKind,
   FinancialReportStatement,
   FinancialReportValueFormat,
   FinancialReportValues,
@@ -53,11 +51,13 @@ export {
   calendarMonthKey,
   calendarMonthOptions,
   catalogReportingPeriods,
+  consolidatedReportScope,
   emptyReportingPeriodQuery,
   fiscalPeriodOptions,
   fiscalYearOptions,
   padPeriod,
   parseCalendarKey,
+  parseFinancialReportScope,
   parsePeriodKey,
   parsePeriodParam,
   parseReportingPeriodQuery,
@@ -70,12 +70,16 @@ export {
 
 export {
   CASH_FLOW_REPORT_COLUMNS,
+  FINANCIAL_REPORT_COLUMN_IDS,
   FINANCIAL_REPORT_COLUMNS,
   cashFlowToReport,
   emptyReportValues,
+  finishReportValues,
   formatReportValue,
+  lineToPdfRow,
   packageHeadlines,
   pdfColumnsFor,
+  statementToPdfRows,
   statementToReport,
 } from "./columns";
 

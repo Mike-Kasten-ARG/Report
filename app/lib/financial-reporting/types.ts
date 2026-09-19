@@ -1,7 +1,8 @@
 /**
  * Shared contracts for the Ask Mike BI financial reporting package.
  *
- * Coders 2–5 should import these from `app/lib/financial-reporting` (barrel).
+ * Single import path: `app/lib/financial-reporting` (barrel).
+ * Coder 2: columns + variance. Coders 3–4: UI/layouts + consolidated/branch scope.
  * Do not ALTER NTE_* — period numbers come from existing GL helpers (`loadGlPeriods`).
  */
 
@@ -58,6 +59,15 @@ export type ReportingPeriodOption = {
   label: string;
 };
 
+/** Layout scope for Coders 3–4. Period numbers stay company-level (GL has no branch cut). */
+export type FinancialReportScopeKind = "consolidated" | "branch";
+
+export type FinancialReportScope = {
+  kind: FinancialReportScopeKind;
+  /** Empty when consolidated. Sidebar `branch` when kind is `branch`. */
+  branch: string;
+};
+
 export type FinancialReportValues = {
   current: number;
   ytd: number;
@@ -73,6 +83,22 @@ export type FinancialReportLine = {
   sectionId: string;
   indent: number;
   values: FinancialReportValues;
+};
+
+/** One PDF/table cell after formatReportValue. Coder 5 can print `text` as-is. */
+export type FinancialReportPdfCell = {
+  key: string;
+  text: string;
+  align: "left" | "right";
+};
+
+/** PDF-ready row: label + money/pct cells in FINANCIAL_REPORT_COLUMNS order. */
+export type FinancialReportPdfRow = {
+  id: string;
+  kind: FinancialReportLineKind;
+  indent: number;
+  bold: boolean;
+  cells: FinancialReportPdfCell[];
 };
 
 export type FinancialReportStatement = {
@@ -129,6 +155,7 @@ export type FinancialReportingHeadline = {
  */
 export type FinancialReportingPackage = {
   period: ReportingPeriod | null;
+  scope: FinancialReportScope;
   catalog: ReportingPeriod[];
   columns: FinancialReportColumn<FinancialReportColumnId>[];
   cashFlowColumns: FinancialReportColumn<CashFlowReportColumnId>[];

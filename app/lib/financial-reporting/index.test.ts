@@ -4,6 +4,7 @@ import type { GlPeriod } from "../glLib";
 import { buildStatement } from "../glStatement";
 import {
   CASH_FLOW_REPORT_COLUMNS,
+  FINANCIAL_REPORT_COLUMN_IDS,
   FINANCIAL_REPORT_COLUMNS,
   applyReportingPeriodParams,
   calendarMonthOptions,
@@ -11,12 +12,16 @@ import {
   emptyReportingPeriodQuery,
   fiscalPeriodOptions,
   fiscalYearOptions,
+  finishReportValues,
   formatReportValue,
+  lineToPdfRow,
   packageHeadlines,
+  parseFinancialReportScope,
   parseReportingPeriodQuery,
   pdfColumnsFor,
   reportingPeriodKey,
   resolveReportingPeriod,
+  statementToPdfRows,
   statementToReport,
 } from "./index";
 
@@ -196,4 +201,27 @@ test("statementToReport copies current/YTD/prior/variance for other report pages
   const headlines = packageHeadlines({ pl: report, bs: null, cf: null });
   assert.equal(headlines[0].id, "pl-net-income");
   assert.equal(headlines[0].statement, "pl");
+  const pdfRow = lineToPdfRow(sales);
+  assert.equal(pdfRow.cells[0].key, "line");
+  assert.equal(pdfRow.cells[0].text, sales.label);
+  assert.equal(pdfRow.cells.length, 6);
+  assert.ok(statementToPdfRows(report).length >= 1);
+});
+
+test("finishReportValues is the Coder 2 variance helper", function () {
+  assert.deepEqual(FINANCIAL_REPORT_COLUMN_IDS, ["current", "ytd", "priorYear", "variance", "variancePct"]);
+  const money = finishReportValues(100, 180, 160);
+  assert.equal(money.variance, 20);
+  assert.equal(money.variancePct, 20 / 160);
+  const fromZero = finishReportValues(5, 5, 0);
+  assert.equal(fromZero.variance, 5);
+  assert.equal(fromZero.variancePct, null);
+  const flat = finishReportValues(0, 0, 0);
+  assert.equal(flat.variancePct, 0);
+});
+
+test("consolidated vs branch scope is a layout contract, not a second GL cut", function () {
+  assert.deepEqual(parseFinancialReportScope(new URLSearchParams()), { kind: "consolidated", branch: "" });
+  assert.deepEqual(parseFinancialReportScope(new URLSearchParams("branch=all")), { kind: "consolidated", branch: "" });
+  assert.deepEqual(parseFinancialReportScope(new URLSearchParams("branch=DAL")), { kind: "branch", branch: "DAL" });
 });
