@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { overlayFilterOption } from "../lib/demo/overlay";
+import { formatSignedMoney } from "../lib/formatSigned";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 
 function optionValue(opt: unknown): string {
@@ -431,11 +432,7 @@ export function FilterMultiSelect({
 }
 
 export function compactMoney(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(2) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatSignedMoney(n || 0, { compact: true, digits: 0 });
 }
 
 export function compactCount(n: number) {

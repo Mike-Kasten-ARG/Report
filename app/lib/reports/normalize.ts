@@ -172,6 +172,39 @@ export function emptyDoc(): ReportDoc {
   };
 }
 
+const LIVE_BLOCK: Record<string, boolean> = {
+  kpi: true,
+  chart: true,
+  table: true,
+  narrative: true,
+  scorecard: true,
+};
+
+export function listBlockTypes(doc: ReportDoc): string[] {
+  const seen: string[] = [];
+  for (let p = 0; p < doc.pages.length; p++) {
+    const blocks = doc.pages[p].blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const type = blocks[i].type;
+      if (seen.indexOf(type) < 0) seen.push(type);
+    }
+  }
+  return seen;
+}
+
+export function isDraftDoc(doc: ReportDoc): boolean {
+  for (let p = 0; p < doc.pages.length; p++) {
+    const blocks = doc.pages[p].blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i];
+      if (LIVE_BLOCK[block.type]) return false;
+      if (block.type === "text" && asText(block.bind && block.bind.text)) return false;
+      if (block.type === "image" && asText(block.bind && block.bind.src)) return false;
+    }
+  }
+  return true;
+}
+
 export function normalizeDoc(raw: unknown): ReportDoc {
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const pagesIn = Array.isArray(obj.pages) ? obj.pages : [];
@@ -182,7 +215,8 @@ export function normalizeDoc(raw: unknown): ReportDoc {
   }
   const headerRaw = obj.header && typeof obj.header === "object" ? (obj.header as Record<string, unknown>) : {};
   const footerRaw = obj.footer && typeof obj.footer === "object" ? (obj.footer as Record<string, unknown>) : {};
-  return {
+  const templateId = asText(obj.templateId).slice(0, 60);
+  const doc: ReportDoc = {
     pageSize: obj.pageSize === "a4" ? "a4" : "letter",
     orientation: obj.orientation === "landscape" ? "landscape" : "portrait",
     margins: normalizeMargins(obj.margins),
@@ -198,4 +232,7 @@ export function normalizeDoc(raw: unknown): ReportDoc {
     },
     pages: pages.length ? pages.slice(0, 8) : [{ id: newId(), blocks: [] }],
   };
+  if (obj.archived === true) doc.archived = true;
+  if (templateId) doc.templateId = templateId;
+  return doc;
 }

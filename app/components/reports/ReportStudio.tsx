@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../../lib/reports/ids";
-import { normalizeDoc } from "../../lib/reports/normalize";
+import { markReportOpened } from "../../lib/reports/lastOpened";
+import { isDraftDoc, normalizeDoc } from "../../lib/reports/normalize";
 import type { LaidOutPage } from "../../lib/reports/layout";
 import type { ReportBlock, ReportDoc, SavedReport } from "../../lib/reports/types";
 import { BuilderError, BuilderLoading, builderPrimaryBtn, builderSecondaryBtn, toolLabel } from "../builder/chrome";
@@ -71,6 +72,9 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
   const [proposal, setProposal] = useState<{ rationale: string; blocks: ReportBlock[] } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  const [saveState, setSaveState] = useState<"clean" | "dirty" | "saving" | "saved" | "error">("clean");
+  const dirtyRef = useRef(false);
+  const skipAutosave = useRef(true);
 
   const load = useCallback(
     async function () {
@@ -84,6 +88,10 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
         setDoc(normalizeDoc(data.report.doc));
         setName(data.report.name);
         setShared(!!data.report.shared);
+        dirtyRef.current = false;
+        skipAutosave.current = true;
+        setSaveState("clean");
+        markReportOpened(id);
       } catch (e: any) {
         setError(e && e.message ? e.message : "Failed to load");
       } finally {
@@ -136,7 +144,46 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
     [doc, refreshPreview]
   );
 
+  const draftPreview = doc ? isDraftDoc(doc) : true;
+  const emptyLeave = !!(report && report.mine && draftPreview);
+
+  useEffect(
+    function () {
+      function onBeforeUnload(e: BeforeUnloadEvent) {
+        if (!emptyLeave) return;
+        e.preventDefault();
+        e.returnValue = "";
+      }
+      window.addEventListener("beforeunload", onBeforeUnload);
+      return function () {
+        window.removeEventListener("beforeunload", onBeforeUnload);
+      };
+    },
+    [emptyLeave]
+  );
+
+  useEffect(
+    function () {
+      if (!report || !report.mine || mode === "preview") return;
+      if (skipAutosave.current || !dirtyRef.current || !doc) return;
+      const timer = window.setTimeout(function () {
+        void save({ silent: true });
+      }, 1400);
+      return function () {
+        window.clearTimeout(timer);
+      };
+    },
+    [doc, name, shared, report, mode]
+  );
+
+  function markDirty() {
+    dirtyRef.current = true;
+    skipAutosave.current = false;
+    setSaveState("dirty");
+  }
+
   function patchDoc(next: ReportDoc) {
+    markDirty();
     setDoc(next);
   }
 
@@ -153,10 +200,11 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
     patchDoc(Object.assign({}, doc, { pages: pagesNext }));
   }
 
-  async function save() {
+  async function save(opts?: { silent?: boolean }) {
     if (!doc || !report || !report.mine) return;
     setSaving(true);
-    setError(null);
+    setSaveState("saving");
+    if (!opts || !opts.silent) setError(null);
     try {
       const res = await fetch("/api/reports/" + id, {
         method: "PUT",
@@ -167,9 +215,13 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
       if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Save failed");
       setReport(data.report);
       setShared(!!data.report.shared);
-      setStatus("Saved");
+      dirtyRef.current = false;
+      setSaveState("saved");
+      setStatus(opts && opts.silent ? "Autosaved" : "Saved");
     } catch (e: any) {
-      setError(e && e.message ? e.message : "Save failed");
+      setSaveState("error");
+      if (!opts || !opts.silent) setError(e && e.message ? e.message : "Save failed");
+      else setStatus("Autosave failed — use Save");
     } finally {
       setSaving(false);
     }
@@ -311,25 +363,45 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
 
   const pageBlocks = currentPage()?.blocks || [];
   const pageIsEmpty = pageBlocks.length === 0;
+  const draft = isDraftDoc(doc);
+
+  function confirmLeave() {
+    if (!emptyLeave) return true;
+    return window.confirm(
+      "This report is still empty. Leave anyway? Archive it from the list if you do not need another Untitled report."
+    );
+  }
 
   return (
     <div className={isPreview ? "" : "xl:-mx-2"}>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
         <div className="min-w-0 flex-1">
-          <Link href={listHref} className="text-xs text-m-text-muted hover:text-white">
+          <Link
+            href={listHref}
+            className="text-xs text-m-text-muted hover:text-white"
+            onClick={function (e) {
+              if (!confirmLeave()) e.preventDefault();
+            }}
+          >
             ← Back to Report Builder
           </Link>
-          <input
-            value={name}
-            readOnly={!mine}
-            aria-label="Report name"
-            onChange={function (e) {
-              if (!mine) return;
-              setName(e.target.value);
-            }}
-            className="mt-1 w-full min-w-[200px] bg-transparent border-b border-m-border text-white text-lg font-semibold focus:outline-none focus:border-m-accent read-only:text-m-text"
-            placeholder="Report name"
-          />
+          <div className="flex items-center gap-2 mt-1">
+            <input
+              value={name}
+              readOnly={!mine}
+              aria-label="Report name"
+              onChange={function (e) {
+                if (!mine) return;
+                markDirty();
+                setName(e.target.value);
+              }}
+              className="w-full min-w-[200px] bg-transparent border-b border-m-border text-white text-lg font-semibold focus:outline-none focus:border-m-accent read-only:text-m-text"
+              placeholder="Report name"
+            />
+            {draft ? (
+              <span className="text-[10px] uppercase tracking-wide text-amber-300 shrink-0">Draft</span>
+            ) : null}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[11px] text-m-text-muted">
@@ -368,6 +440,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
                 type="checkbox"
                 checked={shared}
                 onChange={function (e) {
+                  markDirty();
                   setShared(e.target.checked);
                 }}
               />
@@ -388,9 +461,22 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
           {isPreview ? (mine ? "Edit layout" : "Open") : "On screen preview"}
         </Link>
         {mine ? (
-          <button type="button" onClick={save} disabled={saving} className={builderPrimaryBtn + " text-xs min-h-9 py-1.5"}>
+          <>
+          <button type="button" onClick={function () { void save(); }} disabled={saving} className={builderPrimaryBtn + " text-xs min-h-9 py-1.5"}>
             {saving ? "Saving…" : "Save"}
           </button>
+          <span className="text-[11px] text-m-text-muted" aria-live="polite">
+            {saveState === "dirty"
+              ? "Unsaved"
+              : saveState === "saving"
+                ? "Saving…"
+                : saveState === "saved"
+                  ? status || "Saved"
+                  : saveState === "error"
+                    ? "Save failed"
+                    : "All changes saved"}
+          </span>
+          </>
         ) : (
           <button type="button" onClick={copyMine} disabled={copying} className={builderPrimaryBtn + " text-xs min-h-9 py-1.5"}>
             {copying ? "Copying…" : "Copy to mine"}
@@ -417,7 +503,7 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
       </div>
       {error ? <BuilderError message={error} /> : null}
       <p className="text-[11px] text-m-text-muted mb-4">
-        {resolving ? "Refreshing live numbers…" : status || "Layout is saved · numbers refresh on open or Run live"}
+        {resolving ? "Refreshing live numbers…" : status || (draft ? "Draft — add a block or ask Mike, then stay for autosave" : "Layout is saved · numbers refresh on open or Run live")}
         {" · "}Year / month / salesman / branch in the sidebar apply to every block
         {mine ? (shared ? " · visible to this tenant (opt-in)" : " · private to you") : ""}
       </p>

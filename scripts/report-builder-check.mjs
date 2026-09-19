@@ -51,7 +51,7 @@ check("pdf writer", /export function buildReportPdf/.test(pdf));
 check("studio route", /ReportList/.test(listPage));
 check("schema owner + tenant", /created_by text NOT NULL/.test(schemaSql) && /tenant_id uuid NOT NULL/.test(schemaSql));
 check("schema share opt-in", /shared boolean NOT NULL DEFAULT false/.test(schemaSql));
-check("list owner scoped", /listReports\(tenantId: string, userId: string\)/.test(schemaTs));
+check("list owner scoped", /listReports\(\s*tenantId: string,\s*userId: string/.test(schemaTs));
 check("list hides other drafts", /created_by = \$\{owner\} OR r\.shared IS TRUE/.test(schemaTs) || /created_by = \$\{owner\} OR shared IS TRUE/.test(schemaTs));
 check("write owner only", /created_by = \$\{owner\}/.test(schemaTs) && /forWrite/.test(schemaTs));
 check("types ownership fields", /ownerUsername/.test(types) && /shared: boolean/.test(types) && /mine: boolean/.test(types));
@@ -72,6 +72,24 @@ check("schedule ensure no create", /ensureReportsSchema\(\)/.test(schedule) && !
 check("email send + cron", /sendSavedReportMail/.test(sendMail) && /runScheduledReportMail/.test(cron) && /report-mail/.test(vercel));
 check("audit email", /REPORT_EMAIL_SEND/.test(actions) && /REPORT_SCHEDULE_SAVE/.test(actions) && /EXPORT_REPORT_CSV/.test(actions));
 check("schedule owner only", /forWrite: true/.test(schedule));
+check("archive instead of immediate delete", /archived: true/.test(reportApi) && /permanent/.test(reportApi) && /Archive/.test(listUi));
+check("unique report names", /uniqueReportName/.test(schemaTs) && /uniqueReportName/.test(read("app/lib/reports/names.ts")));
+check("doc hygiene fields no SQL alter", /archived\?: boolean/.test(types) && /templateId\?: string/.test(types) && !/ALTER TABLE/.test(schemaTs) && !/ALTER TABLE/.test(schemaSql));
+check("draft helper", /isDraftDoc/.test(read("app/lib/reports/normalize.ts")));
+check("reuse empty untitled", /findReusableEmpty/.test(listApi) && /Resume blank draft|Untitled report/.test(listUi));
+check("autosave indicator", /Autosaved/.test(studioUi) && /Unsaved/.test(studioUi));
+check("empty leave confirm", /This report is still empty/.test(studioUi) && /beforeunload/.test(studioUi));
+check("last opened sort", /sorted by last opened/.test(listUi) && /markReportOpened/.test(studioUi));
+check("thumbnails", /ReportThumb/.test(listUi));
+const datatable = read("app/components/DataTable.tsx");
+check("table search", /Search this table/.test(datatable));
+check("table column chooser", /Columns/.test(datatable) && /hidden/.test(datatable));
+check("table sticky header", /sticky top-0/.test(datatable));
+check("table page size", /pageSizeOptions/.test(datatable));
+check("table export view vs all", /Export view/.test(datatable) && /Export all/.test(datatable));
+check("table saved views", /Save view/.test(datatable));
+check("table filtered totals", /filtered/.test(datatable) && /sumColumn/.test(datatable));
+check("no ugly --0 money", /formatSignedMoney/.test(read("app/lib/formatSigned.ts")) && /hasUglyNegative/.test(read("app/lib/formatSigned.ts")));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

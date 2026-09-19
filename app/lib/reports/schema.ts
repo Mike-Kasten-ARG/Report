@@ -1,6 +1,7 @@
 import { getSql } from "../db";
 import { newId, isUuid } from "./ids";
-import { normalizeDoc } from "./normalize";
+import { uniqueReportName } from "./names";
+import { isDraftDoc, listBlockTypes, normalizeDoc } from "./normalize";
 import type { ReportDoc, ReportListItem, SavedReport } from "./types";
 
 function isPermissionError(e: any) {
@@ -190,10 +191,18 @@ function toListItem(saved: SavedReport, emailEnabled: boolean): ReportListItem {
     emailEnabled: emailEnabled,
     pageCount: saved.doc.pages.length,
     blockCount: countBlocks(saved.doc),
+    archived: saved.doc.archived === true,
+    draft: isDraftDoc(saved.doc),
+    templateId: saved.doc.templateId || null,
+    blockTypes: listBlockTypes(saved.doc),
   };
 }
 
-export async function listReports(tenantId: string, userId: string): Promise<ReportListItem[]> {
+export async function listReports(
+  tenantId: string,
+  userId: string,
+  opts?: { includeArchived?: boolean }
+): Promise<ReportListItem[]> {
   if (!isUuid(tenantId)) throw new Error("Select a tenant");
   const owner = requireOwnerId(userId);
   await ensureReportsSchema();
@@ -210,8 +219,11 @@ export async function listReports(tenantId: string, userId: string): Promise<Rep
       LIMIT 200
     `;
     const out: ReportListItem[] = [];
+    const includeArchived = !!(opts && opts.includeArchived);
     for (let i = 0; i < rows.length; i++) {
-      out.push(toListItem(rowToSaved(rows[i], owner), boolish(rows[i] && rows[i].email_enabled)));
+      const item = toListItem(rowToSaved(rows[i], owner), boolish(rows[i] && rows[i].email_enabled));
+      if (item.archived && !includeArchived) continue;
+      out.push(item);
     }
     return out;
   } catch (e: any) {
@@ -220,6 +232,29 @@ export async function listReports(tenantId: string, userId: string): Promise<Rep
     }
     throw e;
   }
+}
+
+async function ownerNames(tenantId: string, owner: string, exceptId?: string): Promise<string[]> {
+  const sql = getSql();
+  const rows = exceptId
+    ? await sql`
+        SELECT name, doc FROM public.mike_reports
+        WHERE tenant_id = ${tenantId}::uuid
+          AND created_by = ${owner}
+          AND id <> ${exceptId}::uuid
+      `
+    : await sql`
+        SELECT name, doc FROM public.mike_reports
+        WHERE tenant_id = ${tenantId}::uuid
+          AND created_by = ${owner}
+      `;
+  const names: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const doc = normalizeDoc(rows[i] && rows[i].doc);
+    if (doc.archived) continue;
+    names.push(String((rows[i] && rows[i].name) || ""));
+  }
+  return names;
 }
 
 export async function getReport(
@@ -271,7 +306,8 @@ export async function createReport(opts: {
   const owner = requireOwnerId(opts.userId);
   await ensureReportsSchema();
   const id = newId();
-  const name = String(opts.name || "Untitled report").trim().slice(0, 120) || "Untitled report";
+  const taken = await ownerNames(opts.tenantId, owner);
+  const name = uniqueReportName(opts.name || "Untitled report", taken);
   const doc = normalizeDoc(opts.doc);
   const docJson = JSON.stringify(doc);
   const ownerUsername = opts.username ? String(opts.username).trim().slice(0, 80) : null;
@@ -310,12 +346,25 @@ export async function updateReport(opts: {
   name?: string;
   doc?: ReportDoc;
   shared?: boolean;
+  archived?: boolean;
 }): Promise<SavedReport | null> {
   const existing = await getReport(opts.tenantId, opts.id, opts.userId, { forWrite: true });
   if (!existing) return null;
-  const name =
+  let name =
     opts.name != null ? String(opts.name || "").trim().slice(0, 120) || existing.name : existing.name;
-  const doc = opts.doc != null ? normalizeDoc(opts.doc) : existing.doc;
+  if (opts.name != null && name !== existing.name) {
+    const taken = await ownerNames(opts.tenantId, requireOwnerId(opts.userId), opts.id);
+    name = uniqueReportName(name, taken);
+  }
+  const nextDoc = opts.doc != null ? normalizeDoc(opts.doc) : existing.doc;
+  if (existing.doc.templateId && !nextDoc.templateId) nextDoc.templateId = existing.doc.templateId;
+  if (opts.archived != null) {
+    if (opts.archived) nextDoc.archived = true;
+    else delete nextDoc.archived;
+  } else if (existing.doc.archived) {
+    nextDoc.archived = true;
+  }
+  const doc = nextDoc;
   const shared = opts.shared != null ? opts.shared === true : existing.shared;
   const docJson = JSON.stringify(doc);
   const owner = requireOwnerId(opts.userId);

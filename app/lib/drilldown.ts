@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { formatSignedMoney } from "./formatSigned";
+
 export type DrilldownDash =
   | "invoice"
   | "orders"
@@ -164,7 +166,7 @@ export function buildDrilldownHref(q: DrilldownQuery): string {
 
 export function formatMoney(n: number | null | undefined) {
   if (n == null || Number.isNaN(Number(n))) return "$0.00";
-  return "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatSignedMoney(n, { digits: 2 });
 }
 
 export function formatDate(value: unknown) {
