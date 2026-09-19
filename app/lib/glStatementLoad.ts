@@ -1,4 +1,6 @@
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
+import { listGlBudgetLines, listGlBudgets } from "./glBudget/store";
+import type { GlBudgetLine } from "./glBudget/types";
 import {
   resolveStatementPeriod,
   statementCalendarAsOf,
@@ -11,13 +13,16 @@ import {
   layoutLineChoices,
   mappingCatalog,
   parseStatementKind,
+  pickStatementBudget,
   type BuiltStatement,
+  type StatementBudgetLine,
   type StatementKind,
   type StatementLayout,
   type StatementMapping,
 } from "./glStatement";
 import { applyCashFlowLayout } from "./glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "./glStatement/store";
+import { statementAsOfForColumns } from "./glStatementPeriod";
 
 async function resolveSavedLayout(opts: {
   request?: Request;
@@ -52,29 +57,69 @@ async function resolveSavedLayout(opts: {
   return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout };
 }
 
+/** Best-effort: missing/unreadable gl_budget must not break the statement. */
+async function loadStatementBudget(
+  tenantId: string | null | undefined,
+  fiscalYear: number,
+  budgetId: string | null
+): Promise<{ id: string | null; name: string | null; lines: StatementBudgetLine[] }> {
+  const empty = { id: null, name: null, lines: [] as StatementBudgetLine[] };
+  if (!tenantId) return empty;
+  try {
+    const budgets = await listGlBudgets(tenantId);
+    const picked = pickStatementBudget(budgets, fiscalYear, budgetId);
+    if (!picked) return empty;
+    const raw = await listGlBudgetLines(tenantId, picked.id);
+    return {
+      id: picked.id,
+      name: picked.name,
+      lines: raw.map(function (line: GlBudgetLine): StatementBudgetLine {
+        return {
+          glNum: line.glNum,
+          groupCode: line.groupCode,
+          period: line.period,
+          amount: line.amount,
+        };
+      }),
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export async function loadBuiltStatement(opts: {
   request: Request;
   companyTag: string | null;
   tenantId?: string | null;
   kind?: StatementKind;
 }): Promise<BuiltStatement> {
+  const url = new URL(opts.request.url);
   const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
-  const asOf = statementFiscalAsOf(resolved.period, resolved.query);
-  const kind = opts.kind || parseStatementKind(new URL(opts.request.url).searchParams.get("kind"));
+  const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
   const saved = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
     kind: kind,
   });
+  const budget = await loadStatementBudget(
+    opts.tenantId,
+    asOf.year || fiscal.year || 0,
+    url.searchParams.get("budgetId")
+  );
   return buildStatement({
     kind: kind,
     periods: resolved.periods,
-    year: asOf.year,
-    month: asOf.month,
+    year: asOf.year || fiscal.year,
+    month: asOf.period || fiscal.month,
     mapping: saved.mapping,
     layout: saved.layout,
     layoutName: saved.layoutName,
     savedLayout: saved.saved,
+    budgetLines: budget.lines,
+    budgetName: budget.name,
+    budgetId: budget.id,
   });
 }
 
@@ -90,10 +135,14 @@ export async function loadStatementPackage(opts: {
   bs: BuiltStatement;
   cashFlow: CashFlowStatement | null;
 }> {
+  const url = new URL(opts.request.url);
   const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const calendar = statementCalendarAsOf(resolved.period, resolved.query);
-  const year = fiscal.year;
+  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const year = asOf.year || fiscal.year;
+  const month = asOf.period || fiscal.month;
+  const budget = await loadStatementBudget(opts.tenantId, asOf.year || fiscal.year || 0, url.searchParams.get("budgetId"));
   const plLayout = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -118,27 +167,33 @@ export async function loadStatementPackage(opts: {
   }
   return {
     year: year,
-    month: fiscal.month,
+    month: month,
     periodCount: resolved.periods.length,
     pl: buildStatement({
       kind: "pl",
       periods: resolved.periods,
-      year: fiscal.year,
-      month: fiscal.month,
+      year: year,
+      month: month,
       mapping: plLayout.mapping,
       layout: plLayout.layout,
       layoutName: plLayout.layoutName,
       savedLayout: plLayout.saved,
+      budgetLines: budget.lines,
+      budgetName: budget.name,
+      budgetId: budget.id,
     }),
     bs: buildStatement({
       kind: "bs",
       periods: resolved.periods,
-      year: fiscal.year,
-      month: fiscal.month,
+      year: year,
+      month: month,
       mapping: bsLayout.mapping,
       layout: bsLayout.layout,
       layoutName: bsLayout.layoutName,
       savedLayout: bsLayout.saved,
+      budgetLines: budget.lines,
+      budgetName: budget.name,
+      budgetId: budget.id,
     }),
     cashFlow: cashFlow,
   };
