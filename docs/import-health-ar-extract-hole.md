@@ -1,58 +1,59 @@
 # Import health Watch leftovers: 394015 / 394296
 
-**Verdict: UNBLOCK (Inform extract). Do not clear Watch in app code.**
+**Verdict: UNBLOCK. Owner: Hermes Lead. Do not clear Watch in app code.**
 
-Tenant `yb` (askmike.tools). Pair `ar-invoice-headers` in `app/lib/importRecon.ts` after #271 (`OA*` excluded, left dates aligned to the first dense `nte_invoice_h` month). In-window non-OA orphans remain **exactly these two keys**.
+Confirmed keys (not typos): **394015** and **394296**.  
+Cust **0007787**, shipto **00000001**, tenant **yb**.  
+Neon: project `steep-mode-39006779` / db `neondb`.  
+Join: `TRIM(nte_accounting_open_ar.invoice_num) = TRIM(nte_invoice_h.invoice_num)` plus `TRIM(tenant_id) = 'yb'`.
 
-No `NTE_*` ALTER. No BI/CRM product-state or dollar-control change. This memo is evidence only.
+#271 already dropped `OA*` and windowed left dates to the first dense `nte_invoice_h` month (2024-01). In-window non-OA leftovers are **exactly these two**.
 
-## Why Watch is still correct
+No `NTE_*` ALTER. No dual product / AR recon code. This memo is the chase record only.
 
-The join is exact-trim `invoice_num` (`NULLIF(TRIM(col::text), '')`) plus `TRIM(tenant_id) = 'yb'`. Both keys are on `nte_accounting_open_ar` and **absent** from `nte_invoice_h` and `nte_invoice_d`. That is a landed-extract miss, not a recon join bug.
+## Why Watch stays
 
-Clearing Watch would require a justified document-type exclusion. Credits are **not** that exclusion: 207 of 244 credit-balance AR rows already have headers, including same-customer / same-day neighbors.
+Both keys are on `public.nte_accounting_open_ar` and **absent** from `public.nte_invoice_h` (and `nte_invoice_d`). Exact-trim join. That is a landed Inform miss, not a WebAppData join bug.
 
-## The two keys (open AR, yb, cust `0007787` HoneyVolt)
+Clearing Watch would need a justified document-type exclusion. Credits are **not** that rule: 207 of 244 credit-balance AR rows already have headers, including same-customer and same-day neighbors.
 
-| invoice_num | invoice_date | total / balance | cust_po | slsmn / branch | on `nte_invoice_h` | on `nte_invoice_d` |
-|---|---|---|---|---|---|---|
-| 394015 | 09/01/2026 | −47.07 / −47.07 | 217 Brewers Bd | H / 01 | no | no (0 lines) |
-| 394296 | 09/03/2026 | −7,188.23 / −7,188.23 | \*PO-02586\* | H / 01 | no | no (0 lines) |
+Typo-adjacent AR keys that **do** have headers (so these are not mis-keys): 394105, 394215, 394295.
 
-Neither key is on `nte_accounting_invoice_paid` or `nte_accounting_payments_ar`. Full credit still open.
+## The two keys (open AR, yb)
 
-## Neighbors that did land
+| invoice_num | cust_num | shipto | invoice_date | total / balance | cust_po | on `nte_invoice_h` | on `nte_invoice_d` |
+|---|---|---|---|---|---|---|---|
+| **394015** | 0007787 | 00000001 | 09/01/2026 | −47.07 / −47.07 | 217 Brewers Bd | no | no |
+| **394296** | 0007787 | 00000001 | 09/03/2026 | −7,188.23 / −7,188.23 | \*PO-02586\* | no | no |
 
-- **394000–394013:** 13 of 14 numeric headers exist (only 394007 missing, and it has **no** open AR). Same-day credit **394013** (−158.10) is on headers. Same-day credit **394002** (−41.64) is on headers.
-- **Same customer credit that landed:** 393962 (−781.31, 08/31/2026, `cust_po=CREDIT`) is on `nte_invoice_h` **and** has 1 detail line.
-- **Same customer debits around the hole:** 394240, 394240A, 394295, 394622, … are on headers.
-- **Immediate numeric neighbors of 394296:** 394295 (same customer debit, 09/08) and 394297 (09/03) are on headers.
-- **Same POs already extracted as invoices / open orders:**
-  - `217 Brewers Bd` → SO 393165 plus headers 393165 / 393165A / 393165B
-  - `*PO-02586*` → SO 392737 plus headers 392737 / 392737A / 392737B (including 09/11)
+Neither key is on `nte_accounting_invoice_paid` or `nte_accounting_payments_ar`.
 
-Header extract is dense through mid-September 2026 (129 headers on 09/01, 120 on 09/03, 13 credit headers on 09/01). `order_type` is blank on almost every header (only `WW` appears elsewhere) — there is no warehouse doc-type column that would justify dropping these two.
+## Neighbors that landed (so the extract is current)
 
-## Extract path in this repo (consumer only)
+- **394000–394013** on `nte_invoice_h`: 394000, 394001, 394002 (−41.64), 394003–394006, 394008–394013 (−158.10). Only **394007** is missing, and it has **no** open AR.
+- Same customer credit that landed: **393962** (−781.31, 08/31/2026, `cust_po=CREDIT`) is on headers + 1 line.
+- Same customer debit **394295** (09/08, shipto 00000001) is on headers. Immediate neighbor **394297** (09/03) is on headers.
+- Same POs already extracted: SO 393165 / 392737 and headers 393165[A/B], 392737[A/B] (including 09/11).
 
-WebAppData does **not** own the Inform job. It reads landed `nte_*` and classifies freshness from `loaded_at` / optional watermark tables.
+## Extract path (WebAppData consumes; Hermes Lead owns)
 
-| table | yb `loaded_at` (last full land) | yb rows |
-|---|---|---|
-| `nte_accounting_open_ar` | 2026-09-19 02:00:03Z | both leftovers present |
-| `nte_invoice_d` | 2026-09-19 02:00:15Z | leftovers absent |
-| `nte_invoice_h` | 2026-09-19 02:00:40Z (67,256 rows, one stamp) | leftovers absent |
-| `nte_so_h` | 2026-09-19 02:00:54Z | parent POs present |
+This repo has **no** Inform job, watermark table, or invoice-header filter. Path:
 
-No `etl_*` / `sync_log` / watermark table exists on the BI warehouse (`steep-mode-39006779`). Last-success is inferred from `loaded_at`. Invoice header and line extracts ran **after** open AR the same night and still omitted these keys — not a watermark lag.
+1. **Hermes Lead / Inform** — invoice header extract → `public.nte_invoice_h`; invoice line extract → `public.nte_invoice_d`; open AR extract → `public.nte_accounting_open_ar`. Target: Neon `steep-mode-39006779` / `neondb` / tenant `yb` (same cluster as `ep-holy-recipe-auab2r7a-pooler`; see `docs/permissions-matrix.md`).
+2. Land stamps on 2026-09-19 (one `loaded_at` per table): open AR 02:00:03Z → invoice_d 02:00:15Z → invoice_h 02:00:40Z (67,256 yb rows) → so_h 02:00:54Z.
+3. **WebAppData** `GET /api/settings/freshness` → `app/lib/importRecon.ts` pair `ar-invoice-headers` reads those tables read-only. No watermark / `etl_*` / `sync_log` table exists on this warehouse; last-success is inferred from `loaded_at`.
 
-#271 already scoped recon so OA* and pre-dense-month aging no longer paint AR as a gap. The leftover Watch is the two in-window credits.
+Invoice header and line extracts ran **after** open AR the same night and still omitted 394015 / 394296. Not a watermark lag.
 
-## Unblock (Inform owner)
+`order_type` is blank on almost every header (only `WW` appears elsewhere). There is no warehouse doc-type column that justifies dropping these two.
 
-1. In Inform, open invoice **394015** and **394296** for company/customer `0007787` (HoneyVolt). Confirm they exist on the sales invoice header file (same number series as 394013 / 394297).
-2. Re-extract **invoice headers and lines** for those two keys into `public.nte_invoice_h` / `public.nte_invoice_d` (tenant `yb`). A 2026-09-01..09-03 window re-pull is enough if the job does not filter credits / header-only / zero-line docs.
-3. If Inform source has **no** invoice-header row for either key, the hole is on the Inform invoice file (AR-only credit document), not the Neon load — fix or document that source filter; do not hide it in Import health.
-4. After the next successful land, Import health `ar-invoice-headers` should go **ok** (in-window non-OA orphan count = 0). No app PR required for that.
+## Unblock — Hermes Lead
+
+Hermes Lead owns the Inform invoice header/line extract and the Neon `nte_*` land on `steep-mode-39006779` / `neondb`.
+
+1. In Inform, open **394015** and **394296** for customer `0007787` / shipto `00000001`. Confirm they exist on the sales invoice header file (same number series as 394013 / 394297).
+2. Re-extract those two keys into `public.nte_invoice_h` and `public.nte_invoice_d` (tenant `yb`). A 2026-09-01..09-03 window re-pull is enough if the job does **not** filter credits / header-only / zero-line docs.
+3. If Inform source has **no** invoice-header row, the hole is the Inform invoice file (AR-only credit) — fix or document that source filter. Do not hide it in Import health.
+4. After the next successful land, `ar-invoice-headers` should go **ok** (in-window non-OA orphan count = 0). No app merge required.
 
 Do **not** exclude negative `balance` / `total_amount` in `importRecon.ts`. That would hide a real miss while same-day credits continue to land.
