@@ -238,6 +238,11 @@ test("Data freshness page is chrome-first and the API is Workspace-gated", funct
   assert.doesNotMatch(page + client, /Hermes/i);
   assert.match(api, /requireApiSessionTab\("settings"\)/);
   assert.match(api, /tenantDisplayLabel/);
+  assert.match(api, /timezone: report.timezone/);
+  assert.match(api, /overall: report.overall/);
+  assert.match(api, /stale: report.stale/);
+  assert.match(api, /health: extra.health/);
+  assert.match(api, /pipeline: extra.pipeline/);
   assert.match(lib, /information_schema/);
   assert.match(lib, /loaded_at/);
   assert.doesNotMatch(lib, /CREATE TABLE/);
