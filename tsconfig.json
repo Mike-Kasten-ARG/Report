@@ -16,7 +16,8 @@
     "plugins": [{"name": "next"}],
     "paths": {
       "@/*": ["./*"],
-      "app/lib/financial-reporting": ["./app/lib/financial-reporting/index.ts"]
+      "app/lib/financial-reporting": ["./app/lib/financial-reporting/index.ts"],
+      "app/lib/glBudget": ["./app/lib/glBudget/index.ts"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", "types/**/*.d.ts", ".next/types/**/*.ts"],
