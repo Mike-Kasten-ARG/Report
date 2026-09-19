@@ -2,15 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
@@ -26,9 +17,8 @@ import {
 } from "../../lib/invoiceDashFreight";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
-
-const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function money(n: unknown) {
   return formatMoneyExact(n, "signed", "$0.00");
@@ -60,10 +50,8 @@ function signedPts(n: number) {
   return text;
 }
 
-function clip(text: string, n: number) {
-  const value = String(text || "");
-  if (value.length <= n) return value;
-  return value.slice(0, n - 1) + "…";
+function exactMoney(n: unknown) {
+  return formatMoneyExact(n, "signed", "$0.00");
 }
 
 function Pill({
@@ -114,7 +102,7 @@ function DamageTooltip({ active, payload, label }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{label}</p>
+      <p className="text-white mb-1">{row.invoice || row.name || row.shipVia || label}</p>
       <p className="text-red-400">Damage: {compactMoney(Number(row.damage) || 0)}</p>
       <p className="text-m-text-muted">Billed: {compactMoney(Number(row.freightBilled) || 0)}</p>
       <p className="text-m-text-muted">Cost: {compactMoney(Number(row.freightCost) || 0)}</p>
@@ -125,34 +113,20 @@ function DamageTooltip({ active, payload, label }: any) {
 
 function RankedDamage({
   rows,
-  yWidth,
   onSelect,
 }: {
   rows: { label: string; damage: number; freightBilled: number; freightCost: number; gp: number }[];
-  yWidth: number;
   onSelect: (row: any) => void;
 }) {
   if (!rows.length) return <EmptyFreight title="" />;
   return (
-    <div style={{ height: Math.max(280, rows.length * 36) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={rows}
-          layout="vertical"
-          margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
-          onClick={(e: any) => {
-            const row = e && e.activePayload && e.activePayload[0] ? e.activePayload[0].payload : null;
-            if (row) onSelect(row);
-          }}
-        >
-          <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-          <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-          <YAxis type="category" dataKey="label" tick={TICK} width={yWidth} interval={0} />
-          <Tooltip content={<DamageTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
-          <Bar dataKey="damage" name="Damage $" fill="#ef4444" radius={[0, 4, 4, 0]} cursor="pointer" />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <CategoryBarChart
+      rows={rows}
+      bars={[{ dataKey: "damage", name: "Damage $", fill: "#ef4444" }]}
+      tickFormatter={compactMoney}
+      tooltip={<DamageTooltip />}
+      onSelect={onSelect}
+    />
   );
 }
 
@@ -340,13 +314,13 @@ export default function InvoiceFreightPage() {
   };
 
   const eaterBars = eaters.slice(0, 12).map(function (row) {
-    return { ...row, label: clip(row.invoice, 14) };
+    return { ...row, label: row.invoice };
   });
   const customerBars = customers.slice(0, 12).map(function (row) {
-    return { ...row, label: clip(row.name, 22) };
+    return { ...row, label: row.name };
   });
   const shipBars = shipVia.slice(0, 12).map(function (row) {
-    return { ...row, label: clip(row.shipVia, 18) };
+    return { ...row, label: row.shipVia };
   });
 
   return (
@@ -379,22 +353,25 @@ export default function InvoiceFreightPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard
           title="Under-recovery"
-          value={money(current.underRecovery)}
+          value={compactMoney(current.underRecovery || 0)}
+          exactValue={exactMoney(current.underRecovery)}
           trend={damageTrend.text}
           trendUp={(current.underRecovery || 0) <= (prior.underRecovery || 0)}
           subtitle="Freight cost not billed back"
           valueClassName={(current.underRecovery || 0) > 0 ? "text-red-400" : undefined}
         />
-        <KPICard title="Freight billed" value={money(current.freightBilled)} trend={billedTrend.text} trendUp={billedTrend.up} />
+        <KPICard title="Freight billed" value={compactMoney(current.freightBilled || 0)} exactValue={exactMoney(current.freightBilled)} trend={billedTrend.text} trendUp={billedTrend.up} />
         <KPICard
           title="Freight cost"
-          value={money(current.freightCost)}
+          value={compactMoney(current.freightCost || 0)}
+          exactValue={exactMoney(current.freightCost)}
           trend={costTrend.text}
           trendUp={(current.freightCost || 0) <= (prior.freightCost || 0)}
         />
         <KPICard
           title="Freight GP$"
-          value={money(current.freightGp)}
+          value={compactMoney(current.freightGp || 0)}
+          exactValue={exactMoney(current.freightGp)}
           trend={freightGpTrend.text}
           trendUp={freightGpTrend.up}
           subtitle="Billed − cost"
@@ -415,7 +392,6 @@ export default function InvoiceFreightPage() {
             <ChartContainer title="Worst invoices by damage $">
               <RankedDamage
                 rows={eaterBars}
-                yWidth={118}
                 onSelect={function (row) {
                   if (row && row.invoice) go({ metric: "invoices", invoice: row.invoice });
                 }}
@@ -424,7 +400,6 @@ export default function InvoiceFreightPage() {
             <ChartContainer title="Worst ship via by damage $">
               <RankedDamage
                 rows={shipBars}
-                yWidth={148}
                 onSelect={function (row) {
                   if (row && row.shipVia) go({ metric: "invoices", shipVia: row.shipVia });
                 }}
@@ -463,7 +438,6 @@ export default function InvoiceFreightPage() {
           <ChartContainer title="Worst customers by damage $">
             <RankedDamage
               rows={customerBars}
-              yWidth={168}
               onSelect={function (row) {
                 if (row && row.cust) go({ metric: "invoices", cust: row.cust });
               }}

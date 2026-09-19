@@ -4,7 +4,7 @@ import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import Drillable from "../../components/Drillable";
-import { formatMoneyExact } from "../../lib/format/display";
+import { formatMoneyCompact, formatMoneyExact } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 export default function ShipVia() {
@@ -60,13 +60,15 @@ export default function ShipVia() {
               const amount = Number(s.total) || 0;
               return (
                 <Drillable key={i} className="flex items-center gap-3" drilldown={{ metric: "invoices", shipVia: s.ship_via || s.label }}>
-                  <span className="w-40 shrink-0 text-sm text-m-text truncate" title={s.ship_via}>
+                  <span className="w-24 sm:w-40 min-w-0 shrink text-sm text-m-text truncate" title={s.ship_via || s.label}>
                     {s.ship_via || s.label}
                   </span>
                   <div className="flex-1 h-7 bg-m-dark rounded overflow-hidden">
                     <div className="h-full bg-m-accent rounded" style={{ width: `${(amount / maxTotal) * 100}%` }} />
                   </div>
-                  <span className="w-28 shrink-0 text-sm text-white text-right">{fmt(amount)}</span>
+                  <span className="w-20 shrink-0 text-sm text-white text-right whitespace-nowrap tabular-nums" title={fmt(amount)}>
+                    {formatMoneyCompact(amount, "$0")}
+                  </span>
                 </Drillable>
               );
             })}

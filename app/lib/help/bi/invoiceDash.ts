@@ -17,7 +17,7 @@ export const INVOICE_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Overview — Total Revenue, Invoice Count, Avg Invoice Value, Active Customers, Gross Profit %, plus salesman and monthly charts.",
+            "Overview — Total Revenue, Invoice Count, Avg Invoice Value, Active Customers, Gross Profit %, plus salesman and monthly charts. Money KPIs show compact values (for example $97.27M); hover or drill for the exact signed amount.",
             "Detail — Revenue, Invoices, Avg Value, GP %, monthly “Invoice Forecast” (actual monthly merchandise, not Predict), and month-to-month by year.",
             "Margin Report — Sales $ YTD, Margin $ / % YTD and MTD, monthly margin, top and bottom customers and products, Biggest GP$ drops.",
             "Trends — On Fire, Soft Spot, 3-Month Pace, Ticket Size, this year vs last year, Heating Up / Cooling Off salesmen, Customer Whales, invoice-size mix.",

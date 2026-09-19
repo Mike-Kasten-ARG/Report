@@ -1,24 +1,14 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { FilterMultiSelect } from "../../components/OpenOrderControls";
 import { setCsvParam } from "../../lib/dimensionFilters";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { formatMoney } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
-
-const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 const PRODUCT_RANK = [
   { id: "sales", label: "Sales" },
@@ -42,11 +32,6 @@ function compactMoney(n: number) {
   return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
-function clip(text: string, n: number) {
-  const value = String(text || "");
-  if (value.length <= n) return value;
-  return value.slice(0, n - 1) + "…";
-}
 
 function formatPct(pct: number | null | undefined) {
   if (pct == null || Number.isNaN(Number(pct))) return "N/A";
@@ -132,7 +117,6 @@ function RankedBars({
   rows,
   by,
   rankLabel,
-  yWidth,
   tooltip,
   onSelect,
   loading,
@@ -140,32 +124,21 @@ function RankedBars({
   rows: any[];
   by: string;
   rankLabel: string;
-  yWidth: number;
   tooltip: any;
   onSelect: (row: any) => void;
   loading?: boolean;
 }) {
-  if (!rows.length) return <p className="text-sm text-m-text-muted px-1">No rows for this filter.</p>;
   return (
-    <div style={{ height: Math.max(280, rows.length * 36) }} className={loading ? "opacity-60" : ""}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={rows}
-          layout="vertical"
-          margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
-          onClick={(e: any) => {
-            const row = e && e.activePayload && e.activePayload[0] ? e.activePayload[0].payload : null;
-            if (row) onSelect(row);
-          }}
-        >
-          <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-          <XAxis type="number" tick={TICK} tickFormatter={(v) => formatMetric(by, Number(v))} />
-          <YAxis type="category" dataKey="label" tick={TICK} width={yWidth} interval={0} />
-          <Tooltip content={tooltip} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
-          <Bar dataKey="rankValue" name={rankLabel} fill="#c2185b" radius={[0, 4, 4, 0]} cursor="pointer" />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <CategoryBarChart
+      rows={rows}
+      bars={[{ dataKey: "rankValue", name: rankLabel, fill: "#c2185b" }]}
+      tickFormatter={function (v) {
+        return formatMetric(by, v);
+      }}
+      tooltip={tooltip}
+      onSelect={onSelect}
+      loading={loading}
+    />
   );
 }
 
@@ -304,12 +277,12 @@ export default function TopProducts() {
   const custRankLabel = (CUSTOMER_RANK.filter((opt) => opt.id === custBy)[0] || CUSTOMER_RANK[1]).label;
   const chartRows = products.slice(0, 12).map((row: any) => ({
     ...row,
-    label: clip(row.product, 14),
+    label: row.product,
     rankValue: rankValue(row, by),
   }));
   const customerRows = customers.slice(0, 12).map((row: any) => ({
     ...row,
-    label: clip(row.name, 22),
+    label: row.name,
     rankValue: rankValue(row, custBy),
   }));
 
@@ -341,7 +314,6 @@ export default function TopProducts() {
             rows={chartRows}
             by={by}
             rankLabel={rankLabel}
-            yWidth={118}
             tooltip={<ProductTooltip />}
             onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
             loading={loading}
@@ -375,7 +347,6 @@ export default function TopProducts() {
             rows={customerRows}
             by={custBy}
             rankLabel={custRankLabel}
-            yWidth={168}
             tooltip={<CustomerTooltip />}
             onSelect={(row) => {
               if (!row.cust) return;
