@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { UiError, UiLoading } from "../../components/UiStates";
+import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import type { FreshnessStamp } from "../../lib/dataFreshness";
 import {
   formatRowCount,
@@ -19,9 +19,11 @@ type FreshnessPayload = {
   overall: FreshnessStamp | null;
   overallStatus?: ImportHealthStatus;
   jobState?: string;
+  lastFail?: { iso?: string | null; source?: string; summary?: string } | null;
   stale?: boolean;
   staleHours?: number;
   runningStaleHours?: number;
+  thresholds?: { lastSuccessHours?: number; runningHours?: number };
   domains: ImportHealthDomain[];
   errors?: ImportHealthError[];
   recon?: ReconReport;
@@ -230,14 +232,22 @@ export default function DataFreshnessClient() {
         <p className="text-xs text-m-text-muted mt-3 leading-relaxed">{data.sourceSummary}</p>
         {data.snapshotNote ? <p className="text-xs text-m-text-muted mt-2 leading-relaxed">{data.snapshotNote}</p> : null}
         <p className="text-[11px] text-m-text-muted mt-2">
-          Stale if last success is older than {data.staleHours || 36} hours, or a job stays running longer than{" "}
-          {data.runningStaleHours || 3} hours.
+          Stale if last success is older than {data.thresholds && data.thresholds.lastSuccessHours ? data.thresholds.lastSuccessHours : data.staleHours || 36}{" "}
+          hours, or a job stays running longer than{" "}
+          {data.thresholds && data.thresholds.runningHours ? data.thresholds.runningHours : data.runningStaleHours || 3} hours.
           {data.jobState && data.jobState !== "unknown" ? " Extract log: " + data.jobState + "." : ""}
         </p>
+        {data.lastFail && (data.lastFail.summary || data.lastFail.source) ? (
+          <p className="text-xs text-red-200/90 mt-2" data-testid="import-health-last-fail">
+            Last fail{data.lastFail.iso ? " · " + data.lastFail.iso : ""}: {data.lastFail.summary || "failed"}
+            {data.lastFail.source ? " · " + data.lastFail.source : ""}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter domains by status">
         {filters.map(function (id) {
+          if (id !== "all" && !domainCounts[id]) return null;
           const active = filter === id;
           return (
             <button
@@ -309,11 +319,13 @@ export default function DataFreshnessClient() {
           })}
         </div>
       ) : (
-        <p className="text-sm text-m-text-muted">
-          {filter === "all"
-            ? "No Inform NTE domain tables were found on Neon for this tenant."
-            : "No domains match this status filter."}
-        </p>
+        <UiEmpty>
+          <p className="text-sm text-m-text-muted">
+            {filter === "all"
+              ? "No Inform NTE domain tables were found on Neon for this tenant."
+              : "No domains match this status filter."}
+          </p>
+        </UiEmpty>
       )}
 
       <div className="mb-2">
@@ -326,6 +338,7 @@ export default function DataFreshnessClient() {
         {recon && recon.summary ? <p className="text-sm text-m-text-muted mb-4">{recon.summary}</p> : null}
         <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter reconciliation checks">
           {reconFilters.map(function (id) {
+            if (id !== "all" && !reconCounts[id]) return null;
             const active = reconFilter === id;
             return (
               <button
@@ -382,11 +395,13 @@ export default function DataFreshnessClient() {
           </table>
         </div>
       ) : (
-        <p className="text-sm text-m-text-muted">
-          {allChecks.length && reconFilter !== "all"
-            ? "No reconciliation checks match this status filter."
-            : "No reconciliation checks ran for this tenant."}
-        </p>
+        <UiEmpty>
+          <p className="text-sm text-m-text-muted">
+            {allChecks.length && reconFilter !== "all"
+              ? "No reconciliation checks match this status filter."
+              : "No reconciliation checks ran for this tenant."}
+          </p>
+        </UiEmpty>
       )}
     </div>
   );
