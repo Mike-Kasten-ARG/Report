@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { DashPageSkeleton } from "../../../components/DashLoadStates";
+import { UiError } from "../../../components/UiStates";
+import { fmtAcct } from "../../../lib/glFormat";
+
+type MonthRow = { period: number; year: number; endDate: string; amount: number; endBal: number };
+
+export default function GlStatementActivityPage() {
+  const searchParams = useSearchParams();
+  const item = String(searchParams.get("item") || "").trim();
+  const kind = String(searchParams.get("kind") || "pl");
+  const [months, setMonths] = useState<MonthRow[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(function () {
+    if (!item) {
+      setError("Select a GL account.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    fetch("/api/gl/statements/activity?item=" + encodeURIComponent(item))
+      .then(function (res) {
+        return res.json();
+      })
+      .then(function (body) {
+        if (body && body.error) setError(body.error);
+        else setMonths(body.months || []);
+        setLoading(false);
+      })
+      .catch(function (err) {
+        setError(err.message || "Failed to load activity");
+        setLoading(false);
+      });
+  }, [item]);
+
+  if (loading) return <DashPageSkeleton title="Account activity" kpis={0} charts={0} tables={1} />;
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white">GL account activity</h1>
+          <p className="text-sm text-m-text-muted mt-1">{item || "No account"} · monthly activity and ending balance</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href={"/gl-dash/statements/" + (kind === "bs" ? "bs" : "pl")} className="ui-btn">
+            Back to statement
+          </Link>
+          <Link href={"/gl-dash/raw?item=" + encodeURIComponent(item)} className="ui-btn-primary">
+            Raw balance
+          </Link>
+        </div>
+      </div>
+      {error ? <UiError error={error} /> : null}
+      <div className="bg-m-card rounded-lg border border-m-border overflow-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-m-text-muted">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">Year</th>
+              <th className="px-3 py-2 text-left font-medium">Period</th>
+              <th className="px-3 py-2 text-left font-medium">As of</th>
+              <th className="px-3 py-2 text-right font-medium">Activity</th>
+              <th className="px-3 py-2 text-right font-medium">End balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {months.map(function (row) {
+              return (
+                <tr key={row.year + "-" + row.period} className="border-t border-m-border/60">
+                  <td className="px-3 py-2 text-white">{row.year}</td>
+                  <td className="px-3 py-2 text-m-text-muted">{row.period}</td>
+                  <td className="px-3 py-2 text-m-text-muted">{row.endDate || "—"}</td>
+                  <td className="px-3 py-2 text-right text-white">{fmtAcct(row.amount)}</td>
+                  <td className="px-3 py-2 text-right text-white">{fmtAcct(row.endBal)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
