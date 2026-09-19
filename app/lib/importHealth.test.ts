@@ -270,6 +270,121 @@ test("loadImportHealth marks invoices fresh with counts and inventory partial wh
   assert.doesNotMatch(JSON.stringify(report.domains), /commission/i);
 });
 
+function invoiceOnlyQuery(stamp: string, extraTables?: Record<string, unknown>[]): ImportHealthQueryFn {
+  return async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      const tables = [{ table_name: "nte_invoice_h" }, { table_name: "nte_invoice_d" }];
+      if (extraTables) {
+        for (let i = 0; i < extraTables.length; i++) tables.push(extraTables[i] as { table_name: string });
+      }
+      return tables;
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      const cols = [
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+      ];
+      return cols;
+    }
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 10 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: stamp }];
+    return [];
+  };
+}
+
+test("last success older than 36 hours is stale", async function () {
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: invoiceOnlyQuery("2026-09-17T10:00:00.000Z"),
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(report.stale, true);
+  assert.equal(report.overallStatus, "stale");
+  assert.equal(report.thresholds.lastSuccessHours, 36);
+  assert.equal(report.thresholds.runningHours, 3);
+});
+
+test("watermark running longer than 3 hours is stale and recent running stays running", async function () {
+  const runningQuery: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [{ table_name: "nte_sync_log" }, { table_name: "nte_invoice_h" }, { table_name: "nte_invoice_d" }];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "nte_sync_log", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_sync_log", column_name: "status", data_type: "text" },
+        { table_name: "nte_sync_log", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("nte_sync_log") >= 0 && text.indexOf("status") >= 0) {
+      return [{ status: "running", stamp: "2026-09-19T06:00:00.000Z" }];
+    }
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 10 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T10:00:00.000Z" }];
+    return [];
+  };
+  const staleRun = await loadImportHealth({
+    companyTag: "yb",
+    query: runningQuery,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(staleRun.jobState, "running");
+  assert.equal(staleRun.overallStatus, "stale");
+  assert.equal(staleRun.runningStaleHours, 3);
+
+  const liveQuery: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("nte_sync_log") >= 0 && text.indexOf("status") >= 0) {
+      return [{ status: "running", stamp: "2026-09-19T11:30:00.000Z" }];
+    }
+    return runningQuery(text);
+  };
+  const live = await loadImportHealth({
+    companyTag: "yb",
+    query: liveQuery,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  assert.equal(live.jobState, "running");
+  assert.equal(live.overallStatus, "running");
+});
+
+test("failed watermark sets jobState failed and lastFail", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [{ table_name: "nte_sync_log" }, { table_name: "nte_invoice_h" }];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "nte_sync_log", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_sync_log", column_name: "status", data_type: "text" },
+        { table_name: "nte_sync_log", column_name: "error", data_type: "text" },
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("nte_sync_log") >= 0) {
+      return [{ status: "failed", detail: "timeout", stamp: "2026-09-19T08:00:00.000Z" }];
+    }
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 4 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T07:00:00.000Z" }];
+    return [];
+  };
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: query,
+    now: new Date("2026-09-19T10:00:00.000Z"),
+  });
+  assert.equal(report.jobState, "failed");
+  assert.equal(report.overallStatus, "failed");
+  assert.ok(report.lastFail);
+  assert.equal(report.lastFail && report.lastFail.summary, "failed");
+  assert.match(report.lastFail && report.lastFail.source ? report.lastFail.source : "", /nte_sync_log/);
+});
+
 test("loadImportHealth stays off CREATE and nte ALTER", function () {
   const lib = read("app/lib/importHealth.ts");
   const recon = read("app/lib/importRecon.ts");

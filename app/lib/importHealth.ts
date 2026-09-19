@@ -61,6 +61,12 @@ export type ImportHealthError = {
   detail: string;
 };
 
+export type ImportHealthLastFail = {
+  iso: string | null;
+  source: string;
+  summary: string;
+};
+
 export type PublicSchema = {
   tableNames: string[];
   columns: SchemaColumn[];
@@ -75,6 +81,8 @@ export type ImportHealthReport = {
   staleHours: number;
   runningStaleHours: number;
   jobState: ImportHealthJobState;
+  lastFail: ImportHealthLastFail | null;
+  thresholds: { lastSuccessHours: number; runningHours: number };
   sourceMode: FreshnessReport["sourceMode"];
   sourceSummary: string;
   domains: ImportHealthDomain[];
@@ -540,11 +548,17 @@ async function loadWatermarkJobs(opts: {
   schema: PublicSchema;
   companyTag: string;
   now: Date;
-}): Promise<{ errors: ImportHealthError[]; jobState: ImportHealthJobState; runningTooLong: boolean }> {
+}): Promise<{
+  errors: ImportHealthError[];
+  jobState: ImportHealthJobState;
+  runningTooLong: boolean;
+  lastFail: ImportHealthLastFail | null;
+}> {
   const names = listWatermarkTables(opts.schema.tableNames);
   const out: ImportHealthError[] = [];
   let jobState: ImportHealthJobState = "unknown";
   let runningTooLong = false;
+  let lastFail: ImportHealthLastFail | null = null;
   for (let i = 0; i < names.length; i++) {
     const table = names[i];
     if (!isWatermarkTableName(table)) continue;
@@ -581,18 +595,26 @@ async function loadWatermarkJobs(opts: {
           runningTooLong = true;
         }
         if (state !== "failed") continue;
-        out.push({
+        const fail = {
           source: quoteRelation(table),
           summary: status || "Extract reported a failure",
           status: status,
           detail: detail.slice(0, 280),
-        });
+        };
+        out.push(fail);
+        if (!lastFail) {
+          lastFail = {
+            iso: rows[r].stamp != null ? String(rows[r].stamp) : null,
+            source: fail.source,
+            summary: fail.summary,
+          };
+        }
       }
     } catch {
       // Watermark error reads are best-effort.
     }
   }
-  return { errors: out, jobState: jobState, runningTooLong: runningTooLong };
+  return { errors: out, jobState: jobState, runningTooLong: runningTooLong, lastFail: lastFail };
 }
 
 export const SNAPSHOT_MIN_INTERVAL_MS = 60 * 60 * 1000;
@@ -815,6 +837,8 @@ export async function loadImportHealth(opts: {
     staleHours: FRESHNESS_STALE_HOURS,
     runningStaleHours: RUNNING_STALE_HOURS,
     jobState: watermark.jobState,
+    lastFail: watermark.lastFail,
+    thresholds: { lastSuccessHours: FRESHNESS_STALE_HOURS, runningHours: RUNNING_STALE_HOURS },
     sourceMode: freshness.sourceMode,
     sourceSummary: freshness.sourceSummary,
     domains: domains,
