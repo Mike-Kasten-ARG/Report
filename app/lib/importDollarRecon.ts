@@ -72,8 +72,17 @@ export function glNaturalSide(groupCode: string): "debit" | "credit" {
 }
 
 export const DOLLAR_RECON_TOLERANCE_CENTS = 0;
+/** GL books variance as a percent of the larger side (|debits| vs |credits|). */
+export const GL_BOOKS_VARIANCE_PCT = 0.1;
 
-export type DollarReconStatus = "reconciled" | "diff" | "missing" | "skipped";
+export type DollarReconStatus =
+  | "reconciled"
+  | "diff"
+  | "missing"
+  | "skipped"
+  | "review_required"
+  | "incomplete"
+  | "failed";
 
 export type DollarReconRow = {
   id: string;
@@ -137,6 +146,135 @@ export function classifyDollarRecon(erp: number | null, askMike: number | null):
   return moneyToCents(diff) === DOLLAR_RECON_TOLERANCE_CENTS ? "reconciled" : "diff";
 }
 
+export type GlBooksVariance = {
+  debitMagnitude: number;
+  creditMagnitude: number;
+  variance: number;
+  absVariance: number;
+  percent: number;
+  base: number;
+};
+
+/**
+ * Trial-balance / books-balance variance.
+ * Credit-normal GL bals are often stored signed (negative). Never subtract that
+ * signed total from debit-normal (54.21M − (−56.59M) = −110.80M). Compare
+ * |debits| vs |credits| — same as adding signed sides when credits are negative.
+ * Percent is |variance| / max(|debits|, |credits|) × 100.
+ */
+export function glBooksVariance(debitTotal: number, creditTotal: number): GlBooksVariance {
+  const debitMagnitude = Math.abs(Number(debitTotal) || 0);
+  const creditMagnitude = Math.abs(Number(creditTotal) || 0);
+  const variance = (moneyToCents(debitMagnitude) - moneyToCents(creditMagnitude)) / 100;
+  const absVariance = Math.abs(variance);
+  const base = Math.max(debitMagnitude, creditMagnitude);
+  const percent = base === 0 ? 0 : (absVariance / base) * 100;
+  return {
+    debitMagnitude: debitMagnitude,
+    creditMagnitude: creditMagnitude,
+    variance: variance,
+    absVariance: absVariance,
+    percent: percent,
+    base: base,
+  };
+}
+
+export function classifyGlBooksVariance(books: GlBooksVariance): DollarReconStatus {
+  if (!Number.isFinite(books.percent)) return "incomplete";
+  return books.percent <= GL_BOOKS_VARIANCE_PCT ? "reconciled" : "review_required";
+}
+
+export function glBooksStatusLabel(status: DollarReconStatus) {
+  if (status === "reconciled") return "RECONCILED";
+  if (status === "review_required" || status === "diff") return "REVIEW REQUIRED";
+  if (status === "failed") return "FAILED";
+  return "INCOMPLETE";
+}
+
+export function formatVariancePct(percent: number) {
+  const n = Number(percent);
+  if (!Number.isFinite(n)) return "—";
+  const rounded = Math.round(n * 100) / 100;
+  return (
+    rounded.toLocaleString("en-US", {
+      maximumFractionDigits: 2,
+    }) + "%"
+  );
+}
+
+function glBooksRowFrom(opts: {
+  debitTotal: number | null;
+  creditTotal: number | null;
+  erpSource: string;
+  askMikeSource: string;
+  failed?: boolean;
+}): DollarReconRow {
+  if (opts.failed) {
+    return rowFrom({
+      id: "gl-debits-credits",
+      label: "GL debits vs credits",
+      domainId: "gl",
+      erp: null,
+      askMike: null,
+      erpSource: opts.erpSource,
+      askMikeSource: opts.askMikeSource,
+      status: "failed",
+      note: "GL import failed. Debit and credit totals could not be read.",
+    });
+  }
+  if (opts.debitTotal == null || opts.creditTotal == null) {
+    return rowFrom({
+      id: "gl-debits-credits",
+      label: "GL debits vs credits",
+      domainId: "gl",
+      erp: opts.debitTotal,
+      askMike: opts.creditTotal,
+      erpSource: opts.erpSource,
+      askMikeSource: opts.askMikeSource,
+      status: "incomplete",
+      note: "Required GL debit or credit data is missing.",
+    });
+  }
+  const books = glBooksVariance(opts.debitTotal, opts.creditTotal);
+  const status = classifyGlBooksVariance(books);
+  const row = rowFrom({
+    id: "gl-debits-credits",
+    label: "GL debits vs credits",
+    domainId: "gl",
+    erp: books.debitMagnitude,
+    askMike: books.creditMagnitude,
+    erpSource: opts.erpSource,
+    askMikeSource: opts.askMikeSource,
+    status: status,
+    note:
+      status === "reconciled"
+        ? "GL books are RECONCILED. Debit vs credit variance is within 0.1%."
+        : "REVIEW REQUIRED. Debit vs credit variance is " +
+          formatDollarControl(books.variance) +
+          " (" +
+          formatVariancePct(books.percent) +
+          ").",
+  });
+  if (status === "review_required") {
+    row.diffLabel = formatDollarControl(row.diff) + " (" + formatVariancePct(books.percent) + ")";
+  }
+  return row;
+}
+
+function incompleteGlRow(erpSource: string, askMikeSource: string, note: string): DollarReconRow {
+  return rowFrom({
+    id: "gl-debits-credits",
+    label: "GL debits vs credits",
+    domainId: "gl",
+    erp: null,
+    askMike: null,
+    erpSource: erpSource,
+    askMikeSource: askMikeSource,
+    status: "incomplete",
+    note: note,
+  });
+}
+
 export function formatDollarControl(n: number | null): string {
   if (n == null || !Number.isFinite(n)) return "—";
   const cents = moneyToCents(n);
@@ -153,6 +291,9 @@ export function formatDollarControl(n: number | null): string {
 
 export function dollarReconStatusLabel(status: DollarReconStatus) {
   if (status === "reconciled") return "Reconciled";
+  if (status === "review_required") return "REVIEW REQUIRED";
+  if (status === "incomplete") return "INCOMPLETE";
+  if (status === "failed") return "FAILED";
   if (status === "diff") return "Diff";
   if (status === "skipped") return "Skipped";
   return "Missing";
@@ -262,10 +403,19 @@ async function queryRows(opts: {
   sql: string;
   params: unknown[];
 }): Promise<Record<string, unknown>[]> {
+  const result = await queryRowsResult(opts);
+  return result.rows;
+}
+
+async function queryRowsResult(opts: {
+  query?: ImportHealthQueryFn;
+  sql: string;
+  params: unknown[];
+}): Promise<{ rows: Record<string, unknown>[]; failed: boolean }> {
   try {
-    return await execHealthQuery(opts.query, opts.sql, opts.params);
+    return { rows: await execHealthQuery(opts.query, opts.sql, opts.params), failed: false };
   } catch {
-    return [];
+    return { rows: [], failed: true };
   }
 }
 
@@ -721,14 +871,7 @@ async function loadGlRow(opts: {
 }): Promise<DollarReconRow> {
   const table = findSchemaTable(opts.schema.byTable, "nte_glb");
   if (!table) {
-    return missingRow(
-      "gl-debits-credits",
-      "GL debits vs credits",
-      "gl",
-      "SUM(nte_glb debits)",
-      "SUM(nte_glb credits)",
-      "nte_glb is not on Neon."
-    );
+    return incompleteGlRow("SUM(nte_glb debits)", "SUM(nte_glb credits)", "Required GL data is missing. nte_glb is not on Neon.");
   }
   const cols = colNames(opts.schema.byTable[table] || []);
   const tenantCol = pickTenantColumn(cols);
@@ -755,18 +898,12 @@ async function loadGlRow(opts: {
         tag: "gl-credits",
       }),
     ]);
-    return rowFrom({
-      id: "gl-debits-credits",
-      label: "GL debits vs credits",
-      domainId: "gl",
-      erp: erp,
-      askMike: askMike,
+    return glBooksRowFrom({
+      debitTotal: erp,
+      creditTotal: askMike,
       erpSource: "SUM(nte_glb." + debitCol + ")",
       askMikeSource: "SUM(nte_glb." + creditCol + ")",
-      note:
-        classifyDollarRecon(erp, askMike) === "reconciled"
-          ? "GL debit and credit control totals balance."
-          : "GL debit and credit control totals do not balance.",
+      failed: erp == null || askMike == null,
     });
   }
 
@@ -774,13 +911,10 @@ async function loadGlRow(opts: {
   const groupCol = pickNamedColumn(cols, ["group", "group_code", "grp"]);
   const yearCol = pickNamedColumn(cols, ["fiscal_year", "year", "fy"]);
   if (!periodCols.length) {
-    return skippedRow(
-      "gl-debits-credits",
-      "GL debits vs credits",
-      "gl",
+    return incompleteGlRow(
       "nte_glb debit/credit or perNN_end_bal",
       "Ask Mike GL natural-side split",
-      "nte_glb has no debit/credit or period-end balance columns."
+      "Required GL data is missing. nte_glb has no debit/credit or period-end balance columns."
     );
   }
 
@@ -798,15 +932,22 @@ async function loadGlRow(opts: {
     quoteRelation(table) +
     " b" +
     (filt.sql ? " WHERE " + filt.sql : "");
-  const rows = await queryRows({ query: opts.query, sql: sql, params: filt.params });
+  const queried = await queryRowsResult({ query: opts.query, sql: sql, params: filt.params });
+  if (queried.failed) {
+    return glBooksRowFrom({
+      debitTotal: null,
+      creditTotal: null,
+      erpSource: "nte_glb latest-period end bals",
+      askMikeSource: "Ask Mike GL natural-side split",
+      failed: true,
+    });
+  }
+  const rows = queried.rows;
   if (!rows.length) {
-    return skippedRow(
-      "gl-debits-credits",
-      "GL debits vs credits",
-      "gl",
+    return incompleteGlRow(
       "nte_glb latest-period end bals",
       "Ask Mike GL natural-side split",
-      "No GL rows returned for this tenant."
+      "Required GL data is missing. No GL rows returned for this tenant."
     );
   }
 
@@ -836,37 +977,39 @@ async function loadGlRow(opts: {
     else debits += latest;
   }
 
-  return rowFrom({
-    id: "gl-debits-credits",
-    label: "GL debits vs credits",
-    domainId: "gl",
-    erp: debits,
-    askMike: credits,
+  return glBooksRowFrom({
+    debitTotal: debits,
+    creditTotal: credits,
     erpSource: "SUM(nte_glb latest-period debit-normal end bals)",
     askMikeSource: "SUM(nte_glb latest-period credit-normal end bals) — Ask Mike GL natural side",
-    note:
-      classifyDollarRecon(debits, credits) === "reconciled"
-        ? "Latest-period debit-normal and credit-normal GL balances agree."
-        : "Latest-period debit-normal and credit-normal GL balances do not agree.",
   });
 }
 
 export function summarizeDollarRecon(rows: DollarReconRow[]): string {
   let reconciled = 0;
   let diffs = 0;
+  let reviews = 0;
   let missing = 0;
   let skipped = 0;
+  let incomplete = 0;
+  let failed = 0;
   for (let i = 0; i < rows.length; i++) {
     if (rows[i].status === "reconciled") reconciled += 1;
     if (rows[i].status === "diff") diffs += 1;
+    if (rows[i].status === "review_required") reviews += 1;
     if (rows[i].status === "missing") missing += 1;
     if (rows[i].status === "skipped") skipped += 1;
+    if (rows[i].status === "incomplete") incomplete += 1;
+    if (rows[i].status === "failed") failed += 1;
   }
-  if (diffs === 0 && missing === 0 && skipped === 0) {
+  if (diffs === 0 && reviews === 0 && missing === 0 && skipped === 0 && incomplete === 0 && failed === 0) {
     return "ERP control totals and Ask Mike agree to the dollar on every metric.";
   }
   const bits: string[] = [];
   if (diffs) bits.push(diffs + (diffs === 1 ? " dollar difference" : " dollar differences"));
+  if (reviews) bits.push(reviews + (reviews === 1 ? " GL review required" : " GL reviews required"));
+  if (failed) bits.push(failed + (failed === 1 ? " failed import" : " failed imports"));
+  if (incomplete) bits.push(incomplete + (incomplete === 1 ? " incomplete metric" : " incomplete metrics"));
   if (missing) bits.push(missing + (missing === 1 ? " missing extract" : " missing extracts"));
   if (skipped) bits.push(skipped + (skipped === 1 ? " skipped metric" : " skipped metrics"));
   if (reconciled) bits.push(reconciled + " reconciled");

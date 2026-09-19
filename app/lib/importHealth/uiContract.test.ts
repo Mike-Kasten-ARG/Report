@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { IMPORT_HEALTH_API_PATH, IMPORT_HEALTH_UI_MOCK, isImportHealthUiPayload } from "./uiContract";
+import {
+  GL_RECON_POLICY_DISCLAIMER,
+  IMPORT_HEALTH_API_PATH,
+  IMPORT_HEALTH_UI_MOCK,
+  isImportHealthUiPayload,
+} from "./uiContract";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -26,6 +31,9 @@ test("UI contract documents GET /api/settings/freshness and a Demo-safe mock", f
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].erpLabel, "$8,061,245");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[0].diffLabel, "$0");
   assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[2].status, "diff");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].id, "gl-debits-credits");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].status, "review_required");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.dollarRecon.rows[3].diffLabel, "$2,380,000 (4.21%)");
   assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /Hermes/i);
   assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /commission/i);
 });
@@ -39,6 +47,15 @@ test("Import health client calls the contract path and can fall back to the mock
   assert.match(client, /import-health-product-crm/);
   assert.match(client, /import-health-dollar-recon/);
   assert.match(client, /ERP vs Ask Mike/);
+  assert.match(client, /gl-recon-policy-disclaimer/);
+  assert.match(client, /GL_RECON_POLICY_DISCLAIMER/);
+  assert.match(client, /REVIEW REQUIRED/);
+  assert.match(client, /INCOMPLETE/);
+  assert.match(client, /FAILED/);
+  assert.equal(
+    GL_RECON_POLICY_DISCLAIMER,
+    "Reconciliation policy: Ask Mike considers totals reconciled when they agree with Inform within a 0.1% tolerance for rounding and source-calculation differences."
+  );
   assert.doesNotMatch(client, /getSql/);
   assert.doesNotMatch(client, /ALTER TABLE/);
 });
