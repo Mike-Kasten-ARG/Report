@@ -555,5 +555,5 @@ test("Workspace Import health stays on the Data freshness route", function () {
     return tab.path === "/settings/freshness";
   });
   assert.ok(freshness);
-  assert.equal(freshness.name, "Data freshness");
+  assert.equal(freshness.name, "Data Freshness");
 });
