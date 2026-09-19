@@ -12,13 +12,13 @@ export const GL_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, and variance. All branches is the consolidated company statement. One branch recuts the same layout when the ledger is posted by branch. Statement Builder saves customer-specific row layouts. Mapping saves account-to-line maps on the same customer. Salesman does not cut the GL.",
+          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, budget, and dollar / percent variance versus both prior year and budget. All branches is the consolidated company statement. One branch recuts the same layout when the ledger is posted by branch. Statement Builder saves customer-specific row layouts. Mapping saves account-to-line maps on the same customer. Salesman does not cut the GL.",
         },
         {
           type: "ul",
           items: [
             "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
-            "P&L / Balance Sheet — expandable statement lines, Consolidated or Branch chip from Filters, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export, and Download PDF package (P&L + Balance Sheet + Cash Flow for the selected period and layout).",
+            "P&L / Balance Sheet — expandable statement lines (current month, YTD, prior year, budget, vs prior year, vs budget), Consolidated or Branch chip from Filters, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export, and Download PDF package (P&L + Balance Sheet + Cash Flow for the selected period and layout).",
             "Statement Builder — save and load customer-specific layouts for P&L, Balance Sheet, and Cash Flow. Reorder sections, move lines, show or hide rows. Hidden lines still count in totals. The same layout is used for consolidated and branch.",
             "Financial Reports — pick a calendar month and the matching fiscal period, then load statement numbers for that close. Other report pages and PDF use the same period. All branches is consolidated; one branch follows the Filters chip.",
             "Mapping — GL account to statement line, saved per customer on the active layout.",
