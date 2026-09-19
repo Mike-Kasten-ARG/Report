@@ -137,6 +137,9 @@ export const NAV_SECTIONS: NavSection[] = [
     apiPrefixes: ["/api/gl"],
     subtabs: [
       { name: "Overview", path: "/gl-dash/overview" },
+      { name: "P&L", path: "/gl-dash/statements/pl" },
+      { name: "Balance Sheet", path: "/gl-dash/statements/bs" },
+      { name: "Mapping", path: "/gl-dash/statements/mapping" },
       { name: "Cash Flow", path: "/gl-dash/cash-flow" },
       { name: "Budgets", path: "/gl-dash/budgets" },
       { name: "Raw Data", path: "/gl-dash/raw" },

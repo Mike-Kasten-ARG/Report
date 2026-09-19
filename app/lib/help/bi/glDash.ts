@@ -4,7 +4,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
   slug: "gl-dash",
   title: "GL Dash",
   summary:
-    "General-ledger overview, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year and month apply. This is not a salesman book.",
+    "Formatted P&L and balance sheet, account-to-line mapping, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year and month apply. This is not a salesman book.",
   sections: [
     {
       id: "what-it-is",
@@ -12,12 +12,14 @@ export const GL_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. On-page filters include Report (Income Statement / Balance Sheet) and GROUP. Salesman does not cut the GL.",
+          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, and variance. Mapping saves tenant-specific account-to-line layouts. Salesman does not cut the GL.",
         },
         {
           type: "ul",
           items: [
             "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
+            "P&L / Balance Sheet — expandable statement lines, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export.",
+            "Mapping — GL account to statement line, saved per tenant.",
             "Cash Flow — Cash Flow Statement, indirect method, YTD through the as-of date. Badge: Ties to cash, or Off by {amount}. Bridge from beginning cash through Operations, Investing, and Financing.",
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, draft/active/archived), Import CSV, compare to GL actuals. Not an ERP post.",
             "Raw Data — monthly GL rows with Report / GROUP / Item and export.",

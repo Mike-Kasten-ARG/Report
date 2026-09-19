@@ -1,0 +1,54 @@
+import { NextResponse } from "next/server";
+import { AUDIT_ACTIONS } from "../../../lib/audit";
+import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { parseExportFormat, respondTableExport } from "../../../lib/export";
+import { parseStatementKind, statementExportColumns, statementExportRows } from "../../../lib/glStatement";
+import { loadBuiltStatement } from "../../../lib/glStatementLoad";
+import { buildStatementPdf } from "../../../lib/glStatementPdf";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const kind = parseStatementKind(new URL(request.url).searchParams.get("kind"));
+    const built = await loadBuiltStatement({
+      request: request,
+      companyTag: scoped.companyTag,
+      tenantId: scoped.tenant && scoped.tenant.tenantId,
+      kind: kind,
+    });
+    const formatRaw = String(new URL(request.url).searchParams.get("format") || "").toLowerCase();
+    if (formatRaw === "pdf") {
+      const pdf = buildStatementPdf(built);
+      const filename = (kind === "bs" ? "balance-sheet" : "profit-and-loss") + "-" + built.asOf.year + ".pdf";
+      return new NextResponse(new Uint8Array(pdf), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": 'attachment; filename="' + filename + '"',
+        },
+      });
+    }
+    const format = parseExportFormat(request);
+    if (format) {
+      return respondTableExport({
+        request: request,
+        tenant: scoped.tenant,
+        format: format,
+        action: AUDIT_ACTIONS.EXPORT_GL_STATEMENT,
+        entityId: kind,
+        filenameBase: kind === "bs" ? "balance-sheet" : "profit-and-loss",
+        sheetName: built.title,
+        columns: statementExportColumns(),
+        rows: statementExportRows(built),
+        note: built.asOf.label + " · " + built.recon.label,
+      });
+    }
+    return NextResponse.json(built);
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message || "Failed to load statement" }, { status: 500 });
+  }
+}
