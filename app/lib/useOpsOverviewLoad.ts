@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 import { mergeOpsOverview, OPS_SLICES_START_DELAY_MS, progressiveOpsOverviewUrls } from "./opsOverviewMode";
 
 export function useOpsOverviewLoad(suffix: string) {
@@ -8,13 +9,30 @@ export function useOpsOverviewLoad(suffix: string) {
   const [loading, setLoading] = useState(true);
   const [filling, setFilling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
 
   useEffect(
     function () {
       const ac = new AbortController();
+      const demoOn = demoCacheFlag();
+      const cacheKey = dashCacheKey("ops-overview", suffix, demoOn);
+      const cached = readDashCache(cacheKey);
       setError(null);
-      setLoading(true);
-      setFilling(true);
+      if (cached && cached.data) {
+        setData(cached.data);
+        setFromCache(true);
+        setCachedAt(cached.cachedAt);
+        setLoading(false);
+        setFilling(true);
+      } else {
+        setData(null);
+        setFromCache(false);
+        setCachedAt(null);
+        setLoading(true);
+        setFilling(true);
+      }
 
       let coreApplied = false;
       let coreFailed = false;
@@ -25,8 +43,14 @@ export function useOpsOverviewLoad(suffix: string) {
         if (d && d.error) setError(d.error);
         else {
           setError(null);
+          setFetchedAt(new Date().toISOString());
           setData(function (prev: any) {
-            return mergeOpsOverview(prev, d);
+            const next = mergeOpsOverview(prev, d);
+            if (next && !next.error) {
+              writeDashCache(cacheKey, "ops-overview", suffix, next, demoOn);
+              setFromCache(false);
+            }
+            return next;
           });
         }
       }
@@ -101,5 +125,13 @@ export function useOpsOverviewLoad(suffix: string) {
     [suffix]
   );
 
-  return { data: data, loading: loading, filling: filling, error: error };
+  return {
+    data: data,
+    loading: loading,
+    filling: filling,
+    error: error,
+    fromCache: fromCache,
+    cachedAt: cachedAt,
+    fetchedAt: fetchedAt,
+  };
 }

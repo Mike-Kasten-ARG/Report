@@ -8,12 +8,23 @@ import { useSession } from "next-auth/react";
 import { BriefDrillChrome, BriefFollowUpChips, BriefKpiDrill } from "../components/BriefCardDrill";
 import KPICard from "../components/KPICard";
 import MorningBriefSubnav from "../components/MorningBriefSubnav";
+import {
+  ChartSkeleton,
+  CommentarySkeleton,
+  DataTimestamp,
+  KpiSkeleton,
+  KpiSkeletonGrid,
+  LoadStatus,
+  TableSkeleton,
+} from "../components/DashLoadStates";
 import { compactMoney } from "../components/OpenOrderControls";
-import { UiError } from "../components/UiStates";
+import { PredictionCredibility } from "../components/PredictionCredibility";
+import { UiEmpty, UiError } from "../components/UiStates";
 import { WhyDownChip } from "../components/WhyDownChip";
 import { openAskMike } from "../lib/askMikeOpen";
 import { whyDownContextFromFilters } from "../lib/bi/whyDown";
 import { briefCardDrill, briefHealthFollowUps, filtersFromBriefQuery } from "../lib/briefCardDrill";
+import { formatDate, formatDateRange } from "../lib/format/display";
 import { fmtPct } from "../lib/glFormat";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
 import { briefYtdVsLytdPct, filterBriefExceptions } from "../lib/briefSalesGrade";
@@ -64,7 +75,7 @@ function momLabel(mom: any) {
 }
 
 function PulseCard() {
-  return <div className="h-[5.5rem] rounded-xl border border-m-border bg-m-card animate-pulse" />;
+  return <KpiSkeleton />;
 }
 
 function hasOwn(obj: any, key: string) {
@@ -101,7 +112,7 @@ export default function ExecutiveOverviewPage() {
     vendor: searchParams.get("vendor") || "",
     product: searchParams.get("product") || searchParams.get("prod") || "",
   });
-  const { data, loading, filling, error } = useBriefLoad(query.suffix);
+  const { data, loading, filling, error, fromCache, cachedAt, fetchedAt } = useBriefLoad(query.suffix);
 
   const w = data?.windows || {};
   const hrefs = data?.hrefs || {};
@@ -120,10 +131,10 @@ export default function ExecutiveOverviewPage() {
     mom == null || !Number.isFinite(Number(mom))
       ? "text-xs text-m-text-muted"
       : "text-sm font-medium " + (momUp ? "text-green-400" : "text-red-400");
-  const yesterdaySub = w.yesterday ? "Invoices on " + w.yesterday : "Prior calendar day";
-  const thisWeekSub = w.thisWeekStart ? w.thisWeekStart + " → " + w.thisWeekEnd : "This week (Sun–Sat)";
-  const lastWeekSub = w.lastWeekStart ? w.lastWeekStart + " → " + w.lastWeekEnd : "Last week (Sun–Sat)";
-  const mtdSub = w.mtdStart ? w.mtdStart + " → " + w.mtdEnd : "Month to date";
+  const yesterdaySub = w.yesterday ? "Invoices on " + formatDate(w.yesterday) : "Prior calendar day";
+  const thisWeekSub = w.thisWeekStart ? formatDateRange(w.thisWeekStart, w.thisWeekEnd) : "This week (Sun–Sat)";
+  const lastWeekSub = w.lastWeekStart ? formatDateRange(w.lastWeekStart, w.lastWeekEnd) : "Last week (Sun–Sat)";
+  const mtdSub = w.mtdStart ? formatDateRange(w.mtdStart, w.mtdEnd) : "Month to date";
   const hasPriorSales = hasOwn(data, "lmtd") && hasOwn(data, "lytd");
   const hasWeekSales = hasOwn(data, "thisWeek") && hasOwn(data, "lastWeek");
   const thisWeekVsLastWeekPct =
@@ -217,6 +228,9 @@ export default function ExecutiveOverviewPage() {
     );
   }
 
+  const forecastsReady = Array.isArray(data?.predictionGroups) && data.predictionGroups.length;
+  const showForecastSkeleton = !forecastsReady && (filling || (loading && !data));
+
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-1">
@@ -229,20 +243,129 @@ export default function ExecutiveOverviewPage() {
         </a>
       </div>
       <MorningBriefSubnav suffix={query.hrefSuffix} />
-      <p className="text-sm text-m-text-muted mb-2 leading-relaxed">
-        As of {w.asOf || "—"} · AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch
-      </p>
-      {filling ? (
-        <p className="text-[11px] text-m-accent mb-4" role="status">
-          Filling LMTD, ops, shorts, and forecasts…
-        </p>
-      ) : (
-        <div className="mb-4" />
-      )}
+      <DataTimestamp
+        asOf={w.asOf}
+        calculatedAt={fetchedAt || data?.predictAsOf || data?.asOf}
+        cachedAt={fromCache ? cachedAt : null}
+        refreshing={!!(fromCache && (loading || filling))}
+        extra="AR, AP, and inventory are current positions · sales follow sidebar year / month / salesman / branch"
+      />
+      <LoadStatus
+        loading={loading && !data}
+        filling={filling}
+        fromCache={fromCache}
+        personality={
+          filling
+            ? fromCache
+              ? "Cached brief is up — filling LMTD, ops, shorts, and forecasts…"
+              : "KPIs first. Filling charts, shorts, and forecasts…"
+            : undefined
+        }
+      />
 
       {error && !data ? <UiError title="" error={error} /> : null}
 
-      <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6">
+      <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
+      {!data ? (
+        <KpiSkeletonGrid count={4} colsClass="grid-cols-2 lg:grid-cols-4" />
+      ) : (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <BriefKpiDrill drill={drills.ar} canAskMike={canAskMike}>
+          <KPICard
+            title="Current AR"
+            value={compactMoney(data?.ar || 0)}
+            subtitle={
+              data?.ar
+                ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
+                : "Open receivables"
+            }
+          />
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.ap} canAskMike={canAskMike}>
+          <KPICard
+            title="Current AP"
+            value={compactMoney(data?.ap || 0)}
+            subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
+          />
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.inventory} canAskMike={canAskMike}>
+          <KPICard
+            title="Inventory value"
+            value={compactMoney(data?.inventoryValue || 0)}
+            subtitle="On-hand stock value across warehouses"
+          />
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.workingCapital} canAskMike={canAskMike}>
+          <KPICard
+            title="AR + Inv − AP"
+            value={compactMoney(data?.workingCapital || 0)}
+            subtitle="Rough working capital from the three ledgers"
+          />
+        </BriefKpiDrill>
+      </div>
+      )}
+
+      <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales</h2>
+      {!data ? (
+        <KpiSkeletonGrid count={7} colsClass="grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" />
+      ) : (
+      <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 mb-8">
+        <BriefKpiDrill drill={drills.yesterday} canAskMike={canAskMike}>
+          <KPICard title="Yesterday" value={compactMoney(data?.yesterday || 0)} subtitle={yesterdaySub} />
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.thisWeek} canAskMike={canAskMike}>
+          <KPICard
+            title="This Week's Sales"
+            value={compactMoney(data?.thisWeek || 0)}
+            trend={hasWeekSales ? trendText(thisWeekVsLastWeekPct, "last week") : undefined}
+            trendUp={(thisWeekVsLastWeekPct || 0) >= 0}
+            subtitle={thisWeekSub}
+          />
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.lastWeek} canAskMike={canAskMike}>
+          <KPICard title="Last Week's Sales" value={compactMoney(data?.lastWeek || 0)} subtitle={lastWeekSub} />
+        </BriefKpiDrill>
+        <BriefKpiDrill drill={drills.mtd} canAskMike={canAskMike}>
+          <KPICard
+            title="MTD"
+            value={compactMoney(data?.mtd || 0)}
+            trend={hasPriorSales ? trendText(mtdVsLmtdPct, "LMTD") : undefined}
+            trendUp={(mtdVsLmtdPct || 0) >= 0}
+            subtitle={mtdSub}
+          />
+        </BriefKpiDrill>
+        {hasOwn(data, "lmtd") ? (
+          <BriefKpiDrill drill={drills.lmtd} canAskMike={canAskMike}>
+            <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? formatDateRange(w.lmtdStart, w.lmtdEnd) : "Last month to date"} />
+          </BriefKpiDrill>
+        ) : (
+          <PulseCard />
+        )}
+        <BriefKpiDrill drill={drills.ytd} canAskMike={canAskMike}>
+          <KPICard
+            title="YTD"
+            value={compactMoney(data?.ytd || 0)}
+            trend={hasPriorSales ? trendText(ytdVsLytdPct, "LYTD") : undefined}
+            trendUp={(ytdVsLytdPct || 0) >= 0}
+            subtitle={w.ytdStart ? formatDateRange(w.ytdStart, w.ytdEnd) : "Year to date"}
+          />
+        </BriefKpiDrill>
+        {hasOwn(data, "lytd") ? (
+          <BriefKpiDrill drill={drills.lytd} canAskMike={canAskMike}>
+            <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? formatDateRange(w.lytdStart, w.lytdEnd) : "Last year to date"} />
+          </BriefKpiDrill>
+        ) : (
+          <PulseCard />
+        )}
+      </div>
+      )}
+
+      {data && hasPriorSales ? <BriefCompareChart compare={compare} /> : <ChartSkeleton />}
+
+      {!data && (loading || filling) ? (
+        <CommentarySkeleton />
+      ) : (
+      <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6 ui-commentary">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-widest text-m-accent font-semibold">Mike Says</p>
@@ -337,22 +460,27 @@ export default function ExecutiveOverviewPage() {
         ) : null}
         <BriefFollowUpChips items={followUps} canAskMike={canAskMike} />
         {data?.mikeSource === "rules" ? (
-          <p className="text-[10px] text-m-text-muted mt-3">Rule-based read while Ask Mike credentials are unavailable.</p>
+          <p className="text-[10px] text-m-text-muted mt-3">Rule-based read while Ask Mike credentials are unavailable. Not an AI interpretation.</p>
+        ) : data?.mikeSource ? (
+          <p className="text-[10px] text-m-text-muted mt-3">Ask Mike interpretation on top of the rule-based books.</p>
         ) : null}
       </div>
+      )}
 
+      {!data && (loading || filling) ? (
+        <TableSkeleton title="Needs attention" rows={3} />
+      ) : (
       <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
         <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-3">Needs attention</p>
-        {!data ? (
-          <p className="text-sm text-m-text-muted">{loading ? "Reading the books…" : "Nothing flashing on the exception list."}</p>
-        ) : !exceptions.length ? (
-          <p className="text-sm text-m-text-muted">Nothing flashing on the exception list.</p>
+        {!exceptions.length ? (
+          <UiEmpty>Nothing flashing on the exception list.</UiEmpty>
         ) : (
           <ul className="divide-y divide-m-border">{exceptionItems}</ul>
         )}
       </div>
+      )}
 
-      {Array.isArray(data?.predictionGroups) && data.predictionGroups.length ? (
+      {forecastsReady ? (
         <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
           <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-1">Forecasts — not facts</p>
           <p className="text-xs text-m-text-muted mb-3">
@@ -365,10 +493,10 @@ export default function ExecutiveOverviewPage() {
                 <li key={group.type} className="py-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center rounded-full border border-m-accent/50 px-2 py-0.5 text-[10px] uppercase tracking-wide font-semibold text-m-accent">
-                      Prediction
+                      {item && item.method === "ai" ? "AI interpretation" : item && item.method === "trend" ? "Trend" : "Rules"}
                     </span>
                     <p className="text-white text-sm font-medium">{group.typeLabel}</p>
-                    {item ? (
+                    {item && !item.insufficientData ? (
                       <span className="text-[11px] text-m-text-muted">
                         {item.confidence} · {item.confidencePct}%
                       </span>
@@ -381,9 +509,9 @@ export default function ExecutiveOverviewPage() {
                   ) : (
                     <>
                       <p className="text-sm text-white/85 mt-1">{item.forecast}</p>
-                      <p className="text-xs text-m-text-muted mt-1">{(item.drivers || []).slice(0, 2).join(" · ")}</p>
+                      <PredictionCredibility item={item} />
                       {item.href ? (
-                        <Link href={item.href} className="text-[11px] text-m-accent mt-1 inline-block">
+                        <Link href={item.href} className="ui-drilldown mt-1 inline-block">
                           {item.action}
                         </Link>
                       ) : (
@@ -407,131 +535,12 @@ export default function ExecutiveOverviewPage() {
             })}
           </ul>
         </div>
-      ) : filling || (loading && !data) ? (
-        <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
-          <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-1">Forecasts — not facts</p>
-          <p className="text-sm text-m-text-muted">Loading forecasts…</p>
-        </div>
+      ) : showForecastSkeleton ? (
+        <TableSkeleton title="Forecasts — not facts" rows={3} />
       ) : null}
 
-      <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {!data ? (
-          <>
-            <PulseCard />
-            <PulseCard />
-            <PulseCard />
-            <PulseCard />
-          </>
-        ) : (
-          <>
-        <BriefKpiDrill drill={drills.ar} canAskMike={canAskMike}>
-          <KPICard
-            title="Current AR"
-            value={compactMoney(data?.ar || 0)}
-            subtitle={
-              data?.ar
-                ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
-                : "Open receivables"
-            }
-          />
-        </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.ap} canAskMike={canAskMike}>
-          <KPICard
-            title="Current AP"
-            value={compactMoney(data?.ap || 0)}
-            subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
-          />
-        </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.inventory} canAskMike={canAskMike}>
-          <KPICard
-            title="Inventory value"
-            value={compactMoney(data?.inventoryValue || 0)}
-            subtitle="On-hand stock value across warehouses"
-          />
-        </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.workingCapital} canAskMike={canAskMike}>
-          <KPICard
-            title="AR + Inv − AP"
-            value={compactMoney(data?.workingCapital || 0)}
-            subtitle="Rough working capital from the three ledgers"
-          />
-        </BriefKpiDrill>
-          </>
-        )}
-      </div>
-
-      <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales</h2>
-      <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 mb-8">
-        {!data ? (
-          <>
-            <PulseCard />
-            <PulseCard />
-            <PulseCard />
-            <PulseCard />
-            <PulseCard />
-            <PulseCard />
-            <PulseCard />
-          </>
-        ) : (
-          <>
-        <BriefKpiDrill drill={drills.yesterday} canAskMike={canAskMike}>
-          <KPICard title="Yesterday" value={compactMoney(data?.yesterday || 0)} subtitle={yesterdaySub} />
-        </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.thisWeek} canAskMike={canAskMike}>
-          <KPICard
-            title="This Week's Sales"
-            value={compactMoney(data?.thisWeek || 0)}
-            trend={hasWeekSales ? trendText(thisWeekVsLastWeekPct, "last week") : undefined}
-            trendUp={(thisWeekVsLastWeekPct || 0) >= 0}
-            subtitle={thisWeekSub}
-          />
-        </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.lastWeek} canAskMike={canAskMike}>
-          <KPICard title="Last Week's Sales" value={compactMoney(data?.lastWeek || 0)} subtitle={lastWeekSub} />
-        </BriefKpiDrill>
-        <BriefKpiDrill drill={drills.mtd} canAskMike={canAskMike}>
-          <KPICard
-            title="MTD"
-            value={compactMoney(data?.mtd || 0)}
-            trend={hasPriorSales ? trendText(mtdVsLmtdPct, "LMTD") : undefined}
-            trendUp={(mtdVsLmtdPct || 0) >= 0}
-            subtitle={mtdSub}
-          />
-        </BriefKpiDrill>
-        {hasOwn(data, "lmtd") ? (
-          <BriefKpiDrill drill={drills.lmtd} canAskMike={canAskMike}>
-            <KPICard title="LMTD" value={compactMoney(data?.lmtd || 0)} subtitle={w.lmtdStart ? w.lmtdStart + " → " + w.lmtdEnd : "Last month to date"} />
-          </BriefKpiDrill>
-        ) : (
-          <PulseCard />
-        )}
-        <BriefKpiDrill drill={drills.ytd} canAskMike={canAskMike}>
-          <KPICard
-            title="YTD"
-            value={compactMoney(data?.ytd || 0)}
-            trend={hasPriorSales ? trendText(ytdVsLytdPct, "LYTD") : undefined}
-            trendUp={(ytdVsLytdPct || 0) >= 0}
-            subtitle={w.ytdStart ? w.ytdStart + " → " + w.ytdEnd : "Year to date"}
-          />
-        </BriefKpiDrill>
-        {hasOwn(data, "lytd") ? (
-          <BriefKpiDrill drill={drills.lytd} canAskMike={canAskMike}>
-            <KPICard title="LYTD" value={compactMoney(data?.lytd || 0)} subtitle={w.lytdStart ? w.lytdStart + " → " + w.lytdEnd : "Last year to date"} />
-          </BriefKpiDrill>
-        ) : (
-          <PulseCard />
-        )}
-          </>
-        )}
-      </div>
-
-      {data && hasPriorSales ? <BriefCompareChart compare={compare} /> : (
-        <div className="h-64 rounded-xl border border-m-border bg-m-card animate-pulse mb-8" />
-      )}
-
       <p className="text-[11px] text-m-text-muted mt-8">
-        As of {w.asOf || "—"}
+        {w.asOf ? formatDate(w.asOf) : "As of —"}
         {data?.gradeLetter ? " · sales grade " + data.gradeLetter : ""}
         {health ? " · " + health.toLowerCase() : ""}
       </p>

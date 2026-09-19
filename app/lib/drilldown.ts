@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { formatSignedMoney } from "./formatSigned";
+import { formatDateISO, formatMoneyExact } from "./format/display";
 
 export type DrilldownDash =
   | "invoice"
@@ -165,17 +165,12 @@ export function buildDrilldownHref(q: DrilldownQuery): string {
 }
 
 export function formatMoney(n: number | null | undefined) {
-  if (n == null || Number.isNaN(Number(n))) return "$0.00";
-  return formatSignedMoney(n, { digits: 2 });
+  return formatMoneyExact(n, "signed", "$0.00");
 }
 
 export function formatDate(value: unknown) {
   if (value == null || value === "") return "";
-  const text = String(value);
-  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
-  const date = new Date(text);
-  if (Number.isNaN(date.getTime())) return text;
-  return date.toISOString().slice(0, 10);
+  return formatDateISO(value, String(value));
 }
 
 export function emptyToNull(value: string | null | undefined) {

@@ -1,5 +1,6 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
 import { internalBriefRequest } from "../auth/sessionTenant";
+import { formatMoneyCompact } from "../format/display";
 import { absoluteAppHref } from "./appUrl";
 import { loadCustomBriefEmailSections } from "./customBrief";
 import { resolveSelectedScorecardIds } from "./scorecards";
@@ -16,11 +17,7 @@ function esc(value: unknown) {
 }
 
 function money(value: number) {
-  const abs = Math.abs(value || 0);
-  const sign = value < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(value, "$0");
 }
 
 function pctLabel(value: number | null) {

@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  formatAsOf,
+  formatCard,
+  formatDate,
+  formatDateISO,
+  formatDateLong,
+  formatDateRange,
+  formatDays,
+  formatMoney,
+  formatMoneyCompact,
+  formatMoneyExact,
+  formatMonth,
+  formatNumber,
+  formatPct,
+  parseDateParts,
+} from "./display";
+
+test("money never emits $- and supports signed vs accounting", function () {
+  assert.equal(formatMoneyExact(-36.61), "-$36.61");
+  assert.equal(formatMoneyExact(-36.61, "accounting"), "($36.61)");
+  assert.equal(formatMoneyExact(36.61), "$36.61");
+  assert.equal(formatMoney(-36.61), "-$36.61");
+  assert.equal(String(formatMoney(-36.61)).indexOf("$-"), -1);
+  assert.equal(formatMoney(null), "—");
+  assert.equal(formatMoney(undefined, { empty: "$0.00" }), "$0.00");
+});
+
+test("compact money uses consistent K/M precision", function () {
+  assert.equal(formatMoneyCompact(48000), "$48K");
+  assert.equal(formatMoneyCompact(1250000), "$1.25M");
+  assert.equal(formatMoneyCompact(-48000), "-$48K");
+  assert.equal(formatMoneyCompact(500), "$500");
+  assert.equal(String(formatMoneyCompact(-12.5)).indexOf("$-"), -1);
+});
+
+test("percent, count, days, and card formats stay precise", function () {
+  assert.equal(formatPct(0.183), "18.3%");
+  assert.equal(formatPct(18.3, { alreadyPercent: true, digits: 1 }), "18.3%");
+  assert.equal(formatNumber(1234), "1,234");
+  assert.equal(formatNumber(-40, { digits: 2 }), "-40.00");
+  assert.equal(formatDays(1), "1 day");
+  assert.equal(formatDays(15), "15 days");
+  assert.equal(formatCard("accounting", -36.61), "($36.61)");
+  assert.equal(formatCard("pct", 0.2), "20.0%");
+});
+
+test("months render as Jan 2024 never 24-01", function () {
+  assert.equal(formatMonth("2024-01"), "Jan 2024");
+  assert.equal(formatMonth("2024-01-15"), "Jan 2024");
+  assert.equal(formatMonth({ year: 2024, month: 1 }), "Jan 2024");
+  assert.equal(formatMonth("24-01"), "24-01");
+  assert.equal(String(formatMonth("2025-03")).indexOf("25-03"), -1);
+});
+
+test("dates never leak raw JS Date dumps", function () {
+  assert.equal(formatDate("2025-03-04"), "Mar 4, 2025");
+  assert.equal(formatDateLong("2025-03-04"), "March 4, 2025");
+  assert.equal(formatDateISO("2025-03-04T00:00:00.000Z"), "2025-03-04");
+  assert.equal(formatAsOf("2025-03-04"), "As of Mar 4, 2025");
+  assert.equal(formatDateRange("2025-03-01", "2025-03-04"), "Mar 1, 2025 → Mar 4, 2025");
+  const dumped = "Tue Mar 04 2025 00:00:00 GMT+0000 (Coordinated Universal Time)";
+  assert.equal(formatDate(dumped), "Mar 4, 2025");
+  assert.equal(formatDate(dumped).indexOf("GMT"), -1);
+  assert.ok(parseDateParts(dumped));
+});

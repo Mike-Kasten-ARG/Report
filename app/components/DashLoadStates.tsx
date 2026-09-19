@@ -1,0 +1,123 @@
+import type { ReactNode } from "react";
+import { formatAsOf, formatDateTime, formatRelativeTime } from "../lib/format/display";
+
+export function KpiSkeleton({ tall }: { tall?: boolean }) {
+  return (
+    <div
+      className={
+        "rounded-xl border border-m-border bg-m-card p-4 sm:p-5 animate-pulse " +
+        (tall ? "h-[7.5rem]" : "h-[5.5rem]")
+      }
+      aria-hidden="true"
+    >
+      <div className="h-2.5 w-20 rounded bg-white/10 mb-3" />
+      <div className="h-6 w-28 rounded bg-white/15 mb-3" />
+      <div className="h-2 w-32 rounded bg-white/10" />
+    </div>
+  );
+}
+
+export function KpiSkeletonGrid({
+  count,
+  colsClass = "grid-cols-2 lg:grid-cols-4",
+  tall,
+}: {
+  count: number;
+  colsClass?: string;
+  tall?: boolean;
+}) {
+  const cards = [];
+  for (let i = 0; i < count; i++) {
+    cards.push(<KpiSkeleton key={i} tall={tall} />);
+  }
+  return <div className={"grid gap-4 mb-8 " + colsClass}>{cards}</div>;
+}
+
+export function ChartSkeleton({ heightClass = "h-64" }: { heightClass?: string }) {
+  return (
+    <div
+      className={heightClass + " rounded-xl border border-m-border bg-m-card animate-pulse mb-8"}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function TableSkeleton({ rows = 4, title }: { rows?: number; title?: string }) {
+  const lines = [];
+  for (let i = 0; i < rows; i++) {
+    lines.push(<div key={i} className="h-10 rounded bg-white/5 animate-pulse mb-2" />);
+  }
+  return (
+    <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
+      {title ? (
+        <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-3">{title}</p>
+      ) : null}
+      {lines}
+    </div>
+  );
+}
+
+export function CommentarySkeleton() {
+  return (
+    <div className="bg-m-card rounded-xl p-6 border border-m-accent/40 mb-6 animate-pulse" aria-hidden="true">
+      <div className="h-2.5 w-24 rounded bg-m-accent/30 mb-4" />
+      <div className="h-4 w-full rounded bg-white/10 mb-2" />
+      <div className="h-4 w-5/6 rounded bg-white/10 mb-2" />
+      <div className="h-4 w-2/3 rounded bg-white/10" />
+    </div>
+  );
+}
+
+export function DataTimestamp({
+  asOf,
+  calculatedAt,
+  cachedAt,
+  refreshing,
+  extra,
+}: {
+  asOf?: string | null;
+  calculatedAt?: string | null;
+  cachedAt?: string | null;
+  refreshing?: boolean;
+  extra?: string;
+}) {
+  const asOfLabel = asOf ? formatAsOf(asOf) : "";
+  const calcLabel = calculatedAt ? formatDateTime(calculatedAt) : "";
+  const cacheRel = cachedAt ? formatRelativeTime(cachedAt) : "";
+  const parts: string[] = [];
+  if (asOfLabel) parts.push(asOfLabel);
+  else parts.push("As of —");
+  if (calcLabel) parts.push("calculated " + calcLabel);
+  if (cachedAt && refreshing) parts.push("cached brief · refreshing");
+  else if (cachedAt && cacheRel) parts.push("cached " + cacheRel);
+  if (extra) parts.push(extra);
+  return (
+    <p className="text-sm text-m-text-muted mb-2 leading-relaxed" data-testid="data-timestamp">
+      {parts.join(" · ")}
+    </p>
+  );
+}
+
+export function LoadStatus({
+  loading,
+  filling,
+  fromCache,
+  personality,
+}: {
+  loading?: boolean;
+  filling?: boolean;
+  fromCache?: boolean;
+  personality?: string;
+}) {
+  if (!loading && !filling) return <div className="mb-4" />;
+  const copy = personality || (fromCache ? "Checking the books again…" : "Mike is still looking at the books.");
+  return (
+    <p className="text-[11px] text-m-accent mb-4" role="status">
+      {copy}
+    </p>
+  );
+}
+
+export function DashEmpty({ children }: { children: ReactNode }) {
+  return <div className="ui-empty">{children}</div>;
+}

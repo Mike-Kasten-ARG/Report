@@ -1,3 +1,4 @@
+import { formatMoney as displayMoney, formatNumber, formatPct as displayPct } from "../format/display";
 import type { MomValueFormat } from "./types";
 
 export function num(value: unknown): number {
@@ -12,25 +13,15 @@ export function numOrNull(value: unknown): number | null {
 }
 
 export function formatMoney(value: number | null) {
-  if (value == null || !Number.isFinite(value)) return "—";
-  const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(2) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return displayMoney(value, { compact: true, digits: 2 });
 }
 
 export function formatCount(value: number | null) {
-  if (value == null || !Number.isFinite(value)) return "—";
-  const abs = Math.abs(value);
-  if (abs >= 1000000) return (value < 0 ? "-" : "") + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return (value < 0 ? "-" : "") + (abs / 1000).toFixed(2) + "K";
-  return value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatNumber(value, { compact: true, digits: 2 });
 }
 
 export function formatPct(value: number | null) {
-  if (value == null || !Number.isFinite(value)) return "—";
-  return value.toFixed(1) + "%";
+  return displayPct(value, { alreadyPercent: true, digits: 1 });
 }
 
 export function formatMomValue(value: number | null, format: MomValueFormat) {

@@ -16,6 +16,7 @@ import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import Drillable from "../../components/Drillable";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { formatMoneyCompact, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -23,10 +24,7 @@ const YEAR_COLORS = ["#6d2b78", "#22c55e", "#c2185b", "#3b82f6"];
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  if (abs >= 1000000) return "$" + (n / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return "$" + (n / 1000).toFixed(1) + "K";
-  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "$0");
 }
 
 function uniqueYears(rows: { year: string }[]) {
@@ -75,14 +73,13 @@ export default function InvoiceDetail() {
       });
   }, [year, month, suffix]);
 
-  const fmt = (n: number) =>
-    n != null ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "$0.00";
+  const fmt = (n: number) => formatMoneyExact(n, "signed", "$0.00");
 
   const monthly = data?.monthlyRevenue || [];
   const timeSeries = useMemo(
     () =>
       monthly.map((row: any) => ({
-        label: String(row.month).slice(2),
+        label: formatMonth(row.month),
         period: row.month,
         revenue: Number(row.revenue) || 0,
         invoices: Number(row.invoices) || 0,
@@ -164,7 +161,7 @@ export default function InvoiceDetail() {
                       style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}
                       title={`${m.month}: ${fmt(m.revenue)}`}
                     ></div>
-                    <span className="text-[10px] text-m-text-muted mt-1">{String(m.month).slice(2)}</span>
+                    <span className="text-[10px] text-m-text-muted mt-1">{formatMonth(m.month)}</span>
                   </Drillable>
                 );
               })}

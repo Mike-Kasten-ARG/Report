@@ -15,11 +15,13 @@ import {
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { ChartSkeleton, KpiSkeletonGrid } from "../../components/DashLoadStates";
 import DonutChart from "../../components/DonutChart";
 import Drillable from "../../components/Drillable";
 import { GmroiRankGroupChart } from "../../components/GmroiCharts";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
+import { UiError } from "../../components/UiStates";
 import { fmtAcct } from "../../lib/glFormat";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
@@ -127,22 +129,25 @@ export default function InventoryOverviewPage() {
     [pathname, router, searchParams]
   );
 
-  if (loading && !data) {
+  if (error && !data) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Inventory</h1>
+        <UiError title="" error={error} />
       </div>
     );
   }
 
-  if (error) {
+  if (loading && !data) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Inventory</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <h1 className="text-2xl font-bold text-white mb-2">Inventory</h1>
+        <p className="text-sm text-m-text-muted mb-4" role="status">
+          Reading the books… KPIs first.
+        </p>
+        <KpiSkeletonGrid count={4} colsClass="grid-cols-2 lg:grid-cols-4" />
+        <ChartSkeleton />
+        <ChartSkeleton />
       </div>
     );
   }

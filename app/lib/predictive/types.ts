@@ -21,10 +21,19 @@ export type ConfidenceBand = "High" | "Med" | "Low";
 
 export type PredictionKind = "prediction";
 
+/** How the forecast was produced — never mix these in the UI. */
+export type PredictionMethod = "rules" | "trend" | "ai";
+
 export type PredictionSubject = {
   kind: string;
   key: string;
   name: string;
+};
+
+export type PredictionSample = {
+  required: number;
+  actual: number;
+  unit: string;
 };
 
 export type Prediction = {
@@ -42,6 +51,12 @@ export type Prediction = {
   href: string;
   subject?: PredictionSubject;
   metrics?: Record<string, number | string | null>;
+  method: PredictionMethod;
+  insufficientData: boolean;
+  dataUsed: string[];
+  minSample: PredictionSample | null;
+  confidenceReason: string;
+  calculatedAt: string;
 };
 
 export type PredictorGroup = {

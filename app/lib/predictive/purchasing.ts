@@ -244,10 +244,16 @@ export function predictSupplierReliability(
 ): Prediction[] {
   const rows = (bundle.vendors && bundle.vendors.rows) || [];
   const out: Prediction[] = [];
+  let scanned = 0;
+  let insufficientVendors = 0;
+  let maxSample = 0;
+  const calculatedAt = new Date().toISOString();
+  const minSample = { required: 3, actual: 0, unit: "open POs or completed lines" };
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const vendor = String(row.vendor || "").trim();
     if (!vendor) continue;
+    scanned += 1;
     const key = vendor.toLowerCase();
     const risk = supplierRiskScore({
       openCount: Number(row.openCount) || 0,
@@ -255,7 +261,14 @@ export function predictSupplierReliability(
       pctComplete: row.pctComplete == null ? null : Number(row.pctComplete),
       fillPct: bundle.fillByVendor[key] == null ? null : bundle.fillByVendor[key],
       onTimePct: bundle.onTimeByVendor[key] == null ? null : bundle.onTimeByVendor[key],
+      completedCount: row.completeCount == null ? Number(row.completedCount) || 0 : Number(row.completeCount),
+      lineCount: row.lineCount == null ? null : Number(row.lineCount),
     });
+    if (risk.sampleActual > maxSample) maxSample = risk.sampleActual;
+    if (risk.insufficient) {
+      insufficientVendors += 1;
+      continue;
+    }
     if (risk.score < 50) continue;
     const drivers: string[] = [];
     if (row.overdueOpens != null) {
@@ -294,13 +307,55 @@ export function predictSupplierReliability(
         action: "Open Vendor 360 and reset stocking or dual-source.",
         href: href(ctx, "/mikes-360/vendor", { vendor: vendor }),
         subject: { kind: "vendor", key: vendor, name: vendor },
+        method: "rules",
+        calculatedAt: calculatedAt,
+        minSample: {
+          required: risk.sampleRequired,
+          actual: risk.sampleActual,
+          unit: "open POs or completed lines",
+        },
+        dataUsed: drivers.concat([
+          String(row.openCount || 0) + " open POs",
+          String(risk.completedCount || 0) + " completed lines",
+        ]),
+        confidenceReason: risk.confidenceReason || undefined,
         metrics: {
           openCount: Number(row.openCount) || 0,
           overdueOpens: row.overdueOpens == null ? null : Number(row.overdueOpens),
           pctComplete: row.pctComplete == null ? null : Number(row.pctComplete),
+          completeCount: risk.completedCount,
+          lineCount: risk.lineCount,
           fill: risk.fill,
           onTime: risk.onTime,
         },
+      })
+    );
+  }
+  if (!out.length && scanned > 0 && insufficientVendors === scanned) {
+    minSample.actual = maxSample;
+    out.push(
+      makePrediction({
+        type: "supplier_reliability",
+        typeLabel: "Supplier reliability",
+        subjectKey: "insufficient",
+        title: "Supplier reliability · insufficient data",
+        forecast:
+          "Not enough open POs or completed lines to score supplier reliability. This is not a medium-confidence forecast.",
+        confidencePct: 0,
+        drivers: [
+          "Vendors scanned: " + String(scanned),
+          "Largest sample: " + String(maxSample) + " open POs + completed lines",
+          "Minimum required: " + String(minSample.required),
+        ],
+        action: "Open Purchasing vendors after more receipts post.",
+        href: href(ctx, "/purchasing-dash/vendors"),
+        subject: { kind: "vendor-set", key: "insufficient", name: "Supplier reliability" },
+        method: "rules",
+        insufficientData: true,
+        calculatedAt: calculatedAt,
+        minSample: minSample,
+        dataUsed: ["Open PO counts", "Completed PO lines", "Invoice fill", "On-time receipts"],
+        metrics: { scanned: scanned, maxSample: maxSample },
       })
     );
   }

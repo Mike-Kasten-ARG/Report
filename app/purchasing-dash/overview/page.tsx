@@ -13,9 +13,12 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import { ChartSkeleton, DataTimestamp, KpiSkeletonGrid, TableSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { UiError } from "../../components/UiStates";
+import { formatMonth } from "../../lib/format/display";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
@@ -41,22 +44,25 @@ export default function PurchasingOverviewPage() {
   const urls = progressiveDashUrls("/api/purchasing/overview/core", "/api/purchasing/overview", query.suffix);
   const { data, loading, filling, error } = useCoreThenSlices(urls.core, urls.slices);
 
-  if (loading && !data) {
+  if (error && !data) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Purchasing Overview</h1>
+        <UiError title="" error={error} />
       </div>
     );
   }
 
-  if (error) {
+  if (loading && !data) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Purchasing Overview</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <h1 className="text-2xl font-bold text-white mb-2">Purchasing Overview</h1>
+        <p className="text-sm text-m-text-muted mb-4" role="status">
+          Reading the books… KPIs first.
+        </p>
+        <KpiSkeletonGrid count={4} colsClass="grid-cols-2 lg:grid-cols-4" />
+        <TableSkeleton title="Needs attention" rows={3} />
+        <ChartSkeleton />
       </div>
     );
   }
@@ -96,7 +102,12 @@ export default function PurchasingOverviewPage() {
     <p className="text-sm text-m-text-muted">No monthly purchasing activity for this filter.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+      <BarChart
+        data={monthly.map(function (row) {
+          return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth || row.month) });
+        })}
+        margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+      >
         <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
         <XAxis dataKey="yearmonth" tick={TICK} />
         <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
@@ -134,9 +145,10 @@ export default function PurchasingOverviewPage() {
           warehouse={query.warehouse}
         />
       </div>
-      <p className="text-sm text-m-text-muted mb-6">
-        As of {windows.asOf || "—"}. Sidebar year/month drive YTD/MTD ordered and received. Branch applies; salesman is ignored.
-      </p>
+      <DataTimestamp
+        asOf={windows.asOf}
+        extra="Sidebar year/month drive YTD/MTD ordered and received. Branch applies; salesman is ignored."
+      />
       {ruleNote}
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading vendors, monthly activity, and catalogs…</p> : null}
 

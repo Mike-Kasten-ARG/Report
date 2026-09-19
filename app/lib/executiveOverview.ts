@@ -803,6 +803,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     predictions: predictResult ? predictResult.predictions : [],
     predictionGroups: predictResult ? predictResult.groups : [],
     predictDisclaimer: predictResult ? predictResult.disclaimer : "",
+    predictAsOf: predictResult ? predictResult.asOf : "",
     question: "How healthy is my company?",
     health: mike.brief ? mike.brief.health : deterministic.health,
     mikeBrief: mike.brief,

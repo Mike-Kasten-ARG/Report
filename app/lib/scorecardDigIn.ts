@@ -1,3 +1,4 @@
+import { formatMoney } from "./format/display";
 import { CUSTOMER_SCORE_METRICS, type CustomerScoreMetricId } from "./customerScorecard";
 import { SALES_SCORE_METRICS, type SalesScoreMetricId } from "./salesScorecard";
 import {
@@ -156,11 +157,7 @@ type WeightedRow = {
 };
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(2) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoney(n, { compact: true, digits: 2, empty: "$0" });
 }
 
 function signedPct(value: number, unit: string) {

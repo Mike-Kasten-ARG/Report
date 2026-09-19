@@ -30,6 +30,7 @@ import {
   type WhyDownContext,
 } from "./bi/whyDown";
 import { dashHref } from "./dashHref";
+import { formatMoneyCompact } from "./format/display";
 import { customer360Id } from "./mikes360/customerHref";
 import {
   MIKES_360_LABELS,
@@ -231,12 +232,7 @@ export function chromeFilters(filters?: BriefDrillFilters | null) {
 
 export function moneyLabel(n: number | null | undefined) {
   if (n == null || !Number.isFinite(Number(n))) return "";
-  const v = Number(n);
-  const abs = Math.abs(v);
-  const sign = v < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(n, "");
 }
 
 export function briefScopeBits(filters?: BriefDrillFilters | null) {

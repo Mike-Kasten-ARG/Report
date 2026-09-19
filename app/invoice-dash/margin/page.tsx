@@ -15,20 +15,20 @@ import {
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
-import { formatSignedMoney } from "../../lib/formatSigned";
+import { formatMoney, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function compactMoney(n: number) {
-  return formatSignedMoney(n, { compact: true, digits: 0 });
+  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
 function money(n: unknown) {
   if (n == null || n === "") return "$0.00";
   const value = Number(n);
   if (Number.isNaN(value)) return "$0.00";
-  return formatSignedMoney(value, { digits: 2 });
+  return "$" + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function pct(n: unknown) {
@@ -194,7 +194,7 @@ export default function InvoiceMargin() {
 
   const monthly = (data?.monthly || []).map((row: any) => ({
     ...row,
-    label: String(row.month || "").slice(2),
+    label: formatMonth(row.month),
     period: row.month,
   }));
   const vsLabel = data?.vsLabel || "LYTD";

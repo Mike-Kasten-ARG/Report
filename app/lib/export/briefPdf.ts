@@ -1,4 +1,5 @@
 import type { BriefSection, ComposedBrief } from "../briefing/types";
+import { formatMoneyCompact } from "../format/display";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -192,11 +193,7 @@ function kpiLine(label: string, value: string) {
 }
 
 function money(value: number) {
-  const abs = Math.abs(value || 0);
-  const sign = value < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(2) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(0) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoneyCompact(value, "$0");
 }
 
 function pct(value: unknown) {
