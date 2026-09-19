@@ -11,7 +11,7 @@ test("UI contract documents GET /api/settings/freshness and a Demo-safe mock", f
   assert.equal(IMPORT_HEALTH_API_PATH, "/api/settings/freshness");
   assert.equal(isImportHealthUiPayload(IMPORT_HEALTH_UI_MOCK), true);
   assert.equal(IMPORT_HEALTH_UI_MOCK.mock, true);
-  assert.equal(IMPORT_HEALTH_UI_MOCK.thresholds.lastSuccessHours, 36);
+  assert.equal(IMPORT_HEALTH_UI_MOCK.thresholds.lastSuccessHours, 24);
   assert.equal(IMPORT_HEALTH_UI_MOCK.thresholds.runningHours, 3);
   assert.equal(IMPORT_HEALTH_UI_MOCK.domains[0].status, "fresh");
   assert.equal(IMPORT_HEALTH_UI_MOCK.domains[1].status, "partial");

@@ -10,7 +10,8 @@ import { sqlDate } from "./sqlDate";
 import { capIsoToNyToday } from "./years";
 
 export const FRESHNESS_TZ = "America/New_York";
-export const FRESHNESS_STALE_HOURS = 36;
+/** Fresh = a real last-success / load / max timestamp younger than this. Book-through dates are not a clock. */
+export const FRESHNESS_STALE_HOURS = 24;
 
 export type FreshnessKind = "watermark" | "load" | "as-of";
 
@@ -271,8 +272,26 @@ export function relativeFromNow(iso: string | null, now = new Date()) {
   return days === 1 ? "1 day ago" : days + " days ago";
 }
 
+export function isDateOnlyStamp(iso: string | null) {
+  return !!(iso && /^\d{4}-\d{2}-\d{2}$/.test(iso));
+}
+
+/**
+ * Fresh clock: real as-of / last-success / max timestamp age vs now (America/New_York product clock).
+ * Date-only book-through YYYY-MM-DD is never Fresh — it is a books-through label, not last success.
+ */
+export function isFreshClock(iso: string | null, now = new Date(), hours = FRESHNESS_STALE_HOURS) {
+  if (!iso || isDateOnlyStamp(iso)) return false;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  const ageMs = now.getTime() - d.getTime();
+  if (ageMs < 0) return true;
+  return ageMs < hours * 3600000;
+}
+
 export function isStaleLoad(iso: string | null, now = new Date(), hours = FRESHNESS_STALE_HOURS) {
-  if (!iso || /^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  if (!iso) return false;
+  if (isDateOnlyStamp(iso)) return true;
   const d = new Date(iso);
   if (isNaN(d.getTime())) return false;
   return now.getTime() - d.getTime() > hours * 3600000;
@@ -608,7 +627,7 @@ export async function loadDataFreshness(opts: {
     }
   }
 
-  const stale = overall && (overall.kind === "watermark" || overall.kind === "load") ? isStaleLoad(overall.iso, now) : false;
+  const stale = overall ? !isFreshClock(overall.iso, now) : false;
 
   return {
     timezone: FRESHNESS_TZ,

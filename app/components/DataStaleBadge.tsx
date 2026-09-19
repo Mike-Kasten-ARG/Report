@@ -58,7 +58,7 @@ export default function DataStaleBadge({ className }: { className?: string }) {
         "inline-flex items-center rounded-full border border-amber-700/70 bg-amber-950/50 px-2 py-0.5 text-[10px] uppercase tracking-wide text-amber-200 " +
         (className || "")
       }
-      title="Last extract load is older than a typical overnight sync"
+      title="Last extract load is older than 24 hours (America/New_York). Calendar book-through is not Fresh."
       role="status"
     >
       {text}

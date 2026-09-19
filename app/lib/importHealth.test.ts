@@ -69,6 +69,7 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       reconPartial: false,
       hasRows: false,
       hasStamp: false,
+      hasFreshClock: false,
       present: false,
     }),
     "failed"
@@ -88,6 +89,7 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       reconPartial: false,
       hasRows: true,
       hasStamp: true,
+      hasFreshClock: true,
       present: true,
     }),
     "partial"
@@ -107,6 +109,7 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       reconPartial: false,
       hasRows: true,
       hasStamp: true,
+      hasFreshClock: false,
       present: true,
     }),
     "stale"
@@ -126,6 +129,7 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       reconPartial: false,
       hasRows: true,
       hasStamp: true,
+      hasFreshClock: true,
       present: true,
     }),
     "fresh"
@@ -142,9 +146,30 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       runningTooLong: false,
       watermarkRunning: false,
       watermarkQueued: false,
+      reconPartial: false,
+      hasRows: true,
+      hasStamp: true,
+      hasFreshClock: false,
+      present: true,
+    }),
+    "stale"
+  );
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: false,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 0,
+      tablesExpectedRequired: 1,
+      emptyWhileSiblingsHaveRows: false,
+      loadStale: false,
+      watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: false,
+      watermarkQueued: false,
       reconPartial: true,
       hasRows: true,
       hasStamp: true,
+      hasFreshClock: true,
       present: true,
     }),
     "partial"
@@ -164,6 +189,7 @@ test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function
       reconPartial: false,
       hasRows: true,
       hasStamp: true,
+      hasFreshClock: true,
       present: true,
     }),
     "running"
@@ -304,17 +330,49 @@ function invoiceOnlyQuery(stamp: string, extraTables?: Record<string, unknown>[]
   };
 }
 
-test("last success older than 36 hours is stale", async function () {
+test("last success older than 24 hours is stale", async function () {
   const report = await loadImportHealth({
     companyTag: "yb",
-    query: invoiceOnlyQuery("2026-09-17T10:00:00.000Z"),
+    query: invoiceOnlyQuery("2026-09-18T10:00:00.000Z"),
     now: new Date("2026-09-19T12:00:00.000Z"),
   });
   assert.equal(report.stale, true);
   assert.equal(report.overallStatus, "stale");
   assert.equal(report.jobState, "success");
-  assert.equal(report.thresholds.lastSuccessHours, 36);
+  assert.equal(report.thresholds.lastSuccessHours, 24);
   assert.equal(report.thresholds.runningHours, 3);
+});
+
+test("book-through as-of date alone is not Fresh", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [{ table_name: "nte_invoice_h" }, { table_name: "nte_invoice_d" }];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "nte_invoice_h", column_name: "inv_date", data_type: "text" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 10 }];
+    if (text.indexOf("inv_date") >= 0) return [{ stamp: "2026-09-19" }];
+    return [];
+  };
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: query,
+    now: new Date("2026-09-19T16:00:00.000Z"),
+  });
+  const invoices = report.domains.find(function (row) {
+    return row.id === "invoices";
+  });
+  assert.equal(report.sourceMode, "as-of-fallback");
+  assert.equal(report.stale, true);
+  assert.equal(report.overallStatus, "stale");
+  assert.equal(invoices && invoices.status, "stale");
+  assert.equal(invoices && invoices.lastSuccess && invoices.lastSuccess.kind, "as-of");
 });
 
 test("watermark running longer than 3 hours is stale and recent running stays running", async function () {
@@ -480,7 +538,7 @@ test("job helpers classify lifecycle, running-stale, and extract fallback", func
   );
   assert.equal(isJobRunningStale("2026-09-19T06:00:00.000Z", new Date("2026-09-19T12:00:00.000Z")), true);
   assert.equal(isJobRunningStale("2026-09-19T11:30:00.000Z", new Date("2026-09-19T12:00:00.000Z")), false);
-  assert.equal(isJobRunningStale("2026-09-17", new Date("2026-09-19T12:00:00.000Z")), false);
+  assert.equal(isJobRunningStale("2026-09-17", new Date("2026-09-19T12:00:00.000Z")), true);
   assert.equal(matchJobToDomain("invoice extract"), "invoices");
   assert.equal(
     inferJobStateFromExtract({ jobState: "unknown", overallKind: "load", overallIso: "2026-09-19T10:00:00.000Z" }),
@@ -522,7 +580,7 @@ test("live freshness payload satisfies the UI contract and never sets mock", asy
   assert.equal(isImportHealthUiPayload(payload), true);
   assert.equal(payload.mock, undefined);
   assert.equal(payload.jobState, "success");
-  assert.equal(payload.thresholds.lastSuccessHours, 36);
+  assert.equal(payload.thresholds.lastSuccessHours, 24);
   assert.equal(payload.thresholds.runningHours, 3);
   assert.equal(payload.tenantLabel, "Mike's Supply House");
   assert.ok(Array.isArray(payload.recon.checks));
