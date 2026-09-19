@@ -1,3 +1,4 @@
+import { polishCompanyName, polishPersonName, polishStoredText } from "../format/quality";
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF, CRM_OPPORTUNITIES_HREF } from "./nav";
 import { crmTableSetupError } from "./schemaErrors";
 
@@ -193,8 +194,8 @@ export function mapCrmActivityRow(row: Record<string, unknown> | null | undefine
   if (!inferred) return null;
   const createdAt = isoStamp(row.created_at != null ? row.created_at : row.createdAt);
   const updatedAt = isoStamp(row.updated_at != null ? row.updated_at : row.updatedAt) || createdAt;
-  const subject = firstText(row, ["subject", "title", "entity_name", "entityName"]);
-  const body = String(row.body == null ? row.note == null ? "" : row.note : row.body);
+  const subject = polishCompanyName(firstText(row, ["subject", "title", "entity_name", "entityName"]));
+  const body = polishStoredText(row.body == null ? row.note == null ? "" : row.note : row.body);
   const nteCustomerId = firstText(row, ["customer_id", "customerId", "nte_customer_id", "nteCustomerId"]);
   const contactId = firstText(row, ["contact_id", "contactId"]);
   const opportunityId = firstText(row, ["opportunity_id", "opportunityId"]);
@@ -210,7 +211,7 @@ export function mapCrmActivityRow(row: Record<string, unknown> | null | undefine
     noteType: parseCrmActivityNoteType(row.type != null ? row.type : row.note_type != null ? row.note_type : row.noteType),
     subject: subject,
     body: body,
-    createdBy: firstText(row, ["created_by", "createdBy"]),
+    createdBy: polishPersonName(firstText(row, ["created_by", "createdBy"])),
     createdAt: createdAt,
     updatedAt: updatedAt,
     href: crmActivityEntityHref(inferred.entityType, inferred.entityId),

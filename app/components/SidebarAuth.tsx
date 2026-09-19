@@ -1,12 +1,14 @@
 "use client";
 
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLabel } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
+import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashCacheSession";
 
 export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
   const { data, status } = useSession();
+  useDashCacheSession();
   const { enabled: demoMode } = useDemoMode();
   const user = data && data.user;
 
@@ -27,7 +29,7 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
           <button
             type="button"
             onClick={function () {
-              signOut({ callbackUrl: "/login" });
+              signOutAndClearDash("/login");
             }}
             className="ui-btn w-full"
           >
@@ -39,7 +41,7 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
           type="button"
           title="Sign out"
           onClick={function () {
-            signOut({ callbackUrl: "/login" });
+            signOutAndClearDash("/login");
           }}
           className="flex h-11 w-full items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white"
         >

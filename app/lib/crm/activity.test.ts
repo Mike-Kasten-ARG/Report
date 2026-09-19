@@ -121,6 +121,18 @@ test("activity maps customer/contact/opportunity FKs from crm_activities", funct
   assert.equal(accountRow && accountRow.noteType, "call");
   assert.equal(accountRow && accountRow.subject, "Voicemail");
   assert.equal(accountRow && accountRow.entityType, "account");
+  const junk = mapCrmActivityRow({
+    id: "n10",
+    customer_id: "a1",
+    type: "note",
+    subject: "null",
+    body: "undefined",
+    created_by: "N/A",
+    created_at: "2026-09-16T05:00:00.000Z",
+  });
+  assert.equal(junk && junk.entityName, "a1");
+  assert.equal(junk && junk.body, "");
+  assert.equal(junk && junk.createdBy, "");
   const contact = inferCrmActivityEntity({ contact_id: "c9", customer_id: "a1" });
   assert.deepEqual(contact, { entityType: "contact", entityId: "c9" });
   const opp = inferCrmActivityEntity({ opportunity_id: "o1" });

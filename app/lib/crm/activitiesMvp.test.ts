@@ -201,6 +201,7 @@ test("today list buckets overdue vs due and formats days", function () {
   assert.equal(buckets.overdue.length, 1);
   assert.equal(buckets.dueToday.length, 1);
   assert.equal(todayItemTitle(due), "opp-9");
+  assert.equal(todayItemTitle({ opportunityId: "null", accountCustNum: "undefined" }), "Open");
   assert.equal(formatCrmDay("2026-09-18T12:00:00.000Z"), "Sep 18");
   assert.match(todaySummaryCopy({ asOf: asOf, overdue: 1, dueToday: 2 }), /1 overdue/);
   const newest = sortFollowUpsNewestFirst([overdue, due]);

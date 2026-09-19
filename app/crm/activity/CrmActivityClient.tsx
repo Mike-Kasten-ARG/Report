@@ -11,6 +11,7 @@ import { fetchCrmActivity } from "../../lib/crm/activityClient";
 import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF } from "../../lib/crm/nav";
 import { formatDateTime } from "../../lib/format/display";
+import { displayCompanyName, displayPersonName, displayText } from "../../lib/format/quality";
 import { demoCacheFlag } from "../../lib/format/dashCache";
 import { CRM_ACTIVITY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 
@@ -195,7 +196,7 @@ export default function CrmActivityClient({
                       <tr key={row.entityType + ":" + row.entityId} className="border-t border-m-border">
                         <td className="px-3 py-2">
                           <Link href={row.href} className="font-medium text-white hover:text-m-accent hover:underline">
-                            {row.entityName || row.entityId}
+                            {displayCompanyName(row.entityName, { empty: "" }) || row.entityId}
                           </Link>
                         </td>
                         <td className="px-3 py-2 capitalize text-m-text-muted">{row.entityType}</td>
@@ -218,7 +219,7 @@ export default function CrmActivityClient({
                   <li key={row.id} className="ui-card px-4 py-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <Link href={row.href} className="text-sm font-medium text-white hover:text-m-accent hover:underline">
-                        {row.entityName || row.entityId}
+                        {displayCompanyName(row.entityName, { empty: "" }) || row.entityId}
                       </Link>
                       <p className="text-xs text-m-text-muted">{fmtStamp(row.createdAt)}</p>
                     </div>
@@ -226,10 +227,10 @@ export default function CrmActivityClient({
                       {crmActivityNoteTypeLabel(row.noteType)} · {row.entityType}
                     </p>
                     {row.subject && row.subject !== row.body ? (
-                      <p className="mt-2 text-sm font-medium text-white">{row.subject}</p>
+                      <p className="mt-2 text-sm font-medium text-white">{displayText(row.subject)}</p>
                     ) : null}
-                    <p className="mt-2 whitespace-pre-wrap text-sm text-m-text">{row.body}</p>
-                    <p className="mt-2 text-xs text-m-text-muted">{row.createdBy || "Unknown"}</p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-m-text">{displayText(row.body)}</p>
+                    <p className="mt-2 text-xs text-m-text-muted">{displayPersonName(row.createdBy)}</p>
                   </li>
                 );
               })}

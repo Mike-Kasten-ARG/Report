@@ -23,6 +23,7 @@ import {
 import { fetchFieldFollowUps } from "../../lib/crm/fieldPathClient";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { demoCacheFlag } from "../../lib/format/dashCache";
+import { displayCompanyName, displayText } from "../../lib/format/quality";
 import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
 
@@ -251,16 +252,18 @@ export default function CrmFieldClient({
                       {nearMe.status === "ready" ? " · " + formatFieldMiles(row.distanceMiles) : ""}
                     </p>
                     <Link href={row.href} className="mt-1 block text-base font-semibold text-white hover:text-m-accent">
-                      {row.title}
+                      {displayCompanyName(row.title, { empty: "" }) || displayText(row.title)}
                     </Link>
                     {row.accountName && row.accountName !== row.title ? (
-                      <p className="mt-0.5 text-sm text-m-text-muted">{row.accountName}</p>
+                      <p className="mt-0.5 text-sm text-m-text-muted">{displayCompanyName(row.accountName)}</p>
                     ) : null}
                     {row.nextAction || row.body ? (
-                      <p className="mt-2 line-clamp-2 text-sm text-m-text">{row.nextAction || row.body}</p>
+                      <p className="mt-2 line-clamp-2 text-sm text-m-text">
+                        {displayText(row.nextAction || row.body)}
+                      </p>
                     ) : null}
                     {row.followUpAt ? (
-                      <p className="mt-1 text-xs text-m-text-muted">follow_up_at {row.followUpAt}</p>
+                      <p className="mt-1 text-xs text-m-text-muted">{formatFieldDateLabel(row.followUpAt)}</p>
                     ) : null}
                   </div>
                   {row.completed ? <p className="text-xs text-m-text-muted">Done</p> : null}

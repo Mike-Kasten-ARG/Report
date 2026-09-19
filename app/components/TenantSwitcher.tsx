@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { tenantUiLabel } from "../lib/auth/tenantFilter";
 import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
+import { clearAllDashCache } from "../lib/format/dashCache";
 
 type TenantOpt = { id: string; name: string; companyTag: string; displayLabel?: string };
 
@@ -50,6 +51,7 @@ export default function TenantSwitcher({
 
   async function onSwitch(tenantId: string) {
     if (!tenantId || tenantId === currentTenantId) return;
+    clearAllDashCache();
     await update({ tenantId: tenantId });
     router.refresh();
   }

@@ -4,6 +4,7 @@
  * Hard rule: no commission fields or copy. Not a CRM object.
  */
 
+import { isJunkPlaceholder, polishStoredText } from "../format/quality";
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { crmRouteStatus } from "./schemaErrors";
@@ -256,7 +257,7 @@ export function mapCrmFollowUpRow(row: Record<string, unknown> | null | undefine
     accountCustNum: accountCustNum,
     opportunityId: opportunityId,
     type: parseCrmActivityType(row.type != null ? row.type : row.note_type != null ? row.note_type : row.noteType),
-    body: String(row.body == null ? (row.note == null ? "" : row.note) : row.body),
+    body: polishStoredText(row.body == null ? (row.note == null ? "" : row.note) : row.body),
     followUpAt: followUpAt,
     createdBy: text(row.created_by != null ? row.created_by : row.createdBy),
     createdAt: isoStamp(row.created_at != null ? row.created_at : row.createdAt),
@@ -407,7 +408,9 @@ export function applyLiveOpportunityStages<T extends { opportunityId?: string | 
 }
 
 export function todayItemTitle(row: Pick<CrmTodayItem, "opportunityId" | "accountCustNum">): string {
-  return text(row.opportunityId) || text(row.accountCustNum) || "Open";
+  const opp = isJunkPlaceholder(row.opportunityId) ? "" : text(row.opportunityId);
+  const acct = isJunkPlaceholder(row.accountCustNum) ? "" : text(row.accountCustNum);
+  return opp || acct || "Open";
 }
 
 export function todaySummaryCopy(opts: { asOf?: string; overdue: number; dueToday: number }): string {

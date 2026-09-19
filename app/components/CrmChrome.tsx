@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashCacheSession";
 import { CRM_NAV, crmNavActive } from "../lib/crm/nav";
 import CrmAskMikeDesk, { CrmAskMikeButton } from "./CrmAskMikeDesk";
 import ProductSwitcher from "./ProductSwitcher";
@@ -12,6 +13,7 @@ import TenantSwitcher from "./TenantSwitcher";
 
 function CrmSessionControls() {
   const { data, status } = useSession();
+  useDashCacheSession();
   const user = data && data.user;
 
   if (status !== "authenticated" || !user) return null;
@@ -26,7 +28,7 @@ function CrmSessionControls() {
       <button
         type="button"
         onClick={function () {
-          signOut({ callbackUrl: "/login" });
+          signOutAndClearDash("/login");
         }}
         className="ui-btn px-3"
       >

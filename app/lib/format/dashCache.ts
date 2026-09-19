@@ -20,19 +20,33 @@ export type DashCacheStore = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  key?(index: number): string | null;
+  length?: number;
 };
+
+export const DASH_CACHE_SESSION_KEY = "askmike.dash.session";
 
 function memoryStore(): DashCacheStore {
   const map: Record<string, string> = {};
+  const keys: string[] = [];
   return {
     getItem: function (key) {
       return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
     },
     setItem: function (key, value) {
+      if (!Object.prototype.hasOwnProperty.call(map, key)) keys.push(key);
       map[key] = value;
     },
     removeItem: function (key) {
       delete map[key];
+      const idx = keys.indexOf(key);
+      if (idx >= 0) keys.splice(idx, 1);
+    },
+    key: function (index) {
+      return keys[index] || null;
+    },
+    get length() {
+      return keys.length;
     },
   };
 }
@@ -123,5 +137,79 @@ export function clearDashCache(key: string, store?: DashCacheStore | null) {
     bag.removeItem(key);
   } catch {
     /* ignore */
+  }
+}
+
+function listStoreKeys(bag: DashCacheStore): string[] {
+  const out: string[] = [];
+  const len = typeof bag.length === "number" ? bag.length : 0;
+  if (typeof bag.key === "function" && len) {
+    for (let i = 0; i < len; i++) {
+      const key = bag.key(i);
+      if (key) out.push(key);
+    }
+    return out;
+  }
+  try {
+    if (typeof sessionStorage !== "undefined" && bag === sessionStorage) {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key) out.push(key);
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
+/** Wipe Brief / CRM / 360 session rows. Call on sign-out or tenant/role change. */
+export function clearAllDashCache(store?: DashCacheStore | null) {
+  const bag = store === undefined ? getDashStore() : store;
+  if (!bag) return;
+  const keys = listStoreKeys(bag);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (key === DASH_CACHE_SESSION_KEY || key.indexOf(DASH_CACHE_PREFIX) === 0) {
+      try {
+        bag.removeItem(key);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+export function dashCacheSessionStamp(user: {
+  userId?: string | null;
+  username?: string | null;
+  tenantId?: string | null;
+  isMaster?: boolean;
+  allowedTabs?: string[] | null;
+} | null): string {
+  if (!user) return "";
+  const tabs = Array.isArray(user.allowedTabs) ? user.allowedTabs.slice().sort().join(",") : "";
+  return [user.userId || user.username || "", user.tenantId || "", user.isMaster ? "1" : "0", tabs].join("|");
+}
+
+/** If the signed-in user / tenant / tabs changed, drop the previous session cache. */
+export function bindDashCacheSession(stamp: string, store?: DashCacheStore | null) {
+  const bag = store === undefined ? getDashStore() : store;
+  if (!bag) return;
+  let prev = "";
+  try {
+    prev = bag.getItem(DASH_CACHE_SESSION_KEY) || "";
+  } catch {
+    prev = "";
+  }
+  if (prev && prev !== stamp) clearAllDashCache(bag);
+  if (!stamp) {
+    clearAllDashCache(bag);
+    return;
+  }
+  try {
+    bag.setItem(DASH_CACHE_SESSION_KEY, stamp);
+  } catch {
+    /* quota */
   }
 }

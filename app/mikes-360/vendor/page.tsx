@@ -73,7 +73,6 @@ function MiniTable({
 }) {
   if (filling && (!rows || !rows.length)) {
     return <TableSkeleton rows={4} />;
-    filling={filling}
   }
   if (!rows || !rows.length) {
     return <p className="text-sm text-m-text-muted">{empty}</p>;

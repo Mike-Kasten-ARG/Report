@@ -19,6 +19,7 @@ import {
 } from "../../lib/crm/activitiesMvpModel";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { demoCacheFlag } from "../../lib/format/dashCache";
+import { displayText } from "../../lib/format/quality";
 import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 
 type TodayDeskCachePayload = {
@@ -69,8 +70,10 @@ function TodayGroup({
                     {formatCrmDay(row.followUpAt)}
                   </p>
                 </div>
-                <p className="mt-2 text-sm font-medium text-white">{todayItemTitle(row)}</p>
-                {row.body ? <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-m-text-muted">{row.body}</p> : null}
+                <p className="mt-2 text-sm font-medium text-white">{displayText(todayItemTitle(row))}</p>
+                {row.body ? (
+                  <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-m-text-muted">{displayText(row.body)}</p>
+                ) : null}
               </Link>
             </li>
           );
