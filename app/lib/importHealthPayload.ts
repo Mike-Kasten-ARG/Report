@@ -4,6 +4,7 @@
  */
 
 import type { ImportHealthUiPayload } from "./importHealth/uiContract";
+import { classifyBiProduct, classifyCrmProduct, type ImportHealthProducts } from "./importHealthProducts";
 
 export type ImportHealthUiSource = {
   timezone: string;
@@ -15,6 +16,7 @@ export type ImportHealthUiSource = {
   staleHours: number;
   runningStaleHours: number;
   thresholds: ImportHealthUiPayload["thresholds"];
+  products?: ImportHealthProducts;
   domains: ImportHealthUiPayload["domains"];
   errors: ImportHealthUiPayload["errors"];
   recon: ImportHealthUiPayload["recon"];
@@ -23,6 +25,16 @@ export type ImportHealthUiSource = {
   snapshotAt: string | null;
   snapshotNote: string;
 };
+
+function productsFromReport(report: ImportHealthUiSource): ImportHealthUiPayload["products"] {
+  if (report.products && report.products.bi && report.products.crm) {
+    return report.products;
+  }
+  return {
+    bi: classifyBiProduct(report.overallStatus),
+    crm: classifyCrmProduct({ licensed: false, configured: false }),
+  };
+}
 
 export function toImportHealthUiPayload(report: ImportHealthUiSource, tenantLabel?: string): ImportHealthUiPayload {
   return {
@@ -35,6 +47,7 @@ export function toImportHealthUiPayload(report: ImportHealthUiSource, tenantLabe
     staleHours: report.staleHours,
     runningStaleHours: report.runningStaleHours,
     thresholds: report.thresholds,
+    products: productsFromReport(report),
     domains: report.domains.map(function (domain) {
       return {
         id: domain.id,

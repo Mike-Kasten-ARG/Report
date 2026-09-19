@@ -7,9 +7,10 @@ export default function DataFreshnessPage() {
       <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Workspace</p>
       <h1 className="text-2xl font-bold text-white mb-1">Import Health</h1>
       <p className="text-sm text-m-text-muted mb-6">
-        Whether this tenant&apos;s Inform NTE extract is healthy, stale, failed, partial, running, or
-        queued — plus read-only reconciliation of expected tables and key coverage. Times are
-        America/New_York. Data freshness coaches already know lives on this same page.
+        Ask Mike BI and Ask Mike CRM health are scored separately. Overall uses licensed,
+        configured products only — empty CRM INFORM / nte_customer does not fail BI when CRM is
+        not licensed or not configured. Times are America/New_York. Data freshness coaches
+        already know lives on this same page.
       </p>
       <DataFreshnessClient />
     </div>
