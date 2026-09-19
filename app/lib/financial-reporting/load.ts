@@ -1,0 +1,125 @@
+/**
+ * Period data layer. SELECT-only via existing `loadGlPeriods` / statement builders.
+ * Never ALTER NTE_*. Tenant mapping is the same store as formatted P&L / BS.
+ */
+
+import { buildCashFlowStatement } from "../glCashFlow";
+import { loadGlPeriods, type GlPeriod } from "../glLib";
+import { buildStatement, emptyMapping, periodYear, type StatementKind, type StatementMapping } from "../glStatement";
+import { loadActiveStatementLayout } from "../glStatement/store";
+import { CASH_FLOW_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMNS, cashFlowToReport, packageHeadlines, statementToReport } from "./columns";
+import { catalogReportingPeriods, resolveReportingPeriod } from "./period";
+import type { FinancialReportingPackage, ReportingPeriod, ReportingPeriodQuery } from "./types";
+
+async function loadMapping(tenantId: string | null | undefined, kind: StatementKind): Promise<{
+  mapping: StatementMapping;
+  layoutName: string;
+  savedLayout: boolean;
+}> {
+  if (!tenantId) return { mapping: emptyMapping(), layoutName: "", savedLayout: false };
+  try {
+    const saved = await loadActiveStatementLayout(tenantId, kind);
+    if (saved) {
+      return { mapping: saved.mapping, layoutName: saved.name, savedLayout: true };
+    }
+  } catch {
+    return { mapping: emptyMapping(), layoutName: "", savedLayout: false };
+  }
+  return { mapping: emptyMapping(), layoutName: "", savedLayout: false };
+}
+
+function fiscalYearsCovered(periods: GlPeriod[]) {
+  const years: number[] = [];
+  for (let i = 0; i < periods.length; i++) {
+    const y = periodYear(periods[i]);
+    if (y && years.indexOf(y) < 0) years.push(y);
+  }
+  return years;
+}
+
+function coversFiscalWindow(periods: GlPeriod[], fiscalYear: number) {
+  const years = fiscalYearsCovered(periods);
+  return years.indexOf(fiscalYear) >= 0 && years.indexOf(fiscalYear - 1) >= 0;
+}
+
+export async function loadGlPeriodsForReporting(
+  companyTag: string | null,
+  hintYear: number | null
+) {
+  const first = await loadGlPeriods(hintYear, 4, companyTag);
+  return first;
+}
+
+async function periodsForResolved(
+  companyTag: string | null,
+  loaded: Awaited<ReturnType<typeof loadGlPeriods>>,
+  period: ReportingPeriod
+) {
+  if (coversFiscalWindow(loaded.periods, period.fiscalYear)) return loaded.periods;
+  const again = await loadGlPeriods(period.fiscalYear, 3, companyTag);
+  return again.periods;
+}
+
+export function emptyFinancialReportingPackage(catalog: ReportingPeriod[] = []): FinancialReportingPackage {
+  return {
+    period: null,
+    catalog: catalog,
+    columns: FINANCIAL_REPORT_COLUMNS,
+    cashFlowColumns: CASH_FLOW_REPORT_COLUMNS,
+    headlines: [],
+    statements: { pl: null, bs: null, cf: null },
+  };
+}
+
+/**
+ * Pull statement numbers for the selected period from existing GL tables.
+ * P&L/BS use fiscal year + period; cash flow uses the calendar close month
+ * (same split as `/api/gl/statements` vs `/api/gl/cash-flow`).
+ */
+export async function loadFinancialReportingPackage(opts: {
+  companyTag: string | null;
+  tenantId?: string | null;
+  query: ReportingPeriodQuery;
+}): Promise<FinancialReportingPackage> {
+  const loaded = await loadGlPeriodsForReporting(opts.companyTag, opts.query.fiscalYear);
+  const catalog = catalogReportingPeriods(loaded.periods);
+  const period = resolveReportingPeriod(catalog, opts.query);
+  if (!period) return emptyFinancialReportingPackage(catalog);
+
+  const periods = await periodsForResolved(opts.companyTag, loaded, period);
+  const plMap = await loadMapping(opts.tenantId, "pl");
+  const bsMap = await loadMapping(opts.tenantId, "bs");
+
+  const plBuilt = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: period.fiscalYear,
+    month: period.fiscalPeriod,
+    mapping: plMap.mapping,
+    layoutName: plMap.layoutName,
+    savedLayout: plMap.savedLayout,
+  });
+  const bsBuilt = buildStatement({
+    kind: "bs",
+    periods: periods,
+    year: period.fiscalYear,
+    month: period.fiscalPeriod,
+    mapping: bsMap.mapping,
+    layoutName: bsMap.layoutName,
+    savedLayout: bsMap.savedLayout,
+  });
+  const cfBuilt = buildCashFlowStatement(periods, period.calendarYear, period.calendarMonth);
+
+  const pl = statementToReport(plBuilt, period);
+  const bs = statementToReport(bsBuilt, period);
+  const cf = cfBuilt ? cashFlowToReport(cfBuilt, period) : null;
+
+  return {
+    period: period,
+    catalog: catalog,
+    columns: FINANCIAL_REPORT_COLUMNS,
+    cashFlowColumns: CASH_FLOW_REPORT_COLUMNS,
+    headlines: packageHeadlines({ pl: pl, bs: bs, cf: cf }),
+    statements: { pl: pl, bs: bs, cf: cf },
+  };
+}
