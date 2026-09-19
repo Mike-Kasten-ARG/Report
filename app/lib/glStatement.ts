@@ -3,13 +3,16 @@
  * Default layout maps Inform groups to statement lines. Tenants can override
  * group and account → line. Do not invent Neon GL columns.
  *
- * Period contract (Coder 1): consume parseGlQuery / loadGlPeriods / fiscalYearNum
- * from glLib plus resolveStatementAsOf / periodYear here. Do not redefine fiscal
- * year or as-of period math.
+ * This lane: statement columns + $/% variance (CM / YTD / PY / budget / vs PY / vs budget).
  *
- * Columns live on StatementMoney + STATEMENT_MONEY_COLUMNS so Coder 4 can reuse
- * the same row/column shape for consolidated vs branch chrome. Do not add
- * company/branch filters here.
+ * Coder 1 (period foundation, draft #287, not Ready): selector + fetch live in
+ * app/lib/financial-reporting. Do not add those here. Period as-of goes through
+ * statementAsOfForColumns (shim) until we rebase onto #287.
+ *
+ * Coder 3 owns Statement UI chrome + saved layouts builder — do not expand
+ * mapping/layout store from this file.
+ *
+ * Coder 4 owns consolidated vs branch chrome/filters. Reuse STATEMENT_MONEY_COLUMNS.
  */
 
 import {
@@ -72,26 +75,31 @@ export type StatementMoney = {
   vsBudgetPct: number | null;
 };
 
+/** Coder 1 FINANCIAL_REPORT_COLUMNS ids plus this lane's budget / vs-budget pair. */
+export type StatementColumnId = keyof StatementMoney;
+
 export type StatementMoneyColumn = {
-  key: keyof StatementMoney;
+  /** Same as Coder 1 FinancialReportColumn.id when the column exists there. */
+  id: StatementColumnId;
+  key: StatementColumnId;
   label: string;
   pdfLabel: string;
   format: "money" | "pct";
 };
 
 /**
- * Shared statement column-header hook. Coder 4 (consolidated / branch) should
- * render these keys rather than inventing a second header row.
+ * Column hook stacked on Coder 1's current/YTD/priorYear/variance/variancePct.
+ * Adds budget + vsBudget $/%. Coder 3/4 should render these instead of a second header.
  */
 export const STATEMENT_MONEY_COLUMNS: StatementMoneyColumn[] = [
-  { key: "current", label: "Current month", pdfLabel: "Current", format: "money" },
-  { key: "ytd", label: "YTD", pdfLabel: "YTD", format: "money" },
-  { key: "priorYear", label: "Prior year", pdfLabel: "Prior yr", format: "money" },
-  { key: "budget", label: "Budget", pdfLabel: "Budget", format: "money" },
-  { key: "variance", label: "vs Prior year", pdfLabel: "vs PY", format: "money" },
-  { key: "variancePct", label: "vs Prior year %", pdfLabel: "vs PY%", format: "pct" },
-  { key: "vsBudget", label: "vs Budget", pdfLabel: "vs Bud", format: "money" },
-  { key: "vsBudgetPct", label: "vs Budget %", pdfLabel: "vs Bud%", format: "pct" },
+  { id: "current", key: "current", label: "Current month", pdfLabel: "Current", format: "money" },
+  { id: "ytd", key: "ytd", label: "YTD", pdfLabel: "YTD", format: "money" },
+  { id: "priorYear", key: "priorYear", label: "Prior year", pdfLabel: "Prior yr", format: "money" },
+  { id: "budget", key: "budget", label: "Budget", pdfLabel: "Budget", format: "money" },
+  { id: "variance", key: "variance", label: "vs Prior year", pdfLabel: "vs PY", format: "money" },
+  { id: "variancePct", key: "variancePct", label: "vs Prior year %", pdfLabel: "vs PY%", format: "pct" },
+  { id: "vsBudget", key: "vsBudget", label: "vs Budget", pdfLabel: "vs Bud", format: "money" },
+  { id: "vsBudgetPct", key: "vsBudgetPct", label: "vs Budget %", pdfLabel: "vs Bud%", format: "pct" },
 ];
 
 export type StatementBudgetLine = {

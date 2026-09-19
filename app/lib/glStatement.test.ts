@@ -16,6 +16,7 @@ import {
   statementExportRows,
 } from "./glStatement";
 import { buildStatementPdf } from "./glStatementPdf";
+import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
   return {
@@ -153,6 +154,16 @@ test("pickStatementBudget prefers an active budget for the fiscal year", functio
   assert.equal(pinned && pinned.id, "other");
 });
 
+test("period adapter shims existing as-of and points at Coder 1 financial-reporting", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, fiscalYear: "26", amount: 100, endBal: 1200 }),
+  ];
+  const shim = statementAsOfForColumns(periods, 2026, 12);
+  const existing = resolveStatementAsOf(periods, 2026, 12);
+  assert.deepEqual(shim, existing);
+  assert.equal(CODER_1_PERIOD_IMPORT, "app/lib/financial-reporting");
+});
+
 test("shared statement columns cover current, YTD, prior year, budget, and both variances", function () {
   const keys = STATEMENT_MONEY_COLUMNS.map(function (col) {
     return col.key;
@@ -231,6 +242,11 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(pdf.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
   assert.equal(pdf.indexOf("fmtAcct") >= 0, true);
   assert.equal(load.indexOf("parseGlQuery") >= 0, true);
-  assert.equal(load.indexOf("resolveStatementAsOf") >= 0, true);
+  assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
+  assert.equal(load.indexOf("FinancialPeriodSelector") >= 0, false);
+  const periodAdapter = readFileSync(new URL("./glStatementPeriod.ts", import.meta.url), "utf8");
+  assert.equal(periodAdapter.indexOf("TODO(coder-1)") >= 0, true);
+  assert.equal(periodAdapter.indexOf("app/lib/financial-reporting") >= 0, true);
+  assert.equal(periodAdapter.indexOf("FinancialPeriodSelector") >= 0, true);
 });

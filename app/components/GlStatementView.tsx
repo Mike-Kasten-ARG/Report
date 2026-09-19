@@ -3,7 +3,7 @@
 /**
  * Statement surface. This lane maps STATEMENT_MONEY_COLUMNS
  * (CM / YTD / PY / budget / $/% variances). Coder 3 owns chrome,
- * mapping, and saved-layout builder.
+ * mapping, and saved-layout builder — do not expand those here.
  */
 
 import { Fragment, useMemo, useState } from "react";
