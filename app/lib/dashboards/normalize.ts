@@ -123,6 +123,31 @@ export function emptyLayout(): DashboardLayout {
   return { widgets: [], askLinks: [] };
 }
 
+const LIVE_WIDGET: Record<string, boolean> = {
+  kpi: true,
+  chart: true,
+  table: true,
+};
+
+export function listWidgetTypes(layout: DashboardLayout): string[] {
+  const seen: string[] = [];
+  for (let i = 0; i < layout.widgets.length; i++) {
+    const type = layout.widgets[i].type;
+    if (seen.indexOf(type) < 0) seen.push(type);
+  }
+  return seen;
+}
+
+export function isDraftLayout(layout: DashboardLayout): boolean {
+  for (let i = 0; i < layout.widgets.length; i++) {
+    const widget = layout.widgets[i];
+    if (LIVE_WIDGET[widget.type]) return false;
+    if (widget.type === "text" && asText(widget.text)) return false;
+    if (widget.type === "ask") return false;
+  }
+  return true;
+}
+
 export function normalizeLayout(raw: unknown): DashboardLayout {
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const widgetsIn = Array.isArray(obj.widgets) ? obj.widgets : [];
@@ -137,7 +162,11 @@ export function normalizeLayout(raw: unknown): DashboardLayout {
     const link = normalizeAskLink(linksIn[i]);
     if (link) askLinks.push(link);
   }
-  return { widgets: widgets, askLinks: askLinks };
+  const templateId = asText(obj.templateId).slice(0, 60);
+  const layout: DashboardLayout = { widgets: widgets, askLinks: askLinks };
+  if (obj.archived === true) layout.archived = true;
+  if (templateId) layout.templateId = templateId;
+  return layout;
 }
 
 export function widgetTitles(layout: DashboardLayout): string[] {

@@ -30,7 +30,10 @@ export {
   normalizeWidth,
   buildDashboardAskPrompt,
   widgetTitles,
+  isDraftLayout,
+  listWidgetTypes,
 } from "./normalize";
+export { uniqueDashboardName, findReusableEmptyDashboard, isUntitledDashboardName } from "./names";
 export { listDashboardTemplates, buildTemplateLayout, templateName, blankWidget } from "./templates";
 export {
   listDashboards,

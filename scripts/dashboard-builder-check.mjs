@@ -72,6 +72,25 @@ check("studio ask mike", /Summarize with Ask Mike/.test(studioUi) && /\/api\/ask
 check("openAskMike predict opt", /predict/.test(askOpen));
 check("report builder check still present", /MIKES_REPORT_BUILDER_TAB_ID/.test(reportCheck));
 check("demo name overlay on dashboard resolve", /demoPayload/.test(read("app/lib/dashboards/resolve.ts")));
+check("archive instead of immediate delete", /archived: true/.test(itemApi) && /permanent/.test(itemApi) && /Archive/.test(listUi) && /Restore/.test(listUi));
+check("unique dashboard names", /uniqueDashboardName/.test(schemaTs) && /uniqueDashboardName/.test(read("app/lib/dashboards/names.ts")));
+check("layout hygiene fields no SQL alter", /archived\?: boolean/.test(types) && /templateId\?: string/.test(types) && !/ALTER TABLE/.test(schemaTs) && !/ALTER TABLE/.test(schemaSql) && !/NTE_/.test(schemaTs));
+check("draft helper", /isDraftLayout/.test(normalize) && /Draft/.test(listUi));
+check("reuse empty untitled", /findReusableEmptyDashboard/.test(listApi) && /Resume blank draft|Untitled dashboard/.test(listUi));
+check("empty leave confirm", /This dashboard is still empty/.test(studioUi) && /beforeunload/.test(studioUi));
+check(
+  "last opened read-only sort hook",
+  /sorted by last opened/.test(listUi) &&
+    /fetchCoder2LastOpened/.test(listUi) &&
+    /CODER2_LAST_OPENED_GET/.test(read("app/lib/dashboards/lastOpenedRead.ts")) &&
+    !/localStorage\.(get|set)Item/.test(read("app/lib/dashboards/lastOpenedRead.ts")) &&
+    !/markDashboardOpened/.test(studioUi) &&
+    !/askmike\.dashboard/.test(listUi) &&
+    !/dashboardBuilder\.savedViews/.test(listUi)
+);
+check("thumbnails", /DashboardThumb/.test(listUi));
+check("no coder2 persistence tables here", !/dashboard_last_opened/.test(schemaTs) && !/dashboard_saved_views/.test(schemaTs) && !/dashboard_last_opened/.test(schemaSql));
+check("no dashboard-builder write routes", !/method: "POST"/.test(read("app/lib/dashboards/lastOpenedRead.ts")));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

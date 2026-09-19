@@ -9,6 +9,7 @@ import { openAskMike } from "../../lib/askMikeOpen";
 import { blankWidget } from "../../lib/dashboards/templates";
 import {
   buildDashboardAskPrompt,
+  isDraftLayout,
   normalizeAskLink,
   normalizeLayout,
   normalizeWidth,
@@ -135,6 +136,31 @@ export default function DashboardStudio({ id }: { id: string }) {
   );
 
   const canEdit = !!(dashboard && dashboard.canWrite);
+  const draftPreview = layout ? isDraftLayout(layout) : true;
+  const emptyLeave = !!(dashboard && dashboard.mine && draftPreview);
+
+  useEffect(
+    function () {
+      function onBeforeUnload(e: BeforeUnloadEvent) {
+        if (!emptyLeave) return;
+        e.preventDefault();
+        e.returnValue = "";
+      }
+      window.addEventListener("beforeunload", onBeforeUnload);
+      return function () {
+        window.removeEventListener("beforeunload", onBeforeUnload);
+      };
+    },
+    [emptyLeave]
+  );
+
+  function confirmLeave() {
+    if (!emptyLeave) return true;
+    return window.confirm(
+      "This dashboard is still empty. Leave anyway? Archive it from the list if you do not need another Untitled dashboard."
+    );
+  }
+
   const selected = useMemo(
     function () {
       if (!layout || !selectedId) return null;
@@ -312,12 +338,21 @@ export default function DashboardStudio({ id }: { id: string }) {
             ) : (
               <h1 className="text-2xl font-bold text-white">{name}</h1>
             )}
+            {draftPreview ? (
+              <span className="text-[10px] uppercase tracking-wide text-amber-300 shrink-0">Draft</span>
+            ) : null}
           </div>
           <p className="text-xs text-m-text-muted mt-2">
             {dashboard.scope === "tenant" ? "Shared with tenant" : "Private to you"}
             {dashboard.ownerUsername && !dashboard.mine ? " · " + dashboard.ownerUsername : ""}
             {" · "}
-            <Link href={"/mikes-builder/dashboards" + (qs ? "?" + qs : "")} className="text-m-accent hover:text-white">
+            <Link
+              href={"/mikes-builder/dashboards" + (qs ? "?" + qs : "")}
+              className="text-m-accent hover:text-white"
+              onClick={function (e) {
+                if (!confirmLeave()) e.preventDefault();
+              }}
+            >
               Back to Dashboard Builder
             </Link>
           </p>

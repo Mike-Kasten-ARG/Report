@@ -6,6 +6,7 @@ import {
   buildTemplateLayout,
   createDashboard,
   emptyLayout,
+  findReusableEmptyDashboard,
   getDashboard,
   listDashboards,
   listDashboardTemplates,
@@ -17,11 +18,15 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const scoped = await requireApiSessionTab(MIKES_BUILDER_TAB_ID);
     if (!scoped.ok) return scoped.response;
-    const items = await listDashboards(scoped.tenant.tenantId, scoped.tenant.userId);
+    const url = new URL(request.url);
+    const includeArchived = url.searchParams.get("archived") === "1";
+    const items = await listDashboards(scoped.tenant.tenantId, scoped.tenant.userId, {
+      includeArchived: includeArchived,
+    });
     return NextResponse.json({
       dashboards: items,
       templates: listDashboardTemplates(),
@@ -42,10 +47,24 @@ export async function POST(request: Request) {
     const templateId = String((body && body.templateId) || "").trim();
     let layout = body && body.layout ? normalizeLayout(body.layout) : emptyLayout();
     let name = normalizeName((body && body.name) || "", "");
+    const reuseEmpty = body && body.reuseEmpty !== false;
+    if (reuseEmpty && !copyFromId) {
+      const mine = await listDashboards(scoped.tenant.tenantId, scoped.tenant.userId);
+      const existing = findReusableEmptyDashboard(mine, {
+        templateId: templateId || undefined,
+        blank: !templateId,
+        scope: normalizeScope(body && body.scope),
+      });
+      if (existing && (templateId || !name || name === "Untitled dashboard")) {
+        const reused = await getDashboard(scoped.tenant.tenantId, existing.id, scoped.tenant.userId);
+        if (reused) return NextResponse.json({ dashboard: reused, reused: true });
+      }
+    }
     if (copyFromId) {
       const source = await getDashboard(scoped.tenant.tenantId, copyFromId, scoped.tenant.userId);
       if (!source) return NextResponse.json({ error: "Dashboard not found" }, { status: 404 });
       layout = source.layout;
+      if (layout.archived) delete layout.archived;
       name = name || source.name + " (copy)";
     } else if (templateId) {
       const fromTemplate = buildTemplateLayout(templateId);

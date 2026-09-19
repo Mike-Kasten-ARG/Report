@@ -39,6 +39,10 @@ export type DashboardWidget = {
 export type DashboardLayout = {
   widgets: DashboardWidget[];
   askLinks: DashboardAskLink[];
+  /** Soft-delete. Stored on the layout JSON so we never ALTER mike_dashboards / NTE_*. */
+  archived?: boolean;
+  /** Starter used to create this copy — used to collapse template sprawl. */
+  templateId?: string;
 };
 
 export type SavedDashboard = {
@@ -69,6 +73,15 @@ export type DashboardListItem = {
   canWrite: boolean;
   createdAt: string;
   updatedAt: string;
+  archived: boolean;
+  draft: boolean;
+  templateId: string | null;
+  widgetTypes: string[];
+  /**
+   * Read-only sort hint. Coder 2 owns last-opened persistence
+   * (GET /api/dashboard-builder/last-opened). List hygiene never writes this.
+   */
+  lastOpenedAt?: string | null;
 };
 
 export type DashboardTemplateMeta = {
