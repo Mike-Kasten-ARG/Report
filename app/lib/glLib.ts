@@ -19,6 +19,8 @@ export type GlPeriod = {
   endDate: string;
   endBal: number;
   amount: number;
+  /** Inform GL suffix — matches sidebar branch when the ledger is branch-cut. */
+  branch?: string;
 };
 
 function emptyToNull(value: string | null) {
@@ -45,6 +47,7 @@ export function parseGlQuery(request: Request) {
     report: report,
     groups: parseGroupList(searchParams),
     item: emptyToNull(searchParams.get("item")),
+    branch: emptyToNull(searchParams.get("branch")),
   };
 }
 
@@ -204,6 +207,7 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
       COALESCE(NULLIF(TRIM(g.reports), ''), '') as reports,
       NULLIF(TRIM(b.fiscal_year), '') as fiscal_year,
       NULLIF(TRIM(b.fiscal01), '') as fiscal01,
+      NULLIF(TRIM(b.suf), '') as suf,
       b.per01_end_bal, b.per02_end_bal, b.per03_end_bal, b.per04_end_bal,
       b.per05_end_bal, b.per06_end_bal, b.per07_end_bal, b.per08_end_bal,
       b.per09_end_bal, b.per10_end_bal, b.per11_end_bal, b.per12_end_bal
@@ -254,6 +258,7 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
         endDate: endDate,
         endBal: presentAmount(endBal, groupCode, statement),
         amount: presentAmount(amount, groupCode, statement),
+        branch: String(row.suf || ""),
       });
     }
   }

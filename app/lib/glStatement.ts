@@ -15,6 +15,7 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
+import { defaultStatementScope, type StatementScope } from "./glStatementScope";
 
 export type StatementKind = "pl" | "bs";
 
@@ -97,6 +98,7 @@ export type BuiltStatement = {
   accounts: StatementAccountRow[];
   recon: StatementRecon;
   unmappedGroups: string[];
+  scope: StatementScope;
 };
 
 function normGroup(code: string) {
@@ -379,6 +381,7 @@ export function buildStatement(opts: {
   mapping?: StatementMapping;
   layoutName?: string;
   savedLayout?: boolean;
+  scope?: StatementScope;
 }): BuiltStatement {
   const kind = opts.kind;
   const layout = defaultLayoutFor(kind);
@@ -514,6 +517,7 @@ export function buildStatement(opts: {
     accounts: accounts,
     recon: recon,
     unmappedGroups: unmapped.sort(),
+    scope: opts.scope || defaultStatementScope(),
   };
 }
 

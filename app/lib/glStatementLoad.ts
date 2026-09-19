@@ -9,6 +9,7 @@ import {
   type StatementKind,
   type StatementMapping,
 } from "./glStatement";
+import { parseStatementScope, resolveStatementScope } from "./glStatementScope";
 import { loadActiveStatementLayout } from "./glStatement/store";
 
 export async function loadBuiltStatement(opts: {
@@ -35,14 +36,16 @@ export async function loadBuiltStatement(opts: {
     }
   }
   const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
+  const scoped = resolveStatementScope(parseStatementScope(q.branch), loaded.periods);
   return buildStatement({
     kind: kind,
-    periods: loaded.periods,
+    periods: scoped.periods,
     year: q.year,
     month: q.month,
     mapping: mapping,
     layoutName: layoutName,
     savedLayout: saved,
+    scope: scoped.scope,
   });
 }
 
@@ -86,8 +89,10 @@ export async function loadAccountActivity(opts: {
 }) {
   const q = parseGlQuery(opts.request);
   const loaded = await loadGlPeriods(q.year, 3, opts.companyTag);
+  const scoped = resolveStatementScope(parseStatementScope(q.branch), loaded.periods);
   return {
     glNum: opts.glNum,
-    months: accountActivity(loaded.periods, opts.glNum),
+    scope: scoped.scope,
+    months: accountActivity(scoped.periods, opts.glNum),
   };
 }

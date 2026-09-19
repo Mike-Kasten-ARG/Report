@@ -4,10 +4,30 @@ import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
 import type { BuiltStatement, StatementAccountRow, StatementLineRow } from "../lib/glStatement";
+import { defaultStatementScope, statementScopeChip, type StatementScope } from "../lib/glStatementScope";
 
 function moneyClass(n: number) {
   if (n < 0) return "text-rose-300 tabular-nums";
   return "text-white tabular-nums";
+}
+
+function ScopeBadge({ scope }: { scope: StatementScope }) {
+  const branch = scope.kind === "branch" && scope.applied;
+  return (
+    <span
+      data-testid="gl-statement-scope"
+      data-scope={scope.kind}
+      data-applied={scope.applied ? "1" : "0"}
+      className={
+        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold tracking-wide " +
+        (branch
+          ? "bg-sky-950/50 text-sky-200 border-sky-800/60"
+          : "bg-slate-800/70 text-slate-200 border-slate-600/60")
+      }
+    >
+      {statementScopeChip(scope)}
+    </span>
+  );
 }
 
 function ReconBadge({ recon }: { recon: BuiltStatement["recon"] }) {
@@ -96,12 +116,13 @@ export default function GlStatementView({
   }
 
   function activityHref(glNum: string) {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
     params.set("item", glNum);
     params.set("kind", kind);
     return "/gl-dash/statements/activity?" + params.toString();
   }
 
+  const scope = data.scope || defaultStatementScope();
   const exportParams = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
   exportParams.set("kind", kind);
   const exportBase = "/api/gl/statements?" + exportParams.toString();
@@ -112,11 +133,12 @@ export default function GlStatementView({
         <div>
           <h1 className="text-2xl font-bold text-white">{data.title}</h1>
           <p className="text-sm text-m-text-muted mt-1">
-            {data.asOf.label} · {data.layoutName}
+            {data.asOf.label} · {scope.label} · {data.layoutName}
             {data.savedLayout ? " (saved for this tenant)" : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ScopeBadge scope={scope} />
           <ReconBadge recon={data.recon} />
           <Link href={"/gl-dash/statements/mapping?kind=" + kind} className="ui-btn">
             Mapping
@@ -129,7 +151,9 @@ export default function GlStatementView({
           </a>
         </div>
       </div>
-      <p className="text-xs text-m-text-muted mb-4">{data.recon.note} Click a number to expand accounts, then open monthly activity.</p>
+      <p className="text-xs text-m-text-muted mb-4">
+        {scope.note} {data.recon.note} Click a number to expand accounts, then open monthly activity.
+      </p>
 
       <div className="bg-m-card rounded-lg border border-m-border overflow-auto">
         <table className="w-full text-sm">

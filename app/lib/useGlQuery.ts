@@ -35,6 +35,7 @@ export function useGlQuery() {
   const params = new URLSearchParams();
   if (base.year) params.set("year", base.year);
   if (base.month) params.set("month", base.month);
+  if (base.branch) params.set("branch", base.branch);
   if (report) params.set("report", report);
   if (groups.length) params.set("group", group);
   if (item) params.set("item", item);

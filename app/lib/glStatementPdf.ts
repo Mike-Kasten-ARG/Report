@@ -25,8 +25,13 @@ function money(n: number) {
 
 export function buildStatementPdf(built: BuiltStatement): Buffer {
   const lines: PdfLine[] = [];
+  const scopeLabel = built.scope && built.scope.label ? built.scope.label : "Consolidated company";
   lines.push({ text: built.title.toUpperCase(), size: 14, bold: true, gap: 18 });
-  lines.push({ text: built.asOf.label + "  ·  " + built.layoutName + "  ·  " + built.recon.label, size: 9, gap: 14 });
+  lines.push({
+    text: built.asOf.label + "  ·  " + scopeLabel + "  ·  " + built.layoutName + "  ·  " + built.recon.label,
+    size: 9,
+    gap: 14,
+  });
   lines.push({
     text:
       pad("Line", 42) +
@@ -61,7 +66,7 @@ export function buildStatementPdf(built: BuiltStatement): Buffer {
   }
   lines.push({ text: "", size: 8, gap: 14 });
   lines.push({ text: built.recon.note, size: 8, gap: 10 });
-  lines.push({ text: "Ask Mike BI  ·  tenant-scoped GL statement", size: 8, gap: 10 });
+  lines.push({ text: "Ask Mike BI  ·  " + scopeLabel, size: 8, gap: 10 });
 
   const content = pageStream(lines);
   const objects: string[] = [];

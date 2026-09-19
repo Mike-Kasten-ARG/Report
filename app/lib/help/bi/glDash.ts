@@ -4,7 +4,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
   slug: "gl-dash",
   title: "GL Dash",
   summary:
-    "Formatted P&L and balance sheet, account-to-line mapping, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year and month apply. This is not a salesman book.",
+    "Formatted P&L and balance sheet, account-to-line mapping, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year, month, and branch apply on statements. This is not a salesman book.",
   sections: [
     {
       id: "what-it-is",
@@ -12,13 +12,13 @@ export const GL_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, and variance. Mapping saves tenant-specific account-to-line layouts. Salesman does not cut the GL.",
+          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, and variance. All branches is the consolidated company statement. One branch recuts the same layout when the ledger is posted by branch. Mapping saves tenant-specific account-to-line layouts. Salesman does not cut the GL.",
         },
         {
           type: "ul",
           items: [
             "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
-            "P&L / Balance Sheet — expandable statement lines, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export.",
+            "P&L / Balance Sheet — expandable statement lines, Consolidated or Branch chip from Filters, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export.",
             "Mapping — GL account to statement line, saved per tenant.",
             "Cash Flow — Cash Flow Statement, indirect method, YTD through the as-of date. Badge: Ties to cash, or Off by {amount}. Bridge from beginning cash through Operations, Investing, and Financing.",
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, draft/active/archived), Import CSV, compare to GL actuals. Not an ERP post.",
@@ -55,7 +55,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Set Year and Month, then pick Report and GROUP on the page.",
+            "Set Year and Month. All branches is consolidated; pick one Branch in Filters for a branch statement. Then pick Report and GROUP on Overview / Raw Data.",
             "On Cash Flow, read Brought in versus Used (green in, red out) and the Ties to cash badge.",
             "On Budgets, create or import, then open a budget to compare to actuals.",
             "On Financial Ratios, use the detail table’s Why it matters column before you escalate a ratio that looks “off.”",
@@ -72,6 +72,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           items: [
             "Post a journal entry or change the ERP GL.",
             "Filter GL by salesman the way Invoice Dash does.",
+            "Pick a branch on a second statement picker. Branch is the same Filters chip as Invoice and Morning Brief.",
             "Treat an imported budget as a posted ledger.",
           ],
         },
@@ -110,6 +111,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
+            "Statement still says Consolidated after you picked a branch. — These books are posted company-wide. Clear filters or keep the Branch chip; the layout is the same either way.",
             "No groups for this filter. — Widen GROUP or change Report.",
             "Off by {amount} on Cash Flow. — The bridge does not tie; open Raw Data and the as-of date before you escalate.",
             "Budget import fails. — Use GL account or group/dimension columns the page expects. This is not an ERP import.",
