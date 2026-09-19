@@ -6,6 +6,7 @@ import ExportButtons from "../../components/ExportButtons";
 import { FilterMultiSelect, FilterSelect } from "../../components/OpenOrderControls";
 import { fmtAcct, fmtPct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 export default function GlRawPage() {
   const query = useGlQuery();
@@ -55,11 +56,7 @@ export default function GlRawPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="GL Raw Data" kpis={0} charts={0} tables={1} />;
   }
 
   if (error) {

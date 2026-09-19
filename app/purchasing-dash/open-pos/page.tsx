@@ -9,6 +9,7 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import ExportButtons from "../../components/ExportButtons";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 function moneyOrDash(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -53,11 +54,7 @@ export default function PurchasingOpenPosPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Open POs" kpis={4} charts={0} tables={1} />;
   }
 
   if (error) {

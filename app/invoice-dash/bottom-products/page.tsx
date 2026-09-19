@@ -14,6 +14,8 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { FilterMultiSelect } from "../../components/OpenOrderControls";
 import { setCsvParam } from "../../lib/dimensionFilters";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { formatMoney } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -37,11 +39,7 @@ const SELECT_CLASS =
   "bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-m-text focus:outline-none focus:border-m-accent";
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
 function clip(text: string, n: number) {
@@ -335,9 +333,7 @@ export default function BottomProducts() {
           <p className="text-red-300 text-sm mt-1">{error}</p>
         </div>
       ) : loading && !data ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-        </div>
+        <DashPageSkeleton kpis={0} charts={1} tables={1} />
       ) : (
         <ChartContainer title={"Bottom 12 by " + rankLabel}>
           <p className="text-[10px] text-m-text-muted mb-2">
@@ -370,9 +366,7 @@ export default function BottomProducts() {
           <p className="text-red-300 text-sm mt-1">{custError}</p>
         </div>
       ) : custLoading && !custData ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-        </div>
+        <DashPageSkeleton kpis={0} charts={1} tables={0} />
       ) : (
         <ChartContainer title={"Bottom 12 by " + custRankLabel}>
           <p className="text-[10px] text-m-text-muted mb-2">

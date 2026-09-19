@@ -12,8 +12,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
+import { UiError } from "../../components/UiStates";
 import Drillable from "../../components/Drillable";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { formatMoneyCompact, formatMoneyExact, formatMonth } from "../../lib/format/display";
@@ -119,20 +121,13 @@ export default function InvoiceDetail() {
   }, [monthly]);
 
   if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Invoice Detail" kpis={4} charts={2} />;
 
   if (error)
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 

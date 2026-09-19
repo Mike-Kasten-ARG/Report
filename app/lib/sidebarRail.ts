@@ -163,11 +163,28 @@ export function sidebarFilterChips(filters: SidebarFilterSnapshot): SidebarFilte
 }
 
 export function sidebarFilterSummary(filters: SidebarFilterSnapshot): string {
-  return sidebarFilterChips(filters)
-    .map(function (chip) {
-      return chip.compact;
-    })
-    .join(" · ");
+  const chips = sidebarFilterChips(filters);
+  const parts: string[] = [];
+  let pendingYear = "";
+  for (let i = 0; i < chips.length; i++) {
+    const chip = chips[i];
+    if (chip.id === "year") {
+      pendingYear = chip.compact;
+      continue;
+    }
+    if (chip.id === "month" && pendingYear && pendingYear !== "3yr") {
+      parts.push(chip.compact + " " + pendingYear);
+      pendingYear = "";
+      continue;
+    }
+    if (pendingYear) {
+      parts.push(pendingYear);
+      pendingYear = "";
+    }
+    parts.push(chip.compact);
+  }
+  if (pendingYear) parts.push(pendingYear);
+  return parts.join(" · ");
 }
 
 export function readSidebarFiltersOpen(): boolean {

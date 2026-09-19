@@ -19,6 +19,7 @@ import KPICard from "../../components/KPICard";
 import OpsFilters from "../../components/OpsFilters";
 import { compactCount, clip } from "../../components/OpenOrderControls";
 import { useOpsQuery } from "../../lib/useOpsQuery";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -71,11 +72,7 @@ export default function OpsCycleTimesPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Cycle Times" kpis={4} charts={1} tables={1} />;
   }
 
   if (error) {

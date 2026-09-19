@@ -24,14 +24,11 @@ import {
 } from "../../lib/invoiceDashVariance";
 import { WhyDownChip } from "../../components/WhyDownChip";
 import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
+import { formatMoney } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
-  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
-  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
 }
 
 function Pill({

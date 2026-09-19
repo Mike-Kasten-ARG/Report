@@ -13,9 +13,12 @@ import {
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { UiError } from "../../components/UiStates";
+import { formatMonth } from "../../lib/format/display";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
 
@@ -43,21 +46,14 @@ export default function ReturnsOverviewPage() {
   const { data, loading, error } = useCoreThenSlices(urls.core, urls.slices);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="Returns Overview" kpis={4} charts={1} tables={1} />;
   }
 
-  if (error) {
+  if (error && !data) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Returns Overview</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -97,7 +93,12 @@ export default function ReturnsOverviewPage() {
     <p className="text-sm text-m-text-muted">No monthly return activity for this filter.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+      <BarChart
+        data={monthly.map(function (row: { yearmonth?: string; month?: string }) {
+          return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth || row.month) });
+        })}
+        margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+      >
         <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
         <XAxis dataKey="yearmonth" tick={TICK} />
         <YAxis tick={TICK} tickFormatter={(v: any) => compactMoney(Number(v))} />

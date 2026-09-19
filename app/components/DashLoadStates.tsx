@@ -121,3 +121,29 @@ export function LoadStatus({
 export function DashEmpty({ children }: { children: ReactNode }) {
   return <div className="ui-empty">{children}</div>;
 }
+
+export function DashPageSkeleton({
+  title,
+  kpis = 4,
+  charts = 1,
+  tables = 0,
+}: {
+  title?: string;
+  kpis?: number;
+  charts?: number;
+  tables?: number;
+}) {
+  const extras = [];
+  for (let i = 0; i < charts; i++) extras.push(<ChartSkeleton key={"chart-" + i} />);
+  for (let i = 0; i < tables; i++) extras.push(<TableSkeleton key={"table-" + i} rows={4} />);
+  return (
+    <div>
+      {title ? <h1 className="text-2xl font-bold text-white mb-2">{title}</h1> : null}
+      <p className="text-sm text-m-text-muted mb-4" role="status">
+        Reading the books… KPIs first.
+      </p>
+      {kpis > 0 ? <KpiSkeletonGrid count={kpis} /> : null}
+      {extras}
+    </div>
+  );
+}

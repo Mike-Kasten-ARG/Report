@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import CollectionsCreateTaskForm from "../CollectionsCreateTaskForm";
 import { noteTypeLabel, parseNoteType, type CollectionNoteType } from "../../lib/collections/noteModel";
 import type { CollectionNote, CollectionPromise } from "../../lib/collections/types";
+import { formatMoneyExact } from "../../lib/format/display";
 
 export type PromiseNotesInvoice = {
   invoiceNum: string;
@@ -24,9 +25,7 @@ function invoiceLabel(row: { invoiceNum?: string | null; invoiceIds?: string[] }
 }
 
 function compactMoney(n: number) {
-  const abs = Math.abs(n || 0);
-  const sign = n < 0 ? "-" : "";
-  return sign + "$" + abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatMoneyExact(n, "signed", "$0.00");
 }
 
 function fmtStamp(value: string) {

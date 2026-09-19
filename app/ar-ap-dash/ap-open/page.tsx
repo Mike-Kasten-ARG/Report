@@ -20,6 +20,7 @@ import KPICard from "../../components/KPICard";
 import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AP_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useApQuery } from "../../lib/useApQuery";
+import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -61,11 +62,7 @@ export default function ApOpenInvoicesPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
-      </div>
-    );
+    return <DashPageSkeleton title="AP Open Invoices" kpis={4} charts={1} tables={1} />;
   }
 
   if (error) {
