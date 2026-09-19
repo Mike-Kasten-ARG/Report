@@ -56,6 +56,7 @@ export async function loadStatementMappingPage(opts: {
   let mapping = emptyMapping();
   let layoutName = "";
   let saved = false;
+  const kind = opts.kind;
   if (opts.tenantId) {
     try {
       const savedLayout = await loadActiveStatementLayout(opts.tenantId, kind);
