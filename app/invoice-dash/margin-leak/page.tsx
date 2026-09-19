@@ -2,16 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
@@ -26,9 +16,8 @@ import {
 } from "../../lib/invoiceDashMarginLeak";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
-
-const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function money(n: unknown) {
   return formatMoneyExact(n, "signed", "$0.00");
@@ -60,10 +49,8 @@ function signedPts(n: number) {
   return text;
 }
 
-function clip(text: string, n: number) {
-  const value = String(text || "");
-  if (value.length <= n) return value;
-  return value.slice(0, n - 1) + "…";
+function exactMoney(n: unknown) {
+  return formatMoneyExact(n, "signed", "$0.00");
 }
 
 function Pill({
@@ -114,7 +101,7 @@ function LeakTooltip({ active, payload, label }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{label}</p>
+      <p className="text-white mb-1">{row.invoice || row.name || label}</p>
       <p className="text-red-400">Total: {compactMoney(Number(row.totalDamage) || 0)}</p>
       <p className="text-orange-300">Freight: {compactMoney(Number(row.freightLeak) || 0)}</p>
       <p className="text-amber-300">Discount / misc: {compactMoney(Number(row.discountLeak) || 0)}</p>
@@ -126,7 +113,6 @@ function LeakTooltip({ active, payload, label }: any) {
 
 function RankedLeak({
   rows,
-  yWidth,
   onSelect,
 }: {
   rows: {
@@ -137,33 +123,22 @@ function RankedLeak({
     costLeak: number;
     gp: number;
   }[];
-  yWidth: number;
   onSelect: (row: any) => void;
 }) {
   if (!rows.length) return <EmptyLeak title="" />;
   return (
-    <div style={{ height: Math.max(280, rows.length * 36) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={rows}
-          layout="vertical"
-          margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
-          onClick={(e: any) => {
-            const row = e && e.activePayload && e.activePayload[0] ? e.activePayload[0].payload : null;
-            if (row) onSelect(row);
-          }}
-        >
-          <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-          <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-          <YAxis type="category" dataKey="label" tick={TICK} width={yWidth} interval={0} />
-          <Tooltip content={<LeakTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
-          <Legend wrapperStyle={{ fontSize: 11, color: "#9e8fb8" }} />
-          <Bar dataKey="freightLeak" name="Freight" stackId="leak" fill="#f97316" cursor="pointer" />
-          <Bar dataKey="discountLeak" name="Discount / misc" stackId="leak" fill="#fbbf24" cursor="pointer" />
-          <Bar dataKey="costLeak" name="Cost shortfall" stackId="leak" fill="#fb7185" radius={[0, 4, 4, 0]} cursor="pointer" />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <CategoryBarChart
+      rows={rows}
+      bars={[
+        { dataKey: "freightLeak", name: "Freight", fill: "#f97316", stackId: "leak" },
+        { dataKey: "discountLeak", name: "Discount / misc", fill: "#fbbf24", stackId: "leak" },
+        { dataKey: "costLeak", name: "Cost shortfall", fill: "#fb7185", stackId: "leak" },
+      ]}
+      tickFormatter={compactMoney}
+      tooltip={<LeakTooltip />}
+      onSelect={onSelect}
+      showLegend={true}
+    />
   );
 }
 
@@ -356,10 +331,10 @@ export default function InvoiceMarginLeakPage() {
   const costTrend = trendFor(current.costLeak || 0, prior.costLeak || 0, vsLabel);
 
   const invoiceBars = invoices.slice(0, 12).map(function (row) {
-    return { ...row, label: clip(row.invoice, 14) };
+    return { ...row, label: row.invoice };
   });
   const customerBars = customers.slice(0, 12).map(function (row) {
-    return { ...row, label: clip(row.name, 22) };
+    return { ...row, label: row.name };
   });
 
   return (
@@ -405,7 +380,8 @@ export default function InvoiceMarginLeakPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard
           title="Total damage"
-          value={money(current.totalDamage)}
+          value={compactMoney(current.totalDamage || 0)}
+          exactValue={exactMoney(current.totalDamage)}
           trend={totalTrend.text}
           trendUp={(current.totalDamage || 0) <= (prior.totalDamage || 0)}
           subtitle="Freight + discount + cost"
@@ -413,21 +389,24 @@ export default function InvoiceMarginLeakPage() {
         />
         <KPICard
           title="Freight leak"
-          value={money(current.freightLeak)}
+          value={compactMoney(current.freightLeak || 0)}
+          exactValue={exactMoney(current.freightLeak)}
           trend={freightTrend.text}
           trendUp={(current.freightLeak || 0) <= (prior.freightLeak || 0)}
           subtitle="Cost − billed, never below $0"
         />
         <KPICard
           title="Discount / misc"
-          value={money(current.discountLeak)}
+          value={compactMoney(current.discountLeak || 0)}
+          exactValue={exactMoney(current.discountLeak)}
           trend={discountTrend.text}
           trendUp={(current.discountLeak || 0) <= (prior.discountLeak || 0)}
           subtitle="Header misc_chg credits"
         />
         <KPICard
           title="Cost shortfall"
-          value={money(current.costLeak)}
+          value={compactMoney(current.costLeak || 0)}
+          exactValue={exactMoney(current.costLeak)}
           trend={costTrend.text}
           trendUp={(current.costLeak || 0) <= (prior.costLeak || 0)}
           subtitle={"vs house GP% " + pct(current.houseGpPct)}
@@ -447,7 +426,6 @@ export default function InvoiceMarginLeakPage() {
           <ChartContainer title="Worst invoices · stacked freight / discount / cost">
             <RankedLeak
               rows={invoiceBars}
-              yWidth={118}
               onSelect={function (row) {
                 if (row && row.invoice) go({ metric: "invoices", invoice: row.invoice });
               }}
@@ -486,7 +464,6 @@ export default function InvoiceMarginLeakPage() {
           <ChartContainer title="Worst customers · stacked freight / discount / cost">
             <RankedLeak
               rows={customerBars}
-              yWidth={168}
               onSelect={function (row) {
                 if (row && row.cust) go({ metric: "invoices", cust: row.cust });
               }}

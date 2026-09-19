@@ -16,8 +16,9 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import { UiError } from "../../components/UiStates";
-import Drillable from "../../components/Drillable";
 import { useDrillMenu } from "../../components/ContextMenu";
+import ResponsiveBarStrip from "../../components/charts/ResponsiveBarStrip";
+import { useChartDensity } from "../../components/charts/useContainerWidth";
 import { formatMoneyCompact, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -29,6 +30,10 @@ function compactMoney(n: number) {
   return formatMoneyCompact(n, "$0");
 }
 
+function exactMoney(n: unknown) {
+  return formatMoneyExact(n, "signed", "$0.00");
+}
+
 function uniqueYears(rows: { year: string }[]) {
   const years: string[] = [];
   rows.forEach((row) => {
@@ -36,6 +41,19 @@ function uniqueYears(rows: { year: string }[]) {
   });
   years.sort();
   return years;
+}
+
+function DensityFrame({
+  count,
+  className,
+  children,
+}: {
+  count: number;
+  className?: string;
+  children: (interval: number) => any;
+}) {
+  const { ref, tickInterval } = useChartDensity();
+  return <div ref={ref} className={className || "h-64 min-w-0 overflow-hidden"}>{children(tickInterval(count))}</div>;
 }
 
 function MetricsTooltip({ active, payload, label }: any) {
@@ -74,8 +92,6 @@ export default function InvoiceDetail() {
         setLoading(false);
       });
   }, [year, month, suffix]);
-
-  const fmt = (n: number) => formatMoneyExact(n, "signed", "$0.00");
 
   const monthly = data?.monthlyRevenue || [];
   const timeSeries = useMemo(
@@ -135,33 +151,27 @@ export default function InvoiceDetail() {
     <div>
       <h1 className="text-2xl font-bold text-white mb-6">Invoice Detail</h1>
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-        <KPICard title="Revenue" value={fmt(data?.totalRevenue)} drilldown={{ metric: "totalRevenue" }} />
+        <KPICard title="Revenue" value={compactMoney(data?.totalRevenue)} exactValue={exactMoney(data?.totalRevenue)} drilldown={{ metric: "totalRevenue" }} />
         <KPICard title="Invoices" value={data?.invoiceCount?.toLocaleString() || "0"} drilldown={{ metric: "invoiceCount" }} />
-        <KPICard title="Avg Value" value={fmt(data?.avgInvoiceValue)} drilldown={{ metric: "avgInvoiceValue" }} />
+        <KPICard title="Avg Value" value={compactMoney(data?.avgInvoiceValue)} exactValue={exactMoney(data?.avgInvoiceValue)} drilldown={{ metric: "avgInvoiceValue" }} />
         <KPICard title="GP %" value={data?.grossProfitPct ? data.grossProfitPct + "%" : "0%"} drilldown={{ metric: "grossProfit" }} />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Invoice Forecast">
-          <div className="h-64 overflow-x-auto">
-            <div className="h-full flex items-end gap-1 px-4 min-w-max">
-              {monthly.map((m: any, i: number) => {
-                const maxVal = Math.max.apply(
-                  null,
-                  monthly.map((x: any) => x.revenue || 0).concat([1])
-                );
-                return (
-                  <Drillable key={i} className="w-6 shrink-0 flex flex-col items-center" drilldown={{ metric: "invoices", period: m.month }}>
-                    <div
-                      className="w-full bg-m-accent rounded-t"
-                      style={{ height: `${maxVal > 0 ? (m.revenue / maxVal) * 200 : 0}px` }}
-                      title={`${m.month}: ${fmt(m.revenue)}`}
-                    ></div>
-                    <span className="text-[10px] text-m-text-muted mt-1">{formatMonth(m.month)}</span>
-                  </Drillable>
-                );
-              })}
-            </div>
-          </div>
+          <ResponsiveBarStrip
+            colorClass="bg-m-accent"
+            empty="No monthly invoice data for this filter."
+            items={monthly.map(function (m: any, i: number) {
+              const revenue = Number(m.revenue) || 0;
+              return {
+                key: String(m.month || i),
+                label: formatMonth(m.month),
+                value: revenue,
+                title: formatMonth(m.month) + " · " + exactMoney(revenue),
+                drilldown: { metric: "invoices", period: m.month },
+              };
+            })}
+          />
         </ChartContainer>
         <ChartContainer title="Key Metrics Over Time">
           <div className="flex gap-3 px-2 mb-2 text-xs">
@@ -173,37 +183,40 @@ export default function InvoiceDetail() {
             </span>
             <span className="text-m-text-muted ml-auto">Click a month for raw invoices</span>
           </div>
-          <div className="h-64">
-            {timeSeries.length === 0 ? (
-              <p className="text-sm text-m-text-muted px-4">No monthly invoice data for this filter.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={timeSeries}
-                  onClick={(e: any) => {
-                    const period = e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload && e.activePayload[0].payload.period;
-                    if (period) go({ metric: "invoices", period });
-                  }}
-                >
-                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                  <XAxis dataKey="label" tick={TICK} interval={Math.max(0, Math.floor(timeSeries.length / 12) - 1)} />
-                  <YAxis yAxisId="rev" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} width={56} />
-                  <YAxis yAxisId="inv" orientation="right" tick={TICK} width={44} />
-                  <Tooltip content={<MetricsTooltip />} />
-                  <Legend wrapperStyle={{ color: "#9e8fb8", fontSize: 12 }} />
-                  <Bar yAxisId="rev" dataKey="revenue" name="Revenue" fill="#c2185b" radius={[3, 3, 0, 0]} cursor="pointer" />
-                  <Line yAxisId="inv" type="monotone" dataKey="invoices" name="Invoices" stroke="#22c55e" strokeWidth={2} dot={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+          {timeSeries.length === 0 ? (
+            <p className="text-sm text-m-text-muted px-4">No monthly invoice data for this filter.</p>
+          ) : (
+            <DensityFrame count={timeSeries.length}>
+              {(interval) => (
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={timeSeries}
+                    onClick={(e: any) => {
+                      const period = e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload && e.activePayload[0].payload.period;
+                      if (period) go({ metric: "invoices", period });
+                    }}
+                  >
+                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                    <XAxis dataKey="label" tick={TICK} interval={interval} />
+                    <YAxis yAxisId="rev" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} width={56} />
+                    <YAxis yAxisId="inv" orientation="right" tick={TICK} width={44} />
+                    <Tooltip content={<MetricsTooltip />} />
+                    <Legend wrapperStyle={{ color: "#9e8fb8", fontSize: 12 }} />
+                    <Bar yAxisId="rev" dataKey="revenue" name="Revenue" fill="#c2185b" radius={[3, 3, 0, 0]} cursor="pointer" />
+                    <Line yAxisId="inv" type="monotone" dataKey="invoices" name="Invoices" stroke="#22c55e" strokeWidth={2} dot={false} />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              )}
+            </DensityFrame>
+          )}
         </ChartContainer>
       </div>
       <ChartContainer title="Month-to-Month Comparison">
         {compare.groups.length === 0 ? (
           <p className="text-sm text-m-text-muted px-4">No monthly invoice data for this filter.</p>
         ) : (
-          <div className="h-72">
+          <DensityFrame count={compare.groups.length} className="h-72 min-w-0 overflow-hidden">
+            {(interval) => (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={compare.groups}
@@ -216,7 +229,7 @@ export default function InvoiceDetail() {
                 }}
               >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                <XAxis dataKey="month" tick={TICK} />
+                <XAxis dataKey="month" tick={TICK} interval={interval} />
                 <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} width={56} />
                 <Tooltip
                   formatter={(value: any, name: any, props: any) => {
@@ -232,7 +245,8 @@ export default function InvoiceDetail() {
                 ))}
               </BarChart>
             </ResponsiveContainer>
-          </div>
+            )}
+          </DensityFrame>
         )}
       </ChartContainer>
     </div>

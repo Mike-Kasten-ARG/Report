@@ -37,9 +37,13 @@ test("money never emits $- and supports signed vs accounting", function () {
 test("compact money uses consistent K/M precision", function () {
   assert.equal(formatMoneyCompact(48000), "$48K");
   assert.equal(formatMoneyCompact(1250000), "$1.25M");
+  assert.equal(formatMoneyCompact(97271139.23), "$97.27M");
   assert.equal(formatMoneyCompact(-48000), "-$48K");
+  assert.equal(formatMoneyCompact(-891.95), "-$892");
   assert.equal(formatMoneyCompact(500), "$500");
   assert.equal(String(formatMoneyCompact(-12.5)).indexOf("$-"), -1);
+  assert.equal(formatMoneyExact(-891.95), "-$891.95");
+  assert.equal(String(formatMoneyExact(-891.95)).indexOf("$-"), -1);
 });
 
 test("percent, count, days, and card formats stay precise", function () {
