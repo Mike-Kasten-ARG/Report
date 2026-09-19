@@ -80,6 +80,9 @@ check("reuse empty untitled", /findReusableEmpty/.test(listApi) && /Resume blank
 check("autosave indicator", /Autosaved/.test(studioUi) && /Unsaved/.test(studioUi));
 check("empty leave confirm", /This report is still empty/.test(studioUi) && /beforeunload/.test(studioUi));
 check("last opened sort", /sorted by last opened/.test(listUi) && /markReportOpened/.test(studioUi));
+check("lastOpenedAt on list items", /lastOpenedAt: string \| null/.test(types));
+check("opens attached without ALTER mike_reports", /openedAtMapSafe/.test(schemaTs) && !/ALTER TABLE/.test(schemaTs) && !/ALTER TABLE/.test(schemaSql));
+check("GET marks last opened", /markOpenedSafe/.test(reportApi));
 check("thumbnails", /ReportThumb/.test(listUi));
 const datatable = read("app/components/DataTable.tsx");
 check("table search", /Search this table/.test(datatable));

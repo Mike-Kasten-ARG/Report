@@ -1,3 +1,4 @@
+import { attachLastOpenedAt, openedAtMapSafe } from "../builderOpens";
 import { getSql } from "../db";
 import { newId, isUuid } from "./ids";
 import { uniqueDashboardName } from "./names";
@@ -117,6 +118,7 @@ function rowToSaved(row: any, viewerUserId: string): SavedDashboard {
     canWrite: mine || scope === "tenant",
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
+    lastOpenedAt: null,
   };
 }
 
@@ -138,6 +140,7 @@ function toListItem(saved: SavedDashboard): DashboardListItem {
     draft: isDraftLayout(saved.layout),
     templateId: saved.layout.templateId || null,
     widgetTypes: listWidgetTypes(saved.layout),
+    lastOpenedAt: saved.lastOpenedAt,
   };
 }
 
@@ -166,7 +169,8 @@ export async function listDashboards(
       if (item.archived && !includeArchived) continue;
       out.push(item);
     }
-    return out;
+    const opens = await openedAtMapSafe(tenantId, owner, "dashboard");
+    return attachLastOpenedAt(out, opens);
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(dashboardsDbSetupError(e));
@@ -227,7 +231,10 @@ export async function getDashboard(
               AND (created_by = ${owner} OR scope = 'tenant')
             LIMIT 1
           `;
-    return rows && rows[0] ? rowToSaved(rows[0], owner) : null;
+    if (!(rows && rows[0])) return null;
+    const saved = rowToSaved(rows[0], owner);
+    const opens = await openedAtMapSafe(tenantId, owner, "dashboard");
+    return attachLastOpenedAt([saved], opens)[0];
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(dashboardsDbSetupError(e));

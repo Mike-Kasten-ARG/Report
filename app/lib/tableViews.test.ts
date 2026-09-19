@@ -4,9 +4,11 @@ import {
   filterRows,
   looksTotalable,
   normalizePageSize,
+  normalizeSavedViews,
   pageSizeOptions,
   rowsToCsv,
   sortRows,
+  storageKey,
   sumColumn,
 } from "./tableViews";
 
@@ -51,4 +53,11 @@ test("page sizes stay in a sane band", function () {
   assert.equal(normalizePageSize(500), 200);
   assert.ok(pageSizeOptions(15).indexOf(15) >= 0);
   assert.ok(pageSizeOptions(15).indexOf(20) >= 0);
+});
+
+test("localStorage key and import parser stay compatible for Coder 5", function () {
+  assert.equal(storageKey("invoice-open"), "mcubed.table-views.v1.invoice-open");
+  const views = normalizeSavedViews([{ name: "Mine", hiddenKeys: ["id"], sortDir: "desc", pageSize: 10, q: "acme" }]);
+  assert.equal(views.length, 1);
+  assert.equal(views[0].name, "Mine");
 });
