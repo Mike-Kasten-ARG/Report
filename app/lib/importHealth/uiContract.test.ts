@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+import { IMPORT_HEALTH_API_PATH, IMPORT_HEALTH_UI_MOCK, isImportHealthUiPayload } from "./uiContract";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+test("UI contract documents GET /api/settings/freshness and a Demo-safe mock", function () {
+  assert.equal(IMPORT_HEALTH_API_PATH, "/api/settings/freshness");
+  assert.equal(isImportHealthUiPayload(IMPORT_HEALTH_UI_MOCK), true);
+  assert.equal(IMPORT_HEALTH_UI_MOCK.mock, true);
+  assert.equal(IMPORT_HEALTH_UI_MOCK.thresholds.lastSuccessHours, 36);
+  assert.equal(IMPORT_HEALTH_UI_MOCK.thresholds.runningHours, 3);
+  assert.equal(IMPORT_HEALTH_UI_MOCK.domains[0].status, "fresh");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.domains[1].status, "partial");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.recon.checks[1].samples[0].customer, "Alder Electric");
+  assert.equal(IMPORT_HEALTH_UI_MOCK.recon.checks[1].samples[0].salesman, "Avery Walsh");
+  assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /Hermes/i);
+  assert.doesNotMatch(JSON.stringify(IMPORT_HEALTH_UI_MOCK), /commission/i);
+});
+
+test("Import health client calls the contract path and can fall back to the mock", function () {
+  const client = readFileSync(join(root, "app/settings/freshness/DataFreshnessClient.tsx"), "utf8");
+  assert.match(client, /IMPORT_HEALTH_API_PATH/);
+  assert.match(client, /IMPORT_HEALTH_UI_MOCK/);
+  assert.match(client, /sample import-health data/);
+  assert.doesNotMatch(client, /getSql/);
+  assert.doesNotMatch(client, /ALTER TABLE/);
+});

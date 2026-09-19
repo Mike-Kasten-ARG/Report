@@ -12,6 +12,11 @@ import {
   type ImportHealthError,
   type ImportHealthStatus,
 } from "../../lib/importHealth";
+import {
+  IMPORT_HEALTH_API_PATH,
+  IMPORT_HEALTH_UI_MOCK,
+  isImportHealthUiPayload,
+} from "../../lib/importHealth/uiContract";
 import type { ReconCheck, ReconReport } from "../../lib/importRecon";
 
 type FreshnessPayload = {
@@ -32,6 +37,7 @@ type FreshnessPayload = {
   snapshotNote?: string;
   tenantLabel?: string;
   error?: string;
+  mock?: boolean;
 };
 
 type StatusFilter = "all" | ImportHealthStatus;
@@ -139,6 +145,7 @@ export default function DataFreshnessClient() {
   const [data, setData] = useState<FreshnessPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [usingMock, setUsingMock] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [reconFilter, setReconFilter] = useState<ReconFilter>("all");
   const [reloadTick, setReloadTick] = useState(0);
@@ -147,20 +154,28 @@ export default function DataFreshnessClient() {
     const ac = new AbortController();
     setLoading(true);
     setError("");
-    fetch("/api/settings/freshness", { signal: ac.signal })
+    setUsingMock(false);
+    fetch(IMPORT_HEALTH_API_PATH, { signal: ac.signal })
       .then(function (res) {
         return res.json().then(function (body) {
-          return { ok: res.ok, body: body as FreshnessPayload };
+          return { ok: res.ok, body: body };
         });
       })
       .then(function (result) {
         if (ac.signal.aborted) return;
-        if (!result.ok) throw new Error(result.body.error || "Failed to load import health");
-        setData(result.body);
+        if (result.ok && isImportHealthUiPayload(result.body)) {
+          setUsingMock(!!result.body.mock);
+          setData(result.body);
+          return;
+        }
+        setUsingMock(true);
+        setData(IMPORT_HEALTH_UI_MOCK);
       })
       .catch(function (e: unknown) {
         if (e && (e as { name?: string }).name === "AbortError") return;
-        setError(e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Failed to load import health");
+        setUsingMock(true);
+        setData(IMPORT_HEALTH_UI_MOCK);
+        setError("");
       })
       .finally(function () {
         if (!ac.signal.aborted) setLoading(false);
@@ -215,6 +230,29 @@ export default function DataFreshnessClient() {
 
   return (
     <div>
+      {usingMock || data.mock ? (
+        <div
+          className="mb-4 text-sm border rounded-lg px-4 py-3 text-sky-100 bg-sky-950/40 border-sky-800/60"
+          role="status"
+          data-testid="import-health-mock-banner"
+        >
+          <p>
+            Showing sample import-health data so coaches can review this page before the live extract
+            API lands. Live stamps replace this when GET {IMPORT_HEALTH_API_PATH} succeeds.
+          </p>
+          <button
+            type="button"
+            className="mt-2 text-sm text-sky-200 underline underline-offset-2"
+            onClick={function () {
+              setReloadTick(function (n) {
+                return n + 1;
+              });
+            }}
+          >
+            Retry live import health
+          </button>
+        </div>
+      ) : null}
       <p className={"mb-4 text-sm border rounded-lg px-4 py-3 " + bannerClass(banner.tone)} role="status">
         <span className="font-semibold">{summarizeHealth(overallStatus)}. </span>
         {banner.text}
