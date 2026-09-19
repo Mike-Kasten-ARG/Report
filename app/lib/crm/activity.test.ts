@@ -151,4 +151,6 @@ test("Activity page paints chrome first and loads crm_activities client-side", f
   const client = readFileSync(join(here, "../../crm/activity/CrmActivityClient.tsx"), "utf8");
   assert.match(client, /activityEmptyCopy/);
   assert.match(client, /fetchCrmActivity/);
+  assert.match(client, /CRM_ACTIVITY_CACHE_KIND/);
+  assert.match(client, /readListCache/);
 });

@@ -17,6 +17,13 @@ import {
   type CrmTodayItem,
 } from "../../lib/crm/activitiesMvpModel";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
+
+type TodayDeskCachePayload = {
+  followUps: CrmTodayItem[];
+  asOf: string;
+};
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -80,8 +87,17 @@ export default function CrmTodayClient() {
 
   useEffect(function () {
     let cancelled = false;
-    setLoading(true);
     setError("");
+    const demoOn = demoCacheFlag();
+    const suffix = listCacheSuffix(["desk"]);
+    const cached = readListCache<TodayDeskCachePayload>(CRM_TODAY_CACHE_KIND, suffix, demoOn);
+    if (cached && cached.data && Array.isArray(cached.data.followUps) && cached.data.followUps.length) {
+      setRows(cached.data.followUps);
+      setAsOf(cached.data.asOf || "");
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     fetch(CRM_TODAY_API, { cache: "no-store" })
       .then(function (res) {
         return res.json().then(function (body) {
@@ -95,6 +111,9 @@ export default function CrmTodayClient() {
         setAsOf(String(data.body.asOf || ""));
         setError(data.ok ? "" : String(data.body.error || "Failed to load follow-ups"));
         setLoading(false);
+        if (data.ok && list.length) {
+          writeListCache(CRM_TODAY_CACHE_KIND, suffix, { followUps: list, asOf: String(data.body.asOf || "") }, demoOn);
+        }
       })
       .catch(function () {
         if (cancelled) return;

@@ -20,7 +20,14 @@ import {
 } from "../../lib/crm/fieldPath";
 import { fetchFieldFollowUps } from "../../lib/crm/fieldPathClient";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
+
+type TodayCachePayload = {
+  followUps: CrmFieldFollowUp[];
+  source: string;
+};
 
 type FilterId = "all" | "calls" | "opps";
 
@@ -57,14 +64,26 @@ export default function CrmFieldClient({
   const load = useCallback(
     function () {
       let cancelled = false;
-      setLoading(true);
       setError("");
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix([date]);
+      const cached = readListCache<TodayCachePayload>(CRM_TODAY_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.followUps) && cached.data.followUps.length) {
+        setRows(cached.data.followUps);
+        setSource(cached.data.source || "");
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       fetchFieldFollowUps(date).then(function (data) {
         if (cancelled) return;
         setRows(data.followUps);
         setSource(data.source);
         setError(data.error || "");
         setLoading(false);
+        if (!data.error && data.followUps.length) {
+          writeListCache(CRM_TODAY_CACHE_KIND, suffix, { followUps: data.followUps, source: data.source }, demoOn);
+        }
       });
       return function () {
         cancelled = true;

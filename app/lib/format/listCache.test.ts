@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { dashCacheKey } from "./dashCache";
 import {
   CRM_ACCOUNTS_CACHE_KIND,
+  CRM_ACTIVITY_CACHE_KIND,
   CRM_CONTACTS_CACHE_KIND,
+  CRM_TODAY_CACHE_KIND,
   MIKES_360_CACHE_KIND,
   listCacheKey,
   listCacheSuffix,
@@ -35,6 +37,8 @@ test("list cache suffixes and Demo keys stay isolated", function () {
   assert.ok(live.indexOf(":live:") >= 0);
   assert.ok(demo.indexOf(":demo:") >= 0);
   assert.ok(CRM_CONTACTS_CACHE_KIND);
+  assert.ok(CRM_TODAY_CACHE_KIND);
+  assert.ok(CRM_ACTIVITY_CACHE_KIND);
   assert.ok(MIKES_360_CACHE_KIND);
 });
 

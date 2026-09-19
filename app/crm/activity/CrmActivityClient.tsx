@@ -8,6 +8,14 @@ import { crmActivityNoteTypeLabel, type CrmActivityNote, type CrmLastTouch } fro
 import { fetchCrmActivity } from "../../lib/crm/activityClient";
 import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF } from "../../lib/crm/nav";
+import { formatDateTime } from "../../lib/format/display";
+import { demoCacheFlag } from "../../lib/format/dashCache";
+import { CRM_ACTIVITY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
+
+type ActivityCachePayload = {
+  notes: CrmActivityNote[];
+  lastTouches: CrmLastTouch[];
+};
 
 function firstParam(value?: string | string[]): string {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -15,11 +23,7 @@ function firstParam(value?: string | string[]): string {
 }
 
 function fmtStamp(value: string) {
-  const raw = String(value || "");
-  if (!raw) return "—";
-  const date = raw.slice(0, 10);
-  const time = raw.length >= 16 ? raw.slice(11, 16) : "";
-  return time ? date + " " + time : date;
+  return formatDateTime(value);
 }
 
 export default function CrmActivityClient({
@@ -52,14 +56,31 @@ export default function CrmActivityClient({
   useEffect(
     function () {
       let cancelled = false;
-      setLoading(true);
       setError("");
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix([filters.entityType, filters.entityId, filters.nteCustomerId]);
+      const cached = readListCache<ActivityCachePayload>(CRM_ACTIVITY_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.notes) && cached.data.notes.length) {
+        setNotes(cached.data.notes);
+        setLastTouches(cached.data.lastTouches || []);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       fetchCrmActivity(filters).then(function (data) {
         if (cancelled) return;
         setNotes(data.notes);
         setLastTouches(data.lastTouches);
         setError(data.error || "");
         setLoading(false);
+        if (!data.error && data.notes.length) {
+          writeListCache(
+            CRM_ACTIVITY_CACHE_KIND,
+            suffix,
+            { notes: data.notes, lastTouches: data.lastTouches },
+            demoOn
+          );
+        }
       });
       return function () {
         cancelled = true;
