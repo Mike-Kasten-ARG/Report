@@ -8,42 +8,22 @@ import {
   formatRowDelta,
   healthBanner,
   summarizeHealth,
-  type ImportHealthDomain,
-  type ImportHealthError,
   type ImportHealthStatus,
 } from "../../lib/importHealth";
 import {
   IMPORT_HEALTH_API_PATH,
   IMPORT_HEALTH_UI_MOCK,
   isImportHealthUiPayload,
+  type ImportHealthUiDomain,
+  type ImportHealthUiPayload,
+  type ImportHealthUiReconCheck,
+  type ImportHealthUiStatus,
 } from "../../lib/importHealth/uiContract";
-import type { ReconCheck, ReconReport } from "../../lib/importRecon";
 
-type FreshnessPayload = {
-  timezone?: string;
-  overall: FreshnessStamp | null;
-  overallStatus?: ImportHealthStatus;
-  jobState?: string;
-  lastFail?: { iso?: string | null; source?: string; summary?: string } | null;
-  stale?: boolean;
-  staleHours?: number;
-  runningStaleHours?: number;
-  thresholds?: { lastSuccessHours?: number; runningHours?: number };
-  domains: ImportHealthDomain[];
-  errors?: ImportHealthError[];
-  recon?: ReconReport;
-  sourceSummary: string;
-  snapshotAt?: string | null;
-  snapshotNote?: string;
-  tenantLabel?: string;
-  error?: string;
-  mock?: boolean;
-};
+type StatusFilter = "all" | ImportHealthUiStatus;
+type ReconFilter = "all" | ImportHealthUiReconCheck["status"];
 
-type StatusFilter = "all" | ImportHealthStatus;
-type ReconFilter = "all" | ReconCheck["status"];
-
-function countByStatus(domains: ImportHealthDomain[]) {
+function countByStatus(domains: ImportHealthUiDomain[]) {
   const counts: Record<string, number> = { all: 0 };
   for (let i = 0; i < domains.length; i++) {
     const listed = !domains[i].missing || domains[i].lastSuccess || (domains[i].tables && domains[i].tables.length);
@@ -54,7 +34,7 @@ function countByStatus(domains: ImportHealthDomain[]) {
   return counts;
 }
 
-function countReconByStatus(checks: ReconCheck[]) {
+function countReconByStatus(checks: ImportHealthUiReconCheck[]) {
   const counts: Record<string, number> = { all: checks.length };
   for (let i = 0; i < checks.length; i++) {
     counts[checks[i].status] = (counts[checks[i].status] || 0) + 1;
@@ -62,7 +42,7 @@ function countReconByStatus(checks: ReconCheck[]) {
   return counts;
 }
 
-function statusClass(status: ImportHealthStatus | ReconCheck["status"] | "ok") {
+function statusClass(status: ImportHealthUiStatus | ImportHealthUiReconCheck["status"] | "ok") {
   if (status === "fresh" || status === "ok") {
     return "bg-emerald-950/50 text-emerald-200 border-emerald-800/60";
   }
@@ -85,7 +65,7 @@ function StatusPill({
   status,
   label,
 }: {
-  status: ImportHealthStatus | ReconCheck["status"] | "ok";
+  status: ImportHealthUiStatus | ImportHealthUiReconCheck["status"] | "ok";
   label: string;
 }) {
   return (
@@ -120,7 +100,7 @@ function bannerClass(tone: string) {
   return "text-amber-200 bg-amber-950/40 border-amber-800/60";
 }
 
-function reconLabel(status: ReconCheck["status"]) {
+function reconLabel(status: ImportHealthUiReconCheck["status"]) {
   if (status === "ok") return "OK";
   if (status === "watch") return "Watch";
   if (status === "gap") return "Gap";
@@ -128,7 +108,7 @@ function reconLabel(status: ReconCheck["status"]) {
   return "Missing";
 }
 
-function sampleLine(check: ReconCheck) {
+function sampleLine(check: ImportHealthUiReconCheck) {
   if (!check.samples || !check.samples.length) return null;
   const bits: string[] = [];
   for (let i = 0; i < check.samples.length; i++) {
@@ -142,7 +122,7 @@ function sampleLine(check: ReconCheck) {
 }
 
 export default function DataFreshnessClient() {
-  const [data, setData] = useState<FreshnessPayload | null>(null);
+  const [data, setData] = useState<ImportHealthUiPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [usingMock, setUsingMock] = useState(false);
@@ -210,7 +190,7 @@ export default function DataFreshnessClient() {
   const overallStatus: ImportHealthStatus = data.overallStatus || (data.stale ? "stale" : "fresh");
   const banner = healthBanner(overallStatus);
   const domains = Array.isArray(data.domains) ? data.domains : [];
-  const visible: ImportHealthDomain[] = [];
+  const visible: ImportHealthUiDomain[] = [];
   for (let i = 0; i < domains.length; i++) {
     if (!domains[i].missing || domains[i].lastSuccess || (domains[i].tables && domains[i].tables.length)) {
       if (filter === "all" || domains[i].status === filter) visible.push(domains[i]);
@@ -223,7 +203,7 @@ export default function DataFreshnessClient() {
   const allChecks = recon && Array.isArray(recon.checks) ? recon.checks : [];
   const reconCounts = countReconByStatus(allChecks);
   const reconFilters: ReconFilter[] = ["all", "ok", "watch", "gap", "missing", "skipped"];
-  const checks: ReconCheck[] = [];
+  const checks: ImportHealthUiReconCheck[] = [];
   for (let i = 0; i < allChecks.length; i++) {
     if (reconFilter === "all" || allChecks[i].status === reconFilter) checks.push(allChecks[i]);
   }
