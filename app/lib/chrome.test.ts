@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const EMOJI = /[\u2600-\u27BF]|[\uD83C-\uDBFF][\uDC00-\uDFFF]/;
+const root = process.cwd();
+
+const CHROME = [
+  "app/components/Sidebar.tsx",
+  "app/components/HomeLaunchpad.tsx",
+  "app/components/ProductSwitcher.tsx",
+  "app/components/CollectionsShell.tsx",
+  "app/components/crm/CrmHomepage.tsx",
+  "app/components/collections/CollectionsHomepage.tsx",
+  "app/components/KPICard.tsx",
+  "app/components/SidebarFilters.tsx",
+  "app/components/AskMike.tsx",
+  "app/executive-overview/page.tsx",
+  "app/executive-overview/custom/page.tsx",
+];
+
+test("key chrome files have no emoji", function () {
+  for (let i = 0; i < CHROME.length; i++) {
+    const text = readFileSync(join(root, CHROME[i]), "utf8");
+    assert.equal(EMOJI.test(text), false, CHROME[i]);
+  }
+});
+
+test("P0 can import chrome shells from the shared barrel", function () {
+  const barrel = readFileSync(join(root, "app/components/chrome/index.ts"), "utf8");
+  assert.match(barrel, /CardShell/);
+  assert.match(barrel, /KpiCardSkeleton/);
+  assert.match(barrel, /CardEmpty/);
+  assert.match(barrel, /CardError/);
+  assert.match(barrel, /CardLoading/);
+});

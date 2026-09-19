@@ -16,6 +16,8 @@
  * Task List keeps high/medium/normal.
  */
 
+import type { IconName } from "../icons";
+
 export {
   MIKES_360_CUSTOMER_HREF,
   MIKES_360_CUSTOMER_QUERY_PARAM,
@@ -49,7 +51,7 @@ export type CollectionsNavItem = {
   id: "home" | "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "letterhead" | "notes";
   name: string;
   path: string;
-  icon: string;
+  icon: IconName;
 };
 
 export const COLLECTIONS_NAV: CollectionsNavItem[] = [
@@ -57,49 +59,49 @@ export const COLLECTIONS_NAV: CollectionsNavItem[] = [
     id: "home",
     name: "Home",
     path: COLLECTIONS_LANDING_HREF,
-    icon: "🏠",
+    icon: "home",
   },
   {
     id: "homepage",
     name: "Homepage (Aging)",
     path: COLLECTIONS_HOME_HREF,
-    icon: "📊",
+    icon: "bar-chart-3",
   },
   {
     id: "task-list",
     name: "Task List",
     path: COLLECTIONS_TASK_LIST_HREF,
-    icon: "✅",
+    icon: "circle-check",
   },
   {
     id: "over-promise",
     name: "Exceeding promise",
     path: COLLECTIONS_OVER_PROMISE_HREF,
-    icon: "⚠️",
+    icon: "triangle-alert",
   },
   {
     id: "letters",
     name: "Letters",
     path: COLLECTIONS_LETTERS_HREF,
-    icon: "✉️",
+    icon: "mail",
   },
   {
     id: "letter-types",
     name: "Letter types",
     path: COLLECTIONS_LETTER_TYPES_HREF,
-    icon: "📝",
+    icon: "file-pen",
   },
   {
     id: "letterhead",
     name: "Document settings",
     path: COLLECTIONS_LETTERHEAD_HREF,
-    icon: "🖼",
+    icon: "image",
   },
   {
     id: "notes",
     name: "Notes",
     path: COLLECTIONS_NOTES_HREF,
-    icon: "🗒",
+    icon: "notebook",
   },
 ];
 

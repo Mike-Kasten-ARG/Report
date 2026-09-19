@@ -217,7 +217,7 @@ test("Workspace nav includes Data freshness for every tenant session", function 
     workspace.subtabs.map(function (tab) {
       return tab.name;
     }),
-    ["Themes", "Data freshness", "Audit Trail", "Help"]
+    ["Themes", "Data Freshness", "Audit Trail", "Help"]
   );
   assert.equal(workspace.href, "/settings/themes");
   assert.equal(workspace.tenantAlways, true);
@@ -233,7 +233,7 @@ test("Data freshness page is chrome-first and the API is Workspace-gated", funct
   assert.match(page, /Chrome-first/);
   assert.match(page, /DataFreshnessClient/);
   assert.match(page, /Data freshness/);
-  assert.match(page, /Import health/);
+  assert.match(page, /Import Health/);
   assert.doesNotMatch(page, /loadDataFreshness/);
   assert.doesNotMatch(page, /getSql/);
   assert.match(client, /IMPORT_HEALTH_API_PATH/);

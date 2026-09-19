@@ -6,6 +6,7 @@
  * Ask Mike is sidebar chrome (not a nav row) but is still a grantable permission.
  */
 
+import type { IconName } from "../icons";
 import { mikes360HomeHref, mikes360NavSubtabs } from "../mikes360/catalog";
 
 export type NavSubtab = { name: string; path: string };
@@ -13,7 +14,7 @@ export type NavSubtab = { name: string; path: string };
 export type NavSection = {
   id: string;
   name: string;
-  icon: string;
+  icon: IconName;
   path?: string;
   href: string;
   masterOnly?: boolean;
@@ -70,7 +71,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
     name: "Morning Brief",
-    icon: "☕",
+    icon: "coffee",
     href: "/executive-overview",
     pathPrefixes: ["/executive-overview"],
     apiPrefixes: ["/api/executive-overview"],
@@ -81,8 +82,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "invoice-dash",
-    name: "Invoice Dash",
-    icon: "📄",
+    name: "Invoice Dashboard",
+    icon: "file-text",
     href: "/invoice-dash/overview",
     pathPrefixes: ["/invoice-dash"],
     apiPrefixes: [
@@ -115,8 +116,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "returns-dash",
-    name: "Returns Dash",
-    icon: "↩️",
+    name: "Returns Dashboard",
+    icon: "undo-2",
     href: "/returns-dash/overview",
     pathPrefixes: ["/returns-dash"],
     apiPrefixes: ["/api/returns"],
@@ -129,8 +130,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "gl-dash",
-    name: "GL Dash",
-    icon: "📊",
+    name: "GL Dashboard",
+    icon: "bar-chart-3",
     href: "/gl-dash/overview",
     pathPrefixes: ["/gl-dash"],
     apiPrefixes: ["/api/gl"],
@@ -144,8 +145,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "ar-ap-dash",
-    name: "AR/AP Dash",
-    icon: "💰",
+    name: "AR/AP Dashboard",
+    icon: "banknote",
     href: "/ar-ap-dash/open",
     pathPrefixes: ["/ar-ap-dash"],
     apiPrefixes: ["/api/ar", "/api/ap"],
@@ -160,8 +161,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "open-order-dash",
-    name: "Open Order Dash",
-    icon: "📋",
+    name: "Open Order Dashboard",
+    icon: "clipboard-list",
     href: "/open-order-dash/orders",
     pathPrefixes: ["/open-order-dash"],
     apiPrefixes: ["/api/open-orders", "/api/quotes"],
@@ -173,8 +174,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "inventory-dash",
-    name: "Inventory Dash",
-    icon: "📦",
+    name: "Inventory Dashboard",
+    icon: "package",
     href: "/inventory-dash/overview",
     pathPrefixes: ["/inventory-dash"],
     apiPrefixes: ["/api/inventory"],
@@ -188,8 +189,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "operations-dash",
-    name: "Operations Dash",
-    icon: "🏭",
+    name: "Operations Dashboard",
+    icon: "factory",
     href: "/operations-dash/overview",
     pathPrefixes: ["/operations-dash", "/warehouse-dash"],
     apiPrefixes: ["/api/ops"],
@@ -203,8 +204,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "purchasing-dash",
-    name: "Purchasing Dash",
-    icon: "🛒",
+    name: "Purchasing Dashboard",
+    icon: "shopping-cart",
     href: "/purchasing-dash/overview",
     pathPrefixes: ["/purchasing-dash"],
     apiPrefixes: ["/api/purchasing"],
@@ -213,13 +214,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Open POs", path: "/purchasing-dash/open-pos" },
       { name: "Receipts", path: "/purchasing-dash/receipts" },
       { name: "Vendors", path: "/purchasing-dash/vendors" },
-      { name: "Late inbound", path: "/purchasing-dash/late-inbound" },
+      { name: "Late Inbound", path: "/purchasing-dash/late-inbound" },
     ],
   },
   {
     id: "executive-scorecards",
-    name: "Executive Scorecards",
-    icon: "🏆",
+    name: "Executive Scorecard",
+    icon: "trophy",
     href: "/executive-scorecards/customer",
     pathPrefixes: ["/executive-scorecards"],
     apiPrefixes: [
@@ -237,8 +238,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: MIKES_360_TAB_ID,
-    name: "Mike's 360 Data",
-    icon: "🧭",
+    name: "Customer 360",
+    icon: "compass",
     href: mikes360HomeHref(),
     pathPrefixes: ["/mikes-360"],
     apiPrefixes: ["/api/mikes-360"],
@@ -247,7 +248,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: MIKES_BUILDER_TAB_ID,
     name: "Mike's Builder",
-    icon: "📰",
+    icon: "newspaper",
     href: MIKES_BUILDER_REPORT_SUBTAB.path,
     pathPrefixes: mikesBuilderPathPrefixes(),
     apiPrefixes: ["/api/reports", "/api/dashboards", "/api/builder", "/api/dashboard-builder"],
@@ -256,14 +257,14 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: SETTINGS_TAB_ID,
     name: "Workspace",
-    icon: "🗂️",
+    icon: "folders",
     href: "/settings/themes",
     tenantAlways: true,
     pathPrefixes: ["/settings"],
     apiPrefixes: ["/api/settings"],
     subtabs: [
       { name: "Themes", path: "/settings/themes" },
-      { name: "Data freshness", path: "/settings/freshness" },
+      { name: "Data Freshness", path: "/settings/freshness" },
       { name: "Audit Trail", path: "/settings/audit" },
       { name: "Help", path: "/settings/help" },
     ],
@@ -271,7 +272,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-scorecard-sliders",
     name: "Executive Scorecard Sliders",
-    icon: "📈",
+    icon: "trending-up",
     href: "/executive-scorecard-sliders/customer",
     pathPrefixes: ["/executive-scorecard-sliders"],
     apiPrefixes: [
@@ -289,8 +290,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "briefing",
-    name: "Briefing settings",
-    icon: "⚙️",
+    name: "Briefing Settings",
+    icon: "settings",
     path: "/briefing",
     href: "/briefing",
     pathPrefixes: ["/briefing"],
@@ -300,7 +301,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: MASTER_SETTINGS_TAB_ID,
     name: "Master Settings",
-    icon: "🛡️",
+    icon: "shield",
     href: "/master-settings/tenants",
     masterOnly: true,
     pathPrefixes: ["/master-settings", "/admin"],
@@ -308,7 +309,7 @@ export const NAV_SECTIONS: NavSection[] = [
     subtabs: [
       { name: "Tenants", path: "/master-settings/tenants" },
       { name: "User Master", path: "/master-settings/users" },
-      { name: "CRM salesman", path: "/master-settings/crm-salesman" },
+      { name: "CRM Salesman", path: "/master-settings/crm-salesman" },
       { name: "Audit Trail", path: "/master-settings/audit" },
     ],
   },

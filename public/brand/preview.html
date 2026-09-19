@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ask Mike BI — design tokens preview</title>
+    <style>
+      :root {
+        --m-dark: 10 16 24;
+        --m-card: 18 26 40;
+        --m-border: 30 51 72;
+        --m-text: 255 255 255;
+        --m-text-muted: 138 168 196;
+        --m-accent: 30 144 255;
+        --kpi-primary: 255 255 255;
+        --kpi-secondary: 138 168 196;
+        --alert-critical: 248 113 113;
+        --forecast: 94 168 186;
+        --commentary: 138 168 196;
+        --drill: 30 144 255;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: rgb(var(--m-dark));
+        color: rgb(var(--m-text));
+        font: 15px/1.45 ui-sans-serif, system-ui, sans-serif;
+        padding: 32px;
+      }
+      h1 { font-size: 22px; margin: 0 0 8px; }
+      p.lede { color: rgb(var(--commentary)); margin: 0 0 28px; max-width: 40rem; }
+      .grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .card {
+        background: rgb(var(--m-card));
+        border: 1px solid rgb(var(--m-border));
+        border-radius: 12px;
+        padding: 18px 20px;
+      }
+      .kicker { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(var(--commentary)); }
+      .primary { color: rgb(var(--kpi-primary)); font-size: 32px; font-weight: 650; margin: 6px 0 0; }
+      .secondary { color: rgb(var(--kpi-secondary)); font-size: 22px; font-weight: 600; margin: 6px 0 0; }
+      .alert { border-color: rgb(var(--alert-critical) / 0.45); }
+      .alert .kicker { color: rgb(var(--alert-critical)); }
+      .forecast { border-style: dashed; border-color: rgb(var(--forecast) / 0.5); }
+      .forecast .kicker { color: rgb(var(--forecast)); }
+      .drill { color: rgb(var(--drill)); font-size: 12px; margin-top: 10px; }
+      .marks { display: flex; align-items: end; gap: 20px; margin: 28px 0; }
+      .marks figure { margin: 0; text-align: center; }
+      .marks img { display: block; }
+      .marks figcaption { color: rgb(var(--commentary)); font-size: 11px; margin-top: 8px; }
+      .sidebar-mark { width: 36px; height: 36px; color: #fff; }
+      .rail {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 220px;
+        background: #070c12;
+        border: 1px solid rgb(var(--m-border));
+        border-radius: 12px;
+        padding: 14px 12px;
+        margin: 0 0 28px;
+      }
+      .rail-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: rgb(var(--m-text-muted));
+        font-size: 13px;
+        padding: 6px 8px;
+        border-radius: 8px;
+      }
+      .rail-item strong { color: #fff; font-weight: 600; }
+      .well {
+        width: 28px; height: 28px; border-radius: 7px;
+        background: rgb(var(--m-accent) / 0.12);
+        color: rgb(var(--m-accent));
+        display: flex; align-items: center; justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Ask Mike BI — hierarchy + logo slots</h1>
+    <p class="lede">Web Designer review. Primary KPI, supporting metric, reserved alert, calmer forecast, commentary, and drill. Sidebar mark is monochrome with even padding — no ice plate.</p>
+    <div class="rail" aria-label="Sidebar mock">
+      <div class="rail-item"><img class="sidebar-mark" src="./sidebar.svg" width="28" height="28" alt="" /><strong>Ask Mike BI</strong></div>
+      <div class="rail-item">
+        <span class="well">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 2v2"/><path d="M14 2v2"/><path d="M6 2v2"/><path d="M17 8H4a1 1 0 0 0-1 1v7a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4v-1h1a3 3 0 1 0 0-6"/><path d="M6 20h8"/>
+          </svg>
+        </span>
+        Morning Brief
+      </div>
+      <div class="rail-item">
+        <span class="well">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>
+          </svg>
+        </span>
+        Invoice Dash
+      </div>
+      <div class="rail-item">
+        <span class="well">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01"/><path d="M18 12h.01"/>
+          </svg>
+        </span>
+        AR/AP Dash
+      </div>
+    </div>
+    <div class="grid">
+      <article class="card">
+        <p class="kicker">YTD · --kpi-primary</p>
+        <p class="primary">$12.4M</p>
+        <p class="drill">Open Morning Brief →</p>
+      </article>
+      <article class="card">
+        <p class="kicker">Invoice count · --kpi-secondary</p>
+        <p class="secondary">8,412</p>
+      </article>
+      <article class="card alert">
+        <p class="kicker">Needs attention · --alert-critical</p>
+        <p class="secondary">AR overdue $420K</p>
+      </article>
+      <article class="card forecast">
+        <p class="kicker">Forecasts — not facts · --forecast</p>
+        <p class="secondary">Soft close risk</p>
+      </article>
+      <article class="card">
+        <p class="kicker">Mike Says · --commentary</p>
+        <p style="color: rgb(var(--commentary)); margin: 8px 0 0;">Working capital is tight versus last month. Watch freight on the top three accounts.</p>
+      </article>
+      <article class="card">
+        <p class="kicker">Drill · --drill</p>
+        <p class="drill">Ask why · Open 360 →</p>
+      </article>
+    </div>
+    <div class="marks">
+      <figure>
+        <img class="sidebar-mark" src="./sidebar.svg" alt="Sidebar mark" />
+        <figcaption>sidebar</figcaption>
+      </figure>
+      <figure>
+        <img src="./favicon.svg" width="32" height="32" alt="Favicon" />
+        <figcaption>favicon ≤32</figcaption>
+      </figure>
+      <figure>
+        <img class="sidebar-mark" src="./mono.svg" alt="Mono mark" />
+        <figcaption>mono</figcaption>
+      </figure>
+      <figure>
+        <img src="./full.svg" width="180" height="32" alt="Full mark" style="color: #fff" />
+        <figcaption>full placeholder</figcaption>
+      </figure>
+    </div>
+  </body>
+</html>

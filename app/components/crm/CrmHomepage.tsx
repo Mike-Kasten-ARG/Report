@@ -13,6 +13,7 @@ import {
 import type { CrmInactivityPayload } from "../../lib/crm/inactivityExceptionsModel";
 import { DataTimestamp } from "../DashLoadStates";
 import BrandMark from "../BrandMark";
+import Icon, { IconWell } from "../icons/Icon";
 import CrmManagerExceptionsPanel from "./CrmManagerExceptionsPanel";
 
 type CrmHomepageProps = {
@@ -52,7 +53,7 @@ export default function CrmHomepage({
     return (
       <div className="relative mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
-        <BrandMark variant="wordmark" size="lg" alt={CRM_PRODUCT_NAME + " logo"} className="mb-4 mt-3" />
+        <BrandMark variant="full" size="lg" alt={CRM_PRODUCT_NAME + " logo"} className="mb-4 mt-3" />
         <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">CRM is not on this tenant</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-m-text-muted">
           Ask Mike CRM stays hidden until this tenant has the CRM product flag. Master access is unchanged.
@@ -71,7 +72,7 @@ export default function CrmHomepage({
       <header className="relative mb-8 sm:mb-10">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
         <div className="mt-3">
-          <BrandMark variant="wordmark" size="lg" alt={CRM_PRODUCT_NAME + " logo"} className="mb-4" />
+          <BrandMark variant="full" size="lg" alt={CRM_PRODUCT_NAME + " logo"} className="mb-4" />
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
             {username ? "Welcome back, " + username : "Welcome back"}
           </h1>
@@ -138,11 +139,18 @@ export default function CrmHomepage({
               href={card.href}
               className="rounded-2xl border border-m-accent/35 bg-m-card/90 p-4 shadow-[0_0_24px_rgba(56,189,248,0.08)] transition-colors hover:border-m-accent hover:bg-m-card focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
             >
-              <p className="text-[11px] font-medium uppercase tracking-wider text-m-accent">{card.title}</p>
-              <p className="mt-1.5 break-words text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-commentary">{card.title}</p>
+              <p
+                className={
+                  "mt-1.5 break-words font-semibold tracking-tight " +
+                  (card.id === "pipeline"
+                    ? "text-2xl text-kpi-primary sm:text-3xl"
+                    : "text-xl text-kpi-secondary sm:text-2xl")
+                }
+              >
                 {card.value}
               </p>
-              <p className="mt-1.5 text-xs leading-relaxed text-m-text-muted">{card.subtitle}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-commentary">{card.subtitle}</p>
             </Link>
           );
         })}
@@ -191,9 +199,7 @@ export default function CrmHomepage({
         {tiles.map(function (tile) {
           const body = (
             <>
-              <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-m-accent/15 text-2xl">
-                {tile.icon}
-              </span>
+              <IconWell name={tile.icon} size={24} className="mb-4" />
               <span className="flex items-start justify-between gap-3">
                 <span className="text-lg font-semibold tracking-tight text-white">{tile.name}</span>
                 {tile.metric ? (
@@ -208,9 +214,9 @@ export default function CrmHomepage({
                 ) : null}
               </span>
               <span className="mt-1.5 text-sm leading-relaxed text-m-text-muted">{tile.blurb}</span>
-              <span className="mt-auto pt-4 text-sm font-medium text-m-accent">
+              <span className="mt-auto inline-flex items-center gap-0.5 pt-4 text-sm font-medium text-drill">
                 {tile.askMike ? "Ask" : "Open"}
-                <span className="inline-block transition-transform group-hover:translate-x-0.5"> →</span>
+                <Icon name="chevron-right" size={16} className="transition-transform group-hover:translate-x-0.5" />
               </span>
             </>
           );

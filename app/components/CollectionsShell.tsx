@@ -11,6 +11,7 @@ import CollectionsAskMikeHost, {
 import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
+import Icon from "./icons/Icon";
 
 export default function CollectionsShell() {
   const pathname = usePathname() || "";
@@ -54,9 +55,7 @@ export default function CollectionsShell() {
             }}
           >
             <span className="sr-only">Open navigation</span>
-            <span aria-hidden="true" className="text-xl leading-none">
-              ☰
-            </span>
+            <Icon name="menu" size={20} />
           </button>
           <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" />
           <DemoChromeCluster compact />
@@ -98,7 +97,7 @@ export default function CollectionsShell() {
               className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
-              {collapsed ? "→" : "←"}
+              <Icon name={collapsed ? "chevron-right" : "chevron-left"} size={20} />
             </button>
             <button
               type="button"
@@ -127,8 +126,8 @@ export default function CollectionsShell() {
                   active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
                 }`}
               >
-                <span className="text-lg" aria-hidden="true">
-                  {item.icon}
+                <span className="icon-well icon-well-nav" aria-hidden="true">
+                  <Icon name={item.icon} size={20} />
                 </span>
                 {showLabels ? <span className="flex-1 text-left">{item.name}</span> : null}
               </Link>

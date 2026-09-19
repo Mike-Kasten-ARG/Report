@@ -4,6 +4,7 @@
  * Sellability polish only: reuse Ask Mike CRM + Predict. No Collections chrome. No Hermes.
  */
 
+import type { IconName } from "../icons";
 import { CRM_ACCOUNTS_HREF } from "./accountsRoutes";
 import { formatCrmMoney } from "./opportunityModel";
 import type { OpenOpportunitiesDash } from "./opportunitiesDash";
@@ -79,7 +80,7 @@ export type CrmHomepageTile = {
   id: "accounts" | "contacts" | "prospects" | "opportunities" | "quotes" | "today" | "audit" | "ask-mike";
   name: string;
   href: string;
-  icon: string;
+  icon: IconName;
   blurb: string;
   metric?: string;
   metricLabel?: string;
@@ -211,21 +212,21 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       id: "accounts",
       name: "Accounts",
       href: CRM_ACCOUNTS_HREF,
-      icon: "🏢",
+      icon: "building-2",
       blurb: "Search the book, open an account, or create a prospect.",
     },
     {
       id: "contacts",
       name: "Contacts",
       href: CRM_CONTACTS_HREF,
-      icon: "👤",
+      icon: "user",
       blurb: "People on accounts — email, phone, job title, and hygiene.",
     },
     {
       id: "prospects",
       name: "Prospects",
       href: CRM_ACCOUNTS_HREF,
-      icon: "🌱",
+      icon: "sprout",
       blurb: "Companies that are not accounts yet. Create from Accounts.",
       metric: formatCrmHomepageCount(kpis.openProspects),
       metricLabel: "open",
@@ -234,7 +235,7 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       id: "opportunities",
       name: "Open Opportunities",
       href: CRM_OPPORTUNITIES_DASH_HREF,
-      icon: "📈",
+      icon: "trending-up",
       blurb: "KPI dash and pipeline — Lead to Quote to Won or Lost.",
       metric: formatCrmHomepageCount(kpis.openOpportunities),
       metricLabel: "open",
@@ -243,7 +244,7 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       id: "quotes",
       name: "Quotes",
       href: CRM_QUOTES_HREF,
-      icon: "🧾",
+      icon: "receipt",
       blurb: "Quotes on opportunities. Open a row to work the deal.",
       metric: formatCrmHomepageCount(kpis.quotes),
       metricLabel: "in book",
@@ -252,21 +253,21 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       id: "today",
       name: "Today",
       href: CRM_TODAY_HREF,
-      icon: "📍",
+      icon: "map-pin",
       blurb: "Today’s calls and follow-ups on the phone.",
     },
     {
       id: "audit",
       name: "Audit",
       href: CRM_AUDIT_HREF,
-      icon: "📋",
+      icon: "clipboard-list",
       blurb: "Creates, wins, and losses — what just changed.",
     },
     {
       id: "ask-mike",
       name: "Ask Mike",
       href: CRM_HOME_HREF,
-      icon: "AI",
+      icon: "sparkles",
       blurb: "Ask your book, or Predict slip, expiry, and stalls.",
       askMike: true,
     },

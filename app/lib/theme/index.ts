@@ -22,3 +22,10 @@ export {
   readStoredThemeId,
 } from "./apply";
 export { ensureThemeSchema, loadUserThemeId, saveUserThemeId, themeDbSetupError } from "./store";
+export {
+  HIERARCHY_DEFAULTS,
+  HIERARCHY_TOKEN_KEYS,
+  hierarchyCssVar,
+  hierarchyHexCssVar,
+  type HierarchyToken,
+} from "./hierarchy";

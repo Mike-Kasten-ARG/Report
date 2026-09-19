@@ -10,12 +10,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CardError } from "../../components/chrome";
 import { ChartSkeleton, DataTimestamp, KpiSkeletonGrid } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import Drillable from "../../components/Drillable";
 import { useDrillMenu } from "../../components/ContextMenu";
-import { UiError } from "../../components/UiStates";
 import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -86,15 +86,15 @@ export default function InvoiceOverview() {
   if (error && !kpis)
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
-        <UiError error={error} />
+        <h1 className="text-2xl font-semibold tracking-tight text-kpi-primary mb-6">Invoice Dashboard</h1>
+        <CardError error={error} />
       </div>
     );
 
   if (loading && !kpis)
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Invoice Overview</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-kpi-primary mb-6">Invoice Dashboard</h1>
         <p className="text-sm text-m-text-muted mb-4" role="status">
           Reading the books… KPIs first.
         </p>
@@ -110,15 +110,15 @@ export default function InvoiceOverview() {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
-        <h1 className="text-2xl font-bold text-white">Invoice Overview</h1>
-        <Link href={"/invoice-dash/variance" + hrefSuffix} className="text-sm text-m-accent hover:text-white">
+        <h1 className="text-2xl font-semibold tracking-tight text-kpi-primary">Invoice Dashboard</h1>
+        <Link href={"/invoice-dash/variance" + hrefSuffix} className="text-sm text-drill hover:text-white">
           Salesman &amp; customer variance
         </Link>
       </div>
       <DataTimestamp asOf={kpis?.asOf || kpis?.windows?.asOf} extra="Invoice books follow sidebar year / month" />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} drilldown={{ metric: "totalRevenue" }} />
+        <KPICard title="Total Revenue" value={fmt(kpis?.totalRevenue)} trend={kpis?.revenueTrend} trendUp={kpis?.revenueTrendUp} drilldown={{ metric: "totalRevenue" }} tone="primary" />
         <KPICard title="Invoice Count" value={formatNumber(kpis?.invoiceCount, { empty: "0" })} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} drilldown={{ metric: "invoiceCount" }} />
         <KPICard title="Avg Invoice Value" value={fmt(kpis?.avgInvoiceValue)} drilldown={{ metric: "avgInvoiceValue" }} />
         <KPICard title="Active Customers" value={formatNumber(kpis?.activeCustomers, { empty: "0" })} drilldown={{ metric: "activeCustomers" }} />

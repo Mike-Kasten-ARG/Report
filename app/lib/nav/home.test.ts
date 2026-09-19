@@ -12,20 +12,20 @@ import {
 
 const EXPECTED_NAV_NAMES = [
   "Morning Brief",
-  "Invoice Dash",
-  "Returns Dash",
-  "GL Dash",
-  "AR/AP Dash",
-  "Open Order Dash",
-  "Inventory Dash",
-  "Operations Dash",
-  "Purchasing Dash",
-  "Executive Scorecards",
-  "Mike's 360 Data",
+  "Invoice Dashboard",
+  "Returns Dashboard",
+  "GL Dashboard",
+  "AR/AP Dashboard",
+  "Open Order Dashboard",
+  "Inventory Dashboard",
+  "Operations Dashboard",
+  "Purchasing Dashboard",
+  "Executive Scorecard",
+  "Customer 360",
   "Mike's Builder",
   "Workspace",
   "Executive Scorecard Sliders",
-  "Briefing settings",
+  "Briefing Settings",
   "Master Settings",
 ];
 
@@ -47,8 +47,11 @@ test("sidebar catalog is Mike's 16-section order (Open Orders once, after AR/AP)
     return section.id === "open-order-dash";
   });
   assert.equal(openOrderHits.length, 1);
-  assert.equal(NAV_SECTIONS[4].name, "AR/AP Dash");
-  assert.equal(NAV_SECTIONS[5].name, "Open Order Dash");
+  assert.equal(NAV_SECTIONS[4].name, "AR/AP Dashboard");
+  assert.equal(NAV_SECTIONS[5].name, "Open Order Dashboard");
+  NAV_SECTIONS.forEach(function (section) {
+    assert.equal(/\bDash\b/.test(section.name), false, section.name);
+  });
 });
 
 test("master launchpad tiles match sidebar order and include User Master", function () {
@@ -114,7 +117,7 @@ test("legacy JWT without allowedTabs shows all grantable sections plus Workspace
 test("home path does not expand a random sidebar section", function () {
   assert.equal(expandedSectionName("/"), "");
   assert.equal(expandedSectionName("/no-access"), "");
-  assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dash");
+  assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dashboard");
   assert.equal(expandedSectionName("/settings/freshness"), "Workspace");
   assert.equal(expandedSectionName("/settings/help"), "Workspace");
   assert.equal(expandedSectionName("/settings/help/ask-mike/ask-mike-first"), "Workspace");

@@ -12,8 +12,8 @@ export function UiError({ title, error }: { title?: string; error: string }) {
     <div>
       {title ? <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">{title}</h1> : null}
       <div className="ui-error" role="alert">
-        <p className="font-medium text-red-300">API Error</p>
-        <p className="mt-1 text-sm text-red-200/90">{error}</p>
+        <p className="font-medium text-alert-critical">API Error</p>
+        <p className="mt-1 text-sm text-commentary">{error}</p>
       </div>
     </div>
   );

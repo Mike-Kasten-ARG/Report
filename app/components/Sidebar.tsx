@@ -31,6 +31,7 @@ import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
 import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
 import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "../lib/nav/tabs";
+import Icon from "./icons/Icon";
 
 const dashboards = NAV_SECTIONS;
 
@@ -271,7 +272,7 @@ export default function Sidebar() {
           onClick={() => setMobileOpen(true)}
         >
           <span className="sr-only">Open navigation</span>
-          <span aria-hidden="true" className="text-xl leading-none">☰</span>
+          <Icon name="menu" size={20} />
         </button>
         <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" isMaster={isMaster} />
         <DemoChromeCluster compact />
@@ -321,7 +322,7 @@ export default function Sidebar() {
             className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
-            {collapsed ? "→" : "←"}
+            <Icon name={collapsed ? "chevron-right" : "chevron-left"} size={20} />
           </button>
           <button
             type="button"
@@ -393,7 +394,9 @@ export default function Sidebar() {
               : "text-m-text hover:text-white hover:bg-m-card/50"
           }`}
         >
-          <span className="text-lg">⌂</span>
+          <span className="icon-well icon-well-nav">
+            <Icon name="home" size={20} />
+          </span>
           {showLabels ? <span className="flex-1 text-left">Home</span> : null}
         </Link>
         ) : null}
@@ -413,7 +416,7 @@ export default function Sidebar() {
                 aria-expanded={groupOpen}
               >
                 <span className="flex-1 text-left">{bucket.group.name}</span>
-                <span aria-hidden="true">{groupOpen ? "▾" : "▸"}</span>
+                <Icon name={groupOpen ? "chevron-down" : "chevron-right"} size={16} className="text-commentary" />
               </button>
             ) : null}
             {groupOpen || !showLabels
@@ -438,7 +441,9 @@ export default function Sidebar() {
                             : "text-m-text hover:text-white hover:bg-m-card/50"
                         }`}
                       >
-                        <span className="text-lg">{dash.icon}</span>
+                        <span className="icon-well icon-well-nav">
+                          <Icon name={dash.icon} size={20} />
+                        </span>
                         {showLabels && (
                           <>
                             <span className="flex-1 text-left">{dash.name}</span>
@@ -457,12 +462,16 @@ export default function Sidebar() {
                           : "text-m-text hover:text-white hover:bg-m-card/50"
                       }`}
                     >
-                      <span className="text-lg">{dash.icon}</span>
+                      <span className="icon-well icon-well-nav">
+                        <Icon name={dash.icon} size={20} />
+                      </span>
                       {showLabels && (
                         <>
                           <span className="flex-1 text-left">{dash.name}</span>
                           {dash.disabled && <span className="text-xs text-m-text-muted">Soon</span>}
-                          {!dash.disabled && <span className="text-m-text-muted">{sectionOpen ? "▾" : "▸"}</span>}
+                          {!dash.disabled && (
+                            <Icon name={sectionOpen ? "chevron-down" : "chevron-right"} size={16} className="text-commentary" />
+                          )}
                         </>
                       )}
                     </button>

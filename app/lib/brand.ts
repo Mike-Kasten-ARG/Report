@@ -3,13 +3,49 @@
  * Login / AuthScreen use AUTH_SUITE_NAME + AUTH_COMPANY_LINE and the
  * default Ask Mike blue/cyan gate (same tokens as the homepage theme).
  * The AI chat feature stays "Ask Mike".
+ *
+ * Logo slots (Web Designer drop-in):
+ *   full     — transparent product mark + wordmark (home / login)
+ *   sidebar  — monochrome / single-ink mark, consistent padding, no plate
+ *   favicon  — simplified mark for ≤32px (less glow)
+ *   mono     — single-ink fill for print / inverted chrome
+ * Raster paths stay as optional WD overrides. Placeholders live in /brand/*.svg.
  */
 export const PRODUCT_NAME = "Ask Mike BI";
 export const CRM_PRODUCT_NAME = "Ask Mike CRM";
 export const COLLECTIONS_PRODUCT_NAME = "Ask Mike Collections";
 export const AUTH_SUITE_NAME = "AskMike.AI";
 export const AUTH_COMPANY_LINE = "an MCubed company";
+
+/** WD drop-in raster for the large full mark. Replace file; keep this path. */
 export const PRODUCT_LOGO_SRC = "/ask-mike-bi-logo.png";
+/** WD drop-in raster for the square icon. Prefer /brand/favicon.svg at ≤32px. */
 export const PRODUCT_ICON_SRC = "/ask-mike-bi-icon.png";
-/** Ice plate behind the navy neon mark so it reads on near-black chrome. */
+
+/**
+ * @deprecated Do not use on sidebar / favicon / mono. Ice plate + glow is the
+ * old banner treatment Web Designer rejected. Kept so existing tests and any
+ * leftover callers can be removed in a follow-up.
+ */
 export const PRODUCT_MARK_PLATE = "#e8f4ff";
+
+export const BRAND_SLOTS = {
+  full: "/brand/full.svg",
+  sidebar: "/brand/sidebar.svg",
+  favicon: "/brand/favicon.svg",
+  mono: "/brand/mono.svg",
+  fullRaster: PRODUCT_LOGO_SRC,
+  iconRaster: PRODUCT_ICON_SRC,
+} as const;
+
+export type BrandSlot = "full" | "sidebar" | "favicon" | "mono";
+
+export const BRAND_SLOT_SRC: Record<BrandSlot, string> = {
+  full: BRAND_SLOTS.full,
+  sidebar: BRAND_SLOTS.sidebar,
+  favicon: BRAND_SLOTS.favicon,
+  mono: BRAND_SLOTS.mono,
+};
+
+/** Raster still used for the large home/login full mark until WD drops new art. */
+export const BRAND_FULL_USES_RASTER = true;

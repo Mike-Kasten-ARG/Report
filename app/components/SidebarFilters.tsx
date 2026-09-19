@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { FilterMultiSelect } from "./OpenOrderControls";
+import Icon from "./icons/Icon";
 import {
   countActiveSidebarFilters,
   readSidebarFiltersOpen,
@@ -155,7 +156,7 @@ export default function SidebarFilters({
           title={summary || label}
         >
           <span className="shrink-0 text-m-text-muted" aria-hidden="true">
-            {open ? "▾" : "▸"}
+            <Icon name={open ? "chevron-down" : "chevron-right"} size={16} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-white">{label}</span>

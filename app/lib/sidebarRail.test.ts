@@ -119,7 +119,7 @@ test("stripSidebarFilterParams keeps unrelated URL keys", function () {
 
 test("nav jump-to matches section names and nested subtabs", function () {
   const invoice = {
-    name: "Invoice Dash",
+    name: "Invoice Dashboard",
     subtabs: [{ name: "Overview" }, { name: "Top Products" }],
   };
   assert.equal(navSectionMatches(invoice, ""), true);
