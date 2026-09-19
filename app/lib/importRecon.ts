@@ -58,6 +58,9 @@ export type ReconPairDef = {
   optionalLeft?: boolean;
   /** Left keys starting with these prefixes are AR-only documents, not sales invoices. */
   ignoreLeftKeyPrefixes?: string[];
+  /** Optional note column used to ignore AR-only deposit invoices (no OE header). */
+  ignoreLeftNoteCols?: string[];
+  ignoreLeftNotePrefixes?: string[];
   leftDateCols?: string[];
   rightDateCols?: string[];
   /** Only compare left rows on/after the first dense month on the right extract. */
@@ -121,6 +124,8 @@ export const RECON_PAIRS: ReconPairDef[] = [
     right: { table: "nte_invoice_h", keys: ["invoice_num", "INVOICE#"] },
     nameCols: ["shipto", "cust_nm", "name", "customer"],
     ignoreLeftKeyPrefixes: ["OA"],
+    ignoreLeftNoteCols: ["dispute_note_sv", "dispute_note"],
+    ignoreLeftNotePrefixes: ["Deposit Invoice"],
     leftDateCols: ["invoice_date"],
     rightDateCols: ["inv_date", "invoice_date"],
     alignToRightDateCoverage: true,
@@ -171,6 +176,25 @@ export function ignoreLeftPrefixSql(alias: string, keyCol: string, prefixes: str
     const safe = sanitizeReconPrefix(list[i]);
     if (!safe) continue;
     bits.push(keyExpr(alias, keyCol) + " NOT ILIKE '" + safe + "%'");
+  }
+  return bits.join(" AND ");
+}
+
+export function sanitizeReconNotePrefix(prefix: string) {
+  return String(prefix || "")
+    .replace(/[^A-Za-z0-9 ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function ignoreLeftNotePrefixSql(alias: string, noteCol: string, prefixes: string[] | undefined) {
+  const bits: string[] = [];
+  const list = Array.isArray(prefixes) ? prefixes : [];
+  for (let i = 0; i < list.length; i++) {
+    const safe = sanitizeReconNotePrefix(list[i]);
+    if (!safe) continue;
+    const note = keyExpr(alias, noteCol);
+    bits.push("(" + note + " IS NULL OR " + note + " NOT ILIKE '" + safe + "%')");
   }
   return bits.join(" AND ");
 }
@@ -231,6 +255,8 @@ function extraLeftCoverage(opts: {
   alias: string;
   keyCol: string;
   prefixes?: string[];
+  noteCol?: string | null;
+  notePrefixes?: string[];
   leftDateCol?: string | null;
   rightTable?: string;
   rightKey?: string;
@@ -245,6 +271,10 @@ function extraLeftCoverage(opts: {
   let joinSql = "";
   const ignore = ignoreLeftPrefixSql(opts.alias, opts.keyCol, opts.prefixes);
   if (ignore) preds.push(ignore);
+  if (opts.noteCol) {
+    const ignoreNotes = ignoreLeftNotePrefixSql(opts.alias, opts.noteCol, opts.notePrefixes);
+    if (ignoreNotes) preds.push(ignoreNotes);
+  }
   if (
     opts.alignToRightDateCoverage &&
     opts.leftDateCol &&
@@ -531,10 +561,13 @@ async function runPair(opts: {
   const salesmanCol = pair.salesmanCols ? pickNamedColumn(leftCols, pair.salesmanCols) : null;
   const leftDateCol = pair.leftDateCols ? pickNamedColumn(leftCols, pair.leftDateCols) : null;
   const rightDateCol = pair.rightDateCols ? pickNamedColumn(rightCols, pair.rightDateCols) : null;
+  const leftNoteCol = pair.ignoreLeftNoteCols ? pickNamedColumn(leftCols, pair.ignoreLeftNoteCols) : null;
   const leftCoverage = extraLeftCoverage({
     alias: "h",
     keyCol: leftKey,
     prefixes: pair.ignoreLeftKeyPrefixes,
+    noteCol: leftNoteCol,
+    notePrefixes: pair.ignoreLeftNotePrefixes,
     leftDateCol: leftDateCol,
     rightTable: rightTable,
     rightKey: rightKey,
@@ -548,6 +581,8 @@ async function runPair(opts: {
     alias: "t",
     keyCol: leftKey,
     prefixes: pair.ignoreLeftKeyPrefixes,
+    noteCol: leftNoteCol,
+    notePrefixes: pair.ignoreLeftNotePrefixes,
     leftDateCol: leftDateCol,
     rightTable: rightTable,
     rightKey: rightKey,
@@ -610,7 +645,10 @@ async function runPair(opts: {
   const landed = (rightCount == null ? "—" : rightCount.toLocaleString("en-US")) + " distinct " + rightKey;
   const scoped =
     !!(pair.ignoreLeftKeyPrefixes && pair.ignoreLeftKeyPrefixes.length) ||
+    !!(leftNoteCol && pair.ignoreLeftNotePrefixes && pair.ignoreLeftNotePrefixes.length) ||
     !!(pair.alignToRightDateCoverage && leftDateCol && rightDateCol);
+  const scopedNote =
+    "On-account (OA*) documents, deposit-invoice AR credits, and invoices older than the invoice-header extract window are excluded.";
   const gapLabel =
     gapCount == null
       ? "Could not count orphans"
@@ -623,7 +661,7 @@ async function runPair(opts: {
   let note =
     status === "ok"
       ? scoped
-        ? "In-scope key coverage matches. On-account documents and invoices older than the header extract window are excluded."
+        ? "In-scope key coverage matches. " + scopedNote
         : "Key coverage matches."
       : status === "watch"
         ? "Small mismatch — watch the next extract."
@@ -631,7 +669,7 @@ async function runPair(opts: {
   if (scoped && status !== "ok") {
     note =
       (status === "watch" ? "Small in-scope mismatch — watch the next extract. " : "Obvious in-scope gap. ") +
-      "On-account (OA*) documents and invoices older than the invoice-header extract window are excluded.";
+      scopedNote;
   }
   return {
     id: pair.id,
