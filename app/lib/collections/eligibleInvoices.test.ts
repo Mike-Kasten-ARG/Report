@@ -115,7 +115,7 @@ test("Aging, Letters, and Task List loaders share loadEligibleOpenArInvoices and
   const agingInvoices = readFileSync(join(process.cwd(), "app/api/collections/aging/invoices/route.ts"), "utf8");
   assert.equal(aging.indexOf("loadEligibleOpenArInvoices") >= 0, true);
   assert.equal(letters.indexOf("loadEligibleOpenArInvoices") >= 0, true);
-  assert.equal(tasks.indexOf("loadEligibleOpenArInvoices") >= 0, true);
+  assert.equal(tasks.indexOf("loadEligibleInvoicePopulation") >= 0, true);
   assert.equal(agingInvoices.indexOf("loadOpenArAgingInvoices") >= 0, true);
   assert.equal(agingInvoices.indexOf("COLLECTIONS_AGING_LITE_INVOICE_MAX") < 0, true);
   assert.equal(/LIMIT\s+\$\{/.test(loader), false);

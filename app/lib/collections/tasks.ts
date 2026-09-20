@@ -217,3 +217,25 @@ export function priorityLabel(priority: CollectionTaskPriority) {
   if (priority === "medium") return "Medium";
   return "Normal";
 }
+
+export type TaskListAgingBanner = "unavailable" | "empty" | "none";
+
+/**
+ * Task List empty-state gate. Aging is only "empty" when the shared eligible
+ * invoice population has no invoices. Current-only books are not empty.
+ */
+export function taskListAgingBanner(opts: {
+  loading?: boolean;
+  agingUnavailable?: boolean;
+  source?: string | null;
+  populationInvoiceCount?: number | null;
+  hasAgingTasks?: boolean;
+}): TaskListAgingBanner {
+  if (opts.loading) return "none";
+  if (opts.agingUnavailable) return "unavailable";
+  const invoices = Number(opts.populationInvoiceCount) || 0;
+  if (invoices > 0 || opts.hasAgingTasks) return "none";
+  if (opts.source === "follow-up" && invoices === 0) return "empty";
+  if (opts.source === "empty" || !opts.source) return "empty";
+  return "none";
+}
