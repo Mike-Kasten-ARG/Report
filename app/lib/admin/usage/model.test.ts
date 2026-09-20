@@ -168,8 +168,8 @@ test("load and route never ALTER NTE_* and stay master-gated", function () {
   const page = readFileSync(join(process.cwd(), "app/admin/usage/page.tsx"), "utf8");
   assert.doesNotMatch(load, /ALTER\s+TABLE/i);
   assert.doesNotMatch(load, /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS/i);
-  assert.match(route, /requireMasterSession/);
-  assert.match(page, /requireMasterPage/);
+  assert.match(route, /requireAskMikeAdminApi/);
+  assert.match(page, /requireAskMikeAdminPage/);
   assert.equal(USAGE_REPORT_HREF, "/admin/usage");
   assert.equal(USAGE_REPORT_API, "/api/admin/usage");
 });

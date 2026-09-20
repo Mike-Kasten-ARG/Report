@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
-import { requireMasterPage } from "../../lib/auth/requireMasterPage";
 import UsageByTenantReport from "../../components/admin/UsageByTenantReport";
+import { requireAskMikeAdminPage } from "../../lib/auth/askMikeAdminGate";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Usage by tenant · Admin",
+  title: "Usage by tenant · Ask Mike Admin",
 };
 
 /**
- * Temporary Admin path until Coder 1's Admin shell lands.
- * Import the report (not this page) into the shell:
- *   import UsageByTenantReport from "../components/admin/UsageByTenantReport";
+ * Coder 4 usage reports. Shell chrome lives in app/admin/layout.tsx.
+ * Gate: requireAskMikeAdminPage (do not reimplement).
  */
 export default async function AdminUsagePage() {
-  await requireMasterPage();
+  await requireAskMikeAdminPage();
   return <UsageByTenantReport />;
 }

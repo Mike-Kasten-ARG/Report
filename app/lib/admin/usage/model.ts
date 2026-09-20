@@ -2,12 +2,13 @@
  * Master-only usage-by-tenant reports. Pure aggregation — no DB, no NTE_*.
  * Live reads: app/lib/admin/usage/load.ts (audit_events, crm_*, collection_*).
  *
- * Admin shell import (Coder 1): app/components/admin/UsageByTenantReport.tsx
- * Route today: /admin/usage  (moves into the Admin shell when that lands)
+ * Shell: Coder 1 /admin + AskMikeAdminChrome. Import the report, not chrome:
+ *   import UsageByTenantReport from "../components/admin/UsageByTenantReport";
  */
 
 import { COLLECTIONS_PRODUCT_NAME, CRM_PRODUCT_NAME, PRODUCT_NAME } from "../../brand";
 import { tenantUiLabel } from "../../auth/tenantFilter";
+import { askMikeAdminApiHref, askMikeAdminHref } from "../../auth/askMikeAdmin";
 
 export const USAGE_PRODUCT_IDS = ["bi", "crm", "collections"] as const;
 export type UsageProductId = (typeof USAGE_PRODUCT_IDS)[number];
@@ -15,8 +16,8 @@ export type UsageProductId = (typeof USAGE_PRODUCT_IDS)[number];
 export const USAGE_DAYS_OPTIONS = [7, 30, 90] as const;
 export type UsageDays = (typeof USAGE_DAYS_OPTIONS)[number];
 
-export const USAGE_REPORT_HREF = "/admin/usage";
-export const USAGE_REPORT_API = "/api/admin/usage";
+export const USAGE_REPORT_HREF = askMikeAdminHref("usage");
+export const USAGE_REPORT_API = askMikeAdminApiHref("usage");
 
 export const USAGE_PRODUCT_LABELS: Record<UsageProductId, string> = {
   bi: PRODUCT_NAME,

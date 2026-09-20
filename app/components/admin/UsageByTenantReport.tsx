@@ -2,9 +2,8 @@
 
 /**
  * Master-only usage-by-tenant report UI.
- * Admin shell (Coder 1) should import this component — do not copy chrome.
+ * Lives under Coder 1 Ask Mike Admin chrome — do not copy that shell.
  *   import UsageByTenantReport from "../components/admin/UsageByTenantReport";
- * Live route until the shell merges: /admin/usage
  */
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";

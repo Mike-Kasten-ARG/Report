@@ -32,6 +32,7 @@ import { sessionAllowsMaster } from "./productAccess";
 
 export const ASK_MIKE_ADMIN_HREF = "/admin";
 export const ASK_MIKE_ADMIN_USERS_HREF = "/admin/users";
+export const ASK_MIKE_ADMIN_USAGE_HREF = "/admin/usage";
 export const ASK_MIKE_ADMIN_DENIED_HREF = "/forbidden";
 export const ASK_MIKE_ADMIN_LOGIN_HREF = "/login";
 export const ASK_MIKE_ADMIN_API_PREFIX = "/api/admin";
@@ -64,6 +65,13 @@ export const ASK_MIKE_ADMIN_NAV: AskMikeAdminNavItem[] = [
     name: "Overview",
     path: ASK_MIKE_ADMIN_HREF,
     owner: "coder-1",
+    ready: true,
+  },
+  {
+    id: "usage",
+    name: "Usage",
+    path: ASK_MIKE_ADMIN_USAGE_HREF,
+    owner: "coder-4",
     ready: true,
   },
 ];

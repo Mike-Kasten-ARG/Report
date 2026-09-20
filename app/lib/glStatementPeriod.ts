@@ -20,8 +20,8 @@ function asOfFromReporting(period: ReportingPeriod): StatementAsOf {
     period: period.fiscalPeriod,
     label: period.fiscalLabel,
     explicit: true,
-    availableYears: [period.fiscalYear],
-    availablePeriods: [period.fiscalPeriod],
+    availableYears: period.fiscalYear ? [period.fiscalYear] : [],
+    availablePeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   };
 }
 
@@ -40,7 +40,7 @@ export function statementAsOfForColumns(periods: GlPeriod[], searchParams: URLSe
     label: "—",
     explicit: false,
     availableYears: query.fiscalYear ? [query.fiscalYear] : [],
-    availablePeriods: [query.fiscalPeriod || 12],
+    availablePeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   };
 }
 

@@ -9,6 +9,7 @@ import {
   ASK_MIKE_ADMIN_HREF,
   ASK_MIKE_ADMIN_LOGIN_HREF,
   ASK_MIKE_ADMIN_NAV,
+  ASK_MIKE_ADMIN_USAGE_HREF,
   ASK_MIKE_ADMIN_USERS_HREF,
   askMikeAdminActor,
   askMikeAdminApiHref,
@@ -30,6 +31,9 @@ function read(rel: string) {
 test("Ask Mike Admin route and deny hrefs are stable", function () {
   assert.equal(ASK_MIKE_ADMIN_HREF, "/admin");
   assert.equal(ASK_MIKE_ADMIN_USERS_HREF, "/admin/users");
+  assert.equal(ASK_MIKE_ADMIN_USAGE_HREF, "/admin/usage");
+  assert.equal(askMikeAdminHref("usage"), "/admin/usage");
+  assert.equal(askMikeAdminApiHref("usage"), "/api/admin/usage");
   assert.equal(ASK_MIKE_ADMIN_DENIED_HREF, "/forbidden");
   assert.equal(ASK_MIKE_ADMIN_LOGIN_HREF, "/login");
   assert.equal(ASK_MIKE_ADMIN_API_PREFIX, "/api/admin");
@@ -69,11 +73,14 @@ test("path helpers stay on /admin and /api/admin", function () {
 test("overview nav is the only ready Coder 1 item and stays exact on /admin", function () {
   assert.deepEqual(readyAskMikeAdminNav(), [
     { id: "overview", name: "Overview", path: "/admin", owner: "coder-1", ready: true },
+    { id: "usage", name: "Usage", path: "/admin/usage", owner: "coder-4", ready: true },
   ]);
-  assert.equal(ASK_MIKE_ADMIN_NAV.length, 1);
+  assert.equal(ASK_MIKE_ADMIN_NAV.length, 2);
   assert.equal(askMikeAdminNavActive("/admin", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_HREF, [ASK_MIKE_ADMIN_HREF, ASK_MIKE_ADMIN_USERS_HREF]), false);
+  assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_HREF), false);
+  assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_USAGE_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_USERS_HREF), true);
   assert.equal(askMikeAdminNavActive("/crm", ASK_MIKE_ADMIN_HREF), false);
 });
