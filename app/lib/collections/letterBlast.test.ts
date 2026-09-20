@@ -169,6 +169,7 @@ test("parseLetterBlastBody ignores top-level to/recipients so blast cannot becom
   if (isLetterBlastParseError(parsed)) throw new Error("expected parse");
   assert.equal(parsed.preview, true);
   assert.deepEqual(parsed.overrides, { C1: "ap@acme.com" });
+  assert.deepEqual(parsed.invalidOverrides, { C2: "not-an-email" });
   assert.deepEqual(parsed.hints, { "INV-1": "C1" });
   assert.equal("to" in parsed, false);
   assert.equal(overrideForCustomer(parsed.overrides, "c1"), "ap@acme.com");
@@ -255,10 +256,14 @@ test("blast-email route is master-gated and stays on the letter send path", func
   assert.match(route, /loadLetterInvoices/);
   assert.doesNotMatch(route, /ALTER TABLE public\.nte_/i);
   assert.doesNotMatch(mail, /CREATE TABLE/i);
-  assert.match(mail, /sendBriefEmail/);
-  assert.match(mail, /buildCollectionLetterPdf/);
-  assert.match(mail, /to: \[resolution\.email\]/);
+  assert.doesNotMatch(mail, /sendBriefEmail/);
+  assert.match(mail, /dispatchMockLetterSend/);
+  assert.match(mail, /saveLetterSend/);
   assert.match(client, /Blast email/);
   assert.match(panel, /Xref not loaded|xref not loaded/);
   assert.match(panel, /this send only/);
+  assert.match(panel, /no live send|No live email/i);
+  assert.match(panel, /Preview message/);
+  assert.match(panel, /Preview PDF attachment/);
+  assert.match(panel, /Exact recipients preview/);
 });

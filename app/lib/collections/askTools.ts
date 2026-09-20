@@ -1,6 +1,7 @@
 import { loadCollectionsAgingSummary } from "./loadAging";
 import { getLetterheadSettings } from "./letterhead";
 import { listLetterHistory } from "./letterAssign";
+import { listLetterSends } from "./letterSendLedger";
 import { listLetterTypeMasters } from "./letterTypeStore";
 import { loadCollectionsManagerStrip } from "./loadManagerStrip";
 import { loadOverPromiseWorklist } from "./loadOverPromise";
@@ -15,6 +16,7 @@ import {
   compactKpisForAsk,
   compactLetterheadForAsk,
   compactLettersForAsk,
+  compactLetterSendsForAsk,
   compactOverPromiseForAsk,
   compactPromisesForAsk,
   compactTasksForAsk,
@@ -197,7 +199,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_letters",
     description:
-      "Collection letter status from assign / print / email history. Reads history only — does not send blast email or change letter templates. Master-only.",
+      "Collection letter status from assign / print / email history plus the outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send blast email. Live bulk send is blocked. Master-only.",
     parameters: {
       type: "object",
       properties: {
@@ -210,10 +212,11 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
       if (denied) return denied;
       const actionRaw = argText(args, "action").toLowerCase();
       const action = actionRaw === "assign" || actionRaw === "pdf" || actionRaw === "email" ? actionRaw : null;
+      const customerId = argText(args, "customer") || String(ctx.customer || "") || null;
       const events = await listLetterHistory({
         tenantId: String(ctx.tenantId || ""),
         filters: {
-          customerId: argText(args, "customer") || String(ctx.customer || "") || null,
+          customerId: customerId,
           invoiceId: null,
           letterTypeId: null,
           action: action,
@@ -222,10 +225,27 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
           limit: 100,
         },
       });
+      const sends = await listLetterSends({
+        tenantId: String(ctx.tenantId || ""),
+        filters: {
+          customerId: customerId,
+          invoiceId: null,
+          letterTypeId: null,
+          status: null,
+          from: null,
+          to: null,
+          limit: 100,
+        },
+      }).catch(function () {
+        return [];
+      });
       return {
         ok: true,
-        data: compactLettersForAsk(events),
-        sources: [src("Collection letter history", COLLECTIONS_LETTERS_HREF, "assign / print / email")],
+        data: {
+          ...compactLettersForAsk(events),
+          outbound: compactLetterSendsForAsk(sends),
+        },
+        sources: [src("Collection letter history", COLLECTIONS_LETTERS_HREF, "assign / print / outbound send ledger")],
         nextSteps: [
           step("Open Letters", COLLECTIONS_LETTERS_HREF),
           step("Open letter types", COLLECTIONS_LETTER_TYPES_HREF),

@@ -11,6 +11,8 @@ import {
   parseLetterTypesPayload,
   postCollectionLetterBlast,
   printCollectionLettersPdf,
+  fetchLetterSends,
+  LETTERS_SENDS_PATH,
 } from "./letterClient";
 
 test("parseLetterTypesPayload accepts locked array [{ id, name, key }]", function () {
@@ -146,6 +148,27 @@ test("postCollectionLetterBlast posts to blast-email and returns per-customer ro
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   });
   assert.equal(unauth.ok, false);
+  assert.equal(unauth.status, 401);
+});
+
+test("fetchLetterSends reads the outbound ledger", async function () {
+  const ok = await fetchLetterSends({ customerId: "C1" }, async function (url) {
+    assert.equal(String(url), LETTERS_SENDS_PATH + "?customerId=C1");
+    return new Response(
+      JSON.stringify({
+        events: [{ id: "s1", customerId: "C1", recipient: "ap@acme.com", status: "mocked" }],
+        sendMode: "mock",
+        liveSendEnabled: false,
+      }),
+      { status: 200 }
+    );
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.events.length, 1);
+  assert.equal(ok.liveSendEnabled, false);
+  const unauth = await fetchLetterSends(null, async function () {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+  });
   assert.equal(unauth.status, 401);
 });
 

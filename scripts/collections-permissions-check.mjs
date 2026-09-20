@@ -20,6 +20,7 @@ const exceptionStore = read("app/lib/collections/exceptionStore.ts");
 const followUps = read("app/lib/collections/followUpStore.ts");
 const letterTypes = read("app/lib/collections/letterTypeStore.ts");
 const letterAssign = read("app/lib/collections/letterAssign.ts");
+const letterSends = read("app/lib/collections/letterSendLedger.ts");
 const chasePause = read("app/lib/collections/chasePauseStore.ts");
 const customerLogos = read("app/lib/collections/customerLogos.ts");
 const letterhead = read("app/lib/collections/letterhead.ts");
@@ -29,6 +30,7 @@ const exceptionsSql = read("app/lib/collections/exceptions.sql");
 const followUpSql = read("app/lib/collections/task-follow-ups.sql");
 const letterTypesSql = read("app/lib/collections/letter-types.sql");
 const letterAssignSql = read("app/lib/collections/letter-assignments.sql");
+const letterSendsSql = read("app/lib/collections/letter-sends.sql");
 const chaseSql = read("app/lib/collections/chase-pauses.sql");
 const customerLogosSql = read("app/lib/collections/customer-logos.sql");
 const letterheadSql = read("app/lib/collections/letterhead.sql");
@@ -45,6 +47,7 @@ check(
 check("probe follow-ups", /SELECT 1 FROM public.collection_task_follow_ups LIMIT 0/.test(followUps));
 check("probe letter types", /SELECT 1 FROM public.collection_letter_types LIMIT 0/.test(letterTypes));
 check("probe letter assignments", /SELECT 1 FROM public.collection_letter_assignments LIMIT 0/.test(letterAssign));
+check("probe letter sends", /SELECT 1 FROM public.collection_letter_sends LIMIT 0/.test(letterSends));
 check("probe chase pauses", /SELECT 1 FROM public.collection_chase_pauses LIMIT 0/.test(chasePause));
 check("probe customer logos", /SELECT 1 FROM public.collection_customer_logos LIMIT 0/.test(customerLogos));
 check(
@@ -67,6 +70,7 @@ check("exceptions SQL is not NTE and not CRM", !/NTE_/.test(exceptionsSql) && /n
 check("owner SQL grants follow-ups", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(followUpSql));
 check("owner SQL grants letter types", /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(letterTypesSql));
 check("owner SQL grants letter assignments", /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(letterAssignSql));
+check("owner SQL grants letter sends", /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_sends TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_sends TO authenticator/.test(letterSendsSql));
 check("owner SQL grants chase pauses", /GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator/.test(chaseSql));
 check("owner SQL grants customer logos", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_customer_logos TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_customer_logos TO authenticator/.test(customerLogosSql));
 check(

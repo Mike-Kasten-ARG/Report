@@ -10,6 +10,7 @@ import { collectionsBucketHref, collectionsBucketLabel, type CollectionsBucket }
 import { emptyBrokenPtpLookup, fetchBrokenPtpLookup, type BrokenPtpLookup } from "../../lib/collections/brokenPtp";
 import { fetchLetterCustomers, type LetterCustomer } from "../../lib/collections/invoiceShape";
 import LetterBlastPanel from "../../components/collections/LetterBlastPanel";
+import LetterSendHistory from "../../components/collections/LetterSendHistory";
 import { selectedBlastPacksFromWorklist } from "../../lib/collections/letterBlast";
 import {
   STUB_LETTER_TYPES,
@@ -87,6 +88,7 @@ export default function CollectionLettersClient({
   const [flash, setFlash] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showBlast, setShowBlast] = useState(false);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   useEffect(
     function () {
@@ -492,6 +494,11 @@ export default function CollectionLettersClient({
           onError={function (message) {
             setActionError(message || null);
           }}
+          onRecorded={function () {
+            setHistoryRefresh(function (n) {
+              return n + 1;
+            });
+          }}
         />
       ) : null}
 
@@ -667,6 +674,8 @@ export default function CollectionLettersClient({
           })}
         </ul>
       ) : null}
+
+      <LetterSendHistory refreshKey={historyRefresh} />
 
       <p className="mt-6 text-xs text-m-text-muted">
         Drill URL: <code className="text-white/80">{collectionsBucketHref(bucket)}</code>
