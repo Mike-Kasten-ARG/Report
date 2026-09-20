@@ -121,6 +121,9 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_crm_predictions") >= 0);
   assert.ok(prompt.indexOf("get_crm_account_prep") >= 0);
   assert.ok(prompt.indexOf("get_crm_meeting_prep") >= 0);
+  assert.ok(prompt.indexOf("get_crm_territories") >= 0);
+  assert.ok(prompt.indexOf("get_crm_account_assignment") >= 0);
+  assert.ok(prompt.indexOf("get_crm_assignment_history") >= 0);
   assert.ok(prompt.indexOf("60-second") >= 0);
   assert.ok(prompt.indexOf("talk track") >= 0);
   assert.ok(prompt.indexOf("~120 words") >= 0);
@@ -148,7 +151,7 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(isCrmAskSurface("crm"));
   assert.equal(isCrmAskSurface("collections"), false);
   assert.equal(isCrmAskSurface("bi"), false);
-  assert.equal(CRM_ASK_TOOL_NAMES.length, 11);
+  assert.equal(CRM_ASK_TOOL_NAMES.length, 14);
   assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_coaching") >= 0);
   assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_predictions") >= 0);
   assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_account_prep") >= 0);
@@ -281,6 +284,11 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.ok(prepareQuote.indexOf("get_crm_quotes") >= 0);
   assert.equal(prepareQuote.indexOf("get_crm_account_prep"), -1);
   assert.equal(suggestCrmAskTools("prep inventory").indexOf("get_crm_account_prep"), -1);
+  const territory = suggestCrmAskTools("Which NY retail territory does CT cover?");
+  assert.ok(territory.indexOf("get_crm_territories") >= 0);
+  const owner = suggestCrmAskTools("Who owns this account and what is the assignment history from to?");
+  assert.ok(owner.indexOf("get_crm_account_assignment") >= 0);
+  assert.ok(owner.indexOf("get_crm_assignment_history") >= 0);
   const predict = suggestCrmAskTools("Which opps are likely to slip and which quotes expire?");
   assert.ok(predict.indexOf("get_crm_predictions") >= 0);
   for (let i = 0; i < predict.length; i++) {

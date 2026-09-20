@@ -201,10 +201,14 @@ test("CRM list APIs pass book scope", function () {
   const dash = readFileSync(join(root, "app/api/crm/opportunities/dash/route.ts"), "utf8");
   const quotes = readFileSync(join(root, "app/api/crm/quotes/route.ts"), "utf8");
   const quote = readFileSync(join(root, "app/api/crm/quotes/[id]/route.ts"), "utf8");
+  const territories = readFileSync(join(root, "app/api/crm/territories/route.ts"), "utf8");
+  const assignments = readFileSync(join(root, "app/api/crm/assignments/route.ts"), "utf8");
   assert.match(accounts, /scope: gated\.scope/);
   assert.match(account, /scope: gated\.scope/);
   assert.match(variance, /scope: gated\.scope/);
   assert.match(opps, /scope: gated\.scope/);
+  assert.match(territories, /gated\.scope/);
+  assert.match(assignments, /gated\.scope/);
   assert.match(opps, /actorId: gated\.userId/);
   assert.match(opps, /actorLabel: gated\.username/);
   assert.match(opps, /createCrmOpportunity/);
@@ -285,4 +289,9 @@ test("store probes crm_user_salesman and never CREATE / never ALTER nte_*", func
   assert.match(acl, /crmScopeAllowsOpportunity/);
   assert.match(acl, /crmAuthenticatedActor/);
   assert.match(acl, /Coder 5 import path/);
+  assert.match(acl, /canManageCrmAssignments/);
+  assert.match(acl, /matchTerritoryRule/);
+  assert.match(store, /loadAssignedCustomerNums/);
+  assert.match(store, /mergeBookCustomerNums/);
+  assert.doesNotMatch(store, /ALTER TABLE/i);
 });

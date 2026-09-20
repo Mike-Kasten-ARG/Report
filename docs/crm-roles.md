@@ -71,7 +71,7 @@ Master Settings → **CRM salesman** (`/master-settings/crm-salesman`) lists use
 - Quotes (via the same customer book)
 - Account variance — 404 if the account is outside the book
 
-No `crm_account_slsman` cache in this MVP. No Hermes product changes.
+Account ownership overlay (territories + `crm_account_assignments`) lives on BI and unions into the same book. See [`docs/crm-territories.md`](crm-territories.md). No Hermes product changes.
 
 ## Owner chips (CRM UI)
 

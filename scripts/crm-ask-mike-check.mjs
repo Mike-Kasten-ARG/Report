@@ -95,7 +95,10 @@ check(
     /get_crm_audit/.test(crmAskTools) &&
     /get_crm_predictions/.test(crmAskTools) &&
     /get_crm_account_prep/.test(crmAskTools) &&
-    /get_crm_meeting_prep/.test(crmAskTools)
+    /get_crm_meeting_prep/.test(crmAskTools) &&
+    /get_crm_territories/.test(crmAskTools) &&
+    /get_crm_account_assignment/.test(crmAskTools) &&
+    /get_crm_assignment_history/.test(crmAskTools)
 );
 check(
   "Prep this meeting uses Brief exports and account-prep loaders",
@@ -105,7 +108,7 @@ check(
     /loadCrmAccountPrep/.test(read("app/lib/crm/meetingPrepLoad.ts")) &&
     /listCrmQuotes/.test(read("app/lib/crm/meetingPrepLoad.ts")) &&
     /PrepThisMeetingButton/.test(read("app/crm/accounts/[id]/page.tsx")) &&
-    /PrepThisMeetingButton/.test(read("app/crm/today/CrmFieldClient.tsx")) &&
+    /PrepThisMeetingButton/.test(read("app/components/crm/CrmTodaySalespersonCard.tsx")) &&
     /CrmMeetingPrepHost/.test(read("app/crm/layout.tsx")) &&
     /demoJson/.test(read("app/api/crm/accounts/[id]/meeting-prep/route.ts"))
 );

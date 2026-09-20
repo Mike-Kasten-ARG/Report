@@ -116,6 +116,7 @@ Owner DML for the 2026-09-16 pack is done. Durable app rule: **probe catalog, sk
 | CRM `crm_*` / `nte_*` | Never CREATE; probe + 503 | **#164 LIVE** |
 | CRM book `crm_user_salesman` | Never CREATE; probe only | **LIVE** |
 | CRM contact overrides `crm_contact_overrides` | Probe first; CREATE IF NOT EXISTS on **BI** | App-owned email / phone / job title |
+| CRM territories + assignments | Probe first; CREATE IF NOT EXISTS on **BI** | `crm_territories`, `crm_account_assignments`, `crm_account_assignment_history`. Never ALTER `NTE_*`. |
 
 No further owner DDL is required for the 2026-09-16 pack unless `CRM_DATABASE_URL` is not `authenticator`. Post-pack owner SQL (product access, Collections logos/letterhead, CRM geo / quotes / SO GRANTs, `crm_user_salesman` GRANT) is in the app `*.sql` files above — **GRANT / CREATE IF NOT EXISTS only. No `NTE_*` ALTER. No Hermes product changes.**
 
@@ -288,6 +289,7 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 | `app/lib/nteReadIndexes.sql` | indexes on NTE extracts | BI | BI | **owner only** — not GET path; **never ADD COLUMN** |
 | `app/lib/crm/schema.sql` | crm_* + nte GRANT | CRM | CRM | **#164 canonical Pack B — applied** (pack adds `password_hash` REVOKE). Post-pack: quotes/SO SELECT, `crm_geo_cache`, crm_* follow-up columns. **No commission columns. No NTE_* ALTER.** |
 | `app/lib/crm/contactOverrides.sql` | `crm_contact_overrides` | CRM contacts | BI | App-owned email / phone / job-title overrides. Probe then CREATE IF NOT EXISTS on **BI** `DATABASE_URL`. Never ALTER `NTE_*`. |
+| `app/lib/crm/assignment.sql` | `crm_territories`, `crm_account_assignments`, `crm_account_assignment_history` | Ask Mike CRM book | BI | Territory + account assignment overlay. Probe then CREATE IF NOT EXISTS. Never ALTER `NTE_*`. Not Hermes. |
 | `app/lib/importHealth/schema.sql` | `import_health_snapshots` | Workspace Import health | BI | App-owned row-count snapshots for extract deltas. Probe then CREATE IF NOT EXISTS. **No NTE_* ALTER.** |
 | `app/lib/crm/activity.sql` | `crm_activities` | CRM | CRM | Schema lock |
 | `app/lib/crm/audit.sql` | `crm_audit_events` | CRM | CRM | Schema lock |
@@ -303,6 +305,9 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 | `memberships` | auth | BI | S/I/D | Expected | Pack A6 |
 | `tenant_product_access` | auth | BI | S/I/U/D | **#201 LIVE** | `productAccess.sql` |
 | `crm_user_salesman` | CRM book | BI | S/I/U/D | **LIVE** (never CREATE) | `crmRoles.sql` comment |
+| `crm_territories` | CRM book | BI | S/I/U/D | App SQL | `assignment.sql` |
+| `crm_account_assignments` | CRM book | BI | S/I/U/D | App SQL | `assignment.sql` |
+| `crm_account_assignment_history` | CRM book | BI | S/I | App SQL (append-only) | `assignment.sql` |
 | `crypt(text, text)` | auth | BI | EXECUTE | Login page already documents this wall | `GRANT EXECUTE … TO PUBLIC` |
 
 ---

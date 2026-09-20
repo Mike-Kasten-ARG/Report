@@ -52,6 +52,9 @@ test("BI core stores probe tables before CREATE on public", function () {
   probeBeforeCreate(read("app/lib/askSaved/store.ts"), "ask_mike_saved_prompts");
   probeBeforeCreate(read("app/lib/askSchedules/store.ts"), "ask_mike_schedules");
   probeBeforeCreate(read("app/lib/crm/contactOverrides.ts"), "crm_contact_overrides");
+  probeBeforeCreate(read("app/lib/crm/assignmentStore.ts"), "crm_territories");
+  probeBeforeCreate(read("app/lib/crm/assignmentStore.ts"), "crm_account_assignments");
+  probeBeforeCreate(read("app/lib/crm/assignmentStore.ts"), "crm_account_assignment_history");
   probeBeforeCreate(read("app/lib/importHealthStore.ts"), "import_health_snapshots");
 });
 
