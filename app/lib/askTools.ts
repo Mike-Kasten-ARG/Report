@@ -1484,6 +1484,8 @@ const ASK_TOOLS: AskToolDef[] = [
           residual: d.other,
           residualNote: d.trust && d.trust.residualNote,
           nonCash: d.nonCash,
+          unmappedAccounts: d.trust && d.trust.unmappedAccounts,
+          unmappedAccountCount: d.trust && d.trust.unmappedAccounts ? d.trust.unmappedAccounts.length : 0,
           source: d.source,
           use: d.use,
         },

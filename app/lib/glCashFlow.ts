@@ -1,9 +1,13 @@
 // @ts-nocheck
 import { formatMoneyCompact } from "./format/display";
 import {
+  cashFlowRoleSection,
+  isCashFlowMapped,
   lookupCashFlowGroupMap,
+  namedUnmappedActivity,
   normalizeGroupCode,
   type CashFlowGroupMap,
+  type CashFlowMapSection,
 } from "./glCashFlowMap";
 import {
   classifyGroup,
@@ -45,10 +49,22 @@ export type CfNonCashItem = {
   hint: string;
 };
 
+export type CfUnmappedAccount = {
+  glNum: string;
+  glDesc: string;
+  groupCode: string;
+  groupDesc: string;
+  amount: number;
+  heuristicRole: CfRole;
+  heuristicSection: CashFlowMapSection;
+  note: string;
+};
+
 export type CfTrust = {
   residual: number;
   residualNote: string;
   unmappedGroups: { code: string; desc: string; amount: number }[];
+  unmappedAccounts: CfUnmappedAccount[];
   classifiedGroupCount: number;
   skippedClosing: { code: string; desc: string; amount: number }[];
 };
@@ -128,11 +144,41 @@ type GroupAcc = {
   amount: number;
 };
 
+type AccountAcc = {
+  glNum: string;
+  glDesc: string;
+  groupCode: string;
+  groupDesc: string;
+  role: CfRole;
+  mapped: boolean;
+  side: "debit" | "credit";
+  statement: string;
+  endBal: number;
+  amount: number;
+};
+
 type MonthSnap = {
   key: string;
   cash: number;
   groups: Record<string, GroupAcc>;
+  accounts: Record<string, AccountAcc>;
 };
+
+function accountKey(glNum: string, groupCode: string) {
+  return String(glNum || "").trim() + "|" + normalizeGroupCode(groupCode);
+}
+
+function unmappedAccountNote(role: CfRole) {
+  const section = cashFlowRoleSection(role);
+  if (section === "residual") {
+    return "Has activity this span but is not on the O/I/F map. Heuristic could not classify it — leftover until CODER1_CASH_FLOW_ACTIVITY_MAP (or groupMap) names this account.";
+  }
+  return (
+    "Has activity this span but is not on the O/I/F map. Heuristic placed it on " +
+    section +
+    " for now — add the GL account or its group to CODER1_CASH_FLOW_ACTIVITY_MAP (or pass groupMap) so this list clears."
+  );
+}
 
 function round2(n: number) {
   return Math.round((n || 0) * 100) / 100;
@@ -224,8 +270,13 @@ function isBsKind(kind: string) {
   );
 }
 
-export function cashFlowRole(groupCode: string, statement: string, groupMap?: CashFlowGroupMap | null): CfRole {
-  const mapped = lookupCashFlowGroupMap(groupCode, groupMap);
+export function cashFlowRole(
+  groupCode: string,
+  statement: string,
+  groupMap?: CashFlowGroupMap | null,
+  glNum?: string | null
+): CfRole {
+  const mapped = lookupCashFlowGroupMap(groupCode, groupMap, glNum);
   if (mapped) return mapped;
 
   const kind = classifyGroup(groupCode);
@@ -419,17 +470,18 @@ function lineMeta(role: CfRole, kind: string, code: string): {
     }
     return { id: "finance_other", section: "financing", label: "Other financing", hint: "Other debt or equity", kind: "financing" };
   }
+  const namedSection = namedUnmappedActivity(code);
   return {
-    id: "residual_" + (code || "unknown").replace(/\s+/g, "_"),
-    section: "other",
+    id: "named_" + (code || "unknown").replace(/\s+/g, "_"),
+    section: namedSection,
     label: code || "Unmapped group",
-    hint: "Unmapped GL group — residual until the Coder 1 O/I/F map names this activity.",
-    kind: "residual",
+    hint: "Unmapped GL group with activity — named on " + namedSection + " until the O/I/F map places it. Not a residual dump.",
+    kind: namedSection === "investing" ? "investing" : namedSection === "financing" ? "financing" : "working_capital",
   };
 }
 
 function emptySnap(key: string): MonthSnap {
-  return { key: key, cash: 0, groups: {} };
+  return { key: key, cash: 0, groups: {}, accounts: {} };
 }
 
 function yearOfKey(key: string) {
@@ -478,10 +530,28 @@ function buildSnaps(periods: GlPeriod[], groupMap?: CashFlowGroupMap | null) {
     if (!key) continue;
     if (!byKey[key]) byKey[key] = emptySnap(key);
     const snap = byKey[key];
-    const role = cashFlowRole(row.groupCode, row.statement, groupMap);
+    const role = cashFlowRole(row.groupCode, row.statement, groupMap, row.glNum);
     const side = naturalBalance(row.groupCode, row.statement);
     const sheet = sheetForRole(role, row.groupCode, row.statement);
     if (role === "cash" && sheet === "BS") snap.cash += row.endBal;
+    const akey = accountKey(row.glNum, row.groupCode);
+    if (!snap.accounts[akey]) {
+      snap.accounts[akey] = {
+        glNum: String(row.glNum || ""),
+        glDesc: row.glDesc || row.glNum || row.groupCode,
+        groupCode: row.groupCode,
+        groupDesc: row.groupDesc || row.groupCode,
+        role: role,
+        mapped: isCashFlowMapped(row.groupCode, groupMap, row.glNum),
+        side: side,
+        statement: sheet,
+        endBal: 0,
+        amount: 0,
+      };
+    }
+    const acct = snap.accounts[akey];
+    if (sheet === "BS") acct.endBal += row.endBal;
+    else acct.amount += row.amount;
     if (!snap.groups[row.groupCode]) {
       snap.groups[row.groupCode] = {
         code: row.groupCode,
@@ -554,25 +624,45 @@ function statementForWindow(
   let depreciation = 0;
   let depSource: "pl" | "bs" | null = null;
 
+  const unmappedByKey: Record<string, CfUnmappedAccount> = {};
+  function rememberUnmapped(acc: AccountAcc, amount: number) {
+    if (acc.mapped || Math.abs(amount) < 0.5) return;
+    const key = accountKey(acc.glNum, acc.groupCode);
+    if (!unmappedByKey[key]) {
+      unmappedByKey[key] = {
+        glNum: acc.glNum,
+        glDesc: acc.glDesc,
+        groupCode: acc.groupCode,
+        groupDesc: acc.groupDesc,
+        amount: 0,
+        heuristicRole: acc.role,
+        heuristicSection: acc.role === "other" ? namedUnmappedActivity(acc.groupCode) : cashFlowRoleSection(acc.role),
+        note: unmappedAccountNote(acc.role),
+      };
+    }
+    unmappedByKey[key].amount = round2(unmappedByKey[key].amount + amount);
+  }
+
   for (let i = 0; i < snaps.keys.length; i++) {
     const key = snaps.keys[i];
     if (yearOfKey(key) !== year) continue;
     if (key > throughKey) continue;
     if (niMode === "month" && key !== throughKey) continue;
     const snap = snaps.byKey[key];
-    const codes = Object.keys(snap.groups);
-    for (let g = 0; g < codes.length; g++) {
-      const acc = snap.groups[codes[g]];
+    const acctKeys = Object.keys(snap.accounts);
+    for (let g = 0; g < acctKeys.length; g++) {
+      const acc = snap.accounts[acctKeys[g]];
       if (acc.statement === "BS") continue;
       const contrib = acc.side === "credit" ? acc.amount : -acc.amount;
+      rememberUnmapped(acc, contrib);
       if (acc.role === "income" || acc.role === "depreciation") netIncome += contrib;
       if (acc.role === "depreciation") {
         const addBack = acc.side === "credit" ? -acc.amount : acc.amount;
         depreciation += addBack;
         depSource = "pl";
-        const line = ensure(lineMeta("depreciation", classifyGroup(acc.code), acc.code));
+        const line = ensure(lineMeta("depreciation", classifyGroup(acc.groupCode), acc.groupCode));
         line.amount += addBack;
-        addGroupDetail(line, acc.code, acc.desc, addBack);
+        addGroupDetail(line, acc.groupCode, acc.groupDesc, addBack);
       }
     }
   }
@@ -581,34 +671,37 @@ function statementForWindow(
   niLine.amount += netIncome;
   niLine.end = netIncome;
 
-  const allCodes: string[] = [];
-  const beginGroups = beginSnap ? beginSnap.groups : {};
-  const endGroups = endSnap.groups;
-  const beginCodes = Object.keys(beginGroups);
-  const endCodes = Object.keys(endGroups);
-  for (let i = 0; i < beginCodes.length; i++) if (allCodes.indexOf(beginCodes[i]) < 0) allCodes.push(beginCodes[i]);
-  for (let i = 0; i < endCodes.length; i++) if (allCodes.indexOf(endCodes[i]) < 0) allCodes.push(endCodes[i]);
+  const allKeys: string[] = [];
+  const beginAccounts = beginSnap ? beginSnap.accounts : {};
+  const endAccounts = endSnap.accounts;
+  const beginKeys = Object.keys(beginAccounts);
+  const endKeys = Object.keys(endAccounts);
+  for (let i = 0; i < beginKeys.length; i++) if (allKeys.indexOf(beginKeys[i]) < 0) allKeys.push(beginKeys[i]);
+  for (let i = 0; i < endKeys.length; i++) if (allKeys.indexOf(endKeys[i]) < 0) allKeys.push(endKeys[i]);
 
   const skippedClosing: CfTrust["skippedClosing"] = [];
   const unmappedGroups: CfTrust["unmappedGroups"] = [];
   let classifiedGroupCount = 0;
 
-  for (let i = 0; i < allCodes.length; i++) {
-    const code = allCodes[i];
-    const endG = endGroups[code];
-    const beginG = beginGroups[code];
-    const sample = endG || beginG;
+  for (let i = 0; i < allKeys.length; i++) {
+    const key = allKeys[i];
+    const endA = endAccounts[key];
+    const beginA = beginAccounts[key];
+    const sample = endA || beginA;
     if (!sample || sample.statement === "IS") continue;
-    const beginBal = beginG ? beginG.endBal : 0;
-    const endBal = endG ? endG.endBal : 0;
+    const beginBal = beginA ? beginA.endBal : 0;
+    const endBal = endA ? endA.endBal : 0;
     const delta = endBal - beginBal;
     const impact = cashImpact(sample.side, delta);
     if (!impact && !beginBal && !endBal) continue;
+    rememberUnmapped(sample, impact);
 
     if (sample.role === "cash" || sample.role === "income") continue;
 
     if (sample.role === "equity_skip") {
-      if (Math.abs(impact) >= 0.5) skippedClosing.push({ code: code, desc: sample.desc, amount: round2(impact) });
+      if (Math.abs(impact) >= 0.5) {
+        skippedClosing.push({ code: sample.groupCode, desc: sample.groupDesc, amount: round2(impact) });
+      }
       continue;
     }
 
@@ -616,23 +709,31 @@ function statementForWindow(
       if (depSource === "pl") continue;
       depreciation += impact;
       depSource = "bs";
-      const line = ensure(lineMeta("depreciation", classifyGroup(code), code));
+      const line = ensure(lineMeta("depreciation", classifyGroup(sample.groupCode), sample.groupCode));
       line.amount += impact;
       line.begin += beginBal;
       line.end += endBal;
-      addGroupDetail(line, code, sample.desc, impact);
+      addGroupDetail(line, sample.groupCode, sample.groupDesc, impact);
       classifiedGroupCount += 1;
       continue;
     }
 
-    const meta = lineMeta(sample.role, classifyGroup(code), code);
+    const meta = lineMeta(sample.role, classifyGroup(sample.groupCode), sample.groupCode);
     const line = ensure(meta);
     line.amount += impact;
     line.begin += beginBal;
     line.end += endBal;
-    addGroupDetail(line, code, sample.desc, impact);
+    addGroupDetail(line, sample.groupCode, sample.groupDesc, impact);
     if (sample.role === "other") {
-      unmappedGroups.push({ code: code, desc: sample.desc, amount: round2(impact) });
+      let found = false;
+      for (let u = 0; u < unmappedGroups.length; u++) {
+        if (unmappedGroups[u].code === sample.groupCode) {
+          unmappedGroups[u].amount = round2(unmappedGroups[u].amount + impact);
+          found = true;
+          break;
+        }
+      }
+      if (!found) unmappedGroups.push({ code: sample.groupCode, desc: sample.groupDesc, amount: round2(impact) });
     } else {
       classifiedGroupCount += 1;
     }
@@ -704,7 +805,25 @@ function statementForWindow(
   const netChange = round2(endCash - beginCash);
   const explained = round2(operating + investing + financing + other);
   const tieDiff = round2(netChange - explained);
+  const unmappedAccounts = Object.keys(unmappedByKey)
+    .map(function (key) {
+      return unmappedByKey[key];
+    })
+    .sort(function (a, b) {
+      return Math.abs(b.amount) - Math.abs(a.amount);
+    });
+
   const residualBits: string[] = [];
+  if (unmappedAccounts.length) {
+    residualBits.push(
+      "Unmapped GL accounts with activity: " +
+        unmappedAccounts
+          .map(function (row) {
+            return row.glNum ? row.glNum + " (" + row.groupCode + ")" : row.groupCode;
+          })
+          .join(", ")
+    );
+  }
   if (unmappedGroups.length) {
     residualBits.push(
       "Unmapped groups " +
@@ -766,10 +885,13 @@ function statementForWindow(
   }
 
   const residualNote =
-    Math.abs(otherTotal) < 0.5 && Math.abs(tieDiff) < 0.5
-      ? "Every cash movement landed on operating, investing, or financing."
+    Math.abs(otherTotal) < 0.5 && Math.abs(tieDiff) < 0.5 && !unmappedAccounts.length
+      ? "Every cash movement landed on operating, investing, or financing. Every active GL account is on the O/I/F map."
       : residualBits.length
-        ? residualBits.join(". ") + "."
+        ? residualBits.join(". ") +
+          (unmappedAccounts.length
+            ? ". Heuristics may have placed them on a section — they still need an explicit map entry."
+            : ".")
         : "Leftover versus the change in cash after O/I/F. Not an invented reconciling bucket.";
 
   return {
@@ -795,6 +917,7 @@ function statementForWindow(
       residual: otherTotal,
       residualNote: residualNote,
       unmappedGroups: unmappedGroups,
+      unmappedAccounts: unmappedAccounts,
       classifiedGroupCount: classifiedGroupCount,
       skippedClosing: skippedClosing,
     },
