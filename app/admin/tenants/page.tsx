@@ -12,6 +12,9 @@ import {
 } from "../../lib/auth/adminTenants";
 import { MASTER_PRODUCT_FLAGS, type TenantProductFlags } from "../../lib/auth/productAccess";
 import { displayCode, displayStatus } from "../../lib/format/quality";
+import AskMikeAdminEmptyState from "../../components/admin/AskMikeAdminEmptyState";
+import AskMikeAdminErrorState from "../../components/admin/AskMikeAdminErrorState";
+import AskMikeAdminLoading from "../../components/admin/AskMikeAdminLoading";
 import TenantProductChecks from "./TenantProductChecks";
 
 type UnmappedTag = {
@@ -89,9 +92,9 @@ export default function AdminTenantsListPage() {
         deactivate.
       </p>
       {error ? (
-        <p className="mb-4 text-sm text-red-300" role="alert">
-          {error}
-        </p>
+        <div className="mb-4">
+          <AskMikeAdminErrorState error={error} />
+        </div>
       ) : null}
       {notice ? <p className="mb-4 text-sm text-emerald-300">{notice}</p> : null}
       {!canWrite ? (
@@ -200,8 +203,13 @@ export default function AdminTenantsListPage() {
       </form>
 
       <h2 className="text-sm font-semibold text-white mb-3">Existing tenants</h2>
-      {loading ? <p className="text-sm text-m-text-muted">Loading tenants…</p> : null}
-      {!loading && tenants.length === 0 ? <p className="text-sm text-m-text-muted">No tenants yet.</p> : null}
+      {loading ? <AskMikeAdminLoading label="Loading tenants" /> : null}
+      {!loading && !error && tenants.length === 0 ? (
+        <AskMikeAdminEmptyState
+          title="No tenants yet"
+          body="Add a company tag to create the first tenant. Matching NTE tags can be added from the list above when they appear."
+        />
+      ) : null}
       {!loading && tenants.length ? (
         <div className="overflow-x-auto table-scroll bg-m-card border border-m-border rounded-lg">
           <table className="w-full min-w-[40rem] text-sm">

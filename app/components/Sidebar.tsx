@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useState, useCallback, useEffect, useMemo } from "react";
+import AskMikeAdminEntry from "./admin/AskMikeAdminEntry";
 import AskMike from "./AskMike";
 import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
@@ -275,6 +276,7 @@ export default function Sidebar() {
           <Icon name="menu" size={20} />
         </button>
         <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" isMaster={isMaster} />
+        <AskMikeAdminEntry variant="chip" visible={isMaster} />
         <DemoChromeCluster compact />
         {canAskMike ? (
           <button
@@ -344,6 +346,9 @@ export default function Sidebar() {
         >
           {showLabels ? "Ask Mike" : "AI"}
         </button>
+        ) : null}
+        {isMaster ? (
+          <AskMikeAdminEntry variant="nav" visible className="mt-2" collapsed={!showLabels} />
         ) : null}
       </div>
       <SidebarFilters

@@ -1,6 +1,9 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import AskMikeAdminEmptyState from "../../components/admin/AskMikeAdminEmptyState";
+import AskMikeAdminErrorState from "../../components/admin/AskMikeAdminErrorState";
+import AskMikeAdminLoading from "../../components/admin/AskMikeAdminLoading";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
@@ -134,9 +137,9 @@ export default function AdminUsersPage() {
         the user can switch among assigned tenants.
       </p>
       {error ? (
-        <p className="mb-4 text-sm text-red-300" role="alert">
-          {error}
-        </p>
+        <div className="mb-4">
+          <AskMikeAdminErrorState error={error} />
+        </div>
       ) : null}
       {notice ? <p className="mb-4 text-sm text-emerald-300">{notice}</p> : null}
 
@@ -194,7 +197,13 @@ export default function AdminUsersPage() {
         </button>
       </form>
 
-      {loading ? <p className="text-sm text-m-text-muted">Loading…</p> : null}
+      {loading ? <AskMikeAdminLoading label="Loading users" /> : null}
+      {!loading && !error && users.length === 0 ? (
+        <AskMikeAdminEmptyState
+          title="No users yet"
+          body="Create a user to give them tenant memberships. Master logins stay limited to Auth.js Master."
+        />
+      ) : null}
       <div className="space-y-3">
         {users.map(function (u) {
           const seededMaster = u.username.toLowerCase() === "master";

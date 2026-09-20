@@ -5,8 +5,13 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
   ASK_MIKE_ADMIN_API_PREFIX,
+  ASK_MIKE_ADMIN_CHROME_LABEL,
   ASK_MIKE_ADMIN_DENIED_HREF,
+  ASK_MIKE_ADMIN_EMPTY_BODY,
+  ASK_MIKE_ADMIN_EMPTY_TITLE,
+  ASK_MIKE_ADMIN_ERROR_TITLE,
   ASK_MIKE_ADMIN_HREF,
+  ASK_MIKE_ADMIN_KICKER,
   ASK_MIKE_ADMIN_LOGIN_HREF,
   ASK_MIKE_ADMIN_NAV,
   ASK_MIKE_ADMIN_USAGE_HREF,
@@ -15,8 +20,10 @@ import {
   askMikeAdminApiHref,
   askMikeAdminHref,
   askMikeAdminNavActive,
+  askMikeAdminOverviewTiles,
   askMikeAdminPageDenyHref,
   canAccessAskMikeAdmin,
+  canShowAskMikeAdminChrome,
   isAskMikeAdminApiPath,
   isAskMikeAdminPath,
   readyAskMikeAdminNav,
@@ -56,6 +63,10 @@ test("only Auth.js Master opens Ask Mike Admin — CRM role=master is not enough
   assert.equal(canAccessAskMikeAdmin({ isMaster: false, is_master: false } as { isMaster: boolean; is_master: boolean; role?: string }), false);
   const crmMaster = { role: "master" } as { role: string };
   assert.equal(canAccessAskMikeAdmin(crmMaster as { isMaster?: boolean }), false);
+  assert.equal(canShowAskMikeAdminChrome({ isMaster: true }), true);
+  assert.equal(canShowAskMikeAdminChrome({ isMaster: false }), false);
+  assert.equal(canShowAskMikeAdminChrome(null), false);
+  assert.equal(canShowAskMikeAdminChrome(crmMaster as { isMaster?: boolean }), false);
 });
 
 test("path helpers stay on /admin and /api/admin", function () {
@@ -106,12 +117,45 @@ test("askMikeAdminActor mirrors crmAuthenticatedActor and records Master", funct
   });
 });
 
+test("overview launchpad lists ready sibling pages and keeps empty copy", function () {
+  assert.deepEqual(askMikeAdminOverviewTiles(), [
+    {
+      id: "usage",
+      name: "Usage",
+      path: "/admin/usage",
+      blurb: "Usage by tenant for BI, CRM, and Collections.",
+      icon: "bar-chart-3",
+    },
+    {
+      id: "tenants",
+      name: "Tenants",
+      path: "/admin/tenants",
+      blurb: "Tenant catalog, company tags, and product access.",
+      icon: "building-2",
+    },
+  ]);
+  assert.equal(ASK_MIKE_ADMIN_CHROME_LABEL, "Admin");
+  assert.equal(ASK_MIKE_ADMIN_KICKER, "Ask Mike Admin");
+  assert.equal(ASK_MIKE_ADMIN_EMPTY_TITLE, "Nothing to show yet");
+  assert.match(ASK_MIKE_ADMIN_EMPTY_BODY, /no rows/);
+  assert.equal(ASK_MIKE_ADMIN_ERROR_TITLE, "This page could not load");
+});
+
 test("shell, deny page, and middleware reuse existing Master session gates", function () {
   const contract = read("app/lib/auth/askMikeAdmin.ts");
   const gate = read("app/lib/auth/askMikeAdminGate.ts");
   const layout = read("app/admin/layout.tsx");
   const page = read("app/admin/page.tsx");
   const chrome = read("app/components/admin/AskMikeAdminChrome.tsx");
+  const entry = read("app/components/admin/AskMikeAdminEntry.tsx");
+  const empty = read("app/components/admin/AskMikeAdminEmptyState.tsx");
+  const error = read("app/components/admin/AskMikeAdminErrorState.tsx");
+  const sidebar = read("app/components/Sidebar.tsx");
+  const crmChrome = read("app/components/CrmChrome.tsx");
+  const collections = read("app/components/CollectionsShell.tsx");
+  const tenants = read("app/admin/tenants/page.tsx");
+  const tenantDetail = read("app/admin/tenants/[id]/page.tsx");
+  const usersPage = read("app/admin/users/page.tsx");
   const denied = read("app/forbidden/page.tsx");
   const middleware = read("middleware.ts");
   const usersApi = read("app/api/admin/users/route.ts");
@@ -120,6 +164,7 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   assert.doesNotMatch(contract, /from ["']\.\/sessionTenant["']/);
   assert.match(contract, /sessionAllowsMaster/);
   assert.match(contract, /from "\.\/productAccess"/);
+  assert.match(contract, /canShowAskMikeAdminChrome/);
   assert.match(gate, /requireMasterAdmin/);
   assert.match(gate, /from "\.\/sessionTenant"/);
   assert.match(gate, /from "\.\/askMikeAdmin"/);
@@ -127,7 +172,22 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   assert.match(layout, /askMikeAdminGate/);
   assert.match(layout, /AskMikeAdminChrome/);
   assert.match(page, /Ask Mike Admin/);
+  assert.match(page, /askMikeAdminOverviewTiles/);
+  assert.match(page, /AskMikeAdminEmptyState/);
   assert.match(chrome, /ASK_MIKE_ADMIN_NAV|readyAskMikeAdminNav/);
+  assert.match(chrome, /AskMikeAdminEmptyState/);
+  assert.match(entry, /canShowAskMikeAdminChrome/);
+  assert.match(entry, /data-testid="ask-mike-admin-chrome-entry"/);
+  assert.match(empty, /UiEmpty/);
+  assert.match(error, /role="alert"/);
+  assert.match(sidebar, /AskMikeAdminEntry/);
+  assert.match(crmChrome, /AskMikeAdminEntry/);
+  assert.match(collections, /AskMikeAdminEntry/);
+  assert.match(tenants, /AskMikeAdminEmptyState/);
+  assert.match(tenants, /AskMikeAdminErrorState/);
+  assert.match(tenantDetail, /AskMikeAdminErrorState/);
+  assert.match(usersPage, /AskMikeAdminEmptyState/);
+  assert.match(usersPage, /AskMikeAdminErrorState/);
   assert.match(denied, /Master only/);
   assert.match(denied, /does not have Master access/);
   assert.match(middleware, /redirectTo\(req, "\/forbidden"\)/);
@@ -137,6 +197,6 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /CREATE TABLE/i);
   assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /ALTER TABLE/i);
   assert.doesNotMatch(contract + gate + layout + page, /NTE_/);
-  assert.doesNotMatch(contract + gate + layout + page + chrome, /Hermes|Hoya|Fractional CFO|commission/i);
+  assert.doesNotMatch(contract + gate + layout + page + chrome + entry, /Hermes|Hoya|Fractional CFO|commission/i);
   assert.doesNotMatch(contract + gate, /new Auth|createSession|jwt\.sign/);
 });
