@@ -108,7 +108,7 @@ check(
     /loadCrmAccountPrep/.test(read("app/lib/crm/meetingPrepLoad.ts")) &&
     /listCrmQuotes/.test(read("app/lib/crm/meetingPrepLoad.ts")) &&
     /PrepThisMeetingButton/.test(read("app/crm/accounts/[id]/page.tsx")) &&
-    /PrepThisMeetingButton/.test(read("app/crm/today/CrmFieldClient.tsx")) &&
+    /PrepThisMeetingButton/.test(read("app/components/crm/CrmTodaySalespersonCard.tsx")) &&
     /CrmMeetingPrepHost/.test(read("app/crm/layout.tsx")) &&
     /demoJson/.test(read("app/api/crm/accounts/[id]/meeting-prep/route.ts"))
 );
