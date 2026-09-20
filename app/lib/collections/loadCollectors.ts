@@ -16,14 +16,19 @@ import {
   type CollectorChoice,
   type CollectorDesk,
 } from "./assignment";
-import { listAssignmentHistory, listAssignments, loadCollectorRoster } from "./assignmentStore";
+import {
+  listAssignmentHistory,
+  listAssignments,
+  loadCollectorRoster,
+} from "./assignmentStore";
 import { listLetterHistory } from "./letterAssign";
-import { LETTER_HISTORY_LIMIT_MAX } from "./letterHistory";
+import { LETTER_HISTORY_LIMIT_MAX, type LetterHistoryEvent } from "./letterHistory";
 import { loadCollectionTasks } from "./loadTasks";
 import { emptyCollectorPtpBook } from "./ptpConsume";
 import { loadCollectorPtpBook, loadCollectorPtpHistory } from "./ptpLoad";
-import { listNotes } from "./store";
+import { listNotes, type CollectionNote } from "./store";
 import type { CollectionTask } from "./tasks";
+import type { CollectorAssignment, CollectorAssignmentHistoryEntry } from "./assignment";
 
 export type CollectorsDeskPayload = {
   field: "owner";
@@ -51,7 +56,7 @@ export async function loadCollectorsDesk(opts: {
       companyTag: String(opts.companyTag || ""),
       tenantId: tenantId,
     }),
-    listAssignments(tenantId).catch(function () {
+    listAssignments(tenantId).catch(function (): CollectorAssignment[] {
       return [];
     }),
     loadCollectorRoster({ tenantId: tenantId, currentUsername: opts.username }).catch(function () {
@@ -60,7 +65,7 @@ export async function loadCollectorsDesk(opts: {
     loadCollectorPtpBook(tenantId).catch(function () {
       return emptyCollectorPtpBook();
     }),
-    listNotes(tenantId, { limit: 80 }).catch(function () {
+    listNotes(tenantId, { limit: 80 }).catch(function (): CollectionNote[] {
       return [];
     }),
     listLetterHistory({
@@ -74,10 +79,10 @@ export async function loadCollectorsDesk(opts: {
         to: null,
         limit: Math.min(80, LETTER_HISTORY_LIMIT_MAX),
       },
-    }).catch(function () {
+    }).catch(function (): LetterHistoryEvent[] {
       return [];
     }),
-    listAssignmentHistory(tenantId, { owner: owner || null, limit: 80 }).catch(function () {
+    listAssignmentHistory(tenantId, { owner: owner || null, limit: 80 }).catch(function (): CollectorAssignmentHistoryEntry[] {
       return [];
     }),
   ]);
@@ -121,18 +126,29 @@ export async function loadCollectorsDesk(opts: {
     brokenPromises: brokenPromisesForOwner(ptp.brokenPromises, byCustomer, owner),
     activity: collectorActivityFromSources({
       assignments: history,
-      notes: notes.concat(
-        ptpHistory.map(function (row) {
+      notes: notes
+        .map(function (row) {
           return {
             customerId: row.customerId,
-            customerName: row.customerId,
+            customerName: row.customerName,
             noteType: row.noteType,
             body: row.body,
             createdBy: row.createdBy,
             createdAt: row.createdAt,
           };
         })
-      ),
+        .concat(
+          ptpHistory.map(function (row) {
+            return {
+              customerId: row.customerId,
+              customerName: row.customerId,
+              noteType: row.noteType,
+              body: row.body,
+              createdBy: row.createdBy,
+              createdAt: row.createdAt,
+            };
+          })
+        ),
       letters: letters.map(function (row) {
         return {
           action: row.action,
