@@ -1,13 +1,13 @@
 /**
- * Soft-coord Coder 1 eligible-invoice population (#323).
+ * Soft-coord Coder 1 eligible-invoice population (#323 tip a3a3d89, now on main).
  *
  * Consume only:
  *   import { loadEligibleInvoicePopulation } from "./eligibleInvoices"
  *   const book = await loadEligibleInvoicePopulation({ companyTag })
  *
- * Probe-and-import when that module is present. Degrade if #323 is not on
- * this tree. Do not edit eligibleInvoices.ts / loadEligibleInvoices.ts and
- * do not run a second open-AR query from this lane.
+ * Probe-and-import so this lane never statically binds the Coder 1 loader.
+ * Degrade if the module is missing. Do not edit eligibleInvoices.ts /
+ * loadEligibleInvoices.ts and do not run a second open-AR query.
  */
 
 import type { CollectionException } from "./types";

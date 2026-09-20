@@ -61,6 +61,7 @@ test("applyExceptionsToEligiblePopulation flags Coder 1's book without loading o
   assert.equal(book.totals.remainingBalance, 40);
   assert.equal(book.invoices[0].excludeFromAging, true);
   assert.equal(book.invoices[0].excludeFromChase, true);
+  assert.equal(book.asOf, "2026-09-20");
   assert.match(book.note, /not treated as normal late payment/);
 });
 
@@ -91,18 +92,19 @@ test("consume path probes loadEligibleInvoicePopulation and does not edit the Co
   assert.match(MISSING_ELIGIBLE_POPULATION_NOTE, /eligibleInvoices\.ts lands/);
 
   const loaderPath = join(here, "eligibleInvoices.ts");
-  if (existsSync(loaderPath)) {
-    const loader = readFileSync(loaderPath, "utf8");
-    assert.match(loader, /export \{ loadEligibleOpenArInvoices as loadEligibleInvoicePopulation \}/);
-    assert.doesNotMatch(loader, /collection_exceptions/);
-  }
+  assert.equal(existsSync(loaderPath), true);
+  const loader = readFileSync(loaderPath, "utf8");
+  assert.match(loader, /export \{ loadEligibleOpenArInvoices as loadEligibleInvoicePopulation \}/);
+  assert.match(loader, /loadEligibleInvoicePopulation\(\{ companyTag \}\)/);
+  assert.doesNotMatch(loader, /collection_exceptions/);
+  assert.doesNotMatch(readFileSync(join(here, "loadEligibleInvoices.ts"), "utf8"), /collection_exceptions/);
 });
 
-test("probe-and-import degrades when the Coder 1 module is not on this tree", async function () {
+test("probe-and-import resolves loadEligibleInvoicePopulation when #323 is on this tree", async function () {
   const loader = await importEligibleInvoicePopulation();
   if (!existsSync(join(here, "eligibleInvoices.ts"))) {
     assert.equal(loader, null);
-  } else {
-    assert.equal(typeof loader, "function");
+    return;
   }
+  assert.equal(typeof loader, "function");
 });

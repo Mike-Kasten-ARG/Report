@@ -37,7 +37,7 @@ History is `collection_notes` with `note_type = exception_note`. No second notes
 | Drop excluded invoices | `agingInvoicesWithoutExceptions(invoices, exceptions)` |
 | Customer flag | `excludeFromAging` / `excludeFromChase` on context and summary |
 
-When [PR #323](https://github.com/MCubed-BI/WebAppData/pull/323) is present:
+[PR #323](https://github.com/MCubed-BI/WebAppData/pull/323) (`loadEligibleInvoicePopulation({ companyTag })`, tip `a3a3d89`) is on main. Consume that book; do not dual-write or edit the loader:
 
 ```ts
 import { loadEligibleInvoicePopulation } from "./eligibleInvoices";
@@ -47,7 +47,7 @@ const book = await loadEligibleInvoicePopulation({ companyTag });
 const flagged = applyExceptionsToEligiblePopulation(book, exceptions);
 ```
 
-`exceptionEligible.ts` probe-and-imports `loadEligibleInvoicePopulation` and degrades if the module is missing. Do not fork a second open-AR query. Do not edit the Coder 1 loader.
+`exceptionEligible.ts` probe-and-imports `loadEligibleInvoicePopulation` and degrades if the module is missing. Do not fork a second open-AR query. Open / in-review exceptions are excluded or flagged — they are not treated as normal late payment against the eligible population.
 
 Empty: no open exceptions → `excludeFromAging` is false; the invoice stays in the normal aging population.
 

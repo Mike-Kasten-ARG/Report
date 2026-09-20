@@ -93,8 +93,8 @@ export default function ExceptionsPanel({
       {open.length ? (
         <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
           {open.length === 1
-            ? "1 open exception — aging and late-payment chase should exclude or flag this account."
-            : open.length + " open exceptions — aging and late-payment chase should exclude or flag this account."}
+            ? "1 open exception — not treated as normal late payment against the eligible invoice population."
+            : open.length + " open exceptions — not treated as normal late payment against the eligible invoice population."}
         </p>
       ) : null}
 

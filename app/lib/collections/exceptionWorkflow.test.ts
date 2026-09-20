@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import {
   agingFlagForInvoice,
   agingInvoicesWithoutExceptions,
+  applyExceptionsToEligiblePopulation,
+  COLLECTIONS_ELIGIBLE_POPULATION_EXPORT,
   COLLECTIONS_EXCEPTIONS_API,
   COLLECTIONS_EXCEPTIONS_SUMMARY_API,
   openExceptionRows,
@@ -106,6 +108,7 @@ test("invoice-level exceptions flag that invoice; customer-level flags the accou
 test("Coder 1 contract helpers exclude or flag without writing aging loaders", function () {
   assert.equal(COLLECTIONS_EXCEPTIONS_API, "/api/collections/exceptions");
   assert.equal(COLLECTIONS_EXCEPTIONS_SUMMARY_API, "/api/collections/exceptions/summary");
+  assert.equal(COLLECTIONS_ELIGIBLE_POPULATION_EXPORT, "loadEligibleInvoicePopulation");
   const invoices = [
     { invoiceNum: "INV-1", customerKey: "C1" },
     { invoiceNum: "INV-2", customerKey: "C1" },
@@ -127,9 +130,20 @@ test("Coder 1 contract helpers exclude or flag without writing aging loaders", f
   assert.equal(remaining.length, 1);
   assert.equal(remaining[0].invoiceNum, "INV-2");
   assert.equal(openExceptionRows(rows).length, 1);
+  const book = applyExceptionsToEligiblePopulation(
+    { source: "eligible-open-ar", invoices: invoices.map(function (row) { return { ...row, balance: 10 }; }) },
+    rows
+  );
+  assert.equal(book.remaining[0].invoiceNum, "INV-2");
+  assert.equal(book.excluded[0].invoiceNum, "INV-1");
 });
 
 test("C5 summary counts open + in-review as the aging-exclude worklist", function () {
+  const summaryRoute = readFileSync(join(here, "../../api/collections/exceptions/summary/route.ts"), "utf8");
+  assert.match(summaryRoute, /customers: data\.customers/);
+  assert.match(summaryRoute, /byCustomerId: data\.byCustomerId/);
+  assert.match(summaryRoute, /openExceptions: openExceptionRows\(data\.openExceptions\)/);
+  assert.match(summaryRoute, /counts: data\.counts/);
   const summaries = summarizeExceptionsByCustomer([
     { customerId: "C1", customerName: "Acme", status: "open", exceptionType: "tax", updatedAt: "2026-09-18T01:00:00.000Z" },
     { customerId: "C1", customerName: "Acme", status: "in_review", exceptionType: "pricing", updatedAt: "2026-09-18T02:00:00.000Z" },
@@ -158,10 +172,16 @@ test("this lane does not write aging population or collector assignment", functi
   const store = readFileSync(join(here, "exceptionStore.ts"), "utf8");
   const aging = readFileSync(join(here, "aging.ts"), "utf8");
   const loadAging = readFileSync(join(here, "loadAging.ts"), "utf8");
+  const eligible = readFileSync(join(here, "eligibleInvoices.ts"), "utf8");
+  const loadEligible = readFileSync(join(here, "loadEligibleInvoices.ts"), "utf8");
   assert.match(contract, /Do not dual-write aging loaders/);
   assert.match(contract, /Do not write collection_exceptions, assignment tables/);
+  assert.match(contract, /loadEligibleInvoicePopulation\(\{ companyTag \}\)/);
   assert.equal(store.indexOf("collection_assignments"), -1);
   assert.equal(store.indexOf("createPromise("), -1);
   assert.equal(aging.indexOf("collection_exceptions"), -1);
   assert.equal(loadAging.indexOf("collection_exceptions"), -1);
+  assert.equal(eligible.indexOf("collection_exceptions"), -1);
+  assert.equal(loadEligible.indexOf("collection_exceptions"), -1);
+  assert.match(eligible, /export \{ loadEligibleOpenArInvoices as loadEligibleInvoicePopulation \}/);
 });

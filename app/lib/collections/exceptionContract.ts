@@ -7,12 +7,13 @@
  *   READ excludeFromAging / excludeFromChase and the helpers below.
  *   Do not dual-write aging loaders, eligible-invoice SQL, or nte_accounting_open_ar.
  *   Consume GET /api/collections/exceptions and /summary.
- *   When #323 is present:
+ *   #323 (a3a3d89) is on main as loadEligibleInvoicePopulation({ companyTag }).
  *     import { loadEligibleInvoicePopulation } from "./eligibleInvoices"
  *     const book = await loadEligibleInvoicePopulation({ companyTag })
  *     applyExceptionsToEligiblePopulation(book, exceptions)
- *   Probe-and-import lives in exceptionEligible.ts. Do not fork a second
- *   open-AR query from this lane.
+ *   Probe-and-import lives in exceptionEligible.ts and degrades if that
+ *   module is missing. Do not fork a second open-AR query. Do not edit
+ *   eligibleInvoices.ts / loadEligibleInvoices.ts.
  *
  * Coder 5 (collector ownership / queues):
  *   READ counts, openExceptions[], and byCustomerId from
@@ -37,7 +38,20 @@ export const COLLECTIONS_EXCEPTIONS_SUMMARY_API = "/api/collections/exceptions/s
 export const COLLECTIONS_EXCEPTIONS_CONTEXT_API = "/api/collections/context";
 
 export { EXCEPTION_TYPES, EXCEPTION_STATUSES };
+export {
+  applyExceptionsToEligiblePopulation,
+  importEligibleInvoicePopulation,
+  loadEligiblePopulationWithExceptions,
+  remainingEligibleAfterExceptions,
+  COLLECTIONS_ELIGIBLE_POPULATION_EXPORT,
+} from "./exceptionEligible";
 export type { ExceptionType, ExceptionStatus, ExceptionCustomerSummary, ExceptionAgingFlag };
+export type {
+  EligibleInvoiceLike,
+  EligiblePopulationLike,
+  ExceptionEligibleBook,
+  ExceptionFlaggedInvoice,
+} from "./exceptionEligible";
 
 export type CollectionsExceptionRow = Pick<
   CollectionException,
