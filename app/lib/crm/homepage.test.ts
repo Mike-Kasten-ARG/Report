@@ -102,6 +102,20 @@ test("homepage launch cards surface CRM modules including Ask Mike", function ()
     "audit",
     "ask-mike",
   ]);
+  const managerTiles = crmHomepageTiles(emptyCrmHomepageKpis(), { showCoaching: true });
+  assert.deepEqual(crmHomepageTileIds(managerTiles), [
+    "accounts",
+    "contacts",
+    "prospects",
+    "opportunities",
+    "quotes",
+    "today",
+    "audit",
+    "coaching",
+    "ask-mike",
+  ]);
+  assert.equal(crmHomepageActions({ showCoaching: true })[3].id, "coaching");
+  assert.equal(crmHomepageActions({ showCoaching: true })[3].href, "/crm/coaching");
   const cards = crmHomepageKpiCards(emptyCrmHomepageKpis());
   assert.deepEqual(
     cards.map(function (card) {
@@ -167,6 +181,7 @@ test("homepage leads with Ask your book / Predict wedge, not Collections chrome"
   assert.doesNotMatch(page, /Hermes/i);
   assert.doesNotMatch(ui, /ADD COLUMN|ALTER TABLE/i);
   assert.match(page, /Promise\.all\(\[loadCrmHomepage\(\), resolveCrmPageContext\(\)\]\)/);
+  assert.match(page, /showCoaching: showManagerExceptions/);
   assert.match(ui, /DataTimestamp/);
   assert.match(page, /asOf=/);
 });

@@ -11,6 +11,7 @@ import { CRM_OVERVIEW_ARTICLE } from "./overview";
 import { CRM_PROSPECTS_ARTICLE } from "./prospects";
 import { CRM_QUOTES_ARTICLE } from "./quotes";
 import { CRM_VARIANCE_ARTICLE } from "./variance";
+import { CRM_COACHING_ARTICLE } from "./coaching";
 
 /** Planned CRM Help slugs under /settings/help/crm/… */
 export const CRM_HELP_ARTICLE_SLUGS = [
@@ -26,6 +27,7 @@ export const CRM_HELP_ARTICLE_SLUGS = [
   "variance",
   "email-calendar",
   "ask-mike-predict",
+  "coaching",
 ] as const;
 
 export type CrmHelpArticleSlug = (typeof CRM_HELP_ARTICLE_SLUGS)[number];
@@ -44,6 +46,7 @@ export const CRM_HELP_ARTICLES: HelpArticle[] = [
   CRM_VARIANCE_ARTICLE,
   CRM_EMAIL_CALENDAR_ARTICLE,
   CRM_ASK_MIKE_PREDICT_ARTICLE,
+  CRM_COACHING_ARTICLE,
 ];
 
 export {
@@ -59,4 +62,5 @@ export {
   CRM_PROSPECTS_ARTICLE,
   CRM_QUOTES_ARTICLE,
   CRM_VARIANCE_ARTICLE,
+  CRM_COACHING_ARTICLE,
 };

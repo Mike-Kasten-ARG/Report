@@ -91,6 +91,7 @@ check(
     /get_crm_opportunities/.test(crmAskTools) &&
     /get_crm_quotes/.test(crmAskTools) &&
     /get_crm_open_opps_dash/.test(crmAskTools) &&
+    /get_crm_coaching/.test(crmAskTools) &&
     /get_crm_audit/.test(crmAskTools) &&
     /get_crm_predictions/.test(crmAskTools) &&
     /get_crm_account_prep/.test(crmAskTools) &&

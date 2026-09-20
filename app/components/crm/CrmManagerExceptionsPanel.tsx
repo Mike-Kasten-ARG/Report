@@ -1,4 +1,6 @@
+import Link from "next/link";
 import type { CrmInactivityPayload } from "../../lib/crm/inactivityExceptionsModel";
+import { CRM_COACHING_HREF } from "../../lib/crm/nav";
 
 export default function CrmManagerExceptionsPanel({
   data,
@@ -63,6 +65,15 @@ export default function CrmManagerExceptionsPanel({
           })}
         </ul>
       ) : null}
+
+      <p className="mt-4">
+        <Link
+          href={CRM_COACHING_HREF}
+          className="inline-flex min-h-10 items-center rounded-full border border-m-accent/40 bg-m-dark/60 px-3.5 text-sm font-medium text-white hover:border-m-accent hover:bg-m-card"
+        >
+          Open coaching workspace
+        </Link>
+      </p>
     </section>
   );
 }

@@ -53,6 +53,7 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskSurface("/crm/today"), "today");
   assert.equal(crmAskSurface("/crm/field"), "today");
   assert.equal(crmAskSurface("/crm/audit"), "audit");
+  assert.equal(crmAskSurface("/crm/coaching"), "coaching");
   assert.equal(crmAskSurfaceLabel("home"), "Home");
   assert.equal(crmAskSurfaceLabel("accounts"), "Accounts");
   assert.equal(crmAskSurfaceLabel("contacts"), "Contacts");
@@ -63,6 +64,7 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskSurfaceLabel("activity"), "Activity");
   assert.equal(crmAskSurfaceLabel("today"), "Today");
   assert.equal(crmAskSurfaceLabel("audit"), "Audit");
+  assert.equal(crmAskSurfaceLabel("coaching"), "Coaching");
   assert.equal(crmAskHref("home"), "/crm");
   assert.equal(crmAskHref("accounts"), "/crm/accounts");
   assert.equal(crmAskHref("contacts"), CRM_CONTACTS_HREF);
@@ -72,6 +74,7 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskHref("activity"), CRM_ACTIVITY_HREF);
   assert.equal(crmAskHref("today"), "/crm/today");
   assert.equal(crmAskHref("audit"), CRM_AUDIT_HREF);
+  assert.equal(crmAskHref("coaching"), "/crm/coaching");
   assert.equal(crmAccountIdFromPath("/crm/accounts/nte-1"), "nte-1");
   assert.equal(crmAccountIdFromPath("/crm/accounts"), "");
   assert.equal(crmAccountIdFromPath("/crm/contacts"), "");
@@ -112,6 +115,7 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(prompt.indexOf("get_crm_opportunities") >= 0);
   assert.ok(prompt.indexOf("get_crm_quotes") >= 0);
   assert.ok(prompt.indexOf("get_crm_open_opps_dash") >= 0);
+  assert.ok(prompt.indexOf("get_crm_coaching") >= 0);
   assert.ok(prompt.indexOf("get_crm_audit") >= 0);
   assert.ok(prompt.indexOf("get_crm_predictions") >= 0);
   assert.ok(prompt.indexOf("get_crm_account_prep") >= 0);
@@ -143,7 +147,8 @@ test("CRM system prompt stays off BI sales, Collections, and Hermes", function (
   assert.ok(isCrmAskSurface("crm"));
   assert.equal(isCrmAskSurface("collections"), false);
   assert.equal(isCrmAskSurface("bi"), false);
-  assert.equal(CRM_ASK_TOOL_NAMES.length, 10);
+  assert.equal(CRM_ASK_TOOL_NAMES.length, 11);
+  assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_coaching") >= 0);
   assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_predictions") >= 0);
   assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_account_prep") >= 0);
   assert.ok(CRM_ASK_TOOL_NAMES.indexOf("get_crm_meeting_prep") >= 0);
@@ -253,6 +258,8 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.ok(names.indexOf("get_crm_accounts") >= 0);
   const pipeline = suggestCrmAskTools("What is on the open opportunities dash?");
   assert.ok(pipeline.indexOf("get_crm_open_opps_dash") >= 0);
+  const coaching = suggestCrmAskTools("How is follow-up compliance and win rate on the coaching leaderboard?");
+  assert.ok(coaching.indexOf("get_crm_coaching") >= 0);
   const quotes = suggestCrmAskTools("What quotes are open?");
   assert.ok(quotes.indexOf("get_crm_quotes") >= 0);
   const prospects = suggestCrmAskTools("What open prospects do we have?");

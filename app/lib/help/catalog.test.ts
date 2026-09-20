@@ -201,7 +201,8 @@ test("CRM Help catalog is the planned /settings/help/crm/… articles", function
     }),
     CRM_HELP_ARTICLE_SLUGS.slice()
   );
-  assert.equal(crm.articles.length, 12);
+  assert.equal(crm.articles.length, 13);
+  assert.equal(helpArticleHref("crm", "coaching"), "/settings/help/crm/coaching");
   assert.equal(crm.articles[0].slug, "overview");
   assert.equal(crm.articles[0].featured, true);
   assert.equal(resolveHelpLocation("crm")?.article.slug, "overview");
