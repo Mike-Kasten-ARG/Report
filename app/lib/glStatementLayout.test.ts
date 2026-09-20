@@ -123,6 +123,8 @@ test("applyCashFlowLayout reorders and hides lines without changing section tota
     beginLabel: "Dec 2025",
     beginCash: 10,
     endCash: 20,
+    periodActivity: 10,
+    impliedEndCash: 20,
     netChange: 10,
     operating: 8,
     investing: -3,
@@ -132,6 +134,11 @@ test("applyCashFlowLayout reorders and hides lines without changing section tota
     depreciation: 0,
     ties: true,
     tieDiff: 0,
+    recon: {
+      status: "reconciled",
+      label: "RECONCILED",
+      note: "Beginning cash + period activity equals ending cash within 0.1%.",
+    },
     story: "Cash rose.",
     source: null,
     use: null,
@@ -177,6 +184,9 @@ test("applyCashFlowLayout reorders and hides lines without changing section tota
       return row.id === "ni";
     })
   );
+  assert.equal(applied.recon && applied.recon.status, "reconciled");
+  assert.equal(applied.periodActivity, 10);
+  assert.equal(applied.impliedEndCash, 20);
 });
 
 test("statement chrome keeps a Coder 4 filter slot and does not own branch filters", function () {

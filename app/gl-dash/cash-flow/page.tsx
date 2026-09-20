@@ -19,6 +19,7 @@ import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
 import StatementChrome from "../../components/StatementChrome";
 import StatementLayoutPicker from "../../components/StatementLayoutPicker";
+import StatementReconBadge from "../../components/StatementReconBadge";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { fmtAcct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
@@ -266,16 +267,16 @@ export default function GlCashFlowPage() {
           (data?.savedLayout ? " (saved for this customer)" : "")
         }
         badge={
-          <span
-            className={
-              "text-xs px-2.5 py-1 rounded-full border " +
-              (data?.ties
-                ? "text-green-300 border-green-500/40 bg-green-500/10"
-                : "text-amber-300 border-amber-500/40 bg-amber-500/10")
-            }
-          >
-            {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
-          </span>
+          data?.recon ? (
+            <StatementReconBadge recon={data.recon} />
+          ) : (
+            <StatementReconBadge
+              recon={{
+                status: data?.ties ? "reconciled" : "review_required",
+                label: data?.ties ? "RECONCILED" : "REVIEW REQUIRED",
+              }}
+            />
+          )
         }
         actions={
           <>
@@ -295,16 +296,16 @@ export default function GlCashFlowPage() {
       </StatementChrome>
 
       <div className="flex flex-wrap gap-2 mb-6" data-testid="cf-trust-strip">
-        <span
-          className={
-            "text-xs px-2.5 py-1 rounded-full border " +
-            (data?.ties
-              ? "text-green-300 border-green-500/40 bg-green-500/10"
-              : "text-amber-300 border-amber-500/40 bg-amber-500/10")
-          }
-        >
-          {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
-        </span>
+        {data?.recon ? (
+          <StatementReconBadge recon={data.recon} />
+        ) : (
+          <StatementReconBadge
+            recon={{
+              status: data?.ties ? "reconciled" : "review_required",
+              label: data?.ties ? "RECONCILED" : "REVIEW REQUIRED",
+            }}
+          />
+        )}
         {(data?.nonCash || []).length ? (
           <span className="text-xs px-2.5 py-1 rounded-full border text-teal-300 border-teal-500/40 bg-teal-500/10">
             Non-cash add-back {compactMoney(data.depreciation || 0)}
@@ -344,9 +345,71 @@ export default function GlCashFlowPage() {
       ) : null}
       <CashFlowUnmappedAccounts rows={data?.trust?.unmappedAccounts} />
 
+      <div
+        className="bg-m-card rounded-lg border border-m-border p-5 mb-6"
+        data-testid="cf-cash-recon"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Cash rollforward</p>
+            <p className="text-sm text-white mt-1">Beginning cash + period activity = ending cash</p>
+          </div>
+          {data?.recon ? <StatementReconBadge recon={data.recon} /> : null}
+        </div>
+        <div className="space-y-1.5 text-sm">
+          <div className="flex justify-between gap-4">
+            <span className="text-m-text-muted">Beginning cash{data?.beginLabel ? " · " + data.beginLabel : ""}</span>
+            <span className="tabular-nums text-white">{fmtAcct(data?.beginCash || 0)}</span>
+          </div>
+          <div className="flex justify-between gap-4">
+            <span className="text-m-text-muted">
+              + Period activity
+              <span className="block text-[10px] mt-0.5">
+                Operations {fmtAcct(data?.operating || 0)}
+                {" · "}
+                Investing {fmtAcct(data?.investing || 0)}
+                {" · "}
+                Financing {fmtAcct(data?.financing || 0)}
+              </span>
+            </span>
+            <span className={"tabular-nums font-medium " + moneyColor(data?.periodActivity || 0)}>
+              {fmtAcct(data?.periodActivity != null ? data.periodActivity : (data?.operating || 0) + (data?.investing || 0) + (data?.financing || 0))}
+            </span>
+          </div>
+          <div className="flex justify-between gap-4 pt-1 border-t border-m-border/50">
+            <span className="text-white">= Ending cash (rollforward)</span>
+            <span className="tabular-nums text-white font-semibold">
+              {fmtAcct(data?.impliedEndCash != null ? data.impliedEndCash : (data?.beginCash || 0) + (data?.operating || 0) + (data?.investing || 0) + (data?.financing || 0))}
+            </span>
+          </div>
+          <div className="flex justify-between gap-4">
+            <span className="text-m-text-muted">Ending cash (books){data?.asOfLabel ? " · " + data.asOfLabel : ""}</span>
+            <span className="tabular-nums text-white font-semibold">{fmtAcct(data?.endCash || 0)}</span>
+          </div>
+        </div>
+        {data?.recon?.note ? (
+          <p className="text-xs text-commentary mt-3">{data.recon.note}</p>
+        ) : null}
+      </div>
+
       <div className="flex flex-wrap items-stretch gap-2 mb-8">
         <BridgeCard label="Beginning cash" value={data?.beginCash || 0} sub={data?.beginLabel} color={COLORS.cash} />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
+        <div className="hidden md:flex items-center text-m-text-muted px-1">+</div>
+        <BridgeCard
+          label="Period activity"
+          value={
+            data?.periodActivity != null
+              ? data.periodActivity
+              : (data?.operating || 0) + (data?.investing || 0) + (data?.financing || 0)
+          }
+          sub="Operations + investing + financing"
+          color={COLORS.operating}
+          signed
+        />
+        <div className="hidden md:flex items-center text-m-text-muted px-1">=</div>
+        <BridgeCard label="Ending cash" value={data?.endCash || 0} sub={data?.asOfLabel} color={COLORS.cash} large />
+      </div>
+      <div className="flex flex-wrap items-stretch gap-2 mb-8">
         <BridgeCard
           label="Operations"
           value={data?.operating || 0}
@@ -354,7 +417,6 @@ export default function GlCashFlowPage() {
           color={COLORS.operating}
           signed
         />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
         <BridgeCard
           label="Investing"
           value={data?.investing || 0}
@@ -362,7 +424,6 @@ export default function GlCashFlowPage() {
           color={COLORS.investing}
           signed
         />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
         <BridgeCard
           label="Financing"
           value={data?.financing || 0}
@@ -370,8 +431,6 @@ export default function GlCashFlowPage() {
           color={COLORS.financing}
           signed
         />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
-        <BridgeCard label="Ending cash" value={data?.endCash || 0} sub={data?.asOfLabel} color={COLORS.cash} large />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
