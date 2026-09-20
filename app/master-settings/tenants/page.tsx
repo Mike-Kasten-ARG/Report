@@ -183,7 +183,7 @@ export default function TenantMasterPage() {
         <span className="text-white">nte_*</span> <span className="text-white">tenant_id</span> (for example{" "}
         <span className="text-white">mg</span>). Loading extract rows is not enough. After you add a tenant, pick it
         from Select tenant — master does not need a membership. Then attach end users in{" "}
-        <Link href="/master-settings/users" className="text-m-accent hover:underline">
+        <Link href="/admin/users" className="text-m-accent hover:underline">
           User Master
         </Link>
         . Map those users to Inform salesman codes on{" "}

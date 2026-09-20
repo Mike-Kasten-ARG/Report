@@ -155,13 +155,13 @@ export default function CrmSalesmanAdminPage() {
         <span className="text-white">public.crm_user_salesman</span>. Master sees all (
         <span className="text-white">*</span>). Manager sees the full tenant book — there is no
         manager→reps map. Salesperson is scoped from{" "}
-        <span className="text-white">nte_so_h.slsman</span>. Codes are loaded from existing Inform/NTE
+        <span className="text-white">nte_so_h.slsman</span>.         Codes are loaded from existing Inform/NTE
         reads; nothing here invents a salesman code. Coaching and the leaderboard
         roll every Inform code on one user into one salesperson. Extra aliases
         (tenant yb: yb / CT / H) are seeded in{" "}
         <span className="text-white">app/lib/crm/salespersonIdentity.ts</span> — no
         second identity table. Users are created in{" "}
-        <Link href="/master-settings/users" className="text-m-accent hover:underline">
+        <Link href="/admin/users" className="text-m-accent hover:underline">
           User Master
         </Link>
         .

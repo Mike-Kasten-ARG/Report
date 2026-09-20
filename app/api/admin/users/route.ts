@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
-import { requireMasterAdmin } from "../../../lib/auth/sessionTenant";
+import { requireAskMikeAdminApi } from "../../../lib/auth/askMikeAdminGate";
+import {
+  catalogPayload,
+  parseFiltersFromSearch,
+  serializeListedUsers,
+  serializeTenants,
+} from "../../../lib/admin/userMasterLoad";
+import { parseStringIds } from "../../../lib/admin/userMaster";
+import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../lib/audit";
 import {
   createUser,
   findUserById,
@@ -7,33 +15,34 @@ import {
   listMembershipTenants,
   listUsersWithMemberships,
   replaceMemberships,
+  replaceMembershipsDetailed,
   setUserActive,
+  setUserAllowedTabs,
+  setUserPassword,
 } from "../../../lib/auth/users";
-import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import { displayAllowedTabs, sanitizeGrantableTabIds } from "../../../lib/nav/tabs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function stringIds(value: unknown) {
-  if (!Array.isArray(value)) return [] as string[];
-  const out: string[] = [];
-  for (let i = 0; i < value.length; i++) {
-    const id = String(value[i] || "").trim();
-    if (id) out.push(id);
-  }
-  return out;
+function parseAllowedTabsBody(value: unknown) {
+  if (value == null) return undefined as undefined;
+  if (!Array.isArray(value)) throw new Error("allowedTabs must be an array");
+  return sanitizeGrantableTabIds(value);
 }
 
-export async function GET() {
-  const scoped = await requireMasterAdmin();
+export async function GET(request: Request) {
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   try {
+    const url = new URL(request.url);
+    const filters = parseFiltersFromSearch(url.searchParams);
     const [users, tenants] = await Promise.all([listUsersWithMemberships(), listActiveTenants()]);
     return NextResponse.json({
-      users: users,
-      tenants: tenants.map(function (t) {
-        return { id: t.id, name: t.name, companyTag: t.company_tag };
-      }),
+      users: serializeListedUsers(users, filters),
+      tenants: serializeTenants(tenants),
+      filters: filters,
+      ...catalogPayload(),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to list users" }, { status: 500 });
@@ -41,19 +50,37 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const scoped = await requireMasterAdmin();
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   try {
     const body = await request.json().catch(function () {
       return {};
     });
-    const tenantIds = stringIds(body.tenantIds);
+    const tenantIds = parseStringIds(body.tenantIds);
+    const allowedTabs = parseAllowedTabsBody(body.allowedTabs);
+    const role = body.role != null ? String(body.role || "") : undefined;
     const user = await createUser({
       username: String(body.username || ""),
       password: String(body.password || ""),
       isMaster: !!body.isMaster,
       tenantIds: tenantIds,
+      role: role,
+      allowedTabs: allowedTabs,
     });
+    if (Array.isArray(body.memberships) && body.memberships.length) {
+      const items: { tenantId: string; role?: string; allowedTabs?: string[] | null }[] = [];
+      for (let i = 0; i < body.memberships.length; i++) {
+        const row = body.memberships[i] as { tenantId?: string; role?: string; allowedTabs?: unknown };
+        const tenantId = String((row && row.tenantId) || "").trim();
+        if (!tenantId) continue;
+        items.push({
+          tenantId: tenantId,
+          role: row.role,
+          allowedTabs: row.allowedTabs == null ? allowedTabs : sanitizeGrantableTabIds(row.allowedTabs),
+        });
+      }
+      if (items.length) await replaceMembershipsDetailed(user.id, items);
+    }
     await writeAuditEvent({
       request: request,
       tenantId: scoped.tenant ? scoped.tenant.tenantId : tenantIds[0] || null,
@@ -67,8 +94,10 @@ export async function POST(request: Request) {
         username: user.username,
         isMaster: user.is_master,
         tenantIds: tenantIds,
+        role: role || null,
         active: true,
         passwordSet: true,
+        allowedTabs: allowedTabs == null ? null : allowedTabs,
       },
     });
     return NextResponse.json({
@@ -81,7 +110,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const scoped = await requireMasterAdmin();
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   try {
     const body = await request.json().catch(function () {
@@ -108,9 +137,24 @@ export async function PATCH(request: Request) {
         after: { active: body.active },
       });
     }
+    if (body.password != null) {
+      await setUserPassword(userId, String(body.password || ""));
+      const seeded = existing && existing.username.toLowerCase() === "master";
+      await writeAuditEvent({
+        request: request,
+        tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
+        actorUserId: scoped.userId,
+        actorUsername: scoped.username,
+        action: seeded ? AUDIT_ACTIONS.USER_MASTER_PASSWORD_RESET : AUDIT_ACTIONS.USER_PASSWORD_RESET,
+        entityType: "user",
+        entityId: userId,
+        summary: "Reset password for " + (existing && existing.username ? existing.username : userId),
+        after: { passwordChanged: true },
+      });
+    }
     if (Array.isArray(body.tenantIds)) {
-      const tenantIds = stringIds(body.tenantIds);
-      await replaceMemberships(userId, tenantIds);
+      const tenantIds = parseStringIds(body.tenantIds);
+      await replaceMemberships(userId, tenantIds, body.role ? String(body.role) : undefined);
       const afterMemberships = await listMembershipTenants(userId);
       const beforeSnap: { tenantId: string; tenantName: string; role: string }[] = [];
       for (let i = 0; i < beforeMemberships.length; i++) {
@@ -139,6 +183,19 @@ export async function PATCH(request: Request) {
         summary: "Updated tenant memberships for " + (existing && existing.username ? existing.username : userId),
         before: { memberships: beforeSnap },
         after: { memberships: afterSnap },
+      });
+    }
+    if (Array.isArray(body.allowedTabs) && body.tenantId) {
+      const nextTabs = sanitizeGrantableTabIds(body.allowedTabs);
+      await setUserAllowedTabs(userId, String(body.tenantId), nextTabs);
+      await auditTabPermissionsSave({
+        request: request,
+        tenantId: String(body.tenantId),
+        actorUserId: scoped.userId,
+        actorUsername: scoped.username,
+        entityId: userId,
+        summary: "Updated tab permissions for " + (existing && existing.username ? existing.username : userId),
+        after: { allowedTabs: displayAllowedTabs(nextTabs) },
       });
     }
     return NextResponse.json({ ok: true });

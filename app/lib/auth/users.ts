@@ -521,6 +521,46 @@ export async function setEndUserAllowedTabs(userId: string, tenantId: string, al
   const user = await findUserById(userId);
   if (!user) throw new Error("User not found");
   assertManageableEndUser(user);
+  return setUserAllowedTabs(user.id, tenantId, allowedTabs);
+}
+
+/** Ask Mike Admin User master — password reset for any user, including masters. */
+export async function setUserPassword(userId: string, password: string) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  if (!str(password)) throw new Error("Password is required");
+  const passwordHash = await hashPassword(password);
+  const sql = getSql();
+  await sql`
+    UPDATE public.users
+    SET password_hash = ${passwordHash}
+    WHERE id = ${user.id}::uuid
+  `;
+  return user;
+}
+
+export async function setUserMasterFlag(userId: string, isMaster: boolean) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  if (!isMaster && user.username.toLowerCase() === "master") {
+    throw new Error("The seeded master user cannot lose master");
+  }
+  if (!isMaster && user.is_master) {
+    const n = await countActiveMasters();
+    if (n <= 1 && user.active) throw new Error("Cannot remove the last master user");
+  }
+  const sql = getSql();
+  await sql`
+    UPDATE public.users
+    SET is_master = ${!!isMaster}
+    WHERE id = ${user.id}::uuid
+  `;
+  return findUserById(user.id);
+}
+
+export async function setUserAllowedTabs(userId: string, tenantId: string, allowedTabs: string[] | null) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
   const memberships = await listMembershipTenants(user.id);
   if (memberships.length === 0) throw new Error("User has no tenant membership");
   const wanted = str(tenantId);
@@ -540,4 +580,54 @@ export async function setEndUserAllowedTabs(userId: string, tenantId: string, al
   }
   await setMembershipAllowedTabs(user.id, matched.tenantId, allowedTabs);
   return matched.tenantId;
+}
+
+export type MembershipWriteItem = {
+  tenantId: string;
+  role?: string;
+  allowedTabs?: string[] | null;
+};
+
+/**
+ * Ask Mike Admin membership write. Keeps existing roles when omitted,
+ * applies per-tenant role + optional tab grants. No new tables.
+ */
+export async function replaceMembershipsDetailed(userId: string, items: MembershipWriteItem[]) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  const sql = getSql();
+  const existing = await listMembershipTenants(user.id);
+  const existingById: Record<string, MembershipTenant> = {};
+  for (let i = 0; i < existing.length; i++) existingById[existing[i].tenantId] = existing[i];
+  const resolved: { tenantId: string; role: MembershipRole; allowedTabs?: string[] | null }[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const tenant = await findActiveTenantById(items[i].tenantId);
+    if (!tenant) throw new Error("Tenant not found or inactive");
+    const prev = existingById[tenant.id];
+    const rawRole = str(items[i].role).toLowerCase();
+    if (rawRole && !isMembershipRole(rawRole)) throw new Error("Invalid permission role");
+    const role = rawRole
+      ? parseMembershipRole(rawRole)
+      : prev
+        ? prev.role
+        : DEFAULT_MEMBERSHIP_ROLE;
+    resolved.push({
+      tenantId: tenant.id,
+      role: role,
+      allowedTabs: items[i].allowedTabs,
+    });
+  }
+  await sql`DELETE FROM public.memberships WHERE user_id = ${user.id}::uuid`;
+  for (let i = 0; i < resolved.length; i++) {
+    const item = resolved[i];
+    await sql`
+      INSERT INTO public.memberships (user_id, tenant_id, role)
+      VALUES (${user.id}::uuid, ${item.tenantId}::uuid, ${item.role})
+    `;
+    if (item.allowedTabs !== undefined) {
+      await setMembershipAllowedTabs(user.id, item.tenantId, item.allowedTabs);
+    }
+  }
+  await pruneMembershipAllowedTabs(user.id);
+  return listMembershipTenants(user.id);
 }
