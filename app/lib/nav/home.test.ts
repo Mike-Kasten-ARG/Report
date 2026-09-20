@@ -77,7 +77,7 @@ test("master launchpad tiles match sidebar order and include User Master", funct
     masterNav.subtabs.map(function (tab) {
       return tab.path;
     }),
-    ["/master-settings/tenants", "/master-settings/users", "/master-settings/crm-salesman", "/master-settings/audit"]
+    ["/master-settings/tenants", "/master-settings/users", "/master-settings/crm-salesman", "/master-settings/audit", "/admin"]
   );
 });
 
@@ -117,6 +117,7 @@ test("legacy JWT without allowedTabs shows all grantable sections plus Workspace
 test("home path does not expand a random sidebar section", function () {
   assert.equal(expandedSectionName("/"), "");
   assert.equal(expandedSectionName("/no-access"), "");
+  assert.equal(expandedSectionName("/forbidden"), "");
   assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dashboard");
   assert.equal(expandedSectionName("/settings/freshness"), "Workspace");
   assert.equal(expandedSectionName("/settings/help"), "Workspace");

@@ -316,6 +316,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "User Master", path: "/master-settings/users" },
       { name: "CRM Salesman", path: "/master-settings/crm-salesman" },
       { name: "Audit Trail", path: "/master-settings/audit" },
+      { name: "Ask Mike Admin", path: "/admin" },
     ],
   },
 ];
@@ -425,7 +426,7 @@ function pathMatchesPrefix(path: string, prefix: string): boolean {
 
 export function tabIdForPagePath(pathname: string): string | null {
   const path = pathname || "/";
-  if (path === "/" || path === "/no-access") return null;
+  if (path === "/" || path === "/no-access" || path === "/forbidden") return null;
   if (path.startsWith("/login") || path.startsWith("/crm") || path.startsWith("/collections")) return null;
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
@@ -505,7 +506,7 @@ export function firstAllowedHref(opts: TabAccess): string {
 
 export function expandedSectionName(pathname: string): string {
   const path = pathname || "/";
-  if (path === "/" || path === "/no-access") return "";
+  if (path === "/" || path === "/no-access" || path === "/forbidden") return "";
   const id = tabIdForPagePath(pathname);
   if (!id) return "";
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
