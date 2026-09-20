@@ -17,6 +17,7 @@ import { fmtAcct, fmtPct } from "../lib/glFormat";
 import {
   PL_ACTUAL_BUDGET_COLUMNS,
   STATEMENT_MONEY_COLUMNS,
+  statementColumnDrills,
   statementColumnValue,
   type BuiltStatement,
   type StatementAccountRow,
@@ -90,7 +91,7 @@ function AmountCell({
   const cls =
     "px-3 py-2 text-right " +
     (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
-  if (href && col.format === "money" && value != null && (col.key === "current" || col.key === "ytd" || col.key === "priorYear")) {
+  if (href && statementColumnDrills(col) && value != null) {
     return (
       <td className={cls}>
         <Link href={href} className={"hover:underline " + moneyClass(value)}>
@@ -142,10 +143,12 @@ export default function GlStatementView({
     });
   }
 
-  function drillHref(line: StatementLineRow) {
-    const qs = querySuffix || "";
-    const join = qs.indexOf("?") >= 0 ? "&" : "?";
-    return "/gl-dash/statements/" + (kind === "bs" ? "bs" : "pl") + qs + join + "line=" + encodeURIComponent(line.id);
+  function drillHref(line: StatementLineRow, col: StatementMoneyColumn) {
+    const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
+    params.set("kind", kind);
+    params.set("stmtLine", line.id);
+    params.set("col", col.key);
+    return "/gl-dash/statements/variance?" + params.toString();
   }
 
   function activityHref(glNum: string) {
@@ -195,7 +198,7 @@ export default function GlStatementView({
       }
     >
       <p className="text-xs text-commentary mb-4">
-        {scope.note} {data.recon.note} Click a number to expand accounts, then open monthly activity. P&L compare:{" "}
+        {scope.note} {data.recon.note} Click a variance or amount to open accounts and monthly activity. P&L compare:{" "}
         {PL_ACTUAL_BUDGET_COLUMNS.map(function (col, i) {
           return (i ? " / " : "") + col.label;
         }).join("")}
@@ -270,7 +273,7 @@ export default function GlStatementView({
                               key={col.key}
                               money={line.money}
                               col={col}
-                              href={drillHref(line)}
+                              href={drillHref(line, col)}
                             />
                           );
                         })
@@ -291,7 +294,7 @@ export default function GlStatementView({
                                 const cls =
                                   "px-3 py-1.5 text-right text-xs " +
                                   (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
-                                if (col.key === "current" || col.key === "ytd") {
+                                if (statementColumnDrills(col)) {
                                   return (
                                     <td key={col.key} className={cls}>
                                       <Link href={activityHref(acct.glNum)} className={moneyClass(value == null ? 0 : value)}>

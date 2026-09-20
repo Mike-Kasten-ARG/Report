@@ -9,6 +9,7 @@ import {
 import {
   accountActivity,
   buildStatement,
+  lineActivity,
   emptyMapping,
   layoutLineChoices,
   mappingCatalog,
@@ -250,5 +251,43 @@ export async function loadAccountActivity(opts: {
     glNum: opts.glNum,
     scope: scoped.scope,
     months: accountActivity(scoped.periods, opts.glNum),
+  };
+}
+
+export async function loadStatementLineDrill(opts: {
+  request: Request;
+  companyTag: string | null;
+  tenantId?: string | null;
+  lineId: string;
+  kind?: StatementKind;
+}) {
+  const built = await loadBuiltStatement({
+    request: opts.request,
+    companyTag: opts.companyTag,
+    tenantId: opts.tenantId,
+    kind: opts.kind,
+  });
+  const lineId = String(opts.lineId || "").trim();
+  const line = built.lines.find(function (row) {
+    return row.id === lineId;
+  }) || null;
+  const accounts = built.accounts.filter(function (row) {
+    return row.lineId === lineId;
+  });
+  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const scoped = scopeFromRequest(opts.request, resolved.periods);
+  const glNums: string[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    if (glNums.indexOf(accounts[i].glNum) < 0) glNums.push(accounts[i].glNum);
+  }
+  return {
+    kind: built.kind,
+    title: built.title,
+    asOf: built.asOf,
+    layoutName: built.layoutName,
+    scope: scoped.scope,
+    line: line,
+    accounts: accounts,
+    months: lineActivity(scoped.periods, glNums),
   };
 }
