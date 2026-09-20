@@ -1,3 +1,4 @@
+import type { ExceptionStatus, ExceptionType } from "./exceptionModel";
 import type { CollectionNoteType } from "./noteModel";
 import type { PromiseStatus } from "./promiseModel";
 
@@ -35,4 +36,25 @@ export type CollectionNote = {
   body: string;
   createdBy: string | null;
   createdAt: string;
+};
+
+export type CollectionException = {
+  id: string;
+  tenantId: string;
+  customerId: string;
+  customerName: string;
+  invoiceNum: string | null;
+  invoiceIds: string[];
+  exceptionType: ExceptionType;
+  status: ExceptionStatus;
+  reason: string;
+  notes: string;
+  amount: number | null;
+  excludeFromAging: boolean;
+  excludeFromChase: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
 };

@@ -86,6 +86,7 @@ Still `DATABASE_URL` (not CRM). Probe first; skip CREATE when the table exists. 
 |-------|------------|-----------|
 | `collection_customer_logos` | S/I/U/D | `owner-setup.sql` + `customer-logos.sql` |
 | `collection_letterhead_settings` | S/I/U/D | `owner-setup.sql` + `letterhead.sql` |
+| `collection_exceptions` | S/I/U/D | `owner-setup.sql` + `exceptions.sql` |
 
 These GRANTs live in [`app/lib/collections/owner-setup.sql`](../app/lib/collections/owner-setup.sql). They are **not** Hermes B2B.
 
@@ -175,6 +176,7 @@ No further owner DDL is required for the 2026-09-16 pack unless `CRM_DATABASE_UR
 | `collection_chase_pauses` | S/I/U | **applied** |
 | `collection_customer_logos` | S/I/U/D | **owner-setup.sql (post-pack)** |
 | `collection_letterhead_settings` | S/I/U/D | **owner-setup.sql (post-pack)** |
+| `collection_exceptions` | S/I/U/D | **owner-setup.sql (post-pack)** |
 | schema `public` | USAGE | **applied** (Pack A1 also CREATE) |
 
 Exact GRANT SQL (applied 2026-09-16):
@@ -194,6 +196,7 @@ Post-pack logos / letterhead (owner SQL, not Hermes B2B):
 ```sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_customer_logos TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_letterhead_settings TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_exceptions TO authenticator;
 ```
 
 Full CREATE+GRANT: `app/lib/collections/owner-setup.sql` (**#163 LIVE**). **RLS NOT enabled** on `collection_*`. Do **not** ENABLE RLS without policies.
@@ -255,6 +258,7 @@ App: never CREATE on request path; probe + 503 `TODO(backend)` (**#164 LIVE**).
 | `ensureFollowUpSchema` | `collection_task_follow_ups` | Collections | **#163 LIVE** | S/I/U/D | **GRANTs applied** | A3 |
 | `ensureCustomerLogoSchema` | `collection_customer_logos` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
 | `ensureLetterheadSchema` | `collection_letterhead_settings` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
+| `ensureExceptionsSchema` | `collection_exceptions` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
 | `ensureImportHealthSchema` | `import_health_snapshots` | Workspace Import health | Probe + CREATE IF NOT EXISTS | S/I | **app SQL** | — |
 
 No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABASE_URL`, not app DDL. `crm_user_salesman` is probe-only on BI (never CREATE).
@@ -286,6 +290,7 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 | `app/lib/collections/task-follow-ups.sql` | follow-ups | Collections | BI | #163 |
 | `app/lib/collections/customer-logos.sql` | customer logos | Collections | BI | post-pack |
 | `app/lib/collections/letterhead.sql` | letterhead settings | Collections | BI | post-pack |
+| `app/lib/collections/exceptions.sql` | disputes / exceptions | Collections | BI | post-pack |
 | `app/lib/nteReadIndexes.sql` | indexes on NTE extracts | BI | BI | **owner only** — not GET path; **never ADD COLUMN** |
 | `app/lib/crm/schema.sql` | crm_* + nte GRANT | CRM | CRM | **#164 canonical Pack B — applied** (pack adds `password_hash` REVOKE). Post-pack: quotes/SO SELECT, `crm_geo_cache`, crm_* follow-up columns. **No commission columns. No NTE_* ALTER.** |
 | `app/lib/crm/contactOverrides.sql` | `crm_contact_overrides` | CRM contacts | BI | App-owned email / phone / job-title overrides. Probe then CREATE IF NOT EXISTS on **BI** `DATABASE_URL`. Never ALTER `NTE_*`. |

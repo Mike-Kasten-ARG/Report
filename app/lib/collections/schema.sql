@@ -18,6 +18,8 @@
 --
 -- Promise-to-pay + promise notes + call logs DDL: app/lib/collections/promises.sql
 -- Optional PTP columns (promised_at, paid_amount): owner-setup.sql; UI degrades if missing.
+-- Disputes + exceptions: app/lib/collections/exceptions.sql (owner-setup.sql).
+--   Coder 1 aging reads excludeFromAging; Coder 5 ownership reads /exceptions/summary.
 -- Owner one-shot (all collection_* tables + GRANTs): app/lib/collections/owner-setup.sql
 -- Company letterhead + sender: app/lib/collections/letterhead.sql
 --   public.collection_letterhead_settings (tenant_id PK, sender_name, logo_url)

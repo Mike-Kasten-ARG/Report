@@ -938,7 +938,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
   slug: "notes-promises",
   title: "Notes and promises",
   summary:
-    "Call logs and promise notes, plus promise-to-pay (PTP). Pending, kept, broken, or cancelled. Promised date and next follow-up are separate. A broken PTP is still pending after the promised date — or one marked broken.",
+    "Call logs and promise notes, plus promise-to-pay (PTP). Disputes and exceptions (short pay, missing POD, holds) stay off the normal late-payment chase. Pending, kept, broken, or cancelled. Promised date and next follow-up are separate.",
   sections: [
     {
       id: "what-it-is",
@@ -955,7 +955,33 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
             "Promise note — narrative next to a PTP (optional link to an existing promise).",
             "PTP — promised amount, promised date, next follow-up date, optional invoice tags. Status: pending (open), kept, broken, cancelled. Partial payments update remaining.",
             "Pause chase — while any PTP is still open (not kept, cancelled, or broken), chase can pause on that customer.",
+            "Dispute or exception — invoice dispute, short pay, unapplied cash, missing POD, pricing, tax, or account hold. Open and in-review rows are not treated as a normal late payment.",
           ],
+        },
+      ],
+    },
+    {
+      id: "disputes",
+      heading: "How disputes and exceptions work",
+      blocks: [
+        {
+          type: "p",
+          text: "Mark a dispute or exception from the same customer drawer as notes and PTP. Pick the type, add a reason, optional notes and invoice, then save. Status is Open, In review, Resolved, or Cancelled. Resolve or cancel when the item is no longer blocking chase.",
+        },
+        {
+          type: "ul",
+          items: [
+            "Invoice-level — tag the invoice so only that balance is excluded or flagged.",
+            "Account-level — leave the invoice blank (typical for an account hold).",
+            "History — status changes write an exception note on this customer. Filter history to Exception note.",
+            "Aging and chase — open and in-review exceptions tell those desks to exclude or flag the invoice, not treat it as ordinary past-due.",
+          ],
+        },
+        {
+          type: "callout",
+          tone: "note",
+          title: "Not a late payment",
+          text: "A missing proof of delivery or a pricing dispute is not the same as a customer who just has not paid. Mark it so the worklist can skip or flag it.",
         },
       ],
     },
@@ -1007,6 +1033,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
             "Letters drawer — you are already assigning a letter and the customer promised on that call.",
             "Task List — you only need the date on the calendar.",
             "Exceeding promise — open AR is bigger than promised $. That list is not the note log.",
+            "Dispute / exception — the balance is contested or blocked, not a normal late payment.",
           ],
         },
       ],
@@ -1021,6 +1048,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
             "Post the payment to the ledger. Record a partial on the PTP to update remaining, or mark kept after the books show it.",
             "Replace Customer 360. Notes are collector history; 360 is the health read.",
             "Show another tenant’s calls.",
+            "Post a credit or cash application. The exception is the collector flag; the books still need the credit or cash match.",
           ],
         },
       ],

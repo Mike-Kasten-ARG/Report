@@ -16,6 +16,7 @@ function read(rel) {
 
 const dbAccess = read("app/lib/collections/dbAccess.ts");
 const store = read("app/lib/collections/store.ts");
+const exceptionStore = read("app/lib/collections/exceptionStore.ts");
 const followUps = read("app/lib/collections/followUpStore.ts");
 const letterTypes = read("app/lib/collections/letterTypeStore.ts");
 const letterAssign = read("app/lib/collections/letterAssign.ts");
@@ -24,6 +25,7 @@ const customerLogos = read("app/lib/collections/customerLogos.ts");
 const letterhead = read("app/lib/collections/letterhead.ts");
 const ownerSql = read("app/lib/collections/owner-setup.sql");
 const promisesSql = read("app/lib/collections/promises.sql");
+const exceptionsSql = read("app/lib/collections/exceptions.sql");
 const followUpSql = read("app/lib/collections/task-follow-ups.sql");
 const letterTypesSql = read("app/lib/collections/letter-types.sql");
 const letterAssignSql = read("app/lib/collections/letter-assignments.sql");
@@ -36,7 +38,10 @@ const pkg = read("package.json");
 
 check("collections stay on DATABASE_URL", /getSql/.test(store) && /DATABASE_URL is not set/.test(db));
 check("collections do not use CRM_DATABASE_URL", !/CRM_DATABASE_URL/.test(store) && /CRM_DATABASE_URL/.test(crmDb));
-check("probe promises + notes", /SELECT 1 FROM public.collection_promises LIMIT 0/.test(store) && /SELECT 1 FROM public.collection_notes LIMIT 0/.test(store));
+check(
+  "probe promises + notes",
+  /to_regclass\('public\.collection_promises'\)/.test(store) && /to_regclass\('public\.collection_notes'\)/.test(store)
+);
 check("probe follow-ups", /SELECT 1 FROM public.collection_task_follow_ups LIMIT 0/.test(followUps));
 check("probe letter types", /SELECT 1 FROM public.collection_letter_types LIMIT 0/.test(letterTypes));
 check("probe letter assignments", /SELECT 1 FROM public.collection_letter_assignments LIMIT 0/.test(letterAssign));
@@ -48,6 +53,17 @@ check(
 );
 check("owner SQL grants promises", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator/.test(promisesSql));
 check("owner SQL grants notes", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_notes TO authenticator/.test(ownerSql));
+check(
+  "probe exceptions",
+  /to_regclass\('public\.collection_exceptions'\)/.test(exceptionStore) &&
+    /SELECT invoice_ids, exception_type, status, reason FROM public.collection_exceptions LIMIT 0/.test(exceptionStore)
+);
+check(
+  "owner SQL grants exceptions",
+  /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_exceptions TO authenticator/.test(ownerSql) &&
+    /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_exceptions TO authenticator/.test(exceptionsSql)
+);
+check("exceptions SQL is not NTE and not CRM", !/NTE_/.test(exceptionsSql) && /not CRM_DATABASE_URL/.test(exceptionsSql));
 check("owner SQL grants follow-ups", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(followUpSql));
 check("owner SQL grants letter types", /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(letterTypesSql));
 check("owner SQL grants letter assignments", /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(letterAssignSql));
@@ -60,6 +76,12 @@ check(
 );
 check("owner SQL is DATABASE_URL not CRM", /CRM_DATABASE_URL/.test(ownerSql) && /Do NOT run against CRM_DATABASE_URL/.test(ownerSql));
 check("npm test includes dbAccess", /collections\/dbAccess\.test\.ts/.test(pkg));
+check(
+  "npm test includes exceptions",
+  /collections\/exceptionModel\.test\.ts/.test(pkg) &&
+    /collections\/exceptionWorkflow\.test\.ts/.test(pkg) &&
+    /collections\/exceptionsSchema\.test\.ts/.test(pkg)
+);
 check("setup helper skips DDL when readable", /collectionsTablesReadable/.test(dbAccess) && /collectionsSetupHttpStatus/.test(dbAccess));
 
 let failed = 0;

@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import CollectionsCreateTaskForm from "../CollectionsCreateTaskForm";
 import { noteTypeLabel, parseNoteType, type CollectionNoteType } from "../../lib/collections/noteModel";
 import { promiseStatusLabel } from "../../lib/collections/ptpWorkflow";
-import type { CollectionNote, CollectionPromise } from "../../lib/collections/types";
+import type { CollectionException, CollectionNote, CollectionPromise } from "../../lib/collections/types";
 import { formatMoneyExact } from "../../lib/format/display";
+import ExceptionsPanel from "./ExceptionsPanel";
 
 export type PromiseNotesInvoice = {
   invoiceNum: string;
@@ -20,6 +21,9 @@ type CustomerContext = {
   pauseChase: boolean;
   setupNote?: string | null;
   capabilities?: { promisedAt?: boolean; paidAmount?: boolean };
+  exceptions?: CollectionException[];
+  exceptionSetupNote?: string | null;
+  excludeFromAging?: boolean;
 };
 
 function invoiceLabel(row: { invoiceNum?: string | null; invoiceIds?: string[] }) {
@@ -126,6 +130,9 @@ export default function PromiseNotesPanel({
             }),
             brokenPromises: Array.isArray(payload.brokenPromises) ? payload.brokenPromises : [],
             pauseChase: payload.pauseChase === true,
+            exceptions: Array.isArray(payload.exceptions) ? payload.exceptions : [],
+            exceptionSetupNote: payload.exceptionSetupNote || null,
+            excludeFromAging: payload.excludeFromAging === true,
           });
           setLoading(false);
         })
@@ -247,6 +254,44 @@ export default function PromiseNotesPanel({
     load();
   }
 
+  async function createException(body: Record<string, unknown>): Promise<boolean> {
+    setBusy("exception");
+    setError(null);
+    setFlash(null);
+    const res = await fetch("/api/collections/exceptions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await readJson(res);
+    setBusy(null);
+    if (!res.ok) {
+      setError((payload && payload.error) || "Could not save exception");
+      return false;
+    }
+    setFlash("Exception saved.");
+    load();
+    return true;
+  }
+
+  async function updateException(id: string, body: Record<string, unknown>) {
+    setBusy(id + ":exception");
+    setError(null);
+    const res = await fetch("/api/collections/exceptions/" + encodeURIComponent(id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await readJson(res);
+    setBusy(null);
+    if (!res.ok) {
+      setError((payload && payload.error) || "Could not update exception");
+      return;
+    }
+    setFlash("Exception updated.");
+    load();
+  }
+
   async function recordPartial(id: string) {
     const payment = partialById[id];
     setBusy(id + ":partial");
@@ -287,6 +332,11 @@ export default function PromiseNotesPanel({
           Chase paused — this account has a pending promise-to-pay.
         </p>
       ) : null}
+      {data && data.excludeFromAging ? (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
+          Open exception — do not treat this account as a normal late payment.
+        </p>
+      ) : null}
       {loading && !data ? <p className="text-sm text-m-text-muted">Loading notes and promises…</p> : null}
 
       <section className="ui-card space-y-3 p-4">
@@ -316,6 +366,17 @@ export default function PromiseNotesPanel({
       ) : (
         <p className="text-sm text-m-text-muted">No broken promises on this account.</p>
       )}
+
+      <ExceptionsPanel
+        customerId={customerId}
+        customerName={customerName}
+        invoices={invoiceOptions}
+        exceptions={data && Array.isArray(data.exceptions) ? data.exceptions : []}
+        setupNote={data ? data.exceptionSetupNote : null}
+        busy={busy}
+        onCreate={createException}
+        onUpdate={updateException}
+      />
 
       <section className="ui-card space-y-3 p-4">
         <h3 className="text-sm font-semibold text-white">Add promise note or call log</h3>
@@ -603,7 +664,7 @@ export default function PromiseNotesPanel({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[11px] uppercase tracking-wide text-m-text-muted">History · notes and status changes</h3>
           <div className="inline-flex rounded-lg border border-m-border p-0.5" role="tablist" aria-label="Note history filter">
-            {(["all", "call_log", "promise_note"] as const).map(function (id) {
+            {(["all", "call_log", "promise_note", "exception_note"] as const).map(function (id) {
               const selected = historyType === id;
               return (
                 <button
@@ -626,7 +687,13 @@ export default function PromiseNotesPanel({
           return historyType === "all" || row.noteType === historyType;
         }).length === 0 ? (
           <p className="text-sm text-m-text-muted">
-            {historyType === "promise_note" ? "No promise notes yet." : historyType === "call_log" ? "No call logs yet." : "No notes yet."}
+            {historyType === "promise_note"
+              ? "No promise notes yet."
+              : historyType === "call_log"
+                ? "No call logs yet."
+                : historyType === "exception_note"
+                  ? "No exception history yet."
+                  : "No notes yet."}
           </p>
         ) : (
           <ul className="space-y-2">

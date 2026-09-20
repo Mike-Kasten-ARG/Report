@@ -67,7 +67,7 @@ export default function CustomerContextDrawer({
       >
         <header className="flex items-start justify-between gap-3 border-b border-m-border p-4">
           <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customer context · notes</p>
+            <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customer context · notes and exceptions</p>
             <h2 id={titleId} className="mt-1 truncate text-lg font-semibold tracking-tight text-white">
               {customerName || customerId}
             </h2>

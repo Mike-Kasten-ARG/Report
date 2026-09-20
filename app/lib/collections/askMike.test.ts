@@ -160,6 +160,8 @@ test("suggestCollectionsAskTools never routes to BI sales tools", function () {
   assert.ok(names.indexOf("get_collections_aging") >= 0);
   const broke = suggestCollectionsAskTools("Who broke PTP?");
   assert.ok(broke.indexOf("get_collections_promises") >= 0);
+  const disputes = suggestCollectionsAskTools("Which invoices have an open dispute or missing POD?");
+  assert.ok(disputes.indexOf("get_collections_promises") >= 0);
   const chase = suggestCollectionsAskTools("What should we chase today?");
   assert.ok(chase.indexOf("get_collections_calendar") >= 0);
   const letters = suggestCollectionsAskTools("What is collection letter status?");
@@ -222,6 +224,18 @@ test("compact letters / promises / calendar / letterhead stay quote-sized", func
   assert.equal(promises.keptCount, 1);
   assert.equal(promises.topBroken[0].customerId, "A");
   assert.equal(promises.recentNotes[0].body, "Left voicemail");
+  assert.equal(promises.openExceptionCount, 0);
+
+  const withExceptions = compactPromisesForAsk(
+    [],
+    [],
+    [
+      { customerId: "A", exceptionType: "missing_pod", status: "open", excludeFromAging: true },
+      { customerId: "A", exceptionType: "tax", status: "resolved", excludeFromAging: false },
+    ]
+  );
+  assert.equal(withExceptions.openExceptionCount, 1);
+  assert.deepEqual(withExceptions.exceptionTypes, ["missing_pod"]);
 
   const over = compactOverPromiseForAsk({
     source: "collection-promises+open-ar",

@@ -12,8 +12,8 @@ import {
   parseNoteTypeFilter,
 } from "./noteModel";
 
-test("note types are promise_note and call_log", function () {
-  assert.deepEqual(NOTE_TYPES.slice(), ["call_log", "promise_note"]);
+test("note types are promise_note, exception_note, and call_log", function () {
+  assert.deepEqual(NOTE_TYPES.slice(), ["call_log", "promise_note", "exception_note"]);
   assert.equal(DEFAULT_NOTE_TYPE, "call_log");
 });
 
@@ -26,6 +26,8 @@ test("parseNoteType accepts aliases and defaults legacy notes to call_log", func
   assert.equal(parseNoteType("promise"), "promise_note");
   assert.equal(parseNoteType("Promise note"), "promise_note");
   assert.equal(parseNoteType("ptp"), "promise_note");
+  assert.equal(parseNoteType("exception"), "exception_note");
+  assert.equal(parseNoteType("dispute"), "exception_note");
   assert.equal(parseNoteType("nope"), "call_log");
   assert.equal(parseNoteType("nope", "promise_note"), "promise_note");
 });
@@ -34,13 +36,16 @@ test("parseNoteTypeFilter treats all/empty as no restriction", function () {
   assert.equal(parseNoteTypeFilter(""), null);
   assert.equal(parseNoteTypeFilter("all"), null);
   assert.equal(parseNoteTypeFilter("promise_note"), "promise_note");
+  assert.equal(parseNoteTypeFilter("exception_note"), "exception_note");
   assert.equal(parseNoteTypeFilter("call-log"), "call_log");
 });
 
 test("note labels stay product language", function () {
   assert.equal(noteTypeLabel("promise_note"), "Promise note");
+  assert.equal(noteTypeLabel("exception_note"), "Exception note");
   assert.equal(noteTypeLabel("call_log"), "Call log");
   assert.equal(noteTypeAuditLabel("ptp"), "promise note");
+  assert.equal(noteTypeAuditLabel("dispute"), "exception note");
   assert.equal(noteTypeAuditLabel(""), "call log");
 });
 
