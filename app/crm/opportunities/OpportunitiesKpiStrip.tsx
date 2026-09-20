@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import type { OpenOpportunitiesDash } from "../../lib/crm/opportunitiesDash";
 import { formatPct } from "../../lib/crm/opportunitiesDash";
+import { displayCrmOwner } from "../../lib/crm/ownerFilters";
 
 function Card({
   title,
@@ -35,7 +36,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 
 export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitiesDash }) {
   return (
-    <section aria-label="Open opportunities KPIs" className="mt-6">
+    <section aria-label="Manager dashboard KPIs" className="mt-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card title="Open by stage" subtitle="Lead and Quote only. Qualified migrated to Quote.">
           <div className="mt-1 grid grid-cols-2 gap-3">
@@ -105,7 +106,7 @@ export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitie
               {dash.byOwner.slice(0, 6).map(function (row) {
                 return (
                   <div key={row.owner} className="flex items-baseline justify-between gap-3 text-sm">
-                    <p className="truncate text-white">{row.owner}</p>
+                    <p className="truncate text-white">{displayCrmOwner(row.owner)}</p>
                     <p className="shrink-0 tabular-nums text-m-text-muted">
                       {row.count} · {formatCrmMoney(row.amount)}
                     </p>

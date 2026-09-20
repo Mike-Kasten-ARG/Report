@@ -12,7 +12,7 @@ export const CRM_ACCOUNTS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Accounts is the customer book for this tenant. Each row is a company already in the extract: name, account number, status, last-touch date, phone, email, and whether they are on credit hold. Click the name to open the account page.",
+          text: "Accounts is the customer book for this tenant. Each row is a company already in the extract: name, account number, status, last-touch date, phone, email, and whether they are on credit hold. Owner chips (H, Ct, Sb, Unassigned) narrow the list to that Inform book — Master is a role, not an owner. Click the name to open the account page.",
         },
         {
           type: "p",

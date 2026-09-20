@@ -44,6 +44,22 @@ Manager and master only (`role=manager` / master). Salespeople never see the who
 
 No new `crm_*` table. No `NTE_*` ALTER. No commissions.
 
+## Manager coaching workspace
+
+Manager and master only (`role=manager` / master) — the same gate as inactivity, not login-isMaster alone.
+
+`GET /api/crm/coaching` and `/crm/coaching` reuse book-scoped `crm_opportunities` + `crm_activities` + Today follow-ups. No new table. No quota/target table — coverage is open $ by stage and owner.
+
+**Metrics**
+
+- **Conversion** — Quote-or-Won ÷ all opportunities, Won ÷ all opportunities, Won/Lost MTD. Same funnel as Open Opps.
+- **Pipeline coverage** — open $ by Lead/Quote and by owner. No capacity/target object.
+- **Stale** — no logged call/email/note in 14 days, or `next_action_due` before today.
+- **Follow-up compliance** — on-time (due today + upcoming) ÷ follow-ups with a due date, America/New_York.
+- **Leaderboard** — salesperson rows ranked by won $ MTD, then open pipeline. Win rate is closed won ÷ won+lost.
+
+Home shows a Coaching tile and “Coach the book” chip for managers. Header nav stays Home | Accounts | Contacts | Pipeline | Manager Dashboard | Activity | Today | Audit. Coaching is not a header tab.
+
 ## Admin UI
 
 Master Settings → **CRM salesman** (`/master-settings/crm-salesman`) lists users and their `crm_user_salesman` rows, then add / edit / remove mappings. Available Inform codes come from `nte_so_h.slsman` (book source), falling back to `nte_invoice_h.slsman` — never invented. If a tenant has zero rows, **Seed master mappings** writes `slsman='*'` / `role=master` for existing master users only.
@@ -57,12 +73,26 @@ Master Settings → **CRM salesman** (`/master-settings/crm-salesman`) lists use
 
 No `crm_account_slsman` cache in this MVP. No Hermes product changes.
 
+## Owner chips (CRM UI)
+
+Accounts, Opportunities (+ dash), and Quotes show owner chips from the signed-in book:
+
+| Role | Chips |
+| --- | --- |
+| Salesperson | Their Inform codes only (example `H`) |
+| Manager | Team codes (example `H` `Ct` `Sb`) |
+| Admin / Master | `H` `Ct` `Sb` `Unassigned` |
+
+Master / `slsman='*'` is **not** an owner chip. Masters can **View as** Salesperson · H / Ct / Sb, Manager · H+Ct+Sb, or Admin · all (cookie preview; live `crm_user_salesman` is unchanged).
+
 ## Verify
 
-1. Master (`is_master` / `role=master`): full tenant accounts / pipeline; badge `Master · all`. `slsman='*'` alone is not Master.
+1. Master (`is_master` / `role=master`): full tenant accounts / pipeline; badge `Master · all`. `slsman='*'` alone is not Master. Owner chips include H / Ct / Sb / Unassigned — not Master.
 2. Manager row (`role=manager` + codes): that team’s accounts / owners; badge `Manager · H+Ct`. `slsman='*'` / no codes: full tenant; badge `Manager · full book` — not Master.
-3. Salesperson `CT`: customers on `nte_so_h` with `slsman = CT`, plus opportunities owned `CT`. Unassigned owners are hidden unless the account is in-book.
+3. Salesperson `CT`: customers on `nte_so_h` with `slsman = CT`, plus opportunities owned `CT`. Unassigned owners are hidden unless the account is in-book. Owner chips do not offer Unassigned.
 4. Direct URL to another rep’s account → 404.
 5. Variance on an in-book account loads; out-of-book does not.
 6. Manager / master: Home and Today show **Manager exceptions** (salespeople with zero `crm_activities` this Sunday–Saturday NY week). Empty copy when everyone logged.
 7. Salesperson: no whole-team inactivity list on Home, Today, or `GET /api/crm/exceptions/inactivity` (403).
+8. Manager / master: `/crm/coaching` and `GET /api/crm/coaching` load the book-scoped coaching workspace. Salesperson: empty “managers coach the book” copy; API 403.
+9. Manager with team codes: coaching leaderboard and coverage stay on those owners — not a Master-only gate.

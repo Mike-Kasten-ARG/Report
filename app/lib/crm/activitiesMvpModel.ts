@@ -4,10 +4,11 @@
  * Hard rule: no commission fields or copy. Not a CRM object.
  */
 
-import { isJunkPlaceholder, polishStoredText } from "../format/quality";
+import { polishStoredText } from "../format/quality";
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { crmRouteStatus } from "./schemaErrors";
+import { todayItemTitle as salespersonTodayTitle } from "./todayPresentation";
 
 export const CRM_ACTIVITIES_TABLE = "public.crm_activities";
 export const CRM_TODAY_HREF = "/crm/today";
@@ -27,7 +28,7 @@ export type CrmFollowUp = {
   nteCustomerId: string;
   account_id: string;
   opportunityId: string;
-  type: CrmActivityType | "next_action";
+  type: CrmActivityType | "next_action" | "meeting";
   body: string;
   followUpAt: string;
   follow_up_at: string;
@@ -35,9 +36,13 @@ export type CrmFollowUp = {
   createdBy: string;
   createdAt: string;
   href: string;
+  source?: string;
+  externalId?: string;
+  provider?: string;
+  subject?: string;
 };
 
-export type CrmTodayKind = CrmActivityType | "activity" | "opportunity" | "next_action";
+export type CrmTodayKind = CrmActivityType | "activity" | "opportunity" | "next_action" | "meeting";
 
 export type CrmTodayItem = CrmFollowUp & {
   kind: CrmTodayKind;
@@ -47,6 +52,19 @@ export type CrmTodayItem = CrmFollowUp & {
   next_action?: string;
   /** Live public.crm_opportunities.stage — same source as opp detail. */
   stage?: string;
+  title?: string;
+  name?: string;
+  accountName?: string;
+  account_name?: string;
+  opportunityName?: string;
+  opportunity_name?: string;
+  contactId?: string;
+  contact_id?: string;
+  contactName?: string;
+  contact_name?: string;
+  phone?: string;
+  phoneNumber?: string;
+  phone_number?: string;
 };
 
 const TYPE_ALIASES: Record<string, CrmActivityType> = {
@@ -251,17 +269,24 @@ export function mapCrmFollowUpRow(row: Record<string, unknown> | null | undefine
   );
   const opportunityId = text(row.opportunity_id != null ? row.opportunity_id : row.opportunityId);
   const followUpAt = isoStamp(row.follow_up_at != null ? row.follow_up_at : row.followUpAt);
+  const rawType = text(row.type != null ? row.type : row.note_type != null ? row.note_type : row.noteType)
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
   return withLiveFollowUpAliases({
     id: id,
     tenantId: text(row.tenant_id != null ? row.tenant_id : row.tenantId),
     accountCustNum: accountCustNum,
     opportunityId: opportunityId,
-    type: parseCrmActivityType(row.type != null ? row.type : row.note_type != null ? row.note_type : row.noteType),
+    type: rawType === "meeting" || rawType === "meet" ? ("meeting" as const) : parseCrmActivityType(rawType),
     body: polishStoredText(row.body == null ? (row.note == null ? "" : row.note) : row.body),
     followUpAt: followUpAt,
     createdBy: text(row.created_by != null ? row.created_by : row.createdBy),
     createdAt: isoStamp(row.created_at != null ? row.created_at : row.createdAt),
     href: crmFollowUpHref({ accountCustNum: accountCustNum, opportunityId: opportunityId }),
+    source: text(row.source),
+    externalId: text(row.external_id != null ? row.external_id : row.externalId),
+    provider: text(row.provider),
+    subject: text(row.subject),
   });
 }
 
@@ -288,6 +313,10 @@ export function todayEmptyCopy(): { title: string; body: string } {
 }
 
 export function crmActivityTypeLabel(value: unknown): string {
+  const raw = text(value)
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  if (raw === "meeting" || raw === "meet") return "Meeting";
   const type = parseCrmActivityType(value);
   if (type === "call") return "Call";
   if (type === "email") return "Email";
@@ -407,10 +436,23 @@ export function applyLiveOpportunityStages<T extends { opportunityId?: string | 
   return out;
 }
 
-export function todayItemTitle(row: Pick<CrmTodayItem, "opportunityId" | "accountCustNum">): string {
-  const opp = isJunkPlaceholder(row.opportunityId) ? "" : text(row.opportunityId);
-  const acct = isJunkPlaceholder(row.accountCustNum) ? "" : text(row.accountCustNum);
-  return opp || acct || "Open";
+export function todayItemTitle(
+  row: Pick<CrmTodayItem, "opportunityId" | "accountCustNum"> &
+    Partial<
+      Pick<
+        CrmTodayItem,
+        | "title"
+        | "name"
+        | "accountName"
+        | "account_name"
+        | "opportunityName"
+        | "opportunity_name"
+        | "contactName"
+        | "contact_name"
+      >
+    >
+): string {
+  return salespersonTodayTitle(row);
 }
 
 export function todaySummaryCopy(opts: { asOf?: string; overdue: number; dueToday: number }): string {

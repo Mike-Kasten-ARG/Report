@@ -34,11 +34,13 @@ import {
   type CrmTodayDueFilter,
   type CrmTodayItem,
 } from "./activitiesMvpModel";
+import { loadCrmContact, loadCrmContacts } from "./contacts";
 import { getCrmSql } from "./db";
-import { getCrmOpportunity, listCrmOpportunityStages } from "./opportunities";
+import { getCrmOpportunity, listCrmOpportunityStages, listCrmOpportunityTodayLabels } from "./opportunities";
 import { parseOpportunityStage } from "./opportunityModel";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import { applyTodaySalespersonLabels, humanContactName, humanCrmLabel, humanCustomerName, humanPhoneLabel } from "./todayPresentation";
 
 export {
   CRM_ACTIVITIES_TABLE,
@@ -83,6 +85,9 @@ type ActivityColumns = {
   subject: string | null;
   body: string;
   followUpAt: string | null;
+  source: string | null;
+  externalId: string | null;
+  provider: string | null;
   createdBy: string | null;
   createdAt: string;
 };
@@ -184,6 +189,9 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
     subject: pickColumn(available, SUBJECT_CANDIDATES),
     body: requireColumn(available, BODY_CANDIDATES, "body"),
     followUpAt: pickColumn(available, FOLLOW_UP_CANDIDATES),
+    source: pickColumn(available, ["source"]),
+    externalId: pickColumn(available, ["external_id"]),
+    provider: pickColumn(available, ["provider"]),
     createdBy: pickColumn(available, CREATED_BY_CANDIDATES),
     createdAt: requireColumn(available, CREATED_AT_CANDIDATES, "created_at"),
   };
@@ -216,6 +224,10 @@ function selectList(cols: ActivityColumns): string {
     (cols.followUpAt ? ident(cols.followUpAt) : "NULL") + " AS follow_up_at",
     (cols.createdBy ? ident(cols.createdBy) + "::text" : "NULL") + " AS created_by",
     ident(cols.createdAt) + " AS created_at",
+    (cols.subject ? ident(cols.subject) + "::text" : "NULL") + " AS subject",
+    (cols.source ? ident(cols.source) + "::text" : "NULL") + " AS source",
+    (cols.externalId ? ident(cols.externalId) + "::text" : "NULL") + " AS external_id",
+    (cols.provider ? ident(cols.provider) + "::text" : "NULL") + " AS provider",
   ].join(",\n        ");
 }
 
@@ -647,7 +659,8 @@ async function listDueOpportunityNextActions(opts: {
       if (!opportunityId) continue;
       const accountCustNum = text(row.account_cust_num);
       const due = followUpDateKey(row.next_action_due) || isoStamp(row.next_action_due);
-      const body = text(row.next_action) || text(row.name) || "Next action";
+      const opportunityName = humanCustomerName(row.name);
+      const body = text(row.next_action) || opportunityName || "Next action";
       const rawStage = text(row.stage) || text(row.opp_stage);
       const stage = rawStage ? parseOpportunityStage(rawStage) : "";
       out.push(
@@ -658,6 +671,10 @@ async function listDueOpportunityNextActions(opts: {
           tenantId: text(row.tenant_id),
           accountCustNum: accountCustNum,
           opportunityId: opportunityId,
+          opportunityName: opportunityName,
+          opportunity_name: opportunityName,
+          name: opportunityName,
+          title: opportunityName || "Follow-up",
           type: "next_action",
           body: body,
           nextAction: text(row.next_action),
@@ -673,6 +690,199 @@ async function listDueOpportunityNextActions(opts: {
     }
     return out;
   });
+}
+
+function pickAccountContact(contacts: Array<{ name?: string; phone?: string; isPrimaryEmail?: boolean | null }>): {
+  contactName: string;
+  phone: string;
+} {
+  let named = { contactName: "", phone: "" };
+  let withPhone = { contactName: "", phone: "" };
+  for (let i = 0; i < contacts.length; i++) {
+    const contactName = humanContactName(contacts[i].name);
+    const phone = humanPhoneLabel(contacts[i].phone);
+    if (!contactName && !phone) continue;
+    if (contacts[i].isPrimaryEmail && (contactName || phone)) {
+      return { contactName: contactName, phone: phone };
+    }
+    if (phone && !withPhone.phone) withPhone = { contactName: contactName, phone: phone };
+    if (contactName && !named.contactName) named = { contactName: contactName, phone: phone };
+  }
+  return withPhone.phone ? withPhone : named;
+}
+
+async function stampTodaySalespersonLabels(opts: {
+  tenantId: string;
+  items: CrmTodayItem[];
+  scope?: CrmBookScope | null;
+}): Promise<CrmTodayItem[]> {
+  if (!opts.items.length) return opts.items;
+  const opportunityIds: string[] = [];
+  const accountIds: string[] = [];
+  const contactIds: string[] = [];
+  const seenOpp: Record<string, true> = {};
+  const seenAcct: Record<string, true> = {};
+  const seenContact: Record<string, true> = {};
+  for (let i = 0; i < opts.items.length; i++) {
+    const row = opts.items[i];
+    const opportunityId = text(row.opportunityId);
+    const accountId = text(row.accountCustNum || row.accountId || row.nteCustomerId);
+    const contactId = text(row.contactId || row.contact_id);
+    if (opportunityId && !seenOpp[opportunityId.toLowerCase()]) {
+      seenOpp[opportunityId.toLowerCase()] = true;
+      opportunityIds.push(opportunityId);
+    }
+    if (accountId && !seenAcct[accountId.toLowerCase()]) {
+      seenAcct[accountId.toLowerCase()] = true;
+      accountIds.push(accountId);
+    }
+    if (contactId && !seenContact[contactId.toLowerCase()]) {
+      seenContact[contactId.toLowerCase()] = true;
+      contactIds.push(contactId);
+    }
+  }
+
+  let oppLabels: Awaited<ReturnType<typeof listCrmOpportunityTodayLabels>> = {};
+  try {
+    oppLabels = await listCrmOpportunityTodayLabels({ tenantId: opts.tenantId, opportunityIds: opportunityIds });
+  } catch {
+    oppLabels = {};
+  }
+
+  for (let i = 0; i < opportunityIds.length; i++) {
+    const label = oppLabels[opportunityIds[i]] || oppLabels[opportunityIds[i].toLowerCase()];
+    const contactId = label && text(label.contactId);
+    if (contactId && !seenContact[contactId.toLowerCase()]) {
+      seenContact[contactId.toLowerCase()] = true;
+      contactIds.push(contactId);
+    }
+    const accountId = label && text(label.nteCustomerId);
+    if (accountId && !seenAcct[accountId.toLowerCase()]) {
+      seenAcct[accountId.toLowerCase()] = true;
+      accountIds.push(accountId);
+    }
+  }
+
+  const accounts: Record<string, { name: string; phone: string }> = {};
+  const accountJobs = accountIds.slice(0, 24).map(function (accountId) {
+    return getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountId, scope: opts.scope })
+      .then(function (account) {
+        if (!account) return;
+        const name = humanCustomerName(account.name);
+        const phone = humanPhoneLabel(account.phone);
+        const packed = { name: name, phone: phone };
+        accounts[account.nteCustomerId] = packed;
+        accounts[account.nteCustomerId.toLowerCase()] = packed;
+        if (account.informCustomerId) {
+          accounts[account.informCustomerId] = packed;
+          accounts[account.informCustomerId.toLowerCase()] = packed;
+        }
+        if (account.accountNumber) {
+          accounts[account.accountNumber] = packed;
+          accounts[account.accountNumber.toLowerCase()] = packed;
+        }
+      })
+      .catch(function () {
+        return undefined;
+      });
+  });
+
+  const contacts: Record<string, { contactName: string; phone: string }> = {};
+  const contactJobs = contactIds.slice(0, 16).map(function (contactId) {
+    return loadCrmContact(contactId, { tenantId: opts.tenantId })
+      .then(function (loaded) {
+        if (!loaded || !loaded.contact) return;
+        const packed = {
+          contactName: humanContactName(loaded.contact.name),
+          phone: humanPhoneLabel(loaded.contact.phone),
+        };
+        contacts[contactId] = packed;
+        contacts[contactId.toLowerCase()] = packed;
+        if (loaded.contact.id) {
+          contacts[loaded.contact.id] = packed;
+          contacts[loaded.contact.id.toLowerCase()] = packed;
+        }
+      })
+      .catch(function () {
+        return undefined;
+      });
+  });
+
+  await Promise.all(accountJobs.concat(contactJobs));
+
+  const accountContacts: Record<string, { contactName: string; phone: string }> = {};
+  const needAccountContacts: string[] = [];
+  const seenNeed: Record<string, true> = {};
+  for (let i = 0; i < opts.items.length; i++) {
+    const row = opts.items[i];
+    const opportunityId = text(row.opportunityId);
+    const opp = opportunityId ? oppLabels[opportunityId] || oppLabels[opportunityId.toLowerCase()] : null;
+    const contactId = text(row.contactId || row.contact_id || (opp && opp.contactId));
+    if (contactId && (contacts[contactId] || contacts[contactId.toLowerCase()])) continue;
+    const accountId = text(row.accountCustNum || row.accountId || row.nteCustomerId || (opp && opp.nteCustomerId));
+    if (!accountId || seenNeed[accountId.toLowerCase()]) continue;
+    seenNeed[accountId.toLowerCase()] = true;
+    needAccountContacts.push(accountId);
+  }
+
+  const contactListJobs = needAccountContacts.slice(0, 12).map(function (accountId) {
+    return loadCrmContacts({
+      partyType: "",
+      contactType: "",
+      name: "",
+      email: "",
+      q: "",
+      nteCustomerId: accountId,
+      page: 1,
+      pageSize: 5,
+      lite: true,
+      tenantId: opts.tenantId,
+    })
+      .then(function (page) {
+        const picked = pickAccountContact(page.contacts || []);
+        if (!picked.contactName && !picked.phone) return;
+        accountContacts[accountId] = picked;
+        accountContacts[accountId.toLowerCase()] = picked;
+      })
+      .catch(function () {
+        return undefined;
+      });
+  });
+  await Promise.all(contactListJobs);
+
+  const out: CrmTodayItem[] = [];
+  for (let i = 0; i < opts.items.length; i++) {
+    const row = opts.items[i];
+    const opportunityId = text(row.opportunityId);
+    const opp = opportunityId ? oppLabels[opportunityId] || oppLabels[opportunityId.toLowerCase()] : null;
+    const accountId = text(row.accountCustNum || row.accountId || row.nteCustomerId || (opp && opp.nteCustomerId));
+    const account = accountId ? accounts[accountId] || accounts[accountId.toLowerCase()] : null;
+    const contactId = text(row.contactId || row.contact_id || (opp && opp.contactId));
+    const byContact = contactId ? contacts[contactId] || contacts[contactId.toLowerCase()] : null;
+    const byAccount = accountId ? accountContacts[accountId] || accountContacts[accountId.toLowerCase()] : null;
+    const stamped = applyTodaySalespersonLabels(row, {
+      accountName: humanCustomerName(row.accountName) || (account && account.name) || (opp && opp.accountName),
+      opportunityName: humanCustomerName(row.opportunityName) || (opp && opp.name),
+      name: humanCustomerName(row.name) || (opp && opp.name),
+      contactId: contactId,
+      contactName: humanContactName(row.contactName) || (byContact && byContact.contactName) || (byAccount && byAccount.contactName),
+      phone:
+        humanPhoneLabel(row.phone) ||
+        (byContact && byContact.phone) ||
+        (byAccount && byAccount.phone) ||
+        (account && account.phone),
+      nextAction: humanCrmLabel(row.nextAction) || humanCrmLabel(row.next_action),
+      body: row.body,
+    });
+    out.push({
+      ...row,
+      ...stamped,
+      accountCustNum: row.accountCustNum || accountId,
+      contactId: contactId || row.contactId,
+      contact_id: contactId || row.contact_id,
+    });
+  }
+  return out;
 }
 
 export async function listCrmTodayFollowUps(opts: {
@@ -739,16 +949,22 @@ export async function listCrmTodayFollowUps(opts: {
     if (crmScopeSeesAll(opts.scope)) return true;
     return crmScopeAllowsCustomer(opts.scope, row.accountCustNum);
   });
-  liveItems.sort(compareCrmTodayItems);
+  let labeled = liveItems;
+  try {
+    labeled = await stampTodaySalespersonLabels({ tenantId: opts.tenantId, items: liveItems, scope: opts.scope });
+  } catch {
+    labeled = liveItems;
+  }
+  labeled.sort(compareCrmTodayItems);
   const overdue: CrmTodayItem[] = [];
   const dueToday: CrmTodayItem[] = [];
   const upcoming: CrmTodayItem[] = [];
-  for (let i = 0; i < liveItems.length; i++) {
-    if (liveItems[i].due === "overdue") overdue.push(liveItems[i]);
-    else if (liveItems[i].due === "upcoming") upcoming.push(liveItems[i]);
-    else dueToday.push(liveItems[i]);
+  for (let i = 0; i < labeled.length; i++) {
+    if (labeled[i].due === "overdue") overdue.push(labeled[i]);
+    else if (labeled[i].due === "upcoming") upcoming.push(labeled[i]);
+    else dueToday.push(labeled[i]);
   }
-  const followUps = due === "overdue" ? overdue : due === "today" ? dueToday : due === "upcoming" ? upcoming : liveItems;
+  const followUps = due === "overdue" ? overdue : due === "today" ? dueToday : due === "upcoming" ? upcoming : labeled;
   return {
     asOf: asOf,
     timezone: CRM_TODAY_TZ,

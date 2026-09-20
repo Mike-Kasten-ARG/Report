@@ -22,7 +22,7 @@ type AccountsCachePayload = {
   sort: "name" | "near";
 };
 
-export default function AccountsListClient({ q }: { q: string }) {
+export default function AccountsListClient({ q, owner }: { q: string; owner?: string }) {
   const [accounts, setAccounts] = useState<CrmAccount[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,7 @@ export default function AccountsListClient({ q }: { q: string }) {
       setError("");
       const origin = nearMe.status === "ready" && nearMe.origin ? nearMe.origin : null;
       const demoOn = demoCacheFlag();
-      const suffix = listCacheSuffix([q, origin && origin.lat, origin && origin.lng]);
+      const suffix = listCacheSuffix([q, owner, origin && origin.lat, origin && origin.lng]);
       const cached = readListCache<AccountsCachePayload>(CRM_ACCOUNTS_CACHE_KIND, suffix, demoOn);
       if (cached && cached.data && Array.isArray(cached.data.accounts) && cached.data.accounts.length) {
         setAccounts(cached.data.accounts);
@@ -56,7 +56,7 @@ export default function AccountsListClient({ q }: { q: string }) {
         setLoading(true);
         setRefreshing(true);
       }
-      fetchCrmAccounts({ q: q, lite: true, origin: origin })
+      fetchCrmAccounts({ q: q, owner: owner, lite: true, origin: origin })
         .then(function (lite) {
           if (cancelled) return;
           setAccounts(lite.accounts);
@@ -75,7 +75,7 @@ export default function AccountsListClient({ q }: { q: string }) {
             }, demoOn);
           }
           if (!lite.truncated || lite.error) return;
-          return fetchCrmAccounts({ q: q, lite: false, origin: origin }).then(function (full) {
+          return fetchCrmAccounts({ q: q, owner: owner, lite: false, origin: origin }).then(function (full) {
             if (cancelled || full.error) return;
             setAccounts(full.accounts);
             setTruncated(full.truncated);
@@ -97,10 +97,10 @@ export default function AccountsListClient({ q }: { q: string }) {
         cancelled = true;
       };
     },
-    [q, nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lat) || 0 : 0, nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lng) || 0 : 0]
+    [q, owner, nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lat) || 0 : 0, nearMe.status === "ready" ? (nearMe.origin && nearMe.origin.lng) || 0 : 0]
   );
 
-  const empty = accountsEmptyCopy(q);
+  const empty = accountsEmptyCopy(q, { owner: owner });
   const nearMeControl = (
     <CrmNearMeControl
       status={nearMe.status}

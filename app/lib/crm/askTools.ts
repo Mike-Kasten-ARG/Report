@@ -1,5 +1,7 @@
 import type { CrmBookScope } from "../auth/crmRoles";
 import { canUseCrmAsk } from "../auth/crmAcl";
+import { canViewCrmCoaching, compactCrmCoachingForAsk } from "./coachingModel";
+import { loadCrmCoaching } from "./coachingLoad";
 import { listCrmAccounts, getCrmAccount } from "./accounts";
 import { resolveCrmTenantId } from "./accountsModel";
 import { loadCrmAccountPrep } from "./accountPrepLoad";
@@ -21,7 +23,7 @@ import {
   compactProspectsForAsk,
   compactQuotesForAsk,
 } from "./askMike";
-import { CRM_ACCOUNTS_HREF, CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_CONTACTS_HREF } from "./nav";
+import { CRM_ACCOUNTS_HREF, CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_COACHING_HREF, CRM_CONTACTS_HREF } from "./nav";
 import {
   CRM_OPPORTUNITIES_DASH_HREF,
   CRM_OPPORTUNITIES_HREF,
@@ -347,7 +349,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         sources: [src("CRM Opportunities", crmOpportunitiesHref({ stage: stage || null }), "crm_opportunities")],
         nextSteps: [
           step("Open pipeline", CRM_OPPORTUNITIES_HREF),
-          step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF),
+          step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
           step("Open Quotes", CRM_QUOTES_HREF),
         ],
       };
@@ -390,7 +392,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_open_opps_dash",
     description:
-      "Open Opportunities Dash: open $, weighted pipeline, aging buckets, conversion, won/lost MTD. Same numbers as /crm/opportunities/dash. Signed-in book.",
+      "Manager Dashboard: open $, weighted pipeline, aging buckets, conversion, won/lost MTD. Same numbers as /crm/opportunities/dash. Signed-in book.",
     parameters: {
       type: "object",
       properties: {},
@@ -403,9 +405,9 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       return {
         ok: true,
         data: compactOpenOppsDashForAsk(dash),
-        sources: [src("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
+        sources: [src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
         nextSteps: [
-          step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF),
+          step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
           step("Open pipeline", CRM_OPPORTUNITIES_HREF),
           step("Open Quotes", CRM_QUOTES_HREF),
         ],
@@ -511,11 +513,38 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         },
         sources: [
           src("Ask Mike CRM Predict", CRM_OPPORTUNITIES_DASH_HREF, "CRM-scoped forecasts"),
-          src("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF, "pipeline / aging"),
+          src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "pipeline / aging"),
         ],
         nextSteps: firstHref
-          ? [step("Open the top CRM forecast", firstHref), step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF)]
-          : [step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF), step("Open pipeline", CRM_OPPORTUNITIES_HREF)],
+          ? [step("Open the top CRM forecast", firstHref), step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF)]
+          : [step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF), step("Open pipeline", CRM_OPPORTUNITIES_HREF)],
+      };
+    },
+  },
+  {
+    name: "get_crm_coaching",
+    description:
+      "Manager coaching workspace: conversion, pipeline coverage (open $ by stage/owner — no quota table), stale deals, follow-up compliance, salesperson leaderboard. Same numbers as /crm/coaching. Manager or master book only.",
+    parameters: {
+      type: "object",
+      properties: {},
+    },
+    run: async function (ctx) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      if (!gated.scope || !canViewCrmCoaching(gated.scope)) {
+        return { ok: false, error: "Coaching is for managers and masters. Salespeople stay on Today and the pipeline." };
+      }
+      const loaded = await loadCrmCoaching({ tenantId: gated.tenantId, scope: gated.scope });
+      return {
+        ok: true,
+        data: compactCrmCoachingForAsk(loaded),
+        sources: [src("Coaching", CRM_COACHING_HREF, "conversion / coverage / stale / follow-ups")],
+        nextSteps: [
+          step("Open Coaching", CRM_COACHING_HREF),
+          step("Open Today", "/crm/today"),
+          step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
+        ],
       };
     },
   },

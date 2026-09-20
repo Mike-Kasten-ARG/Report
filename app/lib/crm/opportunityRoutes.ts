@@ -9,13 +9,16 @@
  *                `/crm/quotes`, `/api/crm/opportunities`, `/api/crm/opportunities/dash`,
  *                `/api/crm/quotes`
  *
- * Coder 5 nav: Opportunities is already in CRM_NAV at /crm/opportunities (PR #142).
- * Do not fork nav.ts / layout.tsx. Activity stays reserved.
+ * Shared nav hook: Pipeline is /crm/opportunities; Manager Dashboard is /crm/opportunities/dash.
+ * Activity stays reserved. Do not add a parallel opportunity store.
  *
  * Account link (Coder 3 contract): `/crm/accounts/<nteCustomerId>`
  */
 
 import { crmAccountHref } from "./accountsRoutes";
+import { appendOwnerParam } from "./ownerFilters";
+
+export { CRM_OWNER_PARAM, ownerFilterFromParams } from "./ownerFilters";
 
 export const CRM_OPPORTUNITIES_HREF = "/crm/opportunities";
 export const CRM_OPPORTUNITIES_DASH_HREF = "/crm/opportunities/dash";
@@ -56,12 +59,14 @@ export function crmOpportunitiesHref(opts?: {
   stage?: string | null;
   stale?: boolean | string | null;
   staleDays?: number | string | null;
+  owner?: string | null;
 }): string {
   const params = new URLSearchParams();
   const q = String(opts && opts.q != null ? opts.q : "").trim();
   const stage = String(opts && opts.stage != null ? opts.stage : "").trim();
   if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
   if (stage) params.set(CRM_OPPORTUNITIES_STAGE_PARAM, stage);
+  appendOwnerParam(params, opts && opts.owner);
   appendStaleParams(params, opts);
   const qs = params.toString();
   return qs ? CRM_OPPORTUNITIES_HREF + "?" + qs : CRM_OPPORTUNITIES_HREF;
@@ -70,8 +75,10 @@ export function crmOpportunitiesHref(opts?: {
 export function crmOpportunitiesDashHref(opts?: {
   stale?: boolean | string | null;
   staleDays?: number | string | null;
+  owner?: string | null;
 }): string {
   const params = new URLSearchParams();
+  appendOwnerParam(params, opts && opts.owner);
   appendStaleParams(params, opts);
   const qs = params.toString();
   return qs ? CRM_OPPORTUNITIES_DASH_HREF + "?" + qs : CRM_OPPORTUNITIES_DASH_HREF;
@@ -142,7 +149,7 @@ export function crmOpportunityNextActionApiHref(opportunityId?: string | null): 
 }
 
 export function crmQuotesHref(
-  qOrOpts?: string | null | { q?: string | null; status?: string | null }
+  qOrOpts?: string | null | { q?: string | null; status?: string | null; owner?: string | null }
 ): string {
   const opts = qOrOpts && typeof qOrOpts === "object" ? qOrOpts : { q: qOrOpts };
   const params = new URLSearchParams();
@@ -150,6 +157,7 @@ export function crmQuotesHref(
   const status = String(opts && opts.status != null ? opts.status : "").trim();
   if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
   if (status) params.set(CRM_QUOTE_STATUS_PARAM, status);
+  appendOwnerParam(params, opts && opts.owner);
   const qs = params.toString();
   return qs ? CRM_QUOTES_HREF + "?" + qs : CRM_QUOTES_HREF;
 }

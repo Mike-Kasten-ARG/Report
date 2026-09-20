@@ -17,7 +17,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "The CRM header is Home, Accounts, Contacts, Opportunities, Activity, Today, and Audit. Next to the product name, a book-mode badge shows Master · all, Manager · full book, or Salesperson · your Inform codes (for example CT+H). Create Prospect lives on Accounts. Quotes and the Open Opportunities Dash open from Home and Opportunities — they are not extra header tabs.",
+          text: "The CRM header is Home, Accounts, Contacts, Pipeline, Manager Dashboard, Activity, Today, and Audit. Next to the product name, a book-mode badge shows Master · all, Manager · full book, or Salesperson · your Inform codes (for example CT+H). Owner chips on Accounts, Pipeline, Manager Dashboard, and Quotes are H, Ct, Sb, and Unassigned — Master is a role, not an owner. Masters can use View as to preview a salesperson, manager, or admin book. Create Prospect lives on Accounts. Quotes open from Home and Pipeline — they are not an extra header tab.",
         },
         {
           type: "callout",
@@ -39,6 +39,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "You are working Lead → Quote → Won or Lost, or reviewing quotes that are still out.",
             "You want today’s calls on the phone (Today), closest-first on Accounts or Contacts (Near me), or YTD vs last year on one account (Variance).",
             "You manage the book and need to see who has not logged a CRM activity this week — that list is on Home and Today for managers and masters only.",
+            "You coach the team — conversion, coverage, stale deals, follow-up compliance, and the salesperson leaderboard live on Coaching (/crm/coaching), not the Manager Dashboard.",
             "You want Mike to quote the book or Predict slip / expiry / stall — start on Home (Ask your book / Predict), or open Ask Mike from the CRM header, not the BI sidebar.",
           ],
         },
@@ -84,6 +85,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "Near me — closest account or contact first, using your browser location.",
             "Variance — this account’s YTD vs prior-year YTD on the account, opportunity detail, and Open Opps chips.",
             "Ask Mike / Predict — CRM questions and labeled forecasts (slip, expire, stall).",
+            "Coaching — manager workspace: conversion, coverage, stale deals, follow-up compliance, and the team leaderboard.",
           ],
         },
       ],

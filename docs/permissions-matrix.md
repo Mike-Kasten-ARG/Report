@@ -64,6 +64,8 @@ Identity is `users.id`. Codes live on `nte_so_h.slsman`. `users` and `nte_custom
 
 Manager inactivity exceptions (`GET /api/crm/exceptions/inactivity`, Home + Today panel) are a **read-only** query: `crm_user_salesman` + `crm_activities`. Manager/master only. No new table.
 
+Manager coaching (`GET /api/crm/coaching`, `/crm/coaching`) is the same gate: book-scoped reads of `crm_opportunities` + `crm_activities` + `crm_user_salesman`. No new table. No quota table. No NTE_* ALTER.
+
 ### CRM — no commissions
 
 CRM is status + $ only. Not a CRM object:
@@ -73,6 +75,8 @@ CRM is status + $ only. Not a CRM object:
 - Follow-ups are `call` / `email` / `note` only
 
 Owner DDL for CRM #2 (`account_cust_num`, `follow_up_at`, `next_action*`) is additive on `crm_*` only. See [`docs/crm-hermes-sql.md`](crm-hermes-sql.md).
+
+Email + calendar capture is additive on the same `crm_activities` row (`source`, `external_id`, `provider`, `thread_id`, `occurred_at`) plus `public.crm_mailbox_connections` for OAuth tokens. No `NTE_*` ALTER. No commissions.
 
 ### Collections extras after the 2026-09-16 pack
 

@@ -58,8 +58,8 @@ export default async function CrmIndexPage() {
       tenantName={tenantName}
       canAccess={canAccess}
       kpiCards={crmHomepageKpiCards(kpis)}
-      tiles={crmHomepageTiles(kpis)}
-      actions={crmHomepageActions()}
+      tiles={crmHomepageTiles(kpis, { showCoaching: showManagerExceptions })}
+      actions={crmHomepageActions({ showCoaching: showManagerExceptions })}
       wedge={crmHomepageWedge()}
       warnings={warnings}
       showManagerExceptions={showManagerExceptions}

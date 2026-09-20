@@ -15,7 +15,9 @@ export default function CrmActivityTypeChip({
       ? "border-m-accent/40 bg-m-accent/15 text-m-accent"
       : kind === "email"
         ? "border-m-accent-2/45 bg-m-accent-2/20 text-white"
-        : kind.indexOf("next") >= 0
+        : kind === "meeting" || kind === "meet"
+          ? "border-sky-400/40 bg-sky-400/10 text-sky-100"
+          : kind.indexOf("next") >= 0
           ? "border-amber-400/35 bg-amber-400/10 text-amber-100"
           : "border-m-border bg-m-dark/60 text-m-text-muted";
   return (

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { searchQueryFromParams } from "../../lib/crm/accountsRoutes";
+import { ownerFilterFromParams } from "../../lib/crm/ownerFilters";
 import { prospectIdFromParams } from "../../lib/crm/prospectRoutes";
 import AccountsListClient from "./AccountsListClient";
 import AccountsProspectsPanel from "./AccountsProspectsPanel";
@@ -14,13 +16,15 @@ export const metadata: Metadata = {
   description: "CRM accounts from public.nte_customer and Create Prospect on crm_prospects.",
 };
 
-export default function CrmAccountsPage({
+export default async function CrmAccountsPage({
   searchParams,
 }: {
-  searchParams: { q?: string | string[]; prospect?: string | string[] };
+  searchParams: { q?: string | string[]; prospect?: string | string[]; owner?: string | string[] };
 }) {
   const q = searchQueryFromParams(searchParams);
+  const owner = ownerFilterFromParams(searchParams);
   const prospectId = prospectIdFromParams(searchParams);
+  const ctx = await resolveCrmPageContext();
   return (
     <CrmAccountsFrame>
       <CrmPageHeader title="Accounts">
@@ -30,8 +34,8 @@ export default function CrmAccountsPage({
         <strong>+ Create</strong> for a prospect that is not an account yet.
       </CrmPageHeader>
       <AccountsProspectsPanel initialProspectId={prospectId} />
-      <AccountsSearchForm q={q} />
-      <AccountsListClient q={q} />
+      <AccountsSearchForm q={q} owner={owner} scope={ctx.scope} />
+      <AccountsListClient q={q} owner={owner} />
     </CrmAccountsFrame>
   );
 }

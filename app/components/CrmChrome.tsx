@@ -8,6 +8,7 @@ import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashC
 import { CRM_NAV, crmNavActive } from "../lib/crm/nav";
 import CrmAskMikeDesk, { CrmAskMikeButton } from "./CrmAskMikeDesk";
 import ProductSwitcher from "./ProductSwitcher";
+import CrmRoleSwitch from "./crm/CrmRoleSwitch";
 import { DemoChromeCluster } from "./DemoModeControls";
 import TenantSwitcher from "./TenantSwitcher";
 
@@ -50,6 +51,7 @@ export default function CrmChrome({ bookModeBadge }: { bookModeBadge?: ReactNode
       <div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-6">
         <ProductSwitcher variant="inline" compactMark className="min-w-0 max-w-[11rem] sm:max-w-none" />
         {bookModeBadge}
+        <CrmRoleSwitch />
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           <DemoChromeCluster />
           <CrmSessionControls />

@@ -1,6 +1,7 @@
 import type { CrmQuote } from "./opportunityModel";
 import { parseAmount, textField } from "./opportunityModel";
-import { CRM_QUOTES_API_HREF, CRM_QUOTE_STATUS_PARAM, CRM_OPPORTUNITIES_SEARCH_PARAM } from "./opportunityRoutes";
+import { CRM_QUOTES_API_HREF, CRM_QUOTE_STATUS_PARAM, CRM_OPPORTUNITIES_SEARCH_PARAM, CRM_OWNER_PARAM } from "./opportunityRoutes";
+import { parseOwnerFilterParam } from "./ownerFilters";
 import { isCrmQuoteStatus, type CrmWarehouseQuoteSummary } from "./quoteTruthModel";
 
 export type CrmQuotesSummary = CrmWarehouseQuoteSummary;
@@ -66,7 +67,7 @@ function mapSummary(value: unknown): CrmQuotesSummary {
 }
 
 export async function fetchCrmQuotes(
-  opts: { q?: string; status?: string; lite?: boolean },
+  opts: { q?: string; status?: string; owner?: string; lite?: boolean },
   fetcher: typeof fetch = fetch
 ): Promise<{
   quotes: CrmQuote[];
@@ -81,8 +82,10 @@ export async function fetchCrmQuotes(
   const params = new URLSearchParams();
   const q = textField(opts.q);
   const status = textField(opts.status);
+  const owner = parseOwnerFilterParam(opts.owner);
   if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
   if (status) params.set(CRM_QUOTE_STATUS_PARAM, status);
+  if (owner) params.set(CRM_OWNER_PARAM, owner);
   if (opts.lite) params.set("lite", "1");
   const qs = params.toString();
   const res = await fetcher(CRM_QUOTES_API_HREF + (qs ? "?" + qs : ""));
