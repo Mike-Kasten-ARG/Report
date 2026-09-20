@@ -200,8 +200,12 @@ test("today list buckets overdue vs due and formats days", function () {
   );
   assert.equal(buckets.overdue.length, 1);
   assert.equal(buckets.dueToday.length, 1);
-  assert.equal(todayItemTitle(due), "opp-9");
-  assert.equal(todayItemTitle({ opportunityId: "null", accountCustNum: "undefined" }), "Open");
+  assert.equal(todayItemTitle(due), "Follow-up");
+  assert.equal(todayItemTitle({ opportunityId: "null", accountCustNum: "undefined" }), "Follow-up");
+  assert.equal(
+    todayItemTitle({ opportunityId: "opp-9", accountCustNum: "1001", accountName: "Acme HVAC" }),
+    "Acme HVAC"
+  );
   assert.equal(formatCrmDay("2026-09-18T12:00:00.000Z"), "Sep 18");
   assert.match(todaySummaryCopy({ asOf: asOf, overdue: 1, dueToday: 2 }), /1 overdue/);
   const newest = sortFollowUpsNewestFirst([overdue, due]);
@@ -303,6 +307,7 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   const client = readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8");
   assert.match(client, /activitiesMvpModel/);
   assert.match(client, /splitTodayFollowUps/);
+  assert.match(client, /CrmTodaySalespersonCard/);
   assert.doesNotMatch(client, /<table/);
   assert.doesNotMatch(client, /from "\.\.\/\.\.\/lib\/crm\/activitiesMvp"/);
   const page = readFileSync(join(here, "../../crm/today/page.tsx"), "utf8");
@@ -334,6 +339,9 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(todayRoute, /timezone/);
   assert.match(todayRoute, /searchParams.get\("date"\)/);
   assert.match(todayRoute, /account_cust_num/);
+  assert.match(todayRoute, /accountName/);
+  assert.match(todayRoute, /contactName/);
+  assert.match(todayRoute, /opportunityName/);
   const schema = readFileSync(join(here, "schema.sql"), "utf8");
   assert.match(schema, /ADD COLUMN IF NOT EXISTS account_cust_num/);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS follow_up_at/);
@@ -360,6 +368,8 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(mvp, /quoteIdent/);
   assert.match(mvp, /applyLiveOpportunityStages/);
   assert.match(mvp, /parseOpportunityStage/);
+  assert.match(mvp, /stampTodaySalespersonLabels/);
+  assert.match(mvp, /listCrmOpportunityTodayLabels/);
   assert.match(todayRoute, /stage: row\.stage/);
   assert.match(todayRoute, /opp_stage: row\.stage/);
   const hermes = readFileSync(join(here, "../../..", "docs/crm-hermes-sql.md"), "utf8");

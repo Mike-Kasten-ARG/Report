@@ -1,21 +1,42 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { crmFollowUpHttpStatus, listCrmTodayFollowUps } from "../../../lib/crm/activitiesMvp";
-import type { CrmTodayItem } from "../../../lib/crm/activitiesMvpModel";
+import { todayItemTitle, type CrmTodayItem } from "../../../lib/crm/activitiesMvpModel";
 import { crmErrorText } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
+import { todayFollowUpReason, todaySalespersonLabels } from "../../../lib/crm/todayPresentation";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function todayItemJson(row: CrmTodayItem) {
+  const labels = todaySalespersonLabels(row);
+  const reason = todayFollowUpReason(row);
+  const title = labels.title || todayItemTitle(row);
   return {
     ...row,
+    title: title,
+    name: labels.opportunity || row.name || title,
     accountId: row.accountCustNum,
     account_id: row.accountCustNum,
     account_cust_num: row.accountCustNum,
+    accountName: labels.customer,
+    account_name: labels.customer,
     opportunity_id: row.opportunityId,
+    opportunityName: labels.opportunity,
+    opportunity_name: labels.opportunity,
+    contactId: row.contactId || row.contact_id || "",
+    contact_id: row.contactId || row.contact_id || "",
+    contactName: labels.contact,
+    contact_name: labels.contact,
+    phone: labels.phone,
+    phoneNumber: labels.phone,
+    phone_number: labels.phone,
+    nextAction: row.nextAction || row.next_action || reason,
+    next_action: row.nextAction || row.next_action || reason,
     follow_up_at: row.followUpAt,
+    dueAt: row.followUpAt,
+    due_at: row.followUpAt,
     stage: row.stage || "",
     opp_stage: row.stage || "",
   };

@@ -11,7 +11,7 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Today is the mobile follow-up list in Ask Mike CRM. It shows the calls and follow-ups due today. Each card has Call (when a phone is on file), Prep for a 60-second meeting Brief, Activity (to log a call, email, or note), Stage when the stop is an opportunity, and Open for the record.",
+          text: "Today is the mobile follow-up list in Ask Mike CRM. It shows the calls and follow-ups due today. Each card leads with the customer, contact, phone, reason for follow-up, related opportunity, and due time. One-tap actions are Call, Log, Reschedule, and Open. Prep still opens a 60-second Brief, and Stage is there when the stop is an opportunity.",
         },
         {
           type: "p",
@@ -54,7 +54,7 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
           items: [
             "Open Today from the CRM header, or tap Today’s follow-ups on Home.",
             "Optional: tap Near me so the closest account is first.",
-            "Open a card. Tap Call if you have a number, Prep for a 60-second Brief, then Activity to log the note.",
+            "Open a card. Tap Call if you have a number, Log the note, Reschedule if the buyer moved, or Open the record.",
             "If it is an opportunity, tap Stage to open the opportunity and choose Lead, Quote, Won, or Lost.",
           ],
         },
