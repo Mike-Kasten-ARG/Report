@@ -54,7 +54,7 @@ export default async function CrmTodayPage({
     exceptionsError = loaded.error;
   }
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-5 sm:max-w-3xl sm:px-6">
+    <div className="mx-auto w-full min-w-0 max-w-xl overflow-x-hidden px-4 py-5 sm:max-w-3xl sm:px-6">
       <CrmPageHeader title="Today">
         Calls and follow-ups due today. Each card shows the customer, contact, phone, reason, related opportunity, and
         due time. Call, Log, Reschedule, or Open in one tap. Near me puts the closest stop first.{" "}

@@ -74,11 +74,12 @@ export const CRM_ACCOUNTS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "The account page is the desk for one company. Fields include account number, status, phone, email, and credit hold (Hold or OK).",
+          text: "The account page is the desk for one company. Fields include account number, status, phone, email, and credit hold (Hold or OK). On a phone, Call, Log, Reschedule, and Open stay on the bottom so you can work the visit without scrolling back up.",
         },
         {
           type: "ul",
           items: [
+            "Call / Log / Reschedule / Open — the same field-sales taps as Today. Open goes to Contacts for this account.",
             "Contacts — opens Contacts already filtered to this account.",
             "Customer 360 — opens Mike's 360 in Ask Mike BI when the account is linked to an Inform customer. If that link is missing, the button is not offered.",
             "Variance — YTD vs prior-year YTD for this customer (invoice lines). Needs the same Inform customer link.",

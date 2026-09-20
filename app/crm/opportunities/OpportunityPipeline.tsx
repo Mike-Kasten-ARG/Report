@@ -72,7 +72,7 @@ export default function OpportunityPipeline({
           {error}
         </p>
       ) : null}
-      <div className="flex gap-3 overflow-x-auto pb-2 table-scroll">
+      <div className="min-w-0 space-y-4 lg:flex lg:gap-3 lg:space-y-0 lg:overflow-x-auto lg:pb-2 lg:table-scroll">
         {CRM_OPPORTUNITY_STAGES.map(function (stage) {
           const cards = byStage[stage] || [];
           let total = 0;
@@ -82,7 +82,7 @@ export default function OpportunityPipeline({
           return (
             <section
               key={stage}
-              className="flex w-[16.5rem] shrink-0 flex-col rounded-xl border border-m-border bg-m-card/40"
+              className="flex w-full min-w-0 flex-col rounded-xl border border-m-border bg-m-card/40 lg:w-[16.5rem] lg:shrink-0"
               aria-label={stage}
             >
               <header className="border-b border-m-border px-3 py-3">
@@ -98,10 +98,10 @@ export default function OpportunityPipeline({
                   cards.map(function (opp) {
                     const busy = pendingId === opp.id;
                     return (
-                      <article key={opp.id} className="rounded-lg border border-m-border bg-m-dark/70 p-3">
+                      <article key={opp.id} className="min-w-0 rounded-lg border border-m-border bg-m-dark/70 p-3">
                         <Link
                           href={crmOpportunityHref(opp.id)}
-                          className="block text-sm font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
+                          className="block break-words text-sm font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
                         >
                           {opp.name}
                         </Link>
@@ -131,12 +131,18 @@ export default function OpportunityPipeline({
                             </p>
                           ) : null}
                         </div>
+                        <Link
+                          href={crmOpportunityHref(opp.id)}
+                          className="ui-btn mt-3 inline-flex min-h-11 w-full items-center justify-center px-3 text-sm"
+                        >
+                          Open
+                        </Link>
                         <label className="sr-only" htmlFor={"stage-" + opp.id}>
                           Stage for {opp.name}
                         </label>
                         <select
                           id={"stage-" + opp.id}
-                          className="ui-input mt-2 h-9 min-h-9 py-1 text-xs"
+                          className="ui-input mt-2 min-h-11 py-1 text-sm"
                           value={opp.stage}
                           disabled={busy}
                           onChange={function (event) {

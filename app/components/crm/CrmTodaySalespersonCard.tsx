@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import PrepThisMeetingButton from "./PrepThisMeetingButton";
-import CrmTodayLogSlot from "./CrmTodayLogSlot";
-import CrmTodayRescheduleSlot from "./CrmTodayRescheduleSlot";
+import CrmFieldQuickActions from "./CrmFieldQuickActions";
 import CrmTodayStageSlot from "./CrmTodayStageSlot";
 import CrmVisitOutcomeSlot from "./CrmVisitOutcomeSlot";
 import CrmVoiceNoteSlot from "./CrmVoiceNoteSlot";
 import type { CrmFieldActivityType, CrmFieldFollowUp } from "../../lib/crm/fieldPath";
+import { CRM_FIELD_ACTION_CLASS } from "../../lib/crm/fieldSales";
 import {
   formatTodayDueLabel,
   todayCardSecondaryId,
@@ -15,16 +14,11 @@ import {
   todaySalespersonLabels,
 } from "../../lib/crm/todayPresentation";
 
-function telHref(phone: string): string {
-  const raw = String(phone || "").replace(/[^\d+]/g, "");
-  return raw ? "tel:" + raw : "";
-}
-
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-[11px] font-medium uppercase tracking-wide text-m-text-muted">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm text-white">{value || "—"}</dd>
+      <dd className="mt-0.5 break-words text-sm text-white">{value || "—"}</dd>
     </div>
   );
 }
@@ -55,13 +49,12 @@ export default function CrmTodaySalespersonCard({
     dueAt: dueValue,
   });
   const dueLabel = labels.dueLabel || formatTodayDueLabel(dueValue);
-  const callHref = telHref(labels.phone || row.phone);
   const secondary = todayCardSecondaryId(row);
   const type = logType || (row.kind === "email" || row.kind === "note" ? row.kind : "call");
 
   return (
     <li
-      className={"ui-card px-4 py-3.5 " + (row.completed ? "opacity-60" : "")}
+      className={"ui-card min-w-0 overflow-hidden px-4 py-3.5 " + (row.completed ? "opacity-60" : "")}
       data-follow-up-id={row.id}
       data-account-id={row.accountId || ""}
       data-opportunity-id={row.opportunityId || ""}
@@ -96,62 +89,48 @@ export default function CrmTodaySalespersonCard({
         <Field label="Due" value={dueLabel} />
       </dl>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        {callHref ? (
-          <a href={callHref} className="ui-btn-primary inline-flex min-h-11 items-center justify-center px-3 text-sm">
-            Call
-          </a>
-        ) : (
-          <span className="ui-btn inline-flex min-h-11 cursor-not-allowed items-center justify-center px-3 text-sm opacity-50">
-            Call
-          </span>
-        )}
-        <CrmTodayLogSlot
-          accountId={row.accountId}
-          accountName={labels.customer || row.accountName}
-          opportunityId={row.opportunityId}
-          opportunityName={labels.opportunity || row.opportunityName}
-          followUpAt={row.followUpAt || date}
-          type={type}
-          onLogged={onChanged}
-        />
-        <CrmTodayRescheduleSlot
+      <div className="mt-3">
+        <CrmFieldQuickActions
+          phone={labels.phone || row.phone}
           accountId={row.accountId}
           accountName={labels.customer || row.accountName}
           opportunityId={row.opportunityId}
           opportunityName={labels.opportunity || row.opportunityName}
           nextAction={labels.reason || row.nextAction}
           followUpAt={row.followUpAt || date}
+          logType={type}
+          openHref={row.href}
           onChanged={onChanged}
+          extra={
+            <>
+              {showPrep ? (
+                <PrepThisMeetingButton
+                  accountId={row.accountId}
+                  accountName={labels.customer || row.accountName}
+                  opportunityName={labels.opportunity || row.opportunityName}
+                  followUpAt={row.followUpAt || date}
+                  label="Prep"
+                  className={"ui-btn " + CRM_FIELD_ACTION_CLASS}
+                />
+              ) : null}
+              <CrmVoiceNoteSlot
+                accountId={row.accountId}
+                accountName={labels.customer || row.accountName}
+                opportunityId={row.opportunityId}
+                opportunityName={labels.opportunity || row.opportunityName}
+                onLogged={onChanged}
+              />
+              <CrmVisitOutcomeSlot
+                accountId={row.accountId}
+                accountName={labels.customer || row.accountName}
+                opportunityId={row.opportunityId}
+                opportunityName={labels.opportunity || row.opportunityName}
+                nextAction={labels.reason || row.nextAction}
+                onLogged={onChanged}
+              />
+            </>
+          }
         />
-        <CrmVoiceNoteSlot
-          accountId={row.accountId}
-          accountName={labels.customer || row.accountName}
-          opportunityId={row.opportunityId}
-          opportunityName={labels.opportunity || row.opportunityName}
-          onLogged={onChanged}
-        />
-        <CrmVisitOutcomeSlot
-          accountId={row.accountId}
-          accountName={labels.customer || row.accountName}
-          opportunityId={row.opportunityId}
-          opportunityName={labels.opportunity || row.opportunityName}
-          nextAction={labels.reason || row.nextAction}
-          onLogged={onChanged}
-        />
-        <Link href={row.href} className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm">
-          Open
-        </Link>
-        {showPrep ? (
-          <PrepThisMeetingButton
-            accountId={row.accountId}
-            accountName={labels.customer || row.accountName}
-            opportunityName={labels.opportunity || row.opportunityName}
-            followUpAt={row.followUpAt || date}
-            label="Prep"
-            className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm"
-          />
-        ) : null}
       </div>
       {showStage && row.opportunityId ? (
         <div className="mt-2">

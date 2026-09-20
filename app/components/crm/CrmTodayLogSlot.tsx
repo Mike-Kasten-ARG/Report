@@ -22,6 +22,8 @@ export type CrmTodayLogSlotProps = {
   type?: CrmFieldActivityType;
   variant?: "inline" | "fab";
   autoOpen?: boolean;
+  /** Full-width trigger in the phone action grid. */
+  stretch?: boolean;
   onLogged?: () => void;
 };
 
@@ -52,6 +54,7 @@ export default function CrmTodayLogSlot({
   type,
   variant,
   autoOpen,
+  stretch,
   onLogged,
 }: CrmTodayLogSlotProps) {
   const initialType = type === "email" || type === "note" || type === "call" ? type : "call";
@@ -135,6 +138,7 @@ export default function CrmTodayLogSlot({
       data-follow-up-at={followUpAt || ""}
       data-type={type || "call"}
       data-variant={variant || "inline"}
+      className={stretch && !isFab ? "min-w-0 w-full sm:w-auto" : undefined}
     >
       <button
         type="button"
@@ -147,7 +151,7 @@ export default function CrmTodayLogSlot({
         className={
           isFab
             ? "inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-m-accent px-5 text-base font-semibold text-m-on-accent shadow-lg shadow-black/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/70"
-            : "ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm"
+            : "ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm" + (stretch ? " w-full" : "")
         }
       >
         {isFab ? "Log" : "Log"}
