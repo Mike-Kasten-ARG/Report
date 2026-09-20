@@ -1,13 +1,12 @@
 /**
  * Column adapter for statement UI + saved layouts.
  *
- * Coder 2 draft #285 extends STATEMENT_MONEY_COLUMNS with CM/YTD/PY/budget
- * and $/%% (fmtAcct / fmtPct). Import path is still stabilizing until they
- * stack on #287. Until that ping, consume Coder 1's
- * FINANCIAL_REPORT_COLUMNS / finishReportValues from
- * `app/lib/financial-reporting`.
+ * #285 STATEMENT_MONEY_COLUMNS + Phase 2 PL_ACTUAL_BUDGET_COLUMNS
+ * (Actual / Budget / Var$ / Var%, fmtAcct / fmtPct) live on ../glStatement.
+ * Coder 1 FINANCIAL_REPORT_COLUMNS / finishReportValues stay on
+ * `app/lib/financial-reporting`. Do not fork variance math here.
  *
- * Do not fork variance math or invent budget columns here.
+ * Annual → period allocation: `app/lib/glBudget/allocate`.
  */
 
 export {

@@ -27,6 +27,7 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
+import { budgetEmptyMessage, periodizeBudgetLines } from "./glBudget/allocate";
 
 export type StatementKind = "pl" | "bs";
 
@@ -93,26 +94,41 @@ export type StatementMoneyColumn = {
  * Adds budget + vsBudget $/%. Coder 3/4 should render these instead of a second header.
  */
 export const STATEMENT_MONEY_COLUMNS: StatementMoneyColumn[] = [
-  { id: "current", key: "current", label: "Current month", pdfLabel: "Current", format: "money" },
-  { id: "ytd", key: "ytd", label: "YTD", pdfLabel: "YTD", format: "money" },
+  { id: "current", key: "current", label: "Actual", pdfLabel: "Current", format: "money" },
+  { id: "ytd", key: "ytd", label: "Actual YTD", pdfLabel: "YTD", format: "money" },
   { id: "priorYear", key: "priorYear", label: "Prior year", pdfLabel: "Prior yr", format: "money" },
   { id: "budget", key: "budget", label: "Budget", pdfLabel: "Budget", format: "money" },
   { id: "variance", key: "variance", label: "vs Prior year", pdfLabel: "vs PY", format: "money" },
   { id: "variancePct", key: "variancePct", label: "vs Prior year %", pdfLabel: "vs PY%", format: "pct" },
-  { id: "vsBudget", key: "vsBudget", label: "vs Budget", pdfLabel: "vs Bud", format: "money" },
-  { id: "vsBudgetPct", key: "vsBudgetPct", label: "vs Budget %", pdfLabel: "vs Bud%", format: "pct" },
+  { id: "vsBudget", key: "vsBudget", label: "Var $", pdfLabel: "vs Bud", format: "money" },
+  { id: "vsBudgetPct", key: "vsBudgetPct", label: "Var %", pdfLabel: "vs Bud%", format: "pct" },
+];
+
+/** Focused P&L compare: Actual / Budget / Var$ / Var%. Reuses the #285 keys + fmt layer. */
+export const PL_ACTUAL_BUDGET_COLUMNS: StatementMoneyColumn[] = [
+  { id: "ytd", key: "ytd", label: "Actual", pdfLabel: "Actual", format: "money" },
+  { id: "budget", key: "budget", label: "Budget", pdfLabel: "Budget", format: "money" },
+  { id: "vsBudget", key: "vsBudget", label: "Var $", pdfLabel: "Var $", format: "money" },
+  { id: "vsBudgetPct", key: "vsBudgetPct", label: "Var %", pdfLabel: "Var %", format: "pct" },
 ];
 
 export type StatementBudgetLine = {
   glNum: string;
   groupCode: string;
+  /** Fiscal period 1-12. 0 / omitted / grain=annual is spread across the year. */
   period: number;
   amount: number;
+  grain?: "annual" | "period";
 };
+
+export type StatementBudgetState = "ok" | "empty" | "insufficient";
 
 export type StatementBudgetMeta = {
   id: string | null;
   name: string | null;
+  state: StatementBudgetState;
+  message: string;
+  allocated: boolean;
 };
 
 export type StatementAccountRow = {
@@ -563,8 +579,49 @@ function addBudgetAmount(row: StatementAcc, amount: number, current: boolean, yt
   if (ytd) row.budgetYtd = (row.budgetYtd || 0) + amount;
 }
 
+function emptyBudgetMeta(): StatementBudgetMeta {
+  return {
+    id: null,
+    name: null,
+    state: "empty",
+    message: budgetEmptyMessage("empty"),
+    allocated: false,
+  };
+}
+
+function finishBudgetMeta(
+  opts: { budgetId?: string | null; budgetName?: string | null; budgetLines?: StatementBudgetLine[] },
+  periodized: { lines: { period: number; amount: number }[]; allocated: boolean; insufficient: boolean; reason: string }
+): StatementBudgetMeta {
+  const id = opts.budgetId || null;
+  const name = opts.budgetName || null;
+  const named = !!(id || name);
+  if (periodized.lines.length) {
+    return {
+      id: id,
+      name: name,
+      state: "ok",
+      message: periodized.allocated
+        ? "Annual budget spread evenly across fiscal periods P01–P12. Remainder cents land on P12."
+        : "",
+      allocated: periodized.allocated,
+    };
+  }
+  if (named || periodized.insufficient) {
+    return {
+      id: id,
+      name: name,
+      state: "insufficient",
+      message: named ? budgetEmptyMessage("insufficient", name) : periodized.reason || budgetEmptyMessage("insufficient"),
+      allocated: false,
+    };
+  }
+  return emptyBudgetMeta();
+}
+
 /**
  * Map tenant budget lines onto the same statement lines as actuals.
+ * Annual rows are spread onto fiscal P01–P12 first (Coder 2 allocate).
  * P&L: period amount for current; sum of periods ≤ as-of for YTD.
  * BS: as-of period amount is both current and YTD (same as actual end bals).
  */
@@ -572,7 +629,7 @@ function applyBudgetLines(
   kind: StatementKind,
   asOf: StatementAsOf,
   mapping: StatementMapping,
-  budgetLines: StatementBudgetLine[],
+  budgetLines: Array<{ glNum: string; groupCode: string; period: number; amount: number }>,
   acc: Record<AccKey, StatementAcc>
 ) {
   for (let i = 0; i < budgetLines.length; i++) {
@@ -609,6 +666,8 @@ export function buildStatement(opts: {
   budgetLines?: StatementBudgetLine[];
   budgetName?: string | null;
   budgetId?: string | null;
+  /** Coder 1 reporting catalog — allocation overlays these fiscal keys when present. */
+  catalog?: Array<{ fiscalYear: number; fiscalPeriod: number; key: string }>;
 }): BuiltStatement {
   const kind = opts.kind;
   const layout = opts.layout && opts.layout.lines && opts.layout.lines.length ? opts.layout : defaultLayoutFor(kind);
@@ -673,7 +732,8 @@ export function buildStatement(opts: {
     }
   }
 
-  applyBudgetLines(kind, asOf, mapping, opts.budgetLines || [], acc);
+  const periodized = periodizeBudgetLines(opts.budgetLines || [], asOf.year, opts.catalog);
+  applyBudgetLines(kind, asOf, mapping, periodized.lines, acc);
 
   const accounts: StatementAccountRow[] = [];
   const byLine: Record<string, StatementMoney> = {};
@@ -740,10 +800,7 @@ export function buildStatement(opts: {
     asOf: asOf,
     layoutName: opts.layoutName || layout.name,
     savedLayout: opts.savedLayout === true,
-    budget: {
-      id: opts.budgetId || null,
-      name: opts.budgetName || null,
-    },
+    budget: finishBudgetMeta(opts, periodized),
     sections: layout.sections,
     lines: lines,
     accounts: accounts,

@@ -128,6 +128,7 @@ export async function loadBuiltStatement(opts: {
     budgetLines: budget.lines,
     budgetName: budget.name,
     budgetId: budget.id,
+    catalog: resolved.catalog,
   });
 }
 
@@ -190,6 +191,7 @@ export async function loadStatementPackage(opts: {
       budgetLines: budget.lines,
       budgetName: budget.name,
       budgetId: budget.id,
+      catalog: resolved.catalog,
     }),
     bs: buildStatement({
       kind: "bs",
@@ -203,6 +205,7 @@ export async function loadStatementPackage(opts: {
       budgetLines: budget.lines,
       budgetName: budget.name,
       budgetId: budget.id,
+      catalog: resolved.catalog,
     }),
     cashFlow: cashFlow,
   };
