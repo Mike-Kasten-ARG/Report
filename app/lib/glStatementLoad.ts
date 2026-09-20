@@ -26,7 +26,7 @@ import { parseStatementScope, resolveStatementScope, type ScopedPeriod } from ".
 import { loadActiveStatementLayout, loadStatementLayout } from "./glStatement/store";
 import { statementAsOfForColumns } from "./glStatementPeriod";
 
-function scopeFromRequest(request: Request, periods: ScopedPeriod[]) {
+function scopeFromRequest<T extends ScopedPeriod>(request: Request, periods: T[]) {
   const reportScope = parseFinancialReportScope(new URL(request.url).searchParams);
   return resolveStatementScope(parseStatementScope(reportScope.branch), periods);
 }
