@@ -10,6 +10,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
+function isMissingColumn(e: any) {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  return (
+    msg.indexOf("does not exist") >= 0 ||
+    msg.indexOf("undefined column") >= 0 ||
+    msg.indexOf("undefined table") >= 0
+  );
+}
+
 export function glBudgetDbSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
@@ -17,6 +26,47 @@ export function glBudgetDbSetupError(e: any) {
     "TODO(backend): create public.gl_budget and public.gl_budget_line as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
     msg
   );
+}
+
+export function glBudgetPrefsSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  if (msg.indexOf("TODO(backend)") === 0) return msg;
+  return (
+    "TODO(backend): add version_kind and scope_* columns on public.gl_budget as the database owner " +
+    "(see app/lib/glBudget/owner-setup.sql). Request paths probe and do not ALTER. " +
+    msg
+  );
+}
+
+let prefsReadyCache: boolean | null = null;
+
+export function resetGlBudgetPrefsCache() {
+  prefsReadyCache = null;
+}
+
+/** Probe-only. Owner SQL adds prefs columns. Request path does not. */
+export async function glBudgetPrefsColumnsReady(): Promise<boolean> {
+  if (prefsReadyCache != null) return prefsReadyCache;
+  const sql = getSql();
+  try {
+    await sql`
+      SELECT version_kind, scope_kind, scope_company, scope_branch, scope_dept, scope_account
+      FROM public.gl_budget
+      LIMIT 0
+    `;
+    prefsReadyCache = true;
+    return true;
+  } catch (e: any) {
+    if (isMissingColumn(e) || isMissingRelation(e)) {
+      prefsReadyCache = false;
+      return false;
+    }
+    if (isPermissionError(e)) {
+      prefsReadyCache = false;
+      return false;
+    }
+    throw e;
+  }
 }
 
 export function isGlBudgetSetupError(e: any) {
@@ -46,16 +96,24 @@ export async function ensureGlBudgetSchema() {
         name text NOT NULL,
         fiscal_year text NOT NULL,
         status text NOT NULL DEFAULT 'draft',
+        version_kind text NOT NULL DEFAULT 'original',
+        scope_kind text NOT NULL DEFAULT 'company',
+        scope_company text NOT NULL DEFAULT '',
+        scope_branch text NOT NULL DEFAULT '',
+        scope_dept text NOT NULL DEFAULT '',
+        scope_account text NOT NULL DEFAULT '',
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now(),
         CONSTRAINT gl_budget_status_ck CHECK (status IN ('draft', 'active', 'archived')),
+        CONSTRAINT gl_budget_version_ck CHECK (version_kind IN ('original', 'revised', 'forecast')),
+        CONSTRAINT gl_budget_scope_ck CHECK (scope_kind IN ('company', 'branch', 'dept', 'account')),
         CONSTRAINT gl_budget_name_ck CHECK (btrim(name) <> ''),
         CONSTRAINT gl_budget_year_ck CHECK (btrim(fiscal_year) <> '')
       )
     `;
     await sql`
-      CREATE UNIQUE INDEX IF NOT EXISTS gl_budget_tenant_name_year_uidx
-        ON public.gl_budget (tenant_id, lower(btrim(name)), btrim(fiscal_year))
+      CREATE UNIQUE INDEX IF NOT EXISTS gl_budget_tenant_name_year_version_uidx
+        ON public.gl_budget (tenant_id, lower(btrim(name)), btrim(fiscal_year), version_kind)
     `;
     await sql`
       CREATE INDEX IF NOT EXISTS gl_budget_tenant_year_idx

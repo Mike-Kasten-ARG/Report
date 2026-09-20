@@ -153,6 +153,15 @@ test("pickStatementBudget prefers an active budget for the fiscal year", functio
     "other"
   );
   assert.equal(pinned && pinned.id, "other");
+  const byVersion = pickStatementBudget(
+    [
+      { id: "orig", fiscalYear: "2026", status: "active", updatedAt: "2026-09-01", versionKind: "original" },
+      { id: "rev", fiscalYear: "2026", status: "active", updatedAt: "2026-09-02", versionKind: "revised" },
+    ],
+    2026,
+    { versionKind: "revised" }
+  );
+  assert.equal(byVersion && byVersion.id, "rev");
 });
 
 test("period adapter uses resolveReportingPeriod from app/lib/financial-reporting", function () {

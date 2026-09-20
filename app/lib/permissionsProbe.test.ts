@@ -39,6 +39,10 @@ test("BI core stores probe tables before CREATE on public", function () {
   probeBeforeCreate(read("app/lib/mom/schema.ts"), "mom_snapshots");
   probeBeforeCreate(read("app/lib/glBudget/schema.ts"), "gl_budget");
   probeBeforeCreate(read("app/lib/glBudget/schema.ts"), "gl_budget_line");
+  const glBudgetSchema = read("app/lib/glBudget/schema.ts");
+  assert.match(glBudgetSchema, /SELECT version_kind, scope_kind/);
+  assert.doesNotMatch(glBudgetSchema, /ALTER TABLE/);
+  assert.doesNotMatch(glBudgetSchema, /ADD COLUMN IF NOT EXISTS/);
   probeBeforeCreate(read("app/lib/glStatement/store.ts"), "gl_statement_layout");
   probeBeforeCreate(read("app/lib/audit/write.ts"), "audit_events");
   probeBeforeCreate(read("app/lib/theme/store.ts"), "user_theme_preferences");
