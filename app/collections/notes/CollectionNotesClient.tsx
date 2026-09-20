@@ -177,7 +177,7 @@ export default function CollectionNotesClient() {
       </form>
 
       <div className="mb-4 inline-flex rounded-lg border border-m-border p-0.5" role="tablist" aria-label="Note type">
-        {(["all", "call_log", "promise_note"] as const).map(function (id) {
+        {(["all", "call_log", "promise_note", "exception_note"] as const).map(function (id) {
           const selected = typeKey === id;
           return (
             <button

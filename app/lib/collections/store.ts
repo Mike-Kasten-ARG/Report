@@ -41,7 +41,9 @@ import {
   type PromiseWorkflowCaps,
 } from "./ptpWorkflow";
 import { isUuid, newId } from "./ids";
-import type { CollectionNote, CollectionPromise } from "./types";
+import { exceptionCapabilitiesNote, type ExceptionWorkflowCaps } from "./exceptionWorkflow";
+import { loadCustomerExceptions } from "./exceptionStore";
+import type { CollectionException, CollectionNote, CollectionPromise } from "./types";
 
 export type { CollectionNote, CollectionPromise };
 
@@ -972,6 +974,14 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
   openPromiseCount: number;
   pauseChase: boolean;
   capabilities: PromiseWorkflowCaps;
+  exceptions: CollectionException[];
+  openExceptions: CollectionException[];
+  openExceptionCount: number;
+  excludeFromAging: boolean;
+  excludeFromChase: boolean;
+  exceptionCapabilities: ExceptionWorkflowCaps;
+  exceptionSetupNote: string | null;
+  exceptionsAvailable: boolean;
 }> {
   const id = requireCustomerId(customerId);
   await ensureCollectionsContextSchema();
@@ -980,9 +990,12 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
     await persistOverduePromises(tenantId, id);
     return true;
   });
-  const [promises, notes] = await Promise.all([
+  const [promises, notes, exceptionCtx] = await Promise.all([
     listPromises(tenantId, { customerId: id, limit: 200 }),
     listNotes(tenantId, { customerId: id, limit: 200 }),
+    loadCustomerExceptions(tenantId, id).catch(function () {
+      return null;
+    }),
   ]);
   const brokenPromises: CollectionPromise[] = [];
   let openPromiseCount = 0;
@@ -990,6 +1003,8 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
     if (promises[i].broken) brokenPromises.push(promises[i]);
     if (promises[i].pauseChase) openPromiseCount += 1;
   }
+  const exceptions = exceptionCtx ? exceptionCtx.exceptions : [];
+  const openExceptions = exceptionCtx ? exceptionCtx.openExceptions : [];
   return {
     customerId: id,
     promises: promises,
@@ -999,5 +1014,16 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
     openPromiseCount: openPromiseCount,
     pauseChase: pauseChaseFromPromises(promises),
     capabilities: cachedPromiseCaps || capabilities,
+    exceptions: exceptions,
+    openExceptions: openExceptions,
+    openExceptionCount: openExceptions.length,
+    excludeFromAging: exceptionCtx ? exceptionCtx.excludeFromAging : false,
+    excludeFromChase: exceptionCtx ? exceptionCtx.excludeFromChase : false,
+    exceptionCapabilities: exceptionCtx ? exceptionCtx.capabilities : { notes: false, amount: false, resolvedAt: false },
+    exceptionSetupNote: exceptionCapabilitiesNote(
+      exceptionCtx ? exceptionCtx.capabilities : { notes: false, amount: false, resolvedAt: false },
+      !!(exceptionCtx && exceptionCtx.available)
+    ),
+    exceptionsAvailable: !!(exceptionCtx && exceptionCtx.available),
   };
 }

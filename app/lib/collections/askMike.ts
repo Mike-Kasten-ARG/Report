@@ -139,7 +139,7 @@ Tools:
 - get_collections_calendar: overdue, today, and upcoming calendar follow-ups.
 - get_collections_kpis: manager strip (aging $, open PTP, letters sent, overdue follow-ups, invoices exceeding promise).
 - get_collections_letters: letter assign / print / email history (letter status). Reads history only — does not send.
-- get_collections_promises: promise-to-pay and notes (who broke PTP).
+- get_collections_promises: promise-to-pay, notes, and open disputes / exceptions (who broke PTP; what is not a normal late payment).
 - get_collections_over_promise: invoices whose open AR exceeds related PTP.
 - get_collections_letterhead: company sender name, whether a logo is set, and letter type names (not template bodies).
 
@@ -156,7 +156,11 @@ export function suggestCollectionsAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
   if (/past due|aging|bucket|days[- ]past[- ]due|open ar/.test(q)) addCollectionsTool(hits, "get_collections_aging");
-  if (/broke|broken|\bptp\b|promise to pay|promise-to-pay|call log|notes?\b/.test(q)) {
+  if (
+    /broke|broken|\bptp\b|promise to pay|promise-to-pay|call log|notes?\b|dispute|exception|short pay|unapplied|missing pod|\bhold\b/.test(
+      q
+    )
+  ) {
     addCollectionsTool(hits, "get_collections_promises");
   }
   if (/exceed|over-?promise/.test(q)) addCollectionsTool(hits, "get_collections_over_promise");
@@ -461,6 +465,14 @@ export function compactPromisesForAsk(
     body?: string;
     createdAt?: string;
     promiseId?: string | null;
+  }>,
+  exceptions?: Array<{
+    customerId?: string;
+    customerName?: string;
+    exceptionType?: string;
+    status?: string;
+    reason?: string;
+    excludeFromAging?: boolean;
   }>
 ): {
   openCount: number;
@@ -468,6 +480,8 @@ export function compactPromisesForAsk(
   brokenCount: number;
   brokenAmount: number;
   keptCount: number;
+  openExceptionCount: number;
+  exceptionTypes: string[];
   topBroken: Array<{
     customerId: string;
     customerName: string;
@@ -543,12 +557,30 @@ export function compactPromisesForAsk(
       createdAt: String(note.createdAt || "").slice(0, 10),
     });
   }
+  const exceptionRows = Array.isArray(exceptions) ? exceptions : [];
+  let openExceptionCount = 0;
+  const exceptionTypes: string[] = [];
+  const seenType: Record<string, true> = {};
+  for (let e = 0; e < exceptionRows.length; e++) {
+    const row = exceptionRows[e];
+    const status = String(row.status || "");
+    const active = row.excludeFromAging === true || status === "open" || status === "in_review";
+    if (!active) continue;
+    openExceptionCount += 1;
+    const type = String(row.exceptionType || "").trim();
+    if (type && !seenType[type]) {
+      seenType[type] = true;
+      exceptionTypes.push(type);
+    }
+  }
   return {
     openCount: openCount,
     openAmount: openAmount,
     brokenCount: brokenCount,
     brokenAmount: brokenAmount,
     keptCount: keptCount,
+    openExceptionCount: openExceptionCount,
+    exceptionTypes: exceptionTypes,
     topBroken: broken.slice(0, 8),
     recentNotes: recentNotes,
   };

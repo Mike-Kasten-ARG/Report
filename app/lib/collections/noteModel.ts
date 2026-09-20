@@ -7,7 +7,7 @@
 import { isUuid } from "./ids";
 import { invoiceIdsFromDb, parseInvoiceIds } from "./promiseModel";
 
-export const NOTE_TYPES = ["call_log", "promise_note"] as const;
+export const NOTE_TYPES = ["call_log", "promise_note", "exception_note"] as const;
 export type CollectionNoteType = (typeof NOTE_TYPES)[number];
 
 export const DEFAULT_NOTE_TYPE: CollectionNoteType = "call_log";
@@ -30,6 +30,15 @@ const CALL_LOG_ALIASES: Record<string, true> = {
   note: true,
 };
 
+const EXCEPTION_NOTE_ALIASES: Record<string, true> = {
+  exception_note: true,
+  exception: true,
+  exceptions: true,
+  dispute: true,
+  disputes: true,
+  exceptionnote: true,
+};
+
 function normalizeNoteTypeKey(value: unknown): string {
   return String(value || "")
     .trim()
@@ -40,6 +49,7 @@ function normalizeNoteTypeKey(value: unknown): string {
 export function parseNoteType(value: unknown, fallback: CollectionNoteType = DEFAULT_NOTE_TYPE): CollectionNoteType {
   const raw = normalizeNoteTypeKey(value);
   if (PROMISE_NOTE_ALIASES[raw]) return "promise_note";
+  if (EXCEPTION_NOTE_ALIASES[raw]) return "exception_note";
   if (CALL_LOG_ALIASES[raw]) return "call_log";
   return fallback;
 }
@@ -52,7 +62,10 @@ export function parseNoteTypeFilter(value: unknown): CollectionNoteType | null {
 }
 
 export function noteTypeLabel(value: unknown): string {
-  return parseNoteType(value) === "promise_note" ? "Promise note" : "Call log";
+  const type = parseNoteType(value);
+  if (type === "promise_note") return "Promise note";
+  if (type === "exception_note") return "Exception note";
+  return "Call log";
 }
 
 export function parseLinkedPromiseId(value: unknown): string | null {
@@ -69,5 +82,8 @@ export function noteInvoiceIdsFromDb(invoiceIds: unknown, invoiceNum?: unknown):
 }
 
 export function noteTypeAuditLabel(value: unknown): string {
-  return parseNoteType(value) === "promise_note" ? "promise note" : "call log";
+  const type = parseNoteType(value);
+  if (type === "promise_note") return "promise note";
+  if (type === "exception_note") return "exception note";
+  return "call log";
 }

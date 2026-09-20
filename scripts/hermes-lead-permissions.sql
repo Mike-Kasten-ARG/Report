@@ -383,6 +383,41 @@ CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
 CREATE INDEX IF NOT EXISTS collection_notes_tenant_type_idx
   ON public.collection_notes (tenant_id, note_type, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS public.collection_exceptions (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+  customer_id text NOT NULL,
+  customer_name text NOT NULL DEFAULT '',
+  invoice_num text,
+  invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  exception_type text NOT NULL,
+  status text NOT NULL DEFAULT 'open',
+  reason text NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  amount numeric,
+  created_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  resolved_by text
+);
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS reason text NOT NULL DEFAULT '';
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS amount numeric;
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS resolved_at timestamptz;
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS resolved_by text;
+CREATE INDEX IF NOT EXISTS collection_exceptions_tenant_customer_idx
+  ON public.collection_exceptions (tenant_id, customer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS collection_exceptions_tenant_status_idx
+  ON public.collection_exceptions (tenant_id, status, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS public.collection_task_follow_ups (
   tenant_id uuid NOT NULL,
   task_id text NOT NULL,
@@ -490,6 +525,7 @@ CREATE INDEX IF NOT EXISTS collection_chase_pauses_tenant_invoice_idx
 -- Exact Coder 4 GRANTs (neondb_owner → authenticator)
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_notes TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_exceptions TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator;
 GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator;
@@ -497,6 +533,7 @@ GRANT SELECT, INSERT, UPDATE ON public.collection_chase_pauses TO authenticator;
 
 SELECT public._mcubed_grant_table('collection_promises', 'SELECT, INSERT, UPDATE, DELETE');
 SELECT public._mcubed_grant_table('collection_notes', 'SELECT, INSERT, UPDATE, DELETE');
+SELECT public._mcubed_grant_table('collection_exceptions', 'SELECT, INSERT, UPDATE, DELETE');
 SELECT public._mcubed_grant_table('collection_task_follow_ups', 'SELECT, INSERT, UPDATE, DELETE');
 SELECT public._mcubed_grant_table('collection_letter_types', 'SELECT, INSERT, UPDATE');
 SELECT public._mcubed_grant_table('collection_letter_assignments', 'SELECT, INSERT');
@@ -725,7 +762,7 @@ WHERE n.nspname = 'public'
     'ask_mike_saved_prompts','ask_mike_schedules','ask_mike_schedule_send_log',
     'user_theme_preferences','mom_snapshots','morning_brief_settings','morning_brief_send_log',
     'gl_budget','gl_budget_line','audit_events','membership_tab_permissions',
-    'collection_promises','collection_notes','collection_letter_types',
+    'collection_promises','collection_notes','collection_exceptions','collection_letter_types',
     'collection_letter_assignments','collection_chase_pauses','collection_task_follow_ups',
     'users','tenants','memberships',
     'crm_opportunities','crm_quotes','crm_audit_events','crm_prospects','crm_activities',
@@ -742,7 +779,7 @@ WHERE table_schema = 'public'
     'gl_budget','gl_budget_line','audit_events','user_theme_preferences',
     'membership_tab_permissions',
     'mike_reports','mike_dashboards','ask_mike_saved_prompts',
-    'collection_promises','collection_notes','collection_task_follow_ups',
+    'collection_promises','collection_notes','collection_exceptions','collection_task_follow_ups',
     'collection_letter_types','collection_letter_assignments','collection_chase_pauses',
     'crm_opportunities','crm_quotes','crm_audit_events','crm_prospects','crm_activities',
     'nte_customer','nte_contacts'

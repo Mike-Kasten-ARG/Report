@@ -9,7 +9,7 @@ import CustomerLogoUploader from "./CustomerLogoUploader";
 
 /**
  * Customer detail drawer used by Collection Letters.
- * Coder 5: mount Promise-to-pay + promise notes / call logs in `children` or the named region below.
+ * Coder 5: mount Promise-to-pay + promise notes / call logs / exceptions in `children` or the named region below.
  * Do not put aging homepage or task-list workflow here.
  */
 export default function CollectionCustomerDrawer({

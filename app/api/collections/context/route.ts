@@ -31,6 +31,13 @@ export async function GET(request: Request) {
       brokenPromiseCount: data.brokenPromiseCount,
       openPromiseCount: data.openPromiseCount,
       pauseChase: data.pauseChase,
+      exceptions: data.exceptions,
+      openExceptions: data.openExceptions,
+      openExceptionCount: data.openExceptionCount,
+      excludeFromAging: data.excludeFromAging,
+      excludeFromChase: data.excludeFromChase,
+      exceptionCapabilities: data.exceptionCapabilities,
+      exceptionSetupNote: data.exceptionSetupNote,
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load customer context";

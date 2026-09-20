@@ -6,6 +6,7 @@ import { loadCollectionsManagerStrip } from "./loadManagerStrip";
 import { loadOverPromiseWorklist } from "./loadOverPromise";
 import { loadCollectionTasks } from "./loadTasks";
 import { loadFollowUpRows } from "./followUpStore";
+import { listExceptions } from "./exceptionStore";
 import { listNotes, listPromises } from "./store";
 import {
   COLLECTIONS_ASK_TOOL_NAMES,
@@ -235,7 +236,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_promises",
     description:
-      "Promise-to-pay and collection notes: who broke PTP, open vs broken amounts, recent call logs / promise notes. Master-only.",
+      "Promise-to-pay, collection notes, and open disputes / exceptions (not normal late payment). Who broke PTP, open vs broken amounts, recent notes. Master-only.",
     parameters: {
       type: "object",
       properties: {
@@ -258,12 +259,19 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
         customerId: customer || null,
         limit: 40,
       });
+      const exceptions = await listExceptions(tenantId, {
+        customerId: customer || null,
+        active: true,
+        limit: 200,
+      }).catch(function () {
+        return [];
+      });
       return {
         ok: true,
-        data: compactPromisesForAsk(promises, notes),
+        data: compactPromisesForAsk(promises, notes, exceptions),
         sources: [
           src("Promise-to-pay", COLLECTIONS_OVER_PROMISE_HREF, "open vs broken PTP"),
-          src("Collection notes", COLLECTIONS_NOTES_HREF, "call logs and promise notes"),
+          src("Collection notes", COLLECTIONS_NOTES_HREF, "call logs, promise notes, and exceptions"),
         ],
         nextSteps: [
           step("Open invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF),

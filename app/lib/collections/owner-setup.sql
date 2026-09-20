@@ -7,6 +7,9 @@
 --   paid_amount  — partial keep; remaining = amount - paid_amount
 -- The app probes these and degrades if they are missing (no runtime ALTER).
 --
+-- Disputes + exceptions (collection_exceptions): not treated as normal late payment.
+-- Optional columns notes / amount / resolved_at / resolved_by degrade if missing.
+--
 -- Replace authenticator below if the DATABASE_URL user is a different role:
 --   SELECT current_user;  -- when connected as the app URL
 --
@@ -81,6 +84,53 @@ CREATE INDEX IF NOT EXISTS collection_notes_tenant_customer_idx
 
 CREATE INDEX IF NOT EXISTS collection_notes_tenant_type_idx
   ON public.collection_notes (tenant_id, note_type, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Disputes + exceptions (not normal late payment)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.collection_exceptions (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+  customer_id text NOT NULL,
+  customer_name text NOT NULL DEFAULT '',
+  invoice_num text,
+  invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  exception_type text NOT NULL,
+  status text NOT NULL DEFAULT 'open',
+  reason text NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  amount numeric,
+  created_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  resolved_by text
+);
+
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS reason text NOT NULL DEFAULT '';
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS amount numeric;
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS resolved_at timestamptz;
+ALTER TABLE public.collection_exceptions
+  ADD COLUMN IF NOT EXISTS resolved_by text;
+
+CREATE INDEX IF NOT EXISTS collection_exceptions_tenant_customer_idx
+  ON public.collection_exceptions (tenant_id, customer_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS collection_exceptions_tenant_status_idx
+  ON public.collection_exceptions (tenant_id, status, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS collection_exceptions_tenant_type_idx
+  ON public.collection_exceptions (tenant_id, exception_type, status);
+
+CREATE INDEX IF NOT EXISTS collection_exceptions_invoice_ids_gin
+  ON public.collection_exceptions USING gin (invoice_ids);
 
 -- ---------------------------------------------------------------------------
 -- Task List follow-ups
@@ -263,6 +313,7 @@ ALTER TABLE public.collection_letterhead_settings
 -- ---------------------------------------------------------------------------
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_promises TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_notes TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_exceptions TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator;
 GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator;
