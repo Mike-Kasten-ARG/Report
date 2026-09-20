@@ -80,7 +80,8 @@ check(
   "npm test includes exceptions",
   /collections\/exceptionModel\.test\.ts/.test(pkg) &&
     /collections\/exceptionWorkflow\.test\.ts/.test(pkg) &&
-    /collections\/exceptionsSchema\.test\.ts/.test(pkg)
+    /collections\/exceptionsSchema\.test\.ts/.test(pkg) &&
+    /collections\/exceptionEligible\.test\.ts/.test(pkg)
 );
 check("setup helper skips DDL when readable", /collectionsTablesReadable/.test(dbAccess) && /collectionsSetupHttpStatus/.test(dbAccess));
 

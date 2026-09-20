@@ -6,8 +6,12 @@
  * Coder 1 (aging / chase / late-payment population):
  *   READ excludeFromAging / excludeFromChase and the helpers below.
  *   Do not dual-write aging loaders, eligible-invoice SQL, or nte_accounting_open_ar.
- *   Consume GET /api/collections/exceptions and /summary. When the Coder 1
- *   eligible-invoice helper is present, wrap that book — do not fork a second
+ *   Consume GET /api/collections/exceptions and /summary.
+ *   When #323 is present:
+ *     import { loadEligibleInvoicePopulation } from "./eligibleInvoices"
+ *     const book = await loadEligibleInvoicePopulation({ companyTag })
+ *     applyExceptionsToEligiblePopulation(book, exceptions)
+ *   Probe-and-import lives in exceptionEligible.ts. Do not fork a second
  *   open-AR query from this lane.
  *
  * Coder 5 (collector ownership / queues):

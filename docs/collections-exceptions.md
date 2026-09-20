@@ -37,7 +37,17 @@ History is `collection_notes` with `note_type = exception_note`. No second notes
 | Drop excluded invoices | `agingInvoicesWithoutExceptions(invoices, exceptions)` |
 | Customer flag | `excludeFromAging` / `excludeFromChase` on context and summary |
 
-When the eligible-invoice helper is present, wrap that book. Do not fork a second open-AR query.
+When [PR #323](https://github.com/MCubed-BI/WebAppData/pull/323) is present:
+
+```ts
+import { loadEligibleInvoicePopulation } from "./eligibleInvoices";
+import { applyExceptionsToEligiblePopulation } from "./exceptionContract";
+
+const book = await loadEligibleInvoicePopulation({ companyTag });
+const flagged = applyExceptionsToEligiblePopulation(book, exceptions);
+```
+
+`exceptionEligible.ts` probe-and-imports `loadEligibleInvoicePopulation` and degrades if the module is missing. Do not fork a second open-AR query. Do not edit the Coder 1 loader.
 
 Empty: no open exceptions → `excludeFromAging` is false; the invoice stays in the normal aging population.
 
