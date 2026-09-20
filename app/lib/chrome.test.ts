@@ -19,6 +19,7 @@ const CHROME = [
   "app/executive-overview/page.tsx",
   "app/executive-overview/custom/page.tsx",
   "app/components/StatementChrome.tsx",
+  "app/components/StatementReconBadge.tsx",
   "app/components/StatementBuilder.tsx",
   "app/components/StatementLayoutPicker.tsx",
   "app/components/BudgetScopeBar.tsx",

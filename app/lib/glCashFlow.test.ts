@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildCashFlowStatement,
+  cashFlowCashRecon,
   cashFlowRole,
   isIncomeSummary,
   isPrepaid,
@@ -78,7 +79,11 @@ test("prepaid movement is its own operating line and does not create a reconcili
   assert.equal(ppd.amount, -20);
   assert.equal(ppd.kind, "working_capital");
   assert.equal(stmt.operating, -20);
+  assert.equal(stmt.periodActivity, -20);
+  assert.equal(stmt.impliedEndCash, 80);
   assert.equal(stmt.ties, true);
+  assert.equal(stmt.recon.status, "reconciled");
+  assert.match(stmt.recon.label, /RECONCILED/i);
   assert.equal(Math.abs(stmt.other) < 0.5, true);
   assert.equal(lineByLabel(stmt, /Reconciling items/i), null);
   assert.equal(lineByLabel(stmt, /Other \/ unclassified/i), null);
@@ -183,6 +188,10 @@ test("unmapped leftover is named, not Reconciling items, and Coder 1 map can reh
   assert.match(dumped.trust!.residualNote, /Unmapped GL accounts with activity/);
   assert.equal(Math.abs(dumped.other) < 0.5, true);
   assert.equal(dumped.investing, -30);
+  assert.equal(dumped.periodActivity, -30);
+  assert.equal(dumped.impliedEndCash, 70);
+  assert.equal(dumped.recon.status, "reconciled");
+  assert.equal(dumped.ties, true);
 
   const mapped = buildCashFlowStatement(periods, 2026, 12, { groupMap: { "B FOOAST": "investing" } });
   assert.ok(mapped);
@@ -191,13 +200,17 @@ test("unmapped leftover is named, not Reconciling items, and Coder 1 map can reh
   assert.equal(mapped.investing, -30);
   assert.equal(Math.abs(mapped.other) < 0.5, true);
   assert.equal(mapped.trust && mapped.trust.unmappedAccounts.length, 0);
+  assert.equal(mapped.periodActivity, -30);
+  assert.equal(mapped.impliedEndCash, 70);
+  assert.equal(mapped.recon.status, "reconciled");
+  assert.equal(mapped.ties, true);
 });
 
 test("Coder 2 cashFlowToReport still consumes O/I/F sections and columns", function () {
   const periods = [
     period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 80 }),
     period({ glNum: "2000", groupCode: "B AP", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 80 }),
-    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 150 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 210 }),
     period({ glNum: "2000", groupCode: "B AP", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 150 }),
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", fiscalYear: "26", endDate: "2026-12-31", amount: 100 }),
     period({ glNum: "5000", groupCode: "COS", statement: "IS", fiscalYear: "26", endDate: "2026-12-31", amount: 40 }),
@@ -218,7 +231,12 @@ test("Coder 2 cashFlowToReport still consumes O/I/F sections and columns", funct
   assert.equal(report.kind, "cf");
   assert.equal(report.columns[0].id, "amount");
   assert.ok(report.lines.some(function (row) { return row.id === "operating-h"; }));
+  assert.ok(report.lines.some(function (row) { return row.id === "begin-cash"; }));
+  assert.ok(report.lines.some(function (row) { return row.id === "end-cash"; }));
   assert.equal(typeof report.ties, "boolean");
+  assert.ok(report.recon);
+  assert.equal(report.recon.status, "reconciled");
+  assert.equal(report.periodActivity, stmt.periodActivity);
 });
 
 test("default CF layout keeps Coder 5 ids and names prepaid / residual", function () {
@@ -235,11 +253,36 @@ test("default CF layout keeps Coder 5 ids and names prepaid / residual", functio
   assert.equal(plug && plug.label, "Unexplained residual");
 });
 
+test("cashFlowCashRecon uses the 0.1% Inform tolerance", function () {
+  const ok = cashFlowCashRecon(100000, 500, 300, 200, 101000);
+  assert.equal(ok.periodActivity, 1000);
+  assert.equal(ok.impliedEndCash, 101000);
+  assert.equal(ok.ties, true);
+  assert.equal(ok.recon.status, "reconciled");
+  assert.equal(ok.recon.label, "RECONCILED");
+
+  const atTolerance = cashFlowCashRecon(100000, 0, 0, 0, 99900);
+  assert.equal(atTolerance.recon.status, "reconciled");
+
+  const over = cashFlowCashRecon(100000, 0, 0, 0, 99899);
+  assert.equal(over.recon.status, "review_required");
+  assert.equal(over.recon.label, "REVIEW REQUIRED");
+  assert.equal(over.ties, false);
+
+  const bothZero = cashFlowCashRecon(0, 0, 0, 0, 0);
+  assert.equal(bothZero.recon.status, "reconciled");
+});
+
 test("cash-flow UI and help drop the opaque bucket labels", function () {
   const page = readFileSync(join(process.cwd(), "app/gl-dash/cash-flow/page.tsx"), "utf8");
   const help = readFileSync(join(process.cwd(), "app/lib/help/bi/glDash.ts"), "utf8");
   const builder = readFileSync(join(process.cwd(), "app/lib/glCashFlow.ts"), "utf8");
+  const view = readFileSync(join(process.cwd(), "app/components/GlStatementView.tsx"), "utf8");
+  const badge = readFileSync(join(process.cwd(), "app/components/StatementReconBadge.tsx"), "utf8");
   assert.match(page, /cf-trust-strip/);
+  assert.match(page, /cf-cash-recon/);
+  assert.match(page, /StatementReconBadge/);
+  assert.match(page, /Beginning cash \+ period activity/);
   assert.match(page, /Non-cash/);
   assert.match(page, /Unexplained residual/);
   assert.match(page, /CashFlowUnmappedAccounts/);
@@ -248,9 +291,14 @@ test("cash-flow UI and help drop the opaque bucket labels", function () {
   assert.doesNotMatch(page, /Other \/ unclassified/);
   assert.match(help, /B PPD EXP/);
   assert.match(help, /not on the O\/I\/F map/);
+  assert.match(help, /RECONCILED/);
   assert.match(builder, /groupMap/);
   assert.match(builder, /CODER1|glCashFlowMap/);
   assert.match(builder, /unmappedAccounts/);
+  assert.match(builder, /cashFlowCashRecon/);
+  assert.match(view, /StatementReconBadge/);
+  assert.match(badge, /gl-statement-recon-badge/);
+  assert.match(badge, /RECONCILED|recon\.label/);
 });
 
 test("heuristic-classified GL accounts with activity are still listed as unmapped", function () {
@@ -272,6 +320,7 @@ test("heuristic-classified GL accounts with activity are still listed as unmappe
   assert.equal(row.heuristicSection, "investing");
   assert.match(row.note, /not on the O\/I\/F map/);
   assert.match(stmt.trust.residualNote, /1700/);
+  assert.equal(stmt.recon.status, "reconciled");
 });
 
 test("mapped Inform accounts with activity are not listed as unmapped", function () {

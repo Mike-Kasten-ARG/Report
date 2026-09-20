@@ -9,6 +9,7 @@ import { buildStatement, emptyMapping, periodYear, type StatementMapping } from 
 import { applyCashFlowLayout, type StatementLayoutDefinition, type StatementLayoutKind } from "../glStatementLayout";
 import { loadActiveStatementLayout } from "../glStatement/store";
 import { CASH_FLOW_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMNS, cashFlowToReport, packageHeadlines, statementToReport } from "./columns";
+import { parseStatementScope, resolveStatementScope } from "../glStatementScope";
 import { catalogReportingPeriods, consolidatedReportScope, resolveReportingPeriod } from "./period";
 import type { FinancialReportingPackage, FinancialReportScope, ReportingPeriod, ReportingPeriodQuery } from "./types";
 
@@ -100,32 +101,39 @@ export async function loadFinancialReportingPackage(opts: {
   if (!period) return emptyFinancialReportingPackage(catalog, scope);
 
   const periods = await periodsForResolved(opts.companyTag, loaded, period);
+  const scoped = resolveStatementScope(parseStatementScope(scope.branch), periods);
+  const packScope: FinancialReportScope = {
+    kind: scoped.scope.kind,
+    branch: scoped.scope.branch || "",
+  };
   const plMap = await loadMapping(opts.tenantId, "pl");
   const bsMap = await loadMapping(opts.tenantId, "bs");
   const cfMap = await loadMapping(opts.tenantId, "cf");
 
   const plBuilt = buildStatement({
     kind: "pl",
-    periods: periods,
+    periods: scoped.periods,
     year: period.fiscalYear,
     month: period.fiscalPeriod,
     mapping: plMap.mapping,
     layout: plMap.layout,
     layoutName: plMap.layoutName,
     savedLayout: plMap.savedLayout,
+    scope: scoped.scope,
   });
   const bsBuilt = buildStatement({
     kind: "bs",
-    periods: periods,
+    periods: scoped.periods,
     year: period.fiscalYear,
     month: period.fiscalPeriod,
     mapping: bsMap.mapping,
     layout: bsMap.layout,
     layoutName: bsMap.layoutName,
     savedLayout: bsMap.savedLayout,
+    scope: scoped.scope,
   });
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
-  let cfBuilt = buildCashFlowStatement(periods, period.calendarYear, period.calendarMonth);
+  let cfBuilt = buildCashFlowStatement(scoped.periods, period.calendarYear, period.calendarMonth);
   if (cfBuilt && cfMap.layout) {
     cfBuilt = applyCashFlowLayout(cfBuilt, cfMap.layout);
   }
@@ -136,7 +144,7 @@ export async function loadFinancialReportingPackage(opts: {
 
   return {
     period: period,
-    scope: scope,
+    scope: packScope,
     catalog: catalog,
     columns: FINANCIAL_REPORT_COLUMNS,
     cashFlowColumns: CASH_FLOW_REPORT_COLUMNS,

@@ -57,8 +57,8 @@ Table is **LIVE**. App **never CREATE/ALTER**. Probe `SELECT 1 FROM public.crm_u
 | Role | Who | Book |
 |------|-----|------|
 | **master** | Auth.js `isMaster` **or** `role=master` | All accounts / opps / variance |
-| **manager** | `role=manager` (including `slsman='*'`) | All codes / full tenant (no manager→reps map) |
-| **salesperson** | `role=salesperson` + Inform codes | `DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user codes)` |
+| **manager** | `role=manager` + Inform codes | That team’s books (no `crm_manager_reps`). `slsman='*'` / no codes = full tenant |
+| **salesperson** | `role=salesperson` + Inform codes | Assigned accounts (`nte_so_h.cust_num`) and assigned opportunities (`owner` codes) |
 
 Identity is `users.id`. Codes live on `nte_so_h.slsman`. `users` and `nte_customer` have **no** slsman. Admin: Master Settings → CRM salesman (`/master-settings/crm-salesman`) — INSERT/UPDATE/DELETE only. Needed DML: `SELECT, INSERT, UPDATE, DELETE`. **Do not CREATE** `crm_user_slsman` / `crm_manager_reps`. **No NTE_* ALTER.**
 

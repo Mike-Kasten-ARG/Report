@@ -19,12 +19,14 @@ import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
 import StatementChrome from "../../components/StatementChrome";
 import StatementLayoutPicker from "../../components/StatementLayoutPicker";
+import StatementReconBadge from "../../components/StatementReconBadge";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { fmtAcct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import GlStatementPackageButton from "../../components/GlStatementPackageButton";
 import CashFlowUnmappedAccounts from "../../components/CashFlowUnmappedAccounts";
+import { CashFlowSectionCard } from "../../components/CashFlowLineDrill";
 import CashFlowCompsTable from "../../components/CashFlowCompsTable";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -42,14 +44,6 @@ function moneyColor(n: number) {
   if (n > 0.5) return "text-green-400";
   if (n < -0.5) return "text-red-400";
   return "text-white";
-}
-
-function sectionColor(id: string) {
-  if (id === "operating") return COLORS.operating;
-  if (id === "investing") return COLORS.investing;
-  if (id === "financing") return COLORS.financing;
-  if (id === "cash") return COLORS.cash;
-  return COLORS.other;
 }
 
 function verb(n: number) {
@@ -102,93 +96,6 @@ function Waterfall({ rows }: { rows: any[] }) {
         <span><span className="inline-block w-2 h-2 rounded-sm mr-1" style={{ background: COLORS.in }} />Source</span>
         <span><span className="inline-block w-2 h-2 rounded-sm mr-1" style={{ background: COLORS.out }} />Use</span>
       </div>
-    </div>
-  );
-}
-
-function lineBadge(kind: string | undefined) {
-  if (kind === "noncash") return { label: "Non-cash", className: "text-teal-300 border-teal-500/40 bg-teal-500/10" };
-  if (kind === "residual") return { label: "Residual", className: "text-amber-300 border-amber-500/40 bg-amber-500/10" };
-  if (kind === "working_capital") return { label: "Working capital", className: "text-sky-300 border-sky-500/30 bg-sky-500/10" };
-  return null;
-}
-
-function FlowRow({ line, maxAbs }: { line: any; maxAbs: number }) {
-  const amount = Number(line.amount) || 0;
-  const pct = maxAbs ? Math.min(50, (Math.abs(amount) / maxAbs) * 50) : 0;
-  const badge = lineBadge(line.kind);
-  const groups = Array.isArray(line.groups) ? line.groups : [];
-  const showGroups = (line.kind === "residual" || line.kind === "noncash" || line.id === "ppd" || line.id === "accrexp") && groups.length;
-  return (
-    <div className="py-2.5 border-b border-m-border/40 last:border-0">
-      <div className="flex items-baseline justify-between gap-3 mb-1">
-        <div className="flex items-center gap-2 min-w-0">
-          <p className="text-sm text-white truncate">{line.label}</p>
-          {badge ? (
-            <span className={"shrink-0 text-[9px] uppercase tracking-wide px-1.5 py-0.5 rounded-full border " + badge.className}>
-              {badge.label}
-            </span>
-          ) : null}
-        </div>
-        <p className={"text-sm font-semibold tabular-nums " + moneyColor(amount)}>{compactMoney(amount)}</p>
-      </div>
-      <div className="h-2.5 rounded-full bg-[#1a1226] relative">
-        <div className="absolute left-1/2 top-0 h-full w-px bg-white/25" />
-        {amount >= 0 ? (
-          <div className="absolute top-0 h-full rounded-r-full" style={{ left: "50%", width: pct + "%", background: COLORS.in }} />
-        ) : (
-          <div className="absolute top-0 h-full rounded-l-full" style={{ right: "50%", width: pct + "%", background: COLORS.out }} />
-        )}
-      </div>
-      {line.hint ? <p className="text-[10px] text-m-text-muted mt-1">{line.hint}</p> : null}
-      {showGroups ? (
-        <ul className="mt-1.5 space-y-0.5">
-          {groups.map(function (g: any) {
-            return (
-              <li key={g.code} className="flex justify-between gap-3 text-[10px] text-m-text-muted">
-                <span className="truncate">
-                  <span className="text-white/70">{g.code}</span>
-                  {g.desc && g.desc !== g.code ? " · " + g.desc : ""}
-                </span>
-                <span className={"tabular-nums " + moneyColor(Number(g.amount) || 0)}>{fmtAcct(g.amount)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function SectionCard({ section }: { section: any }) {
-  const total = Number(section.total) || 0;
-  let maxAbs = Math.abs(total);
-  for (let i = 0; i < (section.lines || []).length; i++) {
-    maxAbs = Math.max(maxAbs, Math.abs(Number(section.lines[i].amount) || 0));
-  }
-  if (!maxAbs) maxAbs = 1;
-  const residual = section.id === "other";
-  return (
-    <div className={"bg-m-card rounded-lg p-5 border h-full " + (residual ? "border-amber-500/40" : "border-m-border")}>
-      <div className="flex items-start justify-between gap-3 mb-1">
-        <div>
-          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">{section.title}</p>
-          <p className={"text-2xl font-bold mt-1 " + moneyColor(total)}>{compactMoney(total)}</p>
-        </div>
-        <span className="text-[10px] px-2 py-1 rounded-full" style={{ background: sectionColor(section.id) + "33", color: sectionColor(section.id) }}>
-          {residual ? "Needs a name" : verb(total)}
-        </span>
-      </div>
-      <p className="text-[10px] text-m-text-muted mb-3">
-        {residual
-          ? "Not an invented reconciling bucket. Each leftover GL group is named so it can move onto the Coder 1 O/I/F map."
-          : "Green is cash in. Red is cash out. Bars grow from the center."}
-      </p>
-      {(section.lines || []).length ? (
-        section.lines.map((line: any) => <FlowRow key={line.id} line={line} maxAbs={maxAbs} />)
-      ) : (
-        <p className="text-sm text-m-text-muted">No movement in this section.</p>
-      )}
     </div>
   );
 }
@@ -266,16 +173,16 @@ export default function GlCashFlowPage() {
           (data?.savedLayout ? " (saved for this customer)" : "")
         }
         badge={
-          <span
-            className={
-              "text-xs px-2.5 py-1 rounded-full border " +
-              (data?.ties
-                ? "text-green-300 border-green-500/40 bg-green-500/10"
-                : "text-amber-300 border-amber-500/40 bg-amber-500/10")
-            }
-          >
-            {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
-          </span>
+          data?.recon ? (
+            <StatementReconBadge recon={data.recon} />
+          ) : (
+            <StatementReconBadge
+              recon={{
+                status: data?.ties ? "reconciled" : "review_required",
+                label: data?.ties ? "RECONCILED" : "REVIEW REQUIRED",
+              }}
+            />
+          )
         }
         actions={
           <>
@@ -295,16 +202,16 @@ export default function GlCashFlowPage() {
       </StatementChrome>
 
       <div className="flex flex-wrap gap-2 mb-6" data-testid="cf-trust-strip">
-        <span
-          className={
-            "text-xs px-2.5 py-1 rounded-full border " +
-            (data?.ties
-              ? "text-green-300 border-green-500/40 bg-green-500/10"
-              : "text-amber-300 border-amber-500/40 bg-amber-500/10")
-          }
-        >
-          {data?.ties ? "Ties to cash" : "Off by " + fmtAcct(data?.tieDiff)}
-        </span>
+        {data?.recon ? (
+          <StatementReconBadge recon={data.recon} />
+        ) : (
+          <StatementReconBadge
+            recon={{
+              status: data?.ties ? "reconciled" : "review_required",
+              label: data?.ties ? "RECONCILED" : "REVIEW REQUIRED",
+            }}
+          />
+        )}
         {(data?.nonCash || []).length ? (
           <span className="text-xs px-2.5 py-1 rounded-full border text-teal-300 border-teal-500/40 bg-teal-500/10">
             Non-cash add-back {compactMoney(data.depreciation || 0)}
@@ -344,9 +251,71 @@ export default function GlCashFlowPage() {
       ) : null}
       <CashFlowUnmappedAccounts rows={data?.trust?.unmappedAccounts} />
 
+      <div
+        className="bg-m-card rounded-lg border border-m-border p-5 mb-6"
+        data-testid="cf-cash-recon"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Cash rollforward</p>
+            <p className="text-sm text-white mt-1">Beginning cash + period activity = ending cash</p>
+          </div>
+          {data?.recon ? <StatementReconBadge recon={data.recon} /> : null}
+        </div>
+        <div className="space-y-1.5 text-sm">
+          <div className="flex justify-between gap-4">
+            <span className="text-m-text-muted">Beginning cash{data?.beginLabel ? " · " + data.beginLabel : ""}</span>
+            <span className="tabular-nums text-white">{fmtAcct(data?.beginCash || 0)}</span>
+          </div>
+          <div className="flex justify-between gap-4">
+            <span className="text-m-text-muted">
+              + Period activity
+              <span className="block text-[10px] mt-0.5">
+                Operations {fmtAcct(data?.operating || 0)}
+                {" · "}
+                Investing {fmtAcct(data?.investing || 0)}
+                {" · "}
+                Financing {fmtAcct(data?.financing || 0)}
+              </span>
+            </span>
+            <span className={"tabular-nums font-medium " + moneyColor(data?.periodActivity || 0)}>
+              {fmtAcct(data?.periodActivity != null ? data.periodActivity : (data?.operating || 0) + (data?.investing || 0) + (data?.financing || 0))}
+            </span>
+          </div>
+          <div className="flex justify-between gap-4 pt-1 border-t border-m-border/50">
+            <span className="text-white">= Ending cash (rollforward)</span>
+            <span className="tabular-nums text-white font-semibold">
+              {fmtAcct(data?.impliedEndCash != null ? data.impliedEndCash : (data?.beginCash || 0) + (data?.operating || 0) + (data?.investing || 0) + (data?.financing || 0))}
+            </span>
+          </div>
+          <div className="flex justify-between gap-4">
+            <span className="text-m-text-muted">Ending cash (books){data?.asOfLabel ? " · " + data.asOfLabel : ""}</span>
+            <span className="tabular-nums text-white font-semibold">{fmtAcct(data?.endCash || 0)}</span>
+          </div>
+        </div>
+        {data?.recon?.note ? (
+          <p className="text-xs text-commentary mt-3">{data.recon.note}</p>
+        ) : null}
+      </div>
+
       <div className="flex flex-wrap items-stretch gap-2 mb-8">
         <BridgeCard label="Beginning cash" value={data?.beginCash || 0} sub={data?.beginLabel} color={COLORS.cash} />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
+        <div className="hidden md:flex items-center text-m-text-muted px-1">+</div>
+        <BridgeCard
+          label="Period activity"
+          value={
+            data?.periodActivity != null
+              ? data.periodActivity
+              : (data?.operating || 0) + (data?.investing || 0) + (data?.financing || 0)
+          }
+          sub="Operations + investing + financing"
+          color={COLORS.operating}
+          signed
+        />
+        <div className="hidden md:flex items-center text-m-text-muted px-1">=</div>
+        <BridgeCard label="Ending cash" value={data?.endCash || 0} sub={data?.asOfLabel} color={COLORS.cash} large />
+      </div>
+      <div className="flex flex-wrap items-stretch gap-2 mb-8">
         <BridgeCard
           label="Operations"
           value={data?.operating || 0}
@@ -354,7 +323,6 @@ export default function GlCashFlowPage() {
           color={COLORS.operating}
           signed
         />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
         <BridgeCard
           label="Investing"
           value={data?.investing || 0}
@@ -362,7 +330,6 @@ export default function GlCashFlowPage() {
           color={COLORS.investing}
           signed
         />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
         <BridgeCard
           label="Financing"
           value={data?.financing || 0}
@@ -370,8 +337,6 @@ export default function GlCashFlowPage() {
           color={COLORS.financing}
           signed
         />
-        <div className="hidden md:flex items-center text-m-text-muted px-1">→</div>
-        <BridgeCard label="Ending cash" value={data?.endCash || 0} sub={data?.asOfLabel} color={COLORS.cash} large />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
@@ -445,12 +410,12 @@ export default function GlCashFlowPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
         {(data?.sections || []).filter((s: any) => s.id !== "other").map((section: any) => (
-          <SectionCard key={section.id} section={section} />
+          <CashFlowSectionCard key={section.id} section={section} querySuffix={query.suffix} />
         ))}
       </div>
       {(data?.sections || []).filter((s: any) => s.id === "other" && (Math.abs(s.total) >= 0.5 || (s.lines || []).length)).map((section: any) => (
         <div key="other" className="mb-6">
-          <SectionCard section={section} />
+          <CashFlowSectionCard section={section} querySuffix={query.suffix} />
         </div>
       ))}
 

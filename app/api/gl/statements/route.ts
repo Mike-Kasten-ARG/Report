@@ -47,7 +47,7 @@ export async function GET(request: Request) {
         sheetName: built.title,
         columns: statementExportColumns(),
         rows: statementExportRows(built),
-        note: built.asOf.label + " · " + built.recon.label,
+        note: built.asOf.label + " · " + built.scope.label + " · " + built.recon.label,
       });
     }
     return NextResponse.json(Object.assign({}, built, { isMaster: !!(scoped.tenant && scoped.tenant.isMaster) }));

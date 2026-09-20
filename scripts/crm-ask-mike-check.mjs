@@ -46,6 +46,7 @@ const homepageLib = read("app/lib/crm/homepage.ts");
 const homepagePage = read("app/crm/page.tsx");
 const quotesTable = read("app/crm/quotes/QuotesTable.tsx");
 const quotesList = read("app/crm/quotes/page.tsx");
+const quotesClient = read("app/crm/quotes/QuotesListClient.tsx");
 const quoteDetail = read("app/crm/quotes/[id]/page.tsx");
 const soDetail = read("app/crm/orders/[id]/page.tsx");
 const quoteTruth = read("app/lib/crm/quoteTruth.ts");
@@ -61,7 +62,7 @@ check("desk reuses AskMikeSaved + Run", /AskMikeSaved/.test(desk) && /onRerun/.t
 check("CRM drawer shows Predict toggle", /crmSurface/.test(askUi) && /Ask Mike · CRM/.test(askUi) && /hidePredict = collectionsSurface/.test(askUi) && /surface", "crm"/.test(askUi));
 check("desk has Predict button", /Predict/.test(desk) && /predict: true/.test(desk));
 check("Collections drawer still hides Predict", /hidePredict/.test(askUi) && /Ask Mike · Collections/.test(askUi));
-check("CRM predict reuses /api/predict", /surface === "crm"/.test(predictRoute) && /runCrmPredictions/.test(predictRoute) && /CRM is master-only/.test(predictRoute));
+check("CRM predict reuses /api/predict", /surface === "crm"/.test(predictRoute) && /runCrmPredictions/.test(predictRoute) && /resolveSessionCrmScope/.test(predictRoute) && !/CRM is master-only/.test(predictRoute));
 check(
   "CRM predictors are pipeline/opps/accounts/contacts/prospects not BI sales",
   /crm_pipeline_slip/.test(predictTypes) &&
@@ -81,7 +82,7 @@ check(
 check("CRM desk is not a second voice impl", !/SpeechRecognition/.test(desk) && !/AskMikeVoice/.test(desk));
 check("saved open event still shared", /saved/.test(askOpen) && /pendingSaved/.test(askUi));
 check("AskMikeSaved still has Schedule", /AskMikeSchedules/.test(savedUi) && /Schedule/.test(savedUi));
-check("CRM tools master-gated", /CRM is master-only/.test(crmAskTools) && /get_crm_accounts/.test(crmAskTools));
+check("CRM tools book-scoped", /canUseCrmAsk/.test(crmAskTools) && /scope: gated\.scope/.test(crmAskTools) && /get_crm_accounts/.test(crmAskTools) && !/CRM is master-only/.test(crmAskTools));
 check(
   "CRM tools cover accounts contacts prospects opps quotes dash audit predict",
   /get_crm_accounts/.test(crmAskTools) &&
@@ -209,8 +210,8 @@ check(
   />Status</.test(quotesTable) &&
     />\$</.test(quotesTable) &&
     !/>GP</.test(quotesTable) &&
-    !/commission/i.test(quotesTable + quotesList + quoteDetail + soDetail + crmAskTools + helpQuotes + helpOverview) &&
-    !/GP %/.test(quotesTable + quotesList + quoteDetail + soDetail + helpQuotes + helpOverview) &&
+    !/commission/i.test(quotesTable + quotesList + quotesClient + quoteDetail + soDetail + crmAskTools + helpQuotes + helpOverview) &&
+    !/GP %/.test(quotesTable + quotesList + quotesClient + quoteDetail + soDetail + helpQuotes + helpOverview) &&
     !/GP \//.test(quotesTable + quoteDetail + soDetail) &&
     !/moneySql\("gp_2"/.test(quoteTruth) &&
     !/soMoneySql\("gp_pct"/.test(quoteTruth) &&

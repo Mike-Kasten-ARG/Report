@@ -153,9 +153,17 @@ async function insertCrmAuditEvent(input: WriteCrmAuditEventInput): Promise<void
     params.push(value);
     values.push("$" + params.length + (cast || ""));
   };
+  const actorId = textField(input.actorId);
+  const actorLabel = textField(input.actorLabel) || actorId;
   push(tenantCol, tenantId, "::uuid");
-  push(actorIdCol, textField(input.actorId) || null);
-  push(actorLabelCol, textField(input.actorLabel) || textField(input.actorId) || null);
+  push(actorIdCol, actorId || null);
+  if (actorIdCol !== "actor_user_id") push(pickCol(available, ["actor_user_id"]), actorId || null);
+  push(actorLabelCol, actorLabel || null);
+  if (actorLabelCol !== "actor_username") push(pickCol(available, ["actor_username"]), actorLabel || null);
+  if (actorLabelCol !== "actor" && actorLabelCol !== "actor_text") {
+    push(pickCol(available, ["actor"]), actorLabel || null);
+  }
+  if (actorLabelCol !== "actor_text") push(pickCol(available, ["actor_text"]), actorLabel || null);
   push(eventTypeCol, eventType);
   push(entityTypeCol, textField(input.entityType) || null);
   push(entityIdCol, textField(input.entityId) || null);
@@ -236,6 +244,8 @@ async function derivedFromGenericTable(opts: {
   const tenantCol = pickCol(available, ["tenant_id", "tenant"]);
   const nameCol = pickCol(available, ["company_name", "name", "title", "quote_number", "quote_num", "subject"]);
   const opportunityCol = pickCol(available, ["opportunity_id", "opp_id"]);
+  const actorIdCol = pickCol(available, ["created_by_id", "actor_id", "actor_user_id", "user_id"]);
+  const actorLabelCol = pickCol(available, ["created_by", "createdby", "actor_label", "actor", "owner"]);
   const params: unknown[] = [];
   if (!tenantCol) return [];
   let where = tenantInSql(tenantCol, crmTenantMatchers(opts.tenantId), params);
@@ -248,9 +258,11 @@ async function derivedFromGenericTable(opts: {
   params.push(opts.limit);
   const nameSql = nameCol ? ident(nameCol) + "::text AS name" : "NULL::text AS name";
   const oppSql = opportunityCol ? ident(opportunityCol) + "::text AS opportunity_id" : "NULL::text AS opportunity_id";
+  const actorIdSql = actorIdCol ? ident(actorIdCol) + "::text AS actor_id" : "NULL::text AS actor_id";
+  const actorLabelSql = actorLabelCol ? ident(actorLabelCol) + "::text AS actor_label" : "NULL::text AS actor_label";
   const rows = await queryRows(
     opts.sql,
-    `SELECT ${ident(idCol)}::text AS id, ${nameSql}, ${oppSql}, ${ident(createdCol)} AS created_at
+    `SELECT ${ident(idCol)}::text AS id, ${nameSql}, ${oppSql}, ${actorIdSql}, ${actorLabelSql}, ${ident(createdCol)} AS created_at
      FROM public.${ident(opts.table)}
      WHERE ${where}
      ORDER BY ${ident(createdCol)} DESC NULLS LAST
@@ -261,6 +273,8 @@ async function derivedFromGenericTable(opts: {
   for (let i = 0; i < rows.length; i++) {
     const id = textField(rows[i].id);
     if (!id) continue;
+    const actorId = textField(rows[i].actor_id);
+    const actorLabel = textField(rows[i].actor_label);
     out.push(
       derivedCrmAuditEvent({
         eventType: opts.eventType,
@@ -270,6 +284,8 @@ async function derivedFromGenericTable(opts: {
         summary: opts.summaryFor(rows[i], id),
         createdAt: isoAuditStamp(rows[i].created_at),
         tenantId: opts.tenantId,
+        actorId: actorId,
+        actorLabel: actorLabel,
       })
     );
   }

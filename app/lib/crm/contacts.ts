@@ -31,6 +31,7 @@ import {
   type CrmContactProfilePatch,
 } from "./contactOverrides";
 import { type CrmContactCreate } from "./contactCreate";
+import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { writeCrmAuditEvent } from "./audit";
 import { getContactsSql } from "./contactsDb";
 import {
@@ -433,6 +434,28 @@ function orIlike(columns: string[], paramIndex: number): string {
   return parts.length ? "(" + parts.join(" OR ") + ")" : "TRUE";
 }
 
+function contactBookSql(
+  map: ContactColumnMap,
+  scope: CrmBookScope | null | undefined,
+  startIndex: number
+): { sql: string; params: unknown[] } {
+  if (crmScopeSeesAll(scope)) return { sql: "", params: [] };
+  const nums = scope && scope.customerNums ? scope.customerNums : [];
+  if (!nums.length) return { sql: "FALSE", params: [] };
+  const fields = [map.informCustomerId, map.nteCustomerId].filter(Boolean) as string[];
+  if (!fields.length) return { sql: "FALSE", params: [] };
+  const params: unknown[] = [nums.join("\u001f")];
+  const inList =
+    "(SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
+    startIndex +
+    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)";
+  const parts: string[] = [];
+  for (let i = 0; i < fields.length; i++) {
+    parts.push("LOWER(TRIM(COALESCE(" + quoteIdent(fields[i]) + "::text, ''))) IN " + inList);
+  }
+  return { sql: "(" + parts.join(" OR ") + ")", params: params };
+}
+
 function orIdInSql(idCol: string, ids: string[], startIndex: number): { sql: string; params: unknown[] } {
   if (!ids.length) return { sql: "", params: [] };
   const params: unknown[] = [];
@@ -568,6 +591,7 @@ export async function loadCrmContacts(filters: {
   near?: boolean;
   origin?: GeoPoint | null;
   tenantId?: string | null;
+  scope?: CrmBookScope | null;
 }): Promise<CrmContactsPage> {
   return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
   const sql = asSql(getContactsSql());
@@ -580,6 +604,11 @@ export async function loadCrmContacts(filters: {
       ? await findOverrideContactIds(tenantId, { email: filters.email, q: filters.q })
       : [];
   const where = buildFilterSql(map, filters, extraIds);
+  const book = contactBookSql(map, filters.scope, where.params.length + 1);
+  if (book.sql) {
+    where.sql = where.sql + " AND " + book.sql;
+    for (let i = 0; i < book.params.length; i++) where.params.push(book.params[i]);
+  }
   const lite = !!filters.lite;
   const meta = !!filters.meta && !lite;
   const near = !!(filters.near && filters.origin);

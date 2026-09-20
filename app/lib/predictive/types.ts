@@ -82,6 +82,7 @@ export type PredictContext = {
   allowedTabs?: string[] | null;
   isMaster?: boolean;
   surface?: string;
+  scope?: import("../auth/crmRoles").CrmBookScope | null;
 };
 
 export type PredictResult = {

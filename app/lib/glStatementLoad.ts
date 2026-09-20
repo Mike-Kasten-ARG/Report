@@ -1,3 +1,4 @@
+import { parseFinancialReportScope } from "./financial-reporting";
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
 import { listGlBudgetLines, listGlBudgets, type GlBudgetLine } from "app/lib/glBudget";
 import {
@@ -8,6 +9,7 @@ import {
 import {
   accountActivity,
   buildStatement,
+  lineActivity,
   emptyMapping,
   annotateMappingRows,
   layoutLineChoices,
@@ -22,8 +24,14 @@ import {
   type StatementMapping,
 } from "./glStatement";
 import { applyCashFlowLayout } from "./glStatementLayout";
+import { parseStatementScope, resolveStatementScope, type ScopedPeriod } from "./glStatementScope";
 import { loadActiveStatementLayout, loadStatementLayout } from "./glStatement/store";
 import { statementAsOfForColumns } from "./glStatementPeriod";
+
+function scopeFromRequest<T extends ScopedPeriod>(request: Request, periods: T[]) {
+  const reportScope = parseFinancialReportScope(new URL(request.url).searchParams);
+  return resolveStatementScope(parseStatementScope(reportScope.branch), periods);
+}
 
 async function resolveSavedLayout(opts: {
   request?: Request;
@@ -99,6 +107,7 @@ export async function loadBuiltStatement(opts: {
   const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const scoped = scopeFromRequest(opts.request, resolved.periods);
   const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
   const saved = await resolveSavedLayout({
     request: opts.request,
@@ -112,13 +121,14 @@ export async function loadBuiltStatement(opts: {
   );
   return buildStatement({
     kind: kind,
-    periods: resolved.periods,
+    periods: scoped.periods,
     year: asOf.year || fiscal.year,
     month: asOf.period || fiscal.month,
     mapping: saved.mapping,
     layout: saved.layout,
     layoutName: saved.layoutName,
     savedLayout: saved.saved,
+    scope: scoped.scope,
     budgetLines: budget.lines,
     budgetName: budget.name,
     budgetId: budget.id,
@@ -142,6 +152,7 @@ export async function loadStatementPackage(opts: {
   const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const calendar = statementCalendarAsOf(resolved.period, resolved.query);
+  const scoped = scopeFromRequest(opts.request, resolved.periods);
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const year = asOf.year || fiscal.year;
   const month = asOf.period || fiscal.month;
@@ -158,7 +169,7 @@ export async function loadStatementPackage(opts: {
   });
   const cfYear = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
-  let cashFlow = cfYear ? buildCashFlowStatement(resolved.periods, cfYear, calendar.month) : null;
+  let cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
   if (cashFlow && opts.tenantId) {
     try {
       const cfSaved = await loadActiveStatementLayout(opts.tenantId, "cf");
@@ -172,16 +183,17 @@ export async function loadStatementPackage(opts: {
   return {
     year: year,
     month: month,
-    periodCount: resolved.periods.length,
+    periodCount: scoped.periods.length,
     pl: buildStatement({
       kind: "pl",
-      periods: resolved.periods,
+      periods: scoped.periods,
       year: year,
       month: month,
       mapping: plLayout.mapping,
       layout: plLayout.layout,
       layoutName: plLayout.layoutName,
       savedLayout: plLayout.saved,
+      scope: scoped.scope,
       budgetLines: budget.lines,
       budgetName: budget.name,
       budgetId: budget.id,
@@ -189,13 +201,14 @@ export async function loadStatementPackage(opts: {
     }),
     bs: buildStatement({
       kind: "bs",
-      periods: resolved.periods,
+      periods: scoped.periods,
       year: year,
       month: month,
       mapping: bsLayout.mapping,
       layout: bsLayout.layout,
       layoutName: bsLayout.layoutName,
       savedLayout: bsLayout.saved,
+      scope: scoped.scope,
       budgetLines: budget.lines,
       budgetName: budget.name,
       budgetId: budget.id,
@@ -246,8 +259,48 @@ export async function loadAccountActivity(opts: {
   glNum: string;
 }) {
   const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const scoped = scopeFromRequest(opts.request, resolved.periods);
   return {
     glNum: opts.glNum,
-    months: accountActivity(resolved.periods, opts.glNum),
+    scope: scoped.scope,
+    months: accountActivity(scoped.periods, opts.glNum),
+  };
+}
+
+export async function loadStatementLineDrill(opts: {
+  request: Request;
+  companyTag: string | null;
+  tenantId?: string | null;
+  lineId: string;
+  kind?: StatementKind;
+}) {
+  const built = await loadBuiltStatement({
+    request: opts.request,
+    companyTag: opts.companyTag,
+    tenantId: opts.tenantId,
+    kind: opts.kind,
+  });
+  const lineId = String(opts.lineId || "").trim();
+  const line = built.lines.find(function (row) {
+    return row.id === lineId;
+  }) || null;
+  const accounts = built.accounts.filter(function (row) {
+    return row.lineId === lineId;
+  });
+  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const scoped = scopeFromRequest(opts.request, resolved.periods);
+  const glNums: string[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    if (glNums.indexOf(accounts[i].glNum) < 0) glNums.push(accounts[i].glNum);
+  }
+  return {
+    kind: built.kind,
+    title: built.title,
+    asOf: built.asOf,
+    layoutName: built.layoutName,
+    scope: scoped.scope,
+    line: line,
+    accounts: accounts,
+    months: lineActivity(scoped.periods, glNums),
   };
 }

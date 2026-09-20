@@ -59,7 +59,7 @@ export function buildCrmAuditEventPayload(input: WriteCrmAuditEventInput): {
   return {
     tenantId: text(input.tenantId),
     actorId: text(input.actorId),
-    actorLabel: text(input.actorLabel) || text(input.actorId) || "master",
+    actorLabel: text(input.actorLabel) || text(input.actorId),
     eventType: text(input.eventType),
     entityType: text(input.entityType),
     entityId: text(input.entityId),

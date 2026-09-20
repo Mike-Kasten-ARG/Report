@@ -1,3 +1,5 @@
+import type { CrmBookScope } from "../auth/crmRoles";
+import { canUseCrmAsk } from "../auth/crmAcl";
 import { listCrmAccounts, getCrmAccount } from "./accounts";
 import { resolveCrmTenantId } from "./accountsModel";
 import { loadCrmAccountPrep } from "./accountPrepLoad";
@@ -35,6 +37,7 @@ type CrmAskCtx = {
   tenantId?: string | null;
   customer?: string;
   isMaster?: boolean;
+  scope?: CrmBookScope | null;
   question?: string;
 };
 
@@ -57,16 +60,12 @@ export type CrmAskToolDef = {
   run: (ctx: CrmAskCtx, args: Record<string, unknown>) => Promise<CrmAskToolResult>;
 };
 
-function masterGate(ctx: CrmAskCtx): CrmAskToolResult | null {
-  if (!ctx.isMaster) {
-    return { ok: false, error: "CRM is master-only." };
+function requireTenant(
+  ctx: CrmAskCtx
+): { ok: false; error: string } | { ok: true; tenantId: string; scope: CrmBookScope | null } {
+  if (ctx.scope && !canUseCrmAsk(ctx.scope)) {
+    return { ok: false, error: "CRM book is not available for this login." };
   }
-  return null;
-}
-
-function requireTenant(ctx: CrmAskCtx): { ok: false; error: string } | { ok: true; tenantId: string } {
-  const denied = masterGate(ctx);
-  if (denied) return { ok: false, error: denied.error || "CRM is master-only." };
   const tenantId = resolveCrmTenantId({
     tenantId: ctx.tenantId,
     tenantCompanyTag: ctx.companyTag,
@@ -74,7 +73,7 @@ function requireTenant(ctx: CrmAskCtx): { ok: false; error: string } | { ok: tru
   if (!String(tenantId || "").trim()) {
     return { ok: false, error: "Select a tenant" };
   }
-  return { ok: true, tenantId: tenantId };
+  return { ok: true, tenantId: tenantId, scope: ctx.scope || null };
 }
 
 function argText(args: Record<string, unknown>, key: string) {
@@ -124,6 +123,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
         accountId: nteCustomerId,
+        scope: gated.scope,
       });
       if (!loaded.ok) return { ok: false, error: loaded.error };
       const context = loaded.context;
@@ -178,6 +178,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
         accountId: nteCustomerId,
+        scope: gated.scope,
       });
       if (!loaded.ok) return { ok: false, error: loaded.error };
       const context = loaded.context;
@@ -205,7 +206,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_accounts",
     description:
-      "Ask Mike CRM accounts from public.nte_customer: name, account number, status, credit hold. Master-only. CRM_DATABASE_URL.",
+      "Ask Mike CRM accounts from public.nte_customer: name, account number, status, credit hold. Signed-in book. CRM_DATABASE_URL.",
     parameters: {
       type: "object",
       properties: {
@@ -218,7 +219,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       if (!gated.ok) return gated;
       const nteCustomerId = scopedAccount(ctx, args);
       if (nteCustomerId && !argText(args, "q")) {
-        const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId });
+        const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId, scope: gated.scope });
         const data = compactAccountsForAsk(account ? [account] : []);
         return {
           ok: true,
@@ -235,6 +236,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         tenantId: gated.tenantId,
         q: argText(args, "q") || nteCustomerId,
         limit: 40,
+        scope: gated.scope,
       });
       const data = compactAccountsForAsk(listed);
       return {
@@ -252,7 +254,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_contacts",
     description:
-      "Ask Mike CRM customer contacts from public.nte_contacts (party_type = customer; vendors excluded): name, email, phone, title, account. Master-only. CRM_DATABASE_URL.",
+      "Ask Mike CRM customer contacts from public.nte_contacts (party_type = customer; vendors excluded): name, email, phone, title, account. Signed-in book. CRM_DATABASE_URL.",
     parameters: {
       type: "object",
       properties: {
@@ -275,6 +277,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         pageSize: 20,
         lite: true,
         tenantId: ctx.tenantId,
+        scope: gated.scope,
       });
       return {
         ok: true,
@@ -290,7 +293,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_prospects",
     description:
-      "Ask Mike CRM prospects from public.crm_prospects — companies that are not accounts yet. Master-only.",
+      "Ask Mike CRM prospects from public.crm_prospects — companies that are not accounts yet. Signed-in book.",
     parameters: {
       type: "object",
       properties: {
@@ -319,7 +322,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_opportunities",
     description:
-      "Ask Mike CRM opportunities from public.crm_opportunities: stage, amount, close date, owner, quotes. Master-only.",
+      "Ask Mike CRM opportunities from public.crm_opportunities: stage, amount, close date, owner, quotes. Signed-in book.",
     parameters: {
       type: "object",
       properties: {
@@ -336,6 +339,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         q: argText(args, "q") || scopedAccount(ctx, args),
         stage: stage,
         limit: 80,
+        scope: gated.scope,
       });
       return {
         ok: true,
@@ -352,7 +356,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_quotes",
     description:
-      "Ask Mike CRM quotes from public.nte_quotes_h: open/expired/converted and $ only. Master-only.",
+      "Ask Mike CRM quotes from public.nte_quotes_h: open/expired/converted and $ only. Signed-in book.",
     parameters: {
       type: "object",
       properties: {
@@ -370,6 +374,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         status: argText(args, "status") || null,
         opportunityId: argText(args, "opportunityId"),
         limit: 40,
+        scope: gated.scope,
       });
       return {
         ok: true,
@@ -385,7 +390,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_open_opps_dash",
     description:
-      "Open Opportunities Dash: open $, weighted pipeline, aging buckets, conversion, won/lost MTD. Same numbers as /crm/opportunities/dash. Master-only.",
+      "Open Opportunities Dash: open $, weighted pipeline, aging buckets, conversion, won/lost MTD. Same numbers as /crm/opportunities/dash. Signed-in book.",
     parameters: {
       type: "object",
       properties: {},
@@ -393,7 +398,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
     run: async function (ctx) {
       const gated = requireTenant(ctx);
       if (!gated.ok) return gated;
-      const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400 });
+      const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400, scope: gated.scope });
       const dash = buildOpenOpportunitiesDash(loaded.opportunities);
       return {
         ok: true,
@@ -410,7 +415,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_audit",
     description:
-      "CRM audit feed: who added a prospect, contact, opportunity, or quote, plus won/lost. Reads crm_audit_events. Master-only.",
+      "CRM audit feed: who added a prospect, contact, opportunity, or quote, plus won/lost. Reads crm_audit_events. Signed-in book.",
     parameters: {
       type: "object",
       properties: {
@@ -468,6 +473,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         branch: "all",
         isMaster: ctx.isMaster,
         surface: "crm",
+        scope: gated.scope,
       });
       const groups = wanted
         ? result.groups.filter(function (row) {

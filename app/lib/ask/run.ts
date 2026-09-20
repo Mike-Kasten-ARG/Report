@@ -13,6 +13,7 @@ import {
   isCollectionsAskSurface,
   suggestCollectionsAskTools,
 } from "../collections/askMike";
+import { resolveSessionCrmScope } from "../crm/accountsAuth";
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
@@ -310,9 +311,14 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   if (!question) {
     return { ok: false, status: 400, error: "Ask a question first." };
   }
-  if (isCrmAskSurface(String(input.surface || "").trim()) && !input.isMaster) {
-    return { ok: false, status: 403, error: "CRM is master-only." };
-  }
+  const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
+  const crmScope = crmSurface
+    ? await resolveSessionCrmScope({
+        isMaster: !!input.isMaster,
+        tenantId: input.tenantId != null ? String(input.tenantId) : "",
+        companyTag: input.companyTag || "",
+      })
+    : null;
 
   const year = strOrAll(input.year);
   const month = strOrAll(input.month);
@@ -341,6 +347,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     product: product,
     allowedTabs: input.allowedTabs != null ? input.allowedTabs : null,
     isMaster: !!input.isMaster,
+    scope: crmScope,
     question: question,
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
   };

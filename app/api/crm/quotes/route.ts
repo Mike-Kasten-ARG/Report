@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
+import { CRM_QUOTES_FULL_LIMIT, CRM_QUOTES_LITE_LIMIT, parseLiteFlag } from "../../../lib/crm/chromeLoad";
 import { createCrmQuote, getCrmOpportunity, listCrmQuotes } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, quoteStatusFromParams, searchQueryFromParams } from "../../../lib/crm/opportunityRoutes";
@@ -9,6 +10,7 @@ import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
@@ -18,19 +20,26 @@ export async function GET(request: Request) {
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const status = quoteStatusFromParams({ status: searchParams.get("status") || "" });
     const opportunityId = String(searchParams.get("opportunityId") || searchParams.get("opportunity_id") || "").trim();
+    const lite = parseLiteFlag(searchParams.get("lite"));
     const data = await listCrmQuotes({
       tenantId: gated.tenantId,
       q: q,
       status: status || null,
       opportunityId: opportunityId || null,
+      limit: lite ? CRM_QUOTES_LITE_LIMIT : CRM_QUOTES_FULL_LIMIT,
+      skipSummary: lite,
       scope: gated.scope,
     });
+    const summary = data.source && data.source.summary;
     return demoJson({
       quotes: data.quotes,
       q: q,
       status: status,
       opportunityId: opportunityId,
       tenantId: gated.tenantId,
+      lite: lite,
+      truncated: !!(data.source && data.source.truncated),
+      summary: summary || { total: 0, open: 0, expired: 0, converted: 0, openAmount: 0 },
       source: data.source,
       crmScope: crmScopePayload(gated.scope),
     });

@@ -145,7 +145,7 @@ export async function resolveStoredCrmBookScope(opts: {
     companyTag: companyTag,
   });
   return {
-    role: "salesperson",
+    role: resolved.role,
     salesmanKeys: resolved.salesmanKeys,
     customerNums: customerNums,
   };

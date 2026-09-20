@@ -31,10 +31,15 @@ export function useGlQuery() {
   const groups = parseGroups(searchParams);
   const group = groups.join(",");
   const item = searchParams.get("item") || "";
+  const cal = searchParams.get("cal") || "";
+  const periodKey = searchParams.get("periodKey") || "";
 
   const params = new URLSearchParams();
   if (base.year) params.set("year", base.year);
   if (base.month) params.set("month", base.month);
+  if (base.branch) params.set("branch", base.branch);
+  if (cal) params.set("cal", cal);
+  if (periodKey) params.set("periodKey", periodKey);
   if (report) params.set("report", report);
   if (groups.length) params.set("group", group);
   if (item) params.set("item", item);

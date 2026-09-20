@@ -4,9 +4,10 @@ LIVE on BI `DATABASE_URL` (steep-mode). The app **probes** `SELECT 1 FROM public
 
 | Role | Who | Book |
 | --- | --- | --- |
-| Master | Auth.js `isMaster` **or** `role=master` | All accounts / opps / variance |
-| Manager | `role=manager` (including `slsman='*'`) | All codes / full tenant |
-| Salesperson | `role=salesperson` + Inform codes | `DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user codes)` |
+| Master / admin | Auth.js `isMaster` **or** `role=master` | All accounts / opps / variance |
+| Manager | `role=manager` + Inform codes | That team’s books (`nte_so_h` cust_num + opp owners H / Ct / Sb) |
+| Manager | `role=manager` + `slsman='*'` / no codes | All codes / full tenant |
+| Salesperson | `role=salesperson` + Inform codes | Assigned accounts (`DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user codes)`) and assigned opportunities (same codes on `owner`) |
 
 `slsman='*'` is a book key, not Master identity. Badge copy follows `isMaster` / `role`, not the wildcard.
 
@@ -28,7 +29,7 @@ Ask Mike CRM chrome (`/crm` and nested routes) shows the signed-in book mode at 
 | Role | Badge |
 | --- | --- |
 | Master | `Master · all` |
-| Manager | `Manager · full book` |
+| Manager | `Manager · full book` or `Manager · H+Ct+Sb` (team codes) |
 | Salesperson | `Salesperson · CT+H` (Inform codes, compact) |
 
 Not shown on Ask Mike BI or Collections chrome.
@@ -59,8 +60,8 @@ No `crm_account_slsman` cache in this MVP. No Hermes product changes.
 ## Verify
 
 1. Master (`is_master` / `role=master`): full tenant accounts / pipeline; badge `Master · all`. `slsman='*'` alone is not Master.
-2. Manager row (`role=manager`, including `slsman='*'`): same full tenant; badge `Manager · full book` — not Master.
-3. Salesperson `CT`: only customers that appear on `nte_so_h` with `slsman = CT`.
+2. Manager row (`role=manager` + codes): that team’s accounts / owners; badge `Manager · H+Ct`. `slsman='*'` / no codes: full tenant; badge `Manager · full book` — not Master.
+3. Salesperson `CT`: customers on `nte_so_h` with `slsman = CT`, plus opportunities owned `CT`. Unassigned owners are hidden unless the account is in-book.
 4. Direct URL to another rep’s account → 404.
 5. Variance on an in-book account loads; out-of-book does not.
 6. Manager / master: Home and Today show **Manager exceptions** (salespeople with zero `crm_activities` this Sunday–Saturday NY week). Empty copy when everyone logged.

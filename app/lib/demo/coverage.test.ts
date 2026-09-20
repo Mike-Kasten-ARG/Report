@@ -60,7 +60,6 @@ const IDENTITY_ROUTES = [
   "app/lib/collections/agingApi.ts",
   "app/crm/accounts/[id]/page.tsx",
   "app/crm/opportunities/page.tsx",
-  "app/crm/quotes/page.tsx",
   "app/crm/orders/[id]/page.tsx",
   "app/lib/reports/resolve.ts",
   "app/lib/dashboards/resolve.ts",

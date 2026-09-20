@@ -13,11 +13,13 @@ import { CardShell } from "./chrome";
 import GlStatementPackageButton from "./GlStatementPackageButton";
 import StatementChrome from "./StatementChrome";
 import StatementLayoutPicker from "./StatementLayoutPicker";
+import StatementReconBadge from "./StatementReconBadge";
 import { UiEmpty } from "./UiStates";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
 import {
   PL_ACTUAL_BUDGET_COLUMNS,
   STATEMENT_MONEY_COLUMNS,
+  statementColumnDrills,
   statementColumnValue,
   type BuiltStatement,
   type StatementAccountRow,
@@ -25,27 +27,28 @@ import {
   type StatementMoney,
   type StatementMoneyColumn,
 } from "../lib/glStatement";
+import { defaultStatementScope, statementScopeChip, type StatementScope } from "../lib/glStatementScope";
 
 function moneyClass(n: number) {
   if (n < 0) return "text-rose-300 tabular-nums";
   return "text-white tabular-nums";
 }
 
-function ReconBadge({ recon }: { recon: BuiltStatement["recon"] }) {
-  const ok = recon.status === "reconciled";
+function ScopeBadge({ scope }: { scope: StatementScope }) {
+  const branch = scope.kind === "branch" && scope.applied;
   return (
     <span
-      data-testid="gl-statement-recon-badge"
+      data-testid="gl-statement-scope"
+      data-scope={scope.kind}
+      data-applied={scope.applied ? "1" : "0"}
       className={
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide " +
-        (ok
-          ? "bg-emerald-950/50 text-emerald-200 border-emerald-800/60"
-          : recon.status === "incomplete"
-            ? "bg-slate-800/70 text-slate-200 border-slate-600/60"
-            : "bg-amber-950/50 text-amber-200 border-amber-800/60")
+        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold tracking-wide " +
+        (branch
+          ? "bg-sky-950/50 text-sky-200 border-sky-800/60"
+          : "bg-slate-800/70 text-slate-200 border-slate-600/60")
       }
     >
-      {recon.label}
+      {statementScopeChip(scope)}
     </span>
   );
 }
@@ -71,7 +74,7 @@ function AmountCell({
   const cls =
     "px-3 py-2 text-right " +
     (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
-  if (href && col.format === "money" && value != null && (col.key === "current" || col.key === "ytd" || col.key === "priorYear")) {
+  if (href && statementColumnDrills(col) && value != null) {
     return (
       <td className={cls}>
         <Link href={href} className={"hover:underline " + moneyClass(value)}>
@@ -125,19 +128,22 @@ export default function GlStatementView({
     });
   }
 
-  function drillHref(line: StatementLineRow) {
-    const qs = querySuffix || "";
-    const join = qs.indexOf("?") >= 0 ? "&" : "?";
-    return "/gl-dash/statements/" + (kind === "bs" ? "bs" : "pl") + qs + join + "line=" + encodeURIComponent(line.id);
+  function drillHref(line: StatementLineRow, col: StatementMoneyColumn) {
+    const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
+    params.set("kind", kind);
+    params.set("stmtLine", line.id);
+    params.set("col", col.key);
+    return "/gl-dash/statements/variance?" + params.toString();
   }
 
   function activityHref(glNum: string) {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
     params.set("item", glNum);
     params.set("kind", kind);
     return "/gl-dash/statements/activity?" + params.toString();
   }
 
+  const scope = data.scope || defaultStatementScope();
   const exportParams = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
   exportParams.set("kind", kind);
   const exportBase = "/api/gl/statements?" + exportParams.toString();
@@ -148,11 +154,18 @@ export default function GlStatementView({
       subtitle={
         data.asOf.label +
         " · " +
+        scope.label +
+        " · " +
         data.layoutName +
         (data.savedLayout ? " (saved for this customer)" : "") +
         (data.budget && data.budget.name ? " · Budget " + data.budget.name : "")
       }
-      badge={<ReconBadge recon={data.recon} />}
+      badge={
+        <>
+          <ScopeBadge scope={scope} />
+          <StatementReconBadge recon={data.recon} />
+        </>
+      }
       actions={
         <>
           <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
@@ -202,8 +215,8 @@ export default function GlStatementView({
       }
     >
       <p className="text-xs text-commentary mb-2">
-        Current month is {data.asOf.label}. {data.recon.note} Click a number to expand accounts, then open monthly
-        activity. P&L compare:{" "}
+        Current month is {data.asOf.label}. {scope.note} {data.recon.note} Click a variance or amount to open accounts
+        and monthly activity. P&L compare:{" "}
         {PL_ACTUAL_BUDGET_COLUMNS.map(function (col, i) {
           return (i ? " / " : "") + col.label;
         }).join("")}
@@ -287,7 +300,7 @@ export default function GlStatementView({
                               key={col.key}
                               money={line.money}
                               col={col}
-                              href={drillHref(line)}
+                              href={drillHref(line, col)}
                             />
                           );
                         })
@@ -308,7 +321,7 @@ export default function GlStatementView({
                                 const cls =
                                   "px-3 py-1.5 text-right text-xs " +
                                   (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
-                                if (col.key === "current" || col.key === "ytd") {
+                                if (statementColumnDrills(col)) {
                                   return (
                                     <td key={col.key} className={cls}>
                                       <Link href={activityHref(acct.glNum)} className={moneyClass(value == null ? 0 : value)}>

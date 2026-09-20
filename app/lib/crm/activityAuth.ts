@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
-import { requireProductSession } from "../auth/sessionTenant";
+import { type CrmBookScope } from "../auth/crmRoles";
+import { requireCrmAccountsApi } from "./accountsAuth";
 import { resolveCrmTenantId } from "./accountsModel";
 
 export async function crmActivityTenantId(): Promise<string> {
@@ -13,11 +14,8 @@ export async function crmActivityTenantId(): Promise<string> {
 }
 
 export async function requireCrmActivityApi(): Promise<
-  | { ok: true; tenantId: string; userId: string; username: string }
+  | { ok: true; tenantId: string; userId: string; username: string; isMaster: boolean; scope: CrmBookScope }
   | { ok: false; response: NextResponse }
 > {
-  const gated = await requireProductSession("crm");
-  if (!gated.ok) return gated;
-  const tenantId = await crmActivityTenantId();
-  return { ok: true, tenantId: tenantId, userId: gated.userId, username: gated.username };
+  return requireCrmAccountsApi();
 }

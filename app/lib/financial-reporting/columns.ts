@@ -173,6 +173,8 @@ export function cashFlowToReport(
   }
   lines.push(cfLine("net-change", "Net change in cash", "total", "net", 0, built.netChange, cfPriorAmount("net", built.prior)));
   lines.push(cfLine("end-cash", "Ending cash", "total", "cash", 0, built.endCash, cfPriorAmount("cash", built.prior)));
+  const periodActivity =
+    built.periodActivity != null ? built.periodActivity : (built.operating || 0) + (built.investing || 0) + (built.financing || 0);
   return {
     kind: "cf",
     title: "Cash Flow",
@@ -184,6 +186,11 @@ export function cashFlowToReport(
     beginCash: built.beginCash,
     endCash: built.endCash,
     netChange: built.netChange,
+    periodActivity: periodActivity,
+    impliedEndCash: built.impliedEndCash != null ? built.impliedEndCash : (built.beginCash || 0) + periodActivity,
+    recon: built.recon
+      ? { status: built.recon.status, label: built.recon.label, note: built.recon.note }
+      : undefined,
   };
 }
 

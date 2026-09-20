@@ -1,11 +1,14 @@
 /**
  * CRM book roles from public.crm_user_salesman (already LIVE on BI DATABASE_URL).
  *
- * - isMaster login or role=master → Master · all
- * - role=manager → Manager · full book (even when slsman='*')
- * - salesperson → DISTINCT cust_num FROM nte_so_h WHERE TRIM(slsman) IN (user’s codes)
+ * - isMaster login or role=master (admin) → all accounts / opps
+ * - role=manager + Inform codes → that team’s books (H, Ct, Sb, …)
+ * - role=manager + slsman='*' / no codes → full tenant book
+ * - salesperson → assigned accounts (nte_so_h.cust_num) + assigned opps (owner codes)
  * slsman='*' is a book key, not a role. Master only when is_master / role=master.
- * users / nte_customer have no slsman. No NTE_* ALTER.
+ * users / nte_customer have no slsman. No NTE_* ALTER. No crm_manager_reps.
+ *
+ * Coder 5 chrome should import helpers from ./crmAcl (re-exports this module).
  */
 
 export const CRM_USER_ROLES = ["salesperson", "manager", "master"] as const;
@@ -99,8 +102,59 @@ export function customerNumsMatch(value: unknown, nums: string[] | null | undefi
 
 export function crmScopeSeesAll(scope?: CrmBookScope | null): boolean {
   if (!scope) return true;
-  if (scope.role === "master" || scope.role === "manager") return true;
+  if (scope.role === "master") return true;
+  if (scope.role === "manager" && scope.salesmanKeys == null && scope.customerNums == null) return true;
   return scope.customerNums == null && scope.salesmanKeys == null;
+}
+
+/** Product-gated CRM users (salesperson / manager / admin) — not login-isMaster alone. */
+export function canAccessCrmBook(scope?: Pick<CrmBookScope, "role"> | null): boolean {
+  return !!scope && isCrmUserRole(scope.role);
+}
+
+/** Ask Mike CRM + Predict — same book roles as live lists. */
+export function canUseCrmAsk(scope?: Pick<CrmBookScope, "role"> | null): boolean {
+  return canAccessCrmBook(scope);
+}
+
+/** Actor id + label for authenticated CRM writes. Never invent "master" for a named user. */
+export function crmAuthenticatedActor(opts?: {
+  userId?: string | null;
+  username?: string | null;
+  name?: string | null;
+}): { actorId: string; actorLabel: string } {
+  const actorId = textKey(opts && opts.userId);
+  const actorLabel = textKey(opts && opts.username) || textKey(opts && opts.name) || actorId;
+  return { actorId: actorId, actorLabel: actorLabel };
+}
+
+const UNASSIGNED_OWNER_KEYS = ["unassigned", "un-assigned", "none", "n/a", "na"];
+
+export function isUnassignedCrmOwner(value: unknown): boolean {
+  const key = normalizeSalesmanKey(value);
+  if (!key) return true;
+  for (let i = 0; i < UNASSIGNED_OWNER_KEYS.length; i++) {
+    if (key === UNASSIGNED_OWNER_KEYS[i]) return true;
+  }
+  return false;
+}
+
+/** Opportunity owner codes (H, Ct, Sb) match the signed-in book. Unassigned is not a team code. */
+export function crmScopeAllowsOwner(scope: CrmBookScope | null | undefined, owner: unknown): boolean {
+  if (crmScopeSeesAll(scope)) return true;
+  if (isUnassignedCrmOwner(owner)) return false;
+  return salesmanKeysMatch(owner, scope && scope.salesmanKeys);
+}
+
+/** Assigned opportunity = in-book customer and/or in-book owner (H / Ct / Sb). */
+export function crmScopeAllowsOpportunity(
+  scope: CrmBookScope | null | undefined,
+  opts?: { custNum?: unknown; owner?: unknown; nteCustomerId?: unknown }
+): boolean {
+  if (crmScopeSeesAll(scope)) return true;
+  const customer = opts && (opts.custNum != null && opts.custNum !== "" ? opts.custNum : opts.nteCustomerId);
+  if (customer != null && customer !== "" && crmScopeAllowsCustomer(scope, customer)) return true;
+  return crmScopeAllowsOwner(scope, opts && opts.owner);
 }
 
 /** Whole-team inactivity list — manager + master only. Salespeople stay on their own book. */
@@ -150,7 +204,11 @@ export function resolveCrmBookScope(opts: {
     if (slsman && !isMasterSlsmanWildcard(slsman)) codes.push(slsman);
   }
   if (role === "manager") {
-    return { role: "manager", salesmanKeys: null, customerNums: null };
+    const teamKeys = uniqueSalesmanKeys(codes);
+    if (!teamKeys.length) {
+      return { role: "manager", salesmanKeys: null, customerNums: null };
+    }
+    return { role: "manager", salesmanKeys: teamKeys };
   }
   return {
     role: "salesperson",
@@ -164,7 +222,7 @@ export function serializeCrmBookScope(scope: CrmBookScope) {
     role: scope.role,
     salesmanKeys: all ? null : scope.salesmanKeys,
     customerCount: all ? null : (scope.customerNums ? scope.customerNums.length : 0),
-    mode: all ? "all" : "own",
+    mode: all ? "all" : scope.role === "manager" ? "team" : "own",
   };
 }
 
@@ -186,6 +244,14 @@ export function crmBookModeBadge(scope?: Pick<CrmBookScope, "role" | "salesmanKe
     return { role: "master", label: "Master · all", title: "Master book — all accounts in this tenant" };
   }
   if (role === "manager") {
+    const codes = compactSalesmanCodes(scope && scope.salesmanKeys);
+    if (codes) {
+      return {
+        role: "manager",
+        label: "Manager · " + codes,
+        title: "Manager book — team codes " + codes.replace(/\+/g, ", "),
+      };
+    }
     return { role: "manager", label: "Manager · full book", title: "Manager book — full tenant book" };
   }
   const codes = compactSalesmanCodes(scope && scope.salesmanKeys);
