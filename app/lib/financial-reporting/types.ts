@@ -139,6 +139,9 @@ export type CashFlowReportStatement = {
   beginCash: number;
   endCash: number;
   netChange: number;
+  periodActivity?: number;
+  impliedEndCash?: number;
+  recon?: { status: string; label: string; note: string };
 };
 
 export type FinancialReportingHeadline = {

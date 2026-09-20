@@ -16,6 +16,12 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
+import {
+  classifyGlBooksVariance,
+  glBooksStatusLabel,
+  glBooksVariance,
+  type DollarReconStatus,
+} from "./importDollarRecon";
 
 export type CfRole =
   | "cash"
@@ -144,6 +150,13 @@ export type CashFlowComparisons = {
   missingNote: string | null;
 };
 
+/** Same shape as P&L / BS StatementRecon — beginning + activity vs ending cash. */
+export type CfCashRecon = {
+  status: DollarReconStatus;
+  label: string;
+  note: string;
+};
+
 export type CashFlowStatement = {
   year: number;
   priorYear: number;
@@ -153,6 +166,10 @@ export type CashFlowStatement = {
   beginLabel: string;
   beginCash: number;
   endCash: number;
+  /** Classified O + I + F only. Residual is not period activity. */
+  periodActivity: number;
+  /** beginCash + periodActivity */
+  impliedEndCash: number;
   netChange: number;
   operating: number;
   investing: number;
@@ -162,6 +179,7 @@ export type CashFlowStatement = {
   depreciation: number;
   ties: boolean;
   tieDiff: number;
+  recon: CfCashRecon;
   story: string;
   source: { label: string; amount: number } | null;
   use: { label: string; amount: number } | null;
@@ -235,6 +253,47 @@ function round2(n: number) {
 
 function compact(n: number) {
   return formatMoneyCompact(n, "$0");
+}
+
+/**
+ * Cash rollforward: Beginning + classified period activity (O+I+F) = Ending.
+ * Same 0.1% Inform tolerance as P&L / Balance Sheet RECONCILED badges.
+ * Residual / plug is not activity — leftover means REVIEW REQUIRED.
+ */
+export function cashFlowCashRecon(
+  beginCash: number,
+  operating: number,
+  investing: number,
+  financing: number,
+  endCash: number
+): {
+  periodActivity: number;
+  impliedEndCash: number;
+  tieDiff: number;
+  ties: boolean;
+  recon: CfCashRecon;
+} {
+  const begin = round2(beginCash);
+  const periodActivity = round2((operating || 0) + (investing || 0) + (financing || 0));
+  const end = round2(endCash);
+  const impliedEndCash = round2(begin + periodActivity);
+  const books = glBooksVariance(impliedEndCash, end);
+  const status = classifyGlBooksVariance(books);
+  const tieDiff = round2(end - impliedEndCash);
+  const ties = status === "reconciled";
+  return {
+    periodActivity: periodActivity,
+    impliedEndCash: impliedEndCash,
+    tieDiff: tieDiff,
+    ties: ties,
+    recon: {
+      status: status,
+      label: glBooksStatusLabel(status),
+      note: ties
+        ? "Beginning cash + period activity (operations, investing, financing) equals ending cash within 0.1%."
+        : "Beginning cash + period activity does not equal ending cash within the 0.1% Inform tolerance.",
+    },
+  };
 }
 
 const KNOWN_PL_CODES: Record<string, true> = {
@@ -984,6 +1043,19 @@ function statementForWindow(
             : ".")
         : "Leftover versus the change in cash after O/I/F. Not an invented reconciling bucket.";
 
+  const roll = cashFlowCashRecon(beginCash, operating, investing, financing, endCash);
+  const recon: CfCashRecon = {
+    status: roll.recon.status,
+    label: roll.recon.label,
+    note:
+      !roll.ties && Math.abs(otherTotal) >= 0.5
+        ? "Unexplained residual of " +
+          compact(otherTotal) +
+          " sits between classified period activity and the change in cash. " +
+          roll.recon.note
+        : roll.recon.note,
+  };
+
   return {
     year: year,
     priorYear: year - 1,
@@ -993,6 +1065,8 @@ function statementForWindow(
     beginLabel: beginKey ? monthLabel(beginKey + "-01") : "Start",
     beginCash: round2(beginCash),
     endCash: round2(endCash),
+    periodActivity: roll.periodActivity,
+    impliedEndCash: roll.impliedEndCash,
     netChange: netChange,
     operating: operating,
     investing: investing,
@@ -1000,8 +1074,9 @@ function statementForWindow(
     other: otherTotal,
     netIncome: round2(netIncome),
     depreciation: round2(depreciation),
-    ties: Math.abs(round2(endCash - (beginCash + operating + investing + financing + otherTotal))) < 1,
-    tieDiff: round2(endCash - (beginCash + operating + investing + financing + otherTotal)),
+    ties: roll.ties,
+    tieDiff: roll.tieDiff,
+    recon: recon,
     nonCash: nonCash,
     trust: {
       residual: otherTotal,

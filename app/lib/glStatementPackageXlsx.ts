@@ -53,7 +53,16 @@ function cashFlowExportRows(cf: CashFlowStatement) {
       priorYear: "",
     });
   }
-  if (!cf.ties) {
+  if (cf.recon && cf.recon.label) {
+    rows.push({
+      line: cf.recon.label,
+      kind: "note",
+      month: "",
+      quarter: "",
+      ytd: cf.tieDiff,
+      priorYear: "",
+    });
+  } else if (!cf.ties) {
     rows.push({
       line: "Does not tie to cash",
       kind: "note",
@@ -194,7 +203,13 @@ export function statementPackageWorkbookSheets(input: {
       note:
         "Indirect method · Mo / Q / YTD / PY · " +
         ((input.cashFlow.comparisons && input.cashFlow.comparisons.legend) ||
-          "YTD through " + (input.cashFlow.asOfLabel || input.cashFlow.asOf)),
+          "YTD through " + (input.cashFlow.asOfLabel || input.cashFlow.asOf)) +
+        " · " +
+        (input.cashFlow.recon && input.cashFlow.recon.label
+          ? input.cashFlow.recon.label
+          : input.cashFlow.ties
+            ? "RECONCILED"
+            : "REVIEW REQUIRED"),
     },
     {
       sheetName: "Budget vs Actual",
