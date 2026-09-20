@@ -22,7 +22,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "Quotes is not a header tab",
-          text: "Open Quotes from Home (Review quotes / Quotes tile), from Opportunities (Quotes link), or from a quote’s booked-SO link. The CRM header stays on Opportunities for pipeline work.",
+          text: "Open Quotes from Home (Review quotes / Quotes tile), from Pipeline (Quotes link), or from a quote’s booked-SO link. The CRM header stays on Pipeline for deal work."
         },
       ],
     },
@@ -52,7 +52,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Open Quotes from Home or from Opportunities → Quotes.",
+            "Open Quotes from Home or from Pipeline → Quotes.",
             "Filter All / open / expired / converted. Search quote #, customer, cust #, or booked SO.",
             "Click the quote number for header dollars and lines. Account names go to the account page.",
             "If status is converted, open the booked SO number for the read-only nte_so_h / nte_so_d view.",

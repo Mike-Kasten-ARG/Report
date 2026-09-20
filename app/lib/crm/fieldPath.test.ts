@@ -87,11 +87,11 @@ test("Field nav sits after Activity and does not insert above Contacts", functio
     CRM_NAV.map(function (item) {
       return item.id;
     }),
-    ["home", "accounts", "contacts", "opportunities", "activity", "today", "audit"]
+    ["home", "accounts", "contacts", "opportunities", "dash", "activity", "today", "audit"]
   );
-  assert.equal(CRM_NAV[5].path, "/crm/today");
+  assert.equal(CRM_NAV[6].path, "/crm/today");
   assert.equal(CRM_NAV[2].id, "contacts");
-  assert.equal(CRM_NAV[4].id, "activity");
+  assert.equal(CRM_NAV[5].id, "activity");
 });
 
 test("Coder 4 field path URLs stay on the planned activity / follow-up shapes", function () {

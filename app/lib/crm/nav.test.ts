@@ -10,17 +10,20 @@ import {
   CRM_HOME_HREF,
   CRM_HOMEPAGE_HREF,
   CRM_NAV,
+  CRM_OPPORTUNITIES_DASH_HREF,
   CRM_OPPORTUNITIES_HREF,
   crmNavActive,
   isCrmHomePath,
+  isCrmOpportunitiesDashPath,
 } from "./nav";
 
-test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | Today | Audit", function () {
+test("CRM shell nav is Home | Accounts | Contacts | Pipeline | Manager Dashboard | Activity | Today | Audit", function () {
   assert.deepEqual(CRM_NAV, [
     { id: "home", name: "Home", path: "/crm" },
     { id: "accounts", name: "Accounts", path: "/crm/accounts" },
     { id: "contacts", name: "Contacts", path: "/crm/contacts" },
-    { id: "opportunities", name: "Opportunities", path: "/crm/opportunities" },
+    { id: "opportunities", name: "Pipeline", path: "/crm/opportunities" },
+    { id: "dash", name: "Manager Dashboard", path: "/crm/opportunities/dash" },
     { id: "activity", name: "Activity", path: "/crm/activity" },
     { id: "today", name: "Today", path: "/crm/today" },
     { id: "audit", name: "Audit", path: "/crm/audit" },
@@ -30,6 +33,7 @@ test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | T
   assert.equal(CRM_ACCOUNTS_HREF, "/crm/accounts");
   assert.equal(CRM_CONTACTS_HREF, "/crm/contacts");
   assert.equal(CRM_OPPORTUNITIES_HREF, "/crm/opportunities");
+  assert.equal(CRM_OPPORTUNITIES_DASH_HREF, "/crm/opportunities/dash");
   assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
   assert.equal(CRM_TODAY_HREF, "/crm/today");
   assert.equal(CRM_FIELD_HREF, "/crm/field");
@@ -54,8 +58,12 @@ test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function 
   assert.equal(crmNavActive("/crm/opportunities", CRM_ACCOUNTS_HREF), false);
   assert.equal(crmNavActive("/crm/opportunities", CRM_CONTACTS_HREF), false);
   assert.equal(crmNavActive("/crm/opportunities", CRM_OPPORTUNITIES_HREF), true);
-  assert.equal(crmNavActive("/crm/opportunities/dash", CRM_OPPORTUNITIES_HREF), true);
+  assert.equal(crmNavActive("/crm/opportunities/dash", CRM_OPPORTUNITIES_HREF), false);
+  assert.equal(crmNavActive("/crm/opportunities/dash", CRM_OPPORTUNITIES_DASH_HREF), true);
   assert.equal(crmNavActive("/crm/opportunities/q1", CRM_OPPORTUNITIES_HREF), true);
+  assert.equal(crmNavActive("/crm/opportunities/q1", CRM_OPPORTUNITIES_DASH_HREF), false);
+  assert.equal(isCrmOpportunitiesDashPath("/crm/opportunities/dash"), true);
+  assert.equal(isCrmOpportunitiesDashPath("/crm/opportunities"), false);
   assert.equal(crmNavActive("/crm/accounts", CRM_OPPORTUNITIES_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_ACTIVITY_HREF), true);
   assert.equal(crmNavActive("/crm/today", CRM_TODAY_HREF), true);

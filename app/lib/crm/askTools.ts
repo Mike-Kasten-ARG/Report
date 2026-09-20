@@ -347,7 +347,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         sources: [src("CRM Opportunities", crmOpportunitiesHref({ stage: stage || null }), "crm_opportunities")],
         nextSteps: [
           step("Open pipeline", CRM_OPPORTUNITIES_HREF),
-          step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF),
+          step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
           step("Open Quotes", CRM_QUOTES_HREF),
         ],
       };
@@ -390,7 +390,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_open_opps_dash",
     description:
-      "Open Opportunities Dash: open $, weighted pipeline, aging buckets, conversion, won/lost MTD. Same numbers as /crm/opportunities/dash. Signed-in book.",
+      "Manager Dashboard: open $, weighted pipeline, aging buckets, conversion, won/lost MTD. Same numbers as /crm/opportunities/dash. Signed-in book.",
     parameters: {
       type: "object",
       properties: {},
@@ -403,9 +403,9 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       return {
         ok: true,
         data: compactOpenOppsDashForAsk(dash),
-        sources: [src("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
+        sources: [src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
         nextSteps: [
-          step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF),
+          step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
           step("Open pipeline", CRM_OPPORTUNITIES_HREF),
           step("Open Quotes", CRM_QUOTES_HREF),
         ],
@@ -511,11 +511,11 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         },
         sources: [
           src("Ask Mike CRM Predict", CRM_OPPORTUNITIES_DASH_HREF, "CRM-scoped forecasts"),
-          src("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF, "pipeline / aging"),
+          src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "pipeline / aging"),
         ],
         nextSteps: firstHref
-          ? [step("Open the top CRM forecast", firstHref), step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF)]
-          : [step("Open Opportunities Dash", CRM_OPPORTUNITIES_DASH_HREF), step("Open pipeline", CRM_OPPORTUNITIES_HREF)],
+          ? [step("Open the top CRM forecast", firstHref), step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF)]
+          : [step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF), step("Open pipeline", CRM_OPPORTUNITIES_HREF)],
       };
     },
   },

@@ -24,7 +24,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Ask Mike BI — the sidebar drawer on every BI page, including Home and Workspace.",
-            "Ask Mike CRM — the same drawer inside Ask Mike CRM (Accounts, Contacts, Opportunities, Activity, Audit).",
+            "Ask Mike CRM — the same drawer inside Ask Mike CRM (Accounts, Contacts, Pipeline, Manager Dashboard, Activity, Audit).",
             "Ask Mike Collections — the same drawer plus a light desk strip on Collections pages.",
           ],
         },

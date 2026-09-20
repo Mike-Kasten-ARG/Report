@@ -4,7 +4,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
   slug: "open-opps",
   title: "Open Opps",
   summary:
-    "The pipeline desk — open dollars, weighted pipeline, aging, conversion, and the Lead → Quote → Won | Lost board.",
+    "Pipeline is the working board and deal list. Manager Dashboard is KPIs, aging, owner performance, and weighted forecast.",
   sections: [
     {
       id: "what-it-is",
@@ -12,11 +12,11 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Open opportunities are deals that are still in Lead or Quote. Won and Lost are closed. The Open Opportunities Dash (metrics above, open list below) and the pipeline board (kanban for all four stages) are the same book — two views.",
+          text: "Open opportunities are deals that are still in Lead or Quote. Won and Lost are closed. Pipeline is the working page — open list, search, create, and the kanban board. Manager Dashboard is the scorecard — KPIs, rep performance, aging, and weighted forecast — not a second deal list. Both read the same book.",
         },
         {
           type: "p",
-          text: "Home’s Open opportunities, Pipeline $, and Weighted pipeline cards use this dash. Opportunities in the CRM header opens the working page (KPI strip, account-softness strip, open list, create form, and board). Dash view is a focused KPI + list page. Account YTD softness is sales $ vs last year (why this account is buying less) on each open row and pipeline card — the same variance as the account page, not a separate BI tab. A red Stale badge marks Lead/Quote deals with no logged call, email, or note in 14 days. Change Idle days on the list if your team uses a different window.",
+          text: "Home’s Open opportunities, Pipeline $, and Weighted pipeline cards use Manager Dashboard. Pipeline in the CRM header opens the working page (open list, create form, and board). Manager Dashboard is the KPI / owner / aging page. Account YTD softness is sales $ vs last year (why this account is buying less) on each open row and pipeline card — the same variance as the account page, not a separate BI tab. A red Stale badge marks Lead/Quote deals with no logged call, email, or note in 14 days. Change Idle days on the list if your team uses a different window.",
         },
         {
           type: "callout",
@@ -55,10 +55,10 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "From Home, use Work the pipeline, Open opportunities dash, or the Open Opportunities tile.",
-            "From the header, click Opportunities. Use Dash view for the KPI page only; use the board lower on Opportunities to drag across stages.",
+            "From Home, use Work the pipeline, Manager Dashboard, or the Pipeline tile.",
+            "From the header, click Pipeline for the board and list, or Manager Dashboard for KPIs and owner scorecards.",
             "Search by name or account. Stage filters (when offered) narrow the board. Use Stale only to hide deals that still have a recent logged call, email, or note.",
-            "Create an opportunity with the form on Opportunities: pick an account from the book, set amount and close date.",
+            "Create an opportunity with the form on Pipeline: pick an account from the book, set amount and close date.",
             "On a row, click the name for detail (stage control, fields, account variance, quotes). Use one-click Won / Lost on the open list when you do not need the full page.",
             "Read Account YTD after the list paints — Soft / Up / Flat is invoice-line dollars vs last year, not the opportunity amount. Click the chip to open the account.",
           ],
@@ -140,7 +140,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "Open the account — you need the same variance plus credit hold on the customer record.",
             "Ask Mike in Predict — you want slip risk with confidence and one action.",
             "Ask a master user — you cannot create a deal or the dash never loads.",
-            "Ask your admin — every user sees a CRM connection error on Opportunities.",
+            "Ask your admin — every user sees a CRM connection error on Pipeline.",
           ],
         },
       ],
@@ -174,7 +174,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
             "Everything looks stale. — There may be no logged call / email / note yet; the clock then starts from the deal’s created date. Log activity on the opportunity, not only the account.",
             "Weighted $ does not match open $. — Weighting is 20/70 or the row probability, not 100%.",
             "Create fails. — Name is required. Pick an account from the list when you have one.",
-            "I cannot find Dash. — Opportunities → Dash view, or Home → Open opportunities.",
+            "I cannot find Dash. — Header → Manager Dashboard, or Home → Manager Dashboard.",
             "One-click Won / Lost did not refresh. — Reload the page. If it repeats, open the opportunity and set stage there.",
             "Account YTD says No invoice link. — The account is missing an Inform customer id. Softness cannot load until that link exists.",
             "Softness stays on “Account…”. — The list already painted; wait for the variance slice, or open the opportunity for the full block.",

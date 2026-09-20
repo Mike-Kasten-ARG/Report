@@ -22,7 +22,7 @@ export const CRM_PROSPECTS_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "No Prospects header tab",
-          text: "The CRM header stays Home, Accounts, Contacts, Opportunities, Activity, Today, Audit. Create Prospect is + Create on Accounts. A leftover /crm/prospects address redirects there.",
+          text: "The CRM header stays Home, Accounts, Contacts, Pipeline, Manager Dashboard, Activity, Today, Audit. Create Prospect is + Create on Accounts. A leftover /crm/prospects address redirects there.",
         },
       ],
     },
@@ -111,7 +111,7 @@ export const CRM_PROSPECTS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Insert a customer into the extract. They stay a prospect until conversion exists for this tenant.",
-            "Create an opportunity by themselves. Open Opportunities and add a deal when you have an account (or the workflow your team uses).",
+            "Create an opportunity by themselves. Open Pipeline and add a deal when you have an account (or the workflow your team uses).",
             "Replace Contacts. People on real accounts live under Contacts.",
             "Show up as their own header tab. If you cannot find them, you are not on Accounts.",
           ],
@@ -127,7 +127,7 @@ export const CRM_PROSPECTS_ARTICLE: HelpArticle = {
           items: [
             "Stay on Accounts — you are capturing or reviewing a company that is not in the book.",
             "Search Accounts again — you may already have the customer.",
-            "Open Opportunities — you are ready to put dollars and a stage on a deal.",
+            "Open Pipeline — you are ready to put dollars and a stage on a deal.",
             "Ask a master user — + Create is missing or save always fails after a valid company name.",
             "Ask the extract owner — the company has been sold and should already be an account.",
           ],

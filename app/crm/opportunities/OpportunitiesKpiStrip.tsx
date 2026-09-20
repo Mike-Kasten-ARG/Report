@@ -35,7 +35,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 
 export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitiesDash }) {
   return (
-    <section aria-label="Open opportunities KPIs" className="mt-6">
+    <section aria-label="Manager dashboard KPIs" className="mt-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card title="Open by stage" subtitle="Lead and Quote only. Qualified migrated to Quote.">
           <div className="mt-1 grid grid-cols-2 gap-3">
