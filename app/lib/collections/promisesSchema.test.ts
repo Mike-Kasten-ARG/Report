@@ -78,8 +78,9 @@ test("ensure plan skips CREATE when tables exist and columns are missing", funct
 
 test("optional PTP workflow columns are documented and not required", function () {
   assert.deepEqual([...COLLECTION_PROMISES_OPTIONAL_COLUMNS], ["promised_at", "paid_amount"]);
-  assert.equal(COLLECTION_PROMISES_REQUIRED_COLUMNS.indexOf("promised_at"), -1);
-  assert.equal(COLLECTION_PROMISES_REQUIRED_COLUMNS.indexOf("paid_amount"), -1);
+  const required = COLLECTION_PROMISES_REQUIRED_COLUMNS as readonly string[];
+  assert.equal(required.indexOf("promised_at"), -1);
+  assert.equal(required.indexOf("paid_amount"), -1);
   assert.match(alterColumnStatements("promised_at")[0], /ADD COLUMN IF NOT EXISTS promised_at date/);
   assert.match(alterColumnStatements("paid_amount")[0], /ADD COLUMN IF NOT EXISTS paid_amount numeric/);
 });
