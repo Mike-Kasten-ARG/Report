@@ -10,6 +10,7 @@ import {
   canUseCrmAsk,
   canViewCrmManagerExceptions,
   crmAuthenticatedActor,
+  crmRecordActorWrites,
   crmBookModeBadge,
   crmScopeAllowsCustomer,
   crmScopeAllowsOpportunity,
@@ -28,6 +29,7 @@ import {
   canAccessCrmBook as aclCanAccessCrmBook,
   crmScopeAllowsOpportunity as aclAllowsOpportunity,
   crmAuthenticatedActor as aclActor,
+  crmRecordActorWrites as aclRecordActorWrites,
 } from "./crmAcl";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -184,7 +186,26 @@ test("opportunity ACL matches assigned customer or owner codes H/Ct/Sb — not U
   assert.equal(aclAllowsOpportunity(sales, { owner: "Ct" }), true);
   assert.deepEqual(crmAuthenticatedActor({ userId: "u1", username: "pat" }), { actorId: "u1", actorLabel: "pat" });
   assert.deepEqual(crmAuthenticatedActor({ userId: "u1" }), { actorId: "u1", actorLabel: "u1" });
+  assert.deepEqual(crmAuthenticatedActor({ userId: "u1", name: "Michael Kasten" }), {
+    actorId: "u1",
+    actorLabel: "Michael Kasten",
+  });
+  assert.deepEqual(crmAuthenticatedActor({ userId: "u1", username: "mkasten", name: "Michael Kasten" }), {
+    actorId: "u1",
+    actorLabel: "mkasten",
+  });
   assert.deepEqual(aclActor({ userId: "u1", username: "pat" }), { actorId: "u1", actorLabel: "pat" });
+  assert.deepEqual(crmRecordActorWrites(["created_by", "created_by_id", "owner"], { userId: "u1", username: "pat" }), [
+    { column: "created_by", value: "pat" },
+    { column: "created_by_id", value: "u1" },
+  ]);
+  assert.deepEqual(crmRecordActorWrites(["created_by_id", "owner"], { userId: "u1", username: "pat" }), [
+    { column: "created_by_id", value: "u1" },
+  ]);
+  assert.deepEqual(crmRecordActorWrites(["owner", "name"], { userId: "u1", username: "pat" }), []);
+  assert.deepEqual(aclRecordActorWrites(["created_by"], { actorId: "u9", actorLabel: "mike" }), [
+    { column: "created_by", value: "mike" },
+  ]);
 });
 
 test("YB tenant uuid maps to nte company tag yb", function () {
@@ -212,6 +233,12 @@ test("CRM list APIs pass book scope", function () {
   assert.match(opps, /actorId: gated\.userId/);
   assert.match(opps, /actorLabel: gated\.username/);
   assert.match(opps, /createCrmOpportunity/);
+  const auth = readFileSync(join(root, "app/lib/crm/accountsAuth.ts"), "utf8");
+  assert.match(auth, /crmAuthenticatedActor/);
+  assert.match(auth, /name: gated\.name/);
+  assert.match(quotes, /actorId: gated\.userId/);
+  assert.match(quotes, /actorLabel: gated\.username/);
+  assert.match(quotes, /createCrmQuote/);
   assert.match(dash, /scope: gated\.scope/);
   assert.match(quotes, /scope: gated\.scope/);
   assert.match(quote, /scope: gated\.scope/);
@@ -288,6 +315,7 @@ test("store probes crm_user_salesman and never CREATE / never ALTER nte_*", func
   assert.match(acl, /from "\.\/crmRoles"/);
   assert.match(acl, /crmScopeAllowsOpportunity/);
   assert.match(acl, /crmAuthenticatedActor/);
+  assert.match(acl, /crmRecordActorWrites/);
   assert.match(acl, /Coder 5 import path/);
   assert.match(acl, /canManageCrmAssignments/);
   assert.match(acl, /matchTerritoryRule/);

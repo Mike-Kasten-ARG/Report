@@ -5,6 +5,7 @@
  * Do not build audit UI here.
  */
 
+import { crmAuthenticatedActor } from "../auth/crmRoles";
 import { writeCrmAuditEvent as writeSharedCrmAuditEvent } from "./audit";
 
 export const CRM_AUDIT_EVENTS_TABLE = "public.crm_audit_events";
@@ -56,10 +57,11 @@ export function buildCrmAuditEventPayload(input: WriteCrmAuditEventInput): {
   summary: string;
   metadata: unknown;
 } {
+  const actor = crmAuthenticatedActor({ userId: input.actorId, username: input.actorLabel });
   return {
     tenantId: text(input.tenantId),
-    actorId: text(input.actorId),
-    actorLabel: text(input.actorLabel) || text(input.actorId),
+    actorId: actor.actorId,
+    actorLabel: actor.actorLabel,
     eventType: text(input.eventType),
     entityType: text(input.entityType),
     entityId: text(input.entityId),

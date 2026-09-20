@@ -4,6 +4,7 @@
  * Writes never block Create Prospect. Do not edit Contact create.
  */
 
+import { crmAuthenticatedActor } from "../auth/crmRoles";
 import { CRM_AUDIT_TABLE, writeCrmAuditEvent } from "./audit";
 import { crmProspectHref } from "./prospectRoutes";
 
@@ -49,8 +50,9 @@ export function prospectCreatedSummary(companyName?: string | null, entityId?: s
 export function buildProspectCreatedAuditPayload(input: WriteProspectCreatedAuditInput): ProspectCreatedAuditPayload {
   const entityId = text(input.entityId);
   const companyName = text(input.companyName);
-  const actorId = text(input.actorId);
-  const actorLabel = text(input.actorLabel) || actorId;
+  const actor = crmAuthenticatedActor({ userId: input.actorId, username: input.actorLabel });
+  const actorId = actor.actorId;
+  const actorLabel = actor.actorLabel;
   return {
     tenantId: text(input.tenantId),
     actorId: actorId,

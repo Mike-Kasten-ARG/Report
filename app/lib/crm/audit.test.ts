@@ -94,7 +94,12 @@ test("audit event types parse aliases and labels", function () {
   assert.equal(crmAuditClosedStageEvent("Won", "Won"), null);
   assert.equal(crmAuditClosedStageEvent("Quote", "Lead"), null);
   assert.equal(crmAuditActorDisplay({ actorLabel: "mike", actorId: "u1" }), "mike");
+  assert.equal(crmAuditActorDisplay({ actorLabel: "", actorId: "u1" }), "u1");
   assert.equal(crmAuditActorDisplay({ actorLabel: "", actorId: "" }), "Unknown");
+  assert.equal(
+    crmAuditActorDisplay({ actorLabel: "", actorId: "", metadata: { actorLabel: "Pat Sales" } }),
+    "Pat Sales"
+  );
   assert.equal(crmAuditEntityCta("prospect"), "Open prospect");
   assert.match(crmAuditEmptyCopy().body, /won or lost/);
 });
@@ -151,6 +156,20 @@ test("map and derived rows keep timestamp, actor, event, entity, summary", funct
   });
   assert.equal(legacy && legacy.actorId, "u-legacy");
   assert.equal(legacy && legacy.actorLabel, "hermes");
+
+  const fromMeta = mapCrmAuditEventRow({
+    id: "e3",
+    tenant_id: "57baba9b-11f3-4fb2-af43-a0354a48421b",
+    created_at: "2026-09-16T12:02:00.000Z",
+    event_type: "opportunity.created",
+    entity_type: "opportunity",
+    entity_id: "opp-2",
+    summary: "Opportunity added: Beta",
+    metadata: { actorId: "u-pat", actorLabel: "Pat Sales" },
+  });
+  assert.equal(fromMeta && fromMeta.actorId, "u-pat");
+  assert.equal(fromMeta && fromMeta.actorLabel, "Pat Sales");
+  assert.equal(fromMeta && crmAuditActorDisplay(fromMeta), "Pat Sales");
 
   const derived = derivedCrmAuditEvent({
     eventType: "contact.created",
@@ -228,6 +247,11 @@ test("audit SQL is schema-locked: existing Hermes table, tenant_id uuid, no CREA
   assert.match(src, /actor_user_id/);
   assert.match(src, /actor_text/);
   assert.match(src, /created_by/);
+  assert.match(src, /crmAuthenticatedActor/);
+  const schemaSql = readFileSync(join(here, "schema.sql"), "utf8");
+  assert.match(schemaSql, /ALTER TABLE public\.crm_opportunities ADD COLUMN IF NOT EXISTS created_by/);
+  assert.match(schemaSql, /ALTER TABLE public\.crm_quotes ADD COLUMN IF NOT EXISTS created_by/);
+  assert.doesNotMatch(schemaSql, /ALTER TABLE public\.nte_/i);
   assert.match(src, /resolveCrmTenantId/);
   assert.equal(isCrmAuditTenantUuid(CRM_YB_TENANT_ID), true);
   assert.equal(isCrmAuditTenantUuid("yb"), false);

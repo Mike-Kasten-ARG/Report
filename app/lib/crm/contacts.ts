@@ -31,7 +31,7 @@ import {
   type CrmContactProfilePatch,
 } from "./contactOverrides";
 import { type CrmContactCreate } from "./contactCreate";
-import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
+import { crmAuthenticatedActor, crmRecordActorWrites, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { writeCrmAuditEvent } from "./audit";
 import { getContactsSql } from "./contactsDb";
 import {
@@ -1141,6 +1141,13 @@ export async function createCrmContact(opts: {
   addValue(map.nteCustomerId, opts.write.nteCustomerId, true);
   addValue(map.partyType, CRM_CONTACT_CUSTOMER_PARTY);
   addValue(map.tenantId, opts.tenantId, true);
+  const actor = crmAuthenticatedActor({ userId: opts.actorId, username: opts.actorLabel });
+  const actorCols: string[] = [];
+  for (let i = 0; i < resolved.columns.length; i++) actorCols.push(resolved.columns[i].name);
+  const actorWrites = crmRecordActorWrites(actorCols, actor);
+  for (let i = 0; i < actorWrites.length; i++) {
+    addValue(actorWrites[i].column, actorWrites[i].value, true);
+  }
   if (map.isPrimaryEmail && opts.write.isPrimaryEmail != null) {
     addValue(map.isPrimaryEmail, opts.write.isPrimaryEmail);
   }
@@ -1182,8 +1189,8 @@ export async function createCrmContact(opts: {
   const contact = await withOverrides(opts.tenantId, shapeContact(rows[0], map));
   await writeCrmAuditEvent({
     tenantId: String(opts.tenantId || ""),
-    actorId: opts.actorId,
-    actorLabel: opts.actorLabel,
+    actorId: actor.actorId,
+    actorLabel: actor.actorLabel,
     eventType: CRM_CONTACT_CREATED_EVENT_TYPE,
     entityType: "contact",
     entityId: contact.id,
