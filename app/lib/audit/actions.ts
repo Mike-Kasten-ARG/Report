@@ -104,7 +104,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "export.salesperson_scorecard": "Salesperson scorecard peers export",
   "export.gl_budget_lines": "GL budget lines export",
   "export.gl_statement": "GL statement export",
-  "export.gl_statement_package": "GL statements PDF package",
+  "export.gl_statement_package": "GL statements package",
   "gl.statement_layout.save": "GL statement layout save",
   "export.brief_pdf": "Morning Brief PDF",
   "report.create": "Report created",

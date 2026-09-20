@@ -77,9 +77,29 @@ function xmlEscape(value: string) {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
 }
 
+function rawSheetName(name: string) {
+  const cleaned = String(name || "")
+    .replace(/[:\\/?*\[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (cleaned || "Raw Data").slice(0, 31);
+}
+
+function uniqueSheetName(name: string, used: Record<string, boolean>) {
+  let base = rawSheetName(name);
+  let out = base;
+  let n = 2;
+  while (used[out.toLowerCase()]) {
+    const suffix = " " + n;
+    out = (base.slice(0, Math.max(1, 31 - suffix.length)) + suffix).slice(0, 31);
+    n += 1;
+  }
+  used[out.toLowerCase()] = true;
+  return out;
+}
+
 function safeSheetName(name: string) {
-  const cleaned = name.replace(/[:\\/?*\[\]]/g, " ").replace(/\s+/g, " ").trim();
-  return xmlEscape((cleaned || "Raw Data").slice(0, 31));
+  return xmlEscape(rawSheetName(name));
 }
 
 function colLetter(index: number) {
@@ -127,61 +147,122 @@ function sheetXml(columns: { key: string; label: string; format?: string }[], ro
   return lines.join("");
 }
 
-export function buildXlsxBuffer(options: {
+export type XlsxSheet = {
   sheetName?: string;
   columns: { key: string; label: string; format?: string }[];
   rows: any[];
   note?: string;
-}) {
-  const sheetName = safeSheetName(options.sheetName || "Raw Data");
-  const files = [
+};
+
+export function buildXlsxWorkbook(options: { sheets: XlsxSheet[] }) {
+  const incoming = options.sheets && options.sheets.length ? options.sheets : [{ columns: [], rows: [] }];
+  const used: Record<string, boolean> = {};
+  const sheets = incoming.map(function (sheet, i) {
+    return {
+      name: uniqueSheetName(sheet.sheetName || "Sheet" + (i + 1), used),
+      columns: sheet.columns || [],
+      rows: sheet.rows || [],
+      note: sheet.note,
+    };
+  });
+
+  const typeOverrides: string[] = [
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+  ];
+  const rels: string[] = [];
+  const workbookSheets: string[] = [];
+  const files: { name: string; data: Buffer }[] = [];
+
+  for (let i = 0; i < sheets.length; i++) {
+    const id = i + 1;
+    const rId = "rId" + id;
+    const part = "worksheets/sheet" + id + ".xml";
+    typeOverrides.push(
+      '<Override PartName="/xl/' +
+        part +
+        '" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    );
+    rels.push(
+      '<Relationship Id="' +
+        rId +
+        '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="' +
+        part +
+        '"/>'
+    );
+    workbookSheets.push(
+      '<sheet name="' + xmlEscape(sheets[i].name) + '" sheetId="' + id + '" r:id="' + rId + '"/>'
+    );
+    files.push({
+      name: "xl/" + part,
+      data: Buffer.from(sheetXml(sheets[i].columns, sheets[i].rows, sheets[i].note), "utf8"),
+    });
+  }
+
+  files.unshift(
     {
       name: "[Content_Types].xml",
       data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>`,
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n' +
+          '  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n' +
+          '  <Default Extension="xml" ContentType="application/xml"/>\n' +
+          "  " +
+          typeOverrides.join("\n  ") +
+          "\n</Types>",
         "utf8"
       ),
     },
     {
       name: "_rels/.rels",
       data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`,
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
+          '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>\n' +
+          "</Relationships>",
         "utf8"
       ),
     },
     {
       name: "xl/_rels/workbook.xml.rels",
       data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>`,
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
+          "  " +
+          rels.join("\n  ") +
+          "\n</Relationships>",
         "utf8"
       ),
     },
     {
       name: "xl/workbook.xml",
       data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>
-</workbook>`,
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">\n' +
+          "  <sheets>" +
+          workbookSheets.join("") +
+          "</sheets>\n" +
+          "</workbook>",
         "utf8"
       ),
-    },
-    {
-      name: "xl/worksheets/sheet1.xml",
-      data: Buffer.from(sheetXml(options.columns, options.rows, options.note), "utf8"),
-    },
-  ];
+    }
+  );
   return zipStore(files);
+}
+
+export function buildXlsxBuffer(options: {
+  sheetName?: string;
+  columns: { key: string; label: string; format?: string }[];
+  rows: any[];
+  note?: string;
+}) {
+  return buildXlsxWorkbook({
+    sheets: [
+      {
+        sheetName: options.sheetName || "Raw Data",
+        columns: options.columns,
+        rows: options.rows,
+        note: options.note,
+      },
+    ],
+  });
 }

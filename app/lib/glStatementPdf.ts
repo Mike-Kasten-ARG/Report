@@ -8,6 +8,8 @@ import {
   type StatementLineRow,
 } from "./glStatement";
 import { statementPackageFilename, statementPackageScopeLabel } from "./glStatementPackage";
+import type { PackageBudgetComparison, PackageBudgetMoneyRow } from "./glStatementPackageBudget";
+import { packageBudgetCoverValue } from "./glStatementPackageBudget";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -397,6 +399,7 @@ function writeCover(flow: Flow, input: {
   bs: BuiltStatement;
   cashFlow: CashFlowStatement;
   ctx?: StatementPdfContext;
+  budget?: PackageBudgetComparison | null;
 }) {
   startPage(flow);
   addText(flow, "ASK MIKE BI", { x: MARGIN, size: 10, bold: true, gray: 0.35, gap: 14 });
@@ -404,6 +407,7 @@ function writeCover(flow: Flow, input: {
   addText(flow, scopeLine(input.ctx), { x: MARGIN, size: 13, bold: true, gap: 18 });
   addRule(flow, 0.45, 10);
   const period = input.pl.asOf.label;
+  const budgetLine = input.budget ? packageBudgetCoverValue(input.budget) : "Not included";
   const rows = [
     ["Period", period + (input.cashFlow.asOfLabel ? "  ·  cash through " + input.cashFlow.asOfLabel : "")],
     [
@@ -414,8 +418,9 @@ function writeCover(flow: Flow, input: {
         input.bs.layoutName +
         (input.bs.savedLayout ? " (saved)" : ""),
     ],
+    ["Budget", clipToWidth(budgetLine, 10, PAGE_W - MARGIN - 80)],
     ["Prepared", preparedLabel(input.ctx && input.ctx.generatedAt)],
-    ["Contents", "Profit & Loss, Balance Sheet, Cash Flow"],
+    ["Contents", "Profit & Loss, Balance Sheet, Cash Flow, Budget comparison"],
   ];
   for (let i = 0; i < rows.length; i++) {
     ensureSpace(flow, 16);
@@ -426,10 +431,187 @@ function writeCover(flow: Flow, input: {
   addRule(flow, 0.7, 16);
   writeWrapped(
     flow,
-    "This package uses the same period, tenant scope, and statement layouts as the GL Dash statement pages. Each statement starts on a new page.",
+    "This package uses the same period, tenant scope, and statement layouts as the GL Dash statement pages. Budget vs actual uses stored GL budget versions for the fiscal year. Missing budgets are left blank — they are not invented. Each statement starts on a new page.",
     9,
     { gray: 0.25, gap: 13 }
   );
+}
+
+const BUDGET_COL = {
+  account: MARGIN,
+  desc: 108,
+  actual: 348,
+  budget: 424,
+  variance: 500,
+  pct: PAGE_W - MARGIN,
+};
+
+function drawBudgetHeads(flow: Flow) {
+  ensureSpace(flow, 16);
+  flow.y -= 14;
+  const heads = [
+    { text: "Account", x: BUDGET_COL.account, align: "left" as TextAlign },
+    { text: "Description", x: BUDGET_COL.desc, align: "left" as TextAlign },
+    { text: "Actual", x: BUDGET_COL.actual, align: "right" as TextAlign },
+    { text: "Budget", x: BUDGET_COL.budget, align: "right" as TextAlign },
+    { text: "Variance", x: BUDGET_COL.variance, align: "right" as TextAlign },
+    { text: "Var %", x: BUDGET_COL.pct, align: "right" as TextAlign },
+  ];
+  for (let i = 0; i < heads.length; i++) {
+    addOp(flow, {
+      t: "text",
+      x: heads[i].x,
+      y: flow.y,
+      text: heads[i].text.toUpperCase(),
+      size: 7.5,
+      bold: true,
+      gray: 0.35,
+      align: heads[i].align,
+    });
+  }
+  addOp(flow, { t: "rule", x: MARGIN, y: flow.y - 3, w: PAGE_W - MARGIN * 2, lw: 0.5, gray: 0.7 });
+  flow.y -= 6;
+}
+
+function writeBudgetMoneyRow(
+  flow: Flow,
+  row: PackageBudgetMoneyRow,
+  onNewPage: () => void,
+  opts?: { bold?: boolean; label?: string }
+) {
+  const gap = opts && opts.bold ? 13 : 11;
+  ensureSpace(flow, gap + 2, onNewPage);
+  flow.y -= gap;
+  const label = opts && opts.label ? opts.label : row.glNum || row.groupCode || "";
+  addOp(flow, {
+    t: "text",
+    x: BUDGET_COL.account,
+    y: flow.y,
+    text: clipToWidth(label, 8, 62, opts && opts.bold),
+    size: 8,
+    bold: opts && opts.bold,
+  });
+  addOp(flow, {
+    t: "text",
+    x: BUDGET_COL.desc,
+    y: flow.y,
+    text: clipToWidth(row.glDesc || row.groupCode || row.periodLabel || "", 8, 220),
+    size: 8,
+    bold: opts && opts.bold,
+  });
+  const cells = [
+    { text: money(row.actual), x: BUDGET_COL.actual },
+    { text: money(row.budget), x: BUDGET_COL.budget },
+    { text: money(row.variance), x: BUDGET_COL.variance },
+    { text: row.variancePct == null ? "—" : fmtPct(row.variancePct), x: BUDGET_COL.pct },
+  ];
+  for (let i = 0; i < cells.length; i++) {
+    addOp(flow, {
+      t: "text",
+      x: cells[i].x,
+      y: flow.y,
+      text: cells[i].text,
+      size: 8,
+      bold: opts && opts.bold,
+      align: "right",
+    });
+  }
+}
+
+function writeBudgetComparison(flow: Flow, cmp: PackageBudgetComparison) {
+  if (!cmp.hasBudget) {
+    writeWrapped(flow, cmp.emptyReason || "No stored budget for this period.", 10, { bold: true, gap: 16 });
+    writeWrapped(
+      flow,
+      "The P&L, Balance Sheet, and Cash Flow in this package are unchanged. Ask Mike will not invent a budget.",
+      9,
+      { gray: 0.25, gap: 13 }
+    );
+    return;
+  }
+  writeWrapped(
+    flow,
+    cmp.budgetName +
+      "  ·  " +
+      cmp.budgetStatus +
+      "  ·  " +
+      cmp.periodLabel +
+      (cmp.versions.length > 1 ? "  ·  " + cmp.versions.length + " versions stored" : ""),
+    9,
+    { bold: true, gap: 14 }
+  );
+  addText(flow, "Selected period — Actual vs Budget", { x: MARGIN, size: 9, bold: true, gap: 16 });
+  const onNewPage = function () {
+    drawBudgetHeads(flow);
+  };
+  drawBudgetHeads(flow);
+  if (!cmp.periodRows.length) {
+    addText(flow, "No budget lines in this period. Budget comparisons were not invented.", {
+      x: MARGIN,
+      size: 8,
+      gray: 0.35,
+      gap: 12,
+    });
+  }
+  for (let i = 0; i < cmp.periodRows.length; i++) {
+    writeBudgetMoneyRow(flow, cmp.periodRows[i], onNewPage);
+  }
+  writeBudgetMoneyRow(
+    flow,
+    {
+      glNum: "",
+      glDesc: "Total",
+      groupCode: "",
+      period: cmp.month,
+      periodLabel: cmp.periodLabel,
+      actual: cmp.periodTotals.actual,
+      budget: cmp.periodTotals.budget,
+      variance: cmp.periodTotals.variance,
+      variancePct: cmp.periodTotals.variancePct,
+    },
+    onNewPage,
+    { bold: true, label: "Total" }
+  );
+  addRule(flow, 0.7, 14);
+  addText(flow, "YTD — Actual vs Budget", { x: MARGIN, size: 9, bold: true, gap: 16 });
+  drawBudgetHeads(flow);
+  for (let i = 0; i < cmp.ytdRows.length; i++) {
+    writeBudgetMoneyRow(flow, cmp.ytdRows[i], onNewPage);
+  }
+  writeBudgetMoneyRow(
+    flow,
+    {
+      glNum: "",
+      glDesc: "YTD total",
+      groupCode: "",
+      period: null,
+      periodLabel: "YTD",
+      actual: cmp.ytdTotals.actual,
+      budget: cmp.ytdTotals.budget,
+      variance: cmp.ytdTotals.variance,
+      variancePct: cmp.ytdTotals.variancePct,
+    },
+    onNewPage,
+    { bold: true, label: "YTD" }
+  );
+  if (cmp.versions.length > 1) {
+    addRule(flow, 0.7, 14);
+    addText(flow, "Budget versions for this fiscal year", { x: MARGIN, size: 9, bold: true, gap: 16 });
+    for (let i = 0; i < cmp.versions.length; i++) {
+      const v = cmp.versions[i];
+      addText(
+        flow,
+        (v.selected ? "Used: " : "Stored: ") +
+          v.name +
+          "  ·  " +
+          v.status +
+          "  ·  " +
+          v.lineCount +
+          " lines",
+        { x: MARGIN, size: 8, gap: 12 }
+      );
+    }
+  }
 }
 
 type Stamp = {
@@ -647,6 +829,7 @@ export function buildStatementPackagePdf(input: {
   tenantName?: string | null;
   companyTag?: string | null;
   generatedAt?: string | null;
+  budgetComparison?: PackageBudgetComparison | null;
 }): Buffer {
   const ctx: StatementPdfContext = {
     tenantName: input.tenantName,
@@ -654,7 +837,13 @@ export function buildStatementPackagePdf(input: {
     generatedAt: input.generatedAt,
   };
   const cover = newFlow();
-  writeCover(cover, { pl: input.pl, bs: input.bs, cashFlow: input.cashFlow, ctx: ctx });
+  writeCover(cover, {
+    pl: input.pl,
+    bs: input.bs,
+    cashFlow: input.cashFlow,
+    ctx: ctx,
+    budget: input.budgetComparison || null,
+  });
   stampPages(cover.pages, {
     title: "FINANCIAL STATEMENTS",
     meta: input.pl.asOf.label + "  ·  " + scopeLine(ctx) + "  ·  Prepared " + preparedLabel(ctx.generatedAt),
@@ -680,7 +869,23 @@ export function buildStatementPackagePdf(input: {
     ctx: ctx,
   });
 
-  return assemblePdf(cover.pages.concat(pl.pages, bs.pages, cf.pages));
+  const pages = cover.pages.concat(pl.pages, bs.pages, cf.pages);
+  if (input.budgetComparison) {
+    const budget = newFlow();
+    startPage(budget);
+    writeBudgetComparison(budget, input.budgetComparison);
+    stampPages(budget.pages, {
+      title: "BUDGET COMPARISON",
+      meta:
+        (input.budgetComparison.hasBudget
+          ? input.budgetComparison.budgetName + "  ·  " + input.budgetComparison.periodLabel
+          : "No stored budget") +
+        "  ·  Actual vs Budget",
+      ctx: ctx,
+    });
+    return assemblePdf(pages.concat(budget.pages));
+  }
+  return assemblePdf(pages);
 }
 
 export { statementPackageFilename };
