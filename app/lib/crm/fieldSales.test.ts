@@ -190,6 +190,10 @@ test("Today / Pipeline / detail keep field-sales taps and do not overflow the ph
   assert.match(card, /overflow-hidden/);
   assert.match(actions, /data-crm-slot=\{CRM_FIELD_QUICK_ACTIONS_SLOT\}/);
   assert.match(actions, /stretch/);
+  const logSlot = read("../../components/crm/CrmTodayLogSlot.tsx");
+  const reschedule = read("../../components/crm/CrmTodayRescheduleSlot.tsx");
+  assert.match(logSlot, /w-full sm:w-auto/);
+  assert.match(reschedule, /w-full sm:w-auto/);
   assert.match(actions, />Call</);
   assert.match(actions, /openLabel \|\| "Open"/);
   assert.match(sticky, /data-crm-slot=\{CRM_FIELD_STICKY_SLOT\}/);

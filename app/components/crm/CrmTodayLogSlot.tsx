@@ -151,7 +151,8 @@ export default function CrmTodayLogSlot({
         className={
           isFab
             ? "inline-flex min-h-14 min-w-14 items-center justify-center rounded-full bg-m-accent px-5 text-base font-semibold text-m-on-accent shadow-lg shadow-black/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/70"
-            : "ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm" + (stretch ? " w-full" : "")
+            : "ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm" +
+              (stretch ? " w-full sm:w-auto" : "")
         }
       >
         {isFab ? "Log" : "Log"}

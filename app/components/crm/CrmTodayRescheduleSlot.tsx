@@ -111,7 +111,9 @@ export default function CrmTodayRescheduleSlot({
           setOpen(true);
           setError("");
         }}
-        className={"ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm" + (stretch ? " w-full" : "")}
+        className={
+          "ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm" + (stretch ? " w-full sm:w-auto" : "")
+        }
       >
         Reschedule
       </button>
