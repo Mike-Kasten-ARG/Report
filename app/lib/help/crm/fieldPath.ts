@@ -11,11 +11,11 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Today is the mobile follow-up list in Ask Mike CRM. It shows the calls and follow-ups due today. Each card leads with the customer, contact, phone, reason for follow-up, related opportunity, and due time. One-tap actions are Call, Log, Reschedule, and Open. Prep still opens a 60-second Brief, and Stage is there when the stop is an opportunity.",
+          text: "Today is the mobile follow-up list in Ask Mike CRM. It shows the calls and follow-ups due today. Each card leads with the customer, contact, phone, reason for follow-up, related opportunity, and due time. One-tap actions are Call, Log, Reschedule, and Open. Voice captures a quick note. Outcome logs what happened at the stop and can schedule the next follow-up. Prep still opens a 60-second Brief, and Stage is there when the stop is an opportunity.",
         },
         {
           type: "p",
-          text: "It sits in the CRM header after Activity. Home also has a Today tile and a “Today’s follow-ups” chip. It is not a second CRM app and not a map.",
+          text: "It sits in the CRM header after Activity. Home also has a Today tile and a “Today’s follow-ups” chip. Route (/crm/route) is the same book with nearby stops mixed in — use it when you are driving the day. It is not a second CRM app and not a map.",
         },
         {
           type: "callout",
@@ -54,7 +54,7 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
           items: [
             "Open Today from the CRM header, or tap Today’s follow-ups on Home.",
             "Optional: tap Near me so the closest account is first.",
-            "Open a card. Tap Call if you have a number, Log the note, Reschedule if the buyer moved, or Open the record.",
+            "Open a card. Tap Call if you have a number, Log the note, Voice for a spoken note, Outcome to log the stop and the next follow-up, Reschedule if the buyer moved, or Open the record.",
             "If it is an opportunity, tap Stage to open the opportunity and choose Lead, Quote, Won, or Lost.",
           ],
         },
@@ -90,7 +90,7 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "A turn-by-turn route. Near me is closest-first miles, same as Accounts.",
+            "A turn-by-turn map. Route and Near me are closest-first miles, same as Accounts.",
             "Create an opportunity or a quote. That stays on Opportunities.",
             "Collections promise-to-pay or aging. Switch to Ask Mike Collections.",
             "Edit every field on the opportunity. Stage opens the opportunity page; the rest stays there.",
@@ -108,6 +108,7 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
             "Stay on Today — you need today’s list of calls and follow-ups.",
             "Open the opportunity — you need amount, close date, lost reason detail, or a quote.",
             "Ask a master user — Today never appears in the CRM header.",
+            "Open Route — you want today’s stops plus nearby accounts from the book.",
             "Use Accounts Near me — you are planning a route across the whole book, not today’s follow-ups.",
           ],
         },

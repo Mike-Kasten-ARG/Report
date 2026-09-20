@@ -52,6 +52,7 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskSurface("/crm/activity"), "activity");
   assert.equal(crmAskSurface("/crm/today"), "today");
   assert.equal(crmAskSurface("/crm/field"), "today");
+  assert.equal(crmAskSurface("/crm/route"), "today");
   assert.equal(crmAskSurface("/crm/audit"), "audit");
   assert.equal(crmAskSurface("/crm/coaching"), "coaching");
   assert.equal(crmAskSurfaceLabel("home"), "Home");

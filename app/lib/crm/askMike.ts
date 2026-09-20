@@ -19,7 +19,7 @@ import {
   isPrepMeetingQuestion,
 } from "./meetingBrief";
 import { crmAccountHref } from "./accountsRoutes";
-import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_COACHING_HREF, CRM_CONTACTS_HREF, CRM_FIELD_HREF, CRM_HOME_HREF, CRM_TODAY_HREF, isCrmHomePath } from "./nav";
+import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_COACHING_HREF, CRM_CONTACTS_HREF, CRM_FIELD_HREF, CRM_HOME_HREF, CRM_ROUTE_HREF, CRM_TODAY_HREF, isCrmHomePath } from "./nav";
 import {
   CRM_OPPORTUNITIES_DASH_HREF,
   CRM_OPPORTUNITIES_HREF,
@@ -93,7 +93,9 @@ export function crmAskSurface(pathname: string): CrmAskSurface {
     path === CRM_TODAY_HREF ||
     path.indexOf(CRM_TODAY_HREF + "/") === 0 ||
     path === CRM_FIELD_HREF ||
-    path.indexOf(CRM_FIELD_HREF + "/") === 0
+    path.indexOf(CRM_FIELD_HREF + "/") === 0 ||
+    path === CRM_ROUTE_HREF ||
+    path.indexOf(CRM_ROUTE_HREF + "/") === 0
   ) {
     return "today";
   }
@@ -185,8 +187,8 @@ Rules:
 - Every number must come from a CRM tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
 - Quote accounts (nte_customer), contacts (nte_contacts), prospects, opportunities, quotes, the open-opps dash, and audit exactly as the tools return them.
 - Cite the metric name and the as-of / close / created date from the tool JSON.
-- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Pipeline, Quotes, Manager Dashboard, Activity, Today, Audit, Coaching).
-- Next steps should point at in-app CRM paths only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/quotes/[quote#], /crm/orders/[so#], /crm/activity, /crm/today, /crm/audit, /crm/coaching. Never yourcrm.com or any other placeholder host.
+- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Pipeline, Quotes, Manager Dashboard, Activity, Today, Route, Audit, Coaching).
+- Next steps should point at in-app CRM paths only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/quotes/[quote#], /crm/orders/[so#], /crm/activity, /crm/today, /crm/route, /crm/audit, /crm/coaching. Never yourcrm.com or any other placeholder host.
 - Plain text only. Do not wrap words in markdown **bold** or other markup.
 - If a tool returns error or empty data, say you do not have that data and name the right CRM page. Do not fill gaps with guesses.
 - Do not answer sales scorecards, inventory, purchasing, GL, or generic BI questions. Say those live in Ask Mike BI, not CRM.

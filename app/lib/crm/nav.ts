@@ -21,6 +21,8 @@ export const CRM_ACTIVITY_HREF = "/crm/activity";
 export const CRM_TODAY_HREF = "/crm/today";
 /** Alias — /crm/field redirects to /crm/today. */
 export const CRM_FIELD_HREF = "/crm/field";
+/** Field-sales route list — day’s + nearby stops. Today nav stays active. */
+export const CRM_ROUTE_HREF = "/crm/route";
 /** Coder 2 owns /crm/audit UI. Exported so writeCrmAuditEvent can share the href constant. */
 export const CRM_AUDIT_HREF = "/crm/audit";
 /** Manager coaching workspace. Not a header tab — Home tile + /crm/coaching. */
@@ -63,12 +65,14 @@ export function crmNavActive(pathname: string, path: string): boolean {
   if (path === CRM_HOME_HREF || path === CRM_HOMEPAGE_HREF) {
     return isCrmHomePath(current);
   }
-  if (path === CRM_TODAY_HREF || path === CRM_FIELD_HREF) {
+  if (path === CRM_TODAY_HREF || path === CRM_FIELD_HREF || path === CRM_ROUTE_HREF) {
     return (
       current === CRM_TODAY_HREF ||
       current.startsWith(CRM_TODAY_HREF + "/") ||
       current === CRM_FIELD_HREF ||
-      current.startsWith(CRM_FIELD_HREF + "/")
+      current.startsWith(CRM_FIELD_HREF + "/") ||
+      current === CRM_ROUTE_HREF ||
+      current.startsWith(CRM_ROUTE_HREF + "/")
     );
   }
   if (path === CRM_OPPORTUNITIES_DASH_HREF) {

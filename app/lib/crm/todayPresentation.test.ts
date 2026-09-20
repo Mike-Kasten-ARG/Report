@@ -115,6 +115,8 @@ test("Today UI cards show salesperson fields and one-tap actions", function () {
   assert.match(card, /Call/);
   assert.match(card, /CrmTodayLogSlot/);
   assert.match(card, /CrmTodayRescheduleSlot/);
+  assert.match(card, /CrmVoiceNoteSlot/);
+  assert.match(card, /CrmVisitOutcomeSlot/);
   assert.match(card, /Open/);
   assert.match(card, /data-account-id/);
   assert.match(card, /data-opportunity-id/);

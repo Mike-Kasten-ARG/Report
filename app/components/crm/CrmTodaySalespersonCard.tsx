@@ -5,6 +5,8 @@ import PrepThisMeetingButton from "./PrepThisMeetingButton";
 import CrmTodayLogSlot from "./CrmTodayLogSlot";
 import CrmTodayRescheduleSlot from "./CrmTodayRescheduleSlot";
 import CrmTodayStageSlot from "./CrmTodayStageSlot";
+import CrmVisitOutcomeSlot from "./CrmVisitOutcomeSlot";
+import CrmVoiceNoteSlot from "./CrmVoiceNoteSlot";
 import type { CrmFieldActivityType, CrmFieldFollowUp } from "../../lib/crm/fieldPath";
 import {
   formatTodayDueLabel,
@@ -121,6 +123,21 @@ export default function CrmTodaySalespersonCard({
           nextAction={labels.reason || row.nextAction}
           followUpAt={row.followUpAt || date}
           onChanged={onChanged}
+        />
+        <CrmVoiceNoteSlot
+          accountId={row.accountId}
+          accountName={labels.customer || row.accountName}
+          opportunityId={row.opportunityId}
+          opportunityName={labels.opportunity || row.opportunityName}
+          onLogged={onChanged}
+        />
+        <CrmVisitOutcomeSlot
+          accountId={row.accountId}
+          accountName={labels.customer || row.accountName}
+          opportunityId={row.opportunityId}
+          opportunityName={labels.opportunity || row.opportunityName}
+          nextAction={labels.reason || row.nextAction}
+          onLogged={onChanged}
         />
         <Link href={row.href} className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm">
           Open

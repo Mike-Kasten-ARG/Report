@@ -108,7 +108,7 @@ export const CRM_NEAR_ME_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Drive-time or traffic. Miles are great-circle, not road miles.",
-            "A live map or a printed route.",
+            "A live map or a printed turn-by-turn route. Open Route for today’s plus nearby stops.",
             "Sort Opportunities, Quotes, Audit, or Home.",
             "Override a denied browser permission. Name sort stays.",
             "Invent an address that is not on the account or contact.",

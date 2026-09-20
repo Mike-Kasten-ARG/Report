@@ -10,7 +10,7 @@ import { formatCrmMoney } from "./opportunityModel";
 import type { OpenOpportunitiesDash } from "./opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "./opportunityRoutes";
 import { CRM_PROSPECT_STATUS_OPEN } from "./prospectModel";
-import { CRM_AUDIT_HREF, CRM_COACHING_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF, CRM_TODAY_HREF } from "./nav";
+import { CRM_AUDIT_HREF, CRM_COACHING_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF, CRM_ROUTE_HREF, CRM_TODAY_HREF } from "./nav";
 
 export const CRM_NEW_PROSPECT_DAYS = 30;
 
@@ -77,7 +77,7 @@ export type CrmHomepageKpiCard = {
 };
 
 export type CrmHomepageTile = {
-  id: "accounts" | "contacts" | "prospects" | "opportunities" | "quotes" | "today" | "audit" | "coaching" | "ask-mike";
+  id: "accounts" | "contacts" | "prospects" | "opportunities" | "quotes" | "today" | "route" | "audit" | "coaching" | "ask-mike";
   name: string;
   href: string;
   icon: IconName;
@@ -257,6 +257,13 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis, opts?: { showCoaching?: 
       blurb: "Today’s calls and follow-ups on the phone.",
     },
     {
+      id: "route",
+      name: "Route",
+      href: CRM_ROUTE_HREF,
+      icon: "map-pin",
+      blurb: "Day’s and nearby stops — call, voice note, log the visit.",
+    },
+    {
       id: "audit",
       name: "Audit",
       href: CRM_AUDIT_HREF,
@@ -290,6 +297,7 @@ export function crmHomepageActions(opts?: { showCoaching?: boolean }): CrmHomepa
     { id: "ask", label: wedge.ask.label, askMike: true, question: wedge.ask.question },
     { id: "predict", label: wedge.predict.label, askMike: true, predict: true, question: wedge.predict.question },
     { id: "today", label: "Today’s follow-ups", href: CRM_TODAY_HREF },
+    { id: "route", label: "Work the route", href: CRM_ROUTE_HREF },
     { id: "pipeline", label: "Work the pipeline", href: CRM_OPPORTUNITIES_HREF },
     { id: "dash", label: "Manager Dashboard", href: CRM_OPPORTUNITIES_DASH_HREF },
     { id: "quotes", label: "Review quotes", href: CRM_QUOTES_HREF },

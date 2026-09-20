@@ -10,6 +10,9 @@ import ContactActivitySlot from "./ContactActivitySlot";
 import ContactHygieneEditor from "./ContactHygieneEditor";
 import ContactNameWithAccount from "./ContactNameWithAccount";
 import ContactProfileEditor from "./ContactProfileEditor";
+import CrmCallButton from "./CrmCallButton";
+import CrmVisitOutcomeSlot from "./CrmVisitOutcomeSlot";
+import CrmVoiceNoteSlot from "./CrmVoiceNoteSlot";
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -101,6 +104,17 @@ export default function ContactDetailDrawer({
           <button ref={closeRef} type="button" className="ui-btn px-3 text-sm" onClick={onClose}>
             Close
           </button>
+        </div>
+        <div className="flex flex-wrap gap-2 border-b border-m-border px-4 py-3">
+          <CrmCallButton phone={contact.phone} />
+          <CrmVoiceNoteSlot
+            accountId={contact.nteCustomerId}
+            accountName={contact.accountName || contact.name}
+          />
+          <CrmVisitOutcomeSlot
+            accountId={contact.nteCustomerId}
+            accountName={contact.accountName || contact.name}
+          />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <dl className="grid grid-cols-1 gap-3 text-sm">
