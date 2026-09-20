@@ -32,6 +32,7 @@ export async function GET(request: Request) {
     const data = await loadCrmContacts({
       ...parseContactFilters(searchParams),
       tenantId: gated.tenantId,
+      scope: gated.scope,
     });
     return demoJson(data);
   } catch (e: any) {

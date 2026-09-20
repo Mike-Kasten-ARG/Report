@@ -98,7 +98,13 @@ export async function POST(request: Request) {
     if (gate) {
       return NextResponse.json({ error: gate }, { status: 400 });
     }
-    const data = await createCrmOpportunity({ tenantId: gated.tenantId, write: parsed, scope: gated.scope });
+    const data = await createCrmOpportunity({
+      tenantId: gated.tenantId,
+      write: parsed,
+      scope: gated.scope,
+      actorId: gated.userId,
+      actorLabel: gated.username,
+    });
     await writeCrmAuditEvent({
       tenantId: gated.tenantId,
       actorId: gated.userId,

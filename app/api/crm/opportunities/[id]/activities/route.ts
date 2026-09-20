@@ -21,6 +21,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     const parent = await loadCrmFollowUpOpportunity({
       tenantId: gated.tenantId,
       opportunityId: decodeURIComponent(String((context.params && context.params.id) || "")),
+      scope: gated.scope,
     });
     const { searchParams } = new URL(request.url);
     const activities = await listCrmFollowUps({
@@ -28,6 +29,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       opportunityId: parent.opportunityId,
       accountCustNum: parent.accountCustNum || undefined,
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
+      scope: gated.scope,
     });
     return demoJson(
       {
@@ -52,6 +54,7 @@ export async function POST(request: Request, context: { params: { id: string } }
     const parent = await requireCrmFollowUpOpportunity({
       tenantId: gated.tenantId,
       opportunityId: decodeURIComponent(String((context.params && context.params.id) || "")),
+      scope: gated.scope,
     });
     const body = await request.json().catch(function () {
       return {};
@@ -66,6 +69,7 @@ export async function POST(request: Request, context: { params: { id: string } }
       tenantId: gated.tenantId,
       createdBy: gated.username,
       accountCustNum: parent.accountCustNum,
+      scope: gated.scope,
       opportunityId: parent.opportunityId,
       type: body && (body.type || body.noteType || body.note_type),
       body: body && (body.body || body.text || body.note),

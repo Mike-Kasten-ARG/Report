@@ -41,18 +41,6 @@ async function safeItems(label: string, run: () => Promise<Prediction[]>): Promi
 export async function runCrmPredictions(ctx: PredictContext): Promise<PredictResult> {
   const asOf = todayYmd();
   const skipped: PredictorGroup[] = [];
-  if (!ctx.isMaster) {
-    for (let i = 0; i < CRM_PREDICTORS.length; i++) {
-      skipped.push(groupOf(CRM_PREDICTORS[i].id, [], "CRM is master-only."));
-    }
-    return {
-      asOf: asOf,
-      labeled: true,
-      disclaimer: CRM_PREDICT_DISCLAIMER,
-      groups: skipped,
-      predictions: [],
-    };
-  }
   const tenantId = resolveCrmTenantId({
     tenantId: ctx.tenantId,
     tenantCompanyTag: ctx.companyTag,
@@ -71,13 +59,13 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
   }
 
   const [oppsLoaded, quotesLoaded, accountsLoaded, prospectsLoaded, contactsLoaded] = await Promise.all([
-    listCrmOpportunities({ tenantId: tenantId, limit: 400 }).catch(function (e: any) {
+    listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "opportunities failed", opportunities: [] as any[] };
     }),
-    listCrmQuotes({ tenantId: tenantId, limit: 200 }).catch(function (e: any) {
+    listCrmQuotes({ tenantId: tenantId, limit: 200, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "quotes failed", quotes: [] as any[] };
     }),
-    listCrmAccounts({ tenantId: tenantId, limit: 200, lite: true }).catch(function (e: any) {
+    listCrmAccounts({ tenantId: tenantId, limit: 200, lite: true, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "accounts failed", accounts: [] as any[] };
     }),
     listCrmProspects({ tenantId: tenantId, limit: 80 }).catch(function (e: any) {
@@ -94,6 +82,7 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
       pageSize: 80,
       lite: true,
       tenantId: tenantId,
+      scope: ctx.scope,
     }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "contacts failed", contacts: [] as any[] };
     }),

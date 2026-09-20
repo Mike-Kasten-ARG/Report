@@ -61,7 +61,7 @@ check("desk reuses AskMikeSaved + Run", /AskMikeSaved/.test(desk) && /onRerun/.t
 check("CRM drawer shows Predict toggle", /crmSurface/.test(askUi) && /Ask Mike · CRM/.test(askUi) && /hidePredict = collectionsSurface/.test(askUi) && /surface", "crm"/.test(askUi));
 check("desk has Predict button", /Predict/.test(desk) && /predict: true/.test(desk));
 check("Collections drawer still hides Predict", /hidePredict/.test(askUi) && /Ask Mike · Collections/.test(askUi));
-check("CRM predict reuses /api/predict", /surface === "crm"/.test(predictRoute) && /runCrmPredictions/.test(predictRoute) && /CRM is master-only/.test(predictRoute));
+check("CRM predict reuses /api/predict", /surface === "crm"/.test(predictRoute) && /runCrmPredictions/.test(predictRoute) && /resolveSessionCrmScope/.test(predictRoute) && !/CRM is master-only/.test(predictRoute));
 check(
   "CRM predictors are pipeline/opps/accounts/contacts/prospects not BI sales",
   /crm_pipeline_slip/.test(predictTypes) &&
@@ -81,7 +81,7 @@ check(
 check("CRM desk is not a second voice impl", !/SpeechRecognition/.test(desk) && !/AskMikeVoice/.test(desk));
 check("saved open event still shared", /saved/.test(askOpen) && /pendingSaved/.test(askUi));
 check("AskMikeSaved still has Schedule", /AskMikeSchedules/.test(savedUi) && /Schedule/.test(savedUi));
-check("CRM tools master-gated", /CRM is master-only/.test(crmAskTools) && /get_crm_accounts/.test(crmAskTools));
+check("CRM tools book-scoped", /canUseCrmAsk/.test(crmAskTools) && /scope: gated\.scope/.test(crmAskTools) && /get_crm_accounts/.test(crmAskTools) && !/CRM is master-only/.test(crmAskTools));
 check(
   "CRM tools cover accounts contacts prospects opps quotes dash audit predict",
   /get_crm_accounts/.test(crmAskTools) &&

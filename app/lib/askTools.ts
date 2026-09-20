@@ -68,6 +68,7 @@ export type AskContext = {
   product?: string;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
+  scope?: import("./auth/crmRoles").CrmBookScope | null;
   question?: string;
   whyDownContext?: unknown;
 };
@@ -123,6 +124,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     product: overrideFilter(ctx.product || "", args.product),
     allowedTabs: ctx.allowedTabs,
     isMaster: ctx.isMaster,
+    scope: ctx.scope,
     question: ctx.question,
     whyDownContext: ctx.whyDownContext,
   };

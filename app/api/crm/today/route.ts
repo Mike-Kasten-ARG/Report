@@ -38,6 +38,7 @@ export async function GET(request: Request) {
       asOf: searchParams.get("date") || searchParams.get("asOf") || searchParams.get("as_of"),
       due: searchParams.get("due") || searchParams.get("bucket"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
+      scope: gated.scope,
     });
     return demoJson(
       {

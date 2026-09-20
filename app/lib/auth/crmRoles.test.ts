@@ -5,19 +5,30 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
   CRM_USER_SALESMAN_TABLE,
+  canAccessCrmBook,
   canEditCrmContactDetails,
+  canUseCrmAsk,
   canViewCrmManagerExceptions,
+  crmAuthenticatedActor,
   crmBookModeBadge,
   crmScopeAllowsCustomer,
+  crmScopeAllowsOpportunity,
+  crmScopeAllowsOwner,
   crmScopeSeesAll,
   customerNumsMatch,
   isMasterSlsmanWildcard,
+  isUnassignedCrmOwner,
   parseCrmUserRole,
   resolveCrmBookScope,
   serializeCrmBookScope,
   uniqueSalesmanKeys,
   nteCompanyTagForBook,
 } from "./crmRoles";
+import {
+  canAccessCrmBook as aclCanAccessCrmBook,
+  crmScopeAllowsOpportunity as aclAllowsOpportunity,
+  crmAuthenticatedActor as aclActor,
+} from "./crmAcl";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -51,14 +62,18 @@ test("isMaster login and role=master see all — slsman=* is not a role", functi
   assert.equal(crmScopeSeesAll({ role: "master", salesmanKeys: null, customerNums: null }), true);
 });
 
-test("manager sees ALL codes / full tenant — no reps map", function () {
+test("manager with Inform codes keeps the team book — no reps map table", function () {
   const scope = resolveCrmBookScope({
     rows: [{ slsman: "CT", role: "manager" }],
   });
-  assert.deepEqual(scope, { role: "manager", salesmanKeys: null, customerNums: null });
+  assert.deepEqual(scope, { role: "manager", salesmanKeys: ["CT"] });
+  assert.equal(crmScopeSeesAll({ role: "manager", salesmanKeys: ["CT"], customerNums: ["1001"] }), false);
   assert.equal(crmScopeSeesAll({ role: "manager", salesmanKeys: null, customerNums: null }), true);
   assert.equal(canViewCrmManagerExceptions(scope), true);
   assert.equal(canViewCrmManagerExceptions({ role: "salesperson" }), false);
+  assert.equal(canAccessCrmBook(scope), true);
+  assert.equal(canUseCrmAsk(scope), true);
+  assert.equal(aclCanAccessCrmBook(scope), true);
 });
 
 test("manager role wins over slsman=* — Master only when is_master / role=master", function () {
@@ -74,6 +89,16 @@ test("manager role wins over slsman=* — Master only when is_master / role=mast
     label: "Manager · full book",
     title: "Manager book — full tenant book",
   });
+  const managerTeam = resolveCrmBookScope({
+    isMaster: false,
+    rows: [
+      { slsman: "H", role: "manager" },
+      { slsman: "Ct", role: "manager" },
+      { slsman: "Sb", role: "manager" },
+    ],
+  });
+  assert.deepEqual(managerTeam.salesmanKeys, ["H", "Ct", "Sb"]);
+  assert.equal(crmBookModeBadge(managerTeam).label, "Manager · H+Ct+Sb");
   assert.notEqual(crmBookModeBadge(managerStar).label, "Master · all");
 
   const salesStar = resolveCrmBookScope({
@@ -131,6 +156,35 @@ test("customer book match is trim/case insensitive", function () {
     customerCount: 2,
     mode: "own",
   });
+  assert.deepEqual(serializeCrmBookScope({ role: "manager", salesmanKeys: ["H", "Ct"], customerNums: ["a"] }), {
+    role: "manager",
+    salesmanKeys: ["H", "Ct"],
+    customerCount: 1,
+    mode: "team",
+  });
+});
+
+test("opportunity ACL matches assigned customer or owner codes H/Ct/Sb — not Unassigned", function () {
+  const sales = { role: "salesperson" as const, salesmanKeys: ["H", "Ct"], customerNums: ["1001"] };
+  const manager = { role: "manager" as const, salesmanKeys: ["H", "Ct", "Sb"], customerNums: ["1001", "2002"] };
+  const admin = { role: "master" as const, salesmanKeys: null, customerNums: null };
+  assert.equal(isUnassignedCrmOwner(""), true);
+  assert.equal(isUnassignedCrmOwner("Unassigned"), true);
+  assert.equal(isUnassignedCrmOwner("H"), false);
+  assert.equal(crmScopeAllowsOwner(sales, "H"), true);
+  assert.equal(crmScopeAllowsOwner(sales, "h"), true);
+  assert.equal(crmScopeAllowsOwner(sales, "Sb"), false);
+  assert.equal(crmScopeAllowsOwner(sales, "Unassigned"), false);
+  assert.equal(crmScopeAllowsOpportunity(sales, { owner: "H" }), true);
+  assert.equal(crmScopeAllowsOpportunity(sales, { custNum: "1001", owner: "Unassigned" }), true);
+  assert.equal(crmScopeAllowsOpportunity(sales, { custNum: "9999", owner: "Unassigned" }), false);
+  assert.equal(crmScopeAllowsOpportunity(sales, { custNum: "9999", owner: "Sb" }), false);
+  assert.equal(crmScopeAllowsOpportunity(manager, { owner: "Sb" }), true);
+  assert.equal(crmScopeAllowsOpportunity(admin, { owner: "Unassigned" }), true);
+  assert.equal(aclAllowsOpportunity(sales, { owner: "Ct" }), true);
+  assert.deepEqual(crmAuthenticatedActor({ userId: "u1", username: "pat" }), { actorId: "u1", actorLabel: "pat" });
+  assert.deepEqual(crmAuthenticatedActor({ userId: "u1" }), { actorId: "u1", actorLabel: "u1" });
+  assert.deepEqual(aclActor({ userId: "u1", username: "pat" }), { actorId: "u1", actorLabel: "pat" });
 });
 
 test("YB tenant uuid maps to nte company tag yb", function () {
@@ -151,6 +205,9 @@ test("CRM list APIs pass book scope", function () {
   assert.match(account, /scope: gated\.scope/);
   assert.match(variance, /scope: gated\.scope/);
   assert.match(opps, /scope: gated\.scope/);
+  assert.match(opps, /actorId: gated\.userId/);
+  assert.match(opps, /actorLabel: gated\.username/);
+  assert.match(opps, /createCrmOpportunity/);
   assert.match(dash, /scope: gated\.scope/);
   assert.match(quotes, /scope: gated\.scope/);
   assert.match(quote, /scope: gated\.scope/);
@@ -163,6 +220,11 @@ test("CRM chrome book-mode badge uses live crm_user_salesman scope", function ()
     title: "Master book — all accounts in this tenant",
   });
   assert.deepEqual(crmBookModeBadge({ role: "manager", salesmanKeys: ["CT"] }), {
+    role: "manager",
+    label: "Manager · CT",
+    title: "Manager book — team codes CT",
+  });
+  assert.deepEqual(crmBookModeBadge({ role: "manager", salesmanKeys: null }), {
     role: "manager",
     label: "Manager · full book",
     title: "Manager book — full tenant book",
@@ -205,6 +267,7 @@ test("CRM chrome book-mode badge uses live crm_user_salesman scope", function ()
 test("store probes crm_user_salesman and never CREATE / never ALTER nte_*", function () {
   const store = readFileSync(join(root, "app/lib/auth/crmRolesStore.ts"), "utf8");
   const roles = readFileSync(join(root, "app/lib/auth/crmRoles.ts"), "utf8");
+  const acl = readFileSync(join(root, "app/lib/auth/crmAcl.ts"), "utf8");
   assert.match(store, /SELECT 1 FROM public\.crm_user_salesman LIMIT 0/);
   assert.doesNotMatch(store, /CREATE TABLE/i);
   assert.doesNotMatch(store, /ALTER TABLE/i);
@@ -214,7 +277,12 @@ test("store probes crm_user_salesman and never CREATE / never ALTER nte_*", func
   assert.match(store, /FROM public\.nte_so_h/);
   assert.match(store, /TRIM\(h\.slsman\)/);
   assert.match(store, /h\.cust_num/);
+  assert.match(store, /role: resolved\.role/);
   assert.doesNotMatch(store, /nte_customer/);
   assert.doesNotMatch(roles, /crm_user_slsman/);
   assert.match(roles, /crm_user_salesman/);
+  assert.match(acl, /from "\.\/crmRoles"/);
+  assert.match(acl, /crmScopeAllowsOpportunity/);
+  assert.match(acl, /crmAuthenticatedActor/);
+  assert.match(acl, /Coder 5 import path/);
 });

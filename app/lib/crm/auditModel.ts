@@ -320,6 +320,8 @@ export function derivedCrmAuditEvent(input: {
   tenantId: string;
   opportunityId?: string | null;
   nteCustomerId?: string | null;
+  actorId?: string | null;
+  actorLabel?: string | null;
 }): CrmAuditEvent {
   const href =
     text(input.entityHref) ||
@@ -333,8 +335,8 @@ export function derivedCrmAuditEvent(input: {
     id: "derived:" + text(input.entityType) + ":" + text(input.entityId),
     tenantId: text(input.tenantId),
     createdAt: isoAuditStamp(input.createdAt),
-    actorId: "",
-    actorLabel: "",
+    actorId: text(input.actorId),
+    actorLabel: text(input.actorLabel) || text(input.actorId),
     eventType: input.eventType,
     entityType: text(input.entityType),
     entityId: text(input.entityId),
