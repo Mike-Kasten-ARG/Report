@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CashFlowStatement } from "./glCashFlow";
+import { emptyCashFlowComparisons, type CashFlowStatement } from "./glCashFlow";
 import { buildStatement } from "./glStatement";
 import type { GlPeriod } from "./glLib";
 import {
@@ -161,6 +161,7 @@ test("applyCashFlowLayout reorders and hides lines without changing section tota
     waterfall: [],
     monthly: [],
     prior: null,
+    comparisons: emptyCashFlowComparisons(),
   };
   const layout = setLineHidden(defaultCfLayout(), "ar", true);
   const applied = applyCashFlowLayout(statement, layout);
