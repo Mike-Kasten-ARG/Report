@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
 import { buildCashFlowStatement } from "../../../lib/glCashFlow";
+import { attachCashFlowLineDrills } from "../../../lib/glCashFlowDrill";
 import { resolveStatementPeriod, statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
 import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
         next = statement;
       }
     }
+    next = attachCashFlowLineDrills(next, resolved.periods);
     return NextResponse.json(
       Object.assign({}, next, {
         layoutName: layoutName,
