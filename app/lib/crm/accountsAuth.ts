@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
-import { type CrmBookScope, serializeCrmBookScope } from "../auth/crmRoles";
+import { type CrmBookScope, serializeCrmBookScope } from "../auth/crmAcl";
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { requireProductSession } from "../auth/sessionTenant";
 import { resolveCrmTenantId } from "./accountsModel";
+import { applyStoredCrmPreview } from "./rolePreviewApply";
 
 export async function crmAccountsTenantId(): Promise<string> {
   const session = await auth();
@@ -24,13 +25,22 @@ export async function resolveSessionCrmScope(opts?: {
   const session = await auth();
   const user = session && session.user;
   const tenantId = opts && opts.tenantId ? opts.tenantId : await crmAccountsTenantId();
-  return resolveStoredCrmBookScope({
-    isMaster: opts && opts.isMaster != null ? opts.isMaster : !!(user && user.isMaster),
+  const isMaster = opts && opts.isMaster != null ? opts.isMaster : !!(user && user.isMaster);
+  const companyTag = (opts && opts.companyTag) || (user && user.tenantCompanyTag) || "";
+  const live = await resolveStoredCrmBookScope({
+    isMaster: isMaster,
     userId: (opts && opts.userId) || (user && user.userId) || "",
     username: (opts && opts.username) || (user && user.username) || "",
     tenantId: tenantId,
-    companyTag: (opts && opts.companyTag) || (user && user.tenantCompanyTag) || "",
+    companyTag: companyTag,
   });
+  const previewed = await applyStoredCrmPreview({
+    live: live,
+    isMaster: isMaster,
+    tenantId: tenantId,
+    companyTag: companyTag,
+  });
+  return previewed.scope;
 }
 
 export async function resolveCrmPageContext(): Promise<{ tenantId: string; scope: CrmBookScope }> {

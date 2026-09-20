@@ -8,12 +8,14 @@ import { crmOpportunitiesDashHref, crmOpportunitiesHref } from "../../lib/crm/op
 
 export default function StalePipelineFilter({
   q,
+  owner,
   staleOnly,
   staleDays,
   staleCount,
   dash,
 }: {
   q?: string;
+  owner?: string;
   staleOnly: boolean;
   staleDays: number;
   staleCount: number;
@@ -21,12 +23,12 @@ export default function StalePipelineFilter({
 }) {
   const days = staleDays || DEFAULT_STALE_DAYS;
   const allHref = dash
-    ? crmOpportunitiesDashHref({ staleDays: days })
-    : crmOpportunitiesHref({ q: q, staleDays: days });
+    ? crmOpportunitiesDashHref({ staleDays: days, owner: owner })
+    : crmOpportunitiesHref({ q: q, staleDays: days, owner: owner });
   const staleHref = dash
-    ? crmOpportunitiesDashHref({ stale: true, staleDays: days })
-    : crmOpportunitiesHref({ q: q, stale: true, staleDays: days });
-  const action = dash ? crmOpportunitiesDashHref() : crmOpportunitiesHref();
+    ? crmOpportunitiesDashHref({ stale: true, staleDays: days, owner: owner })
+    : crmOpportunitiesHref({ q: q, stale: true, staleDays: days, owner: owner });
+  const action = dash ? crmOpportunitiesDashHref({ owner: owner }) : crmOpportunitiesHref({ owner: owner });
 
   return (
     <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
@@ -58,6 +60,7 @@ export default function StalePipelineFilter({
       </div>
       <form action={action} method="get" className="flex flex-wrap items-end gap-2">
         {q && !dash ? <input type="hidden" name="q" value={q} /> : null}
+        {owner ? <input type="hidden" name="owner" value={owner} /> : null}
         {staleOnly ? <input type="hidden" name={CRM_STALE_PARAM} value="1" /> : null}
         <div>
           <label htmlFor="crm-stale-days" className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-m-text-muted">

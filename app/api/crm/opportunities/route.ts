@@ -10,7 +10,8 @@ import {
   parseOpportunityWrite,
   requireStageChangeNextAction,
 } from "../../../lib/crm/opportunityModel";
-import { crmOpportunityHref, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { crmOpportunityHref, ownerFilterFromParams, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
 import {
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const stage = stageQueryFromParams({ stage: searchParams.get("stage") || "" });
+    const owner = ownerFilterFromParams(searchParams);
     const staleOnly = parseStaleOnly(searchParams.get("stale"));
     const staleDays = parseStaleDays(searchParams.get("staleDays"), DEFAULT_STALE_DAYS);
     const data = await listCrmOpportunities({
@@ -43,12 +45,18 @@ export async function GET(request: Request) {
       tenantId: gated.tenantId,
       days: staleDays,
     });
-    const opportunities = filterStaleOpportunities(marked, staleOnly);
+    const owned = owner
+      ? marked.filter(function (row) {
+          return opportunityMatchesOwnerFilter(row, owner, gated.scope);
+        })
+      : marked;
+    const opportunities = filterStaleOpportunities(owned, staleOnly);
     return demoJson({
       opportunities: opportunities,
-      pipeline: staleOnly ? buildOpportunityPipeline(opportunities) : data.pipeline,
+      pipeline: staleOnly || owner ? buildOpportunityPipeline(opportunities) : data.pipeline,
       q: q,
       stage: stage,
+      owner: owner,
       stale: staleOnly,
       staleDays: staleDays,
       tenantId: gated.tenantId,

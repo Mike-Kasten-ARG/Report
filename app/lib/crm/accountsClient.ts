@@ -1,6 +1,7 @@
 import type { CrmAccount } from "./accountsModel";
 import { mapCrmAccountRows } from "./accountsModel";
 import { CRM_ACCOUNTS_API_HREF, CRM_ACCOUNTS_SEARCH_PARAM } from "./accountsRoutes";
+import { CRM_OWNER_PARAM, parseOwnerFilterParam } from "./ownerFilters";
 import type { GeoPoint } from "./geo";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -13,7 +14,7 @@ function text(value: unknown): string {
 }
 
 export async function fetchCrmAccounts(
-  opts: { q?: string; lite?: boolean; origin?: GeoPoint | null },
+  opts: { q?: string; owner?: string; lite?: boolean; origin?: GeoPoint | null },
   fetcher: typeof fetch = fetch
 ): Promise<{
   accounts: CrmAccount[];
@@ -28,7 +29,9 @@ export async function fetchCrmAccounts(
 }> {
   const params = new URLSearchParams();
   const q = text(opts.q);
+  const owner = parseOwnerFilterParam(opts.owner);
   if (q) params.set(CRM_ACCOUNTS_SEARCH_PARAM, q);
+  if (owner) params.set(CRM_OWNER_PARAM, owner);
   if (opts.lite) params.set("lite", "1");
   if (opts.origin) {
     params.set("sort", "near");

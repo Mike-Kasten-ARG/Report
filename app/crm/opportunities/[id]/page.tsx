@@ -11,6 +11,7 @@ import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, parseOpportunityStage } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
+import { displayCrmOwner } from "../../../lib/crm/ownerFilters";
 import { crmContactDetailHref, crmContactsByAccountHref } from "../../../lib/crm/routes";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpportunityEditor, { type AccountOption } from "../OpportunityEditor";
@@ -121,7 +122,7 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Probability">
               {opportunity.probability == null ? "—" : String(Math.round(opportunity.probability)) + "%"}
             </Field>
-            <Field label="Owner">{opportunity.owner || "—"}</Field>
+            <Field label="Owner">{displayCrmOwner(opportunity.owner)}</Field>
             <Field label="Contact">
               {opportunity.contactId ? (
                 <Link href={crmContactDetailHref(opportunity.contactId)} className="text-m-accent hover:underline">

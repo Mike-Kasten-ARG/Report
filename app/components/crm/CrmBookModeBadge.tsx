@@ -1,5 +1,5 @@
 import { auth } from "../../../auth";
-import { crmBookModeBadge, type CrmBookModeBadge as CrmBookModeBadgeModel } from "../../lib/auth/crmRoles";
+import { crmBookModeBadge, type CrmBookModeBadge as CrmBookModeBadgeModel } from "../../lib/auth/crmAcl";
 import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { demoEnabledFromUser, overlayBookModeLabel } from "../../lib/demo/overlay";
 

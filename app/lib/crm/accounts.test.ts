@@ -38,6 +38,7 @@ test("Accounts routes use nteCustomerId and leave Contacts/360 contracts stable"
   assert.equal(crmAccountHref("  "), "/crm/accounts");
   assert.equal(crmAccountsHref("acme"), "/crm/accounts?q=acme");
   assert.equal(crmAccountsHref(""), "/crm/accounts");
+  assert.equal(crmAccountsHref({ q: "acme", owner: "H" }), "/crm/accounts?q=acme&owner=H");
   assert.equal(crmAccountsApiHref("12"), "/api/crm/accounts?q=12");
   assert.equal(crmAccountApiHref("a1"), "/api/crm/accounts/a1");
   assert.equal(crmAccountVarianceApiHref("a1"), "/api/crm/accounts/a1/variance");
