@@ -141,12 +141,12 @@ export default function GlBudgetsPage() {
       }
       actions={
         <Link href="/gl-dash/budgets/import" className="ui-btn-primary">
-          Import CSV
+          Import Excel / CSV
         </Link>
       }
       filterSlot={
         <p className="text-xs text-commentary mb-4">
-          Versions are Original, Revised, and Forecast of the same name and year. CSV import stays on the existing pipeline.
+          Versions are Original, Revised, and Forecast of the same name and year. Import Excel/CSV and map lines onto GL accounts on the existing pipeline.
         </p>
       }
     >
@@ -273,7 +273,7 @@ export default function GlBudgetsPage() {
               ) : (
                 <tr>
                   <td className="px-4 py-8 text-commentary" colSpan={7}>
-                    No budgets yet. Create one or import a CSV.
+                    No budgets yet. Create one or import Excel/CSV.
                   </td>
                 </tr>
               )}

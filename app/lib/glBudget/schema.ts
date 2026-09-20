@@ -38,6 +38,15 @@ export function glBudgetPrefsSetupError(e?: any) {
   );
 }
 
+export function glBudgetImportMapSetupError(e: any) {
+  const msg = e && e.message ? String(e.message) : "database write failed";
+  if (msg.indexOf("TODO(backend)") === 0) return msg;
+  return (
+    "TODO(backend): create public.gl_budget_import_map as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
+    msg
+  );
+}
+
 let prefsReadyCache: boolean | null = null;
 
 export function resetGlBudgetPrefsCache() {
@@ -147,6 +156,41 @@ export async function ensureGlBudgetSchema() {
   } catch (e: any) {
     if (isPermissionError(e)) {
       throw new Error(glBudgetDbSetupError(e));
+    }
+    throw e;
+  }
+}
+
+export async function ensureGlBudgetImportMapSchema() {
+  const sql = getSql();
+  try {
+    await sql`SELECT 1 FROM public.gl_budget_import_map LIMIT 0`;
+    return;
+  } catch (probeErr: any) {
+    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
+      throw new Error(glBudgetImportMapSetupError(probeErr));
+    }
+    if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
+      throw probeErr;
+    }
+  }
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS public.gl_budget_import_map (
+        id uuid PRIMARY KEY,
+        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+        name text NOT NULL DEFAULT 'Budget import map',
+        column_mapping jsonb NOT NULL DEFAULT '{}'::jsonb,
+        line_mapping jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT gl_budget_import_map_name_ck CHECK (btrim(name) <> ''),
+        CONSTRAINT gl_budget_import_map_tenant_uidx UNIQUE (tenant_id)
+      )
+    `;
+  } catch (e: any) {
+    if (isPermissionError(e)) {
+      throw new Error(glBudgetImportMapSetupError(e));
     }
     throw e;
   }

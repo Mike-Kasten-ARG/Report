@@ -55,3 +55,20 @@ CREATE INDEX IF NOT EXISTS gl_budget_line_tenant_budget_idx
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.gl_budget TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.gl_budget_line TO authenticator;
+
+-- Tenant-saved Excel/CSV column map + imported line → GL account map.
+-- App-owned. Never ALTER nte_*. Other budget slices read via loadBudgetImportMap.
+
+CREATE TABLE IF NOT EXISTS public.gl_budget_import_map (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+  name text NOT NULL DEFAULT 'Budget import map',
+  column_mapping jsonb NOT NULL DEFAULT '{}'::jsonb,
+  line_mapping jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT gl_budget_import_map_name_ck CHECK (btrim(name) <> ''),
+  CONSTRAINT gl_budget_import_map_tenant_uidx UNIQUE (tenant_id)
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.gl_budget_import_map TO authenticator;
