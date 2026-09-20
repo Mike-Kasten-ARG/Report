@@ -27,6 +27,13 @@ import {
   type OpenOpportunitiesDash,
 } from "./opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, crmOpportunityHref } from "./opportunityRoutes";
+import {
+  buildRepIdentityIndex,
+  coachingRepIdentitySeeds,
+  resolveRepIdentity,
+  rollupCoverageByOwner,
+  type CrmRepIdentitySeed,
+} from "./salespersonIdentity";
 import { DEFAULT_STALE_DAYS, type CrmStaleOpportunity } from "./stalePipeline";
 
 export const CRM_COACHING_HREF = "/crm/coaching";
@@ -136,6 +143,7 @@ export type CrmCoachingPayload = {
     items: CrmCoachingFollowUp[];
   };
   salespeople: CrmCoachingSalesperson[];
+  identityNote: string;
   empty: boolean;
   emptyCopy: CrmCoachingEmptyCopy | null;
 };
@@ -256,19 +264,7 @@ function ownerKey(value: unknown): string {
   return textField(value) || "Unassigned";
 }
 
-function ownerLookup(salespeople: CrmSalespersonException[]): Record<string, CrmSalespersonException> {
-  const byCode: Record<string, CrmSalespersonException> = {};
-  for (let i = 0; i < salespeople.length; i++) {
-    const person = salespeople[i];
-    for (let j = 0; j < person.slsman.length; j++) {
-      const key = person.slsman[j].toLowerCase();
-      if (key && !byCode[key]) byCode[key] = person;
-    }
-  }
-  return byCode;
-}
-
-function emptyPerson(owner: string, mapped?: CrmSalespersonException): CrmCoachingSalesperson {
+function emptyPerson(owner: string, mapped?: { username?: string; slsman?: string[] }): CrmCoachingSalesperson {
   return {
     owner: owner,
     username: mapped && mapped.username ? mapped.username : owner,
@@ -312,9 +308,11 @@ function markOpportunities(
 function mapFollowUps(
   items: CrmTodayItem[],
   ownerByOpp: Record<string, string>,
-  asOf: string
+  asOf: string,
+  resolveOwner?: (value: unknown) => string
 ): CrmCoachingFollowUp[] {
   const out: CrmCoachingFollowUp[] = [];
+  const fallback = resolveOwner || ownerKey;
   for (let i = 0; i < items.length; i++) {
     const row = items[i];
     const opportunityId = textField(row.opportunityId);
@@ -322,7 +320,7 @@ function mapFollowUps(
     out.push({
       id: textField(row.id),
       opportunityId: opportunityId,
-      owner: ownerByOpp[opportunityId] || ownerKey(row.createdBy),
+      owner: ownerByOpp[opportunityId] || fallback(row.createdBy),
       due: due,
       followUpAt: textField(row.followUpAt),
       href: textField(row.href) || (opportunityId ? crmOpportunityHref(opportunityId) : ""),
@@ -364,6 +362,10 @@ function attentionRows(opportunities: CrmCoachingOpportunity[]) {
   return out;
 }
 
+export function coachingIdentityNote(): string {
+  return "Leaderboard and coverage roll aliases (same crm_user_salesman user, plus seeded yb / CT / H on tenant yb) to one canonical rep.";
+}
+
 export function buildCrmCoaching(opts: {
   opportunities?: CrmStaleOpportunity[] | null;
   followUps?: CrmTodayItem[] | null;
@@ -372,6 +374,8 @@ export function buildCrmCoaching(opts: {
   staleDays?: number;
   asOf?: string | null;
   now?: Date;
+  tenantCompanyTag?: string | null;
+  identitySeeds?: CrmRepIdentitySeed[] | null;
 }): CrmCoachingPayload {
   const asOf = textField(opts.asOf) || crmLocalIsoDate(opts.now);
   const now = opts.now || (asOf ? new Date(asOf + "T16:00:00.000Z") : new Date());
@@ -383,12 +387,21 @@ export function buildCrmCoaching(opts: {
     if (opportunities[i].stage === "Won") wonAmount += money(opportunities[i].amount);
   }
   const salespeople = salespeopleInManagerBook(opts.salespeople, opts.scope);
-  const mapped = ownerLookup(salespeople);
+  const identity = buildRepIdentityIndex({
+    salespeople: salespeople,
+    seeds: Array.isArray(opts.identitySeeds)
+      ? opts.identitySeeds
+      : coachingRepIdentitySeeds(opts.tenantCompanyTag),
+  });
   const ownerByOpp: Record<string, string> = {};
   for (let i = 0; i < opportunities.length; i++) {
-    if (opportunities[i].id) ownerByOpp[opportunities[i].id] = ownerKey(opportunities[i].owner);
+    if (opportunities[i].id) {
+      ownerByOpp[opportunities[i].id] = resolveRepIdentity(identity, opportunities[i].owner).owner;
+    }
   }
-  const followUps = mapFollowUps(Array.isArray(opts.followUps) ? opts.followUps : [], ownerByOpp, asOf);
+  const followUps = mapFollowUps(Array.isArray(opts.followUps) ? opts.followUps : [], ownerByOpp, asOf, function (value) {
+    return resolveRepIdentity(identity, value).owner;
+  });
   const compliance = followUpCompliance(followUps);
   const attention = attentionRows(opportunities);
   let idleCount = 0;
@@ -400,23 +413,24 @@ export function buildCrmCoaching(opts: {
 
   const people: Record<string, CrmCoachingSalesperson> = {};
   function person(owner: string): CrmCoachingSalesperson {
-    const key = ownerKey(owner);
-    if (!people[key]) {
-      people[key] = emptyPerson(key, mapped[key.toLowerCase()]);
+    const ident = resolveRepIdentity(identity, owner);
+    if (!people[ident.key]) {
+      people[ident.key] = emptyPerson(ident.owner, ident);
     }
-    return people[key];
+    return people[ident.key];
   }
 
   for (let i = 0; i < salespeople.length; i++) {
-    const codes = salespeople[i].slsman;
-    const label = codes.length ? codes[0] : salespeople[i].username;
-    const row = person(label);
-    row.username = salespeople[i].username;
-    row.slsman = codes.slice();
+    const ident = resolveRepIdentity(identity, salespeople[i].userId || salespeople[i].username);
+    const row = person(ident.owner);
+    row.username = ident.username || salespeople[i].username;
+    row.slsman = ident.slsman.slice();
+    row.owner = ident.owner;
   }
 
-  for (let i = 0; i < dash.byOwner.length; i++) {
-    const row = dash.byOwner[i];
+  const coverageByOwner = rollupCoverageByOwner(dash.byOwner, identity);
+  for (let i = 0; i < coverageByOwner.length; i++) {
+    const row = coverageByOwner[i];
     const who = person(row.owner);
     who.openCount = row.count;
     who.openAmount = row.amount;
@@ -507,7 +521,7 @@ export function buildCrmCoaching(opts: {
       open: dash.totalOpen,
       weighted: dash.weightedPipeline.amount,
       byStage: dash.openByStage,
-      byOwner: dash.byOwner,
+      byOwner: coverageByOwner,
     },
     stale: {
       days: opts.staleDays != null && Number.isFinite(opts.staleDays) ? Number(opts.staleDays) : CRM_COACHING_STALE_DAYS,
@@ -528,6 +542,7 @@ export function buildCrmCoaching(opts: {
       }),
     },
     salespeople: leaderboard,
+    identityNote: coachingIdentityNote(),
     empty: empty,
     emptyCopy: empty ? coachingEmptyCopy("empty-book") : null,
   };
@@ -589,6 +604,7 @@ export function compactCrmCoachingForAsk(data: CrmCoachingPayload) {
       compliancePct: data.followUps.compliancePct,
     },
     salespeople: team,
+    identityNote: data.identityNote,
     dashHref: CRM_OPPORTUNITIES_DASH_HREF,
   };
 }

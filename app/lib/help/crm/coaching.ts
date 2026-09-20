@@ -80,7 +80,7 @@ export const CRM_COACHING_ARTICLE: HelpArticle = {
             "Pipeline coverage — open $ by Lead / Quote and by owner. No quota or capacity table exists, so this is the coverage view.",
             "Follow-up compliance — on-time (due today + upcoming) ÷ all follow-ups with a due date. Overdue is past the due day in America/New_York.",
             "Stale — open Lead / Quote with no logged call, email, or note in 14 days, or a next-action date before today.",
-            "Win rate on the leaderboard — closed won ÷ closed won + lost for that owner. Ranked by won $ this month, then open pipeline.",
+            "Win rate on the leaderboard — closed won ÷ closed won + lost for that salesperson. Ranked by won $ this month, then open pipeline. One person with more than one owner code (for example yb / CT / H) counts as one row.",
           ],
         },
       ],

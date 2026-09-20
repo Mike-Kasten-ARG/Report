@@ -11,6 +11,7 @@ export {
   buildCrmCoaching,
   canViewCrmCoaching,
   coachingEmptyCopy,
+  coachingIdentityNote,
   compactCrmCoachingForAsk,
   followUpCompliance,
   formatCoachingPct,
@@ -18,6 +19,13 @@ export {
   salespersonInManagerBook,
   salespeopleInManagerBook,
 } from "./coachingModel";
+export {
+  CRM_REP_IDENTITY_SEEDS,
+  buildRepIdentityIndex,
+  coachingRepIdentitySeeds,
+  resolveRepIdentity,
+  rollupCoverageByOwner,
+} from "./salespersonIdentity";
 export type {
   CrmCoachingFollowUp,
   CrmCoachingOpportunity,
