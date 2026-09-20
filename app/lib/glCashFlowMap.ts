@@ -1,15 +1,18 @@
 /**
- * Cash-flow O/I/F map — Coder 1 extension point.
+ * Cash-flow O/I/F map — configurable GL account / group → activity.
  *
- * Heuristic classification lives in `cashFlowRole`. When Coder 1's GL
- * import/map lands, fill `CODER1_CASH_FLOW_ACTIVITY_MAP` and/or pass
- * `groupMap` into `buildCashFlowStatement`. Do not invent Neon columns
- * or ALTER nte_*. This module is lookup-only.
+ * Keys are Inform group codes or GL account numbers (`glNum`). Matched
+ * case-insensitively. Caller `{ groupMap }` on `buildCashFlowStatement`
+ * overrides this table. Do not invent Neon columns or ALTER nte_*.
  *
  * Values:
  *   operating | investing | financing — activity section (role inferred)
- *   skip — closing / equity / cash (not a CF activity line)
- *   a CfRole string — exact role
+ *   skip — closing / equity (not a CF activity line)
+ *   a CfRole string — exact role (cash, income, depreciation, …)
+ *
+ * Heuristics in `cashFlowRole` still classify leftovers so the statement
+ * can tie, but accounts with activity that miss this map are listed —
+ * never silent heuristics-only.
  */
 
 /** Mirrors `CfRole` in glCashFlow — kept here so the map has no cycle. */
@@ -28,15 +31,153 @@ export type CfActivitySection = "operating" | "investing" | "financing" | "skip"
 
 export type CashFlowMapValue = CfMapRole | CfActivitySection;
 
-/** groupCode → role or O/I/F activity. Keys are matched case-insensitively. */
+/** groupCode or glNum → role or O/I/F activity. Keys are matched case-insensitively. */
 export type CashFlowGroupMap = Record<string, CashFlowMapValue>;
 
+export type CashFlowMapHit = {
+  role: CfMapRole;
+  source: "account" | "group";
+  key: string;
+  value: CashFlowMapValue;
+};
+
+export type CashFlowMapSection = "operating" | "investing" | "financing" | "skip" | "residual";
+
 /**
- * Coder 1: drop the imported GL group → O/I/F map here.
- * Empty on purpose until their import/map lands. Built-in heuristics
- * cover Inform codes (B PPD EXP, IS, ACCREXP, …) in the meantime.
+ * Inform / wholesale GL group → cash-flow activity.
+ * Account numbers (`glNum`) may be added here or passed in `{ groupMap }`.
  */
-export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {};
+export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
+  // Cash — explained by the statement, not an O/I/F line
+  "B CASH": "cash",
+  CASH: "cash",
+  BANK: "cash",
+  "B UNDEP": "cash",
+  UNDEP: "cash",
+
+  // P&L → operating via net income
+  PSI: "income",
+  COS: "income",
+  COGS: "income",
+  CGS: "income",
+  DISC: "income",
+  FRTIN: "income",
+  FRTOUT: "income",
+  PAYROLL: "income",
+  SHI: "income",
+  SFI: "income",
+  INS: "income",
+  RENT: "income",
+  TAXES: "income",
+  TECH: "income",
+  OFFICE: "income",
+  MEALS: "income",
+  "BAD DEBT": "income",
+  BANKCCFEE: "income",
+  CHARITY: "income",
+  OI: "income",
+  OIE: "income",
+  INC: "income",
+  VEREBATE: "income",
+  PCGD: "income",
+  ADVEXP: "income",
+  PROFEE: "income",
+  "INV SHR": "income",
+  "INV-SHR": "income",
+  OTHCOGS: "income",
+  UTIL: "income",
+  LEASE: "income",
+  "OFF MAINT": "income",
+  "REP MAINT": "income",
+  "TR/AU/FU": "income",
+  "TR & ENT": "income",
+  AUTO: "income",
+  TOOLS: "income",
+  "ENG FEE": "income",
+
+  // Depreciation / amortization
+  DEPR: "depreciation",
+  DEP: "depreciation",
+  DEPEXP: "depreciation",
+  "DEP EXP": "depreciation",
+  "I DEPR": "depreciation",
+  "I AMORT": "depreciation",
+  AMORT: "depreciation",
+  "B ACCUM DEP": "depreciation",
+  "ACCUM DEP": "depreciation",
+  ACCUMDEP: "depreciation",
+  "B ACCUMDEP": "depreciation",
+
+  // Operating assets
+  "B AR": "op_asset",
+  AR: "op_asset",
+  CC: "op_asset",
+  "B INV": "op_asset",
+  INV: "op_asset",
+  INVENTORY: "op_asset",
+  "B PPD EXP": "op_asset",
+  "PPD EXP": "op_asset",
+  PPDEXP: "op_asset",
+  "B PPDEXP": "op_asset",
+  PREPAID: "op_asset",
+  "B PREPAID": "op_asset",
+  "B OCA": "op_asset",
+  OCA: "op_asset",
+  OTHCURRAST: "op_asset",
+
+  // Operating liabilities
+  "B AP": "op_liab",
+  AP: "op_liab",
+  "B CCP": "op_liab",
+  CCP: "op_liab",
+  "B CUSTDEP": "op_liab",
+  CUSTDEP: "op_liab",
+  "B PRLIAB": "op_liab",
+  PRLIAB: "op_liab",
+  "B RENTPAY": "op_liab",
+  RENTPAY: "op_liab",
+  "B ACCREXP": "op_liab",
+  ACCREXP: "op_liab",
+  "B TAXPAY": "op_liab",
+  TAXPAY: "op_liab",
+  "B OTHCURLI": "op_liab",
+  OTHCURLI: "op_liab",
+  OTHCURLIA: "op_liab",
+
+  // Investing
+  "B PPE": "invest",
+  PPE: "invest",
+  FIXAST: "invest",
+  "B OTHAST": "invest",
+  OTHAST: "invest",
+  OA: "invest",
+  "B MKT": "invest",
+  MKT: "invest",
+
+  // Financing
+  "B NP": "finance",
+  NP: "finance",
+  "B STDEBT": "finance",
+  STDEBT: "finance",
+  "B DISTRIB": "finance",
+  DISTRIB: "finance",
+  "B OWNDRW": "finance",
+  OWNDRW: "finance",
+  "B OPBALEQ": "finance",
+  OPBALEQ: "finance",
+  "B ADDPIC": "finance",
+  ADDPIC: "finance",
+  EQUITY: "finance",
+
+  // Closing / skip
+  "B RE": "skip",
+  RE: "skip",
+  IS: "skip",
+  "B IS": "skip",
+  INCSUM: "skip",
+  "INC SUM": "skip",
+  "INCOME SUMMARY": "skip",
+};
 
 const ROLE_VALUES: Record<CfMapRole, true> = {
   cash: true,
@@ -107,23 +248,78 @@ export function parseCashFlowMapValue(value: unknown): CashFlowMapValue | null {
   return null;
 }
 
+export function mapValueToRole(value: unknown): CfMapRole | null {
+  if (value == null) return null;
+  if ((ROLE_VALUES as Record<string, true>)[value as string]) return value as CfMapRole;
+  if ((ACTIVITY_VALUES as Record<string, true>)[value as string]) {
+    return activityToRole(value as CfActivitySection);
+  }
+  const parsed = parseCashFlowMapValue(value);
+  if (!parsed) return null;
+  if ((ROLE_VALUES as Record<string, true>)[parsed]) return parsed as CfMapRole;
+  return activityToRole(parsed as CfActivitySection);
+}
+
+export function resolvedCashFlowMap(groupMap?: CashFlowGroupMap | null): CashFlowGroupMap {
+  return mergeCashFlowGroupMaps(CODER1_CASH_FLOW_ACTIVITY_MAP, groupMap);
+}
+
 /**
- * Resolve an optional Coder 1 (or caller) override for one group.
+ * Resolve an explicit map entry. Account number wins over group.
+ * Returns null when neither key is mapped so heuristics can run.
+ */
+export function resolveCashFlowMapEntry(
+  groupCode: string,
+  groupMap?: CashFlowGroupMap | null,
+  glNum?: string | null
+): CashFlowMapHit | null {
+  const merged = resolvedCashFlowMap(groupMap);
+  const acct = normalizeGroupCode(glNum || "");
+  if (acct) {
+    const role = mapValueToRole(merged[acct]);
+    if (role) {
+      return { role: role, source: "account", key: acct, value: merged[acct] };
+    }
+  }
+  const group = normalizeGroupCode(groupCode);
+  if (group) {
+    const role = mapValueToRole(merged[group]);
+    if (role) {
+      return { role: role, source: "group", key: group, value: merged[group] };
+    }
+  }
+  return null;
+}
+
+export function isCashFlowMapped(
+  groupCode: string,
+  groupMap?: CashFlowGroupMap | null,
+  glNum?: string | null
+): boolean {
+  return !!resolveCashFlowMapEntry(groupCode, groupMap, glNum);
+}
+
+/**
+ * Resolve an optional Coder 1 (or caller) override for one group / account.
  * Returns null when the map has no entry so heuristics can run.
  */
 export function lookupCashFlowGroupMap(
   groupCode: string,
-  groupMap?: CashFlowGroupMap | null
+  groupMap?: CashFlowGroupMap | null,
+  glNum?: string | null
 ): CfMapRole | null {
-  const merged = mergeCashFlowGroupMaps(CODER1_CASH_FLOW_ACTIVITY_MAP, groupMap);
-  const hit = merged[normalizeGroupCode(groupCode)];
-  if (hit == null) return null;
-  if ((ROLE_VALUES as Record<string, true>)[hit]) return hit as CfMapRole;
-  if ((ACTIVITY_VALUES as Record<string, true>)[hit]) return activityToRole(hit as CfActivitySection);
-  const parsed = parseCashFlowMapValue(hit);
-  if (!parsed) return null;
-  if ((ROLE_VALUES as Record<string, true>)[parsed]) return parsed as CfMapRole;
-  return activityToRole(parsed as CfActivitySection);
+  const hit = resolveCashFlowMapEntry(groupCode, groupMap, glNum);
+  return hit ? hit.role : null;
+}
+
+export function cashFlowRoleSection(role: CfMapRole | string | null | undefined): CashFlowMapSection {
+  if (role === "income" || role === "depreciation" || role === "op_asset" || role === "op_liab") {
+    return "operating";
+  }
+  if (role === "invest") return "investing";
+  if (role === "finance") return "financing";
+  if (role === "cash" || role === "equity_skip") return "skip";
+  return "residual";
 }
 
 /** Built-in Inform / wholesale codes the heuristic must never dump into Other. */

@@ -176,6 +176,10 @@ test("unmapped leftover is named, not Reconciling items, and Coder 1 map can reh
   assert.equal(lineByLabel(dumped, /Reconciling items/i), null);
   assert.ok(dumped.sections.some(function (s) { return s.id === "other" && s.title === "Unexplained residual"; }));
   assert.ok(dumped.trust && dumped.trust.unmappedGroups.some(function (g) { return g.code === "B FOOAST"; }));
+  assert.ok(dumped.trust && dumped.trust.unmappedAccounts.some(function (row) {
+    return row.glNum === "1800" && row.groupCode === "B FOOAST";
+  }));
+  assert.match(dumped.trust!.residualNote, /Unmapped GL accounts with activity/);
 
   const mapped = buildCashFlowStatement(periods, 2026, 12, { groupMap: { "B FOOAST": "investing" } });
   assert.ok(mapped);
@@ -183,6 +187,7 @@ test("unmapped leftover is named, not Reconciling items, and Coder 1 map can reh
   assert.ok(lineById(mapped, "invest_other") || lineById(mapped, "othast"));
   assert.equal(mapped.investing, -30);
   assert.equal(Math.abs(mapped.other) < 0.5, true);
+  assert.equal(mapped.trust && mapped.trust.unmappedAccounts.length, 0);
 });
 
 test("Coder 2 cashFlowToReport still consumes O/I/F sections and columns", function () {
@@ -234,9 +239,73 @@ test("cash-flow UI and help drop the opaque bucket labels", function () {
   assert.match(page, /cf-trust-strip/);
   assert.match(page, /Non-cash/);
   assert.match(page, /Unexplained residual/);
+  assert.match(page, /CashFlowUnmappedAccounts/);
+  assert.match(page, /cf-unmapped-chip/);
   assert.doesNotMatch(page, /Reconciling items/);
   assert.doesNotMatch(page, /Other \/ unclassified/);
   assert.match(help, /B PPD EXP/);
+  assert.match(help, /not on the O\/I\/F map/);
   assert.match(builder, /groupMap/);
   assert.match(builder, /CODER1|glCashFlowMap/);
+  assert.match(builder, /unmappedAccounts/);
+});
+
+test("heuristic-classified GL accounts with activity are still listed as unmapped", function () {
+  const periods = [
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 200 }),
+    period({ glNum: "1700", groupCode: "B VEHICLE", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 0, glDesc: "Delivery van", groupDesc: "Vehicles" }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 150 }),
+    period({ glNum: "1700", groupCode: "B VEHICLE", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 50, glDesc: "Delivery van", groupDesc: "Vehicles" }),
+  ];
+  assert.equal(cashFlowRole("B VEHICLE", "BS"), "invest");
+  const stmt = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(stmt);
+  assert.equal(stmt.investing, -50);
+  assert.ok(stmt.trust);
+  const row = stmt.trust.unmappedAccounts.find(function (item) { return item.glNum === "1700"; });
+  assert.ok(row);
+  assert.equal(row.groupCode, "B VEHICLE");
+  assert.equal(row.heuristicRole, "invest");
+  assert.equal(row.heuristicSection, "investing");
+  assert.match(row.note, /not on the O\/I\/F map/);
+  assert.match(stmt.trust.residualNote, /1700/);
+});
+
+test("mapped Inform accounts with activity are not listed as unmapped", function () {
+  const periods = [
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 100 }),
+    period({ glNum: "1400", groupCode: "B PPD EXP", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 40 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 80 }),
+    period({ glNum: "1400", groupCode: "B PPD EXP", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 60 }),
+  ];
+  const stmt = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(stmt);
+  assert.equal(stmt.trust && stmt.trust.unmappedAccounts.length, 0);
+  assert.match(stmt.trust!.residualNote, /Every active GL account is on the O\/I\/F map/);
+});
+
+test("account-level groupMap override rehomes one GL number and clears it from unmapped", function () {
+  const periods = [
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 100 }),
+    period({ glNum: "1800", groupCode: "B FOOAST", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 0 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 70 }),
+    period({ glNum: "1800", groupCode: "B FOOAST", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 30 }),
+  ];
+  const stmt = buildCashFlowStatement(periods, 2026, 12, { groupMap: { "1800": "I" } });
+  assert.ok(stmt);
+  assert.equal(stmt.investing, -30);
+  assert.equal(stmt.trust && stmt.trust.unmappedAccounts.length, 0);
+  assert.equal(cashFlowRole("B FOOAST", "BS", { "1800": "I" }, "1800"), "invest");
+});
+
+test("zero-activity unmapped accounts are not listed", function () {
+  const periods = [
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 100 }),
+    period({ glNum: "1800", groupCode: "B FOOAST", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 10 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 100 }),
+    period({ glNum: "1800", groupCode: "B FOOAST", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 10 }),
+  ];
+  const stmt = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(stmt);
+  assert.equal(stmt.trust && stmt.trust.unmappedAccounts.length, 0);
 });

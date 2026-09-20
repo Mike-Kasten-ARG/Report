@@ -393,6 +393,21 @@ function writeCashFlow(flow: Flow, cf: CashFlowStatement) {
   if (cf.trust && cf.trust.residualNote) {
     writeWrapped(flow, cf.trust.residualNote, 8, { gray: 0.3, gap: 11 });
   }
+  if (cf.trust && cf.trust.unmappedAccounts && cf.trust.unmappedAccounts.length) {
+    writeWrapped(
+      flow,
+      "Unmapped GL accounts with activity: " +
+        cf.trust.unmappedAccounts
+          .map(function (row) {
+            const id = row.glNum ? row.glNum : row.groupCode;
+            return id + " " + money(row.amount);
+          })
+          .join("; ") +
+        ". Add each account or its group to the O/I/F map.",
+      8,
+      { gray: 0.3, gap: 11 }
+    );
+  }
   if (cf.prior) {
     writeWrapped(
       flow,
