@@ -13,6 +13,7 @@ import {
   COLLECTIONS_LETTER_TYPES_HREF,
   COLLECTIONS_LETTERS_HREF,
   COLLECTIONS_NOTES_HREF,
+  COLLECTIONS_COLLECTORS_HREF,
   COLLECTIONS_OVER_PROMISE_HREF,
   COLLECTIONS_TASK_LIST_HREF,
 } from "./routes";
@@ -39,6 +40,7 @@ export type CollectionsHomepageTile = {
   id:
     | "aging"
     | "task-list"
+    | "collectors"
     | "over-promise"
     | "letters"
     | "letter-types"
@@ -180,6 +182,13 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       metricLabel: "due",
     },
     {
+      id: "collectors",
+      name: "Collectors",
+      href: COLLECTIONS_COLLECTORS_HREF,
+      icon: "user",
+      blurb: "Assign owners, queues, balance, broken promises, and recovery.",
+    },
+    {
       id: "over-promise",
       name: "Exceeding promise",
       href: COLLECTIONS_OVER_PROMISE_HREF,
@@ -233,6 +242,7 @@ export function collectionsHomepageActions(): CollectionsHomepageAction[] {
   return [
     { id: "aging", label: "Work aging", href: COLLECTIONS_HOME_HREF },
     { id: "tasks", label: "Open task list", href: COLLECTIONS_TASK_LIST_HREF },
+    { id: "collectors", label: "Collectors", href: COLLECTIONS_COLLECTORS_HREF },
     { id: "over-promise", label: "Review over-promise", href: COLLECTIONS_OVER_PROMISE_HREF },
     { id: "letters", label: "Letters", href: COLLECTIONS_LETTERS_HREF },
     { id: "notes", label: "Notes", href: COLLECTIONS_NOTES_HREF },

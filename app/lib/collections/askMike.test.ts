@@ -24,6 +24,7 @@ import {
   suggestCollectionsAskTools,
 } from "./askMike";
 import {
+  COLLECTIONS_COLLECTORS_HREF,
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERHEAD_HREF,
   COLLECTIONS_LETTERS_HREF,
@@ -38,6 +39,7 @@ test("collectionsAskSurface maps every Collections page without sibling bleed", 
   assert.equal(collectionsAskSurface("/collections/aging"), "aging");
   assert.equal(collectionsAskSurface("/collections/task-list"), "task-list");
   assert.equal(collectionsAskSurface("/collections/task-list/x"), "task-list");
+  assert.equal(collectionsAskSurface("/collections/collectors"), "collectors");
   assert.equal(collectionsAskSurface("/collections/over-promise"), "over-promise");
   assert.equal(collectionsAskSurface("/collections/letters"), "letters");
   assert.equal(collectionsAskSurface("/collections/letters/preview"), "letters");
@@ -46,12 +48,14 @@ test("collectionsAskSurface maps every Collections page without sibling bleed", 
   assert.equal(collectionsAskSurface("/collections/notes"), "notes");
   assert.equal(collectionsAskSurfaceLabel("aging"), "Aging");
   assert.equal(collectionsAskSurfaceLabel("task-list"), "Task List");
+  assert.equal(collectionsAskSurfaceLabel("collectors"), "Collectors");
   assert.equal(collectionsAskSurfaceLabel("over-promise"), "Over-promise");
   assert.equal(collectionsAskSurfaceLabel("letters"), "Letters");
   assert.equal(collectionsAskSurfaceLabel("letterhead"), "Document settings");
   assert.equal(collectionsAskSurfaceLabel("notes"), "Notes");
   assert.equal(collectionsAskHref("aging"), COLLECTIONS_HOME_HREF);
   assert.equal(collectionsAskHref("task-list"), COLLECTIONS_TASK_LIST_HREF);
+  assert.equal(collectionsAskHref("collectors"), COLLECTIONS_COLLECTORS_HREF);
   assert.equal(collectionsAskHref("over-promise"), COLLECTIONS_OVER_PROMISE_HREF);
   assert.equal(collectionsAskHref("letters"), COLLECTIONS_LETTERS_HREF);
   assert.equal(collectionsAskHref("letterhead"), COLLECTIONS_LETTERHEAD_HREF);
@@ -198,6 +202,7 @@ test("compactKpisForAsk is the manager-strip numbers Mike can quote", function (
     "get_collections_over_promise",
     "get_collections_letterhead",
     "get_collections_calendar",
+    "get_collections_collectors",
   ]);
 });
 

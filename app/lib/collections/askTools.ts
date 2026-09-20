@@ -13,6 +13,7 @@ import {
   COLLECTIONS_ASK_TOOL_NAMES,
   compactAgingForAsk,
   compactCalendarForAsk,
+  compactCollectorsForAsk,
   compactKpisForAsk,
   compactLetterheadForAsk,
   compactLettersForAsk,
@@ -21,7 +22,9 @@ import {
   compactPromisesForAsk,
   compactTasksForAsk,
 } from "./askMike";
+import { loadCollectorsDesk } from "./loadCollectors";
 import {
+  COLLECTIONS_COLLECTORS_HREF,
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERHEAD_HREF,
   COLLECTIONS_LETTER_TYPES_HREF,
@@ -137,6 +140,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
         q: { type: "string", description: "Optional customer search" },
         aging: { type: "string", description: "Optional Task List aging bucket filter" },
         priority: { type: "string", description: "Optional priority: high, medium, normal" },
+        owner: { type: "string", description: "Optional collector username or unassigned" },
       },
     },
     run: async function (ctx, args) {
@@ -149,6 +153,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
           q: argText(args, "q") || argText(args, "customer") || String(ctx.customer || ""),
           agingBucket: argText(args, "aging") || argText(args, "agingBucket"),
           priority: argText(args, "priority"),
+          owner: argText(args, "owner") || argText(args, "collector"),
         },
       });
       const data = compactTasksForAsk(loaded);
@@ -391,6 +396,35 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
         nextSteps: [
           step("Open Task List calendar", COLLECTIONS_TASK_LIST_HREF),
           step("Open notes", COLLECTIONS_NOTES_HREF),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_collections_collectors",
+    description:
+      "Collector ownership: assigned queues, balance by collector, overdue follow-ups, broken promises, and recovery. Reads promise kept/broken/cancelled — does not write PTP. Master-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        owner: { type: "string", description: "Optional collector username or unassigned" },
+      },
+    },
+    run: async function (ctx, args) {
+      const denied = requireTenant(ctx);
+      if (denied) return denied;
+      const loaded = await loadCollectorsDesk({
+        companyTag: String(ctx.companyTag || ""),
+        tenantId: String(ctx.tenantId || ""),
+        owner: argText(args, "owner") || argText(args, "collector"),
+      });
+      return {
+        ok: true,
+        data: compactCollectorsForAsk(loaded),
+        sources: [src("Collectors", COLLECTIONS_COLLECTORS_HREF, "ownership and recovery")],
+        nextSteps: [
+          step("Open Collectors", COLLECTIONS_COLLECTORS_HREF),
+          step("Open Task List", COLLECTIONS_TASK_LIST_HREF),
         ],
       };
     },

@@ -8,6 +8,7 @@
 import { customerKeyFromTaskId } from "./createTask";
 import { localIsoDate } from "./followUp";
 import {
+  COLLECTIONS_COLLECTORS_HREF,
   COLLECTIONS_HOME_HREF,
   COLLECTIONS_LETTERHEAD_HREF,
   COLLECTIONS_LETTER_TYPES_HREF,
@@ -20,6 +21,7 @@ import {
 export const COLLECTIONS_ASK_SURFACE_IDS = [
   "aging",
   "task-list",
+  "collectors",
   "over-promise",
   "letters",
   "letter-types",
@@ -63,6 +65,9 @@ export function collectionsAskSurface(pathname: string): CollectionsAskSurface {
   if (path === COLLECTIONS_TASK_LIST_HREF || path.indexOf(COLLECTIONS_TASK_LIST_HREF + "/") === 0) {
     return "task-list";
   }
+  if (path === COLLECTIONS_COLLECTORS_HREF || path.indexOf(COLLECTIONS_COLLECTORS_HREF + "/") === 0) {
+    return "collectors";
+  }
   if (path === COLLECTIONS_OVER_PROMISE_HREF || path.indexOf(COLLECTIONS_OVER_PROMISE_HREF + "/") === 0) {
     return "over-promise";
   }
@@ -83,6 +88,7 @@ export function collectionsAskSurface(pathname: string): CollectionsAskSurface {
 
 export function collectionsAskSurfaceLabel(surface: CollectionsAskSurface): string {
   if (surface === "task-list") return "Task List";
+  if (surface === "collectors") return "Collectors";
   if (surface === "over-promise") return "Over-promise";
   if (surface === "letters") return "Letters";
   if (surface === "letter-types") return "Letter types";
@@ -101,6 +107,7 @@ export function collectionsAskContextNote(surface: CollectionsAskSurface): strin
 
 export function collectionsAskHref(surface: CollectionsAskSurface): string {
   if (surface === "task-list") return COLLECTIONS_TASK_LIST_HREF;
+  if (surface === "collectors") return COLLECTIONS_COLLECTORS_HREF;
   if (surface === "over-promise") return COLLECTIONS_OVER_PROMISE_HREF;
   if (surface === "letters") return COLLECTIONS_LETTERS_HREF;
   if (surface === "letter-types") return COLLECTIONS_LETTER_TYPES_HREF;
@@ -124,10 +131,10 @@ export function collectionsAskSystemPrompt(opts?: { customer?: string }): string
 
 Rules:
 - Every number must come from a Collections tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
-- Quote aging buckets, letter history, outbound send status (dry-run / mock / skip / block / fail / bounce), follow-ups, promises, notes, invoices exceeding promise, and letterhead exactly as the tools return them.
+- Quote aging buckets, letter history, outbound send status (dry-run / mock / skip / block / fail / bounce), follow-ups, promises, notes, invoices exceeding promise, collector ownership, and letterhead exactly as the tools return them.
 - Cite the metric name and the as-of / follow-up date from the tool JSON.
-- Name the source page in plain language (Aging Dashboard, Task List, Letters, Over-promise, Notes, Document settings).
-- Next steps should point at Collections routes only: /collections, /collections/homepage, /collections/task-list, /collections/over-promise, /collections/letters, /collections/notes, /collections/letterhead, /collections/letter-types.
+- Name the source page in plain language (Aging Dashboard, Task List, Collectors, Letters, Over-promise, Notes, Document settings).
+- Next steps should point at Collections routes only: /collections, /collections/homepage, /collections/task-list, /collections/collectors, /collections/over-promise, /collections/letters, /collections/notes, /collections/letterhead, /collections/letter-types.
 - If a tool returns error or empty data, say you do not have that data and name the right Collections page. Do not fill gaps with guesses.
 - Do not answer sales, inventory, purchasing, GL, scorecard, or generic BI questions. Say those live in Ask Mike BI, not Collections.
 - Do not mention Hermes, B2B, or extract freshness. Do not rewrite letter template wording or send email.
@@ -136,6 +143,7 @@ Rules:
 Tools:
 - get_collections_aging: open AR by days-past-due bucket (who's past due).
 - get_collections_tasks: follow-up queue from open AR aging.
+- get_collections_collectors: collector ownership, balance, overdue follow-ups, broken promises, recovery.
 - get_collections_calendar: overdue, today, and upcoming calendar follow-ups.
 - get_collections_kpis: manager strip (aging $, open PTP, letters sent, overdue follow-ups, invoices exceeding promise).
 - get_collections_letters: letter assign / print / email history plus outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send. Live bulk email is blocked.
@@ -167,6 +175,9 @@ export function suggestCollectionsAskTools(question: string): string[] {
   if (/chase today|calendar|due today|upcoming follow|follow-?ups?/.test(q)) {
     addCollectionsTool(hits, "get_collections_calendar");
     addCollectionsTool(hits, "get_collections_tasks");
+  }
+  if (/collector|ownership|who owns|assigned to|recovery|broken promise/.test(q)) {
+    addCollectionsTool(hits, "get_collections_collectors");
   }
   if (/letter status|letters? (sent|assigned|printed|emailed)|print pack|blast/.test(q) || /\bletters?\b/.test(q)) {
     addCollectionsTool(hits, "get_collections_letters");
@@ -273,6 +284,7 @@ export function compactTasksForAsk(result: {
     priority?: string;
     followUpAt?: string | null;
     daysPastDue?: number;
+    owner?: string | null;
   }>;
 }): {
   note: string;
@@ -293,6 +305,7 @@ export function compactTasksForAsk(result: {
     priority: string;
     followUpAt: string | null;
     daysPastDue: number;
+    owner: string | null;
   }>;
 } {
   const tasks = Array.isArray(result.tasks) ? result.tasks.slice() : [];
@@ -314,6 +327,7 @@ export function compactTasksForAsk(result: {
       priority: String(row.priority || ""),
       followUpAt: row.followUpAt ? String(row.followUpAt).slice(0, 10) : null,
       daysPastDue: Number(row.daysPastDue) || 0,
+      owner: row.owner ? String(row.owner) : null,
     });
   }
   const summary = result.summary || {};
@@ -853,6 +867,86 @@ export function compactCalendarForAsk(
   };
 }
 
+export function compactCollectorsForAsk(payload: {
+  owner?: string;
+  collectors?: Array<{
+    owner?: string;
+    customers?: number;
+    balance?: number;
+    overdueFollowUps?: number;
+    brokenPromises?: number;
+    keptPromiseAmount?: number;
+    brokenPromiseAmount?: number;
+    recoveryRate?: number | null;
+  }>;
+  unassigned?: { customers?: number; balance?: number; overdueFollowUps?: number; brokenPromises?: number };
+  totals?: {
+    customers?: number;
+    balance?: number;
+    overdueFollowUps?: number;
+    brokenPromises?: number;
+    recoveryRate?: number | null;
+  };
+  brokenPromises?: Array<{ customerName?: string; amount?: number; owner?: string | null; followUpAt?: string }>;
+}): {
+  owner: string;
+  totals: {
+    customers: number;
+    balance: number;
+    overdueFollowUps: number;
+    brokenPromises: number;
+    recoveryRate: number | null;
+  };
+  unassigned: { customers: number; balance: number; overdueFollowUps: number };
+  collectors: Array<{
+    owner: string;
+    customers: number;
+    balance: number;
+    overdueFollowUps: number;
+    brokenPromises: number;
+    recoveryRate: number | null;
+  }>;
+  broken: Array<{ customerName: string; amount: number; owner: string; followUpAt: string }>;
+} {
+  const collectors = Array.isArray(payload.collectors) ? payload.collectors : [];
+  const broken = Array.isArray(payload.brokenPromises) ? payload.brokenPromises : [];
+  const totals = payload.totals || {};
+  const unassigned = payload.unassigned || {};
+  return {
+    owner: String(payload.owner || ""),
+    totals: {
+      customers: Number(totals.customers) || 0,
+      balance: Number(totals.balance) || 0,
+      overdueFollowUps: Number(totals.overdueFollowUps) || 0,
+      brokenPromises: Number(totals.brokenPromises) || 0,
+      recoveryRate: totals.recoveryRate == null ? null : Number(totals.recoveryRate),
+    },
+    unassigned: {
+      customers: Number(unassigned.customers) || 0,
+      balance: Number(unassigned.balance) || 0,
+      overdueFollowUps: Number(unassigned.overdueFollowUps) || 0,
+    },
+    collectors: collectors.slice(0, 8).map(function (row) {
+      return {
+        owner: String(row.owner || ""),
+        customers: Number(row.customers) || 0,
+        balance: Number(row.balance) || 0,
+        overdueFollowUps: Number(row.overdueFollowUps) || 0,
+        brokenPromises: Number(row.brokenPromises) || 0,
+        recoveryRate: row.recoveryRate == null ? null : Number(row.recoveryRate),
+      };
+    }),
+    broken: broken.slice(0, 8).map(function (row) {
+      return {
+        customerName: String(row.customerName || ""),
+        amount: Number(row.amount) || 0,
+        owner: String(row.owner || "Unassigned"),
+        followUpAt: String(row.followUpAt || ""),
+      };
+    }),
+  };
+}
+
 export const COLLECTIONS_ASK_TOOL_NAMES = [
   "get_collections_aging",
   "get_collections_tasks",
@@ -862,4 +956,5 @@ export const COLLECTIONS_ASK_TOOL_NAMES = [
   "get_collections_over_promise",
   "get_collections_letterhead",
   "get_collections_calendar",
+  "get_collections_collectors",
 ] as const;

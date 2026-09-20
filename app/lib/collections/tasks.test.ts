@@ -109,6 +109,10 @@ test("filters and summary stay honest on empty or partial queues", function () {
   ]);
   assert.equal(filterCollectionTasks(tasks, { q: "alp" }).length, 1);
   assert.equal(filterCollectionTasks(tasks, { q: "zzz" }).length, 0);
+  tasks[0].owner = "Pat";
+  assert.equal(filterCollectionTasks(tasks, { owner: "pat" }).length, 1);
+  assert.equal(filterCollectionTasks(tasks, { owner: "unassigned" }).length, 0);
+  assert.equal(filterCollectionTasks([{ ...tasks[0], owner: null }], { owner: "unassigned" }).length, 1);
   assert.equal(filterCollectionTasks(tasks, { agingBucket: "61-90" }).length, 1);
   assert.equal(filterCollectionTasks(tasks, { priority: "high" }).length, 0);
   const summary = summarizeCollectionTasks(tasks);

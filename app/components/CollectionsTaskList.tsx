@@ -24,6 +24,13 @@ import {
   type CollectionTask,
   type CollectionTaskSummary,
 } from "../lib/collections/tasks";
+import {
+  COLLECTIONS_ASSIGNMENTS_API,
+  displayCollectorOwner,
+  humanCollectorError,
+  type CollectorChoice,
+} from "../lib/collections/assignment";
+import CollectorAssignField from "./collections/CollectorAssignField";
 
 type TaskListResponse = {
   tasks?: CollectionTask[];
@@ -69,6 +76,7 @@ export default function CollectionsTaskList() {
   const aging = searchParams.get("aging") || "all";
   const priority = searchParams.get("priority") || "all";
   const status = searchParams.get("status") || "all";
+  const owner = searchParams.get("owner") || "all";
   const view = searchParams.get("view") === "calendar" ? "calendar" : "list";
   const calendarView = searchParams.get("cal") === "week" ? "week" : "month";
   const selectedDay = normalizeFollowUpAt(searchParams.get("day")) || localIsoDate();
@@ -78,6 +86,7 @@ export default function CollectionsTaskList() {
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(true);
+  const [collectors, setCollectors] = useState<CollectorChoice[]>([]);
 
   useEffect(() => {
     setDraftQ(q);
@@ -100,9 +109,10 @@ export default function CollectionsTaskList() {
     if (aging && aging !== "all") params.set("aging", aging);
     if (priority && priority !== "all") params.set("priority", priority);
     if (status && status !== "all") params.set("status", status);
+    if (owner && owner !== "all") params.set("owner", owner);
     const qs = params.toString();
     return qs ? "?" + qs : "";
-  }, [q, aging, priority, status]);
+  }, [q, aging, priority, status, owner]);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +143,69 @@ export default function CollectionsTaskList() {
       cancelled = true;
     };
   }, [suffix]);
+
+  useEffect(function () {
+    let cancelled = false;
+    fetch(COLLECTIONS_ASSIGNMENTS_API, { cache: "no-store" })
+      .then(function (res) {
+        return res.json().then(function (body) {
+          return { ok: res.ok, body: body as { roster?: CollectorChoice[] } };
+        });
+      })
+      .then(function (res) {
+        if (cancelled || !res.ok || !Array.isArray(res.body?.roster)) return;
+        setCollectors(res.body.roster);
+      })
+      .catch(function () {
+        return null;
+      });
+    return function () {
+      cancelled = true;
+    };
+  }, []);
+
+  const saveOwner = useCallback(function (customerKey: string, nextOwner: string | null, customerName?: string) {
+    setData(function (prev) {
+      if (!prev || !Array.isArray(prev.tasks)) return prev;
+      return {
+        ...prev,
+        tasks: prev.tasks.map(function (task) {
+          if (task.customerKey !== customerKey) return task;
+          return { ...task, owner: nextOwner };
+        }),
+      };
+    });
+    return fetch("/api/collections/tasks", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ taskId: "cust:" + customerKey, owner: nextOwner || "", customerName: customerName }),
+    })
+      .then(function (r) {
+        return r.json().then(function (body) {
+          return { ok: r.ok, body: body as { owner?: string | null; error?: string } };
+        });
+      })
+      .then(function (res) {
+        if (!res.ok || res.body?.error) {
+          setError(humanCollectorError(res.body?.error || "Failed to assign collector"));
+          return;
+        }
+        const saved = res.body.owner || null;
+        setData(function (prev) {
+          if (!prev || !Array.isArray(prev.tasks)) return prev;
+          return {
+            ...prev,
+            tasks: prev.tasks.map(function (task) {
+              if (task.customerKey !== customerKey) return task;
+              return { ...task, owner: saved };
+            }),
+          };
+        });
+      })
+      .catch(function (err) {
+        setError(humanCollectorError(err instanceof Error ? err.message : "Failed to assign collector"));
+      });
+  }, []);
 
   const saveFollowUp = useCallback(function (taskId: string, followUpAt: string | null) {
     const next = normalizeFollowUpAt(followUpAt);
@@ -205,9 +278,9 @@ export default function CollectionsTaskList() {
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collections Task List</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Follow-up queue from the same eligible open AR book as Aging Dashboard and Letters. Set a follow-up
-          date on a customer to place them on the calendar. Promise-to-pay dates use that same date. If aging
-          is empty, create a follow-up task with a customer and date.
+          Follow-up queue from the same eligible open AR book as Aging Dashboard and Letters. Assign a
+          collector, then set a follow-up date to place the customer on the calendar. Promise-to-pay dates
+          use that same date. If aging is empty, create a follow-up task with a customer and date.
         </p>
         <button
           type="button"
@@ -326,6 +399,26 @@ export default function CollectionsTaskList() {
             })}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+          Collector
+          <select
+            value={owner}
+            onChange={function (event) {
+              setParam("owner", event.target.value);
+            }}
+            className="min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25"
+          >
+            <option value="all">All collectors</option>
+            <option value="unassigned">Unassigned</option>
+            {collectors.map(function (row) {
+              return (
+                <option key={row.owner} value={row.owner.toLowerCase()}>
+                  {displayCollectorOwner(row.owner)}
+                </option>
+              );
+            })}
+          </select>
+        </label>
         <button type="submit" className="ui-btn-primary">
           Search
         </button>
@@ -422,7 +515,7 @@ export default function CollectionsTaskList() {
       ) : (
         <div className="ui-card overflow-hidden">
           <div className="overflow-x-auto table-scroll">
-            <table className="w-full min-w-[64rem] text-sm">
+            <table className="w-full min-w-[72rem] text-sm">
               <thead>
                 <tr className="border-b border-m-border bg-m-card">
                   <th className="px-4 py-3 text-left text-m-text-muted">Customer</th>
@@ -434,6 +527,7 @@ export default function CollectionsTaskList() {
                   <th className="px-4 py-3 text-left text-m-text-muted">Oldest due</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Priority</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Status</th>
+                  <th className="px-4 py-3 text-left text-m-text-muted">Collector</th>
                   <th className="px-4 py-3 text-left text-m-text-muted">Follow-up</th>
                 </tr>
               </thead>
@@ -466,6 +560,18 @@ export default function CollectionsTaskList() {
                         <PriorityBadge priority={task.priority} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-white/90">{statusLabel(task.status)}</td>
+                      <td className="px-4 py-3">
+                        <CollectorAssignField
+                          customerKey={task.customerKey}
+                          customerName={task.customerName}
+                          owner={task.owner}
+                          collectors={collectors}
+                          disabled={savingId === task.id}
+                          onSave={function (customerKey, next) {
+                            return saveOwner(customerKey, next, task.customerName);
+                          }}
+                        />
+                      </td>
                       <td className="px-4 py-3">
                         <CollectionsFollowUpDateField
                           taskId={task.id}

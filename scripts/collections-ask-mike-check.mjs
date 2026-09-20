@@ -83,7 +83,7 @@ check(
 );
 check("Collections panel is not a second voice impl", !/SpeechRecognition/.test(panel) && !/AskMikeVoice/.test(panel));
 check("collections tools master-gated", /Collections is master-only/.test(collectionsAskTools) && /get_collections_aging/.test(collectionsAskTools));
-check("collections tools cover PTP letters calendar letterhead", /get_collections_letters/.test(collectionsAskTools) && /get_collections_promises/.test(collectionsAskTools) && /get_collections_over_promise/.test(collectionsAskTools) && /get_collections_letterhead/.test(collectionsAskTools) && /get_collections_calendar/.test(collectionsAskTools));
+check("collections tools cover PTP letters calendar letterhead collectors", /get_collections_letters/.test(collectionsAskTools) && /get_collections_promises/.test(collectionsAskTools) && /get_collections_over_promise/.test(collectionsAskTools) && /get_collections_letterhead/.test(collectionsAskTools) && /get_collections_calendar/.test(collectionsAskTools) && /get_collections_collectors/.test(collectionsAskTools));
 check("letter tool reads history only", /does not send/.test(collectionsAskTools) && /listLetterHistory/.test(collectionsAskTools));
 check("useful desk prompts", /Who's past due/.test(collectionsAsk) && /Who broke PTP/.test(collectionsAsk) && /Chase today/.test(collectionsAsk) && /Letter status/.test(collectionsAsk) && /Calendar follow-ups/.test(collectionsAsk));
 check("collections system prompt is not BI sales", /collectionsAskSystemPrompt/.test(askRun) && /not Ask Mike BI sales/.test(collectionsAsk) && /get_customer_360/.test(collectionsAsk) === false);

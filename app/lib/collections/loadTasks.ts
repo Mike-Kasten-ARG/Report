@@ -1,3 +1,5 @@
+import { applyOwnersToTasks } from "./assignment";
+import { loadAssignmentMap } from "./assignmentStore";
 import { mergeFollowUpTasks } from "./createTask";
 import { applyFollowUps } from "./followUp";
 import { loadFollowUpRows } from "./followUpStore";
@@ -46,11 +48,11 @@ function asExclusionNote(exclusion?: EligibleTaskExclusion) {
 async function stampAndMergeFollowUps(agingTasks: CollectionTask[], tenantId?: string): Promise<CollectionTask[]> {
   const id = String(tenantId || "").trim();
   if (!id) return agingTasks;
-  const rows = await loadFollowUpRows(id);
+  const [rows, owners] = await Promise.all([loadFollowUpRows(id), loadAssignmentMap(id)]);
   const byTaskId: Record<string, string> = {};
   for (let i = 0; i < rows.length; i++) byTaskId[rows[i].taskId] = rows[i].followUpAt;
   const stamped = applyFollowUps(agingTasks, byTaskId);
-  return mergeFollowUpTasks(stamped, rows);
+  return applyOwnersToTasks(mergeFollowUpTasks(stamped, rows), owners);
 }
 
 export async function loadCollectionTasks(opts: {
