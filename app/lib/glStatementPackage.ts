@@ -76,7 +76,14 @@ export function statementPackageReadiness(input: {
   const asOf = (input.pl && input.pl.asOf) || (input.bs && input.bs.asOf);
   return {
     ok: true,
-    asOf: asOf || { year: 0, period: 0, label: "Selected period" },
+    asOf: asOf || {
+      year: 0,
+      period: 0,
+      label: "Selected period",
+      explicit: false,
+      availableYears: [],
+      availablePeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    },
   };
 }
 
