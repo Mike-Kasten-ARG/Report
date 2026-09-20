@@ -387,5 +387,17 @@ export function applyCashFlowLayout(statement: CashFlowStatement, layout: Statem
       });
     });
 
-  return Object.assign({}, statement, { sections: sections });
+  const comparisons = statement.comparisons
+    ? Object.assign({}, statement.comparisons, {
+        lines: (statement.comparisons.lines || [])
+          .filter(function (row) {
+            return !hidden[row.id];
+          })
+          .map(function (row) {
+            return lineLabel[row.id] ? Object.assign({}, row, { label: lineLabel[row.id] }) : row;
+          }),
+      })
+    : statement.comparisons;
+
+  return Object.assign({}, statement, { sections: sections, comparisons: comparisons });
 }

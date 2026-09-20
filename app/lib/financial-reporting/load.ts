@@ -132,8 +132,7 @@ export async function loadFinancialReportingPackage(opts: {
     savedLayout: bsMap.savedLayout,
     scope: scoped.scope,
   });
-  // Coder 1 O/I/F: pass { groupMap } when the import/map lands. Heuristics cover
-  // B PPD EXP / IS / accruals until then — see glCashFlowMap.ts.
+  // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
   let cfBuilt = buildCashFlowStatement(scoped.periods, period.calendarYear, period.calendarMonth);
   if (cfBuilt && cfMap.layout) {
     cfBuilt = applyCashFlowLayout(cfBuilt, cfMap.layout);

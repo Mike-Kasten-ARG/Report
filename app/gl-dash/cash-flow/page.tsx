@@ -24,6 +24,8 @@ import { fmtAcct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import GlStatementPackageButton from "../../components/GlStatementPackageButton";
+import CashFlowUnmappedAccounts from "../../components/CashFlowUnmappedAccounts";
+import CashFlowCompsTable from "../../components/CashFlowCompsTable";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const COLORS = {
@@ -256,7 +258,7 @@ export default function GlCashFlowPage() {
       <StatementChrome
         title="Cash Flow Statement"
         subtitle={
-          "Indirect method · YTD through " +
+          "Indirect method · Mo / Q / YTD / PY · through " +
           (data?.asOfLabel || "—") +
           " · starting cash as of " +
           (data?.beginLabel || "prior year-end") +
@@ -321,12 +323,26 @@ export default function GlCashFlowPage() {
             No opaque Other / Reconciling dump
           </span>
         )}
+        {(data?.trust?.unmappedAccounts || []).length ? (
+          <span
+            className="text-xs px-2.5 py-1 rounded-full border text-amber-300 border-amber-500/40 bg-amber-500/10"
+            data-testid="cf-unmapped-chip"
+          >
+            {(data.trust.unmappedAccounts || []).length} unmapped GL account
+            {(data.trust.unmappedAccounts || []).length === 1 ? "" : "s"}
+          </span>
+        ) : (
+          <span className="text-xs px-2.5 py-1 rounded-full border text-green-300 border-green-500/30 bg-green-500/10">
+            All active GL accounts are mapped
+          </span>
+        )}
       </div>
       {data?.trust?.residualNote ? (
         <p className="text-xs text-commentary mb-6 max-w-4xl" data-testid="cf-residual-note">
           {data.trust.residualNote}
         </p>
       ) : null}
+      <CashFlowUnmappedAccounts rows={data?.trust?.unmappedAccounts} />
 
       <div className="flex flex-wrap items-stretch gap-2 mb-8">
         <BridgeCard label="Beginning cash" value={data?.beginCash || 0} sub={data?.beginLabel} color={COLORS.cash} />
@@ -390,6 +406,10 @@ export default function GlCashFlowPage() {
           value={data?.use ? compactMoney(Math.abs(data.use.amount)) : "—"}
           subtitle={data?.use ? data.use.label : "None this span"}
         />
+      </div>
+
+      <div className="mb-6">
+        <CashFlowCompsTable comparisons={data?.comparisons} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">

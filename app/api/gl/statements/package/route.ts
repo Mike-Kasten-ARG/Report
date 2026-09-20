@@ -5,6 +5,8 @@ import { fileStamp, parseExportFormat } from "../../../../lib/export";
 import { loadStatementPackage } from "../../../../lib/glStatementLoad";
 import { statementPackageFilename, statementPackageReadiness } from "../../../../lib/glStatementPackage";
 import { loadStatementPackageBudget } from "../../../../lib/glStatementPackageBudget";
+import { parseBudgetPrefsQuery } from "../../../../lib/glBudget/prefs";
+import { parseStatementPackageBudgetRefQuery } from "../../../../lib/glStatementPackageRefs";
 import { buildStatementPackageXlsx } from "../../../../lib/glStatementPackageXlsx";
 import { buildStatementPackagePdf } from "../../../../lib/glStatementPdf";
 
@@ -18,6 +20,9 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const url = new URL(request.url);
     const format = parseExportFormat(request);
+    const companyTag = scoped.companyTag || undefined;
+    const budgetPrefs = parseBudgetPrefsQuery(url.searchParams, companyTag);
+    const budgetRefs = parseStatementPackageBudgetRefQuery(url.searchParams, companyTag);
     const pack = await loadStatementPackage({
       request: request,
       companyTag: scoped.companyTag,
@@ -33,7 +38,8 @@ export async function GET(request: Request) {
       companyTag: scoped.companyTag,
       year: (pack.pl && pack.pl.asOf && pack.pl.asOf.year) || pack.year || 0,
       month: (pack.pl && pack.pl.asOf && pack.pl.asOf.period) || pack.month,
-      budgetId: url.searchParams.get("budgetId") || url.searchParams.get("budget"),
+      budgetId: budgetPrefs.budgetId || budgetRefs.budgetId,
+      refs: budgetRefs,
     });
     const generatedAt = fileStamp();
     const actor = auditActorFromTenant(scoped.tenant);
