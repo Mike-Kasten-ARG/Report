@@ -30,6 +30,25 @@ export type CfRole =
 
 export type CfLineKind = "income" | "noncash" | "working_capital" | "investing" | "financing" | "residual";
 
+/** GL accounts that roll into a cash-flow line. Coder 2 line drill — not recon. */
+export type CfLineAccount = {
+  glNum: string;
+  glDesc: string;
+  groupCode: string;
+  groupDesc: string;
+  amount: number;
+  begin: number;
+  end: number;
+};
+
+/** Monthly cash impact for the accounts on a CF line. */
+export type CfLineMonthRow = {
+  key: string;
+  month: string;
+  amount: number;
+  endBal: number;
+};
+
 export type CfLine = {
   id: string;
   label: string;
@@ -40,6 +59,10 @@ export type CfLine = {
   groups: { code: string; desc: string; amount: number }[];
   /** Trust cue for the UI / PDF. Optional so saved-layout fixtures stay valid. */
   kind?: CfLineKind;
+  /** Accounts contributing to this line (Phase 3 CF drill). */
+  accounts?: CfLineAccount[];
+  /** Monthly cash activity for those accounts. Attached by glCashFlowDrill. */
+  months?: CfLineMonthRow[];
 };
 
 export type CfNonCashItem = {
@@ -589,6 +612,59 @@ function addGroupDetail(line: CfLine, code: string, desc: string, amount: number
   if (!found) line.groups.push({ code: code, desc: desc, amount: amount });
 }
 
+function addAccountDetail(
+  line: CfLine,
+  acc: { glNum: string; glDesc: string; groupCode: string; groupDesc: string },
+  amount: number,
+  begin: number,
+  end: number
+) {
+  if (!amount && !begin && !end) return;
+  if (!line.accounts) line.accounts = [];
+  const glNum = String(acc.glNum || "").trim();
+  const groupCode = acc.groupCode || "";
+  for (let i = 0; i < line.accounts.length; i++) {
+    if (line.accounts[i].glNum === glNum && line.accounts[i].groupCode === groupCode) {
+      line.accounts[i].amount += amount;
+      line.accounts[i].begin += begin;
+      line.accounts[i].end += end;
+      return;
+    }
+  }
+  line.accounts.push({
+    glNum: glNum,
+    glDesc: acc.glDesc || glNum || groupCode,
+    groupCode: groupCode,
+    groupDesc: acc.groupDesc || groupCode,
+    amount: amount,
+    begin: begin,
+    end: end,
+  });
+}
+
+function finishLineAccounts(line: CfLine) {
+  const rows = line.accounts || [];
+  const kept: CfLineAccount[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const next = {
+      glNum: row.glNum,
+      glDesc: row.glDesc,
+      groupCode: row.groupCode,
+      groupDesc: row.groupDesc,
+      amount: round2(row.amount),
+      begin: round2(row.begin),
+      end: round2(row.end),
+    };
+    if (Math.abs(next.amount) < 0.5 && Math.abs(next.begin) < 0.5 && Math.abs(next.end) < 0.5) continue;
+    kept.push(next);
+  }
+  kept.sort(function (a, b) {
+    return Math.abs(b.amount) - Math.abs(a.amount);
+  });
+  line.accounts = kept;
+}
+
 function statementForWindow(
   snaps: { byKey: Record<string, MonthSnap>; keys: string[] },
   year: number,
@@ -613,6 +689,7 @@ function statementForWindow(
         begin: 0,
         end: 0,
         groups: [],
+        accounts: [],
         section: meta.section,
         kind: meta.kind,
       };
@@ -623,6 +700,7 @@ function statementForWindow(
   let netIncome = 0;
   let depreciation = 0;
   let depSource: "pl" | "bs" | null = null;
+  const niLine = ensure(lineMeta("income", "sales", "PSI"));
 
   const unmappedByKey: Record<string, CfUnmappedAccount> = {};
   function rememberUnmapped(acc: AccountAcc, amount: number) {
@@ -656,6 +734,9 @@ function statementForWindow(
       const contrib = acc.side === "credit" ? acc.amount : -acc.amount;
       rememberUnmapped(acc, contrib);
       if (acc.role === "income" || acc.role === "depreciation") netIncome += contrib;
+      if (acc.role === "income") {
+        addAccountDetail(niLine, acc, contrib, 0, contrib);
+      }
       if (acc.role === "depreciation") {
         const addBack = acc.side === "credit" ? -acc.amount : acc.amount;
         depreciation += addBack;
@@ -663,11 +744,11 @@ function statementForWindow(
         const line = ensure(lineMeta("depreciation", classifyGroup(acc.groupCode), acc.groupCode));
         line.amount += addBack;
         addGroupDetail(line, acc.groupCode, acc.groupDesc, addBack);
+        addAccountDetail(line, acc, addBack, 0, addBack);
       }
     }
   }
 
-  const niLine = ensure(lineMeta("income", "sales", "PSI"));
   niLine.amount += netIncome;
   niLine.end = netIncome;
 
@@ -714,6 +795,7 @@ function statementForWindow(
       line.begin += beginBal;
       line.end += endBal;
       addGroupDetail(line, sample.groupCode, sample.groupDesc, impact);
+      addAccountDetail(line, sample, impact, beginBal, endBal);
       classifiedGroupCount += 1;
       continue;
     }
@@ -724,6 +806,7 @@ function statementForWindow(
     line.begin += beginBal;
     line.end += endBal;
     addGroupDetail(line, sample.groupCode, sample.groupDesc, impact);
+    addAccountDetail(line, sample, impact, beginBal, endBal);
     if (sample.role === "other") {
       let found = false;
       for (let u = 0; u < unmappedGroups.length; u++) {
@@ -757,6 +840,7 @@ function statementForWindow(
     line.amount = round2(line.amount);
     line.begin = round2(line.begin);
     line.end = round2(line.end);
+    finishLineAccounts(line);
     const keepCore = line.id === "ni" || line.id === "ar" || line.id === "inv" || line.id === "ap" || line.id === "dep" || line.id === "ppd";
     if (!keepCore && Math.abs(line.amount) < 0.5) continue;
     sectionMap[line.section].lines.push(line);
