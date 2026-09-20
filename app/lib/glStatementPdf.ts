@@ -1,4 +1,9 @@
-import type { CashFlowStatement, CfSection } from "./glCashFlow";
+import {
+  CASH_FLOW_COMP_COLUMNS,
+  cashFlowCompValue,
+  type CashFlowCompLine,
+  type CashFlowStatement,
+} from "./glCashFlow";
 import { formatDate } from "./format/display";
 import { fmtAcct, fmtPct } from "./glFormat";
 import {
@@ -274,105 +279,109 @@ function writeBuiltStatement(flow: Flow, built: BuiltStatement) {
   }
 }
 
-function writeCashFlowSection(flow: Flow, section: CfSection) {
-  addText(flow, section.title.toUpperCase(), { x: MARGIN, size: 9, bold: true, gap: 16 });
-  const lines = section.lines || [];
-  if (!lines.length) {
-    addText(flow, "No movement in this section.", { x: MARGIN + 10, size: 8, gray: 0.4, gap: 12 });
-  }
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    ensureSpace(flow, 12);
-    flow.y -= 12;
+function cashFlowCompColX(index: number) {
+  return PAGE_W - MARGIN - (CASH_FLOW_COMP_COLUMNS.length - 1 - index) * 58;
+}
+
+function formatCashFlowCompCell(line: CashFlowCompLine, key: (typeof CASH_FLOW_COMP_COLUMNS)[number]["id"]) {
+  const value = cashFlowCompValue(line.money, key);
+  return value == null ? "-" : money(value);
+}
+
+function drawCashFlowCompHeads(flow: Flow) {
+  ensureSpace(flow, 16);
+  flow.y -= 14;
+  addOp(flow, {
+    t: "text",
+    x: COL.label,
+    y: flow.y,
+    text: "LINE",
+    size: 7,
+    bold: true,
+    gray: 0.35,
+    align: "left",
+  });
+  for (let i = 0; i < CASH_FLOW_COMP_COLUMNS.length; i++) {
     addOp(flow, {
       t: "text",
-      x: MARGIN + 10,
+      x: cashFlowCompColX(i),
       y: flow.y,
-      text: clipToWidth(line.label, 8, 360, false),
-      size: 8,
-    });
-    addOp(flow, {
-      t: "text",
-      x: COL.variance,
-      y: flow.y,
-      text: money(line.amount),
-      size: 8,
+      text: CASH_FLOW_COMP_COLUMNS[i].pdfLabel,
+      size: 7,
+      bold: true,
+      gray: 0.35,
       align: "right",
     });
   }
-  ensureSpace(flow, 14);
-  flow.y -= 13;
-  addOp(flow, { t: "rule", x: MARGIN, y: flow.y + 10, w: PAGE_W - MARGIN * 2, lw: 0.4, gray: 0.75 });
+  addOp(flow, { t: "rule", x: MARGIN, y: flow.y - 3, w: PAGE_W - MARGIN * 2, lw: 0.5, gray: 0.7 });
+  flow.y -= 6;
+}
+
+function writeCashFlowCompRow(flow: Flow, row: CashFlowCompLine, onNewPage: (next: Flow) => void) {
+  const indent = row.indent ? row.indent * 10 : 0;
+  const labelX = COL.label + indent;
+  const labelW = cashFlowCompColX(0) - labelX - 8;
+  const isHead = row.kind === "header";
+  const bold = row.kind === "total" || row.kind === "subtotal" || isHead;
+  const size = row.kind === "total" ? 9 : 8;
+  const gap = row.kind === "total" ? 13 : 11;
+  ensureSpace(flow, gap + 2, onNewPage);
+  flow.y -= gap;
   addOp(flow, {
     t: "text",
-    x: MARGIN + 10,
+    x: labelX,
     y: flow.y,
-    text: "Total " + section.title.toLowerCase(),
-    size: 8.5,
-    bold: true,
+    text: clipToWidth(isHead ? row.label.toUpperCase() : row.label, size, labelW, bold),
+    size: size,
+    bold: bold,
+    gray: isHead ? 0.35 : 0,
   });
-  addOp(flow, {
-    t: "text",
-    x: COL.variance,
-    y: flow.y,
-    text: money(section.total),
-    size: 8.5,
-    bold: true,
-    align: "right",
-  });
+  if (isHead) return;
+  for (let i = 0; i < CASH_FLOW_COMP_COLUMNS.length; i++) {
+    addOp(flow, {
+      t: "text",
+      x: cashFlowCompColX(i),
+      y: flow.y,
+      text: formatCashFlowCompCell(row, CASH_FLOW_COMP_COLUMNS[i].id),
+      size: size > 8 ? 7.5 : 7,
+      bold: bold,
+      align: "right",
+    });
+  }
+  if (row.kind === "total" || row.kind === "subtotal") {
+    addOp(flow, { t: "rule", x: MARGIN, y: flow.y + size + 1, w: PAGE_W - MARGIN * 2, lw: 0.4, gray: 0.75 });
+  }
 }
 
 function writeCashFlow(flow: Flow, cf: CashFlowStatement) {
   if (cf.story) writeWrapped(flow, cf.story, 9, { gap: 12 });
+  const comps = cf.comparisons;
+  if (comps && comps.legend) writeWrapped(flow, comps.legend, 8, { gray: 0.3, gap: 11 });
   addRule(flow, 0.65, 10);
-  const summary = [
-    { label: "Beginning cash", value: cf.beginCash, sub: cf.beginLabel },
-    { label: "Operations", value: cf.operating },
-    { label: "Investing", value: cf.investing },
-    { label: "Financing", value: cf.financing },
-    { label: "Ending cash", value: cf.endCash, sub: cf.asOfLabel },
-  ];
-  for (let i = 0; i < summary.length; i++) {
-    ensureSpace(flow, 13);
-    flow.y -= 13;
-    addOp(flow, { t: "text", x: MARGIN, y: flow.y, text: summary[i].label, size: 9, bold: true });
-    if (summary[i].sub) {
-      addOp(flow, {
-        t: "text",
-        x: COL.current,
-        y: flow.y,
-        text: String(summary[i].sub),
-        size: 8,
-        gray: 0.35,
-      });
+  if (comps && comps.lines && comps.lines.length) {
+    const onNewPage = function () {
+      drawCashFlowCompHeads(flow);
+    };
+    drawCashFlowCompHeads(flow);
+    for (let i = 0; i < comps.lines.length; i++) {
+      writeCashFlowCompRow(flow, comps.lines[i], onNewPage);
     }
-    addOp(flow, {
-      t: "text",
-      x: COL.variance,
-      y: flow.y,
-      text: money(summary[i].value),
+  } else {
+    addText(flow, "Cash flow comparisons are not available for this period.", {
+      x: MARGIN,
       size: 9,
-      bold: true,
-      align: "right",
+      gray: 0.35,
+      gap: 14,
     });
-  }
-  addText(flow, "Net change  " + money(cf.netChange), {
-    x: COL.variance,
-    size: 9,
-    bold: true,
-    align: "right",
-    gap: 16,
-  });
-  const sections = cf.sections || [];
-  for (let i = 0; i < sections.length; i++) {
-    writeCashFlowSection(flow, sections[i]);
   }
   addRule(flow, 0.7, 14);
   writeWrapped(
     flow,
-    cf.ties
-      ? "Cash flow ties to the change in cash."
-      : "Cash flow is off by " + money(cf.tieDiff) + " versus the change in cash.",
+    cf.recon && cf.recon.note
+      ? cf.recon.label + ". " + cf.recon.note
+      : cf.ties
+        ? "RECONCILED. Beginning cash + period activity equals ending cash."
+        : "REVIEW REQUIRED. Cash flow is off by " + money(cf.tieDiff) + " versus beginning + period activity.",
     8,
     { gray: 0.25, gap: 11 }
   );
@@ -424,6 +433,9 @@ function writeCashFlow(flow: Flow, cf: CashFlowStatement) {
       { gray: 0.3, gap: 11 }
     );
   }
+  if (comps && comps.missingNote) {
+    writeWrapped(flow, comps.missingNote, 8, { gray: 0.3, gap: 11 });
+  }
 }
 
 function writeCover(flow: Flow, input: {
@@ -452,7 +464,7 @@ function writeCover(flow: Flow, input: {
     ],
     ["Budget", clipToWidth(budgetLine, 10, PAGE_W - MARGIN - 80)],
     ["Prepared", preparedLabel(input.ctx && input.ctx.generatedAt)],
-    ["Contents", "Profit & Loss, Balance Sheet, Cash Flow, Budget comparison"],
+    ["Contents", "Profit & Loss, Balance Sheet, Cash Flow (Mo/Q/YTD/PY), Budget comparison"],
   ];
   for (let i = 0; i < rows.length; i++) {
     ensureSpace(flow, 16);
@@ -463,7 +475,7 @@ function writeCover(flow: Flow, input: {
   addRule(flow, 0.7, 16);
   writeWrapped(
     flow,
-    "This package uses the same period, tenant scope, and statement layouts as the GL Dash statement pages. Budget vs actual uses stored GL budget versions for the fiscal year. Missing budgets are left blank — they are not invented. Each statement starts on a new page.",
+    "This package uses the same period, tenant scope, and statement layouts as the GL Dash statement pages. Cash Flow shows month, quarter, YTD, and prior-year comparisons. Budget vs actual uses stored GL budget versions for the fiscal year. Missing budgets and missing cash-flow windows are left blank — they are not invented. Each statement starts on a new page.",
     9,
     { gray: 0.25, gap: 13 }
   );
@@ -821,12 +833,15 @@ function statementMeta(built: BuiltStatement) {
 }
 
 function cashFlowMeta(cf: CashFlowStatement, layoutHint?: string) {
+  const comps = cf.comparisons && cf.comparisons.legend ? "  ·  " + cf.comparisons.legend : "";
   return (
-    "Indirect method  ·  YTD through " +
-    (cf.asOfLabel || cf.asOf) +
+    "Indirect method  ·  Mo / Q / YTD / PY" +
+    comps +
     "  ·  starting cash as of " +
     (cf.beginLabel || "prior year-end") +
-    (layoutHint ? "  ·  " + layoutHint : "")
+    (layoutHint ? "  ·  " + layoutHint : "") +
+    "  ·  " +
+    (cf.recon && cf.recon.label ? cf.recon.label : cf.ties ? "RECONCILED" : "REVIEW REQUIRED")
   );
 }
 

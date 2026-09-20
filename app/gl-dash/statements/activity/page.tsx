@@ -6,14 +6,17 @@ import { useSearchParams } from "next/navigation";
 import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import { UiError } from "../../../components/UiStates";
 import { fmtAcct } from "../../../lib/glFormat";
+import { useGlQuery } from "../../../lib/useGlQuery";
 
 type MonthRow = { period: number; year: number; endDate: string; amount: number; endBal: number };
 
 export default function GlStatementActivityPage() {
   const searchParams = useSearchParams();
-  const item = String(searchParams.get("item") || "").trim();
+  const query = useGlQuery();
+  const item = String(searchParams.get("item") || query.item || "").trim();
   const kind = String(searchParams.get("kind") || "pl");
   const [months, setMonths] = useState<MonthRow[]>([]);
+  const [scopeLabel, setScopeLabel] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -23,21 +26,26 @@ export default function GlStatementActivityPage() {
       setLoading(false);
       return;
     }
+    const params = new URLSearchParams(query.suffix && query.suffix.charAt(0) === "?" ? query.suffix.slice(1) : query.suffix || "");
+    params.set("item", item);
     setLoading(true);
-    fetch("/api/gl/statements/activity?item=" + encodeURIComponent(item))
+    fetch("/api/gl/statements/activity?" + params.toString())
       .then(function (res) {
         return res.json();
       })
       .then(function (body) {
         if (body && body.error) setError(body.error);
-        else setMonths(body.months || []);
+        else {
+          setMonths(body.months || []);
+          setScopeLabel(body.scope && body.scope.label ? body.scope.label : "");
+        }
         setLoading(false);
       })
       .catch(function (err) {
         setError(err.message || "Failed to load activity");
         setLoading(false);
       });
-  }, [item]);
+  }, [item, query.suffix]);
 
   if (loading) return <DashPageSkeleton title="Account activity" kpis={0} charts={0} tables={1} />;
 
@@ -46,13 +54,17 @@ export default function GlStatementActivityPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
         <div>
           <h1 className="text-2xl font-bold text-white">GL account activity</h1>
-          <p className="text-sm text-m-text-muted mt-1">{item || "No account"} · monthly activity and ending balance</p>
+          <p className="text-sm text-m-text-muted mt-1">
+            {item || "No account"}
+            {scopeLabel ? " · " + scopeLabel : ""}
+            {" · monthly activity and ending balance"}
+          </p>
         </div>
         <div className="flex gap-2">
-          <Link href={"/gl-dash/statements/" + (kind === "bs" ? "bs" : "pl")} className="ui-btn">
+          <Link href={"/gl-dash/statements/" + (kind === "bs" ? "bs" : "pl") + (query.hrefSuffix || "")} className="ui-btn">
             Back to statement
           </Link>
-          <Link href={"/gl-dash/raw?item=" + encodeURIComponent(item)} className="ui-btn-primary">
+          <Link href={"/gl-dash/raw?item=" + encodeURIComponent(item) + (query.hrefSuffix ? "&" + query.hrefSuffix.slice(1) : "")} className="ui-btn-primary">
             Raw balance
           </Link>
         </div>

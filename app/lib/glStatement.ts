@@ -28,6 +28,7 @@ import {
   type GlPeriod,
 } from "./glLib";
 import { budgetEmptyMessage, periodizeBudgetLines } from "./glBudget/allocate";
+import { defaultStatementScope, type StatementScope } from "./glStatementScope";
 
 export type StatementKind = "pl" | "bs";
 
@@ -173,6 +174,7 @@ export type BuiltStatement = {
   accounts: StatementAccountRow[];
   recon: StatementRecon;
   unmappedGroups: string[];
+  scope: StatementScope;
 };
 
 function normGroup(code: string) {
@@ -238,6 +240,11 @@ function addMoney(a: StatementMoney, b: StatementMoney, sign: number): Statement
 export function statementColumnValue(money: StatementMoney, key: keyof StatementMoney): number | null {
   const value = money[key];
   return value == null ? null : value;
+}
+
+/** Money columns (including vs Prior year and Var $) drill. Percents stay display-only. */
+export function statementColumnDrills(col: StatementMoneyColumn): boolean {
+  return col.format === "money";
 }
 
 /** Coder 3 #291 may pass version/scope. This lane only selects which header to allocate against. */
@@ -675,6 +682,7 @@ export function buildStatement(opts: {
   layout?: StatementLayout;
   layoutName?: string;
   savedLayout?: boolean;
+  scope?: StatementScope;
   budgetLines?: StatementBudgetLine[];
   budgetName?: string | null;
   budgetId?: string | null;
@@ -818,6 +826,7 @@ export function buildStatement(opts: {
     accounts: accounts,
     recon: recon,
     unmappedGroups: unmapped.sort(),
+    scope: opts.scope || defaultStatementScope(),
   };
 }
 
@@ -947,6 +956,36 @@ export function accountActivity(periods: GlPeriod[], glNum: string) {
       endBal: periods[i].endBal,
     });
   }
+  months.sort(function (a, b) {
+    if (a.year !== b.year) return a.year - b.year;
+    return a.period - b.period;
+  });
+  return months;
+}
+
+/** Sum monthly activity for the GL accounts on one statement line. */
+export function lineActivity(periods: GlPeriod[], glNums: string[]) {
+  const want: Record<string, true> = {};
+  for (let i = 0; i < glNums.length; i++) {
+    const n = String(glNums[i] || "").trim();
+    if (n) want[n] = true;
+  }
+  const byKey: Record<string, { period: number; year: number; endDate: string; amount: number; endBal: number }> = {};
+  for (let i = 0; i < periods.length; i++) {
+    const row = periods[i];
+    if (!want[String(row.glNum || "").trim()]) continue;
+    const year = periodYear(row);
+    const key = year + "-" + row.period;
+    if (!byKey[key]) {
+      byKey[key] = { period: row.period, year: year, endDate: row.endDate, amount: 0, endBal: 0 };
+    }
+    byKey[key].amount += row.amount;
+    byKey[key].endBal += row.endBal;
+    if (row.endDate && row.endDate > byKey[key].endDate) byKey[key].endDate = row.endDate;
+  }
+  const months = Object.keys(byKey).map(function (key) {
+    return byKey[key];
+  });
   months.sort(function (a, b) {
     if (a.year !== b.year) return a.year - b.year;
     return a.period - b.period;

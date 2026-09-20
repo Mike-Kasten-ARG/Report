@@ -62,6 +62,8 @@ test("P&L has current, YTD, prior year, and variance on expandable lines", funct
   assert.equal(asOf.year, 2026);
   assert.equal(asOf.period, 12);
   const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.scope.kind, "consolidated");
+  assert.equal(built.scope.label, "Consolidated company");
   const sales = built.lines.find(function (row) {
     return row.id === "sales-product";
   });

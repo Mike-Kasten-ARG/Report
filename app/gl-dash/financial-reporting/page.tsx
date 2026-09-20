@@ -77,7 +77,10 @@ export default function FinancialReportingPeriodPage() {
           <h1 className="text-2xl font-bold text-white">Financial reports</h1>
           <p className="mt-1 text-sm text-m-text-muted">
             Period foundation for the reporting package. Calendar month and fiscal period stay in
-            sync from the GL close. Other report pages and PDF use this selection.
+            sync from the GL close. {data.scope && data.scope.kind === "branch" && data.scope.branch
+              ? "Branch " + data.scope.branch + " from Filters."
+              : "Consolidated company — All branches."}{" "}
+            Other report pages and PDF use this selection.
           </p>
         </div>
         {period ? (

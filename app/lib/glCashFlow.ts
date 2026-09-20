@@ -16,6 +16,12 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
+import {
+  classifyGlBooksVariance,
+  glBooksStatusLabel,
+  glBooksVariance,
+  type DollarReconStatus,
+} from "./importDollarRecon";
 
 export type CfRole =
   | "cash"
@@ -119,6 +125,61 @@ export type CfMonthRow = {
   endCash: number;
 };
 
+export type CashFlowCompKey = "month" | "quarter" | "ytd" | "priorYear";
+
+export type CashFlowCompMoney = {
+  month: number | null;
+  quarter: number | null;
+  ytd: number | null;
+  priorYear: number | null;
+};
+
+export type CashFlowCompColumn = {
+  id: CashFlowCompKey;
+  label: string;
+  pdfLabel: string;
+};
+
+export const CASH_FLOW_COMP_COLUMNS: CashFlowCompColumn[] = [
+  { id: "month", label: "Month", pdfLabel: "Mo" },
+  { id: "quarter", label: "Quarter", pdfLabel: "Q" },
+  { id: "ytd", label: "YTD", pdfLabel: "YTD" },
+  { id: "priorYear", label: "Prior year", pdfLabel: "PY" },
+];
+
+export type CashFlowCompLine = {
+  id: string;
+  label: string;
+  kind: "header" | "line" | "subtotal" | "total";
+  sectionId: string;
+  indent: number;
+  money: CashFlowCompMoney;
+};
+
+export type CashFlowCompWindow = {
+  key: CashFlowCompKey;
+  label: string;
+  asOf: string | null;
+  beginLabel: string | null;
+  present: boolean;
+  emptyReason: string | null;
+};
+
+export type CashFlowComparisons = {
+  columns: CashFlowCompColumn[];
+  windows: Record<CashFlowCompKey, CashFlowCompWindow>;
+  lines: CashFlowCompLine[];
+  legend: string;
+  missingNote: string | null;
+};
+
+/** Same shape as P&L / BS StatementRecon — beginning + activity vs ending cash. */
+export type CfCashRecon = {
+  status: DollarReconStatus;
+  label: string;
+  note: string;
+};
+
 export type CashFlowStatement = {
   year: number;
   priorYear: number;
@@ -128,6 +189,10 @@ export type CashFlowStatement = {
   beginLabel: string;
   beginCash: number;
   endCash: number;
+  /** Classified O + I + F only. Residual is not period activity. */
+  periodActivity: number;
+  /** beginCash + periodActivity */
+  impliedEndCash: number;
   netChange: number;
   operating: number;
   investing: number;
@@ -137,6 +202,7 @@ export type CashFlowStatement = {
   depreciation: number;
   ties: boolean;
   tieDiff: number;
+  recon: CfCashRecon;
   story: string;
   source: { label: string; amount: number } | null;
   use: { label: string; amount: number } | null;
@@ -155,6 +221,7 @@ export type CashFlowStatement = {
     financing: number;
     other: number;
   } | null;
+  comparisons: CashFlowComparisons;
 };
 
 type GroupAcc = {
@@ -209,6 +276,47 @@ function round2(n: number) {
 
 function compact(n: number) {
   return formatMoneyCompact(n, "$0");
+}
+
+/**
+ * Cash rollforward: Beginning + classified period activity (O+I+F) = Ending.
+ * Same 0.1% Inform tolerance as P&L / Balance Sheet RECONCILED badges.
+ * Residual / plug is not activity — leftover means REVIEW REQUIRED.
+ */
+export function cashFlowCashRecon(
+  beginCash: number,
+  operating: number,
+  investing: number,
+  financing: number,
+  endCash: number
+): {
+  periodActivity: number;
+  impliedEndCash: number;
+  tieDiff: number;
+  ties: boolean;
+  recon: CfCashRecon;
+} {
+  const begin = round2(beginCash);
+  const periodActivity = round2((operating || 0) + (investing || 0) + (financing || 0));
+  const end = round2(endCash);
+  const impliedEndCash = round2(begin + periodActivity);
+  const books = glBooksVariance(impliedEndCash, end);
+  const status = classifyGlBooksVariance(books);
+  const tieDiff = round2(end - impliedEndCash);
+  const ties = status === "reconciled";
+  return {
+    periodActivity: periodActivity,
+    impliedEndCash: impliedEndCash,
+    tieDiff: tieDiff,
+    ties: ties,
+    recon: {
+      status: status,
+      label: glBooksStatusLabel(status),
+      note: ties
+        ? "Beginning cash + period activity (operations, investing, financing) equals ending cash within 0.1%."
+        : "Beginning cash + period activity does not equal ending cash within the 0.1% Inform tolerance.",
+    },
+  };
 }
 
 const KNOWN_PL_CODES: Record<string, true> = {
@@ -545,6 +653,45 @@ function sheetForRole(role: CfRole, groupCode: string, statement: string): "IS" 
   return statement === "IS" || statement === "BS" ? statement : "Other";
 }
 
+function padMonth(month: number) {
+  return month < 10 ? "0" + month : String(month);
+}
+
+function calendarKey(year: number, month: number) {
+  return year + "-" + padMonth(month);
+}
+
+function previousCalendarKey(key: string) {
+  const y = yearOfKey(key);
+  const m = monthOfKey(key);
+  if (!y || !m) return "";
+  if (m <= 1) return calendarKey(y - 1, 12);
+  return calendarKey(y, m - 1);
+}
+
+export function cashFlowQuarterStart(month: number) {
+  const m = month >= 1 && month <= 12 ? month : 12;
+  return Math.floor((m - 1) / 3) * 3 + 1;
+}
+
+export function cashFlowQuarterIndex(month: number) {
+  return Math.floor((cashFlowQuarterStart(month) - 1) / 3) + 1;
+}
+
+export function emptyCashFlowCompMoney(): CashFlowCompMoney {
+  return { month: null, quarter: null, ytd: null, priorYear: null };
+}
+
+export function cashFlowCompValue(money: CashFlowCompMoney | null | undefined, key: CashFlowCompKey): number | null {
+  if (!money) return null;
+  const value = money[key];
+  return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+
+export function formatCashFlowCompEmpty(reason?: string | null) {
+  return reason || "Not in the GL. This comparison was not invented.";
+}
+
 function buildSnaps(periods: GlPeriod[], groupMap?: CashFlowGroupMap | null) {
   const byKey: Record<string, MonthSnap> = {};
   for (let i = 0; i < periods.length; i++) {
@@ -670,8 +817,9 @@ function statementForWindow(
   year: number,
   throughKey: string,
   beginKey: string,
-  niMode: "ytd" | "month" = "ytd"
-): Omit<CashFlowStatement, "monthly" | "prior" | "story" | "source" | "use"> | null {
+  niMode: "ytd" | "month" = "ytd",
+  niFromKey?: string
+): Omit<CashFlowStatement, "monthly" | "prior" | "story" | "source" | "use" | "comparisons"> | null {
   const endSnap = snaps.byKey[throughKey];
   if (!endSnap) return null;
   const beginSnap = beginKey ? snaps.byKey[beginKey] : emptySnap(beginKey);
@@ -725,6 +873,7 @@ function statementForWindow(
     const key = snaps.keys[i];
     if (yearOfKey(key) !== year) continue;
     if (key > throughKey) continue;
+    if (niFromKey && key <= niFromKey) continue;
     if (niMode === "month" && key !== throughKey) continue;
     const snap = snaps.byKey[key];
     const acctKeys = Object.keys(snap.accounts);
@@ -978,6 +1127,19 @@ function statementForWindow(
             : ".")
         : "Leftover versus the change in cash after O/I/F. Not an invented reconciling bucket.";
 
+  const roll = cashFlowCashRecon(beginCash, operating, investing, financing, endCash);
+  const recon: CfCashRecon = {
+    status: roll.recon.status,
+    label: roll.recon.label,
+    note:
+      !roll.ties && Math.abs(otherTotal) >= 0.5
+        ? "Unexplained residual of " +
+          compact(otherTotal) +
+          " sits between classified period activity and the change in cash. " +
+          roll.recon.note
+        : roll.recon.note,
+  };
+
   return {
     year: year,
     priorYear: year - 1,
@@ -987,6 +1149,8 @@ function statementForWindow(
     beginLabel: beginKey ? monthLabel(beginKey + "-01") : "Start",
     beginCash: round2(beginCash),
     endCash: round2(endCash),
+    periodActivity: roll.periodActivity,
+    impliedEndCash: roll.impliedEndCash,
     netChange: netChange,
     operating: operating,
     investing: investing,
@@ -994,8 +1158,9 @@ function statementForWindow(
     other: otherTotal,
     netIncome: round2(netIncome),
     depreciation: round2(depreciation),
-    ties: Math.abs(round2(endCash - (beginCash + operating + investing + financing + otherTotal))) < 1,
-    tieDiff: round2(endCash - (beginCash + operating + investing + financing + otherTotal)),
+    ties: roll.ties,
+    tieDiff: roll.tieDiff,
+    recon: recon,
     nonCash: nonCash,
     trust: {
       residual: otherTotal,
@@ -1129,6 +1294,285 @@ export type BuildCashFlowOptions = {
   groupMap?: CashFlowGroupMap | null;
 };
 
+type CfWindowStmt = NonNullable<ReturnType<typeof statementForWindow>>;
+
+function amountForCompLine(stmt: CfWindowStmt | null, id: string, sectionId: string): number | null {
+  if (!stmt) return null;
+  if (id === "begin-cash") return stmt.beginCash;
+  if (id === "end-cash") return stmt.endCash;
+  if (id === "net-change") return stmt.netChange;
+  if (id === "operating-total" || (id === "operating" && sectionId === "operating")) return stmt.operating;
+  if (id === "investing-total" || (id === "investing" && sectionId === "investing")) return stmt.investing;
+  if (id === "financing-total" || (id === "financing" && sectionId === "financing")) return stmt.financing;
+  if (id === "other-total" || (id === "other" && sectionId === "other")) return stmt.other;
+  const sections = stmt.sections || [];
+  for (let s = 0; s < sections.length; s++) {
+    if (id === sections[s].id + "-total") return sections[s].total;
+    const lines = sections[s].lines || [];
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].id === id) return lines[i].amount;
+    }
+  }
+  return null;
+}
+
+function missingWindow(key: CashFlowCompKey, label: string, reason: string): CashFlowCompWindow {
+  return {
+    key: key,
+    label: label,
+    asOf: null,
+    beginLabel: null,
+    present: false,
+    emptyReason: reason,
+  };
+}
+
+function presentWindow(key: CashFlowCompKey, label: string, stmt: CfWindowStmt): CashFlowCompWindow {
+  return {
+    key: key,
+    label: label,
+    asOf: stmt.asOf,
+    beginLabel: stmt.beginLabel || null,
+    present: true,
+    emptyReason: null,
+  };
+}
+
+function windowForMonth(
+  snaps: { byKey: Record<string, MonthSnap>; keys: string[] },
+  throughKey: string
+): { stmt: CfWindowStmt | null; meta: CashFlowCompWindow } {
+  const year = yearOfKey(throughKey);
+  const month = monthOfKey(throughKey);
+  const label = monthLabel(throughKey + "-01") || "Month";
+  if (!year || !month || !snaps.byKey[throughKey]) {
+    return {
+      stmt: null,
+      meta: missingWindow("month", label, "Current month is not in the GL. Month amounts were not invented."),
+    };
+  }
+  const prevBound = previousCalendarKey(throughKey);
+  const beginKey = prevBound ? lastKeyOnOrBefore(snaps.keys, prevBound) : "";
+  const stmt = statementForWindow(snaps, year, throughKey, beginKey === throughKey ? "" : beginKey, "month");
+  if (!stmt) {
+    return {
+      stmt: null,
+      meta: missingWindow("month", label, "Current month is not in the GL. Month amounts were not invented."),
+    };
+  }
+  return { stmt: stmt, meta: presentWindow("month", label, stmt) };
+}
+
+function windowForQuarter(
+  snaps: { byKey: Record<string, MonthSnap>; keys: string[] },
+  throughKey: string
+): { stmt: CfWindowStmt | null; meta: CashFlowCompWindow } {
+  const year = yearOfKey(throughKey);
+  const month = monthOfKey(throughKey);
+  const q = cashFlowQuarterIndex(month);
+  const label = year ? "Q" + q + " " + year : "Quarter";
+  if (!year || !month || !snaps.byKey[throughKey]) {
+    return {
+      stmt: null,
+      meta: missingWindow("quarter", label, "Current quarter is not in the GL. Quarter amounts were not invented."),
+    };
+  }
+  const qStart = cashFlowQuarterStart(month);
+  const qStartKey = calendarKey(year, qStart);
+  const beforeQuarter = previousCalendarKey(qStartKey);
+  const beginKey = beforeQuarter ? lastKeyOnOrBefore(snaps.keys, beforeQuarter) : "";
+  const niFromKey = qStart > 1 ? beforeQuarter : "";
+  const stmt = statementForWindow(
+    snaps,
+    year,
+    throughKey,
+    beginKey === throughKey ? "" : beginKey,
+    "ytd",
+    niFromKey && niFromKey < throughKey ? niFromKey : undefined
+  );
+  if (!stmt) {
+    return {
+      stmt: null,
+      meta: missingWindow("quarter", label, "Current quarter is not in the GL. Quarter amounts were not invented."),
+    };
+  }
+  return { stmt: stmt, meta: presentWindow("quarter", label, stmt) };
+}
+
+function windowForYtd(
+  snaps: { byKey: Record<string, MonthSnap>; keys: string[] },
+  current: CfWindowStmt
+): { stmt: CfWindowStmt; meta: CashFlowCompWindow } {
+  return {
+    stmt: current,
+    meta: presentWindow("ytd", "YTD " + current.year, current),
+  };
+}
+
+function windowForPriorYear(
+  snaps: { byKey: Record<string, MonthSnap>; keys: string[] },
+  current: CfWindowStmt
+): { stmt: CfWindowStmt | null; meta: CashFlowCompWindow } {
+  const priorYear = current.year - 1;
+  const throughMonth = monthOfKey(current.asOf);
+  const label = "YTD " + priorYear;
+  const priorBound = calendarKey(priorYear, throughMonth || 12);
+  const priorThrough = lastKeyOnOrBefore(snaps.keys, priorBound);
+  if (!priorThrough || yearOfKey(priorThrough) !== priorYear) {
+    return {
+      stmt: null,
+      meta: missingWindow("priorYear", label, "Prior-year cash flow is not in the GL. PY amounts were not invented."),
+    };
+  }
+  const priorBegin = lastKeyInYear(snaps.keys, priorYear - 1);
+  const stmt = statementForWindow(snaps, priorYear, priorThrough, priorBegin);
+  if (!stmt) {
+    return {
+      stmt: null,
+      meta: missingWindow("priorYear", label, "Prior-year cash flow is not in the GL. PY amounts were not invented."),
+    };
+  }
+  return { stmt: stmt, meta: presentWindow("priorYear", label, stmt) };
+}
+
+function pushCompLine(
+  lines: CashFlowCompLine[],
+  id: string,
+  label: string,
+  kind: CashFlowCompLine["kind"],
+  sectionId: string,
+  indent: number,
+  windows: { month: CfWindowStmt | null; quarter: CfWindowStmt | null; ytd: CfWindowStmt | null; priorYear: CfWindowStmt | null }
+) {
+  if (kind === "header") {
+    lines.push({
+      id: id,
+      label: label,
+      kind: kind,
+      sectionId: sectionId,
+      indent: indent,
+      money: emptyCashFlowCompMoney(),
+    });
+    return;
+  }
+  lines.push({
+    id: id,
+    label: label,
+    kind: kind,
+    sectionId: sectionId,
+    indent: indent,
+    money: {
+      month: amountForCompLine(windows.month, id, sectionId),
+      quarter: amountForCompLine(windows.quarter, id, sectionId),
+      ytd: amountForCompLine(windows.ytd, id, sectionId),
+      priorYear: amountForCompLine(windows.priorYear, id, sectionId),
+    },
+  });
+}
+
+function buildCashFlowComparisons(
+  snaps: { byKey: Record<string, MonthSnap>; keys: string[] },
+  current: CfWindowStmt
+): CashFlowComparisons {
+  const month = windowForMonth(snaps, current.asOf);
+  const quarter = windowForQuarter(snaps, current.asOf);
+  const ytd = windowForYtd(snaps, current);
+  const priorYear = windowForPriorYear(snaps, current);
+  const windows = {
+    month: month.stmt,
+    quarter: quarter.stmt,
+    ytd: ytd.stmt,
+    priorYear: priorYear.stmt,
+  };
+  const lines: CashFlowCompLine[] = [];
+  pushCompLine(lines, "begin-cash", "Beginning cash", "line", "cash", 0, windows);
+  const sections = current.sections || [];
+  const seen: Record<string, boolean> = {};
+  for (let s = 0; s < sections.length; s++) {
+    const section = sections[s];
+    pushCompLine(lines, section.id + "-h", section.title, "header", section.id, 0, windows);
+    const rows = section.lines || [];
+    for (let i = 0; i < rows.length; i++) {
+      seen[rows[i].id] = true;
+      pushCompLine(lines, rows[i].id, rows[i].label, "line", section.id, 1, windows);
+    }
+    pushCompLine(lines, section.id + "-total", "Total " + section.title.toLowerCase(), "subtotal", section.id, 0, windows);
+  }
+  const extraWindows = [month.stmt, quarter.stmt, priorYear.stmt];
+  for (let w = 0; w < extraWindows.length; w++) {
+    const stmt = extraWindows[w];
+    if (!stmt) continue;
+    const extraSections = stmt.sections || [];
+    for (let s = 0; s < extraSections.length; s++) {
+      const extraLines = extraSections[s].lines || [];
+      for (let i = 0; i < extraLines.length; i++) {
+        const line = extraLines[i];
+        if (seen[line.id]) continue;
+        seen[line.id] = true;
+        const insertAt = lines.findIndex(function (row) {
+          return row.id === extraSections[s].id + "-total";
+        });
+        const next: CashFlowCompLine = {
+          id: line.id,
+          label: line.label,
+          kind: "line",
+          sectionId: extraSections[s].id,
+          indent: 1,
+          money: {
+            month: amountForCompLine(windows.month, line.id, extraSections[s].id),
+            quarter: amountForCompLine(windows.quarter, line.id, extraSections[s].id),
+            ytd: amountForCompLine(windows.ytd, line.id, extraSections[s].id),
+            priorYear: amountForCompLine(windows.priorYear, line.id, extraSections[s].id),
+          },
+        };
+        if (insertAt >= 0) lines.splice(insertAt, 0, next);
+        else lines.push(next);
+      }
+    }
+  }
+  pushCompLine(lines, "net-change", "Net change in cash", "total", "net", 0, windows);
+  pushCompLine(lines, "end-cash", "Ending cash", "total", "cash", 0, windows);
+
+  const meta: Record<CashFlowCompKey, CashFlowCompWindow> = {
+    month: month.meta,
+    quarter: quarter.meta,
+    ytd: ytd.meta,
+    priorYear: priorYear.meta,
+  };
+  const legendParts: string[] = [];
+  if (month.meta.present) legendParts.push("Mo = " + month.meta.label);
+  if (quarter.meta.present) legendParts.push("Q = " + quarter.meta.label);
+  if (ytd.meta.present) legendParts.push("YTD through " + (current.asOfLabel || current.asOf));
+  if (priorYear.meta.present) legendParts.push("PY = " + priorYear.meta.label);
+  const missing: string[] = [];
+  const keys: CashFlowCompKey[] = ["month", "quarter", "ytd", "priorYear"];
+  for (let i = 0; i < keys.length; i++) {
+    if (!meta[keys[i]].present && meta[keys[i]].emptyReason) missing.push(meta[keys[i]].emptyReason as string);
+  }
+  return {
+    columns: CASH_FLOW_COMP_COLUMNS,
+    windows: meta,
+    lines: lines,
+    legend: legendParts.join("  ·  "),
+    missingNote: missing.length ? missing.join(" ") : null,
+  };
+}
+
+export function emptyCashFlowComparisons(): CashFlowComparisons {
+  return {
+    columns: CASH_FLOW_COMP_COLUMNS,
+    windows: {
+      month: missingWindow("month", "Month", formatCashFlowCompEmpty()),
+      quarter: missingWindow("quarter", "Quarter", formatCashFlowCompEmpty()),
+      ytd: missingWindow("ytd", "YTD", formatCashFlowCompEmpty()),
+      priorYear: missingWindow("priorYear", "Prior year", formatCashFlowCompEmpty()),
+    },
+    lines: [],
+    legend: "",
+    missingNote: formatCashFlowCompEmpty(),
+  };
+}
+
 export function buildCashFlowStatement(
   periods: GlPeriod[],
   year: number,
@@ -1183,5 +1627,6 @@ export function buildCashFlowStatement(
     story: makeStory(current),
     source: drivers.source,
     use: drivers.use,
+    comparisons: buildCashFlowComparisons(snaps, current),
   };
 }

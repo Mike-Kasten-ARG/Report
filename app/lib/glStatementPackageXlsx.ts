@@ -1,4 +1,4 @@
-import type { CashFlowStatement } from "./glCashFlow";
+import { CASH_FLOW_COMP_COLUMNS, cashFlowCompValue, type CashFlowStatement } from "./glCashFlow";
 import { statementExportColumns, statementExportRows, type BuiltStatement } from "./glStatement";
 import { statementPackageScopeLabel } from "./glStatementPackage";
 import type { PackageBudgetComparison, PackageBudgetMoneyRow } from "./glStatementPackageBudget";
@@ -24,27 +24,76 @@ const VERSION_COLUMNS = [
   { key: "lineCount", label: "Lines", format: "number" },
 ];
 
+function cashFlowCompCell(value: number | null) {
+  return value == null ? "" : value;
+}
+
 function cashFlowExportRows(cf: CashFlowStatement) {
-  const rows: Array<Record<string, unknown>> = [
-    { line: "Beginning cash", kind: "total", amount: cf.beginCash },
-    { line: "Net income", kind: "line", amount: cf.netIncome },
-  ];
-  const sections = cf.sections || [];
-  for (let i = 0; i < sections.length; i++) {
-    const section = sections[i];
-    rows.push({ line: section.title, kind: "header", amount: "" });
-    const lines = section.lines || [];
-    for (let j = 0; j < lines.length; j++) {
-      rows.push({ line: "  " + lines[j].label, kind: "line", amount: lines[j].amount });
+  const comps = cf.comparisons;
+  const rows: Array<Record<string, unknown>> = [];
+  if (comps && comps.lines && comps.lines.length) {
+    for (let i = 0; i < comps.lines.length; i++) {
+      const line = comps.lines[i];
+      rows.push({
+        line: (line.indent ? "  " : "") + line.label,
+        kind: line.kind,
+        month: line.kind === "header" ? "" : cashFlowCompCell(cashFlowCompValue(line.money, "month")),
+        quarter: line.kind === "header" ? "" : cashFlowCompCell(cashFlowCompValue(line.money, "quarter")),
+        ytd: line.kind === "header" ? "" : cashFlowCompCell(cashFlowCompValue(line.money, "ytd")),
+        priorYear: line.kind === "header" ? "" : cashFlowCompCell(cashFlowCompValue(line.money, "priorYear")),
+      });
     }
-    rows.push({ line: "  Total " + section.title, kind: "subtotal", amount: section.total });
+  } else {
+    rows.push({
+      line: "Cash flow comparisons are not available for this period.",
+      kind: "note",
+      month: "",
+      quarter: "",
+      ytd: "",
+      priorYear: "",
+    });
   }
-  rows.push({ line: "Net change", kind: "total", amount: cf.netChange });
-  rows.push({ line: "Ending cash", kind: "total", amount: cf.endCash });
-  if (!cf.ties) {
-    rows.push({ line: "Does not tie to cash", kind: "note", amount: cf.tieDiff });
+  if (cf.recon && cf.recon.label) {
+    rows.push({
+      line: cf.recon.label,
+      kind: "note",
+      month: "",
+      quarter: "",
+      ytd: cf.tieDiff,
+      priorYear: "",
+    });
+  } else if (!cf.ties) {
+    rows.push({
+      line: "Does not tie to cash",
+      kind: "note",
+      month: "",
+      quarter: "",
+      ytd: cf.tieDiff,
+      priorYear: "",
+    });
+  }
+  if (comps && comps.missingNote) {
+    rows.push({
+      line: comps.missingNote,
+      kind: "note",
+      month: "",
+      quarter: "",
+      ytd: "",
+      priorYear: "",
+    });
   }
   return rows;
+}
+
+function cashFlowExportColumns() {
+  return [
+    { key: "line", label: "Line" },
+    { key: "kind", label: "Kind" },
+    { key: "month", label: CASH_FLOW_COMP_COLUMNS[0].label, format: "money" },
+    { key: "quarter", label: CASH_FLOW_COMP_COLUMNS[1].label, format: "money" },
+    { key: "ytd", label: CASH_FLOW_COMP_COLUMNS[2].label, format: "money" },
+    { key: "priorYear", label: CASH_FLOW_COMP_COLUMNS[3].label, format: "money" },
+  ];
 }
 
 function budgetRowsOrEmpty(cmp: PackageBudgetComparison, rows: PackageBudgetMoneyRow[]) {
@@ -130,10 +179,10 @@ export function statementPackageWorkbookSheets(input: {
         { item: "Prepared", value: input.generatedAt || "" },
         {
           item: "Contents",
-          value: "Profit & Loss, Balance Sheet, Cash Flow, Budget vs Actual, Budget YTD, Budget versions",
+          value: "Profit & Loss, Balance Sheet, Cash Flow (Mo/Q/YTD/PY), Budget vs Actual, Budget YTD, Budget versions",
         },
       ],
-      note: "Same period, tenant scope, and layouts as GL Dash. Missing budgets are left blank — they are not invented.",
+      note: "Same period, tenant scope, and layouts as GL Dash. Cash Flow uses month, quarter, YTD, and prior year. Missing budgets and missing cash-flow windows are left blank — they are not invented.",
     },
     {
       sheetName: "Profit & Loss",
@@ -149,13 +198,18 @@ export function statementPackageWorkbookSheets(input: {
     },
     {
       sheetName: "Cash Flow",
-      columns: [
-        { key: "line", label: "Line" },
-        { key: "kind", label: "Kind" },
-        { key: "amount", label: "Amount", format: "money" },
-      ],
+      columns: cashFlowExportColumns(),
       rows: cashFlowExportRows(input.cashFlow),
-      note: "Indirect method · YTD through " + (input.cashFlow.asOfLabel || input.cashFlow.asOf),
+      note:
+        "Indirect method · Mo / Q / YTD / PY · " +
+        ((input.cashFlow.comparisons && input.cashFlow.comparisons.legend) ||
+          "YTD through " + (input.cashFlow.asOfLabel || input.cashFlow.asOf)) +
+        " · " +
+        (input.cashFlow.recon && input.cashFlow.recon.label
+          ? input.cashFlow.recon.label
+          : input.cashFlow.ties
+            ? "RECONCILED"
+            : "REVIEW REQUIRED"),
     },
     {
       sheetName: "Budget vs Actual",
