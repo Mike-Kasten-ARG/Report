@@ -205,6 +205,7 @@ function bucketQuery(bucket: CollectionsBucket | null, lite: boolean): string {
   const params = new URLSearchParams();
   if (bucket) params.set("bucket", bucket);
   if (lite) params.set("lite", "1");
+  else params.set("full", "1");
   const qs = params.toString();
   return qs ? "?" + qs : "";
 }
@@ -214,7 +215,7 @@ export async function fetchLetterCustomers(
   fetcher: typeof fetch = fetch,
   opts?: { lite?: boolean }
 ): Promise<LetterInvoicesPayload & { error: string | null; status: number }> {
-  const lite = opts && opts.lite === false ? false : true;
+  const lite = opts && opts.lite === true;
   let lastError = "Aging invoices API unavailable";
   let lastStatus = 0;
   for (let i = 0; i < AGING_INVOICE_PATHS.length; i++) {

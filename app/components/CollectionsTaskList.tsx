@@ -31,6 +31,14 @@ type TaskListResponse = {
   note?: string;
   agingUnavailable?: boolean;
   error?: string;
+  exclusion?: {
+    reason?: string;
+    label?: string;
+    customerCount?: number;
+    invoiceCount?: number;
+    balance?: number;
+  };
+  population?: { invoiceCount?: number; customerCount?: number; balance?: number };
 };
 
 function fmtDate(value: string | null) {
@@ -178,6 +186,7 @@ export default function CollectionsTaskList() {
   const note = data?.note || "";
   const followUps = scheduledFollowUpCount(tasks);
   const agingUnavailable = !!data?.agingUnavailable || (!loading && data?.source === "empty");
+  const exclusion = data?.exclusion;
 
   return (
     <div>
@@ -185,9 +194,9 @@ export default function CollectionsTaskList() {
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collections Task List</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Follow-up queue for aged accounts receivable. Set a follow-up date on a customer to place them on the
-          calendar. Promise-to-pay dates use that same date. If aging is empty, create a follow-up task with a
-          customer and date.
+          Follow-up queue from the same eligible open AR book as Aging Dashboard and Letters. Set a follow-up
+          date on a customer to place them on the calendar. Promise-to-pay dates use that same date. If aging
+          is empty, create a follow-up task with a customer and date.
         </p>
         <button
           type="button"
@@ -344,6 +353,14 @@ export default function CollectionsTaskList() {
         <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-200" role="status">
           Open AR aging is empty or unavailable. Create a follow-up task with a customer # and date — it still lands on
           the calendar.
+        </p>
+      ) : null}
+      {!agingUnavailable && exclusion && exclusion.customerCount ? (
+        <p className="mb-4 rounded-lg border border-m-border bg-m-card/60 px-3 py-2 text-sm text-m-text-muted" role="status">
+          Task List shows overdue customers. {compactCount(exclusion.customerCount)} current / not-yet-due customer
+          {exclusion.customerCount === 1 ? "" : "s"} ({compactCount(exclusion.invoiceCount || 0)} invoice
+          {exclusion.invoiceCount === 1 ? "" : "s"}, {compactMoney(exclusion.balance || 0)}) stay on Aging and
+          Letters.
         </p>
       ) : null}
       {note ? <p className="mb-4 text-xs leading-relaxed text-m-text-muted">{note}</p> : null}

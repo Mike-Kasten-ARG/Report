@@ -24,7 +24,7 @@ type CardRow = {
 
 type AgingResponse = {
   buckets?: CardRow[];
-  totals?: { customerCount?: number; openAmount?: number; balance?: number };
+  totals?: { customerCount?: number; invoiceCount?: number; openAmount?: number; balance?: number };
   asOf?: string;
   error?: string;
 };
@@ -89,6 +89,7 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
   const totals = data?.totals || {};
   const TitleTag = asPage ? "h1" : "h2";
   const totalCustomers = Number(totals.customerCount) || 0;
+  const totalInvoices = Number(totals.invoiceCount) || 0;
   const totalOpen = Number(totals.openAmount != null ? totals.openAmount : totals.balance) || 0;
 
   return (
@@ -97,16 +98,21 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
         <TitleTag className="mt-2 text-2xl font-semibold tracking-tight text-white">Aging Dashboard</TitleTag>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-          Open AR by days past due. Click a bucket to open Letters with{" "}
+          Open AR by days past due on the full eligible book (balance &gt; 0). Letters and Task List use this
+          same invoice population. Click a bucket to open Letters with{" "}
           <code className="text-white/80">?bucket=0-30</code> through <code className="text-white/80">120+</code>
           {data?.asOf ? " · as of " + data.asOf : ""}.
         </p>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-m-border bg-m-card p-4 sm:p-5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Customers</p>
           <p className="mt-1 text-2xl font-semibold text-white">{compactCount(totalCustomers)}</p>
+        </div>
+        <div className="rounded-xl border border-m-border bg-m-card p-4 sm:p-5">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Invoices</p>
+          <p className="mt-1 text-2xl font-semibold text-white">{compactCount(totalInvoices)}</p>
         </div>
         <div className="rounded-xl border border-m-border bg-m-card p-4 sm:p-5">
           <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Open AR</p>

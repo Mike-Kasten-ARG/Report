@@ -113,6 +113,7 @@ test("fetchLetterCustomers prefers Coder 1 aging invoices then falls back", asyn
   assert.equal(data.error, null);
   assert.equal(data.customers[0].id, "C1");
   assert.equal(calls[0].indexOf("bucket=90-120") >= 0, true);
-  assert.equal(calls[0].indexOf("lite=1") >= 0, true);
+  assert.equal(calls[0].indexOf("full=1") >= 0, true);
+  assert.equal(calls[0].indexOf("lite=1") >= 0, false);
 });
 
