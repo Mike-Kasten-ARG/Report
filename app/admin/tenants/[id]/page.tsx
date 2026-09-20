@@ -1,0 +1,210 @@
+"use client";
+
+/** Soft-scaffold tenant detail. Coder 1 owns Admin shell + Master gate. */
+import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
+import {
+  ADMIN_TENANTS_LIST_PATH,
+  adminTenantApiPath,
+  type AdminTenantRow,
+} from "../../../lib/auth/adminTenants";
+import { type TenantProductFlags } from "../../../lib/auth/productAccess";
+import { displayCode, displayStatus } from "../../../lib/format/quality";
+import TenantProductChecks from "../TenantProductChecks";
+
+export default function AdminTenantDetailPage() {
+  const params = useParams();
+  const tenantId = String(params && params.id ? params.id : "").trim();
+  const [tenant, setTenant] = useState<AdminTenantRow | null>(null);
+  const [canWrite, setCanWrite] = useState(true);
+  const [canWriteProducts, setCanWriteProducts] = useState(true);
+  const [productSetupError, setProductSetupError] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [name, setName] = useState("");
+
+  async function reload() {
+    if (!tenantId) throw new Error("tenantId is required");
+    const res = await fetch(adminTenantApiPath(tenantId));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load tenant");
+    const next = data.tenant as AdminTenantRow;
+    setTenant(next);
+    setName(next && next.name ? next.name : "");
+    setCanWrite(data.canWrite !== false);
+    setCanWriteProducts(data.canWriteProducts !== false);
+    setProductSetupError(data.productAccessSetupError ? String(data.productAccessSetupError) : "");
+  }
+
+  useEffect(
+    function () {
+      if (!tenantId) {
+        setError("tenantId is required");
+        setLoading(false);
+        return;
+      }
+      reload()
+        .catch(function (err: { message?: string }) {
+          setError(err && err.message ? String(err.message) : "Failed to load tenant");
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    },
+    [tenantId]
+  );
+
+  async function patch(body: Record<string, unknown>, okNotice: string) {
+    setError("");
+    setNotice("");
+    setPending(true);
+    try {
+      const res = await fetch(adminTenantApiPath(tenantId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Update failed");
+      setNotice(okNotice);
+      await reload();
+    } catch (err: any) {
+      setError(err && err.message ? String(err.message) : "Update failed");
+    }
+    setPending(false);
+  }
+
+  async function onSaveName(e: FormEvent) {
+    e.preventDefault();
+    await patch({ name: name }, "Display name saved.");
+  }
+
+  async function onToggle() {
+    if (!tenant) return;
+    await patch(
+      { active: !tenant.active },
+      tenant.active ? "Tenant deactivated." : "Tenant reactivated."
+    );
+  }
+
+  async function onProducts(products: TenantProductFlags) {
+    if (!tenant) return;
+    await patch({ products: products }, "Product access saved for " + tenantUiLabel(tenant) + ".");
+  }
+
+  if (loading) {
+    return <p className="text-sm text-m-text-muted">Loading tenant…</p>;
+  }
+
+  if (!tenant) {
+    return (
+      <div>
+        <p className="mb-4 text-sm text-red-300" role="alert">
+          {error || "Tenant not found"}
+        </p>
+        <Link href={ADMIN_TENANTS_LIST_PATH} className="text-sm text-m-accent hover:underline">
+          Back to tenants
+        </Link>
+      </div>
+    );
+  }
+
+  const products = tenant.products || { bi: true, crm: false, collections: false };
+
+  return (
+    <div>
+      <p className="mb-3">
+        <Link href={ADMIN_TENANTS_LIST_PATH} className="text-sm text-m-accent hover:underline">
+          Back to tenants
+        </Link>
+      </p>
+      <h1 className="text-2xl font-bold text-white mb-1">{tenantUiLabel(tenant)}</h1>
+      <p className="text-sm text-m-text-muted mb-6">
+        {displayCode(tenant.companyTag)}
+        {tenant.slug ? " · slug " + tenant.slug : ""}
+        {" · "}
+        {displayStatus(tenant.active ? "active" : "inactive")}
+      </p>
+      {error ? (
+        <p className="mb-4 text-sm text-red-300" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {notice ? <p className="mb-4 text-sm text-emerald-300">{notice}</p> : null}
+      {!canWrite ? (
+        <p className="mb-4 text-sm text-amber-200" role="status">
+          The app role can read tenants but cannot update yet. As the database owner run the GRANT in{" "}
+          <span className="text-white">app/lib/tenants/schema.sql</span>, then reload this page.
+        </p>
+      ) : null}
+      {productSetupError ? (
+        <p className="mb-4 text-sm text-amber-200" role="status">
+          Product access table is not writable yet. As the database owner run{" "}
+          <span className="text-white">app/lib/auth/productAccess.sql</span>, then reload this page.
+        </p>
+      ) : null}
+
+      <form onSubmit={onSaveName} className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
+        <h2 className="text-sm font-semibold text-white mb-3">Display name</h2>
+        <p className="text-xs text-m-text-muted mb-3">
+          Company tag is the nte_* identity and cannot change here. Edit the label users see on Select tenant and the
+          switcher.
+        </p>
+        <label htmlFor="admin-tenant-edit-name" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+          Name
+        </label>
+        <input
+          id="admin-tenant-edit-name"
+          value={name}
+          autoComplete="off"
+          onChange={function (e) {
+            setName(e.target.value);
+          }}
+          disabled={pending || !canWrite}
+          className="w-full max-w-md bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent disabled:opacity-50"
+        />
+        <button
+          type="submit"
+          disabled={pending || !canWrite || !name.trim()}
+          className="mt-4 px-4 py-2 rounded bg-m-accent text-m-on-accent text-sm font-semibold disabled:opacity-50"
+        >
+          {pending ? "Saving…" : "Save name"}
+        </button>
+      </form>
+
+      <div className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
+        <h2 className="text-sm font-semibold text-white mb-1">Authentication / product access</h2>
+        <p className="text-xs text-m-text-muted mb-3">
+          Checked products appear in the logo switcher and are allowed on routes for users in that tenant.
+        </p>
+        <TenantProductChecks
+          idPrefix={"tenant-" + tenant.id}
+          value={products}
+          disabled={pending || !canWriteProducts}
+          onChange={function (next) {
+            onProducts(next);
+          }}
+        />
+      </div>
+
+      <div className="bg-m-card border border-m-border rounded-lg p-4">
+        <h2 className="text-sm font-semibold text-white mb-2">{tenant.active ? "Deactivate" : "Reactivate"}</h2>
+        <p className="text-xs text-m-text-muted mb-3">
+          Inactive tenants drop off Select tenant and the switcher. The last active tenant cannot be deactivated.
+        </p>
+        <button
+          type="button"
+          disabled={pending || !canWrite}
+          onClick={onToggle}
+          className="px-3 py-2 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+        >
+          {tenant.active ? "Deactivate" : "Reactivate"}
+        </button>
+      </div>
+    </div>
+  );
+}
