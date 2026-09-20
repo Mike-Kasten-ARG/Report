@@ -1459,7 +1459,7 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_gl_cash_flow",
-    description: "GL cash-flow statement: begin/end cash, operating/investing/financing, net income, and the largest source/use.",
+    description: "GL cash-flow statement: begin/end cash, period activity, RECONCILED rollforward, operating/investing/financing, net income, and the largest source/use.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -1474,6 +1474,8 @@ const ASK_TOOLS: AskToolDef[] = [
           asOfLabel: d.asOfLabel,
           beginCash: d.beginCash,
           endCash: d.endCash,
+          periodActivity: d.periodActivity,
+          impliedEndCash: d.impliedEndCash,
           netChange: d.netChange,
           operating: d.operating,
           investing: d.investing,
@@ -1481,6 +1483,9 @@ const ASK_TOOLS: AskToolDef[] = [
           netIncome: d.netIncome,
           depreciation: d.depreciation,
           ties: d.ties,
+          recon: d.recon
+            ? { status: d.recon.status, label: d.recon.label, note: d.recon.note }
+            : undefined,
           residual: d.other,
           residualNote: d.trust && d.trust.residualNote,
           nonCash: d.nonCash,

@@ -22,7 +22,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
             "Statement Builder — save and load customer-specific layouts for P&L, Balance Sheet, and Cash Flow. Reorder sections, move lines, show or hide rows. Hidden lines still count in totals. The same layout is used for consolidated and branch.",
             "Financial Reports — pick a calendar month and the matching fiscal period, then load statement numbers for that close. Other report pages and PDF use the same period. All branches is consolidated; one branch follows the Filters chip.",
             "Mapping — GL account to statement line, saved per customer on the active layout.",
-            "Cash Flow — Cash Flow Statement, indirect method, with month, quarter, YTD, and prior-year comparisons through the as-of date. Badge: Ties to cash, or Off by {amount}. Non-cash items (depreciation / amortization) are labeled and added back. Prepaid expenses (B PPD EXP) and accruals are their own operating lines — not dumped into Other, Reconciling items, or IS. GL accounts with activity that are not on the O/I/F map are listed on the page (not silent heuristics-only). Unexplained residual is shown only when something still does not classify, with the leftover groups named. Same Download PDF package and Download Excel package controls as P&L and Balance Sheet; those packages print the same Mo/Q/YTD/PY cash-flow columns. Missing windows stay blank — they are not invented.",
+            "Cash Flow — Cash Flow Statement, indirect method, with month, quarter, YTD, and prior-year comparisons through the as-of date. Badge: RECONCILED when Beginning cash + period activity (operations + investing + financing) equals Ending cash within the 0.1% Inform tolerance; otherwise REVIEW REQUIRED. Non-cash items (depreciation / amortization) are labeled and added back. Prepaid expenses (B PPD EXP) and accruals are their own operating lines — not dumped into Other, Reconciling items, or IS. GL accounts with activity that are not on the O/I/F map are listed on the page (not silent heuristics-only). Unexplained residual is shown only when something still does not classify, with the leftover groups named. Same Download PDF package and Download Excel package controls as P&L and Balance Sheet; those packages print the same Mo/Q/YTD/PY cash-flow columns. Missing windows stay blank — they are not invented.",
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, Original/Revised/Forecast, company/branch/dept/account scope), Import Excel/CSV, map each line to a GL account, compare to GL actuals or another version. Scope is a header label; nte_glb actuals stay company-level. Annual amounts allocate across the 12 fiscal periods before they hit the P&L. Not an ERP post.",
             "Raw Data — monthly GL rows with Report / GROUP / Item and export.",
             "Financial Ratios — wholesale distribution metrics from GL group balances, featured cards, 24-month trend, cash conversion days, and Why it matters for distribution.",
@@ -44,7 +44,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "You need net sales, cash flow, a ratio, or budget versus actual — not invoice merchandise mix.",
-            "You want to see whether the cash-flow bridge Ties to cash.",
+            "You want to see whether Beginning cash + period activity equals Ending cash (RECONCILED).",
             "Ask Mike for a ratio or cash-flow read; open Raw Data to export the monthly rows.",
           ],
         },
@@ -59,7 +59,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           items: [
             "Set Year and Month. All branches is consolidated; pick one Branch in Filters for a branch statement. On Financial Reports, calendar month and fiscal period stay tied to the same GL close. Then pick Report and GROUP on Overview / Raw Data.",
             "On Statement Builder, arrange P&L, Balance Sheet, or Cash Flow rows for this customer, then Save. Hidden lines still count in totals.",
-            "On Cash Flow, read month / quarter / YTD / prior year, Brought in versus Used (green in, red out), the Ties to cash badge, the Non-cash add-back chip, any Unmapped GL accounts table, and any Unexplained residual note.",
+            "On Cash Flow, read month / quarter / YTD / prior year, Brought in versus Used (green in, red out), the RECONCILED badge, the beginning-to-ending cash rollforward, the Non-cash add-back chip, any Unmapped GL accounts table, and any Unexplained residual note.",
             "Download PDF package or Download Excel package from P&L, Balance Sheet, or Cash Flow to get a customer-delivery package of all three statements plus Actual vs Budget for the sidebar year/month, this customer's saved layouts, and stored budget versions. Cash Flow in the package uses Mo/Q/YTD/PY. Missing budgets and missing cash-flow windows stay blank — they are not invented.",
             "On Budgets, set company / branch / dept / account scope and Original / Revised / Forecast, create or import Excel/CSV, map unknown lines to GL accounts, then open a budget to compare to actuals or another version.",
             "On Financial Ratios, use the detail table’s Why it matters column before you escalate a ratio that looks “off.”",
@@ -96,8 +96,8 @@ export const GL_DASH_ARTICLE: HelpArticle = {
             },
             {
               title: "Cash flow",
-              prompt: "Does this year's cash flow statement tie to cash, and what drove operations?",
-              why: "Cash Flow Statement badge and bridge.",
+              prompt: "Does this year's cash flow statement reconcile beginning cash plus activity to ending cash, and what drove operations?",
+              why: "Cash Flow Statement RECONCILED badge and rollforward.",
             },
             {
               title: "Ratios",
@@ -117,7 +117,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           items: [
             "Statement still says Consolidated after you picked a branch. — These books are posted company-wide. Clear filters or keep the Branch chip; the layout is the same either way.",
             "No groups for this filter. — Widen GROUP or change Report.",
-            "Off by {amount} on Cash Flow. — The bridge does not tie. Read Unmapped GL accounts and Unexplained residual for named leftover accounts before you escalate. Open Raw Data and the as-of date.",
+            "REVIEW REQUIRED on Cash Flow. — Beginning + classified period activity does not equal ending cash within 0.1%. Read Unmapped GL accounts and Unexplained residual for named leftover accounts before you escalate. Open Raw Data and the as-of date.",
             "PDF or Excel package was not created. — The selected period is missing P&L activity, Balance Sheet balances, or a cash-flow statement. The app will not download an empty package.",
             "Budget comparison is blank. — No stored GL budget (or no lines) for that fiscal year. Create or import a budget on Budgets. The package will not invent plan numbers.",
             "Budget import fails. — Map a GL account (or group) column, or map each source line onto the catalog. Bad headers, unknown accounts, and duplicates are called out; valid rows can still import. This is not an ERP import.",

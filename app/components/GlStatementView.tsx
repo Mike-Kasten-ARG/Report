@@ -12,6 +12,7 @@ import { CardShell } from "./chrome";
 import GlStatementPackageButton from "./GlStatementPackageButton";
 import StatementChrome from "./StatementChrome";
 import StatementLayoutPicker from "./StatementLayoutPicker";
+import StatementReconBadge from "./StatementReconBadge";
 import { UiEmpty } from "./UiStates";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
 import {
@@ -47,25 +48,6 @@ function ScopeBadge({ scope }: { scope: StatementScope }) {
       }
     >
       {statementScopeChip(scope)}
-    </span>
-  );
-}
-
-function ReconBadge({ recon }: { recon: BuiltStatement["recon"] }) {
-  const ok = recon.status === "reconciled";
-  return (
-    <span
-      data-testid="gl-statement-recon-badge"
-      className={
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide " +
-        (ok
-          ? "bg-emerald-950/50 text-emerald-200 border-emerald-800/60"
-          : recon.status === "incomplete"
-            ? "bg-slate-800/70 text-slate-200 border-slate-600/60"
-            : "bg-amber-950/50 text-amber-200 border-amber-800/60")
-      }
-    >
-      {recon.label}
     </span>
   );
 }
@@ -178,7 +160,7 @@ export default function GlStatementView({
       badge={
         <>
           <ScopeBadge scope={scope} />
-          <ReconBadge recon={data.recon} />
+          <StatementReconBadge recon={data.recon} />
         </>
       }
       actions={

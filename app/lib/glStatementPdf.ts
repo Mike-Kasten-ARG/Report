@@ -377,9 +377,11 @@ function writeCashFlow(flow: Flow, cf: CashFlowStatement) {
   addRule(flow, 0.7, 14);
   writeWrapped(
     flow,
-    cf.ties
-      ? "Cash flow ties to the change in cash."
-      : "Cash flow is off by " + money(cf.tieDiff) + " versus the change in cash.",
+    cf.recon && cf.recon.note
+      ? cf.recon.label + ". " + cf.recon.note
+      : cf.ties
+        ? "RECONCILED. Beginning cash + period activity equals ending cash."
+        : "REVIEW REQUIRED. Cash flow is off by " + money(cf.tieDiff) + " versus beginning + period activity.",
     8,
     { gray: 0.25, gap: 11 }
   );
@@ -837,7 +839,9 @@ function cashFlowMeta(cf: CashFlowStatement, layoutHint?: string) {
     comps +
     "  ·  starting cash as of " +
     (cf.beginLabel || "prior year-end") +
-    (layoutHint ? "  ·  " + layoutHint : "")
+    (layoutHint ? "  ·  " + layoutHint : "") +
+    "  ·  " +
+    (cf.recon && cf.recon.label ? cf.recon.label : cf.ties ? "RECONCILED" : "REVIEW REQUIRED")
   );
 }
 
