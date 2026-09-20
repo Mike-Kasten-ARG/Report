@@ -125,10 +125,10 @@ test("pauseChase is true only while an open PTP exists; broken follow-up writes 
 test("promise summary counts broken vs open per customer for Letters worklist", function () {
   const rows = summarizePromisesByCustomer(
     [
-      { customerId: "C1", customerName: "Acme", status: "open", followUpAt: "2026-09-20" },
-      { customerId: "C1", customerName: "Acme", status: "open", followUpAt: "2026-09-01" },
-      { customerId: "C1", customerName: "Acme", status: "broken", followUpAt: "2026-08-01" },
-      { customerId: "C2", customerName: "Beta", status: "kept", followUpAt: "2026-09-01" },
+      { customerId: "C1", customerName: "Acme", status: "open", followUpAt: "2026-09-20", remainingAmount: 40 },
+      { customerId: "C1", customerName: "Acme", status: "open", followUpAt: "2026-09-01", remainingAmount: 10 },
+      { customerId: "C1", customerName: "Acme", status: "broken", followUpAt: "2026-08-01", remainingAmount: 25 },
+      { customerId: "C2", customerName: "Beta", status: "kept", followUpAt: "2026-09-01", remainingAmount: 0 },
     ],
     "2026-09-16"
   );
@@ -137,6 +137,8 @@ test("promise summary counts broken vs open per customer for Letters worklist", 
   assert.equal(rows[0].brokenPromiseCount, 2);
   assert.equal(rows[0].openPromiseCount, 1);
   assert.equal(rows[0].pauseChase, true);
+  assert.equal(rows[0].remainingAmount, 40);
+  assert.equal(rows[0].brokenRemainingAmount, 35);
   assert.equal(rows[1].customerId, "C2");
   assert.equal(rows[1].brokenPromiseCount, 0);
   assert.equal(rows[1].openPromiseCount, 0);

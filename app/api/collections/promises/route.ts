@@ -4,7 +4,8 @@ import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../lib/collections/ptpWorkflow";
-import { createPromise, getPromiseWorkflowCaps, listPromises } from "../../../lib/collections/store";
+import { brokenPtpRows } from "../../../lib/collections/ptpContract";
+import { createPromise, getPromiseWorkflowCaps, listNotes, listPromises } from "../../../lib/collections/store";
 import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +25,9 @@ export async function GET(request: Request) {
     const scoped = await requireCollectionsTenant(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
+    const customerId = searchParams.get("customerId") || searchParams.get("customer");
     const promises = await listPromises(scoped.tenant.tenantId, {
-      customerId: searchParams.get("customerId") || searchParams.get("customer"),
+      customerId: customerId,
       invoiceNum: searchParams.get("invoiceNum") || searchParams.get("invoice"),
       status: searchParams.get("status"),
       broken: boolParam(searchParams.get("broken")),
@@ -34,12 +36,21 @@ export async function GET(request: Request) {
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 200,
     });
     const capabilities = await getPromiseWorkflowCaps();
+    const history = customerId
+      ? await listNotes(scoped.tenant.tenantId, {
+          customerId: customerId,
+          noteType: "promise_note",
+          limit: 200,
+        })
+      : [];
     return demoJson({
       field: FOLLOW_UP_AT_FIELD,
       promisedAtField: PROMISED_AT_FIELD,
       capabilities: capabilities,
       setupNote: capabilitiesNote(capabilities),
       promises: promises,
+      brokenPromises: brokenPtpRows(promises),
+      history: history,
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to load promises";

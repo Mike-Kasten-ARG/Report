@@ -144,11 +144,30 @@ export type PromiseCustomerSummary = {
   brokenPromiseCount: number;
   openPromiseCount: number;
   pauseChase: boolean;
+  /** Remaining $ on pending (open) PTP. Coder 5 may read; do not dual-write PTP. */
+  remainingAmount: number;
+  /** Remaining $ on broken PTP. */
+  brokenRemainingAmount: number;
+  latestPromisedAt: string | null;
+  latestFollowUpAt: string | null;
 };
 
+function moneyOrAmount(row: { remainingAmount?: number; amount?: number }): number {
+  if (row.remainingAmount != null && Number.isFinite(Number(row.remainingAmount))) {
+    return Number(row.remainingAmount);
+  }
+  return Number(row.amount) || 0;
+}
+
+function minDate(current: string | null, next: string | null): string | null {
+  if (!next) return current;
+  if (!current) return next;
+  return next < current ? next : current;
+}
+
 /**
- * Letters worklist join: counts per customerId from collection_promises
- * (same table as PTP writes — not a parallel store).
+ * Letters / collector-queue join: counts per customerId from collection_promises
+ * (same table as PTP writes — not a parallel store). Coder 5 reads brokenPromiseCount.
  */
 export function summarizePromisesByCustomer(
   promises: Array<{
@@ -157,6 +176,8 @@ export function summarizePromisesByCustomer(
     status: string;
     followUpAt: string;
     promisedAt?: string;
+    amount?: number;
+    remainingAmount?: number;
     broken?: boolean;
   }>,
   today?: string
@@ -164,7 +185,16 @@ export function summarizePromisesByCustomer(
   const list = Array.isArray(promises) ? promises : [];
   const byId: Record<
     string,
-    { customerId: string; customerName: string; brokenPromiseCount: number; openPromiseCount: number }
+    {
+      customerId: string;
+      customerName: string;
+      brokenPromiseCount: number;
+      openPromiseCount: number;
+      remainingAmount: number;
+      brokenRemainingAmount: number;
+      latestPromisedAt: string | null;
+      latestFollowUpAt: string | null;
+    }
   > = {};
   const order: string[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -177,6 +207,10 @@ export function summarizePromisesByCustomer(
         customerName: String(row.customerName || customerId).trim() || customerId,
         brokenPromiseCount: 0,
         openPromiseCount: 0,
+        remainingAmount: 0,
+        brokenRemainingAmount: 0,
+        latestPromisedAt: null,
+        latestFollowUpAt: null,
       };
       order.push(customerId);
     }
@@ -185,8 +219,18 @@ export function summarizePromisesByCustomer(
       const name = String(row.customerName || "").trim();
       if (name) bucket.customerName = name;
     }
-    if (isOpenPromise(row.status, row.followUpAt, today, row.promisedAt)) bucket.openPromiseCount += 1;
-    else if (isPromiseBroken(row.status, row.followUpAt, today, row.promisedAt)) bucket.brokenPromiseCount += 1;
+    const remaining = moneyOrAmount(row);
+    const promisedAt = parseFollowUpAt(row.promisedAt) || null;
+    const followUpAt = parseFollowUpAt(row.followUpAt) || null;
+    bucket.latestPromisedAt = minDate(bucket.latestPromisedAt, promisedAt || followUpAt);
+    bucket.latestFollowUpAt = minDate(bucket.latestFollowUpAt, followUpAt);
+    if (isOpenPromise(row.status, row.followUpAt, today, row.promisedAt)) {
+      bucket.openPromiseCount += 1;
+      bucket.remainingAmount += remaining;
+    } else if (isPromiseBroken(row.status, row.followUpAt, today, row.promisedAt)) {
+      bucket.brokenPromiseCount += 1;
+      bucket.brokenRemainingAmount += remaining;
+    }
   }
   const out: PromiseCustomerSummary[] = [];
   for (let j = 0; j < order.length; j++) {
@@ -197,6 +241,10 @@ export function summarizePromisesByCustomer(
       brokenPromiseCount: row.brokenPromiseCount,
       openPromiseCount: row.openPromiseCount,
       pauseChase: row.openPromiseCount > 0,
+      remainingAmount: row.remainingAmount,
+      brokenRemainingAmount: row.brokenRemainingAmount,
+      latestPromisedAt: row.latestPromisedAt,
+      latestFollowUpAt: row.latestFollowUpAt,
     });
   }
   return out;

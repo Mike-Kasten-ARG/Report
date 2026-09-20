@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
+import { PROMISED_AT_FIELD } from "../../../../lib/collections/ptpWorkflow";
 import { loadPromiseSummaries } from "../../../../lib/collections/store";
 import { demoJson } from "../../../../lib/demo/session";
 
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
     });
     return demoJson({
       field: FOLLOW_UP_AT_FIELD,
+      promisedAtField: PROMISED_AT_FIELD,
       customers: data.customers,
       byCustomerId: data.byCustomerId,
     });

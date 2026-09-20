@@ -506,6 +506,10 @@ export async function loadPromiseSummaries(
           brokenPromiseCount: 0,
           openPromiseCount: 0,
           pauseChase: false,
+          remainingAmount: 0,
+          brokenRemainingAmount: 0,
+          latestPromisedAt: null,
+          latestFollowUpAt: null,
         };
         customers.push(empty);
         byCustomerId[id] = empty;
