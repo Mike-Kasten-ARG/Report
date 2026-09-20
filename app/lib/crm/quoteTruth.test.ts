@@ -74,6 +74,8 @@ test("warehouse quote maps cust_num onto existing customer and SO deep-link", fu
   assert.equal(quote && quote.accountHref, "/crm/accounts/cust-uuid");
   assert.equal(quote && warehouseQuoteMatchesQuery(quote, "361064"), true);
   assert.equal(quote && warehouseQuoteMatchesQuery(quote, "0005502"), true);
+  assert.equal(quote && quote.daysToConvert, 0);
+  assert.equal(quote && quote.soAmount, null);
 });
 
 test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quotes_*", function () {
@@ -101,6 +103,9 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /c\.cust_key = LOWER\(TRIM\(h\.cust_num\)\)/);
   assert.doesNotMatch(src, /keys\.join\(" OR "\)/);
   assert.match(src, /skipSummary/);
+  assert.match(src, /PERCENTILE_CONT\(0\.5\)/);
+  assert.match(src, /soValueJoin/);
+  assert.match(src, /conversion: true/);
 });
 
 test("CRM quotes UI is status+$ only — no commission or GP %", function () {

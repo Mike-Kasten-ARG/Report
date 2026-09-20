@@ -84,6 +84,8 @@ export type CrmQuote = {
   soOrderNum?: string;
   soHref?: string | null;
   convertedEntryDate?: string;
+  soAmount?: number | null;
+  daysToConvert?: number | null;
   dollars?: CrmQuoteDollars;
   sourceTable?: string;
 };

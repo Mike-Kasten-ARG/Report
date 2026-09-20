@@ -12,7 +12,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Open opportunities are deals that are still in Lead or Quote. Won and Lost are closed. Pipeline is the working page — open list, search, create, and the kanban board. Manager Dashboard is the scorecard — KPIs, rep performance, aging, and weighted forecast — not a second deal list. Both read the same book.",
+          text: "Open opportunities are deals that are still in Lead or Quote. Won and Lost are closed. Pipeline is the working page — open list, search, create, and the kanban board. Manager Dashboard is the scorecard — KPIs, rep performance, aging, opportunity conversion, quote → order conversion, and weighted forecast — not a second deal list. Both read the same book. Quote → order numbers live on Quotes and a Manager Dashboard glance; they are not Lead → Quote → Won.",
         },
         {
           type: "p",
@@ -33,7 +33,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "You want open $, weighted pipeline, won/lost this month, or conversion (leads that reached Quote or Won).",
+            "You want open $, weighted pipeline, won/lost this month, or opportunity conversion (leads that reached Quote or Won).",
             "You need to mark a row Won or Lost in one click from the open list.",
             "You are creating a deal: name, account, stage, amount, close date, owner, probability, notes.",
             "You want aging — overdue close dates, 0–30 / 31–60 / 61–90 / 90+ days, or no date.",
@@ -44,7 +44,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Open Quotes when you need quote number and valid-until. Open Audit when you need who created or closed a deal. Open Predict when you want slip risk, not booked open $.",
+          text: "Open Quotes when you need quote number, valid-until, or quote → order conversion (rate, days, expired, SO $). Open Audit when you need who created or closed a deal. Open Predict when you want slip risk, not booked open $.",
         },
       ],
     },

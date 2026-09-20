@@ -266,6 +266,9 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.ok(coaching.indexOf("get_crm_coaching") >= 0);
   const quotes = suggestCrmAskTools("What quotes are open?");
   assert.ok(quotes.indexOf("get_crm_quotes") >= 0);
+  const quoteConversion = suggestCrmAskTools("What is our quote-to-order conversion rate and time to convert?");
+  assert.ok(quoteConversion.indexOf("get_crm_quotes") >= 0);
+  assert.equal(quoteConversion.indexOf("get_crm_open_opps_dash"), -1);
   const prospects = suggestCrmAskTools("What open prospects do we have?");
   assert.ok(prospects.indexOf("get_crm_prospects") >= 0);
   const audit = suggestCrmAskTools("What was just created, won, or lost in the CRM audit?");

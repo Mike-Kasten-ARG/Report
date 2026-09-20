@@ -841,7 +841,7 @@ export async function listCrmQuotes(opts: {
   source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> & {
     warehouseTable?: string;
     ignored?: string[];
-    summary?: { total: number; open: number; expired: number; converted: number; openAmount: number };
+    summary?: import("./quoteTruthModel").CrmWarehouseQuoteSummary;
     truncated?: boolean;
   };
 }> {

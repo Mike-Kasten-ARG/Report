@@ -61,6 +61,7 @@ test("CRM list clients show a timestamp and never leave a blank spinner", functi
   assert.match(quotes, /CrmListPending/);
   assert.match(quotes, /UiError/);
   assert.match(quotes, /CrmEmptyState/);
+  assert.match(quotes, /QuotesConversionPanel/);
   assert.match(quotesPage, /QuotesListClient/);
   assert.doesNotMatch(quotesPage, /listCrmQuotes/);
   assert.match(pending, /Reading the books/);

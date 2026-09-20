@@ -208,8 +208,8 @@ Tools:
 - get_crm_contacts: customer contacts from public.nte_contacts (vendors excluded; name, email, phone, account).
 - get_crm_prospects: open prospects that are not accounts yet (public.crm_prospects).
 - get_crm_opportunities: pipeline rows and stage totals from public.crm_opportunities.
-- get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only).
-- get_crm_open_opps_dash: Manager Dashboard — open $, weighted pipeline, aging, conversion, won/lost MTD.
+- get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only) plus quote→order conversion (rate, time to convert, expired/lost, booked SO $ vs quote $).
+- get_crm_open_opps_dash: Manager Dashboard — open $, weighted pipeline, aging, opportunity conversion, won/lost MTD. Quote→order conversion is get_crm_quotes.
 - get_crm_coaching: manager coaching workspace — conversion, coverage, stale deals, follow-up compliance, salesperson leaderboard. Manager/master book only.
 - get_crm_audit: who added what, and when — creates plus won/lost.
 - get_crm_predictions: CRM-scoped labeled forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps).
@@ -256,14 +256,18 @@ export function suggestCrmAskTools(question: string): string[] {
   if (/contact/.test(q)) addCrmTool(hits, "get_crm_contacts");
   if (/account|credit hold|nte_customer|nte customer/.test(q)) addCrmTool(hits, "get_crm_accounts");
   if (/\bquotes?\b/.test(q) && !/open opportunit/.test(q)) addCrmTool(hits, "get_crm_quotes");
+  if (/time to convert|quote.?to.?order|converted quotes|expired quotes|lost \/ expired/.test(q)) {
+    addCrmTool(hits, "get_crm_quotes");
+  }
   if (
     /coach|win rate|leaderboard|follow-?up compliance|stale opportunit|pipeline coverage/.test(q)
   ) {
     addCrmTool(hits, "get_crm_coaching");
   }
   if (
-    /open opportunit|open-?opps?|pipeline|weighted|conversion|aging|dash/.test(q) ||
-    /open \$|open dollars/.test(q)
+    /open opportunit|open-?opps?|pipeline|weighted|aging|dash/.test(q) ||
+    /open \$|open dollars/.test(q) ||
+    (/conversion/.test(q) && !/\bquotes?\b/.test(q) && !/quote.?to.?order|time to convert/.test(q))
   ) {
     addCrmTool(hits, "get_crm_open_opps_dash");
   }

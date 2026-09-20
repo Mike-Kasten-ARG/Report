@@ -77,6 +77,8 @@ export type CrmWarehouseQuote = {
   soOrderNum: string;
   soHref: string | null;
   convertedEntryDate: string;
+  soAmount: number | null;
+  daysToConvert: number | null;
   sourceTable: typeof CRM_WAREHOUSE_QUOTES_H;
 };
 
@@ -85,12 +87,32 @@ export type CrmWarehouseQuoteDetail = CrmWarehouseQuote & {
   bookedSo: CrmBookedSo | null;
 };
 
+export type CrmQuoteConversionIntel = {
+  convertedCount: number;
+  expiredCount: number;
+  openCount: number;
+  totalCount: number;
+  conversionRatePct: number | null;
+  closedWinRatePct: number | null;
+  medianDaysToConvert: number | null;
+  avgDaysToConvert: number | null;
+  datedConversions: number;
+  undatedConversions: number;
+  convertedQuoteAmount: number | null;
+  expiredAmount: number | null;
+  convertedSoAmount: number | null;
+  convertedWithSo: number;
+  convertedWithoutSo: number;
+  convertedQuoteAmountWithSo: number | null;
+};
+
 export type CrmWarehouseQuoteSummary = {
   total: number;
   open: number;
   expired: number;
   converted: number;
   openAmount: number;
+  conversion: CrmQuoteConversionIntel;
 };
 
 export function isCrmQuoteStatus(value: unknown): value is CrmQuoteStatus {
@@ -132,6 +154,19 @@ export function parseInformDate(value: unknown): string {
     return year + "-" + mdy[1].padStart(2, "0") + "-" + mdy[2].padStart(2, "0");
   }
   return parseDateField(raw);
+}
+
+/** Days from quote_date to converted entry_date. Null when a date is missing or inverted. */
+export function daysBetweenInformDates(from: unknown, to: unknown): number | null {
+  const start = parseInformDate(from);
+  const end = parseInformDate(to);
+  if (!start || !end) return null;
+  const a = Date.parse(start + "T00:00:00.000Z");
+  const b = Date.parse(end + "T00:00:00.000Z");
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const days = Math.round((b - a) / 86400000);
+  if (days < 0) return null;
+  return days;
 }
 
 export function emptyQuoteDollars(): CrmQuoteDollars {
@@ -196,8 +231,23 @@ export function mapWarehouseQuote(row: Record<string, unknown>): CrmWarehouseQuo
     soOrderNum: soOrderNum,
     soHref: soOrderNum ? crmOrderHref(soOrderNum) : null,
     convertedEntryDate: textField(first(row, ["converted_entry_date", "convertedEntryDate", "entry_date"])),
+    soAmount: parseInformMoney(first(row, ["so_ord_val", "soOrdVal", "soAmount"])),
+    daysToConvert: daysToConvertFromRow(row, status === "converted"),
     sourceTable: CRM_WAREHOUSE_QUOTES_H,
   };
+}
+
+function daysToConvertFromRow(row: Record<string, unknown>, converted: boolean): number | null {
+  if (!converted) return null;
+  const raw = first(row, ["days_to_convert", "daysToConvert"]);
+  if (raw != null && raw !== "") {
+    const n = parseInformMoney(raw);
+    if (n != null && n >= 0) return n;
+  }
+  return daysBetweenInformDates(
+    first(row, ["quote_date", "quoteDate"]),
+    first(row, ["converted_entry_date", "convertedEntryDate", "entry_date"])
+  );
 }
 
 export function mapQuoteLine(row: Record<string, unknown>): CrmQuoteLine | null {

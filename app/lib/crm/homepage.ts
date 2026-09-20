@@ -7,6 +7,7 @@
 import type { IconName } from "../icons";
 import { CRM_ACCOUNTS_HREF } from "./accountsRoutes";
 import { formatCrmMoney } from "./opportunityModel";
+import { conversionRatePct, formatConversionPct } from "./quoteConversion";
 import type { OpenOpportunitiesDash } from "./opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "./opportunityRoutes";
 import { CRM_PROSPECT_STATUS_OPEN } from "./prospectModel";
@@ -66,6 +67,7 @@ export type CrmHomepageKpis = {
   openProspects: number | null;
   newProspects: number | null;
   quotes: number | null;
+  quotesConverted: number | null;
 };
 
 export type CrmHomepageKpiCard = {
@@ -104,6 +106,7 @@ export function emptyCrmHomepageKpis(): CrmHomepageKpis {
     openProspects: null,
     newProspects: null,
     quotes: null,
+    quotesConverted: null,
   };
 }
 
@@ -134,6 +137,7 @@ export function buildCrmHomepageKpis(opts: {
   prospects?: Array<{ status?: string | null; createdAt?: string | null }> | null;
   quotes?: Array<{ status?: string | null }> | null;
   quotesCount?: number | null;
+  quotesConverted?: number | null;
   now?: Date;
 }): CrmHomepageKpis {
   const kpis = emptyCrmHomepageKpis();
@@ -158,6 +162,9 @@ export function buildCrmHomepageKpis(opts: {
     kpis.quotes = opts.quotesCount;
   } else if (opts.quotes) {
     kpis.quotes = opts.quotes.length;
+  }
+  if (opts.quotesConverted != null && Number.isFinite(opts.quotesConverted)) {
+    kpis.quotesConverted = opts.quotesConverted;
   }
   return kpis;
 }
@@ -200,7 +207,15 @@ export function crmHomepageKpiCards(kpis: CrmHomepageKpis): CrmHomepageKpiCard[]
       id: "quotes",
       title: "Quotes",
       value: formatCrmHomepageCount(kpis.quotes),
-      subtitle: "Warehouse quotes — open, expired, converted.",
+      subtitle:
+        kpis.quotes == null
+          ? "Warehouse quotes — open, expired, converted."
+          : kpis.quotes === 0
+            ? "No warehouse quotes in this book."
+            : kpis.quotesConverted == null
+              ? "Warehouse quotes — open, expired, converted."
+              : formatConversionPct(conversionRatePct(kpis.quotesConverted, kpis.quotes)) +
+                " converted · warehouse quote book.",
       href: CRM_QUOTES_HREF,
     },
   ];

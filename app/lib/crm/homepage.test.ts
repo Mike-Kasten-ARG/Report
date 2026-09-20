@@ -76,6 +76,7 @@ test("homepage KPIs use open opps, pipeline $, and cheap prospect/quote counts",
     ],
     quotes: [{ status: "Open" }, { status: "Open" }],
     quotesCount: 12227,
+    quotesConverted: 1223,
     now: now,
   });
   assert.equal(kpis.openOpportunities, 2);
@@ -84,6 +85,9 @@ test("homepage KPIs use open opps, pipeline $, and cheap prospect/quote counts",
   assert.equal(kpis.openProspects, 2);
   assert.equal(kpis.newProspects, 2);
   assert.equal(kpis.quotes, 12227);
+  assert.equal(kpis.quotesConverted, 1223);
+  assert.match(crmHomepageKpiCards(kpis).find(function (card) { return card.id === "quotes"; })?.subtitle || "", /10\.0% converted/);
+  assert.match(crmHomepageKpiCards({ ...emptyCrmHomepageKpis(), quotes: 0 }).find(function (card) { return card.id === "quotes"; })?.subtitle || "", /No warehouse quotes/);
   assert.equal(formatCrmHomepageCount(kpis.openOpportunities), "2");
   assert.equal(formatCrmHomepageMoney(kpis.pipelineAmount), "$5,000");
   assert.equal(formatCrmHomepageCount(null), "—");

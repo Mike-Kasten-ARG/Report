@@ -28,8 +28,8 @@ export default function CrmQuotesPage({
         Warehouse quote book from <code className="text-white/80">public.nte_quotes_h</code>. Status is{" "}
         <code className="text-white/80">open</code>, <code className="text-white/80">expired</code>, or{" "}
         <code className="text-white/80">converted</code> — converted table wins over status letters. Account joins
-        existing <code className="text-white/80">nte_customer.cust_num</code>. Converted quotes deep-link the booked
-        SO.
+        existing <code className="text-white/80">nte_customer.cust_num</code>. Conversion KPIs count converted quotes,
+        time to convert, expired (lost on this book), and booked SO $ vs quote $ when the extract is present.
       </CrmPageHeader>
       <QuotesSearchForm q={q} status={status} owner={owner} />
       <p className="mt-4 text-sm text-m-text-muted">

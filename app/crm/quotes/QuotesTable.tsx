@@ -2,6 +2,7 @@ import Link from "next/link";
 import { UiEmpty } from "../../components/UiStates";
 import type { CrmQuote } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
+import { formatDaysToConvert } from "../../lib/crm/quoteConversion";
 import { displayCompanyName, displayStatus, displayText } from "../../lib/format/quality";
 import { crmOpportunityHref, crmQuoteHref } from "../../lib/crm/opportunityRoutes";
 
@@ -18,9 +19,13 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
     return <UiEmpty>{empty || "No quotes found for this tenant."}</UiEmpty>;
   }
 
+  const showConversionCols = quotes.some(function (quote) {
+    return !!quote.converted || quote.status === "converted";
+  });
+
   return (
     <div className="overflow-x-auto table-scroll">
-      <table className="w-full min-w-[52rem] text-sm">
+      <table className={"w-full text-sm " + (showConversionCols ? "min-w-[58rem]" : "min-w-[52rem]")}>
         <thead>
           <tr className="border-b border-m-border">
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Quote</th>
@@ -28,6 +33,7 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Status</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">$</th>
             <th className="px-4 py-3 text-left font-medium text-m-text-muted">Booked SO</th>
+            {showConversionCols ? <th className="px-4 py-3 text-left font-medium text-m-text-muted">Days</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -77,7 +83,13 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                     <span className="text-white/90">—</span>
                   )}
                 </td>
-              </tr>
+                {showConversionCols ? (
+                  <td className="px-4 py-3 text-white/90">
+                    {quote.converted || quote.status === "converted"
+                      ? formatDaysToConvert(quote.daysToConvert)
+                      : "—"}
+                  </td>
+                ) : null}
             );
           })}
         </tbody>

@@ -21,6 +21,7 @@ import { namedAccountFromPrepMeetingQuestion } from "./meetingBrief";
 import { loadCrmMeetingPrep } from "./meetingPrepLoad";
 import { listCrmAuditEvents } from "./audit";
 import { loadCrmContacts } from "./contacts";
+import { compactQuoteConversionForAsk } from "./quoteConversion";
 import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import { listCrmProspects } from "./prospects";
@@ -370,7 +371,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
   {
     name: "get_crm_quotes",
     description:
-      "Ask Mike CRM quotes from public.nte_quotes_h: open/expired/converted and $ only. Signed-in book.",
+      "Ask Mike CRM quotes from public.nte_quotes_h: open/expired/converted and $. Quote→order conversion: count, rate, days to convert, expired (warehouse lost), booked SO $ vs quote $. Signed-in book.",
     parameters: {
       type: "object",
       properties: {
@@ -392,10 +393,13 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       });
       return {
         ok: true,
-        data: Object.assign(compactQuotesForAsk(loaded.quotes), loaded.source.summary || {}),
+        data: Object.assign(compactQuotesForAsk(loaded.quotes), loaded.source.summary || {}, {
+          conversion: compactQuoteConversionForAsk(loaded.source.summary && loaded.source.summary.conversion),
+        }),
         sources: [src("CRM Quotes", CRM_QUOTES_HREF, "nte_quotes_h")],
         nextSteps: [
           step("Open Quotes", CRM_QUOTES_HREF),
+          step("Open converted quotes", CRM_QUOTES_HREF + "?status=converted"),
           step("Open pipeline", CRM_OPPORTUNITIES_HREF),
         ],
       };
