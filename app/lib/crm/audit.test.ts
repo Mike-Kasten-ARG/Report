@@ -164,6 +164,19 @@ test("map and derived rows keep timestamp, actor, event, entity, summary", funct
   assert.equal(derived.id, "derived:contact:c9");
   assert.equal(derived.entityHref, "/crm/contacts?id=c9");
   assert.equal(derived.actorLabel, "");
+  const derivedActor = derivedCrmAuditEvent({
+    eventType: "opportunity.created",
+    entityType: "opportunity",
+    entityId: "opp-9",
+    summary: "Opportunity added: Acme",
+    createdAt: "2026-09-16T11:00:00.000Z",
+    tenantId: "57baba9b-11f3-4fb2-af43-a0354a48421b",
+    actorId: "u-pat",
+    actorLabel: "pat",
+  });
+  assert.equal(derivedActor.actorId, "u-pat");
+  assert.equal(derivedActor.actorLabel, "pat");
+  assert.equal(crmAuditActorDisplay(derivedActor), "pat");
 });
 
 test("empty stored audit feed falls back to derived creates, then prefers stored", function () {
@@ -212,6 +225,9 @@ test("audit SQL is schema-locked: existing Hermes table, tenant_id uuid, no CREA
   assert.match(src, /\$1::uuid/);
   assert.match(src, /actor_id/);
   assert.match(src, /actor_label/);
+  assert.match(src, /actor_user_id/);
+  assert.match(src, /actor_text/);
+  assert.match(src, /created_by/);
   assert.match(src, /resolveCrmTenantId/);
   assert.equal(isCrmAuditTenantUuid(CRM_YB_TENANT_ID), true);
   assert.equal(isCrmAuditTenantUuid("yb"), false);

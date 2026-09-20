@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { resolveSessionCrmScope } from "../../lib/crm/accountsAuth";
 import { canAccessTab } from "../../lib/nav/tabs";
 import { parseYearMonth } from "../../lib/db";
 import { runCrmPredictions } from "../../lib/predictive/crm";
@@ -23,9 +24,10 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const surface = String(searchParams.get("surface") || "").trim();
     if (surface === "crm") {
-      if (tenant && !tenant.isMaster) {
-        return NextResponse.json({ error: "CRM is master-only." }, { status: 403 });
-      }
+      const crmScope = await resolveSessionCrmScope({
+        isMaster: tenant ? tenant.isMaster : false,
+        tenantId: tenant ? tenant.tenantId : "",
+      });
       const result = await runCrmPredictions({
         request: request,
         companyTag: scoped.companyTag,
@@ -35,8 +37,9 @@ export async function GET(request: Request) {
         salesman: "all",
         branch: "all",
         allowedTabs: tenant ? tenant.allowedTabs : null,
-        isMaster: tenant ? tenant.isMaster : true,
+        isMaster: tenant ? tenant.isMaster : false,
         surface: "crm",
+        scope: crmScope,
       });
       return NextResponse.json(result);
     }

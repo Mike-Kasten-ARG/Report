@@ -306,15 +306,20 @@ test("parseOpportunityWrite and parseQuoteWrite accept create/edit bodies", func
   assert.equal(isWriteParseError(quoteMissing), true);
 });
 
-test("opportunity book scope matches nte_customer cust_num, not opportunity.owner", function () {
+test("opportunity book scope matches nte_customer cust_num or opportunity.owner codes", function () {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "opportunities.ts"), "utf8");
   assert.match(src, /customerBookWhere/);
+  assert.match(src, /ownerBookWhere/);
+  assert.match(src, /opportunityBookWhere/);
   assert.match(src, /customerNums/);
   assert.match(src, /scope: opts\.scope/);
   assert.match(src, /listCrmOpportunityStages/);
   assert.match(src, /o\.\$\{ident\(cols\.stage\)\}::text AS stage/);
+  assert.match(src, /created_by/);
+  assert.match(src, /crmAuthenticatedActor/);
   assert.doesNotMatch(src, /customerSalesmanWhere/);
   assert.doesNotMatch(src, /CUST_SALESMAN/);
+  assert.doesNotMatch(src, /ALTER TABLE/i);
 });
 
 test("quotes list is chrome-first and warehouse loader can skip the COUNT", function () {

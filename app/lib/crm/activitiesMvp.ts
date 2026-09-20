@@ -7,6 +7,7 @@
  * Client UI must import activitiesMvpModel.ts — do not import this file from "use client".
  */
 
+import { crmScopeAllowsCustomer, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { getCrmAccount } from "./accounts";
 import { crmTenantMatchers } from "./accountsModel";
 import {
@@ -258,6 +259,7 @@ export type ListCrmFollowUpsOpts = {
   due?: CrmTodayDueFilter | "all" | null;
   asOf?: string | null;
   limit?: number;
+  scope?: CrmBookScope | null;
 };
 
 function followUpNyDateSql(cols: ActivityColumns): string {
@@ -323,7 +325,7 @@ async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<List
   if (!keys.length) return opts;
   for (let i = 0; i < keys.length; i++) {
     try {
-      const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: keys[i] });
+      const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: keys[i], scope: opts.scope });
       if (!account) continue;
       add(account.informCustomerId);
       add(account.accountNumber);
@@ -423,9 +425,10 @@ export async function lastActivityAtByOpportunityIds(opts: {
 export async function requireCrmFollowUpAccount(opts: {
   tenantId: string;
   accountCustNum: unknown;
+  scope?: CrmBookScope | null;
 }): Promise<string> {
   const accountCustNum = requireAccountCustNum(opts.accountCustNum);
-  const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountCustNum });
+  const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountCustNum, scope: opts.scope });
   if (!account) throw new Error("Account not found");
   return account.nteCustomerId || accountCustNum;
 }
@@ -433,9 +436,10 @@ export async function requireCrmFollowUpAccount(opts: {
 export async function loadCrmFollowUpOpportunity(opts: {
   tenantId: string;
   opportunityId: unknown;
+  scope?: CrmBookScope | null;
 }): Promise<{ opportunityId: string; accountCustNum: string }> {
   const opportunityId = requireOpportunityId(opts.opportunityId);
-  const existing = await getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+  const existing = await getCrmOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId, scope: opts.scope });
   if (!existing || !existing.opportunity) throw new Error("Opportunity not found");
   return {
     opportunityId: existing.opportunity.id || opportunityId,
@@ -446,6 +450,7 @@ export async function loadCrmFollowUpOpportunity(opts: {
 export async function requireCrmFollowUpOpportunity(opts: {
   tenantId: string;
   opportunityId: unknown;
+  scope?: CrmBookScope | null;
 }): Promise<{ opportunityId: string; accountCustNum: string }> {
   const existing = await loadCrmFollowUpOpportunity(opts);
   if (!existing.accountCustNum) throw new Error("opportunity has no account");
@@ -456,11 +461,16 @@ export async function requireCrmFollowUpParents(opts: {
   tenantId: string;
   accountCustNum: unknown;
   opportunityId?: unknown;
+  scope?: CrmBookScope | null;
 }): Promise<{ accountCustNum: string; opportunityId: string | null }> {
   const accountCustNum = await requireCrmFollowUpAccount(opts);
   const opportunityId = text(opts.opportunityId);
   if (!opportunityId) return { accountCustNum: accountCustNum, opportunityId: null };
-  const opp = await requireCrmFollowUpOpportunity({ tenantId: opts.tenantId, opportunityId: opportunityId });
+  const opp = await requireCrmFollowUpOpportunity({
+    tenantId: opts.tenantId,
+    opportunityId: opportunityId,
+    scope: opts.scope,
+  });
   if (opp.accountCustNum !== accountCustNum) {
     throw new Error("opportunity does not belong to this account");
   }
@@ -475,11 +485,13 @@ export async function createCrmFollowUp(input: {
   type?: unknown;
   body: unknown;
   followUpAt?: unknown;
+  scope?: CrmBookScope | null;
 }): Promise<CrmFollowUp> {
   const parents = await requireCrmFollowUpParents({
     tenantId: input.tenantId,
     accountCustNum: input.accountCustNum,
     opportunityId: input.opportunityId,
+    scope: input.scope,
   });
   const accountCustNum = parents.accountCustNum;
   const body = requireCrmFollowUpBody(input.body);
@@ -668,6 +680,7 @@ export async function listCrmTodayFollowUps(opts: {
   asOf?: string | null;
   due?: unknown;
   limit?: number;
+  scope?: CrmBookScope | null;
 }): Promise<{
   asOf: string;
   timezone: typeof CRM_TODAY_TZ;
@@ -687,6 +700,7 @@ export async function listCrmTodayFollowUps(opts: {
     dueOnly: true,
     dueOnOrBefore: due ? null : asOf,
     limit: limit,
+    scope: opts.scope,
   });
   let nextActions: CrmTodayItem[] = [];
   try {
@@ -721,7 +735,10 @@ export async function listCrmTodayFollowUps(opts: {
   } catch {
     stages = {};
   }
-  const liveItems = applyLiveOpportunityStages(items, stages);
+  const liveItems = applyLiveOpportunityStages(items, stages).filter(function (row) {
+    if (crmScopeSeesAll(opts.scope)) return true;
+    return crmScopeAllowsCustomer(opts.scope, row.accountCustNum);
+  });
   liveItems.sort(compareCrmTodayItems);
   const overdue: CrmTodayItem[] = [];
   const dueToday: CrmTodayItem[] = [];

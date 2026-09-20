@@ -22,7 +22,12 @@ import {
 import { crmOpportunityAccountHref, crmOpportunityHref, crmQuoteHref } from "./opportunityRoutes";
 import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./schemaErrors";
 import { asCrmQuote, getWarehouseQuote, listWarehouseQuotes } from "./quoteTruth";
-import { crmScopeAllowsCustomer, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
+import {
+  crmAuthenticatedActor,
+  crmScopeAllowsCustomer,
+  crmScopeSeesAll,
+  type CrmBookScope,
+} from "../auth/crmRoles";
 
 export type { CrmOpportunity, CrmQuote, OpportunityPipeline } from "./opportunityModel";
 export { CRM_OPPORTUNITY_STAGES, CRM_OPEN_OPPORTUNITY_STAGES } from "./opportunityModel";
@@ -42,6 +47,7 @@ type OpportunityColumns = {
   closeDate: string | null;
   probability: string | null;
   owner: string | null;
+  createdBy: string | null;
   notes: string | null;
   lostReason: string | null;
   nextAction: string | null;
@@ -85,6 +91,7 @@ const OPP_AMOUNT = ["amount", "value", "expected_amount", "est_amount", "total",
 const OPP_CLOSE = ["expected_close_date", "close_date", "close_dt", "expected_close", "target_close_date"];
 const OPP_PROB = ["probability", "win_probability", "win_pct"];
 const OPP_OWNER = ["owner", "owner_name", "assigned_to", "salesperson", "salesman"];
+const OPP_CREATED_BY = ["created_by", "createdby", "created_by_id", "actor_id"];
 const OPP_NOTES = ["notes", "description", "comments"];
 const OPP_LOST = ["lost_reason", "loss_reason"];
 const OPP_NEXT_ACTION = ["next_action", "nextaction"];
@@ -199,6 +206,7 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
     closeDate: pickColumn(available, OPP_CLOSE),
     probability: pickColumn(available, OPP_PROB),
     owner: pickColumn(available, OPP_OWNER),
+    createdBy: pickColumn(available, OPP_CREATED_BY),
     notes: pickColumn(available, OPP_NOTES),
     lostReason: pickColumn(available, OPP_LOST),
     nextAction: pickColumn(available, OPP_NEXT_ACTION),
@@ -291,7 +299,16 @@ function customerBookFields(cust: CustomerColumns): string[] {
   return out;
 }
 
-/** Salesperson book = Inform cust_num from nte_so_h, matched onto nte_customer. */
+function salesmanKeysInSql(keys: string[], params: unknown[]): string {
+  params.push(keys.join("\u001f"));
+  return (
+    "(SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
+    params.length +
+    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)"
+  );
+}
+
+/** Salesperson/manager book = Inform cust_num from nte_so_h, matched onto nte_customer. */
 function customerBookWhere(
   cust: CustomerColumns | null,
   oppCustomerCol: string | null,
@@ -304,16 +321,42 @@ function customerBookWhere(
   if (!cust || !oppCustomerCol) return "FALSE";
   const fields = customerBookFields(cust);
   if (!fields.length) return "FALSE";
-  params.push(nums.join("\u001f"));
-  const inList =
-    "(SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
-    params.length +
-    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)";
+  const inList = salesmanKeysInSql(nums, params);
   const parts: string[] = [];
   for (let i = 0; i < fields.length; i++) {
     parts.push("LOWER(TRIM(COALESCE(c." + ident(fields[i]) + "::text, ''))) IN " + inList);
   }
   return "(" + parts.join(" OR ") + ")";
+}
+
+/** Assigned opps also match owner codes (H, Ct, Sb). Unassigned is not a team code. */
+function ownerBookWhere(
+  ownerCol: string | null,
+  scope: CrmBookScope | null | undefined,
+  params: unknown[],
+  alias = "o"
+): string {
+  if (crmScopeSeesAll(scope)) return "TRUE";
+  const keys = scope && scope.salesmanKeys ? scope.salesmanKeys : [];
+  if (!keys.length || !ownerCol) return "FALSE";
+  const inList = salesmanKeysInSql(keys, params);
+  return "LOWER(TRIM(COALESCE(" + alias + "." + ident(ownerCol) + "::text, ''))) IN " + inList;
+}
+
+function opportunityBookWhere(
+  cust: CustomerColumns | null,
+  oppCustomerCol: string | null,
+  ownerCol: string | null,
+  scope: CrmBookScope | null | undefined,
+  params: unknown[]
+): string {
+  if (crmScopeSeesAll(scope)) return "TRUE";
+  const customerSql = customerBookWhere(cust, oppCustomerCol, scope, params);
+  const ownerSql = ownerBookWhere(ownerCol, scope, params, "o");
+  if (customerSql === "FALSE" && ownerSql === "FALSE") return "FALSE";
+  if (customerSql === "FALSE") return ownerSql;
+  if (ownerSql === "FALSE") return customerSql;
+  return "(" + customerSql + " OR " + ownerSql + ")";
 }
 
 function tenantWhere(col: string | null, matchers: string[], params: unknown[], alias?: string): string {
@@ -536,7 +579,7 @@ export async function listCrmOpportunities(opts: {
   const params: unknown[] = [];
   const where = [
     tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o"),
-    customerBookWhere(cust, cols.nteCustomerId, opts.scope, params),
+    opportunityBookWhere(cust, cols.nteCustomerId, cols.owner, opts.scope, params),
   ];
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
   params.push(limit);
@@ -611,7 +654,7 @@ export async function getCrmOpportunity(opts: {
   const where = [
     "o." + ident(cols.id) + "::text = $1",
     tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o"),
-    customerBookWhere(cust, cols.nteCustomerId, opts.scope, params),
+    opportunityBookWhere(cust, cols.nteCustomerId, cols.owner, opts.scope, params),
   ];
   const rows = await queryRows(
     sql,
@@ -953,9 +996,12 @@ export async function createCrmOpportunity(opts: {
   tenantId: string;
   write: CrmOpportunityWrite;
   scope?: CrmBookScope | null;
+  actorId?: string | null;
+  actorLabel?: string | null;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
   const sql = getCrmSql() as any;
   const cols = await loadOpportunityColumns(sql);
+  const actor = crmAuthenticatedActor({ userId: opts.actorId, username: opts.actorLabel });
   const stage = parseOpportunityStage(isRetiredQualifiedStage(opts.write.stage) ? "Quote" : opts.write.stage);
   const insertCols: string[] = [];
   const values: string[] = [];
@@ -1003,9 +1049,19 @@ export async function createCrmOpportunity(opts: {
     params.push(opts.write.probability);
     values.push("$" + params.length);
   }
-  if (cols.owner && opts.write.owner) {
-    insertCols.push(ident(cols.owner));
-    params.push(opts.write.owner);
+  if (cols.owner) {
+    const owner =
+      textField(opts.write.owner) ||
+      (opts.scope && opts.scope.salesmanKeys && opts.scope.salesmanKeys[0] ? opts.scope.salesmanKeys[0] : "");
+    if (owner) {
+      insertCols.push(ident(cols.owner));
+      params.push(owner);
+      values.push("$" + params.length);
+    }
+  }
+  if (cols.createdBy && actor.actorLabel) {
+    insertCols.push(ident(cols.createdBy));
+    params.push(actor.actorLabel);
     values.push("$" + params.length);
   }
   if (cols.notes && opts.write.notes) {

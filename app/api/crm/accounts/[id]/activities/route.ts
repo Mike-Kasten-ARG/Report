@@ -20,12 +20,14 @@ export async function GET(request: Request, context: { params: { id: string } })
     const accountCustNum = await requireCrmFollowUpAccount({
       tenantId: gated.tenantId,
       accountCustNum: decodeURIComponent(String((context.params && context.params.id) || "")),
+      scope: gated.scope,
     });
     const { searchParams } = new URL(request.url);
     const activities = await listCrmFollowUps({
       tenantId: gated.tenantId,
       accountCustNum: accountCustNum,
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,
+      scope: gated.scope,
     });
     return demoJson(
       {
@@ -54,6 +56,7 @@ export async function POST(request: Request, context: { params: { id: string } }
       tenantId: gated.tenantId,
       createdBy: gated.username,
       accountCustNum: accountCustNum,
+      scope: gated.scope,
       opportunityId: body && (body.opportunityId || body.opportunity_id),
       type: body && (body.type || body.noteType || body.note_type),
       body: body && (body.body || body.text || body.note),

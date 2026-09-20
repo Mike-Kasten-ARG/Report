@@ -4,6 +4,7 @@
  * account_cust_num is Inform cust_num text — match aliases, never require uuid.
  */
 
+import type { CrmBookScope } from "../auth/crmRoles";
 import { pickAccountByDemoOverlayName } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { getCrmAccount, listCrmAccounts } from "./accounts";
@@ -32,6 +33,7 @@ export type LoadCrmAccountPrepOpts = {
   tenantId: string;
   companyTag: string | null;
   accountId: string;
+  scope?: CrmBookScope | null;
 };
 
 function asAccount(row: CrmAccount | null): CrmAccountPrepAccount | null {
@@ -48,17 +50,18 @@ export async function resolveCrmPrepAccount(opts: {
   tenantId: string;
   accountId: string;
   demoMode?: boolean;
+  scope?: CrmBookScope | null;
 }): Promise<CrmAccount | null> {
   const key = String(opts.accountId || "").trim();
   if (!key) return null;
-  const direct = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: key });
+  const direct = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: key, scope: opts.scope });
   if (direct) return direct;
-  const listed = await listCrmAccounts({ tenantId: opts.tenantId, q: key, limit: 40 });
+  const listed = await listCrmAccounts({ tenantId: opts.tenantId, q: key, limit: 40, scope: opts.scope });
   const demoMode = opts.demoMode == null ? await sessionDemoEnabled() : !!opts.demoMode;
   const fromListed = pickResolvedCrmPrepAccount(listed, key, demoMode);
   if (fromListed) return fromListed;
   if (demoMode) {
-    const book = await listCrmAccounts({ tenantId: opts.tenantId, q: "", limit: 500 });
+    const book = await listCrmAccounts({ tenantId: opts.tenantId, q: "", limit: 500, scope: opts.scope });
     const fromOverlay = pickAccountByDemoOverlayName(book, key);
     if (fromOverlay) return fromOverlay;
   }
@@ -77,7 +80,7 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
   const accountId = String(opts.accountId || "").trim();
   if (!accountId) return { ok: false, error: "An account is required to prep a talk track." };
 
-  const account = await resolveCrmPrepAccount({ tenantId: opts.tenantId, accountId: accountId });
+  const account = await resolveCrmPrepAccount({ tenantId: opts.tenantId, accountId: accountId, scope: opts.scope });
   if (!account) return { ok: false, error: "Account not found" };
 
   const keys = crmAccountPrepMatchKeys(account, accountId);
@@ -115,6 +118,7 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
       tenantId: opts.tenantId,
       q: inform || account.nteCustomerId || accountId,
       limit: 80,
+      scope: opts.scope,
     });
     const scoped = loaded.opportunities.filter(function (row) {
       return keys.indexOf(row.nteCustomerId) >= 0 || !row.nteCustomerId;
