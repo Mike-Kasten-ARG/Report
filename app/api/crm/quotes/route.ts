@@ -4,7 +4,9 @@ import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/audi
 import { CRM_QUOTES_FULL_LIMIT, CRM_QUOTES_LITE_LIMIT, parseLiteFlag } from "../../../lib/crm/chromeLoad";
 import { createCrmQuote, getCrmOpportunity, listCrmQuotes } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../lib/crm/opportunityModel";
-import { crmOpportunityHref, quoteStatusFromParams, searchQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { crmOpportunityHref, ownerFilterFromParams, quoteStatusFromParams, searchQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { quoteMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
+import { scopeForOwnerFilter } from "../../../lib/crm/rolePreviewApply";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
 
@@ -19,9 +21,11 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
     const status = quoteStatusFromParams({ status: searchParams.get("status") || "" });
+    const owner = ownerFilterFromParams(searchParams);
     const opportunityId = String(searchParams.get("opportunityId") || searchParams.get("opportunity_id") || "").trim();
     const lite = parseLiteFlag(searchParams.get("lite"));
-    const data = await listCrmQuotes({
+    const narrowed = await scopeForOwnerFilter(gated.scope, owner, { tenantId: gated.tenantId });
+    const listOpts = {
       tenantId: gated.tenantId,
       q: q,
       status: status || null,
@@ -29,12 +33,20 @@ export async function GET(request: Request) {
       limit: lite ? CRM_QUOTES_LITE_LIMIT : CRM_QUOTES_FULL_LIMIT,
       skipSummary: lite,
       scope: gated.scope,
-    });
+    };
+    if (owner) listOpts.scope = narrowed.scope;
+    const data = await listCrmQuotes(listOpts);
+    if (owner) {
+      data.quotes = data.quotes.filter(function (quote) {
+        return quoteMatchesOwnerFilter(quote, owner, narrowed.assignedNums);
+      });
+    }
     const summary = data.source && data.source.summary;
     return demoJson({
       quotes: data.quotes,
       q: q,
       status: status,
+      owner: owner,
       opportunityId: opportunityId,
       tenantId: gated.tenantId,
       lite: lite,

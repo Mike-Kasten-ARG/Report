@@ -30,12 +30,24 @@ export function liteTotalGuess(page: number, pageSize: number, rowCount: number,
   return truncated ? shown + 1 : shown;
 }
 
-export function accountsEmptyCopy(q?: string | null): { title: string; body: string } {
+export function accountsEmptyCopy(
+  q?: string | null,
+  opts?: { owner?: string | null; scoped?: boolean }
+): { title: string; body: string } {
   const query = String(q == null ? "" : q).trim();
-  if (query) {
+  const owner = String(opts && opts.owner != null ? opts.owner : "").trim();
+  if (query || owner) {
     return {
       title: "No matching accounts",
-      body: "Nothing in this tenant matches “" + query + "”. Try a different name or account number.",
+      body: query
+        ? "Nothing in this book matches “" + query + "”" + (owner ? " for owner " + owner : "") + "."
+        : "No accounts for owner " + owner + " in this book.",
+    };
+  }
+  if (opts && opts.scoped) {
+    return {
+      title: "No accounts in this book",
+      body: "Your assigned book has no accounts yet. Ask a manager if a customer should be on your list.",
     };
   }
   return {
@@ -75,15 +87,29 @@ export function activityEmptyCopy(): { title: string; body: string } {
   };
 }
 
-export function quotesEmptyCopy(opts?: { q?: string | null; status?: string | null }): { title: string; body: string } {
+export function quotesEmptyCopy(opts?: {
+  q?: string | null;
+  status?: string | null;
+  owner?: string | null;
+  scoped?: boolean;
+}): { title: string; body: string } {
   const query = String(opts && opts.q != null ? opts.q : "").trim();
   const status = String(opts && opts.status != null ? opts.status : "").trim();
-  if (query || status) {
+  const owner = String(opts && opts.owner != null ? opts.owner : "").trim();
+  if (query || status || owner) {
     return {
       title: "No matching quotes",
       body: query
-        ? "Nothing in this tenant matches “" + query + "”" + (status ? " (" + status + ")" : "") + "."
-        : "No " + status + " quotes in this tenant.",
+        ? "Nothing in this book matches “" + query + "”" + (status ? " (" + status + ")" : "") + (owner ? " for owner " + owner : "") + "."
+        : owner
+          ? "No" + (status ? " " + status : "") + " quotes for owner " + owner + " in this book."
+          : "No " + status + " quotes in this book.",
+    };
+  }
+  if (opts && opts.scoped) {
+    return {
+      title: "No quotes in this book",
+      body: "Your assigned book has no warehouse quotes yet.",
     };
   }
   return {

@@ -57,7 +57,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
           items: [
             "From Home, use Work the pipeline, Manager Dashboard, or the Pipeline tile.",
             "From the header, click Pipeline for the board and list, or Manager Dashboard for KPIs and owner scorecards.",
-            "Search by name or account. Stage filters (when offered) narrow the board. Use Stale only to hide deals that still have a recent logged call, email, or note.",
+            "Search by name or account. Owner chips (H, Ct, Sb, Unassigned) narrow the open list or scorecard to that Inform owner — they are not Master. Stage filters (when offered) narrow the board. Use Stale only to hide deals that still have a recent logged call, email, or note.",
             "Create an opportunity with the form on Pipeline: pick an account from the book, set amount and close date.",
             "On a row, click the name for detail (stage control, fields, account variance, quotes). Use one-click Won / Lost on the open list when you do not need the full page.",
             "Read Account YTD after the list paints — Soft / Up / Flat is invoice-line dollars vs last year, not the opportunity amount. Click the chip to open the account.",

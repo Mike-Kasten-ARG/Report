@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import CrmCaptureBanner from "../../components/crm/CrmCaptureBanner";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import { CRM_CAPTURE_HREF } from "../../lib/crm/captureModel";
 import { CRM_TODAY_HREF } from "../../lib/crm/nav";
 import CrmActivityClient from "./CrmActivityClient";
 
@@ -40,8 +42,15 @@ export default function CrmActivityPage({
         <Link href={CRM_TODAY_HREF} className="text-m-accent hover:underline">
           Today
         </Link>{" "}
-        for today’s calls.
+        for today’s calls.{" "}
+        <Link href={CRM_CAPTURE_HREF} className="text-m-accent hover:underline">
+          Connect mailbox + calendar
+        </Link>{" "}
+        to capture emails and meetings onto accounts and opportunities.
       </CrmPageHeader>
+      <div className="mt-6">
+        <CrmCaptureBanner />
+      </div>
       <div className="mt-6">
         <CrmActivityClient
           initialEntityType={firstParam(searchParams.entityType) || firstParam(searchParams.entity_type)}

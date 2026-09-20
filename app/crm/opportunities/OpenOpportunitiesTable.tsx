@@ -10,16 +10,19 @@ import OpportunityStaleBadge from "../../components/crm/OpportunityStaleBadge";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney, hasRequiredNextAction } from "../../lib/crm/opportunityModel";
 import { formatDate } from "../../lib/format/display";
-import { displayCompanyName, displayPersonName } from "../../lib/format/quality";
+import { displayCrmOwner } from "../../lib/crm/ownerFilters";
+import { displayCompanyName } from "../../lib/format/quality";
 import { crmOpportunityApiHref, crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
 import { staleEmptyCopy, type CrmStaleOpportunity } from "../../lib/crm/stalePipeline";
 
 export default function OpenOpportunitiesTable({
   opportunities,
   staleOnly,
+  owner,
 }: {
   opportunities: Array<CrmOpportunity | CrmStaleOpportunity>;
   staleOnly?: boolean;
+  owner?: string;
 }) {
   const variance = useDeskOpportunityVariance(opportunities);
   const router = useRouter();
@@ -55,7 +58,15 @@ export default function OpenOpportunitiesTable({
   }
 
   if (!opportunities.length) {
-    return <UiEmpty>{staleOnly ? staleEmptyCopy() : "No open opportunities yet."}</UiEmpty>;
+    return (
+      <UiEmpty>
+        {staleOnly
+          ? staleEmptyCopy()
+          : owner
+            ? "No open opportunities for owner " + owner + " in this book."
+            : "No open opportunities yet."}
+      </UiEmpty>
+    );
   }
 
   return (
@@ -121,7 +132,7 @@ export default function OpenOpportunitiesTable({
                   </td>
                   <td className="px-4 py-3 text-white/90">{opp.stage}</td>
                   <td className="px-4 py-3 tabular-nums text-white/90">{formatCrmMoney(opp.amount)}</td>
-                  <td className="px-4 py-3 text-white/90">{displayPersonName(opp.owner, { empty: "Unassigned" })}</td>
+                  <td className="px-4 py-3 text-white/90">{displayCrmOwner(opp.owner)}</td>
                   <td className="px-4 py-3 text-white/90">{formatDate(opp.closeDate)}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">

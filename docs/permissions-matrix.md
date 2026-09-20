@@ -74,6 +74,8 @@ CRM is status + $ only. Not a CRM object:
 
 Owner DDL for CRM #2 (`account_cust_num`, `follow_up_at`, `next_action*`) is additive on `crm_*` only. See [`docs/crm-hermes-sql.md`](crm-hermes-sql.md).
 
+Email + calendar capture is additive on the same `crm_activities` row (`source`, `external_id`, `provider`, `thread_id`, `occurred_at`) plus `public.crm_mailbox_connections` for OAuth tokens. No `NTE_*` ALTER. No commissions.
+
 ### Collections extras after the 2026-09-16 pack
 
 Still `DATABASE_URL` (not CRM). Probe first; skip CREATE when the table exists. **RLS NOT enabled.**

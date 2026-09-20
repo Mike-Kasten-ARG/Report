@@ -1,0 +1,616 @@
+/**
+ * Email + calendar capture on public.crm_activities + public.crm_mailbox_connections.
+ * Probe columns. Never CREATE/ALTER at request time. Never touch NTE_* schema.
+ * Client UI must import captureModel.ts / captureClient.ts — not this file.
+ */
+
+import { listCrmAccounts } from "./accounts";
+import { crmTenantMatchers } from "./accountsModel";
+import {
+  CRM_CAPTURE_TABLE,
+  CRM_MAILBOX_TABLE,
+  captureItemKey,
+  formatCapturedActivityBody,
+  matchCaptureTargets,
+  normalizeCaptureEmail,
+  parseCrmCaptureProvider,
+  parseCrmCaptureSource,
+  requireCrmCaptureProvider,
+  requireCrmCaptureSource,
+  uniqueCaptureEmails,
+  type CrmCaptureAccountHint,
+  type CrmCaptureContactHint,
+  type CrmCaptureItem,
+  type CrmCaptureOpportunityHint,
+  type CrmCaptureProvider,
+  type CrmMailboxStatus,
+} from "./captureModel";
+import { openSecret, refreshCaptureToken, sealSecret, type CaptureTokenSet } from "./captureOAuth";
+import { getCrmSql } from "./db";
+import { listCrmOpportunities } from "./opportunities";
+import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import type { CrmBookScope } from "../auth/crmRoles";
+
+type ActivityColumns = {
+  id: string;
+  tenant: string;
+  accountCustNum: string | null;
+  customer: string | null;
+  contact: string | null;
+  opportunity: string | null;
+  type: string;
+  subject: string | null;
+  body: string;
+  source: string | null;
+  externalId: string | null;
+  provider: string | null;
+  threadId: string | null;
+  occurredAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+};
+
+type ConnectionRow = {
+  id: string;
+  tenantId: string;
+  userId: string;
+  provider: CrmCaptureProvider;
+  mailboxEmail: string;
+  scopes: string;
+  accessToken: string;
+  refreshToken: string;
+  tokenExpiresAt: string;
+  status: "connected" | "error" | "disconnected";
+  lastSyncAt: string;
+  lastError: string;
+};
+
+let cachedActivityColumns: ActivityColumns | null = null;
+
+function ident(name: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error("Invalid CRM column");
+  return name;
+}
+
+function text(value: unknown, fallback = ""): string {
+  const out = String(value == null ? "" : value).trim();
+  return out || fallback;
+}
+
+function pickColumn(available: Set<string>, candidates: string[]): string | null {
+  for (let i = 0; i < candidates.length; i++) {
+    if (available.has(candidates[i])) return candidates[i];
+  }
+  return null;
+}
+
+function requireColumn(available: Set<string>, candidates: string[], label: string): string {
+  const col = pickColumn(available, candidates);
+  if (!col) throw new Error("public.crm_activities is missing " + label);
+  return col;
+}
+
+async function queryRows(sql: any, query: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
+  const result = typeof sql.query === "function" ? await sql.query(query, params) : await sql(query, params);
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  if (result && Array.isArray(result.rows)) return result.rows as Record<string, unknown>[];
+  return [];
+}
+
+function newId(): string {
+  const cryptoObj = typeof globalThis !== "undefined" ? (globalThis as { crypto?: Crypto }).crypto : undefined;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") return cryptoObj.randomUUID();
+  return "00000000-0000-4000-8000-" + String(Date.now()).padStart(12, "0").slice(-12);
+}
+
+async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
+  if (cachedActivityColumns) return cachedActivityColumns;
+  const rows = await queryRows(
+    sql,
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'crm_activities'
+     ORDER BY ordinal_position`
+  );
+  const available = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const name = text(rows[i].column_name).toLowerCase();
+    if (name) available.add(name);
+  }
+  if (!available.size) {
+    await requireCrmTable(sql, "crm_activities", "SELECT, INSERT, UPDATE");
+    throw new Error("public.crm_activities was not found on CRM_DATABASE_URL");
+  }
+  cachedActivityColumns = {
+    id: requireColumn(available, ["id"], "id"),
+    tenant: requireColumn(available, ["tenant_id", "tenant"], "tenant"),
+    accountCustNum: pickColumn(available, ["account_cust_num", "customer_id", "nte_customer_id", "account_id"]),
+    customer: pickColumn(available, ["customer_id", "nte_customer_id", "account_id"]),
+    contact: pickColumn(available, ["contact_id", "nte_contact_id"]),
+    opportunity: pickColumn(available, ["opportunity_id", "opp_id"]),
+    type: requireColumn(available, ["type", "activity_type", "note_type"], "type"),
+    subject: pickColumn(available, ["subject", "title"]),
+    body: requireColumn(available, ["body", "note", "notes", "text", "description"], "body"),
+    source: pickColumn(available, ["source"]),
+    externalId: pickColumn(available, ["external_id"]),
+    provider: pickColumn(available, ["provider"]),
+    threadId: pickColumn(available, ["thread_id", "conversation_id"]),
+    occurredAt: pickColumn(available, ["occurred_at", "happened_at"]),
+    createdBy: pickColumn(available, ["created_by", "createdby", "author"]),
+    createdAt: requireColumn(available, ["created_at", "createdat", "inserted_at"], "created_at"),
+  };
+  return cachedActivityColumns;
+}
+
+function wrapActivities<T>(fn: () => Promise<T>): Promise<T> {
+  return wrapCrmDb(CRM_CAPTURE_TABLE, "SELECT, INSERT, UPDATE", fn);
+}
+
+function wrapConnections<T>(fn: () => Promise<T>): Promise<T> {
+  return wrapCrmDb(CRM_MAILBOX_TABLE, "SELECT, INSERT, UPDATE, DELETE", fn);
+}
+
+function mapConnection(row: Record<string, unknown> | null | undefined): ConnectionRow | null {
+  if (!row) return null;
+  const provider = parseCrmCaptureProvider(row.provider);
+  if (!provider) return null;
+  const statusRaw = text(row.status).toLowerCase();
+  const status = statusRaw === "error" ? "error" : statusRaw === "disconnected" ? "disconnected" : "connected";
+  return {
+    id: text(row.id),
+    tenantId: text(row.tenant_id != null ? row.tenant_id : row.tenantId),
+    userId: text(row.user_id != null ? row.user_id : row.userId),
+    provider: provider,
+    mailboxEmail: text(row.mailbox_email != null ? row.mailbox_email : row.mailboxEmail),
+    scopes: text(row.scopes),
+    accessToken: openSecret(text(row.access_token != null ? row.access_token : row.accessToken)),
+    refreshToken: openSecret(text(row.refresh_token != null ? row.refresh_token : row.refreshToken)),
+    tokenExpiresAt: text(row.token_expires_at != null ? row.token_expires_at : row.tokenExpiresAt),
+    status: status,
+    lastSyncAt: text(row.last_sync_at != null ? row.last_sync_at : row.lastSyncAt),
+    lastError: text(row.last_error != null ? row.last_error : row.lastError),
+  };
+}
+
+function publicMailbox(row: ConnectionRow): CrmMailboxStatus {
+  return {
+    provider: row.provider,
+    mailboxEmail: row.mailboxEmail,
+    status: row.status,
+    lastSyncAt: row.lastSyncAt,
+    lastError: row.lastError,
+  };
+}
+
+export async function listMailboxConnections(opts: {
+  tenantId: string;
+  userId: string;
+}): Promise<CrmMailboxStatus[]> {
+  return wrapConnections(async function () {
+    const sql = getCrmSql();
+    await requireCrmTable(sql, "crm_mailbox_connections", "SELECT, INSERT, UPDATE, DELETE");
+    const rows = await queryRows(
+      sql,
+      `SELECT id, tenant_id, user_id, provider, mailbox_email, scopes, status, last_sync_at, last_error
+       FROM ${CRM_MAILBOX_TABLE}
+       WHERE TRIM(tenant_id::text) = $1 AND TRIM(user_id::text) = $2
+       ORDER BY provider ASC`,
+      [opts.tenantId, opts.userId]
+    );
+    const out: CrmMailboxStatus[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const mapped = mapConnection(rows[i]);
+      if (mapped && mapped.status !== "disconnected") out.push(publicMailbox(mapped));
+    }
+    return out;
+  });
+}
+
+export async function listConnectedMailboxesForSync(): Promise<ConnectionRow[]> {
+  return wrapConnections(async function () {
+    const sql = getCrmSql();
+    await requireCrmTable(sql, "crm_mailbox_connections", "SELECT, INSERT, UPDATE, DELETE");
+    const rows = await queryRows(
+      sql,
+      `SELECT id, tenant_id, user_id, provider, mailbox_email, scopes, access_token, refresh_token,
+              token_expires_at, status, last_sync_at, last_error
+       FROM ${CRM_MAILBOX_TABLE}
+       WHERE status = 'connected'`
+    );
+    const out: ConnectionRow[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const mapped = mapConnection(rows[i]);
+      if (mapped) out.push(mapped);
+    }
+    return out;
+  });
+}
+
+export async function loadMailboxConnection(opts: {
+  tenantId: string;
+  userId: string;
+  provider: CrmCaptureProvider;
+}): Promise<ConnectionRow | null> {
+  return wrapConnections(async function () {
+    const sql = getCrmSql();
+    await requireCrmTable(sql, "crm_mailbox_connections", "SELECT, INSERT, UPDATE, DELETE");
+    const rows = await queryRows(
+      sql,
+      `SELECT id, tenant_id, user_id, provider, mailbox_email, scopes, access_token, refresh_token,
+              token_expires_at, status, last_sync_at, last_error
+       FROM ${CRM_MAILBOX_TABLE}
+       WHERE TRIM(tenant_id::text) = $1 AND TRIM(user_id::text) = $2 AND provider = $3
+       LIMIT 1`,
+      [opts.tenantId, opts.userId, opts.provider]
+    );
+    return mapConnection(rows[0]);
+  });
+}
+
+export async function saveMailboxConnection(opts: {
+  tenantId: string;
+  userId: string;
+  provider: CrmCaptureProvider;
+  tokens: CaptureTokenSet;
+}): Promise<CrmMailboxStatus> {
+  const existing = await loadMailboxConnection(opts).catch(function () {
+    return null;
+  });
+  const id = (existing && existing.id) || newId();
+  const now = new Date().toISOString();
+  return wrapConnections(async function () {
+    const sql = getCrmSql();
+    await requireCrmTable(sql, "crm_mailbox_connections", "SELECT, INSERT, UPDATE, DELETE");
+    const rows = await queryRows(
+      sql,
+      `INSERT INTO ${CRM_MAILBOX_TABLE} (
+         id, tenant_id, user_id, provider, mailbox_email, scopes, access_token, refresh_token,
+         token_expires_at, status, last_error, created_at, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'connected',NULL,$10,$10)
+       ON CONFLICT (tenant_id, user_id, provider) DO UPDATE SET
+         mailbox_email = EXCLUDED.mailbox_email,
+         scopes = EXCLUDED.scopes,
+         access_token = EXCLUDED.access_token,
+         refresh_token = COALESCE(NULLIF(EXCLUDED.refresh_token, ''), ${CRM_MAILBOX_TABLE}.refresh_token),
+         token_expires_at = EXCLUDED.token_expires_at,
+         status = 'connected',
+         last_error = NULL,
+         updated_at = EXCLUDED.updated_at
+       RETURNING id, tenant_id, user_id, provider, mailbox_email, scopes, status, last_sync_at, last_error`,
+      [
+        id,
+        opts.tenantId,
+        opts.userId,
+        opts.provider,
+        opts.tokens.mailboxEmail || (existing && existing.mailboxEmail) || "",
+        opts.tokens.scopes,
+        sealSecret(opts.tokens.accessToken),
+        sealSecret(opts.tokens.refreshToken || (existing && existing.refreshToken) || ""),
+        opts.tokens.expiresAt || null,
+        now,
+      ]
+    );
+    const mapped = mapConnection(rows[0]);
+    if (!mapped) throw new Error("Failed to save mailbox connection");
+    return publicMailbox(mapped);
+  });
+}
+
+export async function markMailboxSync(opts: {
+  tenantId: string;
+  userId: string;
+  provider: CrmCaptureProvider;
+  error?: string | null;
+}): Promise<void> {
+  const now = new Date().toISOString();
+  await wrapConnections(async function () {
+    const sql = getCrmSql();
+    await queryRows(
+      sql,
+      `UPDATE ${CRM_MAILBOX_TABLE}
+       SET last_sync_at = $4,
+           last_error = $5,
+           status = $6,
+           updated_at = $4
+       WHERE TRIM(tenant_id::text) = $1 AND TRIM(user_id::text) = $2 AND provider = $3`,
+      [opts.tenantId, opts.userId, opts.provider, now, opts.error || null, opts.error ? "error" : "connected"]
+    );
+  });
+}
+
+export async function disconnectMailbox(opts: {
+  tenantId: string;
+  userId: string;
+  provider?: string | null;
+}): Promise<number> {
+  const provider = opts.provider ? requireCrmCaptureProvider(opts.provider) : null;
+  return wrapConnections(async function () {
+    const sql = getCrmSql();
+    await requireCrmTable(sql, "crm_mailbox_connections", "SELECT, INSERT, UPDATE, DELETE");
+    const params: unknown[] = [opts.tenantId, opts.userId];
+    let where = "TRIM(tenant_id::text) = $1 AND TRIM(user_id::text) = $2";
+    if (provider) {
+      params.push(provider);
+      where += " AND provider = $3";
+    }
+    const rows = await queryRows(
+      sql,
+      `UPDATE ${CRM_MAILBOX_TABLE}
+       SET status = 'disconnected',
+           access_token = NULL,
+           refresh_token = NULL,
+           last_error = NULL,
+           updated_at = now()
+       WHERE ${where}
+       RETURNING id`,
+      params
+    );
+    return rows.length;
+  });
+}
+
+export async function liveAccessToken(row: ConnectionRow): Promise<string> {
+  const expires = Date.parse(row.tokenExpiresAt);
+  const fresh = !expires || expires - Date.now() > 60 * 1000;
+  if (row.accessToken && fresh) return row.accessToken;
+  const tokens = await refreshCaptureToken({ provider: row.provider, refreshToken: row.refreshToken });
+  await saveMailboxConnection({
+    tenantId: row.tenantId,
+    userId: row.userId,
+    provider: row.provider,
+    tokens: {
+      ...tokens,
+      mailboxEmail: tokens.mailboxEmail || row.mailboxEmail,
+      refreshToken: tokens.refreshToken || row.refreshToken,
+    },
+  });
+  return tokens.accessToken;
+}
+
+async function lookupContactsByEmails(emails: string[]): Promise<CrmCaptureContactHint[]> {
+  if (!emails.length) return [];
+  return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
+    const sql = getCrmSql();
+    const colRows = await queryRows(
+      sql,
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'nte_contacts'`
+    );
+    const available = new Set<string>();
+    for (let i = 0; i < colRows.length; i++) {
+      const name = text(colRows[i].column_name).toLowerCase();
+      if (name) available.add(name);
+    }
+    const emailCol = pickColumn(available, ["email", "email_address", "emailaddress", "mail"]);
+    const customerCol = pickColumn(available, ["nte_customer_id", "customer_id", "account_id", "cust_num"]);
+    const idCol = pickColumn(available, ["id", "contact_id", "nte_contact_id"]);
+    if (!emailCol) return [];
+    const params: unknown[] = [];
+    const placeholders: string[] = [];
+    for (let i = 0; i < emails.length; i++) {
+      params.push(emails[i]);
+      placeholders.push("$" + params.length);
+    }
+    const rows = await queryRows(
+      sql,
+      `SELECT ${idCol ? ident(idCol) + "::text" : "NULL"} AS id,
+              LOWER(TRIM(${ident(emailCol)}::text)) AS email,
+              ${customerCol ? ident(customerCol) + "::text" : "NULL"} AS nte_customer_id
+       FROM public.nte_contacts
+       WHERE LOWER(TRIM(${ident(emailCol)}::text)) IN (${placeholders.join(", ")})
+       LIMIT 200`,
+      params
+    );
+    const out: CrmCaptureContactHint[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const email = normalizeCaptureEmail(rows[i].email);
+      if (!email) continue;
+      out.push({
+        id: text(rows[i].id),
+        email: email,
+        nteCustomerId: text(rows[i].nte_customer_id != null ? rows[i].nte_customer_id : rows[i].nteCustomerId),
+      });
+    }
+    return out;
+  });
+}
+
+export async function loadCaptureDirectory(opts: { tenantId: string; scope?: CrmBookScope | null }): Promise<{
+  contacts: CrmCaptureContactHint[];
+  accounts: CrmCaptureAccountHint[];
+  opportunities: CrmCaptureOpportunityHint[];
+}> {
+  const [accounts, opps] = await Promise.all([
+    listCrmAccounts({ tenantId: opts.tenantId, limit: 400, scope: opts.scope }).catch(function () {
+      return [];
+    }),
+    listCrmOpportunities({ tenantId: opts.tenantId, limit: 400, scope: opts.scope }).catch(function () {
+      return { opportunities: [] };
+    }),
+  ]);
+  const accountHints: CrmCaptureAccountHint[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    accountHints.push({
+      nteCustomerId: accounts[i].nteCustomerId,
+      email: accounts[i].email || "",
+      informCustomerId: accounts[i].informCustomerId || "",
+      accountNumber: accounts[i].accountNumber || "",
+      name: accounts[i].name || "",
+    });
+  }
+  const oppHints: CrmCaptureOpportunityHint[] = [];
+  const listed = opps.opportunities || [];
+  for (let i = 0; i < listed.length; i++) {
+    oppHints.push({
+      id: listed[i].id,
+      nteCustomerId: listed[i].nteCustomerId,
+      name: listed[i].name,
+      stage: listed[i].stage,
+      updatedAt: String(listed[i].updatedAt || listed[i].createdAt || ""),
+    });
+  }
+  return { contacts: [], accounts: accountHints, opportunities: oppHints };
+}
+
+export async function ingestCapturedItems(opts: {
+  tenantId: string;
+  createdBy?: string | null;
+  items: CrmCaptureItem[];
+  scope?: CrmBookScope | null;
+}): Promise<{ inserted: number; linked: number; skipped: number }> {
+  const items = Array.isArray(opts.items) ? opts.items : [];
+  if (!items.length) return { inserted: 0, linked: 0, skipped: 0 };
+  const emails: string[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const found = uniqueCaptureEmails(items[i].emails);
+    for (let j = 0; j < found.length; j++) emails.push(found[j]);
+  }
+  const directory = await loadCaptureDirectory({ tenantId: opts.tenantId, scope: opts.scope });
+  const contacts = await lookupContactsByEmails(uniqueCaptureEmails(emails)).catch(function () {
+    return [] as CrmCaptureContactHint[];
+  });
+  return wrapActivities(async function () {
+    const sql = getCrmSql();
+    const cols = await loadActivityColumns(sql);
+    let inserted = 0;
+    let linked = 0;
+    let skipped = 0;
+    const seen: Record<string, boolean> = {};
+    for (let i = 0; i < items.length; i++) {
+      const raw = items[i];
+      const source = parseCrmCaptureSource(raw.source);
+      const provider = parseCrmCaptureProvider(raw.provider);
+      const externalId = text(raw.externalId);
+      if (!source || !provider || !externalId) {
+        skipped += 1;
+        continue;
+      }
+      const key = captureItemKey({ provider: provider, externalId: externalId });
+      if (seen[key]) {
+        skipped += 1;
+        continue;
+      }
+      seen[key] = true;
+      if (cols.provider && cols.externalId) {
+        const existing = await queryRows(
+          sql,
+          `SELECT ${ident(cols.id)}::text AS id
+           FROM ${CRM_CAPTURE_TABLE}
+           WHERE TRIM(${ident(cols.tenant)}::text) = $1
+             AND ${ident(cols.provider)} = $2
+             AND ${ident(cols.externalId)} = $3
+           LIMIT 1`,
+          [opts.tenantId, provider, externalId]
+        );
+        if (existing.length) {
+          skipped += 1;
+          continue;
+        }
+      }
+      const item: CrmCaptureItem = {
+        source: requireCrmCaptureSource(source),
+        provider: requireCrmCaptureProvider(provider),
+        externalId: externalId,
+        threadId: text(raw.threadId),
+        subject: text(raw.subject).slice(0, 160),
+        body: text(raw.body).slice(0, 8000),
+        occurredAt: text(raw.occurredAt),
+        emails: uniqueCaptureEmails(raw.emails),
+        createdBy: text(raw.createdBy) || text(opts.createdBy),
+      };
+      const match = matchCaptureTargets(item, contacts, directory.accounts, directory.opportunities);
+      if (!match) {
+        skipped += 1;
+        continue;
+      }
+      const body = formatCapturedActivityBody(item);
+      const names: string[] = [ident(cols.id), ident(cols.tenant), ident(cols.type), ident(cols.body)];
+      const values: unknown[] = [newId(), opts.tenantId, item.source, body];
+      if (cols.subject) {
+        names.push(ident(cols.subject));
+        values.push(item.subject || item.source);
+      }
+      if (cols.accountCustNum) {
+        names.push(ident(cols.accountCustNum));
+        values.push(match.accountCustNum);
+      }
+      if (cols.customer && cols.customer !== cols.accountCustNum) {
+        names.push(ident(cols.customer));
+        values.push(match.accountCustNum);
+      }
+      if (cols.contact && match.contactId) {
+        names.push(ident(cols.contact));
+        values.push(match.contactId);
+      }
+      if (cols.opportunity && match.opportunityId) {
+        names.push(ident(cols.opportunity));
+        values.push(match.opportunityId);
+      }
+      if (cols.source) {
+        names.push(ident(cols.source));
+        values.push(item.source);
+      }
+      if (cols.externalId) {
+        names.push(ident(cols.externalId));
+        values.push(item.externalId);
+      }
+      if (cols.provider) {
+        names.push(ident(cols.provider));
+        values.push(item.provider);
+      }
+      if (cols.threadId && item.threadId) {
+        names.push(ident(cols.threadId));
+        values.push(item.threadId);
+      }
+      if (cols.occurredAt && item.occurredAt) {
+        names.push(ident(cols.occurredAt));
+        values.push(item.occurredAt);
+      }
+      if (cols.createdBy) {
+        names.push(ident(cols.createdBy));
+        values.push(item.createdBy || item.provider);
+      }
+      const placeholders: string[] = [];
+      for (let p = 0; p < values.length; p++) placeholders.push("$" + (p + 1));
+      await queryRows(
+        sql,
+        `INSERT INTO ${CRM_CAPTURE_TABLE} (${names.join(", ")})
+         VALUES (${placeholders.join(", ")})`,
+        values
+      );
+      inserted += 1;
+      if (match.accountCustNum) linked += 1;
+    }
+    return { inserted: inserted, linked: linked, skipped: skipped };
+  });
+}
+
+export async function tenantHasCapture(opts: { tenantId: string }): Promise<boolean> {
+  return wrapActivities(async function () {
+    const sql = getCrmSql();
+    const cols = await loadActivityColumns(sql);
+    if (!cols.source) return false;
+    const params: unknown[] = [];
+    const matchers = crmTenantMatchers(opts.tenantId);
+    const placeholders: string[] = [];
+    for (let i = 0; i < matchers.length; i++) {
+      params.push(matchers[i]);
+      placeholders.push("$" + params.length);
+    }
+    const rows = await queryRows(
+      sql,
+      `SELECT 1 AS ok
+       FROM ${CRM_CAPTURE_TABLE}
+       WHERE TRIM(${ident(cols.tenant)}::text) IN (${placeholders.join(", ") || "'__none__'"})
+         AND ${ident(cols.source)} IN ('email', 'meeting')
+       LIMIT 1`,
+      params
+    );
+    return rows.length > 0;
+  }).catch(function () {
+    return false;
+  });
+}
+
+export type { ConnectionRow };

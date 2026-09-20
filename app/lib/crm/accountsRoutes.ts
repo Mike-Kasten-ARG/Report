@@ -24,6 +24,7 @@ export const CRM_ACCOUNTS_API_HREF = "/api/crm/accounts";
 export const CRM_CONTACTS_HREF = "/crm/contacts";
 export const CRM_CONTACTS_QUERY_PARAM = "nteCustomerId";
 export const CRM_ACCOUNTS_SEARCH_PARAM = "q";
+export { CRM_OWNER_PARAM } from "./ownerFilters";
 
 /** Tenant YB — v1 CRM accounts scope on public.nte_customer. */
 export const CRM_YB_TENANT_ID = "57baba9b-11f3-4fb2-af43-a0354a48421b";
@@ -35,10 +36,15 @@ export function crmAccountHref(nteCustomerId?: string | null): string {
   return CRM_ACCOUNTS_HREF + "/" + encodeURIComponent(id);
 }
 
-export function crmAccountsHref(q?: string | null): string {
-  const query = String(q == null ? "" : q).trim();
-  if (!query) return CRM_ACCOUNTS_HREF;
-  return CRM_ACCOUNTS_HREF + "?" + CRM_ACCOUNTS_SEARCH_PARAM + "=" + encodeURIComponent(query);
+export function crmAccountsHref(qOrOpts?: string | null | { q?: string | null; owner?: string | null }): string {
+  const opts = qOrOpts && typeof qOrOpts === "object" ? qOrOpts : { q: qOrOpts };
+  const params = new URLSearchParams();
+  const query = String(opts && opts.q != null ? opts.q : "").trim();
+  if (query) params.set(CRM_ACCOUNTS_SEARCH_PARAM, query);
+  const owner = String(opts && opts.owner != null ? opts.owner : "").trim();
+  if (owner && owner.toLowerCase() !== "all") params.set("owner", owner);
+  const qs = params.toString();
+  return qs ? CRM_ACCOUNTS_HREF + "?" + qs : CRM_ACCOUNTS_HREF;
 }
 
 export function crmAccountsApiHref(q?: string | null): string {

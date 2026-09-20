@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS public.crm_activities (
   subject text,
   body text NOT NULL,
   follow_up_at timestamptz,
+  source text,
+  external_id text,
+  provider text,
+  thread_id text,
+  occurred_at timestamptz,
   created_by text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz
@@ -138,6 +143,31 @@ ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS follow_up_at timestam
 ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action text;
 ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action_due date;
 
+-- Email + calendar capture. Additive on crm_* only. source=email|meeting + external ids.
+-- Do not ALTER NTE_*. Do not add commission columns.
+ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS source text;
+ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS external_id text;
+ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS provider text;
+ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS thread_id text;
+ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS occurred_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS public.crm_mailbox_connections (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id text NOT NULL,
+  user_id text NOT NULL,
+  provider text NOT NULL,
+  mailbox_email text,
+  scopes text,
+  access_token text,
+  refresh_token text,
+  token_expires_at timestamptz,
+  status text NOT NULL DEFAULT 'connected',
+  last_sync_at timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS crm_activities_follow_up_idx
   ON public.crm_activities (tenant_id, follow_up_at)
   WHERE follow_up_at IS NOT NULL;
@@ -149,6 +179,13 @@ CREATE INDEX IF NOT EXISTS crm_activities_opportunity_idx
 CREATE INDEX IF NOT EXISTS crm_opportunities_next_action_due_idx
   ON public.crm_opportunities (tenant_id, next_action_due)
   WHERE next_action_due IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS crm_activities_external_uidx
+  ON public.crm_activities (tenant_id, provider, external_id)
+  WHERE provider IS NOT NULL AND external_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS crm_mailbox_connections_user_provider_uidx
+  ON public.crm_mailbox_connections (tenant_id, user_id, provider);
+CREATE INDEX IF NOT EXISTS crm_mailbox_connections_status_idx
+  ON public.crm_mailbox_connections (tenant_id, status);
 
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_quotes TO authenticator;
@@ -156,3 +193,4 @@ GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_activities TO authenticator;
 GRANT SELECT, INSERT ON TABLE public.crm_audit_events TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_prospects TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_geo_cache TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.crm_mailbox_connections TO authenticator;

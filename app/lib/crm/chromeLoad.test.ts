@@ -74,6 +74,8 @@ test("empty copy distinguishes search miss from a vacant book", function () {
   assert.equal(accountsEmptyCopy("").title, "No accounts yet");
   assert.equal(accountsEmptyCopy("acme").title, "No matching accounts");
   assert.match(accountsEmptyCopy("acme").body, /acme/);
+  assert.equal(accountsEmptyCopy("", { owner: "H" }).title, "No matching accounts");
+  assert.equal(accountsEmptyCopy("", { scoped: true }).title, "No accounts in this book");
   assert.equal(contactsEmptyCopy({}).title, "No contacts yet");
   assert.equal(contactsEmptyCopy({ filtered: true }).title, "No matching contacts");
   assert.equal(contactsEmptyCopy({ nteCustomerId: "YB-1" }).title, "No contacts on this account");
@@ -82,4 +84,6 @@ test("empty copy distinguishes search miss from a vacant book", function () {
   assert.equal(quotesEmptyCopy({ q: "Q057475" }).title, "No matching quotes");
   assert.match(quotesEmptyCopy({ q: "Q057475" }).body, /Q057475/);
   assert.equal(quotesEmptyCopy({ status: "open" }).title, "No matching quotes");
+  assert.equal(quotesEmptyCopy({ owner: "Ct" }).title, "No matching quotes");
+  assert.match(quotesEmptyCopy({ owner: "Ct" }).body, /Ct/);
 });

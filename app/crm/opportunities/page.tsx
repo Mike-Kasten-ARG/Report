@@ -11,7 +11,13 @@ import {
   opportunityMatchesQuery,
   buildOpportunityPipeline,
 } from "../../lib/crm/opportunityModel";
-import { CRM_OPPORTUNITIES_DASH_HREF, CRM_QUOTES_HREF, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
+import {
+  CRM_OPPORTUNITIES_DASH_HREF,
+  CRM_QUOTES_HREF,
+  ownerFilterFromParams,
+  searchQueryFromParams,
+} from "../../lib/crm/opportunityRoutes";
+import { opportunityMatchesOwnerFilter } from "../../lib/crm/ownerFilters";
 import { attachStalePipeline } from "../../lib/crm/stalePipelineLoad";
 import { filterStaleOpportunities, staleDaysFromParams, staleOnlyFromParams } from "../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../components/crm/OpportunityVarianceScope";
@@ -33,9 +39,10 @@ export const metadata: Metadata = {
 export default async function CrmOpportunitiesPage({
   searchParams,
 }: {
-  searchParams: { q?: string | string[]; stage?: string | string[]; stale?: string | string[]; staleDays?: string | string[] };
+  searchParams: { q?: string | string[]; stage?: string | string[]; stale?: string | string[]; staleDays?: string | string[]; owner?: string | string[] };
 }) {
   const q = searchQueryFromParams(searchParams);
+  const owner = ownerFilterFromParams(searchParams);
   const staleOnly = staleOnlyFromParams(searchParams);
   const staleDays = staleDaysFromParams(searchParams);
   let error = "";
@@ -44,9 +51,11 @@ export default async function CrmOpportunitiesPage({
   let accounts: AccountOption[] = [];
   let openRows: Awaited<ReturnType<typeof attachStalePipeline>> = [];
   let staleCount = 0;
+  let bookScope = null as Awaited<ReturnType<typeof resolveCrmPageContext>>["scope"] | null;
   try {
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
+    bookScope = ctx.scope;
     const [listed, accountRows] = await Promise.all([
       listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope }),
       listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function () {
@@ -54,7 +63,12 @@ export default async function CrmOpportunitiesPage({
       }),
     ]);
     const marked = await attachStalePipeline(listed.opportunities, { tenantId: tenantId, days: staleDays });
-    const opportunities = await demoPayload(marked);
+    const scoped = owner
+      ? marked.filter(function (row) {
+          return opportunityMatchesOwnerFilter(row, owner, ctx.scope);
+        })
+      : marked;
+    const opportunities = await demoPayload(scoped);
     asOf = new Date().toISOString().slice(0, 10);
     const filtered = q
       ? opportunities.filter(function (row) {
@@ -113,11 +127,11 @@ export default async function CrmOpportunitiesPage({
             Name, account, account YTD softness, stage, amount, owner, close date. Won / Lost marks the row in one
             click. A red Stale badge means no logged call, email, or note in {staleDays} days.
           </p>
-          <StalePipelineFilter q={q} staleOnly={staleOnly} staleDays={staleDays} staleCount={staleCount} />
+          <StalePipelineFilter q={q} owner={owner} staleOnly={staleOnly} staleDays={staleDays} staleCount={staleCount} />
           <div className="ui-card mt-4 overflow-hidden">
-            <OpenOpportunitiesTable opportunities={openRows} staleOnly={staleOnly} />
+            <OpenOpportunitiesTable opportunities={openRows} staleOnly={staleOnly} owner={owner} />
           </div>
-          <OpportunitySearchForm q={q} staleOnly={staleOnly} staleDays={staleDays} />
+          <OpportunitySearchForm q={q} staleOnly={staleOnly} staleDays={staleDays} owner={owner} scope={bookScope} />
           <div className="mt-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-m-text-muted">

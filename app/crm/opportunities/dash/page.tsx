@@ -5,10 +5,12 @@ import { UiError } from "../../../components/UiStates";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
-import { CRM_OPPORTUNITIES_HREF } from "../../../lib/crm/opportunityRoutes";
+import { CRM_OPPORTUNITIES_HREF, crmOpportunitiesDashHref, ownerFilterFromParams } from "../../../lib/crm/opportunityRoutes";
+import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
 import { staleDaysFromParams } from "../../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../../components/crm/OpportunityVarianceScope";
+import CrmOwnerFilterChips from "../../../components/crm/CrmOwnerFilterChips";
 import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
 import OpportunitiesManagerPanels from "../OpportunitiesManagerPanels";
@@ -25,16 +27,24 @@ export const metadata: Metadata = {
 export default async function CrmOpportunitiesDashPage({
   searchParams,
 }: {
-  searchParams?: { stale?: string | string[]; staleDays?: string | string[] };
+  searchParams?: { stale?: string | string[]; staleDays?: string | string[]; owner?: string | string[] };
 }) {
   const staleDays = staleDaysFromParams(searchParams);
+  const owner = ownerFilterFromParams(searchParams);
   let error = "";
   let dash = null;
   let staleCount = 0;
+  let bookScope = null as Awaited<ReturnType<typeof resolveCrmPageContext>>["scope"] | null;
   try {
     const ctx = await resolveCrmPageContext();
+    bookScope = ctx.scope;
     const listed = await listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope });
-    const opportunities = await attachStalePipeline(listed.opportunities, {
+    const listedRows = owner
+      ? listed.opportunities.filter(function (row) {
+          return opportunityMatchesOwnerFilter(row, owner, ctx.scope);
+        })
+      : listed.opportunities;
+    const opportunities = await attachStalePipeline(listedRows, {
       tenantId: ctx.tenantId,
       days: staleDays,
     });
@@ -55,7 +65,7 @@ export default async function CrmOpportunitiesDashPage({
           <h1 className="text-2xl font-semibold tracking-tight text-white">Manager Dashboard</h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
             Scorecard for the signed-in book: open $, weighted forecast, aging, conversion, and owner
-            performance. Work deals on the{" "}
+            performance. Owner chips narrow the scorecard — they are not Master. Work deals on the{" "}
             <Link href={CRM_OPPORTUNITIES_HREF} className="text-m-accent hover:underline">
               Pipeline
             </Link>{" "}
@@ -76,6 +86,13 @@ export default async function CrmOpportunitiesDashPage({
         </div>
       ) : dash ? (
         <OpportunityVarianceScope opportunities={dash.openOpportunities}>
+          <CrmOwnerFilterChips
+            scope={bookScope}
+            owner={owner}
+            hrefFor={function (chip) {
+              return crmOpportunitiesDashHref({ staleDays: staleDays, owner: chip.key });
+            }}
+          />
           <OpportunitiesKpiStrip dash={dash} />
           <OpportunitiesSoftnessBar />
           <OpportunitiesManagerPanels dash={dash} staleCount={staleCount} staleDays={staleDays} />

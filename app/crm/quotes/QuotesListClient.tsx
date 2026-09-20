@@ -23,7 +23,7 @@ type QuotesCachePayload = {
 
 const EMPTY_SUMMARY: CrmQuotesSummary = { total: 0, open: 0, expired: 0, converted: 0, openAmount: 0 };
 
-export default function QuotesListClient({ q, status }: { q: string; status: string }) {
+export default function QuotesListClient({ q, status, owner }: { q: string; status: string; owner?: string }) {
   const [quotes, setQuotes] = useState<CrmQuote[]>([]);
   const [summary, setSummary] = useState<CrmQuotesSummary>(EMPTY_SUMMARY);
   const [truncated, setTruncated] = useState(false);
@@ -39,7 +39,7 @@ export default function QuotesListClient({ q, status }: { q: string; status: str
       let cancelled = false;
       setError("");
       const demoOn = demoCacheFlag();
-      const suffix = listCacheSuffix([q, status]);
+      const suffix = listCacheSuffix([q, status, owner]);
       const cached = readListCache<QuotesCachePayload>(CRM_QUOTES_CACHE_KIND, suffix, demoOn);
       if (cached && cached.data && Array.isArray(cached.data.quotes) && cached.data.quotes.length) {
         setQuotes(cached.data.quotes);
@@ -55,7 +55,7 @@ export default function QuotesListClient({ q, status }: { q: string; status: str
         setLoading(true);
         setRefreshing(true);
       }
-      fetchCrmQuotes({ q: q, status: status, lite: true })
+      fetchCrmQuotes({ q: q, status: status, owner: owner, lite: true })
         .then(function (lite) {
           if (cancelled) return;
           setQuotes(lite.quotes);
@@ -74,7 +74,7 @@ export default function QuotesListClient({ q, status }: { q: string; status: str
             }, demoOn);
           }
           if (lite.error) return;
-          return fetchCrmQuotes({ q: q, status: status, lite: false }).then(function (full) {
+          return fetchCrmQuotes({ q: q, status: status, owner: owner, lite: false }).then(function (full) {
             if (cancelled || full.error) return;
             setQuotes(full.quotes);
             setTruncated(full.truncated);
@@ -96,10 +96,10 @@ export default function QuotesListClient({ q, status }: { q: string; status: str
         cancelled = true;
       };
     },
-    [q, status]
+    [q, status, owner]
   );
 
-  const empty = quotesEmptyCopy({ q: q, status: status });
+  const empty = quotesEmptyCopy({ q: q, status: status, owner: owner });
   const showCounts = summary.total > 0 || (!loading && !error);
 
   return (

@@ -17,7 +17,9 @@ import {
   type CrmFollowUp,
 } from "../../lib/crm/activitiesMvpModel";
 import { fetchCrmFollowUps, postCrmFollowUp } from "../../lib/crm/activitiesMvpClient";
+import { isCapturedActivity } from "../../lib/crm/captureModel";
 import CrmActivityTypeChip from "./CrmActivityTypeChip";
+import CrmCaptureBanner from "./CrmCaptureBanner";
 import CrmEmptyState from "./CrmEmptyState";
 import CrmListPending from "./CrmListPending";
 
@@ -112,12 +114,19 @@ export default function CrmFollowUpPanel({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold tracking-tight text-white">Activity</h2>
-          <p className="mt-1 text-sm text-m-text-muted">Log a call, email, or note on {scopeLabel}.</p>
+          <p className="mt-1 text-sm text-m-text-muted">
+            Log a call, email, or note on {scopeLabel}. Captured mail and meetings land here when a mailbox is
+            connected.
+          </p>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-m-text-muted">
           <p>Last touch {formatCrmStamp(lastTouchAt)}</p>
           {nextFollowUp ? <p className="text-m-accent">Next follow-up {formatCrmDay(nextFollowUp)}</p> : null}
         </div>
+      </div>
+
+      <div className="mt-4">
+        <CrmCaptureBanner compact />
       </div>
 
       <form onSubmit={onSubmit} className="ui-card mt-4 space-y-4 p-4 sm:p-5">
@@ -213,11 +222,21 @@ export default function CrmFollowUpPanel({
             return (
               <li key={row.id} className="rounded-xl border border-m-border bg-m-card/55 px-4 py-3.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <CrmActivityTypeChip type={row.type} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CrmActivityTypeChip type={row.type} />
+                    {isCapturedActivity(row) ? (
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-m-text-muted">
+                        Captured
+                      </span>
+                    ) : null}
+                  </div>
                   <time className="text-xs tabular-nums text-m-text-muted" dateTime={row.createdAt}>
                     {formatCrmStamp(row.createdAt)}
                   </time>
                 </div>
+                {row.subject && row.subject !== row.body ? (
+                  <p className="mt-2 text-sm font-medium text-white">{row.subject}</p>
+                ) : null}
                 {due ? (
                   <p className={"mt-2 text-xs font-medium " + (overdue ? "text-amber-200" : "text-m-accent")}>
                     {overdue ? "Overdue " : "Follow-up "}

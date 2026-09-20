@@ -17,7 +17,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "The CRM header is Home, Accounts, Contacts, Pipeline, Manager Dashboard, Activity, Today, and Audit. Next to the product name, a book-mode badge shows Master · all, Manager · full book, or Salesperson · your Inform codes (for example CT+H). Create Prospect lives on Accounts. Quotes open from Home and Pipeline — they are not an extra header tab.",
+          text: "The CRM header is Home, Accounts, Contacts, Pipeline, Manager Dashboard, Activity, Today, and Audit. Next to the product name, a book-mode badge shows Master · all, Manager · full book, or Salesperson · your Inform codes (for example CT+H). Owner chips on Accounts, Pipeline, Manager Dashboard, and Quotes are H, Ct, Sb, and Unassigned — Master is a role, not an owner. Masters can use View as to preview a salesperson, manager, or admin book. Create Prospect lives on Accounts. Quotes open from Home and Pipeline — they are not an extra header tab.",
         },
         {
           type: "callout",
