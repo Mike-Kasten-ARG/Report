@@ -125,7 +125,9 @@ export function optionalAssignmentText(value: unknown): string {
 
 /** Case-insensitive unique customer / Inform keys; keeps first-seen casing. */
 export function mergeBookCustomerNums(a?: string[] | null, b?: string[] | null): string[] {
-  return uniqueSalesmanKeys([].concat(a || [], b || []));
+  const left: string[] = a || [];
+  const right: string[] = b || [];
+  return uniqueSalesmanKeys(left.concat(right));
 }
 
 export function canManageCrmAssignments(scope?: Pick<CrmBookScope, "role"> | null): boolean {
