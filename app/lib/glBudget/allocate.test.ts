@@ -224,11 +224,14 @@ test("named budget with no usable lines is insufficient, not a silent $0", funct
   assert.match(built.budget.message, /FY2026 Operating/);
 });
 
-test("allocation module does not ALTER NTE_* and imports the period barrel", function () {
+test("allocation module does not ALTER NTE_* and stays off the period barrel cycle", function () {
   const src = readFileSync(new URL("./allocate.ts", import.meta.url), "utf8");
   assert.equal(src.indexOf("ALTER") >= 0, false);
-  assert.equal(src.indexOf("financial-reporting") >= 0, true);
+  assert.equal(src.indexOf("from \"../financial-reporting") >= 0, false);
   assert.equal(src.indexOf("reportingPeriodKey") >= 0, true);
+  const barrel = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+  assert.equal(barrel.indexOf("periodizeBudgetLines") >= 0, true);
+  assert.equal(barrel.indexOf("allocateAnnualAmount") >= 0, true);
   const view = readFileSync(new URL("../../components/GlStatementView.tsx", import.meta.url), "utf8");
   assert.equal(view.indexOf("gl-statement-budget-empty") >= 0, true);
   assert.equal(view.indexOf("PL_ACTUAL_BUDGET_COLUMNS") >= 0, true);

@@ -10,6 +10,7 @@ import {
   finishMoney,
   mappingCatalog,
   parseStatementKind,
+  parseStatementBudgetPick,
   pickStatementBudget,
   resolveLineId,
   resolveStatementAsOf,
@@ -163,6 +164,13 @@ test("pickStatementBudget prefers an active budget for the fiscal year", functio
     { versionKind: "revised" }
   );
   assert.equal(byVersion && byVersion.id, "rev");
+  const fromUrl = parseStatementBudgetPick(new URLSearchParams("budgetId=rev&versionKind=revised"));
+  assert.equal(fromUrl.budgetId, "rev");
+  assert.equal(fromUrl.versionKind, "revised");
+  const aliases = parseStatementBudgetPick(new URLSearchParams("budget=orig&version=original&scope=company"));
+  assert.equal(aliases.budgetId, "orig");
+  assert.equal(aliases.versionKind, "original");
+  assert.equal(aliases.scopeKind, "company");
 });
 
 test("period adapter uses resolveReportingPeriod from app/lib/financial-reporting", function () {
@@ -294,7 +302,9 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(load.indexOf("resolveStatementPeriod") >= 0, true);
   assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
+  assert.equal(load.indexOf("parseStatementBudgetPick") >= 0, true);
   assert.equal(load.indexOf("catalog: resolved.catalog") >= 0, true);
+  assert.equal(load.indexOf("from \"app/lib/glBudget\"") >= 0, true);
   assert.equal(load.indexOf("FinancialPeriodSelector") >= 0, false);
   assert.equal(load.indexOf("loadFinancialReportingPackage") >= 0, false);
   const periodAdapter = readFileSync(new URL("./glStatementPeriod.ts", import.meta.url), "utf8");

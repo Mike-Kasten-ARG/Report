@@ -240,6 +240,7 @@ export function statementColumnValue(money: StatementMoney, key: keyof Statement
   return value == null ? null : value;
 }
 
+/** Coder 3 #291 may pass version/scope. This lane only selects which header to allocate against. */
 export type StatementBudgetPick = {
   budgetId?: string | null;
   versionKind?: string | null;
@@ -260,6 +261,17 @@ function budgetPickField(row: Record<string, unknown>, keys: string[]) {
     }
   }
   return "";
+}
+
+export function parseStatementBudgetPick(searchParams: URLSearchParams): StatementBudgetPick {
+  return {
+    budgetId: String(searchParams.get("budgetId") || searchParams.get("budget") || "").trim() || null,
+    versionKind: String(searchParams.get("versionKind") || searchParams.get("version") || "").trim() || null,
+    scopeKind: String(searchParams.get("scopeKind") || searchParams.get("scope") || "").trim() || null,
+    branch: String(searchParams.get("branch") || "").trim() || null,
+    dept: String(searchParams.get("dept") || "").trim() || null,
+    account: String(searchParams.get("account") || "").trim() || null,
+  };
 }
 
 export function pickStatementBudget<T extends { id: string; fiscalYear: string; status: string; updatedAt?: string | null }>(
@@ -284,7 +296,7 @@ export function pickStatementBudget<T extends { id: string; fiscalYear: string; 
     const row = matches[i] as T & Record<string, unknown>;
     if (pick.versionKind && budgetPickField(row, ["versionKind", "version_kind"]) !== String(pick.versionKind)) continue;
     if (pick.scopeKind && budgetPickField(row, ["kind", "scopeKind", "scope_kind"]) !== String(pick.scopeKind)) continue;
-    if (pick.branch && budgetPickField(row, ["branch", "scopeBranch", "scope_branch"]) !== String(pick.branch)) continue;
+    if (pick.branch && pick.branch !== "all" && budgetPickField(row, ["branch", "scopeBranch", "scope_branch"]) !== String(pick.branch)) continue;
     if (pick.dept && budgetPickField(row, ["dept", "scopeDept", "scope_dept", "groupCode"]) !== String(pick.dept)) continue;
     if (pick.account && budgetPickField(row, ["account", "scopeAccount", "scope_account", "glNum"]) !== String(pick.account)) continue;
     filtered.push(matches[i]);

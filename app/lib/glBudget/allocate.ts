@@ -1,10 +1,10 @@
 /**
  * Annual → fiscal-period budget allocation (Coder 2 / Phase 2).
  *
- * Spreads an annual amount across the 12 fiscal periods in Coder 1's
- * `app/lib/financial-reporting` contract (`reportingPeriodKey`, P01–P12).
- * Imports the published period helper (same function the barrel re-exports)
- * so this file does not load `financial-reporting/load` → `glStatement`.
+ * Spreads an annual amount across the 12 fiscal periods using the same
+ * `reportingPeriodKey` contract as `app/lib/financial-reporting` (fyYYYY-pNN).
+ * Does not import that barrel or `period.ts` — those pull `glStatement` and
+ * would cycle through this file during `next build`.
  * Does not invent calendar-month math, import UI, or branch scope.
  *
  *   import {
@@ -26,9 +26,16 @@
  * Empty / non-finite / $0 annual → no period lines (not a silent $0).
  */
 
-import { reportingPeriodKey } from "../financial-reporting/period";
-
 export const FISCAL_PERIODS_PER_YEAR = 12;
+
+function padPeriod(n: number) {
+  return n < 10 ? "0" + n : String(n);
+}
+
+/** Same string as financial-reporting `reportingPeriodKey` (fy2026-p01). */
+export function reportingPeriodKey(fiscalYear: number, fiscalPeriod: number) {
+  return "fy" + fiscalYear + "-p" + padPeriod(fiscalPeriod);
+}
 
 export type BudgetLineGrain = "annual" | "period";
 

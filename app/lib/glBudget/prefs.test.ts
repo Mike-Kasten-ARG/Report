@@ -173,5 +173,8 @@ test("budget UI reuses statement chrome and Coder 2 display helpers", function (
   assert.match(versionBar, /budget-version-bar/);
   assert.match(importRoute, /parseBudgetPrefs/);
   assert.match(importRoute, /versionKind/);
-  assert.match(load, /versionKind: url.searchParams.get\("version"\)/);
+  assert.match(load, /parseStatementBudgetPick/);
+  const pick = readFileSync(join(process.cwd(), "app/lib/glStatement.ts"), "utf8");
+  assert.match(pick, /searchParams.get\("version"\)/);
+  assert.match(pick, /searchParams.get\("scope"\)/);
 });
