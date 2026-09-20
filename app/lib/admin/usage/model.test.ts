@@ -3,12 +3,21 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  SEEDED_MASTER_USERNAME,
+  USAGE_RESET_AT,
+  USAGE_RESET_LOCAL,
+  USAGE_RESET_TIME_ZONE,
   biUsageCategory,
   buildUsageReport,
   clampUsageDays,
   collectionsUsageCategory,
   crmUsageCategory,
+  eventIsBeforeUsageReset,
   fillUsageSeries,
+  formatUsageResetLabel,
+  isMasterUsageActor,
+  isUsageMasterUser,
+  masterUsageActorKeys,
   parseUsageProduct,
   productEnabledFor,
   productForAuditAction,
@@ -59,7 +68,7 @@ test("tenant keys resolve uuid or company tag", function () {
 });
 
 test("buildUsageReport rolls up events, fills days, and keeps zero-usage entitled tenants", function () {
-  const now = new Date("2026-09-20T15:00:00.000Z");
+  const now = new Date("2026-09-27T15:00:00.000Z");
   const report = buildUsageReport({
     product: "bi",
     days: 7,
@@ -70,7 +79,7 @@ test("buildUsageReport rolls up events, fills days, and keeps zero-usage entitle
       {
         tenantKey: "yb",
         actorKey: "u1",
-        at: "2026-09-18T12:00:00.000Z",
+        at: "2026-09-21T12:00:00.000Z",
         category: "exports",
         label: "Exports",
         weight: 3,
@@ -78,7 +87,7 @@ test("buildUsageReport rolls up events, fills days, and keeps zero-usage entitle
       {
         tenantKey: "22222222-2222-2222-2222-222222222222",
         actorKey: "u2",
-        at: "2026-09-19T08:00:00.000Z",
+        at: "2026-09-22T08:00:00.000Z",
         category: "ask",
         label: "Ask Mike",
       },
@@ -92,10 +101,12 @@ test("buildUsageReport rolls up events, fills days, and keeps zero-usage entitle
     ],
   });
   assert.equal(report.productLabel, "Ask Mike BI");
-  assert.equal(report.from, "2026-09-14");
-  assert.equal(report.to, "2026-09-20");
+  assert.equal(report.from, "2026-09-21");
+  assert.equal(report.to, "2026-09-27");
   assert.equal(report.empty, false);
   assert.equal(report.insufficient, false);
+  assert.equal(report.masterExcluded, true);
+  assert.equal(report.resetAt, USAGE_RESET_AT);
   assert.equal(report.summary.totalEvents, 4);
   assert.equal(report.summary.uniqueActors, 2);
   assert.equal(report.summary.tenantsWithUsage, 2);
@@ -110,8 +121,8 @@ test("buildUsageReport rolls up events, fills days, and keeps zero-usage entitle
   });
   assert.equal(idleOff.length, 0);
   assert.equal(report.series.length, 7);
-  assert.equal(report.series[4].date, "2026-09-18");
-  assert.equal(report.series[4].events, 3);
+  assert.equal(report.series[0].date, "2026-09-21");
+  assert.equal(report.series[0].events, 3);
 });
 
 test("empty and insufficient states are explicit", function () {
@@ -156,18 +167,173 @@ test("productEnabledFor defaults missing flags to BI only", function () {
   assert.equal(productEnabledFor("collections", { bi: true, crm: true, collections: false }), false);
 });
 
-test("usageRange is inclusive of today", function () {
-  const range = usageRange(7, new Date("2026-09-20T18:00:00.000Z"));
-  assert.equal(range.from, "2026-09-14");
-  assert.equal(range.to, "2026-09-20");
+test("usageRange is inclusive of today and clamps to the billing reset", function () {
+  const clamped = usageRange(7, new Date("2026-09-20T18:00:00.000Z"));
+  assert.equal(clamped.from, "2026-09-20");
+  assert.equal(clamped.to, "2026-09-20");
+  assert.equal(clamped.clampedToReset, true);
+  assert.equal(clamped.fromDate.toISOString(), USAGE_RESET_AT);
+  const open = usageRange(7, new Date("2026-10-15T18:00:00.000Z"));
+  assert.equal(open.from, "2026-10-09");
+  assert.equal(open.to, "2026-10-15");
+  assert.equal(open.clampedToReset, false);
+});
+
+test("pre-reset usage is excluded even on the reset calendar day", function () {
+  const now = new Date("2026-09-20T18:00:00.000Z");
+  const report = buildUsageReport({
+    product: "bi",
+    days: 7,
+    now: now,
+    tenants: tenants(),
+    sources: [{ id: "audit_events", label: "Workspace audit trail", available: true }],
+    events: [
+      {
+        tenantKey: "yb",
+        actorKey: "pat",
+        at: "2026-09-20T03:15:59.000Z",
+        category: "exports",
+        label: "Exports",
+      },
+      {
+        tenantKey: "yb",
+        actorKey: "pat",
+        at: "2026-09-19T23:16:00.000Z",
+        category: "exports",
+        label: "Exports",
+      },
+      {
+        tenantKey: "yb",
+        actorKey: "pat",
+        at: "2026-09-01T12:00:00.000Z",
+        category: "ask",
+        label: "Ask Mike",
+      },
+    ],
+  });
+  assert.equal(eventIsBeforeUsageReset("2026-09-20T03:15:59.000Z"), true);
+  assert.equal(eventIsBeforeUsageReset(USAGE_RESET_AT), false);
+  assert.equal(report.summary.totalEvents, 0);
+  assert.equal(report.empty, true);
+  assert.equal(report.clampedToReset, true);
+});
+
+test("master usage is excluded from tenant totals", function () {
+  const now = new Date("2026-09-21T18:00:00.000Z");
+  const masterId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const report = buildUsageReport({
+    product: "crm",
+    days: 7,
+    now: now,
+    tenants: tenants(),
+    masters: [{ id: masterId, username: "sam", isMaster: true }],
+    sources: [{ id: "crm_audit_events", label: "CRM create / close log", available: true }],
+    events: [
+      {
+        tenantKey: "yb",
+        actorKey: masterId,
+        at: "2026-09-20T12:00:00.000Z",
+        category: "activities",
+        label: "CRM activities",
+      },
+      {
+        tenantKey: "yb",
+        actorKey: "SAM",
+        at: "2026-09-20T13:00:00.000Z",
+        category: "opportunities",
+        label: "Opportunities",
+      },
+      {
+        tenantKey: "yb",
+        actorKey: "Master",
+        at: "2026-09-20T14:00:00.000Z",
+        category: "quotes",
+        label: "Quotes",
+      },
+      {
+        tenantKey: "yb",
+        actorKeys: ["crm-role-master", "display"],
+        actorKey: "display",
+        at: "2026-09-20T15:00:00.000Z",
+        category: "contacts",
+        label: "Contacts",
+      },
+    ],
+  });
+  assert.equal(isUsageMasterUser({ isMaster: true, username: "sam" }), true);
+  assert.equal(isUsageMasterUser({ isMaster: false, username: "master" }), true);
+  assert.equal(isUsageMasterUser({ isMaster: false, username: "pat" }), false);
+  assert.equal(isMasterUsageActor(masterId, masterUsageActorKeys([{ id: masterId, username: "sam" }])), true);
+  assert.equal(report.summary.totalEvents, 1);
+  assert.equal(report.tenants[0].metrics.contacts, 1);
+  assert.equal(report.tenants[0].metrics.activities || 0, 0);
+  assert.equal(report.masterExcluded, true);
+});
+
+test("non-master post-reset usage is counted", function () {
+  const now = new Date("2026-09-21T18:00:00.000Z");
+  const report = buildUsageReport({
+    product: "collections",
+    days: 7,
+    now: now,
+    tenants: tenants(),
+    masters: [{ id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", username: "master", isMaster: true }],
+    sources: [{ id: "audit_events_collections", label: "Collections audit trail", available: true }],
+    events: [
+      {
+        tenantKey: "yb",
+        actorKey: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        at: "2026-09-20T12:00:00.000Z",
+        category: "letters",
+        label: "Letters",
+      },
+      {
+        tenantKey: "yb",
+        actorKey: "pat",
+        at: "2026-09-20T03:16:00.000Z",
+        category: "promises",
+        label: "Promises",
+        weight: 2,
+      },
+      {
+        tenantKey: "mg",
+        actorKey: "lee",
+        at: "2026-09-19T20:00:00.000Z",
+        category: "notes",
+        label: "Notes / calls",
+      },
+    ],
+  });
+  assert.equal(report.summary.totalEvents, 2);
+  assert.equal(report.summary.uniqueActors, 1);
+  assert.equal(report.tenants[0].displayLabel, "Y&B");
+  assert.equal(report.tenants[0].events, 2);
+  assert.equal(report.tenants[0].metrics.promises, 2);
+  assert.equal(report.tenants[0].metrics.letters || 0, 0);
+  assert.equal(report.empty, false);
+});
+
+test("reset constant is 2026-09-19 23:16 America/New_York", function () {
+  assert.equal(USAGE_RESET_AT, "2026-09-20T03:16:00.000Z");
+  assert.equal(USAGE_RESET_LOCAL, "2026-09-19 23:16");
+  assert.equal(USAGE_RESET_TIME_ZONE, "America/New_York");
+  assert.equal(SEEDED_MASTER_USERNAME, "master");
+  const label = formatUsageResetLabel();
+  assert.match(label, /Sep 19, 2026/);
+  assert.match(label, /11:16/);
 });
 
 test("load and route never ALTER NTE_* and stay master-gated", function () {
   const load = readFileSync(join(here, "load.ts"), "utf8");
   const route = readFileSync(join(process.cwd(), "app/api/admin/usage/route.ts"), "utf8");
   const page = readFileSync(join(process.cwd(), "app/admin/usage/page.tsx"), "utf8");
+  const ui = readFileSync(join(process.cwd(), "app/components/admin/UsageByTenantReport.tsx"), "utf8");
   assert.doesNotMatch(load, /ALTER\s+TABLE/i);
   assert.doesNotMatch(load, /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS/i);
+  assert.match(load, /USAGE_RESET_AT/);
+  assert.match(load, /is_master IS TRUE/);
+  assert.match(load, /users_is_master/);
+  assert.match(ui, /since reset/);
   assert.match(route, /requireAskMikeAdminApi/);
   assert.match(page, /requireAskMikeAdminPage/);
   assert.equal(USAGE_REPORT_HREF, "/admin/usage");

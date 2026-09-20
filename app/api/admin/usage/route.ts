@@ -2,6 +2,7 @@
  * Master-only usage-by-tenant report.
  * GET /api/admin/usage?product=bi|crm|collections&days=7|30|90
  * Gate: requireAskMikeAdminApi from Coder 1 (do not reimplement).
+ * Totals are since USAGE_RESET_AT and exclude Auth.js master users.
  */
 import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../lib/auth/askMikeAdminGate";

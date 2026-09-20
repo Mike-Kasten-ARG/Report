@@ -4,6 +4,13 @@
  *
  * BI / Collections: DATABASE_URL (audit_events + collection_*).
  * CRM: CRM_DATABASE_URL (crm_audit_events + crm_activities).
+ *
+ * Billing filters (applied in SQL where the users table is reachable, and
+ * again in buildUsageReport so CRM / fail-soft paths stay honest):
+ * - created_at >= USAGE_RESET_AT (2026-09-19 23:16 America/New_York)
+ * - Exclude Auth.js master users. Detection: public.users.is_master IS TRUE
+ *   or LOWER(TRIM(username)) = 'master'. Actor match is user id or username.
+ *   CRM book role=master is not Auth.js isMaster and is not excluded.
  */
 
 import { getSql } from "../../db";
@@ -13,6 +20,8 @@ import { isCrmDatabaseConfigured, getCrmSql } from "../../crm/db";
 import { auditActionLabel } from "../../audit/actions";
 import { CRM_AUDIT_EVENT_LABELS } from "../../crm/auditModel";
 import {
+  SEEDED_MASTER_USERNAME,
+  USAGE_RESET_AT,
   buildUsageReport,
   clampUsageDays,
   parseUsageProduct,
@@ -22,6 +31,7 @@ import {
   usageRange,
   type UsageDays,
   type UsageEvent,
+  type UsageMasterActor,
   type UsageProductId,
   type UsageReport,
   type UsageSourceStatus,
@@ -92,15 +102,56 @@ type AuditRow = {
   created_at?: unknown;
 };
 
+function actorKeysOf(...values: unknown[]): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < values.length; i++) {
+    const v = str(values[i]);
+    if (!v || seen[v]) continue;
+    seen[v] = true;
+    out.push(v);
+  }
+  return out;
+}
+
+/**
+ * Master directory for usage exclusion. Source of truth is Auth.js isMaster:
+ * public.users.is_master, plus the seeded username "master".
+ */
+async function loadMasterActors(sources: UsageSourceStatus[]): Promise<UsageMasterActor[]> {
+  const source: UsageSourceStatus = {
+    id: "users_is_master",
+    label: "Master user directory (users.is_master)",
+    available: false,
+  };
+  const rows = await softQuery<{ id?: unknown; username?: unknown }>(source, sources, async function () {
+    const sql = getSql();
+    return (await sql`
+      SELECT id, username
+      FROM public.users
+      WHERE is_master IS TRUE
+         OR LOWER(TRIM(username)) = ${SEEDED_MASTER_USERNAME}
+    `) as { id?: unknown; username?: unknown }[];
+  });
+  const out: UsageMasterActor[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    out.push({ id: str(rows[i].id), username: str(rows[i].username), isMaster: true });
+  }
+  return out;
+}
+
 function eventsFromAudit(product: UsageProductId, rows: AuditRow[]): UsageEvent[] {
   const out: UsageEvent[] = [];
   for (let i = 0; i < rows.length; i++) {
     const action = str(rows[i].action);
     if (productForAuditAction(action) !== product) continue;
-    const actor = str(rows[i].actor_user_id) || str(rows[i].actor_username);
+    const actorId = str(rows[i].actor_user_id);
+    const actorName = str(rows[i].actor_username);
+    const keys = actorKeysOf(actorId, actorName);
     out.push({
       tenantKey: str(rows[i].tenant_id),
-      actorKey: actor || null,
+      actorKey: keys[0] || null,
+      actorKeys: keys,
       at: iso(rows[i].created_at),
       category: usageCategoryForProduct(product, action),
       label: usageActionLabel(product, action),
@@ -115,10 +166,18 @@ async function loadBiAuditEvents(fromIso: string, sources: UsageSourceStatus[]):
     const sql = getSql();
     return (await sql`
       SELECT tenant_id, actor_user_id, actor_username, action, created_at
-      FROM public.audit_events
-      WHERE created_at >= ${fromIso}::timestamptz
-        AND action NOT LIKE 'collections.%'
-        AND action NOT LIKE 'crm.%'
+      FROM public.audit_events e
+      WHERE e.created_at >= ${fromIso}::timestamptz
+        AND e.action NOT LIKE 'collections.%'
+        AND e.action NOT LIKE 'crm.%'
+        AND NOT EXISTS (
+          SELECT 1 FROM public.users u
+          WHERE (u.is_master IS TRUE OR LOWER(TRIM(u.username)) = ${SEEDED_MASTER_USERNAME})
+            AND (
+              (e.actor_user_id IS NOT NULL AND u.id = e.actor_user_id)
+              OR (TRIM(COALESCE(e.actor_username, '')) <> '' AND LOWER(TRIM(u.username)) = LOWER(TRIM(e.actor_username)))
+            )
+        )
     `) as AuditRow[];
   });
   return eventsFromAudit("bi", rows);
@@ -130,9 +189,17 @@ async function loadCollectionsAuditEvents(fromIso: string, sources: UsageSourceS
     const sql = getSql();
     return (await sql`
       SELECT tenant_id, actor_user_id, actor_username, action, created_at
-      FROM public.audit_events
-      WHERE created_at >= ${fromIso}::timestamptz
-        AND action LIKE 'collections.%'
+      FROM public.audit_events e
+      WHERE e.created_at >= ${fromIso}::timestamptz
+        AND e.action LIKE 'collections.%'
+        AND NOT EXISTS (
+          SELECT 1 FROM public.users u
+          WHERE (u.is_master IS TRUE OR LOWER(TRIM(u.username)) = ${SEEDED_MASTER_USERNAME})
+            AND (
+              (e.actor_user_id IS NOT NULL AND u.id = e.actor_user_id)
+              OR (TRIM(COALESCE(e.actor_username, '')) <> '' AND LOWER(TRIM(u.username)) = LOWER(TRIM(e.actor_username)))
+            )
+        )
     `) as AuditRow[];
   });
   return eventsFromAudit("collections", rows);
@@ -150,9 +217,11 @@ function eventsFromCounts(category: string, label: string, rows: CountRow[]): Us
   for (let i = 0; i < rows.length; i++) {
     const n = Number(rows[i].n || 0);
     if (!Number.isFinite(n) || n < 1) continue;
+    const actor = str(rows[i].actor);
     out.push({
       tenantKey: str(rows[i].tenant_id),
-      actorKey: str(rows[i].actor) || null,
+      actorKey: actor || null,
+      actorKeys: actorKeysOf(actor),
       at: iso(rows[i].created_at),
       category: category,
       label: label,
@@ -189,9 +258,18 @@ async function loadCollectionTableEvents(fromIso: string, sources: UsageSourceSt
     sources,
     async function () {
       return (await sql`
-        SELECT tenant_id, created_by AS actor, (created_at AT TIME ZONE 'UTC')::date AS created_at, COUNT(*)::int AS n
+        SELECT tenant_id, created_by AS actor, MIN(created_at) AS created_at, COUNT(*)::int AS n
         FROM public.collection_promises
         WHERE created_at >= ${fromIso}::timestamptz
+          AND NOT EXISTS (
+            SELECT 1 FROM public.users u
+            WHERE (u.is_master IS TRUE OR LOWER(TRIM(u.username)) = ${SEEDED_MASTER_USERNAME})
+              AND TRIM(COALESCE(created_by::text, '')) <> ''
+              AND (
+                LOWER(TRIM(u.username)) = LOWER(TRIM(created_by::text))
+                OR TRIM(u.id::text) = TRIM(created_by::text)
+              )
+          )
         GROUP BY tenant_id, created_by, (created_at AT TIME ZONE 'UTC')::date
       `) as CountRow[];
     }
@@ -201,9 +279,18 @@ async function loadCollectionTableEvents(fromIso: string, sources: UsageSourceSt
     sources,
     async function () {
       return (await sql`
-        SELECT tenant_id, created_by AS actor, (created_at AT TIME ZONE 'UTC')::date AS created_at, COUNT(*)::int AS n
+        SELECT tenant_id, created_by AS actor, MIN(created_at) AS created_at, COUNT(*)::int AS n
         FROM public.collection_notes
         WHERE created_at >= ${fromIso}::timestamptz
+          AND NOT EXISTS (
+            SELECT 1 FROM public.users u
+            WHERE (u.is_master IS TRUE OR LOWER(TRIM(u.username)) = ${SEEDED_MASTER_USERNAME})
+              AND TRIM(COALESCE(created_by::text, '')) <> ''
+              AND (
+                LOWER(TRIM(u.username)) = LOWER(TRIM(created_by::text))
+                OR TRIM(u.id::text) = TRIM(created_by::text)
+              )
+          )
         GROUP BY tenant_id, created_by, (created_at AT TIME ZONE 'UTC')::date
       `) as CountRow[];
     }
@@ -213,9 +300,18 @@ async function loadCollectionTableEvents(fromIso: string, sources: UsageSourceSt
     sources,
     async function () {
       return (await sql`
-        SELECT tenant_id, assigned_by AS actor, (created_at AT TIME ZONE 'UTC')::date AS created_at, COUNT(*)::int AS n
+        SELECT tenant_id, assigned_by AS actor, MIN(created_at) AS created_at, COUNT(*)::int AS n
         FROM public.collection_letter_assignments
         WHERE created_at >= ${fromIso}::timestamptz
+          AND NOT EXISTS (
+            SELECT 1 FROM public.users u
+            WHERE (u.is_master IS TRUE OR LOWER(TRIM(u.username)) = ${SEEDED_MASTER_USERNAME})
+              AND TRIM(COALESCE(assigned_by::text, '')) <> ''
+              AND (
+                LOWER(TRIM(u.username)) = LOWER(TRIM(assigned_by::text))
+                OR TRIM(u.id::text) = TRIM(assigned_by::text)
+              )
+          )
         GROUP BY tenant_id, assigned_by, (created_at AT TIME ZONE 'UTC')::date
       `) as CountRow[];
     }
@@ -225,9 +321,18 @@ async function loadCollectionTableEvents(fromIso: string, sources: UsageSourceSt
     sources,
     async function () {
       return (await sql`
-        SELECT tenant_id, updated_by AS actor, (updated_at AT TIME ZONE 'UTC')::date AS created_at, COUNT(*)::int AS n
+        SELECT tenant_id, updated_by AS actor, MIN(updated_at) AS created_at, COUNT(*)::int AS n
         FROM public.collection_task_follow_ups
         WHERE updated_at >= ${fromIso}::timestamptz
+          AND NOT EXISTS (
+            SELECT 1 FROM public.users u
+            WHERE (u.is_master IS TRUE OR LOWER(TRIM(u.username)) = ${SEEDED_MASTER_USERNAME})
+              AND TRIM(COALESCE(updated_by::text, '')) <> ''
+              AND (
+                LOWER(TRIM(u.username)) = LOWER(TRIM(updated_by::text))
+                OR TRIM(u.id::text) = TRIM(updated_by::text)
+              )
+          )
         GROUP BY tenant_id, updated_by, (updated_at AT TIME ZONE 'UTC')::date
       `) as CountRow[];
     }
@@ -265,10 +370,11 @@ async function loadCrmAuditEvents(fromIso: string, sources: UsageSourceStatus[])
   const out: UsageEvent[] = [];
   for (let i = 0; i < rows.length; i++) {
     const eventType = str(rows[i].event_type);
-    const actor = str(rows[i].actor_id) || str(rows[i].actor_user_id) || str(rows[i].actor_label);
+    const keys = actorKeysOf(rows[i].actor_id, rows[i].actor_user_id, rows[i].actor_label);
     out.push({
       tenantKey: str(rows[i].tenant_id),
-      actorKey: actor || null,
+      actorKey: keys[0] || null,
+      actorKeys: keys,
       at: iso(rows[i].created_at),
       category: usageCategoryForProduct("crm", eventType),
       label: usageActionLabel("crm", eventType),
@@ -290,7 +396,7 @@ async function loadCrmActivityEvents(fromIso: string, sources: UsageSourceStatus
       SELECT
         TRIM(tenant_id::text) AS tenant_id,
         created_by AS actor,
-        (created_at AT TIME ZONE 'UTC')::date AS created_at,
+        MIN(created_at) AS created_at,
         COUNT(*)::int AS n
       FROM public.crm_activities
       WHERE created_at >= ${fromIso}::timestamptz
@@ -307,17 +413,18 @@ export async function loadUsageReport(opts: {
 }): Promise<UsageReport> {
   const product = parseUsageProduct(opts.product);
   const days = clampUsageDays(opts.days) as UsageDays;
-  const range = usageRange(days, opts.now);
+  const range = usageRange(days, opts.now, USAGE_RESET_AT);
   const fromIso = range.fromDate.toISOString();
   const sources: UsageSourceStatus[] = [];
 
-  const [tenantRows, flags] = await Promise.all([
+  const [tenantRows, flags, masters] = await Promise.all([
     listActiveTenants().catch(function () {
       return [];
     }),
     loadAllTenantProductFlags().catch(function () {
       return {} as Record<string, { bi?: boolean; crm?: boolean; collections?: boolean }>;
     }),
+    loadMasterActors(sources),
   ]);
   const tenants: UsageTenantInput[] = [];
   for (let i = 0; i < tenantRows.length; i++) {
@@ -355,5 +462,7 @@ export async function loadUsageReport(opts: {
     tenants: tenants,
     events: events,
     sources: sources,
+    masters: masters,
+    resetAt: USAGE_RESET_AT,
   });
 }

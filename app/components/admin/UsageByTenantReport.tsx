@@ -28,11 +28,14 @@ import {
   USAGE_PRODUCT_LABELS,
   USAGE_REPORT_API,
   clampUsageDays,
+  formatUsageResetLabel,
   parseUsageProduct,
   type UsageDays,
   type UsageProductId,
   type UsageReport,
 } from "../../lib/admin/usage";
+
+const RESET_LABEL = formatUsageResetLabel();
 
 const ACCENT = "#1E90FF";
 const ACCENT_2 = "#00D4C8";
@@ -134,8 +137,11 @@ export default function UsageByTenantReport() {
     <div className="max-w-6xl">
       <h1 className="text-2xl font-bold text-white mb-1">Usage by tenant</h1>
       <p className="text-sm text-m-text-muted mb-5">
-        Master-only. Counts come from existing audit and activity tables — not invented telemetry.
-        Ask Mike chat turns are not logged; BI Ask numbers are saved prompts and schedules.
+        Master-only. Totals are <span className="text-white">since reset</span>
+        {" (" + ((data && data.resetDisplay) || RESET_LABEL) + ")"}.
+        Auth.js master-user activity (users.is_master / login master) is excluded so it does not inflate
+        BI, CRM, or Collections counts. Counts come from existing audit and activity tables — not invented
+        telemetry. Ask Mike chat turns are not logged; BI Ask numbers are saved prompts and schedules.
       </p>
 
       <div className="flex flex-wrap gap-2 mb-3">
@@ -194,17 +200,24 @@ export default function UsageByTenantReport() {
           ) : null}
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-            <Kpi label="Events" value={String(data.summary.totalEvents)} hint={data.from + " → " + data.to} />
+            <Kpi
+              label="Events since reset"
+              value={String(data.summary.totalEvents)}
+              hint={data.from + " → " + data.to}
+            />
             <Kpi label="Tenants with usage" value={String(data.summary.tenantsWithUsage)} hint={data.productLabel} />
-            <Kpi label="Unique actors" value={String(data.summary.uniqueActors)} hint="Users who generated events" />
+            <Kpi label="Unique actors" value={String(data.summary.uniqueActors)} hint="Non-master users only" />
             <Kpi label="Last activity" value={data.summary.lastActivityAt ? fmtWhen(data.summary.lastActivityAt) : "—"} hint="Newest event in range" />
           </div>
 
           {data.empty ? (
             <UiEmpty>
-              <p className="font-medium text-white mb-1">No usage in the last {data.days} days</p>
+              <p className="font-medium text-white mb-1">
+                No usage since reset in the last {data.days} days
+              </p>
               <p>
-                {data.productLabel} has no audit or activity rows for this window.
+                {data.productLabel} has no non-master audit or activity rows for this window
+                {data.resetDisplay ? " (since " + data.resetDisplay + ")" : ""}.
                 Tenants with the product enabled are listed below with zeros.
               </p>
             </UiEmpty>
@@ -333,7 +346,8 @@ export default function UsageByTenantReport() {
           </div>
 
           <p className="mt-4 text-xs text-m-text-muted">
-            Sources:{" "}
+            Since reset {data.resetDisplay || data.resetAt}. Master users (Auth.js isMaster / users.is_master)
+            are excluded. Sources:{" "}
             {(data.sources || [])
               .map(function (s) {
                 return s.label + (s.available ? "" : " (unavailable)");
