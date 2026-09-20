@@ -1,20 +1,18 @@
 /**
- * GL Budgets — import Excel/CSV + line → GL map (Coder 1, after period foundation).
- *
- * Barrel for later budget slices:
+ * GL Budgets — import Excel/CSV + line → GL map (Coder 1) and allocate (Coder 2).
  *
  *   import {
  *     parseBudgetFile,
- *     mapCsvRows,
- *     loadBudgetImportMap,
- *     type GlBudgetLineMap,
- *     type SavedBudgetImportMap,
- *     type GlBudgetImportResult,
+ *     listGlBudgets,
+ *     listGlBudgetLines,
+ *     periodizeBudgetLines,
+ *     allocateAnnualAmount,
  *   } from "app/lib/glBudget";
  *
  * Amounts persist on `gl_budget` / `gl_budget_line`.
  * Column + line→GL maps persist on `gl_budget_import_map` (tenant-scoped).
  * Period numbers are fiscal 1-12 — same grain as ReportingPeriod.fiscalPeriod.
+ * Coder 2 allocation: `periodizeBudgetLines` / `allocateAnnualAmount`.
  * BI only. SELECT nte_glb / nte_gl_group. Never ALTER NTE_*.
  */
 
@@ -104,4 +102,16 @@ export {
   glBudgetImportMapSetupError,
   glBudgetPrefsColumnsReady,
   glBudgetPrefsSetupError,
+  isGlBudgetSetupError,
 } from "./schema";
+
+export type { AllocatedBudgetLine, AnnualBudgetSource, FiscalPeriodSlot, PeriodizeResult } from "./allocate";
+export {
+  allocateAnnualAmount,
+  allocateAnnualBudgetLines,
+  budgetEmptyMessage,
+  fiscalPeriodSlots,
+  isAnnualBudgetLine,
+  isAnnualPeriodToken,
+  periodizeBudgetLines,
+} from "./allocate";

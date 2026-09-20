@@ -1,6 +1,5 @@
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
-import { listGlBudgetLines, listGlBudgets } from "./glBudget/store";
-import type { GlBudgetLine } from "./glBudget/types";
+import { listGlBudgetLines, listGlBudgets, type GlBudgetLine } from "app/lib/glBudget";
 import {
   resolveStatementPeriod,
   statementCalendarAsOf,
@@ -13,6 +12,7 @@ import {
   layoutLineChoices,
   mappingCatalog,
   parseStatementKind,
+  parseStatementBudgetPick,
   pickStatementBudget,
   type BuiltStatement,
   type StatementBudgetLine,
@@ -61,7 +61,7 @@ async function resolveSavedLayout(opts: {
 async function loadStatementBudget(
   tenantId: string | null | undefined,
   fiscalYear: number,
-  pick: string | null | { budgetId?: string | null; versionKind?: string | null; scopeKind?: string | null; branch?: string | null; dept?: string | null; account?: string | null }
+  pick: string | null | ReturnType<typeof parseStatementBudgetPick>
 ): Promise<{ id: string | null; name: string | null; lines: StatementBudgetLine[] }> {
   const empty = { id: null, name: null, lines: [] as StatementBudgetLine[] };
   if (!tenantId) return empty;
@@ -107,14 +107,7 @@ export async function loadBuiltStatement(opts: {
   const budget = await loadStatementBudget(
     opts.tenantId,
     asOf.year || fiscal.year || 0,
-    {
-      budgetId: url.searchParams.get("budgetId") || url.searchParams.get("budget"),
-      versionKind: url.searchParams.get("version"),
-      scopeKind: url.searchParams.get("scope"),
-      branch: url.searchParams.get("branch"),
-      dept: url.searchParams.get("dept"),
-      account: url.searchParams.get("account"),
-    }
+    parseStatementBudgetPick(url.searchParams)
   );
   return buildStatement({
     kind: kind,
@@ -128,6 +121,7 @@ export async function loadBuiltStatement(opts: {
     budgetLines: budget.lines,
     budgetName: budget.name,
     budgetId: budget.id,
+    catalog: resolved.catalog,
   });
 }
 
@@ -150,7 +144,7 @@ export async function loadStatementPackage(opts: {
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const year = asOf.year || fiscal.year;
   const month = asOf.period || fiscal.month;
-  const budget = await loadStatementBudget(opts.tenantId, asOf.year || fiscal.year || 0, url.searchParams.get("budgetId"));
+  const budget = await loadStatementBudget(opts.tenantId, asOf.year || fiscal.year || 0, parseStatementBudgetPick(url.searchParams));
   const plLayout = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -190,6 +184,7 @@ export async function loadStatementPackage(opts: {
       budgetLines: budget.lines,
       budgetName: budget.name,
       budgetId: budget.id,
+      catalog: resolved.catalog,
     }),
     bs: buildStatement({
       kind: "bs",
@@ -203,6 +198,7 @@ export async function loadStatementPackage(opts: {
       budgetLines: budget.lines,
       budgetName: budget.name,
       budgetId: budget.id,
+      catalog: resolved.catalog,
     }),
     cashFlow: cashFlow,
   };
