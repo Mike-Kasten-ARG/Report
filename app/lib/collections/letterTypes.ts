@@ -38,10 +38,16 @@
  *      body { letterTypeId | key, invoiceIds, overrides?: { [customerId]: email }, preview?: true }
  *      One email per customer. Server regroups invoices (no cross-customer leakage).
  *      Recipients from Customer→Email xref (stub: xref_not_loaded). Overrides are not stored.
+ *      Confirm is dry-run / mock only. LIVE_COLLECTIONS_BULK_SEND_ENABLED stays false.
  *
  * GET  /api/collections/letters/history
  *      ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf|email&from=&to=&limit=
  *      → { events: [{ id, action, when, user, template, invoiceIds, customerId }] }
+ *
+ * GET  /api/collections/letters/sends
+ *      complete outbound ledger (recipient, subject, status, bounce)
+ * POST /api/collections/letters/sends/bounce
+ *      mock-only bounce status — live webhooks rejected.
  *
  * Customer 360 from a letter row (do not invent a second 360 route):
  *   import { customer360Href } from "../mikes360/customerHref"

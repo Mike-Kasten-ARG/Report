@@ -124,7 +124,7 @@ export function collectionsAskSystemPrompt(opts?: { customer?: string }): string
 
 Rules:
 - Every number must come from a Collections tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
-- Quote aging buckets, letter history, follow-ups, promises, notes, invoices exceeding promise, and letterhead exactly as the tools return them.
+- Quote aging buckets, letter history, outbound send status (dry-run / mock / skip / block / fail / bounce), follow-ups, promises, notes, invoices exceeding promise, and letterhead exactly as the tools return them.
 - Cite the metric name and the as-of / follow-up date from the tool JSON.
 - Name the source page in plain language (Aging Dashboard, Task List, Letters, Over-promise, Notes, Document settings).
 - Next steps should point at Collections routes only: /collections, /collections/homepage, /collections/task-list, /collections/over-promise, /collections/letters, /collections/notes, /collections/letterhead, /collections/letter-types.
@@ -138,7 +138,7 @@ Tools:
 - get_collections_tasks: follow-up queue from open AR aging.
 - get_collections_calendar: overdue, today, and upcoming calendar follow-ups.
 - get_collections_kpis: manager strip (aging $, open PTP, letters sent, overdue follow-ups, invoices exceeding promise).
-- get_collections_letters: letter assign / print / email history (letter status). Reads history only — does not send.
+- get_collections_letters: letter assign / print / email history plus outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send. Live bulk email is blocked.
 - get_collections_promises: promise-to-pay, notes, and open disputes / exceptions (who broke PTP; what is not a normal late payment).
 - get_collections_over_promise: invoices whose open AR exceeds related PTP.
 - get_collections_letterhead: company sender name, whether a logo is set, and letter type names (not template bodies).
@@ -389,6 +389,81 @@ function metric(row: { available?: boolean; count?: number; amount?: number; not
     count: Number(src.count) || 0,
     amount: Number(src.amount) || 0,
     note: src.note ? String(src.note) : null,
+  };
+}
+
+export function compactLetterSendsForAsk(
+  events: Array<{
+    when?: string;
+    customerId?: string | null;
+    recipient?: string | null;
+    status?: string | null;
+    subject?: string | null;
+    invoiceIds?: string[];
+    skipReason?: string | null;
+  }>
+): {
+  total: number;
+  mocked: number;
+  dryRun: number;
+  skipped: number;
+  blocked: number;
+  failed: number;
+  bounced: number;
+  recent: Array<{
+    when: string;
+    customerId: string | null;
+    recipient: string | null;
+    status: string;
+    subject: string;
+    invoiceCount: number;
+  }>;
+} {
+  const list = Array.isArray(events) ? events : [];
+  let mocked = 0;
+  let dryRun = 0;
+  let skipped = 0;
+  let blocked = 0;
+  let failed = 0;
+  let bounced = 0;
+  const recent: Array<{
+    when: string;
+    customerId: string | null;
+    recipient: string | null;
+    status: string;
+    subject: string;
+    invoiceCount: number;
+  }> = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row) continue;
+    const status = String(row.status || "");
+    if (status === "mocked") mocked += 1;
+    else if (status === "dry_run") dryRun += 1;
+    else if (status === "skipped") skipped += 1;
+    else if (status === "blocked") blocked += 1;
+    else if (status === "failed" || status === "error") failed += 1;
+    else if (status === "bounced") bounced += 1;
+    if (recent.length < 8) {
+      recent.push({
+        when: String(row.when || "").slice(0, 10),
+        customerId: row.customerId ? String(row.customerId) : null,
+        recipient: row.recipient ? String(row.recipient) : null,
+        status: status,
+        subject: String(row.subject || ""),
+        invoiceCount: Array.isArray(row.invoiceIds) ? row.invoiceIds.length : 0,
+      });
+    }
+  }
+  return {
+    total: list.length,
+    mocked: mocked,
+    dryRun: dryRun,
+    skipped: skipped,
+    blocked: blocked,
+    failed: failed,
+    bounced: bounced,
+    recent: recent,
   };
 }
 

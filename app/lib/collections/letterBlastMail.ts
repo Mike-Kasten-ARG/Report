@@ -1,13 +1,12 @@
 /**
- * Compose + send one collection letter email per customer.
- * Reuses print-pack PDF (letter type master + letterhead + per-customer logos)
- * and the Resend helper used by Morning Brief / Ask Mike schedules / reports.
+ * Compose + record one collection letter email per customer.
+ * Live production bulk send is hard-gated. Confirm writes the
+ * send ledger (dry-run or mock) and never calls the live mailer.
  */
 
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../audit";
+import { newId } from "../askSaved/ids";
 import { tenantUiLabel } from "../auth/tenantFilter";
-import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
-import { loadLetterPdfLogos } from "./customerLogos";
 import {
   CUSTOMER_EMAIL_XREF_LOADED,
   CUSTOMER_EMAIL_XREF_PATH,
@@ -16,7 +15,6 @@ import {
   type CustomerEmailResolution,
   type CustomerEmailXrefLoad,
 } from "./customerEmailXref";
-import { saveLetterAssignment } from "./letterAssign";
 import {
   BLAST_CUSTOMER_MAX,
   applyCustomerHints,
@@ -35,14 +33,24 @@ import {
   type LetterBlastRowStatus,
 } from "./letterBlast";
 import { loadLetterheadPdfAssets } from "./letterhead";
-import { buildCollectionLetterPdf } from "./letterPdf";
 import type { LetterInvoice } from "./loadLetterInvoices";
 import { printPackTemplate, type CollectionLetterMaster, type CollectionLetterType } from "./letterTypes";
+import { findDuplicateLetterSends, saveLetterSend } from "./letterSendLedger";
+import {
+  LIVE_COLLECTIONS_BULK_SEND_ENABLED,
+  assertLiveBulkSendBlocked,
+  decideLetterSendDisposition,
+  dispatchMockLetterSend,
+  resolveLetterSendMode,
+  type LetterSendDisposition,
+  type LetterSendMode,
+} from "./letterSendSafeguards";
 
 export type { LetterBlastResult, LetterBlastRow, LetterBlastRowStatus } from "./letterBlast";
 
 function skipReasonForEmail(resolution: CustomerEmailResolution, customerId: string): BlastSkipReason | null {
   if (!customerId) return "unknown_customer";
+  if (resolution.status === "invalid") return "invalid_email";
   if (resolution.status === "found" && resolution.email) return null;
   if (resolution.status === "missing") return "missing_email";
   return "xref_not_loaded";
@@ -55,8 +63,16 @@ function rowFromPack(opts: {
   skipReason?: BlastSkipReason | null;
   error?: string | null;
   assignmentId?: string | null;
+  sendId?: string | null;
   subject?: string | null;
   filename?: string | null;
+  messageText?: string | null;
+  messageHtml?: string | null;
+  disposition?: LetterSendDisposition | null;
+  duplicateOf?: string | null;
+  sendMode?: LetterSendMode | null;
+  provider?: string | null;
+  providerMessageId?: string | null;
 }): LetterBlastRow {
   return {
     customerId: opts.pack.customerId,
@@ -72,8 +88,17 @@ function rowFromPack(opts: {
     skipReason: opts.skipReason || null,
     error: opts.error || null,
     assignmentId: opts.assignmentId || null,
+    sendId: opts.sendId || null,
     subject: opts.subject || null,
     filename: opts.filename || null,
+    messageText: opts.messageText || null,
+    messageHtml: opts.messageHtml || null,
+    wouldSendTo: opts.resolution.email,
+    disposition: opts.disposition || null,
+    duplicateOf: opts.duplicateOf || null,
+    sendMode: opts.sendMode || null,
+    provider: opts.provider || null,
+    providerMessageId: opts.providerMessageId || null,
   };
 }
 
@@ -82,19 +107,32 @@ export function summarizeLetterBlast(opts: {
   letterType: CollectionLetterType;
   xref: CustomerEmailXrefLoad;
   rows: LetterBlastRow[];
+  sendMode?: LetterSendMode;
 }): LetterBlastResult {
   let sent = 0;
   let skipped = 0;
   let errors = 0;
+  let blocked = 0;
+  let mocked = 0;
+  let dryRun = 0;
+  let bounced = 0;
+  let alreadySent = 0;
   let wouldSend = 0;
   let invoiceCount = 0;
   for (let i = 0; i < opts.rows.length; i++) {
     const row = opts.rows[i];
     invoiceCount += row.invoiceCount;
-    if (row.status === "sent") sent += 1;
+    if (row.status === "sent" || row.status === "mocked" || row.status === "dry_run") sent += 1;
     else if (row.status === "error") errors += 1;
+    else if (row.status === "blocked") blocked += 1;
+    else if (row.status === "bounced") bounced += 1;
     else if (row.status === "skipped") skipped += 1;
-    if (row.email && row.emailStatus === "found") wouldSend += 1;
+    if (row.status === "mocked") mocked += 1;
+    if (row.status === "dry_run") dryRun += 1;
+    if (row.skipReason === "already_sent") alreadySent += 1;
+    if (row.disposition === "would_send" || (row.email && row.emailStatus === "found" && row.disposition !== "skip")) {
+      wouldSend += 1;
+    }
   }
   return {
     ok: errors === 0,
@@ -111,7 +149,14 @@ export function summarizeLetterBlast(opts: {
     sent: sent,
     skipped: skipped,
     errors: errors,
+    blocked: blocked,
+    mocked: mocked,
+    dryRun: dryRun,
+    bounced: bounced,
+    alreadySent: alreadySent,
     wouldSend: wouldSend,
+    sendMode: opts.sendMode || resolveLetterSendMode(),
+    liveSendEnabled: LIVE_COLLECTIONS_BULK_SEND_ENABLED,
     rows: opts.rows,
   };
 }
@@ -127,6 +172,8 @@ export async function previewOrSendLetterBlast(opts: {
   username: string;
   userId: string;
 }): Promise<LetterBlastResult> {
+  assertLiveBulkSendBlocked();
+  const sendMode = resolveLetterSendMode();
   const template = printPackTemplate(opts.parsed.letterType, opts.master);
   const invoices = applyCustomerHints(opts.invoices, opts.parsed.hints);
   const packs = groupLoadedInvoicesForBlast(invoices);
@@ -141,12 +188,19 @@ export async function previewOrSendLetterBlast(opts: {
   });
   const asOf = new Date().toISOString().slice(0, 10);
   const rows: LetterBlastRow[] = [];
+  const letterhead = await loadLetterheadPdfAssets({ tenantId: opts.tenantId }).catch(function () {
+    return { senderName: "", logo: null };
+  });
 
-  let letterhead = { senderName: "", logo: null as Awaited<ReturnType<typeof loadLetterheadPdfAssets>>["logo"] };
-  if (!opts.parsed.preview) {
-    letterhead = await loadLetterheadPdfAssets({ tenantId: opts.tenantId }).catch(function () {
-      return { senderName: "", logo: null };
+  let duplicates: Record<string, { id: string; when: string; recipient: string | null; status: string }> = {};
+  try {
+    duplicates = await findDuplicateLetterSends({
+      tenantId: opts.tenantId,
+      letterTypeId: opts.parsed.letterType.id,
+      packs: capped,
     });
+  } catch {
+    duplicates = {};
   }
 
   for (let i = 0; i < packs.length; i++) {
@@ -155,6 +209,7 @@ export async function previewOrSendLetterBlast(opts: {
         customerId: packs[i].customerId,
         xref: xref,
         overrideEmail: overrideForCustomer(opts.parsed.overrides, packs[i].customerId),
+        invalidOverride: overrideForCustomer(opts.parsed.invalidOverrides, packs[i].customerId),
       });
       rows.push(
         rowFromPack({
@@ -163,6 +218,8 @@ export async function previewOrSendLetterBlast(opts: {
           status: "skipped",
           skipReason: "customer_cap",
           error: "Blast is capped at " + BLAST_CUSTOMER_MAX + " customers.",
+          disposition: "skip",
+          sendMode: sendMode,
         })
       );
       continue;
@@ -186,6 +243,22 @@ export async function previewOrSendLetterBlast(opts: {
       customerId: isolatedPack.customerId,
       xref: xref,
       overrideEmail: overrideForCustomer(opts.parsed.overrides, isolatedPack.customerId),
+      invalidOverride: overrideForCustomer(opts.parsed.invalidOverrides, isolatedPack.customerId),
+    });
+
+    const composed = isolatedPack.invoiceIds.length
+      ? composeLetterBlastMail({
+          letterType: opts.parsed.letterType,
+          pack: isolatedPack,
+          asOf: asOf,
+          senderName: letterhead.senderName || opts.tenantName,
+          subjectTemplate: template.subject,
+        })
+      : { subject: "", html: "", text: "" };
+    const filename = letterBlastPdfFilename({
+      key: opts.parsed.letterType.key,
+      customerId: isolatedPack.customerId,
+      asOf: asOf,
     });
 
     if (!isolatedPack.invoiceIds.length) {
@@ -195,6 +268,8 @@ export async function previewOrSendLetterBlast(opts: {
           resolution: resolution,
           status: opts.parsed.preview ? "preview" : "skipped",
           skipReason: "no_invoices",
+          disposition: "skip",
+          sendMode: sendMode,
         })
       );
       continue;
@@ -207,26 +282,28 @@ export async function previewOrSendLetterBlast(opts: {
           resolution: resolution,
           status: "error",
           error: "Isolation check failed — customer pack contained a foreign invoice.",
+          subject: composed.subject,
+          filename: filename,
+          messageText: composed.text,
+          messageHtml: composed.html,
+          disposition: "block",
+          sendMode: sendMode,
         })
       );
       continue;
     }
 
-    const composed = composeLetterBlastMail({
-      letterType: opts.parsed.letterType,
-      pack: isolatedPack,
-      asOf: asOf,
-      senderName: letterhead.senderName || opts.tenantName,
-      subjectTemplate: template.subject,
-    });
-    const filename = letterBlastPdfFilename({
-      key: opts.parsed.letterType.key,
+    const duplicate = duplicates[isolatedPack.customerId.toLowerCase()] || null;
+    const decision = decideLetterSendDisposition({
       customerId: isolatedPack.customerId,
-      asOf: asOf,
+      invoiceIds: isolatedPack.invoiceIds,
+      resolution: resolution,
+      duplicate: duplicate,
+      liveEnabled: LIVE_COLLECTIONS_BULK_SEND_ENABLED,
     });
 
     if (opts.parsed.preview) {
-      const skip = skipReasonForEmail(resolution, isolatedPack.customerId);
+      const skip = decision.skipReason || skipReasonForEmail(resolution, isolatedPack.customerId);
       rows.push(
         rowFromPack({
           pack: isolatedPack,
@@ -235,84 +312,112 @@ export async function previewOrSendLetterBlast(opts: {
           skipReason: skip,
           subject: composed.subject,
           filename: filename,
+          messageText: composed.text,
+          messageHtml: composed.html,
+          disposition: decision.disposition,
+          duplicateOf: decision.duplicateOf,
+          sendMode: sendMode,
+          error: duplicate ? "Already recorded " + duplicate.when.slice(0, 10) : null,
         })
       );
       continue;
     }
 
-    const skip = skipReasonForEmail(resolution, isolatedPack.customerId);
-    if (skip || !resolution.email) {
+    if (decision.disposition !== "would_send" || !resolution.email) {
+      const persistStatus = decision.disposition === "block" ? "blocked" : "skipped";
+      let sendId: string | null = null;
+      try {
+        const saved = await saveLetterSend({
+          tenantId: opts.tenantId,
+          companyTag: opts.companyTag,
+          letterType: opts.parsed.letterType,
+          customerId: isolatedPack.customerId,
+          customerName: isolatedPack.customerName,
+          invoiceIds: isolatedPack.invoiceIds,
+          recipientEmail: resolution.email,
+          emailStatus: resolution.status,
+          emailSource: resolution.source,
+          subject: composed.subject,
+          filename: filename,
+          messageText: composed.text,
+          sendMode: sendMode,
+          status: persistStatus,
+          skipReason: decision.skipReason,
+          error: decision.skipReason === "already_sent" && duplicate ? "Duplicate of " + duplicate.id : null,
+          provider: "none",
+          duplicateOf: decision.duplicateOf,
+          createdBy: opts.username || opts.userId,
+          createdByUserId: opts.userId,
+        });
+        sendId = saved.sendId;
+      } catch (e: any) {
+        rows.push(
+          rowFromPack({
+            pack: isolatedPack,
+            resolution: resolution,
+            status: persistStatus,
+            skipReason: decision.skipReason,
+            error: e && e.message ? String(e.message) : "Could not record skip",
+            subject: composed.subject,
+            filename: filename,
+            messageText: composed.text,
+            messageHtml: composed.html,
+            disposition: decision.disposition,
+            duplicateOf: decision.duplicateOf,
+            sendMode: sendMode,
+          })
+        );
+        continue;
+      }
       rows.push(
         rowFromPack({
           pack: isolatedPack,
           resolution: resolution,
-          status: "skipped",
-          skipReason: skip || "xref_not_loaded",
+          status: persistStatus,
+          skipReason: decision.skipReason,
+          sendId: sendId,
           subject: composed.subject,
           filename: filename,
-        })
-      );
-      continue;
-    }
-
-    if (!mailerConfigured()) {
-      rows.push(
-        rowFromPack({
-          pack: isolatedPack,
-          resolution: resolution,
-          status: "skipped",
-          skipReason: "mailer_unconfigured",
-          error: "RESEND_API_KEY is not set",
-          subject: composed.subject,
-          filename: filename,
+          messageText: composed.text,
+          messageHtml: composed.html,
+          disposition: decision.disposition,
+          duplicateOf: decision.duplicateOf,
+          sendMode: sendMode,
+          provider: "none",
         })
       );
       continue;
     }
 
     try {
-      const logos = await loadLetterPdfLogos({
+      const sendId = newId();
+      const dispatched = dispatchMockLetterSend({
+        mode: sendMode,
+        sendId: sendId,
+        to: resolution.email,
+      });
+      const saved = await saveLetterSend({
+        id: sendId,
         tenantId: opts.tenantId,
-        customerIds: [isolatedPack.customerId],
-      }).catch(function () {
-        return {};
-      });
-      const pdf = buildCollectionLetterPdf({
-        type: opts.parsed.letterType,
-        template: template,
-        invoices: isolatedLoaded,
-        asOf: asOf,
-        tenantName: opts.tenantName,
-        senderName: letterhead.senderName,
-        letterhead: letterhead.logo,
-        logos: logos,
-      });
-      await sendBriefEmail({
-        to: [resolution.email],
+        companyTag: opts.companyTag,
+        letterType: opts.parsed.letterType,
+        customerId: isolatedPack.customerId,
+        customerName: isolatedPack.customerName,
+        invoiceIds: isolatedPack.invoiceIds,
+        recipientEmail: resolution.email,
+        emailStatus: resolution.status,
+        emailSource: resolution.source,
         subject: composed.subject,
-        html: composed.html,
-        text: composed.text,
-        attachments: [
-          {
-            filename: filename,
-            content: pdf,
-            contentType: "application/pdf",
-          },
-        ],
+        filename: filename,
+        messageText: composed.text,
+        sendMode: sendMode,
+        status: dispatched.status,
+        provider: dispatched.provider,
+        providerMessageId: dispatched.providerMessageId,
+        createdBy: opts.username || opts.userId,
+        createdByUserId: opts.userId,
       });
-      let assignmentId: string | null = null;
       try {
-        const saved = await saveLetterAssignment({
-          tenantId: opts.tenantId,
-          companyTag: opts.companyTag,
-          letterType: opts.parsed.letterType,
-          invoiceIds: isolatedPack.invoiceIds,
-          customerId: isolatedPack.customerId,
-          assignedBy: opts.username || opts.userId,
-          assignedByUserId: opts.userId,
-          action: "email",
-        });
-        assignmentId = saved.assignmentId;
         const actor = auditActorFromTenant({
           tenantId: opts.tenantId,
           userId: opts.userId,
@@ -324,21 +429,25 @@ export async function previewOrSendLetterBlast(opts: {
           actorUserId: actor.actorUserId || opts.userId,
           actorUsername: actor.actorUsername || opts.username,
           action: AUDIT_ACTIONS.COLLECTIONS_LETTER_EMAIL,
-          entityType: "collections-letter",
-          entityId: saved.assignmentId,
+          entityType: "collections-letter-send",
+          entityId: saved.sendId,
           summary:
-            "Emailed " +
+            (dispatched.status === "dry_run" ? "Dry-run " : "Mocked ") +
             opts.parsed.letterType.name +
-            " to " +
+            " for " +
             isolatedPack.customerName +
             " (" +
             isolatedPack.invoiceIds.length +
             " invoice" +
             (isolatedPack.invoiceIds.length === 1 ? "" : "s") +
-            ")",
+            ") — no live email",
           after: {
-            assignmentId: saved.assignmentId,
+            sendId: saved.sendId,
             action: "email",
+            live: false,
+            sendMode: sendMode,
+            provider: dispatched.provider,
+            providerMessageId: dispatched.providerMessageId,
             letterTypeId: opts.parsed.letterType.id,
             key: opts.parsed.letterType.key,
             customerId: isolatedPack.customerId,
@@ -348,19 +457,26 @@ export async function previewOrSendLetterBlast(opts: {
             emailSource: resolution.source,
             filename: filename,
             recipients: [resolution.email],
+            status: dispatched.status,
           },
         });
       } catch {
-        // Send still counts if durable assign/audit is unavailable.
+        // Ledger row still counts if audit is unavailable.
       }
       rows.push(
         rowFromPack({
           pack: isolatedPack,
           resolution: resolution,
-          status: "sent",
-          assignmentId: assignmentId,
+          status: dispatched.status,
+          sendId: saved.sendId,
           subject: composed.subject,
           filename: filename,
+          messageText: composed.text,
+          messageHtml: composed.html,
+          disposition: "would_send",
+          sendMode: sendMode,
+          provider: dispatched.provider,
+          providerMessageId: dispatched.providerMessageId,
         })
       );
     } catch (e: any) {
@@ -372,6 +488,10 @@ export async function previewOrSendLetterBlast(opts: {
           error: e && e.message ? String(e.message) : "Send failed",
           subject: composed.subject,
           filename: filename,
+          messageText: composed.text,
+          messageHtml: composed.html,
+          disposition: "would_send",
+          sendMode: sendMode,
         })
       );
     }
@@ -382,6 +502,7 @@ export async function previewOrSendLetterBlast(opts: {
     letterType: opts.parsed.letterType,
     xref: xref,
     rows: rows,
+    sendMode: sendMode,
   });
 }
 

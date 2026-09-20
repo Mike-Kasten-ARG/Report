@@ -9,15 +9,18 @@
  * 4) POST /api/collections/letters/blast-email
  *      { letterTypeId|key, invoiceIds, overrides?, preview? }
  *      → one email per customer (server regroups; no mixed-customer send)
+ *      Confirm is dry-run / mock only. Live bulk send is blocked.
+ * 5) GET  /api/collections/letters/sends → outbound ledger
  */
 
 import { LETTER_INVOICE_MAX } from "./letterTypes";
 import { LETTERS_BLAST_EMAIL_PATH, type LetterBlastResult } from "./letterBlast";
+import { LETTERS_SENDS_PATH, type LetterSendEvent, type LetterSendMode } from "./letterSendSafeguards";
 
 export const LETTER_TYPES_PATH = "/api/collections/letter-types";
 export const LETTERS_ASSIGN_PATH = "/api/collections/letters/assign";
 export const LETTERS_PDF_PATH = "/api/collections/letters/pdf";
-export { LETTER_INVOICE_MAX, LETTERS_BLAST_EMAIL_PATH };
+export { LETTER_INVOICE_MAX, LETTERS_BLAST_EMAIL_PATH, LETTERS_SENDS_PATH };
 
 export type LetterType = {
   id: string;
@@ -353,6 +356,60 @@ export async function postCollectionLetterBlast(
       status: 0,
       error: e && e.message ? String(e.message) : "Blast email request failed",
       result: null,
+    };
+  }
+}
+
+export type LetterSendListResult = {
+  events: LetterSendEvent[];
+  sendMode: LetterSendMode;
+  liveSendEnabled: boolean;
+  error: string | null;
+  status: number;
+};
+
+export async function fetchLetterSends(
+  query?: { customerId?: string; limit?: number } | null,
+  fetcher: typeof fetch = fetch
+): Promise<LetterSendListResult> {
+  const params = new URLSearchParams();
+  if (query && query.customerId) params.set("customerId", query.customerId);
+  if (query && query.limit) params.set("limit", String(query.limit));
+  const qs = params.toString();
+  try {
+    const res = await fetcher(LETTERS_SENDS_PATH + (qs ? "?" + qs : ""), { cache: "no-store" });
+    if (res.status === 401) {
+      return { events: [], sendMode: "mock", liveSendEnabled: false, error: "Unauthorized", status: 401 };
+    }
+    const payload = await res.json().catch(function () {
+      return null;
+    });
+    const row = asRecord(payload);
+    if (!res.ok) {
+      return {
+        events: [],
+        sendMode: "mock",
+        liveSendEnabled: false,
+        error: text(row && row.error) || "Send history failed (" + res.status + ")",
+        status: res.status,
+      };
+    }
+    const events = Array.isArray(row && row.events) ? (row.events as LetterSendEvent[]) : [];
+    const sendMode = text(row && row.sendMode) === "dry_run" ? "dry_run" : "mock";
+    return {
+      events: events,
+      sendMode: sendMode,
+      liveSendEnabled: !!(row && row.liveSendEnabled),
+      error: null,
+      status: res.status,
+    };
+  } catch (e: any) {
+    return {
+      events: [],
+      sendMode: "mock",
+      liveSendEnabled: false,
+      error: e && e.message ? String(e.message) : "Send history request failed",
+      status: 0,
     };
   }
 }

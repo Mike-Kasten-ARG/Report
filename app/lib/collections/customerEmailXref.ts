@@ -8,6 +8,7 @@
  * UI states this module is responsible for:
  *   - xref_not_loaded  (current default)
  *   - missing          (xref loaded, this customer has no email)
+ *   - invalid          (typed override is not a valid email — block)
  *   - found            (xref or a request-only override)
  */
 
@@ -17,7 +18,7 @@ export const CUSTOMER_EMAIL_XREF_PATH = "Customer → Email xref";
 /** Flip when the forthcoming xref is queryable. Stub stays false until then. */
 export const CUSTOMER_EMAIL_XREF_LOADED = false;
 
-export type CustomerEmailStatus = "found" | "missing" | "xref_not_loaded";
+export type CustomerEmailStatus = "found" | "missing" | "xref_not_loaded" | "invalid";
 export type CustomerEmailSource = "xref" | "stub" | "override";
 
 export type CustomerEmailResolution = {
@@ -37,6 +38,7 @@ export type CustomerEmailXrefLoad = {
 export function customerEmailStatusLabel(status: CustomerEmailStatus): string {
   if (status === "found") return "Ready";
   if (status === "missing") return "Missing email";
+  if (status === "invalid") return "Invalid email";
   return "Xref not loaded";
 }
 
@@ -72,8 +74,20 @@ export function resolveCustomerEmail(opts: {
   customerId: string;
   xref?: CustomerEmailXrefLoad | null;
   overrideEmail?: string | null;
+  invalidOverride?: string | null;
 }): CustomerEmailResolution {
   const customerId = String(opts.customerId || "").trim();
+  const invalidRaw = String(opts.invalidOverride == null ? "" : opts.invalidOverride).trim();
+  if (invalidRaw) {
+    return {
+      customerId: customerId,
+      email: null,
+      status: "invalid",
+      source: "override",
+      label: invalidRaw + " · invalid — blocked",
+      path: CUSTOMER_EMAIL_XREF_PATH,
+    };
+  }
   const override = normalizeCustomerEmail(opts.overrideEmail);
   if (override) {
     return {

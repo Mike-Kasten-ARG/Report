@@ -61,3 +61,14 @@ test("request-only override is this send only and does not persist", function ()
   assert.doesNotMatch(src, /ALTER TABLE/i);
   assert.match(src, /forthcoming Customer→Email xref/i);
 });
+
+test("invalid override is blocked and does not invent an address", function () {
+  const blocked = resolveCustomerEmail({
+    customerId: "C1",
+    xref: emptyCustomerEmailXref(),
+    invalidOverride: "not-an-email",
+  });
+  assert.equal(blocked.status, "invalid");
+  assert.equal(blocked.email, null);
+  assert.match(blocked.label, /invalid/);
+});

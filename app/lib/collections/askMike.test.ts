@@ -16,6 +16,7 @@ import {
   compactKpisForAsk,
   compactLetterheadForAsk,
   compactLettersForAsk,
+  compactLetterSendsForAsk,
   compactOverPromiseForAsk,
   compactPromisesForAsk,
   compactTasksForAsk,
@@ -210,6 +211,15 @@ test("compact letters / promises / calendar / letterhead stay quote-sized", func
   assert.equal(letters.printed, 1);
   assert.equal(letters.emailed, 1);
   assert.equal(letters.recent.length, 3);
+  const outbound = compactLetterSendsForAsk([
+    { when: "2026-09-20T12:00:00Z", customerId: "C1", recipient: "ap@acme.com", status: "mocked", subject: "Reminder", invoiceIds: ["1"] },
+    { when: "2026-09-20T13:00:00Z", customerId: "C2", recipient: null, status: "skipped", skipReason: "missing_email" },
+    { when: "2026-09-20T14:00:00Z", customerId: "C3", recipient: "bad", status: "bounced", invoiceIds: ["9"] },
+  ]);
+  assert.equal(outbound.mocked, 1);
+  assert.equal(outbound.skipped, 1);
+  assert.equal(outbound.bounced, 1);
+  assert.equal(outbound.recent[0].recipient, "ap@acme.com");
 
   const promises = compactPromisesForAsk(
     [

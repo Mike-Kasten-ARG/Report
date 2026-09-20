@@ -16,8 +16,15 @@ import {
   uniqueInvoiceIds,
   type CollectionLetterType,
 } from "./letterTypes";
-import { normalizeCustomerEmail, type CustomerEmailResolution } from "./customerEmailXref";
+import { type CustomerEmailResolution } from "./customerEmailXref";
 import { formatMoneyExact } from "../format/display";
+import {
+  classifyTypedEmail,
+  type LetterSendDisposition,
+  type LetterSendMode,
+  type LetterSendSkipReason,
+} from "./letterSendSafeguards";
+export { invoiceFingerprint } from "./letterSendSafeguards";
 
 export const LETTERS_BLAST_EMAIL_PATH = "/api/collections/letters/blast-email";
 export const BLAST_CUSTOMER_MAX = 40;
@@ -42,13 +49,22 @@ export type LetterBlastParse = {
   letterType: CollectionLetterType;
   invoiceIds: string[];
   overrides: Record<string, string>;
+  invalidOverrides: Record<string, string>;
   hints: Record<string, string>;
   preview: boolean;
 };
 
 export type LetterBlastParseError = { error: string };
 
-export type LetterBlastRowStatus = "preview" | "sent" | "skipped" | "error";
+export type LetterBlastRowStatus =
+  | "preview"
+  | "sent"
+  | "skipped"
+  | "error"
+  | "dry_run"
+  | "mocked"
+  | "blocked"
+  | "bounced";
 
 export type LetterBlastRow = {
   customerId: string;
@@ -64,8 +80,17 @@ export type LetterBlastRow = {
   skipReason: BlastSkipReason | null;
   error: string | null;
   assignmentId: string | null;
+  sendId: string | null;
   subject: string | null;
   filename: string | null;
+  messageText: string | null;
+  messageHtml: string | null;
+  wouldSendTo: string | null;
+  disposition: LetterSendDisposition | null;
+  duplicateOf: string | null;
+  sendMode: LetterSendMode | null;
+  provider: string | null;
+  providerMessageId: string | null;
 };
 
 export type LetterBlastResult = {
@@ -79,17 +104,18 @@ export type LetterBlastResult = {
   sent: number;
   skipped: number;
   errors: number;
+  blocked: number;
+  mocked: number;
+  dryRun: number;
+  bounced: number;
+  alreadySent: number;
   wouldSend: number;
+  sendMode: LetterSendMode;
+  liveSendEnabled: boolean;
   rows: LetterBlastRow[];
 };
 
-export type BlastSkipReason =
-  | "xref_not_loaded"
-  | "missing_email"
-  | "unknown_customer"
-  | "mailer_unconfigured"
-  | "no_invoices"
-  | "customer_cap";
+export type BlastSkipReason = LetterSendSkipReason;
 
 function text(value: unknown): string {
   return String(value == null ? "" : value).trim();
@@ -289,26 +315,38 @@ export function parseCustomerHints(raw: unknown): Record<string, string> {
   return hints;
 }
 
-export function parseEmailOverrides(raw: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!raw) return out;
+export type ParsedEmailOverrides = {
+  overrides: Record<string, string>;
+  invalidOverrides: Record<string, string>;
+};
+
+export function parseEmailOverrideInput(raw: unknown): ParsedEmailOverrides {
+  const overrides: Record<string, string> = {};
+  const invalidOverrides: Record<string, string> = {};
+  if (!raw) return { overrides: overrides, invalidOverrides: invalidOverrides };
+  const take = function (customerId: string, value: unknown) {
+    const id = text(customerId);
+    if (!id) return;
+    const typed = classifyTypedEmail(value);
+    if (!typed.raw) return;
+    if (typed.email) overrides[id] = typed.email;
+    else invalidOverrides[id] = typed.raw;
+  };
   if (Array.isArray(raw)) {
     for (let i = 0; i < raw.length; i++) {
       const rec = asRecord(raw[i]);
-      const customerId = text(rec.customerId != null ? rec.customerId : rec.customer_id);
-      const email = normalizeCustomerEmail(rec.email != null ? rec.email : rec.overrideEmail);
-      if (customerId && email) out[customerId] = email;
+      take(text(rec.customerId != null ? rec.customerId : rec.customer_id), rec.email != null ? rec.email : rec.overrideEmail);
     }
-    return out;
+    return { overrides: overrides, invalidOverrides: invalidOverrides };
   }
   const rec = asRecord(raw);
   const keys = Object.keys(rec);
-  for (let i = 0; i < keys.length; i++) {
-    const customerId = text(keys[i]);
-    const email = normalizeCustomerEmail(rec[keys[i]]);
-    if (customerId && email) out[customerId] = email;
-  }
-  return out;
+  for (let i = 0; i < keys.length; i++) take(keys[i], rec[keys[i]]);
+  return { overrides: overrides, invalidOverrides: invalidOverrides };
+}
+
+export function parseEmailOverrides(raw: unknown): Record<string, string> {
+  return parseEmailOverrideInput(raw).overrides;
 }
 
 export function overrideForCustomer(overrides: Record<string, string>, customerId: string): string | null {
@@ -329,10 +367,12 @@ export function parseLetterBlastBody(
   const selected = parseLetterSelection(body, catalog);
   if (isLetterSelectionError(selected)) return selected;
   const rec = asRecord(body);
+  const parsedOverrides = parseEmailOverrideInput(rec.overrides != null ? rec.overrides : rec.overrideEmails);
   return {
     letterType: selected.letterType,
     invoiceIds: selected.invoiceIds,
-    overrides: parseEmailOverrides(rec.overrides != null ? rec.overrides : rec.overrideEmails),
+    overrides: parsedOverrides.overrides,
+    invalidOverrides: parsedOverrides.invalidOverrides,
     hints: parseCustomerHints(rec.customers != null ? rec.customers : rec.hints),
     preview: rec.preview === true || rec.preview === "true" || rec.preview === 1,
   };
