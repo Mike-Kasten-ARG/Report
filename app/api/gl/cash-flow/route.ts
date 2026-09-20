@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     const resolved = await resolveStatementPeriod(request, companyTag);
     const calendar = statementCalendarAsOf(resolved.period, resolved.query);
     const year = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
+    // Coder 1 O/I/F map: buildCashFlowStatement(..., { groupMap }) when import lands.
     const statement = year ? buildCashFlowStatement(resolved.periods, year, calendar.month) : null;
     if (!statement) {
       return NextResponse.json({ error: "No GL periods available for a cash flow statement." }, { status: 404 });
