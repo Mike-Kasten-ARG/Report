@@ -9,6 +9,7 @@ import {
   parseCsv,
 } from "../../../../lib/glBudget/csv";
 import { GL_BUDGET_STATUSES, type GlBudgetImportMapping, type GlBudgetStatus } from "../../../../lib/glBudget/types";
+import { parseBudgetPrefs } from "../../../../lib/glBudget/prefs";
 import { auditActorFromTenant, auditGlBudgetsImport } from "../../../../lib/audit";
 import { findOrCreateBudget, listGlBudgets, loadGlCatalog, upsertBudgetLines } from "../../../../lib/glBudget/store";
 
@@ -64,6 +65,8 @@ export async function GET() {
         field: "GL account (nte_glb.gl_num / api glNum) or group/dimension (nte_glb.group / api groupCode)",
         period: "Fiscal period 1-12, matching nte_glb per01_end_bal..per12_end_bal",
         amount: "Period amount; compared to /api/gl amount (IS activity, BS ending balance)",
+        versionKind: "Optional Coder 1 hook: original | revised | forecast (body.versionKind). Does not invent GL numbers.",
+        scope: "Optional Coder 1 hook: { kind: company|branch|dept|account, branch, dept, account } from catalog.",
       },
     });
   } catch (e: any) {
@@ -169,6 +172,10 @@ export async function POST(request: Request) {
     for (let i = 0; i < GL_BUDGET_STATUSES.length; i++) {
       if (GL_BUDGET_STATUSES[i] === statusRaw) status = GL_BUDGET_STATUSES[i];
     }
+    const prefs = parseBudgetPrefs(body, scoped.tenant.tenantCompanyTag);
+    if (prefs.scope.kind === "company" && !prefs.scope.company) {
+      prefs.scope.company = scoped.tenant.tenantCompanyTag;
+    }
 
     const imported: { budgetId: string; name: string; fiscalYear: string; upserted: number }[] = [];
     for (let i = 0; i < order.length; i++) {
@@ -181,6 +188,9 @@ export async function POST(request: Request) {
         name: targetBudgetId ? fallbackName || first.budgetName : first.budgetName,
         fiscalYear: targetBudgetId ? fallbackYear || first.fiscalYear : first.fiscalYear,
         status: status,
+        versionKind: prefs.versionKind,
+        scope: prefs.scope,
+        companyTag: scoped.tenant.tenantCompanyTag,
       });
       const upserted = await upsertBudgetLines(
         scoped.tenant.tenantId,

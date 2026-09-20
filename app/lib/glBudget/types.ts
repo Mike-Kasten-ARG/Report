@@ -1,5 +1,10 @@
+import type { GlBudgetScope, GlBudgetVersionKind } from "./prefs";
+
 export const GL_BUDGET_STATUSES = ["draft", "active", "archived"] as const;
 export type GlBudgetStatus = (typeof GL_BUDGET_STATUSES)[number];
+
+export type { GlBudgetScope, GlBudgetScopeKind, GlBudgetVersionKind } from "./prefs";
+export { GL_BUDGET_SCOPE_KINDS, GL_BUDGET_VERSIONS } from "./prefs";
 
 export type GlBudgetHeader = {
   id: string;
@@ -7,6 +12,8 @@ export type GlBudgetHeader = {
   name: string;
   fiscalYear: string;
   status: GlBudgetStatus;
+  versionKind: GlBudgetVersionKind;
+  scope: GlBudgetScope;
   createdAt: string | null;
   updatedAt: string | null;
   lineCount: number;

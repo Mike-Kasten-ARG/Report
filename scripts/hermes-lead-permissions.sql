@@ -245,6 +245,30 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.gl_budget_line TO authenticator;
 SELECT public._mcubed_grant_table('gl_budget', 'SELECT, INSERT, UPDATE, DELETE');
 SELECT public._mcubed_grant_table('gl_budget_line', 'SELECT, INSERT, UPDATE, DELETE');
 
+-- Phase 2 budget scope + versions (existing table; never ALTER nte_*).
+-- Canonical pack: app/lib/glBudget/owner-setup.sql
+ALTER TABLE public.gl_budget
+  ADD COLUMN IF NOT EXISTS version_kind text NOT NULL DEFAULT 'original';
+ALTER TABLE public.gl_budget
+  ADD COLUMN IF NOT EXISTS scope_kind text NOT NULL DEFAULT 'company';
+ALTER TABLE public.gl_budget
+  ADD COLUMN IF NOT EXISTS scope_company text NOT NULL DEFAULT '';
+ALTER TABLE public.gl_budget
+  ADD COLUMN IF NOT EXISTS scope_branch text NOT NULL DEFAULT '';
+ALTER TABLE public.gl_budget
+  ADD COLUMN IF NOT EXISTS scope_dept text NOT NULL DEFAULT '';
+ALTER TABLE public.gl_budget
+  ADD COLUMN IF NOT EXISTS scope_account text NOT NULL DEFAULT '';
+ALTER TABLE public.gl_budget DROP CONSTRAINT IF EXISTS gl_budget_version_ck;
+ALTER TABLE public.gl_budget
+  ADD CONSTRAINT gl_budget_version_ck CHECK (version_kind IN ('original', 'revised', 'forecast'));
+ALTER TABLE public.gl_budget DROP CONSTRAINT IF EXISTS gl_budget_scope_ck;
+ALTER TABLE public.gl_budget
+  ADD CONSTRAINT gl_budget_scope_ck CHECK (scope_kind IN ('company', 'branch', 'dept', 'account'));
+DROP INDEX IF EXISTS public.gl_budget_tenant_name_year_uidx;
+CREATE UNIQUE INDEX IF NOT EXISTS gl_budget_tenant_name_year_version_uidx
+  ON public.gl_budget (tenant_id, lower(btrim(name)), btrim(fiscal_year), version_kind);
+
 -- ============================================================
 -- audit_events (Workspace + Master audit trail)
 -- Why: list needs SELECT; writes need INSERT (failures are swallowed)
