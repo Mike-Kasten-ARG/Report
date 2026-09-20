@@ -1,9 +1,11 @@
 /**
  * Contacts list empty / source-missing copy.
- * Honest states only — do not pretend filters failed when CRM_DATABASE_URL is unset.
+ * Honest states only — do not pretend filters failed when the CRM book is unset.
+ * Customer-facing titles/bodies stay human; classify still reads internal API errors.
  */
 
 import { crmAccountHref, CRM_CONTACTS_HREF } from "./routes";
+import { crmUserFacingError } from "./userFacing";
 
 export type ContactsEmptyKind =
   | "missing_url"
@@ -68,34 +70,32 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
     return {
       kind: "missing_url",
       tone: "empty",
-      title: "CRM_DATABASE_URL is not set",
-      body:
-        "Contacts read public.nte_contacts through CRM_DATABASE_URL. That env var is missing, so this list cannot load. Not inventing rows.",
+      title: "Contacts aren’t connected yet",
+      body: "Ask Mike couldn’t reach the contacts book. Nothing was invented.",
     };
   }
   if (sourceKind === "wrong_database") {
     return {
       kind: "wrong_database",
       tone: "empty",
-      title: "CRM_DATABASE_URL must not be the BI database",
-      body:
-        "Contacts must use CRM_DATABASE_URL, not DATABASE_URL. The list cannot load until those URLs are different.",
+      title: "Contacts aren’t connected yet",
+      body: "Contacts need the CRM book, not the BI book. Nothing was invented.",
     };
   }
   if (sourceKind === "permission") {
     return {
       kind: "permission",
       tone: "error",
-      title: "CRM contacts permission denied",
-      body: error,
+      title: "Could not load contacts",
+      body: crmUserFacingError(error, "You don’t have permission to view contacts right now."),
     };
   }
   if (sourceKind === "missing_table") {
     return {
       kind: "missing_table",
       tone: "empty",
-      title: "public.nte_contacts was not found",
-      body: error,
+      title: "Contacts aren’t available yet",
+      body: "The contacts book isn’t ready. Try again later.",
     };
   }
   if (error) {
@@ -103,7 +103,7 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       kind: "error",
       tone: "error",
       title: "Could not load contacts",
-      body: error,
+      body: crmUserFacingError(error, "Could not load contacts."),
     };
   }
 
@@ -115,10 +115,8 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       tone: "empty",
       title: "No contacts for this account",
       body: filtered
-        ? "public.nte_contacts has no rows with nteCustomerId " +
-          nteCustomerId +
-          " that also match the current filters."
-        : "public.nte_contacts has no rows with nteCustomerId " + nteCustomerId + ".",
+        ? "No contacts on this account match the current filters."
+        : "This account has no contacts yet.",
     };
   }
   if (filtered) {
@@ -126,14 +124,14 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       kind: "filtered_empty",
       tone: "empty",
       title: "No matching contacts",
-      body: "Nothing in public.nte_contacts matches these filters.",
+      body: "Nothing matches these filters.",
     };
   }
   return {
     kind: "no_rows",
     tone: "empty",
     title: "No contacts",
-    body: "public.nte_contacts returned zero rows. The source is connected; there is nothing to show.",
+    body: "The contacts book is connected, and there is nothing to show.",
   };
 }
 

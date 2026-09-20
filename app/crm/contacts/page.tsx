@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Contacts · Ask Mike CRM",
-  description: "Customer contacts from public.nte_contacts (vendors excluded).",
+  description: "Customer contacts (vendors excluded).",
 };
 
 function firstParam(value?: string | string[]): string {
@@ -36,9 +36,8 @@ export default function CrmContactsPage({
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CrmPageHeader title="Contacts">
-        Customer contacts from <code className="text-white/80">public.nte_contacts</code> via{" "}
-        <code className="text-white/80">CRM_DATABASE_URL</code> (vendors excluded). <strong>Near me</strong>{" "}
-        sorts by contact addr/city/state/zip, else the linked account ship-to.
+        Customer contacts (vendors excluded). <strong>Near me</strong> sorts by contact address, else the
+        linked account ship-to.
       </CrmPageHeader>
       <div className="mt-6">
         <CrmContactsClient

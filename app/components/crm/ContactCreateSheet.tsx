@@ -5,6 +5,7 @@ import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import { CRM_CONTACT_TYPES } from "../../lib/crm/contactHygiene";
 import { createCrmContact } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
+import { crmDisplayLabel, crmUserFacingError } from "../../lib/crm/userFacing";
 
 type AccountChoice = { nteCustomerId: string; name: string };
 
@@ -51,7 +52,7 @@ export default function ContactCreateSheet({
         const next: AccountChoice[] = [];
         for (let i = 0; i < data.accounts.length; i++) {
           const row = data.accounts[i];
-          next.push({ nteCustomerId: row.nteCustomerId, name: row.name || row.nteCustomerId });
+          next.push({ nteCustomerId: row.nteCustomerId, name: crmDisplayLabel(row.name, row.nteCustomerId, "Account") });
         }
         setAccounts(next);
         if (nteCustomerId && !accountLabel) {
@@ -106,7 +107,7 @@ export default function ContactCreateSheet({
     });
     setBusy(false);
     if (!result.contact) {
-      setError(result.error || "Failed to create contact");
+      setError(crmUserFacingError(result.error || "Failed to create contact"));
       return;
     }
     reset();
@@ -226,7 +227,7 @@ export default function ContactCreateSheet({
                   </span>
                   {nteCustomerId ? (
                     <p className="mb-2 text-sm text-white">
-                      {accountLabel || nteCustomerId}{" "}
+                      {crmDisplayLabel(accountLabel, "", "Selected account")}{" "}
                       <button
                         type="button"
                         className="text-xs text-m-text-muted hover:text-white"

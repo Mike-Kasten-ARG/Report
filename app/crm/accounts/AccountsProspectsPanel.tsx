@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
+import { crmUserFacingError } from "../../lib/crm/userFacing";
 import type { CrmProspect } from "../../lib/crm/prospectModel";
 import { createCrmProspectRequest, fetchCrmProspects } from "../../lib/crm/prospectsClient";
 import ProspectDetailDrawer from "./ProspectDetailDrawer";
@@ -71,7 +72,7 @@ export default function AccountsProspectsPanel({ initialProspectId }: { initialP
     });
     setSaving(false);
     if (!result.prospect) {
-      setFormError(result.error || "Failed to create prospect");
+      setFormError(crmUserFacingError(result.error || "Failed to create prospect"));
       return;
     }
     setContactName("");
@@ -105,8 +106,7 @@ export default function AccountsProspectsPanel({ initialProspectId }: { initialP
     <div className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-m-text-muted">
-          Capture a company that is not yet an account. Saves to{" "}
-          <code className="text-white/80">public.crm_prospects</code>.
+          Capture a company that is not yet an account.
         </p>
         <button
           type="button"
@@ -203,7 +203,7 @@ export default function AccountsProspectsPanel({ initialProspectId }: { initialP
         <h2 className="text-lg font-semibold text-white">Prospects</h2>
         {error ? (
           <div className="mt-3">
-            <UiError error={error} />
+            <CrmUiError error={error} />
           </div>
         ) : loading ? (
           <div className="mt-3">
@@ -213,7 +213,7 @@ export default function AccountsProspectsPanel({ initialProspectId }: { initialP
           <div className="mt-3">
             <CrmEmptyState
               title="No prospects yet"
-              body="Use + Create to add a company that is not in nte_customer yet."
+              body="Use + Create to add a company that is not an account yet."
             />
           </div>
         ) : (

@@ -241,6 +241,7 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
 test("contact primary line puts account name beside contact name", function () {
   assert.equal(contactPrimaryLine({ name: "Jane Doe", accountName: "Acme Corp" }), "Jane Doe · Acme Corp");
   assert.equal(contactAccountLabel({ accountName: "", nteCustomerId: "YB-1001" }), "YB-1001");
+  assert.equal(contactAccountLabel({ accountName: "", nteCustomerId: "11111111-1111-4111-8111-111111111111" }), "");
   assert.equal(contactPrimaryLine({ name: "Jane Doe" }), "Jane Doe");
 });
 

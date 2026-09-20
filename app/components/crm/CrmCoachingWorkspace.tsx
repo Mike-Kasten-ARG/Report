@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { DataTimestamp } from "../DashLoadStates";
-import { UiError } from "../UiStates";
+import CrmUiError from "./CrmUiError";
 import type { CrmCoachingPayload } from "../../lib/crm/coachingModel";
 import { formatCoachingMoney, formatCoachingPct } from "../../lib/crm/coachingModel";
 import { CRM_TODAY_HREF } from "../../lib/crm/nav";
@@ -68,7 +68,7 @@ export default function CrmCoachingWorkspace({
   if (error) {
     return (
       <div className="mt-6">
-        <UiError error={error} />
+        <CrmUiError error={error} />
       </div>
     );
   }

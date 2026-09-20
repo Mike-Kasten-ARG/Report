@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
 import { fetchCrmAudit } from "../../lib/crm/auditClient";
 import {
   CRM_AUDIT_EVENT_OPTIONS,
@@ -101,7 +101,7 @@ export default function CrmAuditClient() {
         </div>
       ) : error ? (
         <div className="mt-6">
-          <UiError title="Audit" error={error} />
+          <CrmUiError title="Audit" error={error} />
         </div>
       ) : events.length === 0 ? (
         <div className="mt-6">

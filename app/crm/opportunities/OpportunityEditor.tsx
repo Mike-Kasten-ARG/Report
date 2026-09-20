@@ -9,6 +9,7 @@ import {
   type CrmOpportunityStage,
 } from "../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_API_HREF, crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+import { crmDisplayLabel, crmUserFacingError } from "../../lib/crm/userFacing";
 
 export type AccountOption = { nteCustomerId: string; name: string };
 
@@ -52,7 +53,7 @@ export default function OpportunityEditor({
       if (!found) {
         out.unshift({
           nteCustomerId: nteCustomerId,
-          name: opportunity && opportunity.accountName ? opportunity.accountName : nteCustomerId,
+          name: crmDisplayLabel(opportunity && opportunity.accountName, "", "Account"),
         });
       }
     }
@@ -98,7 +99,7 @@ export default function OpportunityEditor({
         return {};
       });
       if (!res.ok) {
-        setError(String(data.error || "Save failed"));
+        setError(crmUserFacingError(data.error || "Save failed"));
         return;
       }
       const id = data.opportunity && data.opportunity.id ? String(data.opportunity.id) : "";
@@ -151,7 +152,7 @@ export default function OpportunityEditor({
             {accountChoices().map(function (account) {
               return (
                 <option key={account.nteCustomerId} value={account.nteCustomerId}>
-                  {account.name || account.nteCustomerId}
+                  {crmDisplayLabel(account.name, account.nteCustomerId, "Account")}
                 </option>
               );
             })}

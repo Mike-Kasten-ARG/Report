@@ -8,7 +8,7 @@ import CrmTodayLogSlot from "../../components/crm/CrmTodayLogSlot";
 import CrmTodaySalespersonCard from "../../components/crm/CrmTodaySalespersonCard";
 import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import {
   applyNearMeDistances,
@@ -224,7 +224,7 @@ export default function CrmFieldClient({
         </div>
       ) : error && !rows.length ? (
         <div className="mt-6">
-          <UiError title="Today" error={error} />
+          <CrmUiError title="Today" error={error} />
         </div>
       ) : visible.length === 0 ? (
         <div className="mt-6">

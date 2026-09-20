@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { UiError } from "../../../components/UiStates";
+import CrmUiError from "../../../components/crm/CrmUiError";
+import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
 import { getCrmQuote } from "../../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Quote · Ask Mike CRM",
-  description: "CRM quote detail from public.nte_quotes_h with booked SO deep-link.",
+  description: "CRM quote detail with booked SO deep-link.",
 };
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -37,7 +38,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
     const tenantId = await crmAccountsTenantId();
     data = await demoPayload(await getCrmQuote({ tenantId: tenantId, quoteId: quoteId }));
   } catch (e: any) {
-    error = e && e.message ? String(e.message) : "Failed to load CRM quote";
+    error = crmUserFacingError(e, "Failed to load CRM quote");
   }
 
   if (!error && !data) notFound();
@@ -55,13 +56,13 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
       </Link>
       {error ? (
         <div className="mt-6">
-          <UiError title="Quote" error={error} />
+          <CrmUiError title="Quote" error={error} />
         </div>
       ) : quote ? (
         <>
           <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Quote</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">
-            {quote.quoteNumber || quote.name || quote.id}
+            {crmDisplayLabel(quote.quoteNumber || quote.name, "", "Quote")}
           </h1>
           <p className="mt-1 text-sm capitalize text-m-text-muted">
             {quote.status || "—"}
@@ -74,12 +75,14 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
             <Field label="Account">
               {quote.accountHref ? (
                 <Link href={quote.accountHref} className="text-m-accent hover:underline">
-                  {quote.accountName || quote.nteCustomerId}
+                  {crmDisplayLabel(quote.accountName, quote.custNum || quote.nteCustomerId, "Account")}
                 </Link>
               ) : (
-                quote.accountName || "—"
+                crmDisplayLabel(quote.accountName, quote.custNum, "—")
               )}
-              {quote.custNum ? <p className="mt-1 text-xs text-m-text-muted">cust {quote.custNum}</p> : null}
+              {crmDisplayLabel(quote.custNum, "", "") ? (
+                <p className="mt-1 text-xs text-m-text-muted">Account # {crmDisplayLabel(quote.custNum)}</p>
+              ) : null}
             </Field>
             <Field label="Quote date">{quote.quoteDate || quote.createdAt || "—"}</Field>
             <Field label="Valid until">{quote.validUntil || "—"}</Field>
@@ -90,7 +93,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
             <Field label="Tax">{formatCrmMoney(dollars ? dollars.taxAmt : null)}</Field>
             <Field label="Freight">{formatCrmMoney(dollars ? dollars.freight : null)}</Field>
             <Field label="Misc">{formatCrmMoney(dollars ? dollars.miscChargeAmt : null)}</Field>
-            <Field label="all_status">{quote.allStatus || "—"}</Field>
+            <Field label="Warehouse status">{quote.allStatus || "—"}</Field>
           </dl>
           {quote.converted ? (
             <section className="ui-card mt-6 px-4 py-4">
@@ -101,8 +104,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
                   <Link href={quote.soHref} className="text-m-accent hover:underline">
                     SO {quote.soOrderNum}
                   </Link>
-                  {quote.convertedEntryDate ? " on " + quote.convertedEntryDate : ""}. Read-only from{" "}
-                  <code className="text-white/80">nte_so_h</code> / <code className="text-white/80">nte_so_d</code>.
+                  {quote.convertedEntryDate ? " on " + quote.convertedEntryDate : ""}.                   Read-only from the booked sales-order extract.
                 </p>
               ) : (
                 <p className="mt-2 text-sm text-m-text-muted">Converted, but no SO order number is on the bridge row.</p>
@@ -140,7 +142,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
                     {bookedSo && !bookedSo.found
                       ? "SO extract is gone — order $ is unknown, not $0. Conversion still stands."
                       : bookedSo && bookedSo.found
-                        ? "nte_so_h.ord_val on the booked SO."
+                        ? "Booked sales-order dollars."
                         : "SO extract missing — order $ is unknown, not $0."}
                   </p>
                 </div>
@@ -154,7 +156,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
           ) : null}
           <h2 className="mt-10 text-lg font-semibold text-white">Lines</h2>
           <p className="mt-1 text-sm text-m-text-muted">
-            <code className="text-white/80">public.nte_quotes_d</code> for tenant + quote #.
+            Lines for this quote.
           </p>
           <div className="ui-card mt-4 overflow-hidden">
             {lines.length ? (

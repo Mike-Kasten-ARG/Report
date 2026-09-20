@@ -6,7 +6,7 @@ import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
 import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
 import { CrmTrust } from "../../components/crm/CrmTrust";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
 import type { CrmAccount } from "../../lib/crm/accountsModel";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import { accountsEmptyCopy } from "../../lib/crm/chromeLoad";
@@ -119,10 +119,10 @@ export default function AccountsListClient({ q, owner }: { q: string; owner?: st
         fromCache={fromCache}
         loading={loading && !accounts.length}
         refreshing={refreshing}
-        extra="Accounts from public.nte_customer"
+        extra="Accounts from the CRM book"
       />
       {nearMeControl}
-      {error && !accounts.length ? <UiError error={error} /> : null}
+      {error && !accounts.length ? <CrmUiError error={error} /> : null}
       {loading && !accounts.length ? <CrmListPending label="Reading the books…" /> : null}
       {accounts.length || (!loading && !error) ? (
     <div className="ui-card overflow-hidden" aria-busy={loading || refreshing}>

@@ -6,6 +6,7 @@
 import { parseLiteFlag } from "./chromeLoad";
 import { parseContactType } from "./contactHygiene";
 import { parseGeoSearchParams, type AccountGeoSelect, type GeoPoint } from "./geo";
+import { crmDisplayLabel } from "./userFacing";
 
 export const CONTACTS_TABLE_SCHEMA = "public";
 export const CONTACTS_MASTER_NORM = "ntecontactsmaster";
@@ -251,9 +252,7 @@ export function contactAccountLabel(contact: {
   accountName?: string | null;
   nteCustomerId?: string | null;
 }): string {
-  const named = String(contact.accountName || "").trim();
-  if (named) return named;
-  return String(contact.nteCustomerId || "").trim();
+  return crmDisplayLabel(contact.accountName, contact.nteCustomerId, "");
 }
 
 export function contactPrimaryLine(contact: {

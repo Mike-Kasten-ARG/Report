@@ -242,9 +242,15 @@ export function countMetric(opts: { count?: unknown; amount?: unknown; note?: st
   };
 }
 
-/** Open PTP = status open and followUpAt on or after today (past-due open rows are broken, not open). */
+/** Open PTP = status open and promised date (else followUpAt) on or after today. */
 export function openPtpFromPromises(
-  rows: Array<{ status?: unknown; followUpAt?: unknown; amount?: unknown }>,
+  rows: Array<{
+    status?: unknown;
+    followUpAt?: unknown;
+    promisedAt?: unknown;
+    amount?: unknown;
+    remainingAmount?: unknown;
+  }>,
   today?: string
 ): StripCountMetric {
   const day = normalizeFollowUpAt(today) || localIsoDate();
@@ -252,10 +258,10 @@ export function openPtpFromPromises(
   let count = 0;
   for (let i = 0; i < rows.length; i++) {
     const status = text(rows[i].status).toLowerCase();
-    if (status !== "open") continue;
-    const followUpAt = normalizeFollowUpAt(rows[i].followUpAt);
-    if (!followUpAt || followUpAt < day) continue;
-    amount += money(rows[i].amount);
+    if (status !== "open" && status !== "pending") continue;
+    const due = normalizeFollowUpAt(rows[i].promisedAt) || normalizeFollowUpAt(rows[i].followUpAt);
+    if (!due || due < day) continue;
+    amount += money(rows[i].remainingAmount != null ? rows[i].remainingAmount : rows[i].amount);
     count += 1;
   }
   return countMetric({ count: count, amount: amount });

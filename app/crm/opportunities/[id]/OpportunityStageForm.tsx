@@ -9,6 +9,7 @@ import {
   type CrmOpportunityStage,
 } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityApiHref } from "../../../lib/crm/opportunityRoutes";
+import { crmUserFacingError } from "../../../lib/crm/userFacing";
 
 export default function OpportunityStageForm({
   opportunityId,
@@ -63,7 +64,7 @@ export default function OpportunityStageForm({
       });
       if (!res.ok) {
         setValue(stage);
-        setError(String(data.error || "Could not update stage"));
+        setError(crmUserFacingError(data.error || "Could not update stage"));
         return;
       }
       router.refresh();

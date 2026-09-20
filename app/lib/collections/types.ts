@@ -9,7 +9,12 @@ export type CollectionPromise = {
   invoiceNum: string | null;
   invoiceIds: string[];
   amount: number;
+  /** When the customer said they will pay. Falls back to followUpAt if the column is missing. */
+  promisedAt: string;
+  /** Next collector follow-up. Coder 2 Task List calendar reads this field only. */
   followUpAt: string;
+  paidAmount: number;
+  remainingAmount: number;
   status: PromiseStatus;
   broken: boolean;
   pauseChase: boolean;

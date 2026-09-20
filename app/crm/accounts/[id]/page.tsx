@@ -10,7 +10,8 @@ import CrmFieldStickyActions from "../../../components/crm/CrmFieldStickyActions
 import CrmVisitOutcomeSlot from "../../../components/crm/CrmVisitOutcomeSlot";
 import CrmVoiceNoteSlot from "../../../components/crm/CrmVoiceNoteSlot";
 import PrepThisMeetingButton from "../../../components/crm/PrepThisMeetingButton";
-import { UiError } from "../../../components/UiStates";
+import CrmUiError from "../../../components/crm/CrmUiError";
+import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import {
@@ -28,7 +29,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Account · Ask Mike CRM",
-  description: "CRM account detail from public.nte_customer.",
+  description: "CRM account detail.",
 };
 
 function Field({ label, value, href }: { label: string; value: string; href?: string }) {
@@ -60,7 +61,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
     tenantId = ctx.tenantId;
     account = await demoPayload(await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }));
   } catch (e: any) {
-    error = e && e.message ? String(e.message) : "Failed to load CRM account";
+    error = crmUserFacingError(e, "Failed to load CRM account");
   }
 
   if (!error && !account) notFound();
@@ -74,19 +75,16 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
       </Link>
       {error ? (
         <div className="mt-6">
-          <UiError title="Account" error={error} />
+          <CrmUiError title="Account" error={error} />
         </div>
       ) : account ? (
         <>
           <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Account</p>
           <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-white">
-            {account.name || "Untitled account"}
+            {crmDisplayLabel(account.name, account.accountNumber, "Untitled account")}
           </h1>
-          <p className="mt-1 break-words text-sm text-m-text-muted">
-            nteCustomerId <code className="text-white/80">{account.nteCustomerId}</code>
-          </p>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Account number" value={account.accountNumber} />
+            <Field label="Account number" value={crmDisplayLabel(account.accountNumber, "", "")} />
             <Field label="Status" value={account.status} />
             <Field label="Phone" value={account.phone} href={crmTelHref(account.phone) || undefined} />
             <Field
@@ -95,7 +93,6 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
               href={account.email ? "mailto:" + account.email : undefined}
             />
             <Field label="Credit hold" value={account.creditHold ? "Hold" : "OK"} />
-            <Field label="Inform customer id" value={account.informCustomerId} />
           </dl>
           <CrmFieldStickyActions>
             <CrmFieldQuickActions
@@ -115,7 +112,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
               </Customer360Link>
             ) : (
               <p className="text-sm text-m-text-muted">
-                Customer 360 is available when <code className="text-white/80">inform_customer_id</code> is set.
+                Customer 360 is available when this account is linked to invoices.
               </p>
             )}
             <Link href={crmContactsHref(account.nteCustomerId)} className="ui-btn min-h-11 px-4">
@@ -133,8 +130,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
             <section className="ui-card mt-6 px-4 py-4">
               <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Variance</p>
               <p className="mt-2 text-sm text-m-text-muted">
-                YTD vs prior-year YTD needs <code className="text-white/80">inform_customer_id</code> /{" "}
-                <code className="text-white/80">cust_num</code> so we can read invoice lines.
+                YTD vs prior-year YTD needs a linked invoice customer on this account.
               </p>
             </section>
           )}

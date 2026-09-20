@@ -4,9 +4,9 @@
  * Field name (exclusive): `followUpAt`
  * Shape: ISO date `YYYY-MM-DD` (calendar day, no time, no timezone).
  *
- * Coder 5 promise-to-pay dates MUST write this same field on the same
- * tenant + taskId row. Last write wins; calendar reads followUpAt regardless
- * of source (`task` vs `promise`).
+ * PTP next follow-up (not the promised pay date) writes this same field on
+ * the same tenant + taskId row. Last write wins; calendar reads followUpAt
+ * regardless of source (`task` vs `promise`). Do not rename this field.
  */
 
 import type { CollectionTask } from "./tasks";

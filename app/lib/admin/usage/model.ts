@@ -2,6 +2,12 @@
  * Master-only usage-by-tenant reports. Pure aggregation — no DB, no NTE_*.
  * Live reads: app/lib/admin/usage/load.ts (audit_events, crm_*, collection_*).
  *
+ * Billing / fair use:
+ * - Events before USAGE_RESET_AT are excluded (created_at >= reset).
+ * - Auth.js master users (users.is_master / seeded username "master") are
+ *   excluded so operator activity does not inflate tenant totals.
+ * - CRM book role=master is NOT Auth.js isMaster and does not exclude.
+ *
  * Shell: Coder 1 /admin + AskMikeAdminChrome. Import the report, not chrome:
  *   import UsageByTenantReport from "../components/admin/UsageByTenantReport";
  */
@@ -9,6 +15,7 @@
 import { COLLECTIONS_PRODUCT_NAME, CRM_PRODUCT_NAME, PRODUCT_NAME } from "../../brand";
 import { tenantUiLabel } from "../../auth/tenantFilter";
 import { askMikeAdminApiHref, askMikeAdminHref } from "../../auth/askMikeAdmin";
+import { isSeededMasterUsername } from "../userMaster";
 
 export const USAGE_PRODUCT_IDS = ["bi", "crm", "collections"] as const;
 export type UsageProductId = (typeof USAGE_PRODUCT_IDS)[number];
@@ -18,6 +25,15 @@ export type UsageDays = (typeof USAGE_DAYS_OPTIONS)[number];
 
 export const USAGE_REPORT_HREF = askMikeAdminHref("usage");
 export const USAGE_REPORT_API = askMikeAdminApiHref("usage");
+
+/**
+ * Usage billing reset. 2026-09-19 23:16 America/New_York (EDT = UTC-4).
+ * Tenant reports must not count activity before this instant.
+ */
+export const USAGE_RESET_TIME_ZONE = "America/New_York";
+export const USAGE_RESET_LOCAL = "2026-09-19 23:16";
+export const USAGE_RESET_AT = "2026-09-20T03:16:00.000Z";
+export const SEEDED_MASTER_USERNAME = "master";
 
 export const USAGE_PRODUCT_LABELS: Record<UsageProductId, string> = {
   bi: PRODUCT_NAME,
@@ -35,11 +51,20 @@ export type UsageSourceStatus = {
 export type UsageEvent = {
   tenantKey: string;
   actorKey?: string | null;
+  /** Extra actor ids / usernames to test for master (CRM has several columns). */
+  actorKeys?: string[] | null;
   at: string;
   category: string;
   label?: string;
   /** Defaults to 1. Used when SQL already grouped rows. */
   weight?: number;
+};
+
+/** Auth.js master row used to strip operator activity out of tenant totals. */
+export type UsageMasterActor = {
+  id?: string | null;
+  username?: string | null;
+  isMaster?: boolean;
 };
 
 export type UsageTenantInput = {
@@ -70,6 +95,11 @@ export type UsageReport = {
   days: UsageDays;
   from: string;
   to: string;
+  resetAt: string;
+  resetDisplay: string;
+  clampedToReset: boolean;
+  /** Always true — master activity is stripped from every total. */
+  masterExcluded: boolean;
   sources: UsageSourceStatus[];
   summary: {
     tenantsWithUsage: number;
@@ -107,12 +137,108 @@ export function clampUsageDays(value: unknown): UsageDays {
   return 30;
 }
 
-export function usageRange(days: UsageDays, now: Date = new Date()): { from: string; to: string; fromDate: Date } {
+export function usageResetDate(resetAt: string = USAGE_RESET_AT): Date {
+  const d = new Date(resetAt);
+  if (isNaN(d.getTime())) return new Date(USAGE_RESET_AT);
+  return d;
+}
+
+export function formatUsageResetLabel(resetAt: string = USAGE_RESET_AT): string {
+  return usageResetDate(resetAt).toLocaleString("en-US", {
+    timeZone: USAGE_RESET_TIME_ZONE,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+export function usageRange(
+  days: UsageDays,
+  now: Date = new Date(),
+  resetAt: Date | string = USAGE_RESET_AT
+): { from: string; to: string; fromDate: Date; resetAt: string; clampedToReset: boolean } {
   const end = new Date(now.getTime());
   const to = utcDateKey(end);
   const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
   start.setUTCDate(start.getUTCDate() - (days - 1));
-  return { from: utcDateKey(start), to: to, fromDate: start };
+  const reset = resetAt instanceof Date ? new Date(resetAt.getTime()) : usageResetDate(resetAt);
+  let fromDate = start;
+  let clampedToReset = false;
+  if (reset.getTime() > start.getTime()) {
+    fromDate = reset;
+    clampedToReset = true;
+  }
+  return {
+    from: utcDateKey(fromDate),
+    to: to,
+    fromDate: fromDate,
+    resetAt: reset.toISOString(),
+    clampedToReset: clampedToReset,
+  };
+}
+
+export function usageActorKey(value: unknown): string {
+  return String(value == null ? "" : value).trim().toLowerCase();
+}
+
+/**
+ * Auth.js master: users.is_master, or the seeded login username "master".
+ * CRM book role=master is intentionally ignored.
+ */
+export function isUsageMasterUser(user: UsageMasterActor | null | undefined): boolean {
+  if (!user) return false;
+  if (user.isMaster) return true;
+  return isSeededMasterUsername(String(user.username || ""));
+}
+
+export function masterUsageActorKeys(masters: UsageMasterActor[] | null | undefined): Record<string, true> {
+  const keys: Record<string, true> = {};
+  keys[usageActorKey(SEEDED_MASTER_USERNAME)] = true;
+  const list = masters || [];
+  for (let i = 0; i < list.length; i++) {
+    const id = usageActorKey(list[i].id);
+    const username = usageActorKey(list[i].username);
+    if (id) keys[id] = true;
+    if (username) keys[username] = true;
+  }
+  return keys;
+}
+
+export function isMasterUsageActor(
+  actorKey: string | null | undefined,
+  masterKeys: Record<string, true>
+): boolean {
+  const key = usageActorKey(actorKey);
+  if (!key) return false;
+  return !!masterKeys[key];
+}
+
+export function eventActorKeys(ev: UsageEvent): string[] {
+  const out: string[] = [];
+  if (ev.actorKey) out.push(String(ev.actorKey));
+  const extra = ev.actorKeys || [];
+  for (let i = 0; i < extra.length; i++) {
+    if (extra[i]) out.push(String(extra[i]));
+  }
+  return out;
+}
+
+export function eventIsMasterUsage(ev: UsageEvent, masterKeys: Record<string, true>): boolean {
+  const actors = eventActorKeys(ev);
+  for (let i = 0; i < actors.length; i++) {
+    if (isMasterUsageActor(actors[i], masterKeys)) return true;
+  }
+  return false;
+}
+
+/** True when the event is strictly before the billing reset (unparseable times are dropped). */
+export function eventIsBeforeUsageReset(at: string, resetAt: string = USAGE_RESET_AT): boolean {
+  const t = new Date(at).getTime();
+  if (!Number.isFinite(t)) return true;
+  return t < usageResetDate(resetAt).getTime();
 }
 
 export function utcDateKey(value: Date | string): string {
@@ -260,9 +386,13 @@ export function buildUsageReport(input: {
   tenants: UsageTenantInput[];
   events: UsageEvent[];
   sources: UsageSourceStatus[];
+  masters?: UsageMasterActor[];
+  resetAt?: string;
 }): UsageReport {
   const days = clampUsageDays(input.days);
-  const range = usageRange(days, input.now || new Date());
+  const resetAt = input.resetAt || USAGE_RESET_AT;
+  const range = usageRange(days, input.now || new Date(), resetAt);
+  const masterKeys = masterUsageActorKeys(input.masters);
   const tenantById: Record<string, UsageTenantInput> = {};
   for (let i = 0; i < input.tenants.length; i++) {
     tenantById[input.tenants[i].id] = input.tenants[i];
@@ -284,6 +414,8 @@ export function buildUsageReport(input: {
 
   for (let i = 0; i < input.events.length; i++) {
     const ev = input.events[i];
+    if (eventIsBeforeUsageReset(ev.at, resetAt)) continue;
+    if (eventIsMasterUsage(ev, masterKeys)) continue;
     const at = utcDateKey(ev.at);
     if (at && (at < range.from || at > range.to)) continue;
     const tenantId = resolveUsageTenantId(ev.tenantKey, input.tenants);
@@ -389,6 +521,10 @@ export function buildUsageReport(input: {
     days: days,
     from: range.from,
     to: range.to,
+    resetAt: range.resetAt,
+    resetDisplay: formatUsageResetLabel(resetAt),
+    clampedToReset: range.clampedToReset,
+    masterExcluded: true,
     sources: input.sources.slice(),
     summary: {
       tenantsWithUsage: tenantsWithUsage,

@@ -15,6 +15,7 @@ import {
 } from "../../lib/crm/captureClient";
 import CrmEmptyState from "./CrmEmptyState";
 import CrmListPending from "./CrmListPending";
+import { crmUserFacingError } from "../../lib/crm/userFacing";
 
 export default function CrmCaptureSettings({
   justConnected,
@@ -24,7 +25,7 @@ export default function CrmCaptureSettings({
   error?: string;
 }) {
   const [status, setStatus] = useState<CrmCaptureStatus | null>(null);
-  const [error, setError] = useState(String(initialError || ""));
+  const [error, setError] = useState(crmUserFacingError(initialError, ""));
   const [busy, setBusy] = useState("");
 
   const load = useCallback(function () {
@@ -32,7 +33,7 @@ export default function CrmCaptureSettings({
     fetchCrmCaptureStatus().then(function (data) {
       if (cancelled) return;
       setStatus(data);
-      if (data.error) setError(data.error);
+      if (data.error) setError(crmUserFacingError(data.error));
     });
     return function () {
       cancelled = true;
@@ -52,7 +53,7 @@ export default function CrmCaptureSettings({
     const result = await postCrmCaptureSync(provider);
     setBusy("");
     if (!result.ok) {
-      setError(result.error || "Sync failed");
+      setError(crmUserFacingError(result.error || "Sync failed"));
       return;
     }
     load();
@@ -64,7 +65,7 @@ export default function CrmCaptureSettings({
     const result = await postCrmCaptureDisconnect(provider);
     setBusy("");
     if (!result.ok) {
-      setError(result.error || "Disconnect failed");
+      setError(crmUserFacingError(result.error || "Disconnect failed"));
       return;
     }
     load();

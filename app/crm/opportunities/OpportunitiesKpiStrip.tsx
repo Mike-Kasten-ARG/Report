@@ -87,7 +87,7 @@ export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitie
           value={formatPct(dash.conversion.wonOfLeadsPct)}
           subtitle={dash.conversion.won + " closed won ÷ " + dash.conversion.leads + " leads (all opportunities)."}
         />
-        <Card title="Open aging" subtitle="expected_close_date, else age from created_at.">
+        <Card title="Open aging" subtitle="Expected close date, else age from created date.">
           <div className="mt-2 flex flex-wrap gap-2">
             {dash.aging.map(function (bucket) {
               return (
@@ -100,7 +100,7 @@ export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitie
             })}
           </div>
         </Card>
-        <Card title="Open by owner" subtitle="owner_name on open Lead / Quote rows.">
+        <Card title="Open by owner" subtitle="Owner on open Lead / Quote rows.">
           {dash.byOwner.length ? (
             <div className="mt-2 space-y-1.5">
               {dash.byOwner.slice(0, 6).map(function (row) {

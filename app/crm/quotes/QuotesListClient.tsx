@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { CrmTrust } from "../../components/crm/CrmTrust";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
 import { quotesEmptyCopy } from "../../lib/crm/chromeLoad";
 import type { CrmQuote } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
@@ -121,7 +121,7 @@ export default function QuotesListClient({ q, status, owner }: { q: string; stat
         fromCache={fromCache}
         loading={loading && !quotes.length}
         refreshing={refreshing}
-        extra="Quote book from public.nte_quotes_h"
+        extra="Quote book from the warehouse"
       />
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Link href={crmQuotesHref({ q: q, status: "open", owner: owner })} className="ui-card block px-4 py-3 hover:border-m-accent/50">
@@ -143,7 +143,7 @@ export default function QuotesListClient({ q, status, owner }: { q: string; stat
         </Link>
       </dl>
       <QuotesConversionPanel conversion={summary.conversion} ready={conversionReady} q={q} owner={owner} />
-      {error && !quotes.length ? <UiError error={error} /> : null}
+      {error && !quotes.length ? <CrmUiError error={error} /> : null}
       {loading && !quotes.length && !error ? <CrmListPending label="Reading quotes…" /> : null}
       {quotes.length || (!loading && !error) ? (
         <div className="ui-card overflow-hidden" aria-busy={loading || refreshing}>

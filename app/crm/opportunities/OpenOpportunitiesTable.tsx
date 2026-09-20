@@ -12,6 +12,7 @@ import { formatCrmMoney, hasRequiredNextAction } from "../../lib/crm/opportunity
 import { formatDate } from "../../lib/format/display";
 import { displayCrmOwner } from "../../lib/crm/ownerFilters";
 import { displayCompanyName } from "../../lib/format/quality";
+import { crmDisplayLabel, crmUserFacingError } from "../../lib/crm/userFacing";
 import { crmOpportunityApiHref, crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
 import { staleEmptyCopy, type CrmStaleOpportunity } from "../../lib/crm/stalePipeline";
 
@@ -46,7 +47,7 @@ export default function OpenOpportunitiesTable({
         return {};
       });
       if (!res.ok) {
-        setError(String(data.error || "Could not update stage"));
+        setError(crmUserFacingError(data.error || "Could not update stage"));
         return;
       }
       router.refresh();
@@ -100,7 +101,7 @@ export default function OpenOpportunitiesTable({
               </div>
               {opp.accountHref ? (
                 <Link href={opp.accountHref} className="mt-1 block truncate text-sm text-m-accent">
-                  {displayCompanyName(opp.accountName, { empty: "" }) || opp.nteCustomerId || "—"}
+                  {crmDisplayLabel(displayCompanyName(opp.accountName, { empty: "" }), opp.nteCustomerId, "—")}
                 </Link>
               ) : (
                 <p className="mt-1 truncate text-sm text-m-text-muted">{displayCompanyName(opp.accountName)}</p>
@@ -188,7 +189,7 @@ export default function OpenOpportunitiesTable({
                   <td className="px-4 py-3">
                     {opp.accountHref ? (
                       <Link href={opp.accountHref} className="text-m-accent hover:underline">
-                        {displayCompanyName(opp.accountName, { empty: "" }) || opp.nteCustomerId || "—"}
+                        {crmDisplayLabel(displayCompanyName(opp.accountName, { empty: "" }), opp.nteCustomerId, "—")}
                       </Link>
                     ) : (
                       <span className="text-white/90">{displayCompanyName(opp.accountName)}</span>
