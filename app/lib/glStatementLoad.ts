@@ -172,6 +172,7 @@ export async function loadStatementPackage(opts: {
     kind: "bs",
   });
   const cfYear = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
+  // Coder 1 O/I/F: pass { groupMap } when the GL import/map lands.
   let cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
   if (cashFlow && opts.tenantId) {
     try {

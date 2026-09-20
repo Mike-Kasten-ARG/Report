@@ -60,14 +60,15 @@ export function defaultCfLayout(): StatementLayoutDefinition {
       { id: "operating", label: "Cash from operations" },
       { id: "investing", label: "Cash from investing" },
       { id: "financing", label: "Cash from financing" },
-      { id: "other", label: "Other / unclassified" },
+      { id: "other", label: "Unexplained residual" },
     ],
     lines: [
       line("operating-h", "Cash from operations", "operating", "header"),
       line("ni", "Net income", "operating"),
-      line("dep", "Depreciation add-back", "operating"),
+      line("dep", "Depreciation & amortization add-back", "operating"),
       line("ar", "Accounts receivable", "operating"),
       line("inv", "Inventory", "operating"),
+      line("ppd", "Prepaid expenses", "operating"),
       line("oca", "Other current assets", "operating"),
       line("op_asset_other", "Other operating assets", "operating"),
       line("ap", "Accounts payable", "operating"),
@@ -91,8 +92,8 @@ export function defaultCfLayout(): StatementLayoutDefinition {
       line("stdebt", "Short-term debt", "financing"),
       line("capital", "Capital contributions", "financing"),
       line("finance_other", "Other financing", "financing"),
-      line("other-h", "Other / unclassified", "other", "header"),
-      line("plug", "Reconciling items", "other"),
+      line("other-h", "Unexplained residual", "other", "header"),
+      line("plug", "Unexplained residual", "other"),
     ],
   };
 }

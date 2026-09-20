@@ -1,6 +1,11 @@
 // @ts-nocheck
 import { formatMoneyCompact } from "./format/display";
 import {
+  lookupCashFlowGroupMap,
+  normalizeGroupCode,
+  type CashFlowGroupMap,
+} from "./glCashFlowMap";
+import {
   classifyGroup,
   monthKey,
   monthLabel,
@@ -19,6 +24,8 @@ export type CfRole =
   | "equity_skip"
   | "other";
 
+export type CfLineKind = "income" | "noncash" | "working_capital" | "investing" | "financing" | "residual";
+
 export type CfLine = {
   id: string;
   label: string;
@@ -27,6 +34,23 @@ export type CfLine = {
   begin: number;
   end: number;
   groups: { code: string; desc: string; amount: number }[];
+  /** Trust cue for the UI / PDF. Optional so saved-layout fixtures stay valid. */
+  kind?: CfLineKind;
+};
+
+export type CfNonCashItem = {
+  id: string;
+  label: string;
+  amount: number;
+  hint: string;
+};
+
+export type CfTrust = {
+  residual: number;
+  residualNote: string;
+  unmappedGroups: { code: string; desc: string; amount: number }[];
+  classifiedGroupCount: number;
+  skippedClosing: { code: string; desc: string; amount: number }[];
 };
 
 export type CfSection = {
@@ -77,6 +101,8 @@ export type CashFlowStatement = {
   story: string;
   source: { label: string; amount: number } | null;
   use: { label: string; amount: number } | null;
+  nonCash?: CfNonCashItem[];
+  trust?: CfTrust;
   sections: CfSection[];
   waterfall: CfWaterfallRow[];
   monthly: CfMonthRow[];
@@ -116,45 +142,132 @@ function compact(n: number) {
   return formatMoneyCompact(n, "$0");
 }
 
+const KNOWN_PL_CODES: Record<string, true> = {
+  PSI: true,
+  COS: true,
+  COGS: true,
+  CGS: true,
+  DISC: true,
+  FRTIN: true,
+  FRTOUT: true,
+  PAYROLL: true,
+  SHI: true,
+  SFI: true,
+  INS: true,
+  RENT: true,
+  TAXES: true,
+  TECH: true,
+  OFFICE: true,
+  MEALS: true,
+  "BAD DEBT": true,
+  BANKCCFEE: true,
+  CHARITY: true,
+  OI: true,
+  OIE: true,
+  INC: true,
+  VEREBATE: true,
+  PCGD: true,
+  ADVEXP: true,
+  PROFEE: true,
+  "INV SHR": true,
+  "INV-SHR": true,
+  OTHCOGS: true,
+};
+
 function isDepreciation(code: string) {
-  const c = String(code || "").toUpperCase();
+  const c = normalizeGroupCode(code);
   if (c.indexOf("BANKCC") >= 0) return false;
-  return c.indexOf("DEPR") >= 0 || c.indexOf("AMORT") >= 0 || c.indexOf("ACCUM DEP") >= 0;
+  if (isPrepaid(c)) return false;
+  if (c.indexOf("DEPR") >= 0 || c.indexOf("AMORT") >= 0) return true;
+  if (c.indexOf("ACCUM DEP") >= 0 || c.indexOf("ACCUMDEP") >= 0) return true;
+  if (c === "DEP" || c === "DEPEXP" || c === "DEP EXP" || c === "I DEPR" || c === "I AMORT") return true;
+  return false;
 }
 
-export function cashFlowRole(groupCode: string, statement: string): CfRole {
+export function isPrepaid(code: string) {
+  const c = normalizeGroupCode(code);
+  if (c === "B PPD EXP" || c === "PPD EXP" || c === "PPDEXP" || c === "B PPDEXP") return true;
+  if (c.indexOf("PREPAID") >= 0 || c.indexOf("PREPAY") >= 0) return true;
+  if (/\bPPD\b/.test(c) || c.indexOf("PPD EXP") >= 0) return true;
+  return false;
+}
+
+export function isIncomeSummary(code: string) {
+  const c = normalizeGroupCode(code);
+  return c === "IS" || c === "B IS" || c === "INCSUM" || c === "INC SUM" || c === "INCOME SUMMARY";
+}
+
+function isKnownPlCode(code: string) {
+  return !!KNOWN_PL_CODES[normalizeGroupCode(code)];
+}
+
+function isBsKind(kind: string) {
+  return (
+    kind === "cash" ||
+    kind === "ar" ||
+    kind === "inv" ||
+    kind === "oca" ||
+    kind === "ap" ||
+    kind === "ccp" ||
+    kind === "custdep" ||
+    kind === "prliab" ||
+    kind === "rentpay" ||
+    kind === "accrexp" ||
+    kind === "ppe" ||
+    kind === "othast" ||
+    kind === "mkt" ||
+    kind === "np" ||
+    kind === "distrib" ||
+    kind === "owndrw" ||
+    kind === "opbaleq" ||
+    kind === "re"
+  );
+}
+
+export function cashFlowRole(groupCode: string, statement: string, groupMap?: CashFlowGroupMap | null): CfRole {
+  const mapped = lookupCashFlowGroupMap(groupCode, groupMap);
+  if (mapped) return mapped;
+
   const kind = classifyGroup(groupCode);
-  const c = String(groupCode || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const c = normalizeGroupCode(groupCode);
+
+  // Closing / income-summary must never become NI or an Other dump.
+  if (isIncomeSummary(c) || kind === "re") return "equity_skip";
 
   if (kind === "cash") return "cash";
-  if (c.indexOf("UNDEP") >= 0 && statement !== "IS") return "cash";
-  if ((c === "CASH" || c.indexOf("B CASH") === 0 || c.indexOf("BANK") >= 0) && statement !== "IS") {
-    if (c.indexOf("FEE") < 0 && c.indexOf("CC") < 0) return "cash";
-  }
+  if (c.indexOf("UNDEP") >= 0) return "cash";
+  if (c === "CASH" || c.indexOf("B CASH") === 0) return "cash";
+  if (c.indexOf("BANK") >= 0 && c.indexOf("FEE") < 0 && c.indexOf("CC") < 0) return "cash";
 
-  if (statement === "IS") {
-    if (isDepreciation(c)) return "depreciation";
-    return "income";
-  }
-
-  if (kind === "ar" || kind === "inv" || kind === "oca") return "op_asset";
+  if (isDepreciation(c)) return "depreciation";
+  if (isPrepaid(c) || kind === "ar" || kind === "inv" || kind === "oca") return "op_asset";
   if (kind === "ap" || kind === "ccp" || kind === "custdep" || kind === "prliab" || kind === "rentpay" || kind === "accrexp") {
     return "op_liab";
   }
   if (kind === "ppe" || kind === "othast" || kind === "mkt") return "invest";
   if (kind === "np" || kind === "distrib" || kind === "owndrw" || kind === "opbaleq") return "finance";
-  if (kind === "re") return "equity_skip";
 
   if (c === "B ADDPIC" || c === "ADDPIC") return "finance";
   if (c === "B STDEBT" || c === "STDEBT") return "finance";
   if (c === "B TAXPAY" || c === "TAXPAY") return "op_liab";
-  if (c === "B OTHCURLI" || c === "OTHCURLI") return "op_liab";
+  if (c === "B OTHCURLI" || c === "OTHCURLI" || c === "OTHCURLIA") return "op_liab";
 
-  if (c.indexOf("B ") === 0 || statement === "BS") {
+  // Known P&L groups tagged Other/BS still feed net income — not residual.
+  if (isKnownPlCode(c) && !isBsKind(kind) && c.indexOf("B ") !== 0) {
+    return "income";
+  }
+
+  // True income-statement activity. Do not swallow B-prefixed or known BS groups
+  // when the reports field is mis-tagged IS (the IS trust gap).
+  if (statement === "IS" && c.indexOf("B ") !== 0 && !isBsKind(kind)) {
+    return "income";
+  }
+
+  if (c.indexOf("B ") === 0 || statement === "BS" || isBsKind(kind)) {
     if (c.indexOf("CASH") >= 0) return "cash";
     if (c.indexOf("RECEIV") >= 0 || /\bAR\b/.test(c)) return "op_asset";
     if (c.indexOf("INV") >= 0 && c.indexOf("INVEST") < 0) return "op_asset";
-    if (c.indexOf("PREPAID") >= 0) return "op_asset";
+    if (c.indexOf("PREPAID") >= 0 || isPrepaid(c)) return "op_asset";
     if (c.indexOf("PAYABLE") >= 0 || c.indexOf("ACCR") >= 0) return "op_liab";
     if (c.indexOf("PPE") >= 0 || c.indexOf("FIXED") >= 0 || c.indexOf("EQUIP") >= 0 || c.indexOf("VEHICLE") >= 0) {
       return "invest";
@@ -166,53 +279,153 @@ export function cashFlowRole(groupCode: string, statement: string): CfRole {
     if (c.indexOf("DIST") >= 0 || c.indexOf("DRAW") >= 0 || c.indexOf("DIVID") >= 0) return "finance";
     if (c.indexOf("EQUITY") >= 0 || c.indexOf("CAPITAL") >= 0 || c.indexOf("PIC") >= 0) return "finance";
     if (c.indexOf("RETAIN") >= 0) return "equity_skip";
-    if (c.indexOf("PAY") >= 0 || c.indexOf("LIAB") >= 0 || c.indexOf("DEP") >= 0) return "op_liab";
+    if (c.indexOf("PAY") >= 0 || c.indexOf("LIAB") >= 0) return "op_liab";
+    if (/\bDEP\b/.test(c) && c.indexOf("UNDEP") < 0 && !isPrepaid(c) && !isDepreciation(c)) return "op_liab";
     return "other";
   }
   return "other";
 }
 
-function lineMeta(role: CfRole, kind: string, code: string) {
-  if (role === "income") return { id: "ni", section: "operating" as const, label: "Net income", hint: "P&L for this span (credits in, expenses out)" };
+function lineMeta(role: CfRole, kind: string, code: string): {
+  id: string;
+  section: CfSection["id"];
+  label: string;
+  hint: string;
+  kind: CfLineKind;
+} {
+  if (role === "income") {
+    return {
+      id: "ni",
+      section: "operating",
+      label: "Net income",
+      hint: "P&L for this span (credits in, expenses out). Starting point of the indirect method.",
+      kind: "income",
+    };
+  }
   if (role === "depreciation") {
-    return { id: "dep", section: "operating" as const, label: "Depreciation add-back", hint: "Non-cash expense added back to operations" };
+    return {
+      id: "dep",
+      section: "operating",
+      label: "Depreciation & amortization add-back",
+      hint: "Non-cash — expense reduced net income but no cash left the bank. Added back to operations.",
+      kind: "noncash",
+    };
   }
   if (role === "op_asset") {
-    if (kind === "ar") return { id: "ar", section: "operating" as const, label: "Accounts receivable", hint: "Increase in AR uses cash" };
-    if (kind === "inv") return { id: "inv", section: "operating" as const, label: "Inventory", hint: "Increase in stock uses cash" };
-    if (kind === "oca") return { id: "oca", section: "operating" as const, label: "Other current assets", hint: "Prepaids and other current assets" };
-    return { id: "op_asset_other", section: "operating" as const, label: "Other operating assets", hint: "Working-capital assets" };
+    if (isPrepaid(code)) {
+      return {
+        id: "ppd",
+        section: "operating",
+        label: "Prepaid expenses",
+        hint: "Cash paid ahead of the expense (B PPD EXP). Increase uses cash; decrease is the prepaid burning through NI.",
+        kind: "working_capital",
+      };
+    }
+    if (kind === "ar") {
+      return { id: "ar", section: "operating", label: "Accounts receivable", hint: "Increase in AR uses cash", kind: "working_capital" };
+    }
+    if (kind === "inv") {
+      return { id: "inv", section: "operating", label: "Inventory", hint: "Increase in stock uses cash", kind: "working_capital" };
+    }
+    if (kind === "oca") {
+      return {
+        id: "oca",
+        section: "operating",
+        label: "Other current assets",
+        hint: "Working-capital assets other than AR, inventory, and prepaids",
+        kind: "working_capital",
+      };
+    }
+    return { id: "op_asset_other", section: "operating", label: "Other operating assets", hint: "Working-capital assets", kind: "working_capital" };
   }
   if (role === "op_liab") {
-    if (kind === "ap") return { id: "ap", section: "operating" as const, label: "Accounts payable", hint: "Increase in AP provides cash" };
-    if (kind === "ccp") return { id: "ccp", section: "operating" as const, label: "Credit cards", hint: "Card balances owed" };
-    if (kind === "custdep") return { id: "custdep", section: "operating" as const, label: "Customer deposits", hint: "Cash in before the job ships" };
-    if (kind === "prliab") return { id: "prliab", section: "operating" as const, label: "Payroll liabilities", hint: "Payroll withheld / accrued" };
-    if (kind === "rentpay") return { id: "rentpay", section: "operating" as const, label: "Rent payable", hint: "Rent still on the books" };
-    if (kind === "accrexp") return { id: "accrexp", section: "operating" as const, label: "Accrued expenses", hint: "Costs incurred, not yet paid" };
-    if (code.indexOf("TAX") >= 0) return { id: "taxpay", section: "operating" as const, label: "Taxes payable", hint: "Tax still owed" };
-    return { id: "op_liab_other", section: "operating" as const, label: "Other operating liabilities", hint: "Other current liabilities" };
+    if (kind === "ap") {
+      return { id: "ap", section: "operating", label: "Accounts payable", hint: "Increase in AP provides cash", kind: "working_capital" };
+    }
+    if (kind === "ccp") {
+      return { id: "ccp", section: "operating", label: "Credit cards", hint: "Card balances owed", kind: "working_capital" };
+    }
+    if (kind === "custdep") {
+      return { id: "custdep", section: "operating", label: "Customer deposits", hint: "Cash in before the job ships", kind: "working_capital" };
+    }
+    if (kind === "prliab") {
+      return {
+        id: "prliab",
+        section: "operating",
+        label: "Payroll liabilities",
+        hint: "Payroll withheld / accrued — non-cash until remitted",
+        kind: "working_capital",
+      };
+    }
+    if (kind === "rentpay") {
+      return { id: "rentpay", section: "operating", label: "Rent payable", hint: "Rent still on the books", kind: "working_capital" };
+    }
+    if (kind === "accrexp" || code.indexOf("ACCR") >= 0) {
+      return {
+        id: "accrexp",
+        section: "operating",
+        label: "Accrued expenses",
+        hint: "Non-cash until paid — cost is in net income; the payable change is the cash timing.",
+        kind: "working_capital",
+      };
+    }
+    if (code.indexOf("TAX") >= 0) {
+      return { id: "taxpay", section: "operating", label: "Taxes payable", hint: "Tax still owed", kind: "working_capital" };
+    }
+    return {
+      id: "op_liab_other",
+      section: "operating",
+      label: "Other operating liabilities",
+      hint: "Other current liabilities",
+      kind: "working_capital",
+    };
   }
   if (role === "invest") {
-    if (kind === "ppe") return { id: "ppe", section: "investing" as const, label: "Property & equipment", hint: "Net PPE. Depreciation is not split from capex unless a P&L dep group exists" };
-    if (kind === "mkt") return { id: "mkt", section: "investing" as const, label: "Investments", hint: "Marketable securities and investments" };
-    if (kind === "othast") return { id: "othast", section: "investing" as const, label: "Other assets", hint: "Long-term / other assets" };
-    return { id: "invest_other", section: "investing" as const, label: "Other investing", hint: "Other asset purchases or sales" };
+    if (kind === "ppe") {
+      return {
+        id: "ppe",
+        section: "investing",
+        label: "Property & equipment",
+        hint: "Cash capex / disposals. When a P&L depreciation group exists, the book write-down is reversed here so investing is not the net PPE smear.",
+        kind: "investing",
+      };
+    }
+    if (kind === "mkt") {
+      return { id: "mkt", section: "investing", label: "Investments", hint: "Marketable securities and investments", kind: "investing" };
+    }
+    if (kind === "othast") {
+      return { id: "othast", section: "investing", label: "Other assets", hint: "Long-term / other assets", kind: "investing" };
+    }
+    return { id: "invest_other", section: "investing", label: "Other investing", hint: "Other asset purchases or sales", kind: "investing" };
   }
   if (role === "finance") {
-    if (kind === "np") return { id: "np", section: "financing" as const, label: "Notes & debt", hint: "Borrowing provides cash; paydown uses cash" };
-    if (kind === "distrib") return { id: "distrib", section: "financing" as const, label: "Owner distributions", hint: "Cash taken out of the company" };
-    if (kind === "owndrw") return { id: "owndrw", section: "financing" as const, label: "Owner draws", hint: "Owner withdrawals" };
-    if (kind === "opbaleq") return { id: "opbaleq", section: "financing" as const, label: "Opening / contributed equity", hint: "Capital in" };
+    if (kind === "np") {
+      return { id: "np", section: "financing", label: "Notes & debt", hint: "Borrowing provides cash; paydown uses cash", kind: "financing" };
+    }
+    if (kind === "distrib") {
+      return { id: "distrib", section: "financing", label: "Owner distributions", hint: "Cash taken out of the company", kind: "financing" };
+    }
+    if (kind === "owndrw") {
+      return { id: "owndrw", section: "financing", label: "Owner draws", hint: "Owner withdrawals", kind: "financing" };
+    }
+    if (kind === "opbaleq") {
+      return { id: "opbaleq", section: "financing", label: "Opening / contributed equity", hint: "Capital in", kind: "financing" };
+    }
     if (code.indexOf("STDEBT") >= 0 || code.indexOf("DEBT") >= 0) {
-      return { id: "stdebt", section: "financing" as const, label: "Short-term debt", hint: "Revolvers and short-term notes" };
+      return { id: "stdebt", section: "financing", label: "Short-term debt", hint: "Revolvers and short-term notes", kind: "financing" };
     }
     if (code.indexOf("PIC") >= 0 || code.indexOf("CAPITAL") >= 0) {
-      return { id: "capital", section: "financing" as const, label: "Capital contributions", hint: "Equity put in" };
+      return { id: "capital", section: "financing", label: "Capital contributions", hint: "Equity put in", kind: "financing" };
     }
-    return { id: "finance_other", section: "financing" as const, label: "Other financing", hint: "Other debt or equity" };
+    return { id: "finance_other", section: "financing", label: "Other financing", hint: "Other debt or equity", kind: "financing" };
   }
-  return { id: "other_" + code, section: "other" as const, label: code || "Other", hint: "Unclassified balance-sheet movement" };
+  return {
+    id: "residual_" + (code || "unknown").replace(/\s+/g, "_"),
+    section: "other",
+    label: code || "Unmapped group",
+    hint: "Unmapped GL group — residual until the Coder 1 O/I/F map names this activity.",
+    kind: "residual",
+  };
 }
 
 function emptySnap(key: string): MonthSnap {
@@ -243,7 +456,21 @@ function lastKeyInYear(keys: string[], year: number) {
   return found;
 }
 
-function buildSnaps(periods: GlPeriod[]) {
+function sheetForRole(role: CfRole, groupCode: string, statement: string): "IS" | "BS" | "Other" {
+  const c = normalizeGroupCode(groupCode);
+  if (role === "income") return "IS";
+  if (role === "depreciation") {
+    if (statement === "BS" || c.indexOf("B ") === 0 || c.indexOf("ACCUM") >= 0) return "BS";
+    return "IS";
+  }
+  if (role === "cash" || role === "op_asset" || role === "op_liab" || role === "invest" || role === "finance" || role === "equity_skip") {
+    return "BS";
+  }
+  if (c.indexOf("B ") === 0) return "BS";
+  return statement === "IS" || statement === "BS" ? statement : "Other";
+}
+
+function buildSnaps(periods: GlPeriod[], groupMap?: CashFlowGroupMap | null) {
   const byKey: Record<string, MonthSnap> = {};
   for (let i = 0; i < periods.length; i++) {
     const row = periods[i];
@@ -251,22 +478,23 @@ function buildSnaps(periods: GlPeriod[]) {
     if (!key) continue;
     if (!byKey[key]) byKey[key] = emptySnap(key);
     const snap = byKey[key];
-    const role = cashFlowRole(row.groupCode, row.statement);
+    const role = cashFlowRole(row.groupCode, row.statement, groupMap);
     const side = naturalBalance(row.groupCode, row.statement);
-    if (role === "cash" && row.statement === "BS") snap.cash += row.endBal;
+    const sheet = sheetForRole(role, row.groupCode, row.statement);
+    if (role === "cash" && sheet === "BS") snap.cash += row.endBal;
     if (!snap.groups[row.groupCode]) {
       snap.groups[row.groupCode] = {
         code: row.groupCode,
         desc: row.groupDesc || row.groupCode,
         role: role,
         side: side,
-        statement: row.statement,
+        statement: sheet,
         endBal: 0,
         amount: 0,
       };
     }
     const g = snap.groups[row.groupCode];
-    if (row.statement === "BS") g.endBal += row.endBal;
+    if (sheet === "BS") g.endBal += row.endBal;
     else g.amount += row.amount;
   }
   const keys = Object.keys(byKey);
@@ -305,7 +533,7 @@ function statementForWindow(
   const endCash = endSnap.cash;
 
   const lines: Record<string, CfLine & { section: CfSection["id"] }> = {};
-  function ensure(meta: { id: string; section: CfSection["id"]; label: string; hint: string }) {
+  function ensure(meta: { id: string; section: CfSection["id"]; label: string; hint: string; kind?: CfLineKind }) {
     if (!lines[meta.id]) {
       lines[meta.id] = {
         id: meta.id,
@@ -316,6 +544,7 @@ function statementForWindow(
         end: 0,
         groups: [],
         section: meta.section,
+        kind: meta.kind,
       };
     }
     return lines[meta.id];
@@ -323,6 +552,7 @@ function statementForWindow(
 
   let netIncome = 0;
   let depreciation = 0;
+  let depSource: "pl" | "bs" | null = null;
 
   for (let i = 0; i < snaps.keys.length; i++) {
     const key = snaps.keys[i];
@@ -339,6 +569,7 @@ function statementForWindow(
       if (acc.role === "depreciation") {
         const addBack = acc.side === "credit" ? -acc.amount : acc.amount;
         depreciation += addBack;
+        depSource = "pl";
         const line = ensure(lineMeta("depreciation", classifyGroup(acc.code), acc.code));
         line.amount += addBack;
         addGroupDetail(line, acc.code, acc.desc, addBack);
@@ -358,33 +589,65 @@ function statementForWindow(
   for (let i = 0; i < beginCodes.length; i++) if (allCodes.indexOf(beginCodes[i]) < 0) allCodes.push(beginCodes[i]);
   for (let i = 0; i < endCodes.length; i++) if (allCodes.indexOf(endCodes[i]) < 0) allCodes.push(endCodes[i]);
 
+  const skippedClosing: CfTrust["skippedClosing"] = [];
+  const unmappedGroups: CfTrust["unmappedGroups"] = [];
+  let classifiedGroupCount = 0;
+
   for (let i = 0; i < allCodes.length; i++) {
     const code = allCodes[i];
     const endG = endGroups[code];
     const beginG = beginGroups[code];
     const sample = endG || beginG;
     if (!sample || sample.statement === "IS") continue;
-    if (sample.role === "cash" || sample.role === "income" || sample.role === "depreciation" || sample.role === "equity_skip") {
-      continue;
-    }
     const beginBal = beginG ? beginG.endBal : 0;
     const endBal = endG ? endG.endBal : 0;
     const delta = endBal - beginBal;
     const impact = cashImpact(sample.side, delta);
     if (!impact && !beginBal && !endBal) continue;
+
+    if (sample.role === "cash" || sample.role === "income") continue;
+
+    if (sample.role === "equity_skip") {
+      if (Math.abs(impact) >= 0.5) skippedClosing.push({ code: code, desc: sample.desc, amount: round2(impact) });
+      continue;
+    }
+
+    if (sample.role === "depreciation") {
+      if (depSource === "pl") continue;
+      depreciation += impact;
+      depSource = "bs";
+      const line = ensure(lineMeta("depreciation", classifyGroup(code), code));
+      line.amount += impact;
+      line.begin += beginBal;
+      line.end += endBal;
+      addGroupDetail(line, code, sample.desc, impact);
+      classifiedGroupCount += 1;
+      continue;
+    }
+
     const meta = lineMeta(sample.role, classifyGroup(code), code);
     const line = ensure(meta);
     line.amount += impact;
     line.begin += beginBal;
     line.end += endBal;
     addGroupDetail(line, code, sample.desc, impact);
+    if (sample.role === "other") {
+      unmappedGroups.push({ code: code, desc: sample.desc, amount: round2(impact) });
+    } else {
+      classifiedGroupCount += 1;
+    }
+  }
+
+  if (depSource === "pl" && lines.ppe && Math.abs(depreciation) >= 0.5) {
+    lines.ppe.amount -= depreciation;
+    addGroupDetail(lines.ppe, "_noncash_dep", "Depreciation reversed from net PPE", -depreciation);
   }
 
   const sectionMap: Record<CfSection["id"], CfSection> = {
     operating: { id: "operating", title: "Cash from operations", total: 0, lines: [] },
     investing: { id: "investing", title: "Cash from investing", total: 0, lines: [] },
     financing: { id: "financing", title: "Cash from financing", total: 0, lines: [] },
-    other: { id: "other", title: "Other / unclassified", total: 0, lines: [] },
+    other: { id: "other", title: "Unexplained residual", total: 0, lines: [] },
   };
 
   const ids = Object.keys(lines);
@@ -393,13 +656,29 @@ function statementForWindow(
     line.amount = round2(line.amount);
     line.begin = round2(line.begin);
     line.end = round2(line.end);
-    const keepCore = line.id === "ni" || line.id === "ar" || line.id === "inv" || line.id === "ap";
+    const keepCore = line.id === "ni" || line.id === "ar" || line.id === "inv" || line.id === "ap" || line.id === "dep" || line.id === "ppd";
     if (!keepCore && Math.abs(line.amount) < 0.5) continue;
     sectionMap[line.section].lines.push(line);
     sectionMap[line.section].total += line.amount;
   }
 
-  const order = ["ni", "dep", "ar", "inv", "oca", "op_asset_other", "ap", "ccp", "custdep", "prliab", "rentpay", "accrexp", "taxpay", "op_liab_other"];
+  const order = [
+    "ni",
+    "dep",
+    "ar",
+    "inv",
+    "ppd",
+    "oca",
+    "op_asset_other",
+    "ap",
+    "ccp",
+    "custdep",
+    "prliab",
+    "rentpay",
+    "accrexp",
+    "taxpay",
+    "op_liab_other",
+  ];
   function sortLines(list: CfLine[]) {
     list.sort((a, b) => {
       const ia = order.indexOf(a.id);
@@ -413,10 +692,10 @@ function statementForWindow(
   sortLines(sectionMap.financing.lines);
   sortLines(sectionMap.other.lines);
 
-  const operating = round2(sectionMap.operating.total);
-  const investing = round2(sectionMap.investing.total);
+  let operating = round2(sectionMap.operating.total);
+  let investing = round2(sectionMap.investing.total);
   const financing = round2(sectionMap.financing.total);
-  const other = round2(sectionMap.other.total);
+  let other = round2(sectionMap.other.total);
   sectionMap.operating.total = operating;
   sectionMap.investing.total = investing;
   sectionMap.financing.total = financing;
@@ -425,18 +704,47 @@ function statementForWindow(
   const netChange = round2(endCash - beginCash);
   const explained = round2(operating + investing + financing + other);
   const tieDiff = round2(netChange - explained);
+  const residualBits: string[] = [];
+  if (unmappedGroups.length) {
+    residualBits.push(
+      "Unmapped groups " +
+        unmappedGroups
+          .map(function (g) {
+            return g.code;
+          })
+          .join(", ")
+    );
+  }
+  if (skippedClosing.length) {
+    residualBits.push(
+      "Closing accounts skipped (already in net income): " +
+        skippedClosing
+          .map(function (g) {
+            return g.code;
+          })
+          .join(", ")
+    );
+  }
   if (Math.abs(tieDiff) >= 0.5) {
+    const hint =
+      (residualBits.length ? residualBits.join(". ") + ". " : "") +
+      "Cash changed by " +
+      compact(tieDiff) +
+      " more than operating + investing + financing. Not invented — leftover after classification. Coder 1 O/I/F map can name leftover groups.";
     const plug = ensure({
       id: "plug",
       section: "other",
-      label: "Reconciling items",
-      hint: "Difference vs the change in cash (unmapped groups or P&L vs retained earnings)",
+      label: "Unexplained residual",
+      hint: hint,
+      kind: "residual",
     });
     plug.amount = round2((plug.amount || 0) + tieDiff);
+    plug.kind = "residual";
     if (sectionMap.other.lines.filter((l) => l.id === "plug").length === 0) {
       sectionMap.other.lines.push(plug);
     }
     sectionMap.other.total = round2(sectionMap.other.total + tieDiff);
+    other = sectionMap.other.total;
   }
 
   const otherTotal = sectionMap.other.total;
@@ -444,6 +752,25 @@ function statementForWindow(
   if (Math.abs(otherTotal) >= 0.5 || sectionMap.other.lines.length) sections.push(sectionMap.other);
 
   const waterfall = buildWaterfall(beginCash, operating, investing, financing, otherTotal, endCash);
+  const nonCash: CfNonCashItem[] = [];
+  if (Math.abs(depreciation) >= 0.5) {
+    nonCash.push({
+      id: "dep",
+      label: "Depreciation & amortization",
+      amount: round2(depreciation),
+      hint:
+        depSource === "bs"
+          ? "From the accumulated-depreciation balance change. No P&L dep group this span."
+          : "Added back to operations. When PPE is net, the same amount is reversed out of investing so capex is cash, not the book write-down.",
+    });
+  }
+
+  const residualNote =
+    Math.abs(otherTotal) < 0.5 && Math.abs(tieDiff) < 0.5
+      ? "Every cash movement landed on operating, investing, or financing."
+      : residualBits.length
+        ? residualBits.join(". ") + "."
+        : "Leftover versus the change in cash after O/I/F. Not an invented reconciling bucket.";
 
   return {
     year: year,
@@ -463,6 +790,14 @@ function statementForWindow(
     depreciation: round2(depreciation),
     ties: Math.abs(round2(endCash - (beginCash + operating + investing + financing + otherTotal))) < 1,
     tieDiff: round2(endCash - (beginCash + operating + investing + financing + otherTotal)),
+    nonCash: nonCash,
+    trust: {
+      residual: otherTotal,
+      residualNote: residualNote,
+      unmappedGroups: unmappedGroups,
+      classifiedGroupCount: classifiedGroupCount,
+      skippedClosing: skippedClosing,
+    },
     sections: sections,
     waterfall: waterfall,
   };
@@ -495,7 +830,7 @@ function buildWaterfall(
   change("Operations", ops, "operating");
   change("Investing", inv, "investing");
   change("Financing", fin, "financing");
-  change("Other", other, "other");
+  change("Residual", other, "other");
   rows.push({ name: "Ending cash", kind: "total", section: "cash", start: 0, end: end, value: end });
   return rows;
 }
@@ -542,7 +877,7 @@ function pickDrivers(sections: CfSection[]) {
     const lines = sections[s].lines;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (line.id === "plug") continue;
+      if (line.id === "plug" || line.kind === "residual") continue;
       if (line.amount > 0 && (!source || line.amount > source.amount)) {
         source = { label: line.label, amount: line.amount };
       }
@@ -582,12 +917,18 @@ function monthlySeries(
   return out;
 }
 
+export type BuildCashFlowOptions = {
+  /** Coder 1 O/I/F map. Merged on top of CODER1_CASH_FLOW_ACTIVITY_MAP. */
+  groupMap?: CashFlowGroupMap | null;
+};
+
 export function buildCashFlowStatement(
   periods: GlPeriod[],
   year: number,
-  month: number | null
+  month: number | null,
+  options?: BuildCashFlowOptions
 ): CashFlowStatement | null {
-  const snaps = buildSnaps(periods);
+  const snaps = buildSnaps(periods, options && options.groupMap);
   if (!snaps.keys.length) return null;
 
   let throughKey = lastKeyInYear(snaps.keys, year);
