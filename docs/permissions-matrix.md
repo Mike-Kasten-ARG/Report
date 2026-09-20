@@ -64,7 +64,7 @@ Identity is `users.id`. Codes live on `nte_so_h.slsman`. `users` and `nte_custom
 
 Manager inactivity exceptions (`GET /api/crm/exceptions/inactivity`, Home + Today panel) are a **read-only** query: `crm_user_salesman` + `crm_activities`. Manager/master only. No new table.
 
-Manager coaching (`GET /api/crm/coaching`, `/crm/coaching`) is the same gate: book-scoped reads of `crm_opportunities` + `crm_activities` + `crm_user_salesman`. No new table. No quota table. No NTE_* ALTER.
+Manager coaching (`GET /api/crm/coaching`, `/crm/coaching`) is the same gate: book-scoped reads of `crm_opportunities` + `crm_activities` + `crm_user_salesman`. Leaderboard / coverage roll aliases to one canonical rep (`crm_user_salesman.user_id` + seeded yb/CT/H on tenant yb). No new table. No quota table. No NTE_* ALTER.
 
 ### CRM — no commissions
 

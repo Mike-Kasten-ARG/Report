@@ -25,6 +25,7 @@ import {
 import { listCrmOpportunities } from "./opportunities";
 import { parseStaleDays } from "./stalePipeline";
 import { attachStalePipeline } from "./stalePipelineLoad";
+import { coachingIdentityTenantTag } from "./salespersonIdentity";
 import { crmErrorText } from "./schemaErrors";
 
 export {
@@ -140,6 +141,7 @@ export async function loadCrmCoaching(opts: {
     staleDays: staleDays,
     asOf: asOf,
     now: opts.now,
+    tenantCompanyTag: coachingIdentityTenantTag({ tenantId: opts.tenantId }),
   });
 }
 

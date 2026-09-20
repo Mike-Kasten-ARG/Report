@@ -237,6 +237,139 @@ test("coaching payload: conversion, coverage without targets, stale, compliance,
   assert.equal(compact.coverage.hasTargets, false);
   assert.equal(compact.followUps.compliancePct, 50);
   assert.equal(compact.salespeople[0].username, "pat");
+  assert.match(payload.identityNote, /canonical rep/);
+  assert.equal(payload.salespeople.length, 2);
+});
+
+test("same crm_user_salesman user rolls CT + H owners into one leaderboard row", function () {
+  const asOf = "2026-09-18";
+  const now = new Date("2026-09-18T16:00:00.000Z");
+  const marked = markStaleOpportunities(
+    [
+      opp({
+        id: "1",
+        name: "H open",
+        stage: "Lead",
+        amount: 1000,
+        owner: "H",
+        createdAt: "2026-09-15T00:00:00.000Z",
+      }),
+      opp({
+        id: "2",
+        name: "CT won",
+        stage: "Won",
+        amount: 5000,
+        owner: "CT",
+        closeDate: "2026-09-10",
+        createdAt: "2026-08-01T00:00:00.000Z",
+      }),
+      opp({
+        id: "3",
+        name: "CT open",
+        stage: "Quote",
+        amount: 2000,
+        owner: "ct",
+        probability: 50,
+        createdAt: "2026-09-16T00:00:00.000Z",
+      }),
+    ],
+    { lastActivityById: { "1": "2026-09-16T12:00:00.000Z", "3": "2026-09-16T12:00:00.000Z" }, days: 14, asOf: asOf }
+  );
+  const payload = buildCrmCoaching({
+    opportunities: marked,
+    followUps: [],
+    salespeople: [{ userId: "u-chris", username: "chris", slsman: ["CT", "H"] }],
+    scope: resolveCrmBookScope({ isMaster: true }),
+    staleDays: 14,
+    asOf: asOf,
+    now: now,
+  });
+  assert.equal(payload.salespeople.length, 1);
+  assert.equal(payload.salespeople[0].username, "chris");
+  assert.deepEqual(payload.salespeople[0].slsman, ["CT", "H"]);
+  assert.equal(payload.salespeople[0].wonMtdAmount, 5000);
+  assert.equal(payload.salespeople[0].openAmount, 3000);
+  assert.equal(payload.salespeople[0].openCount, 2);
+  assert.equal(payload.coverage.byOwner.length, 1);
+  assert.equal(payload.coverage.byOwner[0].amount, 3000);
+});
+
+test("seeded yb / CT / H aliases roll up even across split identity rows", function () {
+  const asOf = "2026-09-18";
+  const now = new Date("2026-09-18T16:00:00.000Z");
+  const marked = markStaleOpportunities(
+    [
+      opp({
+        id: "1",
+        name: "yb lead",
+        stage: "Lead",
+        amount: 1200,
+        owner: "yb",
+        createdAt: "2026-09-15T00:00:00.000Z",
+      }),
+      opp({
+        id: "2",
+        name: "CT won",
+        stage: "Won",
+        amount: 4000,
+        owner: "CT",
+        closeDate: "2026-09-08",
+        createdAt: "2026-08-01T00:00:00.000Z",
+      }),
+      opp({
+        id: "3",
+        name: "H quote",
+        stage: "Quote",
+        amount: 2500,
+        owner: "H",
+        probability: 40,
+        createdAt: "2026-09-16T00:00:00.000Z",
+      }),
+    ],
+    { lastActivityById: { "1": "2026-09-16T12:00:00.000Z", "3": "2026-09-16T12:00:00.000Z" }, days: 14, asOf: asOf }
+  );
+  const payload = buildCrmCoaching({
+    opportunities: marked,
+    followUps: [
+      {
+        id: "f-yb",
+        tenantId: "t",
+        accountCustNum: "1001",
+        accountId: "1001",
+        nteCustomerId: "1001",
+        account_id: "1001",
+        opportunityId: "1",
+        type: "call",
+        body: "Follow",
+        followUpAt: "2026-09-10T12:00:00.000Z",
+        follow_up_at: "2026-09-10T12:00:00.000Z",
+        date: "2026-09-10",
+        createdBy: "yb",
+        createdAt: "2026-09-01T00:00:00.000Z",
+        href: "/crm/opportunities/1",
+        kind: "call",
+        label: "Call",
+        due: "overdue",
+      },
+    ],
+    salespeople: [
+      { userId: "u-yb", username: "yb", slsman: ["yb"] },
+      { userId: "u-ct", username: "ct-login", slsman: ["CT"] },
+      { userId: "u-h", username: "h-login", slsman: ["H"] },
+    ],
+    tenantCompanyTag: "yb",
+    staleDays: 14,
+    asOf: asOf,
+    now: now,
+  });
+  assert.equal(payload.salespeople.length, 1);
+  assert.equal(payload.salespeople[0].owner, "CT");
+  assert.equal(payload.salespeople[0].wonMtdAmount, 4000);
+  assert.equal(payload.salespeople[0].openAmount, 3700);
+  assert.equal(payload.salespeople[0].overdueFollowUps, 1);
+  assert.equal(payload.coverage.byOwner.length, 1);
+  assert.equal(payload.coverage.byOwner[0].owner, "CT");
+  assert.equal(payload.coverage.byOwner[0].count, 2);
 });
 
 test("empty book copy and salesperson gate copy stay off pay language", function () {
@@ -250,12 +383,14 @@ test("empty book copy and salesperson gate copy stay off pay language", function
 test("coaching route, API, and UI reuse book-scoped crm_* — no NTE ALTER, no header nav tab", function () {
   const model = read("app/lib/crm/coachingModel.ts");
   const load = read("app/lib/crm/coachingLoad.ts");
+  const identity = read("app/lib/crm/salespersonIdentity.ts");
   const api = read("app/api/crm/coaching/route.ts");
   const page = read("app/crm/coaching/page.tsx");
   const ui = read("app/components/crm/CrmCoachingWorkspace.tsx");
   const nav = read("app/lib/crm/nav.ts");
   const home = read("app/crm/page.tsx");
-  const blob = model + load + api + page + ui;
+  const salesmanAdmin = read("app/master-settings/crm-salesman/page.tsx");
+  const blob = model + load + identity + api + page + ui;
   assert.equal(CRM_COACHING_HREF, "/crm/coaching");
   assert.equal(CRM_COACHING_API, "/api/crm/coaching");
   assert.match(api, /requireCrmCoachingApi/);
@@ -264,6 +399,11 @@ test("coaching route, API, and UI reuse book-scoped crm_* — no NTE ALTER, no h
   assert.match(load, /listCrmTodayFollowUps/);
   assert.match(load, /attachStalePipeline/);
   assert.match(load, /crm_user_salesman/);
+  assert.match(load, /coachingIdentityTenantTag/);
+  assert.match(identity, /CRM_REP_IDENTITY_SEEDS/);
+  assert.match(identity, /planUserMappings \/ replaceUserCrmSalesman/);
+  assert.match(identity, /Do not dual-write/);
+  assert.match(salesmanAdmin, /salespersonIdentity/);
   assert.match(page, /canViewCrmCoaching/);
   assert.match(ui, /Pipeline coverage/);
   assert.match(ui, /Follow-up compliance/);
@@ -275,6 +415,7 @@ test("coaching route, API, and UI reuse book-scoped crm_* — no NTE ALTER, no h
   assert.doesNotMatch(blob, /ALTER TABLE/i);
   assert.doesNotMatch(blob, /CREATE TABLE/i);
   assert.doesNotMatch(blob, /Hermes/i);
+  assert.doesNotMatch(identity, /ASK_MIKE_ADMIN_NAV/);
   assert.doesNotMatch(load, /FROM public\.nte_/);
   assert.doesNotMatch(api, /FROM public\.nte_/);
 });

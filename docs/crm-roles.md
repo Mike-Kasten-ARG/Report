@@ -56,7 +56,7 @@ Manager and master only (`role=manager` / master) — the same gate as inactivit
 - **Pipeline coverage** — open $ by Lead/Quote and by owner. No capacity/target object.
 - **Stale** — no logged call/email/note in 14 days, or `next_action_due` before today.
 - **Follow-up compliance** — on-time (due today + upcoming) ÷ follow-ups with a due date, America/New_York.
-- **Leaderboard** — salesperson rows ranked by won $ MTD, then open pipeline. Win rate is closed won ÷ won+lost.
+- **Leaderboard** — salesperson rows ranked by won $ MTD, then open pipeline. Win rate is closed won ÷ won+lost. Split identity rows roll up to one canonical rep: `crm_user_salesman.user_id` is the durable key (all Inform codes on that user), plus the seeded yb / CT / H cluster on tenant yb (`app/lib/crm/salespersonIdentity.ts`). Edit codes here; do not CREATE a parallel table or dual-write Ask Mike Admin `/admin/users`.
 
 Home shows a Coaching tile and “Coach the book” chip for managers. Header nav stays Home | Accounts | Contacts | Pipeline | Manager Dashboard | Activity | Today | Audit. Coaching is not a header tab.
 
@@ -96,3 +96,4 @@ Master / `slsman='*'` is **not** an owner chip. Masters can **View as** Salesper
 7. Salesperson: no whole-team inactivity list on Home, Today, or `GET /api/crm/exceptions/inactivity` (403).
 8. Manager / master: `/crm/coaching` and `GET /api/crm/coaching` load the book-scoped coaching workspace. Salesperson: empty “managers coach the book” copy; API 403.
 9. Manager with team codes: coaching leaderboard and coverage stay on those owners — not a Master-only gate.
+10. Coaching leaderboard: one `crm_user_salesman` user with CT + H is one row. On tenant yb, owner/login fragments yb / CT / H also roll to one canonical rep (seed in `app/lib/crm/salespersonIdentity.ts`). Edit codes on Master Settings → CRM salesman. Do not add Admin User master chrome.
