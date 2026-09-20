@@ -12,6 +12,12 @@ import {
   listGlBudgets,
 } from "./glBudget/store";
 import type { GlBudgetHeader, GlBudgetLineActual, GlBudgetStatus } from "./glBudget/types";
+import {
+  emptyStatementPackageBudgetRefQuery,
+  filterPackageBudgetsByRef,
+  packageBudgetHeadersHaveRefs,
+  type StatementPackageBudgetRefQuery,
+} from "./glStatementPackageRefs";
 
 export type PackageBudgetVersion = {
   id: string;
@@ -138,14 +144,20 @@ export function budgetsForFiscalYear(budgets: GlBudgetHeader[], year: number) {
 export function pickPackageBudget(
   budgets: GlBudgetHeader[],
   year: number,
-  requestedId?: string | null
+  requestedId?: string | null,
+  refs?: StatementPackageBudgetRefQuery | null
 ): { selected: GlBudgetHeader | null; versions: GlBudgetHeader[]; reason: string | null } {
-  const versions = budgetsForFiscalYear(budgets, year);
-  const requested = String(requestedId || "").trim();
+  const query = refs || emptyStatementPackageBudgetRefQuery();
+  const hasRefFilter = !!(query.version || query.scope || query.branch || query.dept || query.account);
+  const scoped = filterPackageBudgetsByRef(budgets, query);
+  const pool = hasRefFilter && packageBudgetHeadersHaveRefs(budgets) ? scoped : budgets;
+  const versions = budgetsForFiscalYear(pool, year);
+  const yearVersions = budgetsForFiscalYear(budgets, year);
+  const requested = String(requestedId || query.budgetId || "").trim();
   if (requested) {
-    for (let i = 0; i < versions.length; i++) {
-      if (versions[i].id === requested) {
-        return { selected: versions[i], versions: versions, reason: null };
+    for (let i = 0; i < yearVersions.length; i++) {
+      if (yearVersions[i].id === requested) {
+        return { selected: yearVersions[i], versions: yearVersions, reason: null };
       }
     }
     for (let i = 0; i < budgets.length; i++) {
@@ -320,6 +332,7 @@ export async function loadStatementPackageBudget(opts: {
   year: number;
   month: number | null;
   budgetId?: string | null;
+  refs?: StatementPackageBudgetRefQuery | null;
 }): Promise<PackageBudgetComparison> {
   const year = opts.year || 0;
   const month = opts.month && opts.month >= 1 && opts.month <= 12 ? opts.month : null;
@@ -331,7 +344,7 @@ export async function loadStatementPackageBudget(opts: {
   }
   try {
     const budgets = await listGlBudgets(opts.tenantId);
-    const picked = pickPackageBudget(budgets, year, opts.budgetId);
+    const picked = pickPackageBudget(budgets, year, opts.budgetId || (opts.refs && opts.refs.budgetId), opts.refs);
     if (!picked.selected) {
       return buildPackageBudgetComparison({
         year: year,

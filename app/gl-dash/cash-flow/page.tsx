@@ -25,6 +25,7 @@ import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import GlStatementPackageButton from "../../components/GlStatementPackageButton";
 import CashFlowUnmappedAccounts from "../../components/CashFlowUnmappedAccounts";
+import CashFlowCompsTable from "../../components/CashFlowCompsTable";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const COLORS = {
@@ -257,7 +258,7 @@ export default function GlCashFlowPage() {
       <StatementChrome
         title="Cash Flow Statement"
         subtitle={
-          "Indirect method · YTD through " +
+          "Indirect method · Mo / Q / YTD / PY · through " +
           (data?.asOfLabel || "—") +
           " · starting cash as of " +
           (data?.beginLabel || "prior year-end") +
@@ -405,6 +406,10 @@ export default function GlCashFlowPage() {
           value={data?.use ? compactMoney(Math.abs(data.use.amount)) : "—"}
           subtitle={data?.use ? data.use.label : "None this span"}
         />
+      </div>
+
+      <div className="mb-6">
+        <CashFlowCompsTable comparisons={data?.comparisons} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">

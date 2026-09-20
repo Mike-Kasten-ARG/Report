@@ -171,6 +171,8 @@ test("statements PDF package is multi-page with tenant, period, and all three st
   assert.ok(text.indexOf("PROFIT") >= 0);
   assert.ok(text.indexOf("BALANCE SHEET") >= 0);
   assert.ok(text.indexOf("CASH FLOW") >= 0);
+  assert.ok(text.indexOf("Mo") >= 0);
+  assert.ok(text.indexOf("YTD") >= 0);
   assert.ok(text.indexOf("FY 2026 P12") >= 0);
   assert.ok(text.indexOf("Demo Co") >= 0);
   assert.ok(text.indexOf("Ask Mike P&L") >= 0 || text.indexOf("Ask Mike P&") >= 0);
