@@ -48,6 +48,8 @@ export type CrmTodayLabelSource = {
   accountId?: string | null;
   nteCustomerId?: string | null;
   opportunityId?: string | null;
+  contactId?: string | null;
+  contact_id?: string | null;
   followUpAt?: string | null;
   follow_up_at?: string | null;
   dueAt?: string | null;
