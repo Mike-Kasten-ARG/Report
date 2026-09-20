@@ -346,6 +346,44 @@ test("open opportunities page loads accounts in parallel with the pipeline", fun
   assert.doesNotMatch(page, /commission/i);
 });
 
+test("pipeline and manager dash are split surfaces on the same book", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const page = readFileSync(join(here, "../../crm/opportunities/page.tsx"), "utf8");
+  const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
+  const panels = readFileSync(join(here, "../../crm/opportunities/OpportunitiesManagerPanels.tsx"), "utf8");
+  const nav = readFileSync(join(here, "nav.ts"), "utf8");
+
+  assert.match(page, /<h1[^>]*>Pipeline<\/h1>/);
+  assert.match(page, /OpenOpportunitiesTable/);
+  assert.match(page, /OpportunityPipeline/);
+  assert.match(page, /OpportunityEditor/);
+  assert.match(page, /scope: ctx\.scope/);
+  assert.doesNotMatch(page, /OpportunitiesKpiStrip/);
+  assert.doesNotMatch(page, /OpportunitiesSoftnessBar/);
+  assert.doesNotMatch(page, /buildOpenOpportunitiesDash/);
+  assert.doesNotMatch(page, /OpportunitiesManagerPanels/);
+
+  assert.match(dash, /<h1[^>]*>Manager Dashboard<\/h1>/);
+  assert.match(dash, /OpportunitiesKpiStrip/);
+  assert.match(dash, /OpportunitiesManagerPanels/);
+  assert.match(dash, /OpportunitiesSoftnessBar/);
+  assert.match(dash, /buildOpenOpportunitiesDash/);
+  assert.match(dash, /listCrmOpportunities/);
+  assert.match(dash, /scope: ctx\.scope/);
+  assert.doesNotMatch(dash, /OpenOpportunitiesTable/);
+  assert.doesNotMatch(dash, /OpportunityPipeline/);
+  assert.doesNotMatch(dash, /OpportunityEditor/);
+
+  assert.match(panels, /Rep performance/);
+  assert.match(panels, /Aging/);
+  assert.match(panels, /Forecast/);
+  assert.doesNotMatch(panels, /OpenOpportunitiesTable/);
+
+  assert.match(nav, /name: "Pipeline"/);
+  assert.match(nav, /name: "Manager Dashboard"/);
+  assert.match(nav, /CRM_OPPORTUNITIES_DASH_HREF/);
+});
+
 test("quotes client maps warehouse rows and never hides an API failure", async function () {
   const ok = await fetchCrmQuotes({ q: "Q1", status: "open", lite: true }, async function (url) {
     assert.match(String(url), /\/api\/crm\/quotes/);

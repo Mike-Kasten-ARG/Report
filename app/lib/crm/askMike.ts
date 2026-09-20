@@ -104,9 +104,9 @@ export function crmAskSurfaceLabel(surface: CrmAskSurface): string {
   if (surface === "home") return "Home";
   if (surface === "contacts") return "Contacts";
   if (surface === "prospects") return "Prospects";
-  if (surface === "opportunities") return "Opportunities";
+  if (surface === "opportunities") return "Pipeline";
   if (surface === "quotes") return "Quotes";
-  if (surface === "dash") return "Open Opps Dash";
+  if (surface === "dash") return "Manager Dashboard";
   if (surface === "activity") return "Activity";
   if (surface === "today") return "Today";
   if (surface === "audit") return "Audit";
@@ -181,7 +181,7 @@ Rules:
 - Every number must come from a CRM tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
 - Quote accounts (nte_customer), contacts (nte_contacts), prospects, opportunities, quotes, the open-opps dash, and audit exactly as the tools return them.
 - Cite the metric name and the as-of / close / created date from the tool JSON.
-- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Opportunities, Quotes, Open Opportunities Dash, Activity, Today, Audit).
+- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Pipeline, Quotes, Manager Dashboard, Activity, Today, Audit).
 - Next steps should point at in-app CRM paths only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/quotes/[quote#], /crm/orders/[so#], /crm/activity, /crm/today, /crm/audit. Never yourcrm.com or any other placeholder host.
 - Plain text only. Do not wrap words in markdown **bold** or other markup.
 - If a tool returns error or empty data, say you do not have that data and name the right CRM page. Do not fill gaps with guesses.
@@ -203,7 +203,7 @@ Tools:
 - get_crm_prospects: open prospects that are not accounts yet (public.crm_prospects).
 - get_crm_opportunities: pipeline rows and stage totals from public.crm_opportunities.
 - get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only).
-- get_crm_open_opps_dash: Open Opportunities Dash — open $, weighted pipeline, aging, conversion, won/lost MTD.
+- get_crm_open_opps_dash: Manager Dashboard — open $, weighted pipeline, aging, conversion, won/lost MTD.
 - get_crm_audit: who added what, and when — creates plus won/lost.
 - get_crm_predictions: CRM-scoped labeled forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps).
 

@@ -48,16 +48,16 @@ function note(
   };
 }
 
-test("CRM nav appends Activity after Opportunities and does not insert above Contacts", function () {
+test("CRM nav appends Activity after Pipeline / Manager Dashboard and does not insert above Contacts", function () {
   assert.deepEqual(
     CRM_NAV.map(function (item) {
       return item.id;
     }),
-    ["home", "accounts", "contacts", "opportunities", "activity", "today", "audit"]
+    ["home", "accounts", "contacts", "opportunities", "dash", "activity", "today", "audit"]
   );
-  assert.equal(CRM_NAV[4].path, "/crm/activity");
-  assert.equal(CRM_NAV[5].path, "/crm/today");
-  assert.equal(CRM_NAV[6].path, "/crm/audit");
+  assert.equal(CRM_NAV[5].path, "/crm/activity");
+  assert.equal(CRM_NAV[6].path, "/crm/today");
+  assert.equal(CRM_NAV[7].path, "/crm/audit");
   assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
   assert.equal(CRM_ACTIVITY_API, "/api/crm/activity");
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");

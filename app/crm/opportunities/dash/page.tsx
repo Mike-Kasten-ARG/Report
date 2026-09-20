@@ -4,26 +4,24 @@ import { DataTimestamp } from "../../../components/DashLoadStates";
 import { UiError } from "../../../components/UiStates";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
-import type { CrmOpportunity } from "../../../lib/crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF, crmOpportunitiesDashHref, ownerFilterFromParams } from "../../../lib/crm/opportunityRoutes";
 import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
-import { filterStaleOpportunities, staleDaysFromParams, staleOnlyFromParams } from "../../../lib/crm/stalePipeline";
+import { staleDaysFromParams } from "../../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../../components/crm/OpportunityVarianceScope";
-import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
-import OpenOpportunitiesTable from "../OpenOpportunitiesTable";
-import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
-import OpportunitiesSoftnessBar from "../OpportunitiesSoftnessBar";
 import CrmOwnerFilterChips from "../../../components/crm/CrmOwnerFilterChips";
-import StalePipelineFilter from "../StalePipelineFilter";
+import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
+import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
+import OpportunitiesManagerPanels from "../OpportunitiesManagerPanels";
+import OpportunitiesSoftnessBar from "../OpportunitiesSoftnessBar";
 import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Open Opportunities Dash · Ask Mike CRM",
-  description: "KPI cards and open opportunity list from public.crm_opportunities.",
+  title: "Manager Dashboard · Ask Mike CRM",
+  description: "Pipeline KPIs, rep performance, aging, and weighted forecast from public.crm_opportunities.",
 };
 
 export default async function CrmOpportunitiesDashPage({
@@ -31,12 +29,10 @@ export default async function CrmOpportunitiesDashPage({
 }: {
   searchParams?: { stale?: string | string[]; staleDays?: string | string[]; owner?: string | string[] };
 }) {
-  const staleOnly = staleOnlyFromParams(searchParams);
   const staleDays = staleDaysFromParams(searchParams);
   const owner = ownerFilterFromParams(searchParams);
   let error = "";
   let dash = null;
-  let openRows: CrmOpportunity[] = [];
   let staleCount = 0;
   let bookScope = null as Awaited<ReturnType<typeof resolveCrmPageContext>>["scope"] | null;
   try {
@@ -53,14 +49,12 @@ export default async function CrmOpportunitiesDashPage({
       days: staleDays,
     });
     dash = buildOpenOpportunitiesDash(opportunities);
-    staleCount = opportunities.filter(function (row) {
-      return row.stale;
+    staleCount = dash.openOpportunities.filter(function (row) {
+      return "stale" in row && row.stale;
     }).length;
-    openRows = filterStaleOpportunities(dash.openOpportunities, staleOnly);
     dash = await demoPayload(dash);
-    openRows = await demoPayload(openRows);
   } catch (e: any) {
-    error = e && e.message ? String(e.message) : "Failed to load open opportunities dash";
+    error = e && e.message ? String(e.message) : "Failed to load manager dashboard";
   }
 
   return (
@@ -68,10 +62,14 @@ export default async function CrmOpportunitiesDashPage({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike CRM</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Open Opportunities Dash</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">Manager Dashboard</h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-            Sales Scorecard pattern: metrics above, open list below. Account YTD softness sits on each open row.
-            Stages Lead → Quote → Won | Lost.
+            Scorecard for the signed-in book: open $, weighted forecast, aging, conversion, and owner
+            performance. Owner chips narrow the scorecard — they are not Master. Work deals on the{" "}
+            <Link href={CRM_OPPORTUNITIES_HREF} className="text-m-accent hover:underline">
+              Pipeline
+            </Link>{" "}
+            board — this page is not a second deal list.
           </p>
           <DataTimestamp
             asOf={dash ? dash.asOf : null}
@@ -79,7 +77,7 @@ export default async function CrmOpportunitiesDashPage({
           />
         </div>
         <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
-          Pipeline board
+          Pipeline
         </Link>
       </div>
       {error ? (
@@ -88,24 +86,16 @@ export default async function CrmOpportunitiesDashPage({
         </div>
       ) : dash ? (
         <OpportunityVarianceScope opportunities={dash.openOpportunities}>
-          <OpportunitiesKpiStrip dash={dash} />
-          <OpportunitiesSoftnessBar />
-          <h2 className="mt-8 text-lg font-semibold text-white">Open opportunities</h2>
-          <p className="mt-1 text-sm text-m-text-muted">
-            One-click Won / Lost on each row. Account YTD softness is why the account is soft — name still opens
-            detail. A red Stale badge means no logged call, email, or note in {staleDays} days.
-          </p>
           <CrmOwnerFilterChips
             scope={bookScope}
             owner={owner}
             hrefFor={function (chip) {
-              return crmOpportunitiesDashHref({ stale: staleOnly, staleDays: staleDays, owner: chip.key });
+              return crmOpportunitiesDashHref({ staleDays: staleDays, owner: chip.key });
             }}
           />
-          <StalePipelineFilter owner={owner} staleOnly={staleOnly} staleDays={staleDays} staleCount={staleCount} dash />
-          <div className="ui-card mt-4 overflow-hidden">
-            <OpenOpportunitiesTable opportunities={openRows} staleOnly={staleOnly} owner={owner} />
-          </div>
+          <OpportunitiesKpiStrip dash={dash} />
+          <OpportunitiesSoftnessBar />
+          <OpportunitiesManagerPanels dash={dash} staleCount={staleCount} staleDays={staleDays} />
         </OpportunityVarianceScope>
       ) : null}
     </CrmOpportunitiesFrame>

@@ -9,8 +9,8 @@
  *                `/crm/quotes`, `/api/crm/opportunities`, `/api/crm/opportunities/dash`,
  *                `/api/crm/quotes`
  *
- * Coder 5 nav: Opportunities is already in CRM_NAV at /crm/opportunities (PR #142).
- * Do not fork nav.ts / layout.tsx. Activity stays reserved.
+ * Shared nav hook: Pipeline is /crm/opportunities; Manager Dashboard is /crm/opportunities/dash.
+ * Activity stays reserved. Do not add a parallel opportunity store.
  *
  * Account link (Coder 3 contract): `/crm/accounts/<nteCustomerId>`
  */

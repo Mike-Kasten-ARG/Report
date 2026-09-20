@@ -57,9 +57,9 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAskSurfaceLabel("accounts"), "Accounts");
   assert.equal(crmAskSurfaceLabel("contacts"), "Contacts");
   assert.equal(crmAskSurfaceLabel("prospects"), "Prospects");
-  assert.equal(crmAskSurfaceLabel("opportunities"), "Opportunities");
+  assert.equal(crmAskSurfaceLabel("opportunities"), "Pipeline");
   assert.equal(crmAskSurfaceLabel("quotes"), "Quotes");
-  assert.equal(crmAskSurfaceLabel("dash"), "Open Opps Dash");
+  assert.equal(crmAskSurfaceLabel("dash"), "Manager Dashboard");
   assert.equal(crmAskSurfaceLabel("activity"), "Activity");
   assert.equal(crmAskSurfaceLabel("today"), "Today");
   assert.equal(crmAskSurfaceLabel("audit"), "Audit");

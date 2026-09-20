@@ -258,7 +258,9 @@ test("stale pipeline reuses crm_activities last-touch and never invents a second
   assert.match(page, /StalePipelineFilter/);
   assert.match(page, /scope: ctx\.scope/);
   assert.match(dash, /attachStalePipeline/);
-  assert.match(dash, /StalePipelineFilter/);
+  assert.match(dash, /scope: ctx\.scope/);
+  assert.doesNotMatch(dash, /StalePipelineFilter/);
+  assert.doesNotMatch(dash, /OpenOpportunitiesTable/);
   assert.match(table, /OpportunityStaleBadge/);
   assert.match(table, /opp-stale-badge|stale/);
   assert.match(filter, /Stale only/);

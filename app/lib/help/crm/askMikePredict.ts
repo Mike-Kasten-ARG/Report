@@ -141,7 +141,7 @@ export const CRM_ASK_MIKE_PREDICT_ARTICLE: HelpArticle = {
             "Prospects — open companies that are not accounts yet.",
             "Opportunities — stage, amount, close date, owner, stage totals.",
             "Quotes — number, amount, status, valid-until, opportunity.",
-            "Open Opportunities Dash — open $, weighted pipeline, aging, conversion, won/lost MTD.",
+            "Manager Dashboard — open $, weighted pipeline, aging, conversion, won/lost MTD.",
             "Audit — who added what, and won / lost.",
             "Predict — the five CRM forecast types above, with a next-step link.",
             "Account prep talk-track — opener, YTD vs prior, open opps, last CRM note, one ask. Missing facts are skipped. On an account record, use the Prep this account chip.",
@@ -214,7 +214,7 @@ export const CRM_ASK_MIKE_PREDICT_ARTICLE: HelpArticle = {
             {
               title: "Open pipeline",
               prompt: "What is on the open opportunities dash — open $, weighted pipeline, aging, and conversion?",
-              why: "Open Opportunities Dash — the same KPIs as Home.",
+              why: "Manager Dashboard — the same KPIs as Home.",
             },
             {
               title: "Quotes out",
@@ -271,7 +271,7 @@ export const CRM_ASK_MIKE_PREDICT_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Read the source chips under the answer (“from Open Opportunities Dash”). They open the page that produced the number.",
+            "Read the source chips under the answer (“from Manager Dashboard”). They open the page that produced the number.",
             "Follow-ups work in the same chat. “Break that out by owner” is better than starting over.",
             "If an account is open, you can say “this account” — Mike already has it.",
             "Predict after you set close dates and valid-until dates. Empty dates starve the forecasts.",
