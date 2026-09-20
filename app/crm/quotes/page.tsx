@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import { CRM_OPPORTUNITIES_HREF, quoteStatusFromParams, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
+import { CRM_OPPORTUNITIES_HREF, ownerFilterFromParams, quoteStatusFromParams, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
 import CrmOpportunitiesFrame from "../opportunities/CrmOpportunitiesFrame";
 import QuotesListClient from "./QuotesListClient";
 import QuotesSearchForm from "./QuotesSearchForm";
@@ -16,10 +16,11 @@ export const metadata: Metadata = {
 export default function CrmQuotesPage({
   searchParams,
 }: {
-  searchParams: { q?: string | string[]; status?: string | string[] };
+  searchParams: { q?: string | string[]; status?: string | string[]; owner?: string | string[] };
 }) {
   const q = searchQueryFromParams(searchParams);
   const status = quoteStatusFromParams(searchParams);
+  const owner = ownerFilterFromParams(searchParams);
 
   return (
     <CrmOpportunitiesFrame>
@@ -30,13 +31,13 @@ export default function CrmQuotesPage({
         existing <code className="text-white/80">nte_customer.cust_num</code>. Converted quotes deep-link the booked
         SO.
       </CrmPageHeader>
-      <QuotesSearchForm q={q} status={status} />
+      <QuotesSearchForm q={q} status={status} owner={owner} />
       <p className="mt-4 text-sm text-m-text-muted">
         <Link href={CRM_OPPORTUNITIES_HREF} className="text-m-accent hover:underline">
           Open opportunity pipeline
         </Link>
       </p>
-      <QuotesListClient q={q} status={status} />
+      <QuotesListClient q={q} status={status} owner={owner} />
     </CrmOpportunitiesFrame>
   );
 }

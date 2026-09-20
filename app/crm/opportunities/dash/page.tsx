@@ -6,7 +6,8 @@ import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import type { CrmOpportunity } from "../../../lib/crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
-import { CRM_OPPORTUNITIES_HREF } from "../../../lib/crm/opportunityRoutes";
+import { CRM_OPPORTUNITIES_HREF, crmOpportunitiesDashHref, ownerFilterFromParams } from "../../../lib/crm/opportunityRoutes";
+import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
 import { filterStaleOpportunities, staleDaysFromParams, staleOnlyFromParams } from "../../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../../components/crm/OpportunityVarianceScope";
@@ -14,6 +15,7 @@ import CrmOpportunitiesFrame from "../CrmOpportunitiesFrame";
 import OpenOpportunitiesTable from "../OpenOpportunitiesTable";
 import OpportunitiesKpiStrip from "../OpportunitiesKpiStrip";
 import OpportunitiesSoftnessBar from "../OpportunitiesSoftnessBar";
+import CrmOwnerFilterChips from "../../../components/crm/CrmOwnerFilterChips";
 import StalePipelineFilter from "../StalePipelineFilter";
 import { demoPayload } from "../../../lib/demo/session";
 
@@ -27,18 +29,26 @@ export const metadata: Metadata = {
 export default async function CrmOpportunitiesDashPage({
   searchParams,
 }: {
-  searchParams?: { stale?: string | string[]; staleDays?: string | string[] };
+  searchParams?: { stale?: string | string[]; staleDays?: string | string[]; owner?: string | string[] };
 }) {
   const staleOnly = staleOnlyFromParams(searchParams);
   const staleDays = staleDaysFromParams(searchParams);
+  const owner = ownerFilterFromParams(searchParams);
   let error = "";
   let dash = null;
   let openRows: CrmOpportunity[] = [];
   let staleCount = 0;
+  let bookScope = null as Awaited<ReturnType<typeof resolveCrmPageContext>>["scope"] | null;
   try {
     const ctx = await resolveCrmPageContext();
+    bookScope = ctx.scope;
     const listed = await listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope });
-    const opportunities = await attachStalePipeline(listed.opportunities, {
+    const listedRows = owner
+      ? listed.opportunities.filter(function (row) {
+          return opportunityMatchesOwnerFilter(row, owner, ctx.scope);
+        })
+      : listed.opportunities;
+    const opportunities = await attachStalePipeline(listedRows, {
       tenantId: ctx.tenantId,
       days: staleDays,
     });
@@ -85,9 +95,16 @@ export default async function CrmOpportunitiesDashPage({
             One-click Won / Lost on each row. Account YTD softness is why the account is soft — name still opens
             detail. A red Stale badge means no logged call, email, or note in {staleDays} days.
           </p>
-          <StalePipelineFilter staleOnly={staleOnly} staleDays={staleDays} staleCount={staleCount} dash />
+          <CrmOwnerFilterChips
+            scope={bookScope}
+            owner={owner}
+            hrefFor={function (chip) {
+              return crmOpportunitiesDashHref({ stale: staleOnly, staleDays: staleDays, owner: chip.key });
+            }}
+          />
+          <StalePipelineFilter owner={owner} staleOnly={staleOnly} staleDays={staleDays} staleCount={staleCount} dash />
           <div className="ui-card mt-4 overflow-hidden">
-            <OpenOpportunitiesTable opportunities={openRows} staleOnly={staleOnly} />
+            <OpenOpportunitiesTable opportunities={openRows} staleOnly={staleOnly} owner={owner} />
           </div>
         </OpportunityVarianceScope>
       ) : null}

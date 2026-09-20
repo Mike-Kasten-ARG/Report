@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import type { OpenOpportunitiesDash } from "../../lib/crm/opportunitiesDash";
 import { formatPct } from "../../lib/crm/opportunitiesDash";
+import { displayCrmOwner } from "../../lib/crm/ownerFilters";
 
 function Card({
   title,
@@ -105,7 +106,7 @@ export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitie
               {dash.byOwner.slice(0, 6).map(function (row) {
                 return (
                   <div key={row.owner} className="flex items-baseline justify-between gap-3 text-sm">
-                    <p className="truncate text-white">{row.owner}</p>
+                    <p className="truncate text-white">{displayCrmOwner(row.owner)}</p>
                     <p className="shrink-0 tabular-nums text-m-text-muted">
                       {row.count} · {formatCrmMoney(row.amount)}
                     </p>

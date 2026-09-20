@@ -3,6 +3,8 @@ import { listCrmAccountsPage } from "../../../lib/crm/accounts";
 import { accountMatchesQuery } from "../../../lib/crm/accountsModel";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { searchQueryFromParams } from "../../../lib/crm/accountsRoutes";
+import { accountMatchesOwnerFilter, ownerFilterFromParams } from "../../../lib/crm/ownerFilters";
+import { scopeForOwnerFilter } from "../../../lib/crm/rolePreviewApply";
 import { parseLiteFlag } from "../../../lib/crm/chromeLoad";
 import { parseGeoSearchParams } from "../../../lib/crm/geo";
 import { applyDemoOverlay } from "../../../lib/demo/overlay";
@@ -17,19 +19,29 @@ export async function GET(request: Request) {
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
+    const owner = ownerFilterFromParams(searchParams);
     const lite = parseLiteFlag(searchParams.get("lite"));
     const geo = parseGeoSearchParams(searchParams);
     const demo = await sessionDemoEnabled();
-    const page = await listCrmAccountsPage({
+    const narrowed = await scopeForOwnerFilter(gated.scope, owner, { tenantId: gated.tenantId });
+    const listOpts = {
       tenantId: gated.tenantId,
       q: demo ? "" : q,
       lite: lite,
       origin: geo.origin,
       scope: gated.scope,
-    });
+    };
+    if (owner) listOpts.scope = narrowed.scope;
+    const page = await listCrmAccountsPage(listOpts);
+    if (owner) {
+      page.accounts = page.accounts.filter(function (account) {
+        return accountMatchesOwnerFilter(account, owner, narrowed.assignedNums);
+      });
+    }
     const payload = {
       accounts: page.accounts,
       q: q,
+      owner: owner,
       tenantId: gated.tenantId,
       lite: page.lite,
       truncated: page.truncated,
