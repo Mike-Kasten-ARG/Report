@@ -2,6 +2,7 @@ import type { CrmQuote } from "./opportunityModel";
 import { parseAmount, textField } from "./opportunityModel";
 import { CRM_QUOTES_API_HREF, CRM_QUOTE_STATUS_PARAM, CRM_OPPORTUNITIES_SEARCH_PARAM, CRM_OWNER_PARAM } from "./opportunityRoutes";
 import { parseOwnerFilterParam } from "./ownerFilters";
+import { emptyQuoteConversionIntel, mapQuoteConversion } from "./quoteConversion";
 import { isCrmQuoteStatus, type CrmWarehouseQuoteSummary } from "./quoteTruthModel";
 
 export type CrmQuotesSummary = CrmWarehouseQuoteSummary;
@@ -40,6 +41,8 @@ function mapQuote(row: unknown): CrmQuote | null {
     soOrderNum: textField(rec.soOrderNum),
     soHref: textField(rec.soHref) || null,
     convertedEntryDate: textField(rec.convertedEntryDate),
+    soAmount: parseAmount(rec.soAmount),
+    daysToConvert: parseAmount(rec.daysToConvert),
     dollars: dollarsRec
       ? {
           ordVal: parseAmount(dollarsRec.ordVal),
@@ -57,12 +60,30 @@ function mapQuote(row: unknown): CrmQuote | null {
 
 function mapSummary(value: unknown): CrmQuotesSummary {
   const rec = asRecord(value) || {};
+  const conversion = rec.conversion != null ? mapQuoteConversion(rec.conversion) : emptyQuoteConversionIntel();
+  if (rec.conversion == null && (Number(rec.total) || 0) > 0) {
+    const built = mapQuoteConversion({
+      totalCount: rec.total,
+      openCount: rec.open,
+      expiredCount: rec.expired,
+      convertedCount: rec.converted,
+    });
+    return {
+      total: Number(rec.total) || 0,
+      open: Number(rec.open) || 0,
+      expired: Number(rec.expired) || 0,
+      converted: Number(rec.converted) || 0,
+      openAmount: parseAmount(rec.openAmount) || 0,
+      conversion: built,
+    };
+  }
   return {
     total: Number(rec.total) || 0,
     open: Number(rec.open) || 0,
     expired: Number(rec.expired) || 0,
     converted: Number(rec.converted) || 0,
     openAmount: parseAmount(rec.openAmount) || 0,
+    conversion: conversion,
   };
 }
 

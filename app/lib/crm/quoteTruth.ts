@@ -18,6 +18,7 @@ import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityAccountHref } from "./opportunityRoutes";
 import { parseAmount, textField, type CrmQuote } from "./opportunityModel";
 import { crmTableSetupError, isCrmSchemaSetupError, requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import { buildQuoteConversionIntel, emptyWarehouseQuoteSummary } from "./quoteConversion";
 import {
   CRM_WAREHOUSE_QUOTES_CONVERTED,
   CRM_WAREHOUSE_QUOTES_D,
@@ -326,6 +327,8 @@ export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
     soOrderNum: row.soOrderNum,
     soHref: row.soHref,
     convertedEntryDate: row.convertedEntryDate,
+    soAmount: row.soAmount,
+    daysToConvert: row.daysToConvert,
     dollars: dollars
       ? {
           ordVal: dollars.ordVal,
@@ -341,43 +344,148 @@ export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
   };
 }
 
+function quoteAmountSql(): string {
+  return "NULLIF(REPLACE(REPLACE(TRIM(h.ord_val::text), ',', ''), ' ', ''), '')::numeric";
+}
+
+/** Inform quote / conversion dates are text, usually MM/DD/YYYY. */
+function informDateSql(expr: string): string {
+  return (
+    "(CASE" +
+    " WHEN NULLIF(TRIM(" +
+    expr +
+    "::text), '') ~ '^\\d{4}-\\d{2}-\\d{2}' THEN SUBSTRING(NULLIF(TRIM(" +
+    expr +
+    "::text), '') FROM 1 FOR 10)::date" +
+    " WHEN NULLIF(TRIM(" +
+    expr +
+    "::text), '') ~ '^\\d{1,2}/\\d{1,2}/\\d{4}$' THEN to_date(NULLIF(TRIM(" +
+    expr +
+    "::text), ''), 'MM/DD/YYYY')" +
+    " WHEN NULLIF(TRIM(" +
+    expr +
+    "::text), '') ~ '^\\d{1,2}/\\d{1,2}/\\d{2}$' THEN to_date(NULLIF(TRIM(" +
+    expr +
+    "::text), ''), 'MM/DD/YY')" +
+    " ELSE NULL END)"
+  );
+}
+
+function daysToConvertSql(): string {
+  return (
+    "(CASE" +
+    " WHEN " +
+    informDateSql("conv.entry_date") +
+    " IS NULL OR " +
+    informDateSql("h.quote_date") +
+    " IS NULL THEN NULL" +
+    " WHEN " +
+    informDateSql("conv.entry_date") +
+    " < " +
+    informDateSql("h.quote_date") +
+    " THEN NULL" +
+    " ELSE (" +
+    informDateSql("conv.entry_date") +
+    " - " +
+    informDateSql("h.quote_date") +
+    ") END)"
+  );
+}
+
+function soValueJoin(matchers: string[], params: unknown[]): string {
+  const where = tenantIn("s.tenant_id", matchers, params);
+  return (
+    " LEFT JOIN (" +
+    "SELECT DISTINCT ON (NULLIF(TRIM(s.order_num), ''))" +
+    " NULLIF(TRIM(s.order_num), '') AS order_num," +
+    " NULLIF(REPLACE(REPLACE(TRIM(s.ord_val::text), ',', ''), ' ', ''), '')::numeric AS ord_val" +
+    " FROM public.nte_so_h s" +
+    " WHERE NULLIF(TRIM(s.order_num), '') IS NOT NULL AND " +
+    where +
+    " ORDER BY NULLIF(TRIM(s.order_num), '')" +
+    ") so ON so.order_num = conv.so_order_num"
+  );
+}
+
 export async function summarizeWarehouseQuotes(opts: {
   tenantId: string;
   scope?: CrmBookScope | null;
+  conversion?: boolean;
 }): Promise<CrmWarehouseQuoteSummary> {
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
+    const includeConversion = opts.conversion !== false;
+    if (includeConversion) {
+      await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
+    }
     const params: unknown[] = [];
     const matchers = crmTenantMatchers(opts.tenantId);
     const convJoin = convertedJoin(matchers, params);
+    const soJoin = includeConversion ? soValueJoin(matchers, params) : "";
     const where = tenantIn("h.tenant_id", matchers, params) + " AND " + warehouseBookWhere(opts.scope, params);
+    const status = statusSql();
+    const amount = quoteAmountSql();
+    const days = daysToConvertSql();
+    const conversionSelect = includeConversion
+      ? `,
+          COALESCE(SUM(CASE WHEN ${status} = 'converted' THEN ${amount} ELSE 0 END), 0) AS converted_quote_amount,
+          COALESCE(SUM(CASE WHEN ${status} = 'expired' THEN ${amount} ELSE 0 END), 0) AS expired_amount,
+          COUNT(*) FILTER (WHERE ${status} = 'converted' AND so.ord_val IS NOT NULL)::int AS converted_with_so,
+          COUNT(*) FILTER (WHERE ${status} = 'converted' AND so.ord_val IS NULL)::int AS converted_without_so,
+          SUM(so.ord_val) FILTER (WHERE ${status} = 'converted' AND so.ord_val IS NOT NULL) AS converted_so_amount,
+          SUM(${amount}) FILTER (WHERE ${status} = 'converted' AND so.ord_val IS NOT NULL) AS converted_quote_amount_with_so,
+          AVG(${days}) FILTER (WHERE ${status} = 'converted' AND ${days} IS NOT NULL) AS avg_days,
+          PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ${days}) FILTER (WHERE ${status} = 'converted' AND ${days} IS NOT NULL) AS median_days,
+          COUNT(*) FILTER (WHERE ${status} = 'converted' AND ${days} IS NOT NULL)::int AS dated_conversions,
+          COUNT(*) FILTER (WHERE ${status} = 'converted' AND ${days} IS NULL)::int AS undated_conversions`
+      : "";
     const rows = await queryRows(
       sql,
       `SELECT
           COUNT(*)::int AS total,
-          COUNT(*) FILTER (WHERE ${statusSql()} = 'open')::int AS open,
-          COUNT(*) FILTER (WHERE ${statusSql()} = 'expired')::int AS expired,
-          COUNT(*) FILTER (WHERE ${statusSql()} = 'converted')::int AS converted,
-          COALESCE(SUM(CASE WHEN ${statusSql()} = 'open' THEN NULLIF(REPLACE(REPLACE(TRIM(h.ord_val::text), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) AS open_amount
+          COUNT(*) FILTER (WHERE ${status} = 'open')::int AS open,
+          COUNT(*) FILTER (WHERE ${status} = 'expired')::int AS expired,
+          COUNT(*) FILTER (WHERE ${status} = 'converted')::int AS converted,
+          COALESCE(SUM(CASE WHEN ${status} = 'open' THEN ${amount} ELSE 0 END), 0) AS open_amount
+          ${conversionSelect}
        FROM public.nte_quotes_h h
        ${convJoin}
+       ${soJoin}
        WHERE ${where}`,
       params
     );
     const row = rows[0] || {};
+    const total = Number(row.total) || 0;
+    const open = Number(row.open) || 0;
+    const expired = Number(row.expired) || 0;
+    const converted = Number(row.converted) || 0;
     return {
-      total: Number(row.total) || 0,
-      open: Number(row.open) || 0,
-      expired: Number(row.expired) || 0,
-      converted: Number(row.converted) || 0,
+      total: total,
+      open: open,
+      expired: expired,
+      converted: converted,
       openAmount: parseAmount(row.open_amount) || 0,
+      conversion: includeConversion
+        ? buildQuoteConversionIntel({
+            total: total,
+            open: open,
+            expired: expired,
+            converted: converted,
+            convertedQuoteAmount: parseAmount(row.converted_quote_amount),
+            expiredAmount: parseAmount(row.expired_amount),
+            convertedSoAmount: parseAmount(row.converted_so_amount),
+            convertedWithSo: Number(row.converted_with_so) || 0,
+            convertedWithoutSo: Number(row.converted_without_so) || 0,
+            convertedQuoteAmountWithSo: parseAmount(row.converted_quote_amount_with_so),
+            medianDaysToConvert: parseAmount(row.median_days),
+            avgDaysToConvert: parseAmount(row.avg_days),
+            datedConversions: Number(row.dated_conversions) || 0,
+            undatedConversions: Number(row.undated_conversions) || 0,
+          })
+        : buildQuoteConversionIntel({ total: total, open: open, expired: expired, converted: converted }),
     };
   }, { inform: true });
-}
-
-function emptyWarehouseQuoteSummary(): CrmWarehouseQuoteSummary {
-  return { total: 0, open: 0, expired: 0, converted: 0, openAmount: 0 };
 }
 
 export async function listWarehouseQuotes(opts: {
@@ -442,7 +550,7 @@ export async function listWarehouseQuotes(opts: {
     );
     const summaryP = opts.skipSummary
       ? Promise.resolve(emptyWarehouseQuoteSummary())
-      : summarizeWarehouseQuotes({ tenantId: opts.tenantId, scope: opts.scope });
+      : summarizeWarehouseQuotes({ tenantId: opts.tenantId, scope: opts.scope, conversion: true });
     const [rows, summary] = await Promise.all([listP, summaryP]);
     const quotes: CrmWarehouseQuote[] = [];
     for (let i = 0; i < rows.length && quotes.length < limit; i++) {

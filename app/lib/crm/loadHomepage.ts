@@ -31,12 +31,13 @@ export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBoo
   const settled = await Promise.allSettled([
     listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: scope }),
     listCrmProspects({ tenantId: tenantId, limit: 200 }),
-    summarizeWarehouseQuotes({ tenantId: tenantId, scope: scope }),
+    summarizeWarehouseQuotes({ tenantId: tenantId, scope: scope, conversion: false }),
   ]);
 
   let dash = null;
   let prospects = null;
   let quotesCount: number | null = null;
+  let quotesConverted: number | null = null;
 
   if (settled[0].status === "fulfilled") {
     dash = buildOpenOpportunitiesDash(settled[0].value.opportunities);
@@ -52,6 +53,7 @@ export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBoo
 
   if (settled[2].status === "fulfilled") {
     quotesCount = settled[2].value.total;
+    quotesConverted = settled[2].value.converted;
   } else {
     warnings.push(warningText(settled[2].reason, "Quotes"));
   }
@@ -61,7 +63,12 @@ export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBoo
   }
 
   return {
-    kpis: buildCrmHomepageKpis({ dash: dash, prospects: prospects, quotesCount: quotesCount }),
+    kpis: buildCrmHomepageKpis({
+      dash: dash,
+      prospects: prospects,
+      quotesCount: quotesCount,
+      quotesConverted: quotesConverted,
+    }),
     warnings: warnings,
   };
 }

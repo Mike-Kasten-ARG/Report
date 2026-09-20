@@ -331,6 +331,7 @@ test("quotes list is chrome-first and warehouse loader can skip the COUNT", func
   assert.match(page, /QuotesSearchForm/);
   assert.doesNotMatch(page, /listCrmQuotes|resolveCrmPageContext/);
   assert.match(client, /fetchCrmQuotes/);
+  assert.match(client, /QuotesConversionPanel/);
   assert.match(client, /CrmEmptyState/);
   assert.match(client, /UiError/);
   assert.match(api, /parseLiteFlag/);
@@ -370,9 +371,12 @@ test("pipeline and manager dash are split surfaces on the same book", function (
   assert.match(dash, /buildOpenOpportunitiesDash/);
   assert.match(dash, /listCrmOpportunities/);
   assert.match(dash, /scope: ctx\.scope/);
+  assert.match(dash, /QuotesConversionPanel/);
+  assert.match(dash, /summarizeWarehouseQuotes/);
   assert.doesNotMatch(dash, /OpenOpportunitiesTable/);
   assert.doesNotMatch(dash, /OpportunityPipeline/);
   assert.doesNotMatch(dash, /OpportunityEditor/);
+  assert.doesNotMatch(dash, /QuotesTable/);
 
   assert.match(panels, /Rep performance/);
   assert.match(panels, /Aging/);

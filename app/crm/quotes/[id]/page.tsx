@@ -6,6 +6,7 @@ import { UiError } from "../../../components/UiStates";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
 import { getCrmQuote } from "../../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
+import { daysBetweenInformDates, formatDaysToConvert } from "../../../lib/crm/quoteConversion";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import CrmOpportunitiesFrame from "../../opportunities/CrmOpportunitiesFrame";
 import { demoPayload } from "../../../lib/demo/session";
@@ -93,7 +94,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
           </dl>
           {quote.converted ? (
             <section className="ui-card mt-6 px-4 py-4">
-              <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Booked sales order</p>
+              <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Quote → order</p>
               {quote.soHref && quote.soOrderNum ? (
                 <p className="mt-2 text-sm text-white">
                   Converted to{" "}
@@ -106,6 +107,44 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
               ) : (
                 <p className="mt-2 text-sm text-m-text-muted">Converted, but no SO order number is on the bridge row.</p>
               )}
+              <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Time to convert</dt>
+                  <dd className="mt-1 text-sm text-white">
+                    {formatDaysToConvert(
+                      quote.daysToConvert != null
+                        ? quote.daysToConvert
+                        : daysBetweenInformDates(quote.quoteDate || quote.createdAt, quote.convertedEntryDate)
+                    )}
+                  </dd>
+                  <p className="mt-0.5 text-xs text-m-text-muted">
+                    {quote.quoteDate || quote.createdAt || quote.convertedEntryDate
+                      ? "Quote date → converted entry date."
+                      : "No quote date + conversion date pair — not 0 days."}
+                  </p>
+                </div>
+                <div>
+                  <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Quote $</dt>
+                  <dd className="mt-1 text-sm text-white">{formatCrmMoney(dollars ? dollars.ordVal : quote.amount)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Actual order $</dt>
+                  <dd className="mt-1 text-sm text-white">
+                    {bookedSo && bookedSo.found
+                      ? formatCrmMoney(bookedSo.dollars.ordVal)
+                      : quote.soAmount != null
+                        ? formatCrmMoney(quote.soAmount)
+                        : "—"}
+                  </dd>
+                  <p className="mt-0.5 text-xs text-m-text-muted">
+                    {bookedSo && !bookedSo.found
+                      ? "SO extract is gone — order $ is unknown, not $0. Conversion still stands."
+                      : bookedSo && bookedSo.found
+                        ? "nte_so_h.ord_val on the booked SO."
+                        : "SO extract missing — order $ is unknown, not $0."}
+                  </p>
+                </div>
+              </dl>
               {bookedSo && !bookedSo.found ? (
                 <p className="mt-2 text-sm text-m-text-muted">
                   SO {bookedSo.orderNum} is no longer on the open sales-order extract. The conversion still stands.

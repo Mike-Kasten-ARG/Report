@@ -4,7 +4,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
   slug: "quotes",
   title: "Quotes",
   summary:
-    "Warehouse quotes with open / expired / converted truth, dollars, and a read-only deep-link to the booked sales order.",
+    "Warehouse quotes with open / expired / converted truth, quote→order conversion KPIs, dollars, and a read-only deep-link to the booked sales order.",
   sections: [
     {
       id: "what-it-is",
@@ -12,7 +12,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Quotes is the tenant warehouse quote book. Each row is an Inform quote header (quote # = order_num) with status and $ only — open, expired, or converted plus ord_val. Click the quote number for lines. Converted quotes deep-link the booked sales order.",
+          text: "Quotes is the tenant warehouse quote book. Each row is an Inform quote header (quote # = order_num) with status and $ only — open, expired, or converted plus ord_val. The Quote → order strip counts converted quotes, conversion rate, median days to convert, expired (lost on this book), and booked SO $ vs quote $ when the extract is present. Click the quote number for lines. Converted quotes deep-link the booked sales order.",
         },
         {
           type: "p",
@@ -34,6 +34,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "You need every quote that is still open, or which ones expired or converted.",
+            "You want conversion rate, time to convert, expired/lost, or actual order $ vs quote $.",
             "You have a quote number and need the account, dollars, and booked SO behind it.",
             "You are about to call on open $ — Ask Mike’s “quotes out” starter is this list.",
             "A quote converted and you need the read-only sales order.",
@@ -76,6 +77,10 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
             "Quote # — Inform order_num.",
             "Status and $ only — open / expired / converted plus ord_val.",
             "Status — open, expired, or converted.",
+            "Conversion rate — converted ÷ all warehouse quotes. Closed win is converted ÷ (converted + expired).",
+            "Time to convert — median days from quote_date to nte_quotes_converted.entry_date. Missing dates stay blank.",
+            "Lost / expired — warehouse E in all_status. Inform has no lost letter.",
+            "Order $ vs quote $ — nte_so_h.ord_val when the booked SO is still on the extract. Missing extract is not $0.",
             "Account — existing nte_customer joined on cust_num. No forked customer master.",
             "Booked SO — nte_quotes_converted.order_num when converted. Entry date is text MM/DD/YYYY.",
           ],
@@ -90,13 +95,14 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Strong: “What quotes are open, and which converted?”",
+            "Strong: “What is our quote-to-order conversion rate, time to convert, and expired quotes?”",
             "Strong: “Find quote Q057475.”",
             "Weaker: “What’s out?” — say quotes if you mean this list, or open opps if you mean the pipeline.",
           ],
         },
         {
           type: "p",
-          text: "Mike counts warehouse quotes, sums open $, and names converted SO numbers. He quotes status and $ only. He does not issue a PDF or edit Inform quotes.",
+          text: "Mike counts warehouse quotes, sums open $, names converted SO numbers, and quotes conversion rate, days to convert, expired, and SO $ vs quote $ when those numbers exist. He quotes status and $ only. He does not issue a PDF or edit Inform quotes. A blank rate or day count means the book or dates are missing — not a silent zero.",
         },
       ],
     },

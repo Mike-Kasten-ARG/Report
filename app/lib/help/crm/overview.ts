@@ -79,7 +79,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "Contacts — people on accounts, filters, create, email / phone / job title, and email hygiene.",
             "Prospects — companies that are not accounts yet. Create from Accounts (+ Create).",
             "Open Opps — KPI dash, account softness, open list, and the Lead / Quote / Won / Lost board.",
-            "Quotes — warehouse quote book: open / expired / converted, status and $ only, booked SO.",
+            "Quotes — warehouse quote book: open / expired / converted, quote→order conversion, status and $ only, booked SO.",
             "Audit — who added what, and when. Notes stay on Activity.",
             "Today — today’s calls and follow-ups on the phone. Route adds nearby stops, voice notes, and visit outcomes.",
             "Near me — closest account or contact first, using your browser location.",

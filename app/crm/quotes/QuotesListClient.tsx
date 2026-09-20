@@ -9,10 +9,12 @@ import { UiError } from "../../components/UiStates";
 import { quotesEmptyCopy } from "../../lib/crm/chromeLoad";
 import type { CrmQuote } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
-import { CRM_QUOTES_HREF } from "../../lib/crm/opportunityRoutes";
+import { CRM_QUOTES_HREF, crmQuotesHref } from "../../lib/crm/opportunityRoutes";
+import { emptyWarehouseQuoteSummary } from "../../lib/crm/quoteConversion";
 import { fetchCrmQuotes, type CrmQuotesSummary } from "../../lib/crm/quotesClient";
 import { demoCacheFlag } from "../../lib/format/dashCache";
 import { CRM_QUOTES_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
+import QuotesConversionPanel from "./QuotesConversionPanel";
 import QuotesTable from "./QuotesTable";
 
 type QuotesCachePayload = {
@@ -21,7 +23,7 @@ type QuotesCachePayload = {
   summary: CrmQuotesSummary;
 };
 
-const EMPTY_SUMMARY: CrmQuotesSummary = { total: 0, open: 0, expired: 0, converted: 0, openAmount: 0 };
+const EMPTY_SUMMARY: CrmQuotesSummary = emptyWarehouseQuoteSummary();
 
 export default function QuotesListClient({ q, status, owner }: { q: string; status: string; owner?: string }) {
   const [quotes, setQuotes] = useState<CrmQuote[]>([]);
@@ -63,7 +65,6 @@ export default function QuotesListClient({ q, status, owner }: { q: string; stat
           if (lite.summary && lite.summary.total) setSummary(lite.summary);
           setError(lite.error);
           setLoading(false);
-          setRefreshing(false);
           setFetchedAt(new Date().toISOString());
           if (!lite.error) setFromCache(false);
           if (!lite.error && lite.quotes.length) {
@@ -73,12 +74,19 @@ export default function QuotesListClient({ q, status, owner }: { q: string; stat
               summary: lite.summary,
             }, demoOn);
           }
-          if (lite.error) return;
+          if (lite.error) {
+            setRefreshing(false);
+            return;
+          }
           return fetchCrmQuotes({ q: q, status: status, owner: owner, lite: false }).then(function (full) {
-            if (cancelled || full.error) return;
+            if (cancelled || full.error) {
+              if (!cancelled) setRefreshing(false);
+              return;
+            }
             setQuotes(full.quotes);
             setTruncated(full.truncated);
             setSummary(full.summary);
+            setRefreshing(false);
             writeListCache(CRM_QUOTES_CACHE_KIND, suffix, {
               quotes: full.quotes,
               truncated: full.truncated,
@@ -101,6 +109,8 @@ export default function QuotesListClient({ q, status, owner }: { q: string; stat
 
   const empty = quotesEmptyCopy({ q: q, status: status, owner: owner });
   const showCounts = summary.total > 0 || (!loading && !error);
+  const conversionReady =
+    summary.conversion.totalCount > 0 || summary.total > 0 || (!loading && !refreshing && !error);
 
   return (
     <div className="mt-6 space-y-4">
@@ -114,24 +124,25 @@ export default function QuotesListClient({ q, status, owner }: { q: string; stat
         extra="Quote book from public.nte_quotes_h"
       />
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="ui-card px-4 py-3">
+        <Link href={crmQuotesHref({ q: q, status: "open", owner: owner })} className="ui-card block px-4 py-3 hover:border-m-accent/50">
           <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Open</dt>
           <dd className="mt-1 text-lg font-semibold text-white">{showCounts ? summary.open : "—"}</dd>
           <p className="mt-0.5 text-xs text-m-text-muted">{showCounts ? formatCrmMoney(summary.openAmount) : "—"}</p>
-        </div>
-        <div className="ui-card px-4 py-3">
+        </Link>
+        <Link href={crmQuotesHref({ q: q, status: "converted", owner: owner })} className="ui-card block px-4 py-3 hover:border-m-accent/50">
           <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Converted</dt>
           <dd className="mt-1 text-lg font-semibold text-white">{showCounts ? summary.converted : "—"}</dd>
-        </div>
-        <div className="ui-card px-4 py-3">
+        </Link>
+        <Link href={crmQuotesHref({ q: q, status: "expired", owner: owner })} className="ui-card block px-4 py-3 hover:border-m-accent/50">
           <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Expired</dt>
           <dd className="mt-1 text-lg font-semibold text-white">{showCounts ? summary.expired : "—"}</dd>
-        </div>
-        <div className="ui-card px-4 py-3">
+        </Link>
+        <Link href={crmQuotesHref({ q: q, owner: owner })} className="ui-card block px-4 py-3 hover:border-m-accent/50">
           <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">All</dt>
           <dd className="mt-1 text-lg font-semibold text-white">{showCounts ? summary.total : "—"}</dd>
-        </div>
+        </Link>
       </dl>
+      <QuotesConversionPanel conversion={summary.conversion} ready={conversionReady} q={q} owner={owner} />
       {error && !quotes.length ? <UiError error={error} /> : null}
       {loading && !quotes.length && !error ? <CrmListPending label="Reading quotes…" /> : null}
       {quotes.length || (!loading && !error) ? (

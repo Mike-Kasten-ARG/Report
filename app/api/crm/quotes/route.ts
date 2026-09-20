@@ -5,6 +5,7 @@ import { CRM_QUOTES_FULL_LIMIT, CRM_QUOTES_LITE_LIMIT, parseLiteFlag } from "../
 import { createCrmQuote, getCrmOpportunity, listCrmQuotes } from "../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../lib/crm/opportunityModel";
 import { crmOpportunityHref, ownerFilterFromParams, quoteStatusFromParams, searchQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import { emptyWarehouseQuoteSummary } from "../../../lib/crm/quoteConversion";
 import { quoteMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { scopeForOwnerFilter } from "../../../lib/crm/rolePreviewApply";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
       tenantId: gated.tenantId,
       lite: lite,
       truncated: !!(data.source && data.source.truncated),
-      summary: summary || { total: 0, open: 0, expired: 0, converted: 0, openAmount: 0 },
+      summary: summary || emptyWarehouseQuoteSummary(),
       source: data.source,
       crmScope: crmScopePayload(gated.scope),
     });
