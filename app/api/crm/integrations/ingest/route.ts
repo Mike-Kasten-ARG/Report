@@ -24,6 +24,7 @@ export async function POST(request: Request) {
       tenantId: gated.tenantId,
       createdBy: gated.username,
       items: items,
+      scope: gated.scope,
     });
     return demoJson({ ok: true, ...result }, { status: 201 });
   } catch (e: unknown) {

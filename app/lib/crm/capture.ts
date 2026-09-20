@@ -29,6 +29,7 @@ import { openSecret, refreshCaptureToken, sealSecret, type CaptureTokenSet } fro
 import { getCrmSql } from "./db";
 import { listCrmOpportunities } from "./opportunities";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import type { CrmBookScope } from "../auth/crmRoles";
 
 type ActivityColumns = {
   id: string;
@@ -415,16 +416,16 @@ async function lookupContactsByEmails(emails: string[]): Promise<CrmCaptureConta
   });
 }
 
-export async function loadCaptureDirectory(opts: { tenantId: string }): Promise<{
+export async function loadCaptureDirectory(opts: { tenantId: string; scope?: CrmBookScope | null }): Promise<{
   contacts: CrmCaptureContactHint[];
   accounts: CrmCaptureAccountHint[];
   opportunities: CrmCaptureOpportunityHint[];
 }> {
   const [accounts, opps] = await Promise.all([
-    listCrmAccounts({ tenantId: opts.tenantId, limit: 400 }).catch(function () {
+    listCrmAccounts({ tenantId: opts.tenantId, limit: 400, scope: opts.scope }).catch(function () {
       return [];
     }),
-    listCrmOpportunities({ tenantId: opts.tenantId, limit: 400 }).catch(function () {
+    listCrmOpportunities({ tenantId: opts.tenantId, limit: 400, scope: opts.scope }).catch(function () {
       return { opportunities: [] };
     }),
   ]);
@@ -456,6 +457,7 @@ export async function ingestCapturedItems(opts: {
   tenantId: string;
   createdBy?: string | null;
   items: CrmCaptureItem[];
+  scope?: CrmBookScope | null;
 }): Promise<{ inserted: number; linked: number; skipped: number }> {
   const items = Array.isArray(opts.items) ? opts.items : [];
   if (!items.length) return { inserted: 0, linked: 0, skipped: 0 };
@@ -464,7 +466,7 @@ export async function ingestCapturedItems(opts: {
     const found = uniqueCaptureEmails(items[i].emails);
     for (let j = 0; j < found.length; j++) emails.push(found[j]);
   }
-  const directory = await loadCaptureDirectory({ tenantId: opts.tenantId });
+  const directory = await loadCaptureDirectory({ tenantId: opts.tenantId, scope: opts.scope });
   const contacts = await lookupContactsByEmails(uniqueCaptureEmails(emails)).catch(function () {
     return [] as CrmCaptureContactHint[];
   });

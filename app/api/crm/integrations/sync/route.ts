@@ -50,6 +50,7 @@ export async function POST(request: Request) {
           tenantId: gated.tenantId,
           createdBy: connection.mailboxEmail || gated.username,
           items: items,
+          scope: gated.scope,
         });
         inserted += result.inserted;
         linked += result.linked;
