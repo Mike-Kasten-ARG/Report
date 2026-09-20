@@ -90,6 +90,11 @@ export default auth((req) => {
     return redirectTo(req, "/login", "?callbackUrl=" + encodeURIComponent(path));
   }
 
+  // Clear Master-only deny page. Must stay outside /admin so the redirect does not loop.
+  if (path === "/forbidden") {
+    return;
+  }
+
   const masterAdminPath =
     path.startsWith("/master-settings") ||
     path.startsWith("/api/master-settings") ||
@@ -100,6 +105,9 @@ export default auth((req) => {
     if (!isMaster) {
       if (path.startsWith("/api/")) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      if (path.startsWith("/admin")) {
+        return redirectTo(req, "/forbidden");
       }
       return redirectTo(req, "/");
     }

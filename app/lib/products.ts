@@ -157,6 +157,7 @@ export function productsForSession(user: ProductSession | null | undefined): Pro
 const SHARED_AUTH_PREFIXES = [
   "/login",
   "/no-access",
+  "/forbidden",
   "/master-settings",
   "/admin",
   "/api/auth",
