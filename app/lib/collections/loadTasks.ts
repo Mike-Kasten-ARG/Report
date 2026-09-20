@@ -1,8 +1,13 @@
 import { mergeFollowUpTasks } from "./createTask";
 import { applyFollowUps } from "./followUp";
 import { loadFollowUpRows } from "./followUpStore";
-import { tasksFromEligibleInvoices, type EligibleTaskExclusion } from "./eligibleInvoices";
-import { loadEligibleOpenArInvoices } from "./loadEligibleInvoices";
+import {
+  loadEligibleInvoicePopulation,
+  tasksFromEligibleInvoices,
+  type EligibleInvoiceLoadResult,
+  type EligibleInvoicePopulation,
+  type EligibleTaskExclusion,
+} from "./eligibleInvoices";
 import {
   COLLECTIONS_TASK_NOTE,
   filterCollectionTasks,
@@ -93,20 +98,26 @@ export async function loadCollectionTasks(opts: {
     };
   }
 
+  function countsFromBook(book: EligibleInvoicePopulation) {
+    return {
+      invoiceCount: book.totals.invoiceCount,
+      customerCount: book.totals.customerCount,
+      balance: book.totals.balance,
+    };
+  }
+
   try {
-    // Coder 1 shared population — do not add a second open-AR query here.
-    const loaded = await loadEligibleOpenArInvoices({ companyTag: String(opts.companyTag || "") });
-    if (loaded.error) {
-      return await withFollowUps([], { agingUnavailable: true, error: loaded.error });
+    // Coder 1 contract — import from eligibleInvoices.ts only. No second open-AR query.
+    const book: EligibleInvoiceLoadResult = await loadEligibleInvoicePopulation({
+      companyTag: String(opts.companyTag || ""),
+    });
+    if (book.error) {
+      return await withFollowUps([], { agingUnavailable: true, error: book.error });
     }
-    const projected = tasksFromEligibleInvoices(loaded.invoices);
+    const projected = tasksFromEligibleInvoices(book.invoices);
     return await withFollowUps(projected.tasks, {
       exclusion: projected.exclusion,
-      population: {
-        invoiceCount: projected.population.invoiceCount,
-        customerCount: projected.population.customerCount,
-        balance: projected.population.balance,
-      },
+      population: countsFromBook(book),
     });
   } catch (e) {
     const message = e instanceof Error && e.message ? e.message : "Failed to load eligible open AR invoices.";

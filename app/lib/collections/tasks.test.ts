@@ -134,13 +134,15 @@ test("Task List empty copy only when the shared eligible book is empty or unavai
   assert.equal(taskListAgingBanner({ source: "ar-aging", hasAgingTasks: true }), "none");
 });
 
-test("Task List consumes Coder 1 loadEligibleOpenArInvoices — no parallel open-AR SQL", function () {
+test("Task List consumes Coder 1 loadEligibleInvoicePopulation — no parallel open-AR SQL", function () {
   const loadTasks = readFileSync(join(process.cwd(), "app/lib/collections/loadTasks.ts"), "utf8");
   const taskList = readFileSync(join(process.cwd(), "app/components/CollectionsTaskList.tsx"), "utf8");
-  assert.equal(loadTasks.indexOf("loadEligibleOpenArInvoices") >= 0, true);
+  assert.equal(loadTasks.indexOf("loadEligibleInvoicePopulation") >= 0, true);
+  assert.equal(loadTasks.indexOf('from "./eligibleInvoices"') >= 0, true);
   assert.equal(loadTasks.indexOf("tasksFromEligibleInvoices") >= 0, true);
   assert.equal(loadTasks.indexOf("FROM public.nte_accounting_open_ar") < 0, true);
   assert.equal(loadTasks.indexOf("AGING_BUDGET_MS") < 0, true);
   assert.equal(loadTasks.indexOf("loadOpenArAgingInvoices") < 0, true);
+  assert.equal(loadTasks.indexOf('from "./loadEligibleInvoices"') < 0, true);
   assert.equal(taskList.indexOf("taskListAgingBanner") >= 0, true);
 });
