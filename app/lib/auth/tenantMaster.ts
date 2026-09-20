@@ -53,6 +53,18 @@ export function parseCreateTenantInput(input: { name?: unknown; companyTag?: unk
   return { name: name, companyTag: companyTag, slug: slug };
 }
 
+export type ParsedUpdateTenant = {
+  name: string;
+};
+
+/** Edit display name only. Company tag is the nte_* identity and stays immutable. */
+export function parseUpdateTenantInput(input: { name?: unknown }): ParsedUpdateTenant {
+  const name = normalizeTenantName(input.name);
+  if (!name) throw new Error("Name is required");
+  if (name.length > 80) throw new Error("Name must be 80 characters or fewer");
+  return { name: name };
+}
+
 export type UnmappedNteTag = {
   companyTag: string;
   rows: number;

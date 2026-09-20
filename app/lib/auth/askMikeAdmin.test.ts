@@ -74,14 +74,22 @@ test("overview nav is the only ready Coder 1 item and stays exact on /admin", fu
   assert.deepEqual(readyAskMikeAdminNav(), [
     { id: "overview", name: "Overview", path: "/admin", owner: "coder-1", ready: true },
     { id: "usage", name: "Usage", path: "/admin/usage", owner: "coder-4", ready: true },
+    { id: "tenants", name: "Tenants", path: "/admin/tenants", owner: "coder-2", ready: true },
   ]);
-  assert.equal(ASK_MIKE_ADMIN_NAV.length, 2);
+  let coder1 = 0;
+  for (let i = 0; i < ASK_MIKE_ADMIN_NAV.length; i++) {
+    if (ASK_MIKE_ADMIN_NAV[i].owner === "coder-1") coder1 += 1;
+  }
+  assert.equal(coder1, 1);
+  assert.equal(ASK_MIKE_ADMIN_NAV.length, 3);
   assert.equal(askMikeAdminNavActive("/admin", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_HREF, [ASK_MIKE_ADMIN_HREF, ASK_MIKE_ADMIN_USERS_HREF]), false);
   assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_HREF), false);
   assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_USAGE_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_USERS_HREF), true);
+  assert.equal(askMikeAdminNavActive("/admin/tenants", ASK_MIKE_ADMIN_HREF, [ASK_MIKE_ADMIN_HREF, "/admin/tenants"]), false);
+  assert.equal(askMikeAdminNavActive("/admin/tenants", "/admin/tenants"), true);
   assert.equal(askMikeAdminNavActive("/crm", ASK_MIKE_ADMIN_HREF), false);
 });
 

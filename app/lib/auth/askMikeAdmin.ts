@@ -74,6 +74,13 @@ export const ASK_MIKE_ADMIN_NAV: AskMikeAdminNavItem[] = [
     owner: "coder-4",
     ready: true,
   },
+  {
+    id: "tenants",
+    name: "Tenants",
+    path: ASK_MIKE_ADMIN_HREF + "/tenants",
+    owner: "coder-2",
+    ready: true,
+  },
 ];
 
 function textKey(value: unknown): string {
