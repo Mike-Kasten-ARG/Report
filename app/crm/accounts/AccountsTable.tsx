@@ -4,6 +4,7 @@ import { crmAccountHref } from "../../lib/crm/accountsRoutes";
 import { formatMiles } from "../../lib/crm/geo";
 import { crmTelHref } from "../../lib/crm/fieldSales";
 import { displayCode, displayCompanyName, displayEmail, displayPhone, displayStatus } from "../../lib/format/quality";
+import { crmDisplayLabel } from "../../lib/crm/userFacing";
 
 function holdLabel(hold: boolean) {
   return hold ? "Hold" : "OK";
@@ -48,7 +49,7 @@ export default function AccountsTable({
                 {showDistance ? (
                   <td className="px-4 py-3 text-white/90">{formatMiles(account.distanceMiles) || "—"}</td>
                 ) : null}
-                <td className="px-4 py-3 text-white/90">{displayCode(account.accountNumber)}</td>
+                <td className="px-4 py-3 text-white/90">{crmDisplayLabel(displayCode(account.accountNumber), "", "—")}</td>
                 <td className="px-4 py-3 text-white/90">{displayStatus(account.status)}</td>
                 <td className="px-4 py-3 text-white/90">
                   {formatAccountLastTouch(account.lastTouchAt) || "—"}

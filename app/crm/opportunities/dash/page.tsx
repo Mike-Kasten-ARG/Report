@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DataTimestamp } from "../../../components/DashLoadStates";
-import { UiError } from "../../../components/UiStates";
+import CrmUiError from "../../../components/crm/CrmUiError";
+import { crmUserFacingError } from "../../../lib/crm/userFacing";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Manager Dashboard · Ask Mike CRM",
-  description: "Pipeline KPIs, rep performance, aging, and weighted forecast from public.crm_opportunities.",
+  description: "Pipeline KPIs, rep performance, aging, and weighted forecast.",
 };
 
 export default async function CrmOpportunitiesDashPage({
@@ -53,10 +54,7 @@ export default async function CrmOpportunitiesDashPage({
       summarizeWarehouseQuotes({ tenantId: ctx.tenantId, scope: narrowed.scope, conversion: true }).catch(function (
         reason: unknown
       ) {
-        quoteConversionError =
-          reason && (reason as Error).message
-            ? String((reason as Error).message)
-            : "Failed to load quote conversion";
+        quoteConversionError = crmUserFacingError(reason, "Failed to load quote conversion");
         return null;
       }),
     ]);
@@ -79,7 +77,7 @@ export default async function CrmOpportunitiesDashPage({
       quoteConversionReady = true;
     }
   } catch (e: any) {
-    error = e && e.message ? String(e.message) : "Failed to load manager dashboard";
+    error = crmUserFacingError(e, "Failed to load manager dashboard");
   }
 
   return (
@@ -99,7 +97,7 @@ export default async function CrmOpportunitiesDashPage({
           </p>
           <DataTimestamp
             asOf={dash ? dash.asOf : null}
-            extra="Open pipeline from public.crm_opportunities"
+            extra="Open pipeline from the CRM book"
           />
         </div>
         <Link href={CRM_OPPORTUNITIES_HREF} className="ui-btn px-4">
@@ -108,7 +106,7 @@ export default async function CrmOpportunitiesDashPage({
       </div>
       {error ? (
         <div className="mt-6">
-          <UiError error={error} />
+          <CrmUiError error={error} />
         </div>
       ) : dash ? (
         <OpportunityVarianceScope opportunities={dash.openOpportunities}>

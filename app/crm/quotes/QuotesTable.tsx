@@ -5,6 +5,7 @@ import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import { formatDaysToConvert } from "../../lib/crm/quoteConversion";
 import { displayCompanyName, displayStatus, displayText } from "../../lib/format/quality";
 import { crmOpportunityHref, crmQuoteHref } from "../../lib/crm/opportunityRoutes";
+import { crmDisplayLabel } from "../../lib/crm/userFacing";
 
 function statusClass(status: string) {
   const raw = String(status || "").toLowerCase();
@@ -43,7 +44,7 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
               <tr key={quote.id} className="border-b border-m-border/50 hover:bg-white/[0.03]">
                 <td className="px-4 py-3">
                   <Link href={href} className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2">
-                    {displayText(quote.quoteNumber || quote.name || quote.id)}
+                    {crmDisplayLabel(quote.quoteNumber || quote.name, "", "Quote")}
                   </Link>
                   {quote.name && quote.name !== quote.quoteNumber ? (
                     <p className="mt-0.5 text-xs text-m-text-muted">{quote.name}</p>
@@ -52,13 +53,13 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                 <td className="px-4 py-3">
                   {quote.accountHref ? (
                     <Link href={quote.accountHref} className="text-m-accent hover:underline">
-                      {displayCompanyName(quote.accountName, { empty: "" }) || quote.nteCustomerId}
+                      {crmDisplayLabel(displayCompanyName(quote.accountName, { empty: "" }), quote.custNum || quote.nteCustomerId, "Account")}
                     </Link>
                   ) : (
                     <span className="text-white/90">{displayCompanyName(quote.accountName)}</span>
                   )}
-                  {quote.custNum ? (
-                    <p className="mt-0.5 text-xs text-m-text-muted">cust {quote.custNum}</p>
+                  {crmDisplayLabel(quote.custNum, "", "") ? (
+                    <p className="mt-0.5 text-xs text-m-text-muted">Account # {crmDisplayLabel(quote.custNum)}</p>
                   ) : null}
                 </td>
                 <td className="px-4 py-3">
@@ -77,7 +78,7 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                       href={crmOpportunityHref(quote.opportunityId)}
                       className="text-white hover:text-m-accent hover:underline underline-offset-2"
                     >
-                      {quote.opportunityName || quote.opportunityId}
+                      {crmDisplayLabel(quote.opportunityName, "", "Opportunity")}
                     </Link>
                   ) : (
                     <span className="text-white/90">—</span>

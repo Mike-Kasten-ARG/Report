@@ -6,7 +6,8 @@ import OppActivitySlot from "../../../components/crm/OppActivitySlot";
 import CrmFieldQuickActions from "../../../components/crm/CrmFieldQuickActions";
 import CrmFieldStickyActions from "../../../components/crm/CrmFieldStickyActions";
 import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
-import { UiError } from "../../../components/UiStates";
+import CrmUiError from "../../../components/crm/CrmUiError";
+import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Opportunity · Ask Mike CRM",
-  description: "CRM opportunity detail from public.crm_opportunities.",
+  description: "CRM opportunity detail.",
 };
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -69,7 +70,7 @@ export default async function CrmOpportunityDetailPage({
     data = await demoPayload(data);
     accounts = await demoPayload(accounts);
   } catch (e: any) {
-    error = e && e.message ? String(e.message) : "Failed to load CRM opportunity";
+    error = crmUserFacingError(e, "Failed to load CRM opportunity");
   }
 
   if (!error && !data) notFound();
@@ -84,7 +85,7 @@ export default async function CrmOpportunityDetailPage({
       </Link>
       {error ? (
         <div className="mt-6">
-          <UiError title="Opportunity" error={error} />
+          <CrmUiError title="Opportunity" error={error} />
         </div>
       ) : opportunity ? (
         <>
@@ -119,16 +120,11 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Account">
               {opportunity.accountHref ? (
                 <Link href={opportunity.accountHref} className="font-medium text-m-accent hover:underline">
-                  {opportunity.accountName || opportunity.nteCustomerId}
+                  {crmDisplayLabel(opportunity.accountName, opportunity.nteCustomerId, "Account")}
                 </Link>
               ) : (
-                opportunity.accountName || "—"
+                crmDisplayLabel(opportunity.accountName, "", "—")
               )}
-              {opportunity.nteCustomerId ? (
-                <p className="mt-1 text-xs text-m-text-muted">
-                  nteCustomerId <code className="text-white/80">{opportunity.nteCustomerId}</code>
-                </p>
-              ) : null}
             </Field>
             <Field label="Amount">{formatCrmMoney(opportunity.amount)}</Field>
             <Field label="Expected close">{opportunity.closeDate || "—"}</Field>
@@ -139,7 +135,7 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Contact">
               {opportunity.contactId ? (
                 <Link href={crmContactDetailHref(opportunity.contactId)} className="text-m-accent hover:underline">
-                  {opportunity.contactId}
+                  Open contact
                 </Link>
               ) : (
                 "—"
@@ -185,8 +181,7 @@ export default async function CrmOpportunityDetailPage({
           />
           <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
-            Pipeline notes on <code className="text-white/80">public.crm_quotes</code>. Warehouse quote → order truth
-            lives on{" "}
+            Pipeline notes on this opportunity. Warehouse quote → order truth lives on{" "}
             <Link href={CRM_QUOTES_HREF} className="text-m-accent hover:underline">
               Quotes
             </Link>
