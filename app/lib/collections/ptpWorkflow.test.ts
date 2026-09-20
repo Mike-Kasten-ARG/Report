@@ -9,6 +9,7 @@ import type { CollectionPromise } from "./types";
 import {
   applyPartialPayment,
   capabilitiesNote,
+  shouldCachePromiseWorkflowCaps,
   emptyPromiseWorkflowCaps,
   mergePromiseWorkflowCaps,
   PROMISED_AT_FIELD,
@@ -92,6 +93,9 @@ test("missing optional columns degrade instead of failing the workflow", functio
   assert.match(String(note), /owner-setup\.sql/);
   assert.match(String(note), /still saves/);
   assert.deepEqual(mergePromiseWorkflowCaps({ promisedAt: true }), { promisedAt: true, paidAmount: false });
+  assert.equal(shouldCachePromiseWorkflowCaps({ promisedAt: true, paidAmount: true }), true);
+  assert.equal(shouldCachePromiseWorkflowCaps(emptyPromiseWorkflowCaps()), false);
+  assert.equal(shouldCachePromiseWorkflowCaps({ promisedAt: true, paidAmount: false }), false);
 });
 
 test("Coder 5 can consume broken PTP rows and summary path without a second store", function () {
@@ -155,6 +159,7 @@ test("owner SQL and store probe optional PTP columns without runtime ALTER", fun
   assert.match(store, /SELECT promised_at FROM public\.collection_promises LIMIT 0/);
   assert.match(store, /SELECT paid_amount FROM public\.collection_promises LIMIT 0/);
   assert.match(store, /isCollectionsMissingColumn/);
+  assert.match(store, /shouldCachePromiseWorkflowCaps/);
   assert.equal(store.indexOf("ADD COLUMN IF NOT EXISTS"), -1);
   assert.match(panel, /Promised date/);
   assert.match(panel, /Next follow-up date/);

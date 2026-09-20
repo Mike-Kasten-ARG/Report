@@ -47,8 +47,13 @@ export function mergeExceptionWorkflowCaps(partial?: Partial<ExceptionWorkflowCa
 
 export function exceptionCapabilitiesNote(caps: ExceptionWorkflowCaps, tablePresent = true): string | null {
   if (!tablePresent) return MISSING_EXCEPTION_TABLE_NOTE;
-  if (caps.notes && caps.amount && caps.resolvedAt) return null;
+  if (shouldCacheExceptionWorkflowCaps(caps)) return null;
   return MISSING_EXCEPTION_COLUMNS_NOTE;
+}
+
+/** Only cache a complete probe. Incomplete results must re-check after owner SQL lands. */
+export function shouldCacheExceptionWorkflowCaps(caps?: ExceptionWorkflowCaps | null): boolean {
+  return !!(caps && caps.notes && caps.amount && caps.resolvedAt);
 }
 
 export function moneyCents(value: unknown): number | null {

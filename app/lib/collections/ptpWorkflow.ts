@@ -168,8 +168,13 @@ export function promiseHistoryBody(
 }
 
 export function capabilitiesNote(caps: PromiseWorkflowCaps): string | null {
-  if (caps.promisedAt && caps.paidAmount) return null;
+  if (shouldCachePromiseWorkflowCaps(caps)) return null;
   return MISSING_PTP_COLUMNS_NOTE;
+}
+
+/** Only cache a complete probe. Incomplete results must re-check after owner SQL lands. */
+export function shouldCachePromiseWorkflowCaps(caps?: PromiseWorkflowCaps | null): boolean {
+  return !!(caps && caps.promisedAt && caps.paidAmount);
 }
 
 export function emptyPromiseWorkflowCaps(): PromiseWorkflowCaps {

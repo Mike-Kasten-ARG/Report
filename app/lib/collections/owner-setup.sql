@@ -2,6 +2,10 @@
 -- (same database as public.tenants and public.nte_accounting_open_ar).
 -- Do NOT run against CRM_DATABASE_URL.
 --
+-- Production (steep-mode-39006779 / production / neondb) extras after #326/#329:
+--   2026-09-20 owner apply — promised_at + paid_amount on collection_promises,
+--   collection_exceptions CREATE + GRANT. Safe to re-run.
+--
 -- PTP workflow extras on collection_promises (safe to re-run):
 --   promised_at  — when the customer said they will pay (separate from follow_up_at)
 --   paid_amount  — partial keep; remaining = amount - paid_amount
@@ -9,6 +13,7 @@
 --
 -- Disputes + exceptions (collection_exceptions): not treated as normal late payment.
 -- Optional columns notes / amount / resolved_at / resolved_by degrade if missing.
+-- App-role CREATE cannot add the tenants FK (authenticator lacks REFERENCES).
 --
 -- Replace authenticator below if the DATABASE_URL user is a different role:
 --   SELECT current_user;  -- when connected as the app URL

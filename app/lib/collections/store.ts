@@ -38,6 +38,7 @@ import {
   remainingPromiseAmount,
   requirePromisedAt,
   resolvePromiseDates,
+  shouldCachePromiseWorkflowCaps,
   type PromiseWorkflowCaps,
 } from "./ptpWorkflow";
 import { isUuid, newId } from "./ids";
@@ -123,7 +124,7 @@ export function resetPromiseWorkflowCapsForTests() {
 }
 
 async function loadPromiseWorkflowCaps(): Promise<PromiseWorkflowCaps> {
-  if (cachedPromiseCaps) return cachedPromiseCaps;
+  if (shouldCachePromiseWorkflowCaps(cachedPromiseCaps)) return cachedPromiseCaps as PromiseWorkflowCaps;
   const sql = getSql();
   const caps: PromiseWorkflowCaps = { promisedAt: false, paidAmount: false };
   try {
@@ -142,7 +143,7 @@ async function loadPromiseWorkflowCaps(): Promise<PromiseWorkflowCaps> {
       throw e;
     }
   }
-  cachedPromiseCaps = caps;
+  cachedPromiseCaps = shouldCachePromiseWorkflowCaps(caps) ? caps : null;
   return caps;
 }
 

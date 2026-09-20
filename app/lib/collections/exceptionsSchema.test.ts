@@ -85,6 +85,9 @@ test("ensureExceptionsSchema probes required columns and skips CREATE when the t
   assert.match(store, /SELECT invoice_ids, exception_type, status, reason FROM public\.collection_exceptions LIMIT 0/);
   assert.match(store, /if \(hasTable\)/);
   assert.equal(store.indexOf("ADD COLUMN IF NOT EXISTS"), -1);
+  assert.match(store, /tenant_id uuid NOT NULL,/);
+  assert.doesNotMatch(store, /tenant_id uuid NOT NULL REFERENCES public\.tenants/);
+  assert.match(store, /shouldCacheExceptionWorkflowCaps/);
 });
 
 test("exceptionsSchemaAlterTodo names the missing column", function () {

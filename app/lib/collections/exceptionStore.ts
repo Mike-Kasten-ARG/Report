@@ -24,6 +24,7 @@ import {
   requireExceptionAmount,
   requireExceptionReason,
   resolvedTimestampNeeded,
+  shouldCacheExceptionWorkflowCaps,
   shouldClearResolvedAt,
   summarizeExceptionsByCustomer,
   type ExceptionCustomerSummary,
@@ -86,7 +87,7 @@ export function resetExceptionWorkflowCapsForTests() {
 }
 
 async function loadExceptionWorkflowCaps(): Promise<ExceptionWorkflowCaps> {
-  if (cachedExceptionCaps) return cachedExceptionCaps;
+  if (shouldCacheExceptionWorkflowCaps(cachedExceptionCaps)) return cachedExceptionCaps as ExceptionWorkflowCaps;
   const sql = getSql();
   const caps: ExceptionWorkflowCaps = emptyExceptionWorkflowCaps();
   try {
@@ -113,7 +114,7 @@ async function loadExceptionWorkflowCaps(): Promise<ExceptionWorkflowCaps> {
       throw e;
     }
   }
-  cachedExceptionCaps = caps;
+  cachedExceptionCaps = shouldCacheExceptionWorkflowCaps(caps) ? caps : null;
   return caps;
 }
 
@@ -138,6 +139,9 @@ export async function exceptionsTableAvailable(): Promise<boolean> {
 /**
  * Probe-before-CREATE. If collection_exceptions already exists, never CREATE.
  * Missing required columns → owner ALTER TODO. Optional columns degrade.
+ * App CREATE omits REFERENCES public.tenants(id): authenticator has SELECT on
+ * tenants but not REFERENCES, so a FK here fails CREATE and the drawer shows
+ * "not installed". Owner-setup.sql still adds the FK when run as neondb_owner.
  */
 export async function ensureExceptionsSchema(): Promise<boolean> {
   const sql = getSql();
@@ -180,7 +184,7 @@ export async function ensureExceptionsSchema(): Promise<boolean> {
     await sql`
       CREATE TABLE IF NOT EXISTS public.collection_exceptions (
         id uuid PRIMARY KEY,
-        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+        tenant_id uuid NOT NULL,
         customer_id text NOT NULL,
         customer_name text NOT NULL DEFAULT '',
         invoice_num text,

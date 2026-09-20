@@ -69,6 +69,11 @@ check(
   /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_exceptions TO authenticator/.test(ownerSql) &&
     /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_exceptions TO authenticator/.test(exceptionsSql)
 );
+check(
+  "app CREATE exceptions omits tenants FK",
+  /CREATE TABLE IF NOT EXISTS public\.collection_exceptions/.test(exceptionStore) &&
+    !/tenant_id uuid NOT NULL REFERENCES public\.tenants/.test(exceptionStore)
+);
 check("exceptions SQL is not NTE and not CRM", !/NTE_/.test(exceptionsSql) && /not CRM_DATABASE_URL/.test(exceptionsSql));
 check("owner SQL grants follow-ups", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(followUpSql));
 check("owner SQL grants collector assignments", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_assignments TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_assignments TO authenticator/.test(assignmentSql));
