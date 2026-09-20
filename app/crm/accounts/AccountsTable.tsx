@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatAccountLastTouch, type CrmAccount } from "../../lib/crm/accountsModel";
 import { crmAccountHref } from "../../lib/crm/accountsRoutes";
 import { formatMiles } from "../../lib/crm/geo";
+import { crmTelHref } from "../../lib/crm/fieldSales";
 import { displayCode, displayCompanyName, displayEmail, displayPhone, displayStatus } from "../../lib/format/quality";
 
 function holdLabel(hold: boolean) {
@@ -52,7 +53,15 @@ export default function AccountsTable({
                 <td className="px-4 py-3 text-white/90">
                   {formatAccountLastTouch(account.lastTouchAt) || "—"}
                 </td>
-                <td className="px-4 py-3 text-white/90">{displayPhone(account.phone)}</td>
+                <td className="px-4 py-3 text-white/90">
+                  {crmTelHref(account.phone) ? (
+                    <a href={crmTelHref(account.phone)} className="text-white hover:text-m-accent hover:underline">
+                      {displayPhone(account.phone)}
+                    </a>
+                  ) : (
+                    displayPhone(account.phone)
+                  )}
+                </td>
                 <td className="px-4 py-3 text-white/90">{displayEmail(account.email)}</td>
                 <td className="px-4 py-3">
                   <span

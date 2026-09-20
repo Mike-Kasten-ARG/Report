@@ -3,8 +3,10 @@ import CrmManagerExceptionsPanel from "../../components/crm/CrmManagerExceptions
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import { canViewCrmManagerExceptions } from "../../lib/auth/crmRoles";
 import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import { crmRouteHref } from "../../lib/crm/fieldSales";
 import { localIsoDate, parseIsoDateParam } from "../../lib/crm/fieldPath";
 import { loadCrmInactivityExceptionsSafe } from "../../lib/crm/inactivityExceptions";
+import Link from "next/link";
 import CrmFieldClient from "./CrmFieldClient";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +57,11 @@ export default async function CrmTodayPage({
     <div className="mx-auto w-full max-w-xl px-4 py-5 sm:max-w-3xl sm:px-6">
       <CrmPageHeader title="Today">
         Calls and follow-ups due today. Each card shows the customer, contact, phone, reason, related opportunity, and
-        due time. Call, Log, Reschedule, or Open in one tap. Near me puts the closest stop first.
+        due time. Call, Log, Reschedule, or Open in one tap. Near me puts the closest stop first.{" "}
+        <Link href={crmRouteHref({ date: date })} className="text-m-accent hover:underline">
+          Route
+        </Link>{" "}
+        adds nearby book stops plus voice note and visit outcome.
       </CrmPageHeader>
       {showManagerExceptions ? (
         <div className="mt-5">

@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import Customer360Link from "../../../components/Customer360Link";
 import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import AccountActivitySlot from "../../../components/crm/AccountActivitySlot";
+import CrmCallButton from "../../../components/crm/CrmCallButton";
+import CrmVisitOutcomeSlot from "../../../components/crm/CrmVisitOutcomeSlot";
+import CrmVoiceNoteSlot from "../../../components/crm/CrmVoiceNoteSlot";
 import PrepThisMeetingButton from "../../../components/crm/PrepThisMeetingButton";
 import { UiError } from "../../../components/UiStates";
 import { getCrmAccount } from "../../../lib/crm/accounts";
@@ -16,6 +19,7 @@ import {
 } from "../../../lib/crm/accountsRoutes";
 import { crmCollectionsCustomerId } from "../../../lib/crm/collectionsBridge";
 import CrmAccountsFrame from "../CrmAccountsFrame";
+import { crmTelHref } from "../../../lib/crm/fieldSales";
 import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -74,12 +78,26 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Account number" value={account.accountNumber} />
             <Field label="Status" value={account.status} />
-            <Field label="Phone" value={account.phone} />
+            <div className="ui-card px-4 py-3">
+              <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Phone</dt>
+              <dd className="mt-1 break-words text-sm text-white">
+                {crmTelHref(account.phone) ? (
+                  <a href={crmTelHref(account.phone)} className="text-white hover:text-m-accent hover:underline">
+                    {account.phone}
+                  </a>
+                ) : (
+                  "—"
+                )}
+              </dd>
+            </div>
             <Field label="Email" value={account.email} />
             <Field label="Credit hold" value={account.creditHold ? "Hold" : "OK"} />
             <Field label="Inform customer id" value={account.informCustomerId} />
           </dl>
           <div className="mt-6 flex flex-wrap gap-3">
+            <CrmCallButton phone={account.phone} className="ui-btn-primary min-h-11 px-4" />
+            <CrmVoiceNoteSlot accountId={account.nteCustomerId} accountName={account.name} />
+            <CrmVisitOutcomeSlot accountId={account.nteCustomerId} accountName={account.name} />
             {crmAccount360Href(account.informCustomerId) ? (
               <Customer360Link customerId={account.informCustomerId} className="ui-btn-primary px-4">
                 Open Customer 360

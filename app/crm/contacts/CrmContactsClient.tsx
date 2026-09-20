@@ -15,6 +15,7 @@ import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
 import { fetchCrmContact, fetchCrmContacts } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
 import { formatMiles } from "../../lib/crm/geo";
+import { crmTelHref } from "../../lib/crm/fieldSales";
 import { CRM_CONTACTS_HREF, contactAccountHref, crmAccountHref } from "../../lib/crm/routes";
 import { demoCacheFlag } from "../../lib/format/dashCache";
 import { displayCompanyName, displayEmail, displayPhone, displayText } from "../../lib/format/quality";
@@ -444,7 +445,21 @@ export default function CrmContactsClient({
                       <td className="px-4 py-3 text-m-text-muted">{dash(contact.partyType)}</td>
                       <ContactHygieneCells contact={contact} />
                       <td className="px-4 py-3 text-m-text-muted">{displayEmail(contact.email)}</td>
-                      <td className="px-4 py-3 text-m-text-muted">{displayPhone(contact.phone)}</td>
+                      <td className="px-4 py-3 text-m-text-muted">
+                        {crmTelHref(contact.phone) ? (
+                          <a
+                            href={crmTelHref(contact.phone)}
+                            className="text-white hover:text-m-accent hover:underline"
+                            onClick={function (event) {
+                              event.stopPropagation();
+                            }}
+                          >
+                            {displayPhone(contact.phone)}
+                          </a>
+                        ) : (
+                          displayPhone(contact.phone)
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         {href && contact.nteCustomerId ? (
                           <Link

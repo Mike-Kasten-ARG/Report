@@ -5,6 +5,7 @@ import {
   CRM_ACTIVITY_HREF,
   CRM_AUDIT_HREF,
   CRM_FIELD_HREF,
+  CRM_ROUTE_HREF,
   CRM_TODAY_HREF,
   CRM_CONTACTS_HREF,
   CRM_HOME_HREF,
@@ -37,6 +38,7 @@ test("CRM shell nav is Home | Accounts | Contacts | Pipeline | Manager Dashboard
   assert.equal(CRM_ACTIVITY_HREF, "/crm/activity");
   assert.equal(CRM_TODAY_HREF, "/crm/today");
   assert.equal(CRM_FIELD_HREF, "/crm/field");
+  assert.equal(CRM_ROUTE_HREF, "/crm/route");
   assert.equal(CRM_AUDIT_HREF, "/crm/audit");
   assert.equal(CRM_NAV[0].id, "home");
   assert.equal(CRM_NAV[CRM_NAV.length - 1].id, "audit");
@@ -68,6 +70,7 @@ test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function 
   assert.equal(crmNavActive("/crm/activity", CRM_ACTIVITY_HREF), true);
   assert.equal(crmNavActive("/crm/today", CRM_TODAY_HREF), true);
   assert.equal(crmNavActive("/crm/field", CRM_TODAY_HREF), true);
+  assert.equal(crmNavActive("/crm/route", CRM_TODAY_HREF), true);
   assert.equal(crmNavActive("/crm/today", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_TODAY_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_ACCOUNTS_HREF), false);
