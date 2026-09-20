@@ -1,17 +1,27 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
+import { auditActorFromTenant, auditGlBudgetsImport } from "../../../../lib/audit";
 import {
   collapseValidRows,
   emptyMapping,
   guessMapping,
   mapCsvRows,
   mappingReady,
-  parseCsv,
-} from "../../../../lib/glBudget/csv";
+  mergeColumnMapping,
+  normalizeImportTable,
+  parseBudgetFile,
+  readLineMap,
+} from "../../../../lib/glBudget";
 import { GL_BUDGET_STATUSES, type GlBudgetImportMapping, type GlBudgetStatus } from "../../../../lib/glBudget/types";
 import { parseBudgetPrefs } from "../../../../lib/glBudget/prefs";
-import { auditActorFromTenant, auditGlBudgetsImport } from "../../../../lib/audit";
-import { findOrCreateBudget, listGlBudgets, loadGlCatalog, upsertBudgetLines } from "../../../../lib/glBudget/store";
+import {
+  findOrCreateBudget,
+  listGlBudgets,
+  loadBudgetImportMap,
+  loadGlCatalog,
+  saveBudgetImportMap,
+  upsertBudgetLines,
+} from "../../../../lib/glBudget/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,9 +53,12 @@ export async function GET() {
   const scoped = await requireApiSessionTenant();
   if (!scoped.ok) return scoped.response;
   try {
-    const [budgets, catalog] = await Promise.all([
+    const [budgets, catalog, savedMap] = await Promise.all([
       listGlBudgets(scoped.tenant.tenantId),
       loadGlCatalog(scoped.tenant.tenantCompanyTag),
+      loadBudgetImportMap(scoped.tenant.tenantId).catch(function () {
+        return null;
+      }),
     ]);
     return NextResponse.json({
       budgets: budgets,
@@ -53,18 +66,27 @@ export async function GET() {
         accounts: catalog.accounts.map(function (a) {
           return a.glNum;
         }),
-        accountRows: catalog.accounts.slice(0, 400),
+        accountRows: catalog.accounts,
         groups: catalog.groups.map(function (g) {
           return g.code;
         }),
         groupRows: catalog.groups,
         years: catalog.years,
       },
+      savedMap: savedMap
+        ? {
+            name: savedMap.name,
+            columnMapping: savedMap.columnMapping,
+            lineMap: savedMap.lineMap,
+            updatedAt: savedMap.updatedAt,
+          }
+        : null,
       mappingHints: {
         budgetName: "Budget header name (or pick an existing budget in the UI)",
         field: "GL account (nte_glb.gl_num / api glNum) or group/dimension (nte_glb.group / api groupCode)",
-        period: "Fiscal period 1-12, matching nte_glb per01_end_bal..per12_end_bal",
+        period: "Fiscal period 1-12, matching nte_glb per01_end_bal..per12_end_bal and ReportingPeriod.fiscalPeriod",
         amount: "Period amount; compared to /api/gl amount (IS activity, BS ending balance)",
+        lineMap: "Imported line labels map onto the tenant GL catalog. Saved per tenant for later budget slices.",
         versionKind: "Optional Coder 1 hook: original | revised | forecast (body.versionKind). Does not invent GL numbers.",
         scope: "Optional Coder 1 hook: { kind: company|branch|dept|account, branch, dept, account } from catalog.",
       },
@@ -81,35 +103,46 @@ export async function POST(request: Request) {
     const body = await request.json().catch(function () {
       return {};
     });
-    const csvText = String(body.csvText || body.csv || "");
-    if (!csvText.trim()) {
-      return NextResponse.json({ error: "CSV text is required" }, { status: 400 });
-    }
-    const table = parseCsv(csvText);
-    if (!table.headers.length) {
-      return NextResponse.json({ error: "CSV has no header row" }, { status: 400 });
-    }
-    if (table.rows.length > MAX_ROWS) {
-      return NextResponse.json({ error: "CSV has more than " + MAX_ROWS + " data rows" }, { status: 400 });
-    }
-
+    const action = str(body.action || "preview");
     const incoming = readMapping(body.mapping);
-    const guessed = guessMapping(table.headers);
-    const mapping: GlBudgetImportMapping = {
-      budgetName: incoming.budgetName || guessed.budgetName,
-      fiscalYear: incoming.fiscalYear || guessed.fiscalYear,
-      glNum: incoming.glNum || guessed.glNum,
-      groupCode: incoming.groupCode || guessed.groupCode,
-      field: incoming.field || guessed.field,
-      fieldKind: incoming.fieldKind || "auto",
-      glDesc: incoming.glDesc || guessed.glDesc,
-      period: incoming.period || guessed.period,
-      amount: incoming.amount || guessed.amount,
-    };
+    const lineMap = readLineMap(body.lineMap || body.lineMapping);
     const targetBudgetId = str(body.budgetId);
     const fallbackName = str(body.budgetName);
     const fallbackYear = str(body.fiscalYear);
-    const action = str(body.action || "preview");
+
+    if (action === "save-map") {
+      const saved = await saveBudgetImportMap({
+        tenantId: scoped.tenant.tenantId,
+        name: str(body.mapName) || "Budget import map",
+        columnMapping: incoming,
+        lineMap: lineMap,
+      });
+      return NextResponse.json({ ok: true, action: "save-map", savedMap: saved });
+    }
+
+    const parsed = parseBudgetFile({
+      text: String(body.csvText || body.csv || body.text || ""),
+      buffer: body.fileBase64 ? Buffer.from(String(body.fileBase64).replace(/^data:[^;]+;base64,/, ""), "base64") : undefined,
+      fileName: str(body.fileName),
+    });
+    const table = parsed.table;
+    if (!table.headers.length) {
+      return NextResponse.json({ error: "File has no header row", headerIssues: [{ kind: "header", message: "File has no header row" }] }, { status: 400 });
+    }
+    if (table.rows.length > MAX_ROWS) {
+      return NextResponse.json({ error: "File has more than " + MAX_ROWS + " data rows" }, { status: 400 });
+    }
+
+    const savedMap = await loadBudgetImportMap(scoped.tenant.tenantId).catch(function () {
+      return null;
+    });
+    const mapping = mergeColumnMapping(table.headers, incoming, savedMap ? savedMap.columnMapping : null);
+    const mergedLineMap = Object.assign({}, savedMap ? savedMap.lineMap : {}, lineMap);
+    const normalized = normalizeImportTable(table, mapping, {
+      fallbackBudget: !!fallbackName || !!targetBudgetId,
+      fallbackYear: !!fallbackYear,
+    });
+
     const catalog = await loadGlCatalog(scoped.tenant.tenantCompanyTag);
     const accountNums = catalog.accounts.map(function (a) {
       return a.glNum;
@@ -118,38 +151,77 @@ export async function POST(request: Request) {
       return g.code;
     });
 
-    const preview = mapCsvRows(table, mapping, {
+    const preview = mapCsvRows(normalized.table, normalized.mapping, {
       fallbackBudgetName: fallbackName,
       fallbackFiscalYear: fallbackYear,
       catalog: { accounts: accountNums, groups: groupCodes },
+      accountRows: catalog.accounts,
+      groupRows: catalog.groups,
+      lineMap: mergedLineMap,
+      layout: normalized.layout,
+      periodColumns: normalized.periodColumns,
+      headerIssues: normalized.headerIssues,
     });
+
+    const ready = mappingReady(
+      normalized.mapping,
+      !!fallbackName || !!targetBudgetId,
+      !!fallbackYear,
+      normalized.layout === "wide" ? normalized.periodColumns : []
+    );
 
     if (action !== "commit") {
       return NextResponse.json({
         ok: true,
         action: "preview",
+        source: parsed.source,
+        fileName: parsed.fileName,
         headers: table.headers,
+        layout: normalized.layout,
+        periodColumns: normalized.periodColumns,
+        headerIssues: normalized.headerIssues,
         guessedMapping: guessMapping(table.headers),
         mapping: mapping,
-        mappingReady: mappingReady(mapping, !!fallbackName || !!targetBudgetId, !!fallbackYear),
+        mappingReady: ready,
+        lineCandidates: preview.lineCandidates,
         preview: {
           errorCount: preview.errorCount,
           warningCount: preview.warningCount,
           validCount: preview.validCount,
+          duplicateCount: preview.duplicateCount,
+          unknownCount: preview.unknownCount,
           totalRows: preview.rows.length,
           rows: preview.rows.slice(0, 100),
+          issues: preview.issues.slice(0, 80),
         },
       });
     }
 
-    if (!mappingReady(mapping, !!fallbackName || !!targetBudgetId, !!fallbackYear)) {
-      return NextResponse.json({ error: "Map budget, field (account or group), period, and amount before importing" }, { status: 400 });
+    if (!ready) {
+      return NextResponse.json(
+        {
+          error: "Map budget, field (account or group), and period/amount (or month columns) before importing",
+          headerIssues: normalized.headerIssues,
+        },
+        { status: 400 }
+      );
     }
     if (!preview.validCount) {
-      return NextResponse.json({ error: "No valid rows to import", preview: { errorCount: preview.errorCount, rows: preview.rows.slice(0, 50) } }, { status: 400 });
-    }
-    if (targetBudgetId && preview.errorCount) {
-      return NextResponse.json({ error: "Fix row errors before importing into an existing budget", preview: { errorCount: preview.errorCount, rows: preview.rows.filter(function (r) { return r.errors.length; }).slice(0, 50) } }, { status: 400 });
+      return NextResponse.json(
+        {
+          error: "No valid rows to import",
+          preview: {
+            errorCount: preview.errorCount,
+            unknownCount: preview.unknownCount,
+            duplicateCount: preview.duplicateCount,
+            rows: preview.rows.filter(function (r) {
+              return r.errors.length;
+            }).slice(0, 50),
+            issues: preview.issues.slice(0, 50),
+          },
+        },
+        { status: 400 }
+      );
     }
 
     const collapsed = collapseValidRows(preview);
@@ -213,19 +285,40 @@ export async function POST(request: Request) {
       });
     }
 
+    await saveBudgetImportMap({
+      tenantId: scoped.tenant.tenantId,
+      name: str(body.mapName) || "Budget import map",
+      columnMapping: mapping,
+      lineMap: mergedLineMap,
+    }).catch(function () {
+      return null;
+    });
+
     let rowCount = 0;
     for (let i = 0; i < imported.length; i++) rowCount += imported[i].upserted;
     const actor = auditActorFromTenant(scoped.tenant);
+    const partial = preview.errorCount > 0;
     await auditGlBudgetsImport({
       request: request,
       tenantId: actor.tenantId,
       actorUserId: actor.actorUserId,
       actorUsername: actor.actorUsername,
       entityId: imported.length === 1 ? imported[0].budgetId : targetBudgetId || (imported[0] && imported[0].budgetId) || null,
-      summary: "Imported GL budgets (" + rowCount + " rows, " + imported.length + " budget" + (imported.length === 1 ? "" : "s") + ")",
+      summary:
+        (partial ? "Partially imported" : "Imported") +
+        " GL budgets (" +
+        rowCount +
+        " rows, " +
+        imported.length +
+        " budget" +
+        (imported.length === 1 ? "" : "s") +
+        ")",
       after: {
         rowCount: rowCount,
         skippedErrors: preview.errorCount,
+        skippedUnknown: preview.unknownCount,
+        duplicateCount: preview.duplicateCount,
+        partial: partial,
         budgets: imported,
         fiscalYear: fallbackYear || (imported[0] && imported[0].fiscalYear) || null,
       },
@@ -236,10 +329,22 @@ export async function POST(request: Request) {
       action: "commit",
       imported: imported,
       skippedErrors: preview.errorCount,
+      skippedUnknown: preview.unknownCount,
+      duplicateCount: preview.duplicateCount,
+      validCount: preview.validCount,
+      partial: partial,
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Import failed";
-    const status = msg.indexOf("required") >= 0 || msg.indexOf("not found") >= 0 ? 400 : 500;
+    const status =
+      msg.indexOf("required") >= 0 ||
+      msg.indexOf("not found") >= 0 ||
+      msg.indexOf("not supported") >= 0 ||
+      msg.indexOf("header") >= 0 ||
+      msg.indexOf("Excel") >= 0 ||
+      msg.indexOf("Upload") >= 0
+        ? 400
+        : 500;
     return NextResponse.json({ error: msg }, { status: status });
   }
 }

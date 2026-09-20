@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { getSql } from "../db";
 import { fiscalYearNum, loadGlPeriods, monthLabel, type GlPeriod } from "../glLib";
+import { emptyMapping, readLineMap } from "./csv";
 import {
   normalizeBudgetScope,
   parseBudgetPrefs,
@@ -10,12 +11,22 @@ import {
   type GlBudgetVersionKind,
 } from "./prefs";
 import {
+  ensureGlBudgetImportMapSchema,
   ensureGlBudgetSchema,
   glBudgetDbSetupError,
+  glBudgetImportMapSetupError,
   glBudgetPrefsColumnsReady,
   glBudgetPrefsSetupError,
 } from "./schema";
-import type { GlBudgetHeader, GlBudgetLine, GlBudgetLineActual, GlBudgetStatus } from "./types";
+import type {
+  GlBudgetHeader,
+  GlBudgetImportMapping,
+  GlBudgetLine,
+  GlBudgetLineActual,
+  GlBudgetLineMap,
+  GlBudgetStatus,
+  SavedBudgetImportMap,
+} from "./types";
 import { GL_BUDGET_STATUSES } from "./types";
 
 function str(value: unknown) {
@@ -657,4 +668,96 @@ export async function attachActuals(
     });
   }
   return { lines: out, totalActual: totalActual, matched: matched };
+}
+
+function wrapImportMapDb(e: any): never {
+  const msg = String((e && e.message) || e || "").toLowerCase();
+  if (msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0) {
+    throw new Error(glBudgetImportMapSetupError(e));
+  }
+  throw e;
+}
+
+function mappingFrom(value: unknown): GlBudgetImportMapping {
+  const base = emptyMapping();
+  if (!value || typeof value !== "object") return base;
+  const raw = value as Record<string, unknown>;
+  base.budgetName = str(raw.budgetName);
+  base.fiscalYear = str(raw.fiscalYear);
+  base.glNum = str(raw.glNum);
+  base.groupCode = str(raw.groupCode);
+  base.field = str(raw.field);
+  const kind = str(raw.fieldKind);
+  base.fieldKind = kind === "account" || kind === "group" ? kind : "auto";
+  base.glDesc = str(raw.glDesc);
+  base.period = str(raw.period);
+  base.amount = str(raw.amount);
+  return base;
+}
+
+export async function loadBudgetImportMap(tenantId: string): Promise<SavedBudgetImportMap | null> {
+  if (!tenantId) return null;
+  await ensureGlBudgetImportMapSchema();
+  const sql = getSql();
+  try {
+    const rows = await sql`
+      SELECT id, tenant_id, name, column_mapping, line_mapping, updated_at
+      FROM public.gl_budget_import_map
+      WHERE tenant_id = ${tenantId}::uuid
+      LIMIT 1
+    `;
+    const row = rows && rows[0] ? (rows[0] as Record<string, unknown>) : null;
+    if (!row) return null;
+    return {
+      id: str(row.id),
+      tenantId: str(row.tenant_id),
+      name: str(row.name) || "Budget import map",
+      columnMapping: mappingFrom(row.column_mapping),
+      lineMap: readLineMap(row.line_mapping),
+      updatedAt: isoOrNull(row.updated_at),
+    };
+  } catch (e: any) {
+    return wrapImportMapDb(e);
+  }
+}
+
+export async function saveBudgetImportMap(input: {
+  tenantId: string;
+  name?: string;
+  columnMapping: GlBudgetImportMapping;
+  lineMap: GlBudgetLineMap;
+}): Promise<SavedBudgetImportMap> {
+  await ensureGlBudgetImportMapSchema();
+  const sql = getSql();
+  const name = str(input.name) || "Budget import map";
+  const columnJson = JSON.stringify(mappingFrom(input.columnMapping));
+  const lineJson = JSON.stringify(readLineMap(input.lineMap));
+  const existing = await loadBudgetImportMap(input.tenantId);
+  try {
+    if (existing) {
+      await sql`
+        UPDATE public.gl_budget_import_map
+        SET name = ${name},
+            column_mapping = ${columnJson}::jsonb,
+            line_mapping = ${lineJson}::jsonb,
+            updated_at = now()
+        WHERE tenant_id = ${input.tenantId}::uuid
+      `;
+    } else {
+      const id = randomUUID();
+      await sql`
+        INSERT INTO public.gl_budget_import_map (
+          id, tenant_id, name, column_mapping, line_mapping
+        )
+        VALUES (
+          ${id}::uuid, ${input.tenantId}::uuid, ${name}, ${columnJson}::jsonb, ${lineJson}::jsonb
+        )
+      `;
+    }
+  } catch (e: any) {
+    return wrapImportMapDb(e);
+  }
+  const saved = await loadBudgetImportMap(input.tenantId);
+  if (!saved) throw new Error("Budget import map was not saved");
+  return saved;
 }
