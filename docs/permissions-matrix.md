@@ -177,6 +177,8 @@ No further owner DDL is required for the 2026-09-16 pack unless `CRM_DATABASE_UR
 | `collection_customer_logos` | S/I/U/D | **owner-setup.sql (post-pack)** |
 | `collection_letterhead_settings` | S/I/U/D | **owner-setup.sql (post-pack)** |
 | `collection_exceptions` | S/I/U/D | **owner-setup.sql (post-pack)** |
+| `collection_assignments` | S/I/U/D | **owner-setup.sql (collector ownership)** |
+| `collection_assignment_history` | S/I | **owner-setup.sql (collector ownership)** |
 | schema `public` | USAGE | **applied** (Pack A1 also CREATE) |
 
 Exact GRANT SQL (applied 2026-09-16):

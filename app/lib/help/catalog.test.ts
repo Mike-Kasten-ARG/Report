@@ -137,7 +137,7 @@ test("Collections Help articles live under /settings/help/collections and match 
     }),
     COLLECTIONS_HELP_SLUGS.slice()
   );
-  assert.equal(collections.articles.length, 9);
+  assert.equal(collections.articles.length, 10);
   assert.equal(collections.articles[0].slug, "landing");
   assert.equal(collections.articles[0].featured, true);
   assert.equal(collections.openHref, "/collections");
@@ -148,6 +148,7 @@ test("Collections Help articles live under /settings/help/collections and match 
   assert.equal(helpArticleHref("collections", "letter-types"), "/settings/help/collections/letter-types");
   assert.equal(helpArticleHref("collections", "letterhead"), "/settings/help/collections/letterhead");
   assert.equal(helpArticleHref("collections", "task-list"), "/settings/help/collections/task-list");
+  assert.equal(helpArticleHref("collections", "collectors"), "/settings/help/collections/collectors");
   assert.equal(helpArticleHref("collections", "notes-promises"), "/settings/help/collections/notes-promises");
   assert.equal(helpArticleHref("collections", "over-promise"), "/settings/help/collections/over-promise");
   assert.equal(helpArticleHref("collections", "ask-mike"), "/settings/help/collections/ask-mike");
@@ -177,6 +178,7 @@ test("Collections Help is end-user copy and stays off Hermes / NTE / BI-CRM rewr
   assert.match(articles, /Letter types/);
   assert.match(articles, /Document settings/);
   assert.match(articles, /Task List/);
+  assert.match(articles, /Collectors/);
   assert.match(articles, /Notes and promises/);
   assert.match(articles, /Exceeding promise/);
   assert.match(articles, /Ask Mike for Collections/);

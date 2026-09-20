@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Ask Mike Collections",
-  description: "Collections home, aging, task list, invoices exceeding promise, and letters.",
+  description: "Collections home, aging, task list, collectors, invoices exceeding promise, and letters.",
 };
 
 export default async function CollectionsLayout({ children }: { children: ReactNode }) {

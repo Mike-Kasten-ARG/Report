@@ -79,6 +79,7 @@ test("homepage launch cards surface Collections modules including Ask Mike", fun
   assert.deepEqual(collectionsHomepageTileIds(tiles), [
     "aging",
     "task-list",
+    "collectors",
     "over-promise",
     "letters",
     "letter-types",

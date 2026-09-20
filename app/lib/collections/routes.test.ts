@@ -9,6 +9,7 @@ import {
   COLLECTIONS_LETTERHEAD_HREF,
   COLLECTIONS_MANAGER_STRIP_HREF,
   COLLECTIONS_NAV,
+  COLLECTIONS_COLLECTORS_HREF,
   COLLECTIONS_NOTES_HREF,
   COLLECTIONS_OVER_PROMISE_API,
   COLLECTIONS_OVER_PROMISE_HREF,
@@ -30,7 +31,7 @@ test("manager strip mounts on Homepage and Task List routes", function () {
   assert.equal(COLLECTIONS_MANAGER_STRIP_HREF, "/api/collections/manager-strip");
 });
 
-test("Collections nav is Home, Homepage (Aging), Task List, Exceeding promise, Letters, Letter types, Document settings, and Notes", function () {
+test("Collections nav is Home, Homepage (Aging), Task List, Collectors, Exceeding promise, Letters, Letter types, Document settings, and Notes", function () {
   assert.deepEqual(
     COLLECTIONS_NAV.map(function (item) {
       return { id: item.id, name: item.name, path: item.path };
@@ -39,6 +40,7 @@ test("Collections nav is Home, Homepage (Aging), Task List, Exceeding promise, L
       { id: "home", name: "Home", path: "/collections" },
       { id: "homepage", name: "Homepage (Aging)", path: "/collections/homepage" },
       { id: "task-list", name: "Task List", path: "/collections/task-list" },
+      { id: "collectors", name: "Collectors", path: "/collections/collectors" },
       { id: "over-promise", name: "Exceeding promise", path: "/collections/over-promise" },
       { id: "letters", name: "Letters", path: "/collections/letters" },
       { id: "letter-types", name: "Letter types", path: "/collections/letter-types" },
@@ -56,6 +58,7 @@ test("Collections nav is Home, Homepage (Aging), Task List, Exceeding promise, L
   assert.equal(COLLECTIONS_LETTER_TYPES_HREF, "/collections/letter-types");
   assert.equal(COLLECTIONS_LETTERHEAD_HREF, "/collections/letterhead");
   assert.equal(COLLECTIONS_NOTES_HREF, "/collections/notes");
+  assert.equal(COLLECTIONS_COLLECTORS_HREF, "/collections/collectors");
   assert.equal(collectionsNotesHref({ customer: "C1", name: "Acme", type: "call_log" }), "/collections/notes?customer=C1&name=Acme&type=call_log");
   assert.equal(collectionsNotesHref(), "/collections/notes");
 });
@@ -108,4 +111,7 @@ test("Collections nav active matching does not bleed across sibling routes", fun
   assert.equal(collectionsNavActive("/collections/over-promise", COLLECTIONS_OVER_PROMISE_HREF), true);
   assert.equal(collectionsNavActive("/collections/over-promise", COLLECTIONS_TASK_LIST_HREF), false);
   assert.equal(collectionsNavActive("/collections/task-list", COLLECTIONS_OVER_PROMISE_HREF), false);
+  assert.equal(collectionsNavActive("/collections/collectors", COLLECTIONS_COLLECTORS_HREF), true);
+  assert.equal(collectionsNavActive("/collections/collectors", COLLECTIONS_TASK_LIST_HREF), false);
+  assert.equal(collectionsNavActive("/collections/task-list", COLLECTIONS_COLLECTORS_HREF), false);
 });

@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { customerKeyFromTaskId, parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
-import { parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "../../../lib/collections/followUp";
 import { followUpDbSetupError, upsertFollowUp } from "../../../lib/collections/followUpStore";
+import { humanCollectorError, parseAssignBody } from "../../../lib/collections/assignment";
+import { assignCollector } from "../../../lib/collections/assignmentStore";
 import { loadCollectionTasks } from "../../../lib/collections/loadTasks";
 import { demoJson } from "../../../lib/demo/session";
 
@@ -23,6 +25,7 @@ export async function GET(request: Request) {
       agingBucket: searchParams.get("aging") || "",
       priority: searchParams.get("priority") || "",
       status: searchParams.get("status") || "",
+      owner: searchParams.get("owner") || "",
     },
   });
   return demoJson({
@@ -33,7 +36,7 @@ export async function GET(request: Request) {
 
 /**
  * Set or clear followUpAt (ISO date YYYY-MM-DD) on a collections task.
- * Coder 5 promises should PATCH the same field.
+ * Optional `owner` assigns the customer to a collector without writing PTP.
  */
 export async function PATCH(request: Request) {
   const scoped = await requireApiTenant(request);
@@ -41,7 +44,7 @@ export async function PATCH(request: Request) {
   if (!scoped.tenant) {
     return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
   }
-  let body: { taskId?: unknown; followUpAt?: unknown } = {};
+  let body: { taskId?: unknown; followUpAt?: unknown; owner?: unknown; customerName?: unknown } = {};
   try {
     body = await request.json();
   } catch {
@@ -51,28 +54,67 @@ export async function PATCH(request: Request) {
   if (!taskId) {
     return NextResponse.json({ error: "taskId is required" }, { status: 400 });
   }
+  const hasFollowUp = Object.prototype.hasOwnProperty.call(body, "followUpAt");
+  const hasOwner = Object.prototype.hasOwnProperty.call(body, "owner") || Object.prototype.hasOwnProperty.call(body, "collector");
+  if (!hasFollowUp && !hasOwner) {
+    return NextResponse.json({ error: "followUpAt or owner is required" }, { status: 400 });
+  }
   const followUpAt = body.followUpAt == null || body.followUpAt === "" ? null : normalizeFollowUpAt(body.followUpAt);
-  if (body.followUpAt != null && body.followUpAt !== "" && !followUpAt) {
+  if (hasFollowUp && body.followUpAt != null && body.followUpAt !== "" && !followUpAt) {
     return NextResponse.json(
       { error: FOLLOW_UP_AT_FIELD + " must be an ISO date (YYYY-MM-DD)" },
       { status: 400 }
     );
   }
   try {
-    const saved = await upsertFollowUp({
-      tenantId: scoped.tenant.tenantId,
-      taskId: taskId,
-      followUpAt: followUpAt,
-      userId: scoped.tenant.userId,
-      source: "task",
-    });
+    let savedFollowUp: { taskId: string; followUpAt: string | null } | null = null;
+    if (hasFollowUp) {
+      const saved = await upsertFollowUp({
+        tenantId: scoped.tenant.tenantId,
+        taskId: taskId,
+        followUpAt: followUpAt,
+        userId: scoped.tenant.userId,
+        source: "task",
+      });
+      savedFollowUp = { taskId: saved.taskId, followUpAt: saved.followUpAt };
+    }
+    let owner: string | null = null;
+    if (hasOwner) {
+      const parsed = parseAssignBody({
+        customerKey: customerKeyFromTaskId(taskId),
+        customerName: body.customerName,
+        owner: body.owner != null ? body.owner : (body as { collector?: unknown }).collector,
+      });
+      const assigned = await assignCollector({
+        tenantId: scoped.tenant.tenantId,
+        customerKey: parsed.customerKey,
+        customerName: parsed.customerName,
+        owner: parsed.owner,
+        unassign: parsed.unassign,
+        reason: parsed.reason,
+        actorLabel: scoped.tenant.username,
+        actorUserId: scoped.tenant.userId,
+      });
+      owner = assigned ? assigned.owner : null;
+    }
     return NextResponse.json({
       ok: true,
-      taskId: saved.taskId,
-      followUpAt: saved.followUpAt,
-      field: FOLLOW_UP_AT_FIELD,
+      taskId: savedFollowUp ? savedFollowUp.taskId : taskId,
+      followUpAt: savedFollowUp ? savedFollowUp.followUpAt : undefined,
+      owner: hasOwner ? owner : undefined,
+      field: hasFollowUp ? FOLLOW_UP_AT_FIELD : "owner",
     });
   } catch (e) {
+    const raw = e instanceof Error ? e.message : "Failed to update task";
+    if (/required|Customer is required/i.test(raw)) {
+      return NextResponse.json({ error: raw }, { status: 400 });
+    }
+    if (/collection_assignments|collector assignment/i.test(raw) || raw.indexOf("TODO(backend)") === 0) {
+      return NextResponse.json(
+        { error: humanCollectorError(raw) },
+        { status: collectionsSetupHttpStatus(raw) }
+      );
+    }
     const message = followUpDbSetupError(e);
     return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
   }
@@ -115,6 +157,29 @@ export async function POST(request: Request) {
       customerName: parsed.customerName,
       followUpAt: saved.followUpAt || parsed.followUpAt,
     });
+    const rawBody = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    if (Object.prototype.hasOwnProperty.call(rawBody, "owner") || Object.prototype.hasOwnProperty.call(rawBody, "collector")) {
+      try {
+        const assign = parseAssignBody({
+          customerKey: parsed.customerId,
+          customerName: parsed.customerName,
+          owner: rawBody.owner != null ? rawBody.owner : rawBody.collector,
+        });
+        const assigned = await assignCollector({
+          tenantId: scoped.tenant.tenantId,
+          customerKey: assign.customerKey,
+          customerName: assign.customerName,
+          owner: assign.owner,
+          unassign: assign.unassign,
+          reason: assign.reason,
+          actorLabel: scoped.tenant.username,
+          actorUserId: scoped.tenant.userId,
+        });
+        task.owner = assigned ? assigned.owner : null;
+      } catch {
+        // Follow-up is saved; assignment can retry from the owner field.
+      }
+    }
     try {
       const actor = auditActorFromTenant(scoped.tenant);
       await writeAuditEvent({

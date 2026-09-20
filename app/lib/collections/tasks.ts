@@ -58,6 +58,8 @@ export type CollectionTaskFilters = {
   agingBucket?: string;
   priority?: string;
   status?: string;
+  /** Collector username or `unassigned`. */
+  owner?: string;
 };
 
 export type CollectionTaskSummary = {
@@ -189,15 +191,24 @@ export function filterCollectionTasks(tasks: CollectionTask[], filters: Collecti
   const aging = String(filters.agingBucket || "").trim();
   const priority = String(filters.priority || "").trim();
   const status = String(filters.status || "").trim();
+  const owner = String(filters.owner || "").trim().toLowerCase();
   const out: CollectionTask[] = [];
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i];
     if (aging && aging !== "all" && task.source !== "follow-up" && task.agingBucket !== aging) continue;
     if (priority && priority !== "all" && task.priority !== priority) continue;
     if (status && status !== "all" && task.status !== status) continue;
+    if (owner && owner !== "all") {
+      const taskOwner = String(task.owner || "").trim().toLowerCase();
+      if (owner === "unassigned" || owner === "none") {
+        if (taskOwner) continue;
+      } else if (taskOwner !== owner) {
+        continue;
+      }
+    }
     if (q) {
       const hay =
-        (task.customerName + " " + task.customerKey + " " + task.salesman + " " + task.branch).toLowerCase();
+        (task.customerName + " " + task.customerKey + " " + task.salesman + " " + task.branch + " " + (task.owner || "")).toLowerCase();
       if (hay.indexOf(q) < 0) continue;
     }
     out.push(task);

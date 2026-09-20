@@ -18,6 +18,7 @@ const dbAccess = read("app/lib/collections/dbAccess.ts");
 const store = read("app/lib/collections/store.ts");
 const exceptionStore = read("app/lib/collections/exceptionStore.ts");
 const followUps = read("app/lib/collections/followUpStore.ts");
+const assignments = read("app/lib/collections/assignmentStore.ts");
 const letterTypes = read("app/lib/collections/letterTypeStore.ts");
 const letterAssign = read("app/lib/collections/letterAssign.ts");
 const letterSends = read("app/lib/collections/letterSendLedger.ts");
@@ -28,6 +29,7 @@ const ownerSql = read("app/lib/collections/owner-setup.sql");
 const promisesSql = read("app/lib/collections/promises.sql");
 const exceptionsSql = read("app/lib/collections/exceptions.sql");
 const followUpSql = read("app/lib/collections/task-follow-ups.sql");
+const assignmentSql = read("app/lib/collections/assignment.sql");
 const letterTypesSql = read("app/lib/collections/letter-types.sql");
 const letterAssignSql = read("app/lib/collections/letter-assignments.sql");
 const letterSendsSql = read("app/lib/collections/letter-sends.sql");
@@ -45,6 +47,7 @@ check(
   /to_regclass\('public\.collection_promises'\)/.test(store) && /to_regclass\('public\.collection_notes'\)/.test(store)
 );
 check("probe follow-ups", /SELECT 1 FROM public.collection_task_follow_ups LIMIT 0/.test(followUps));
+check("probe collector assignments", /SELECT 1 FROM public.collection_assignments LIMIT 0/.test(assignments));
 check("probe letter types", /SELECT 1 FROM public.collection_letter_types LIMIT 0/.test(letterTypes));
 check("probe letter assignments", /SELECT 1 FROM public.collection_letter_assignments LIMIT 0/.test(letterAssign));
 check("probe letter sends", /SELECT 1 FROM public.collection_letter_sends LIMIT 0/.test(letterSends));
@@ -68,6 +71,8 @@ check(
 );
 check("exceptions SQL is not NTE and not CRM", !/NTE_/.test(exceptionsSql) && /not CRM_DATABASE_URL/.test(exceptionsSql));
 check("owner SQL grants follow-ups", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_task_follow_ups TO authenticator/.test(followUpSql));
+check("owner SQL grants collector assignments", /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_assignments TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_assignments TO authenticator/.test(assignmentSql));
+check("owner SQL grants assignment history", /GRANT SELECT, INSERT ON public.collection_assignment_history TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT ON public.collection_assignment_history TO authenticator/.test(assignmentSql));
 check("owner SQL grants letter types", /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_types TO authenticator/.test(letterTypesSql));
 check("owner SQL grants letter assignments", /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT ON public.collection_letter_assignments TO authenticator/.test(letterAssignSql));
 check("owner SQL grants letter sends", /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_sends TO authenticator/.test(ownerSql) && /GRANT SELECT, INSERT, UPDATE ON public.collection_letter_sends TO authenticator/.test(letterSendsSql));

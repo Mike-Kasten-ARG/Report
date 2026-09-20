@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { humanCollectorError } from "../../../lib/collections/assignment";
+import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
+import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
+import { loadCollectorsDesk } from "../../../lib/collections/loadCollectors";
+import { demoJson } from "../../../lib/demo/session";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function GET(request: Request) {
+  try {
+    const scoped = await requireCollectionsTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const { searchParams } = new URL(request.url);
+    const data = await loadCollectorsDesk({
+      companyTag: scoped.companyTag,
+      tenantId: scoped.tenant.tenantId,
+      username: scoped.username,
+      owner: searchParams.get("owner"),
+    });
+    return demoJson(data);
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : "Failed to load collectors";
+    return NextResponse.json(
+      { error: humanCollectorError(msg) },
+      { status: collectionsSetupHttpStatus(msg) }
+    );
+  }
+}

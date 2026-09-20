@@ -8,6 +8,7 @@ export const COLLECTIONS_HELP_SLUGS = [
   "letter-types",
   "letterhead",
   "task-list",
+  "collectors",
   "notes-promises",
   "over-promise",
   "ask-mike",
@@ -38,9 +39,9 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Five KPI cards — Past due $, Open PTP, Letters sent, Tasks due, Over-promise. Each card opens the matching desk.",
-            "Next-action chips — Work aging, Open task list, Review over-promise, Letters, Notes, and Ask Mike Collections.",
+            "Next-action chips — Work aging, Open task list, Collectors, Review over-promise, Letters, Notes, and Ask Mike Collections.",
             "A large Ask Mike Collections bar — opens the drawer on this tenant’s collections numbers.",
-            "Launch cards for Aging, Task list, Exceeding promise, Letters, Letter types, Document settings, Notes, and Ask Mike.",
+            "Launch cards for Aging, Task list, Collectors, Exceeding promise, Letters, Letter types, Document settings, Notes, and Ask Mike.",
           ],
         },
         {
@@ -103,7 +104,8 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
           items: [
             "Home — /collections — command center KPIs and launch cards.",
             "Homepage (Aging) — /collections/homepage — open AR by 0-30, 30-60, 60-90, 90-120, 120+.",
-            "Task List — /collections/task-list — chase queue and calendar. Add ?view=calendar for the calendar.",
+            "Task List — /collections/task-list — chase queue and calendar. Add ?view=calendar for the calendar. Add ?owner= to open one collector’s queue.",
+            "Collectors — /collections/collectors — assign owners, balance by collector, overdue follow-ups, broken promises, activity, and recovery.",
             "Exceeding promise — /collections/over-promise — customers whose open AR is greater than promised $.",
             "Letters — /collections/letters — assign a letter type, print the PDF pack, or blast email.",
             "Letter types — /collections/letter-types — template wording the print pack reads.",
@@ -876,7 +878,7 @@ export const COLLECTIONS_TASK_LIST_ARTICLE: HelpArticle = {
             "Post a payment or close an invoice.",
             "Print a letter. Use Letters after you pick the account.",
             "Use Homepage bucket ids (0-30 … 120+). Task List aging filters are Current, 1-30, 31-60, 61-90, 91-150, 150+.",
-            "Assign a collector owner — that field is reserved; it is empty in this release.",
+            "Change a promise-to-pay. Kept, broken, and cancelled live on Notes / the promise desk.",
           ],
         },
       ],
@@ -927,6 +929,151 @@ export const COLLECTIONS_TASK_LIST_ARTICLE: HelpArticle = {
             "Home → Tasks due and the strip’s Overdue follow-ups both open this calendar.",
             "Create a task from Letters when you are already on the account.",
             "Priority on this page is high / medium / normal. Letters priority is the dollars × band × broken-PTP score.",
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+export const COLLECTIONS_COLLECTORS_ARTICLE: HelpArticle = {
+  slug: "collectors",
+  title: "Collectors",
+  summary:
+    "Assign customers to a collector, then work that person’s queue, balance, overdue follow-ups, broken promises, activity, and recovery.",
+  sections: [
+    {
+      id: "what-it-is",
+      heading: "What Collectors is",
+      blocks: [
+        {
+          type: "p",
+          text: "Collectors is the ownership desk. Each customer on the Task List can have one collector. The page shows every collector’s balance, overdue follow-ups, broken promises, and recovery — then opens that person’s queue.",
+        },
+        {
+          type: "ul",
+          items: [
+            "Assign a customer to a collector by name.",
+            "Open one collector’s queue on this page or on Task List.",
+            "Balance, overdue follow-ups, and recovery are rolled up per collector.",
+            "Broken promises and activity read existing promise, note, and letter history. This desk does not change a promise.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "when-to-use",
+      heading: "When to open Collectors",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "You need to give an account an owner.",
+            "You want one person’s chase book, not the whole tenant queue.",
+            "You are comparing balance or recovery across collectors.",
+            "You want overdue follow-ups or broken promises for one collector.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "how-to-assign",
+      heading: "How to assign a collector",
+      blocks: [
+        {
+          type: "ol",
+          items: [
+            "Open Collectors from the left rail or Home launch cards.",
+            "Enter a customer #, pick a collector, and click Assign.",
+            "Or open Task List and change Collector on the row.",
+            "Use Unassigned to take the customer off a collector.",
+          ],
+        },
+        {
+          type: "callout",
+          tone: "note",
+          title: "Names, not codes",
+          text: "Collectors are the people on this tenant. The page shows their names. It does not show internal ids.",
+        },
+      ],
+    },
+    {
+      id: "queues-and-recovery",
+      heading: "Queues, follow-ups, and recovery",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Queue — customers assigned to that collector, with balance and follow-up date.",
+            "Overdue follow-ups — follow-up date before today on that collector’s book.",
+            "Broken promises — promise history marked broken, or an open promise whose date is already past.",
+            "Recovery — kept promise dollars divided by kept plus broken dollars. Cancelled promises are listed in history but do not change the rate.",
+            "Activity — assignments, call logs, letters, and promise kept / broken / cancelled on those customers.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "what-it-cannot",
+      heading: "What Collectors cannot do",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Create or change a promise-to-pay. Use Notes or the promise desk.",
+            "Post a payment or close an invoice.",
+            "Print a letter. Use Letters after you pick the account.",
+            "Mix companies. Switching tenants changes whose collectors and queues you see.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "examples",
+      heading: "Ask Mike from Collectors",
+      blocks: [
+        {
+          type: "examples",
+          items: [
+            {
+              title: "Who owns the book",
+              prompt: "Which collectors own the most past-due balance, and who has overdue follow-ups?",
+              why: "Ownership + queue. Open the name on Collectors or Task List.",
+            },
+            {
+              title: "Recovery",
+              prompt: "What is recovery by collector, and who has broken promises?",
+              why: "Same kept / broken history as the Collectors desk.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "troubleshooting",
+      heading: "Troubleshooting",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Collector list is empty. — People on this tenant appear here. Assign anyway from Task List once usernames load.",
+            "Assignment did not stick. — Wait for the save to finish, then refresh. If the page says assignment is not available yet, try again later.",
+            "Broken promises look empty. — There is no broken promise history for those customers yet.",
+            "Queue looks different from Task List. — Check the collector filter on both pages. Unassigned is its own queue.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "tips",
+      heading: "Tips that save time",
+      blocks: [
+        {
+          type: "ul",
+          items: [
+            "Open a collector row to see only that queue.",
+            "Task List ?owner= matches the same filter as this desk.",
+            "Ask Mike “who owns the past-due book” without leaving the page.",
           ],
         },
       ],
@@ -1515,6 +1662,7 @@ export const COLLECTIONS_HELP_ARTICLES: HelpArticle[] = [
   COLLECTIONS_LETTER_TYPES_ARTICLE,
   COLLECTIONS_LETTERHEAD_ARTICLE,
   COLLECTIONS_TASK_LIST_ARTICLE,
+  COLLECTIONS_COLLECTORS_ARTICLE,
   COLLECTIONS_NOTES_PROMISES_ARTICLE,
   COLLECTIONS_OVER_PROMISE_ARTICLE,
   COLLECTIONS_ASK_MIKE_ARTICLE,

@@ -36,9 +36,14 @@ export const COLLECTIONS_LETTERS_HREF = "/collections/letters";
 export const COLLECTIONS_LETTER_TYPES_HREF = "/collections/letter-types";
 export const COLLECTIONS_LETTERHEAD_HREF = "/collections/letterhead";
 export const COLLECTIONS_NOTES_HREF = "/collections/notes";
+export const COLLECTIONS_COLLECTORS_HREF = "/collections/collectors";
 
 /** Exceeding-promise worklist API (customer open AR vs collection_promises). */
 export const COLLECTIONS_OVER_PROMISE_API = "/api/collections/over-promise";
+/** Collector roster + ownership desk. */
+export const COLLECTIONS_COLLECTORS_API = "/api/collections/collectors";
+export const COLLECTIONS_ASSIGNMENTS_API = "/api/collections/assignments";
+export const COLLECTIONS_ASSIGNMENTS_HISTORY_API = "/api/collections/assignments/history";
 
 /** Manager strip API consumed by Homepage + Task List (not Letters). */
 export const COLLECTIONS_MANAGER_STRIP_HREF = "/api/collections/manager-strip";
@@ -48,7 +53,16 @@ export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
 
 export type CollectionsNavItem = {
-  id: "home" | "homepage" | "task-list" | "over-promise" | "letters" | "letter-types" | "letterhead" | "notes";
+  id:
+    | "home"
+    | "homepage"
+    | "task-list"
+    | "collectors"
+    | "over-promise"
+    | "letters"
+    | "letter-types"
+    | "letterhead"
+    | "notes";
   name: string;
   path: string;
   icon: IconName;
@@ -72,6 +86,12 @@ export const COLLECTIONS_NAV: CollectionsNavItem[] = [
     name: "Task List",
     path: COLLECTIONS_TASK_LIST_HREF,
     icon: "circle-check",
+  },
+  {
+    id: "collectors",
+    name: "Collectors",
+    path: COLLECTIONS_COLLECTORS_HREF,
+    icon: "user",
   },
   {
     id: "over-promise",
