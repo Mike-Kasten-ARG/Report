@@ -727,6 +727,7 @@ export async function listCrmQuotes(opts: {
   opportunityId?: string | null;
   status?: string | null;
   limit?: number;
+  skipSummary?: boolean;
   scope?: CrmBookScope | null;
 }): Promise<{
   quotes: CrmQuote[];
@@ -743,6 +744,7 @@ export async function listCrmQuotes(opts: {
       q: opts.q,
       status: opts.status,
       limit: opts.limit,
+      skipSummary: opts.skipSummary,
       scope: opts.scope,
     });
     return {

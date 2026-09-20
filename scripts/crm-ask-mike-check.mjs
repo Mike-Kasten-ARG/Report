@@ -46,6 +46,7 @@ const homepageLib = read("app/lib/crm/homepage.ts");
 const homepagePage = read("app/crm/page.tsx");
 const quotesTable = read("app/crm/quotes/QuotesTable.tsx");
 const quotesList = read("app/crm/quotes/page.tsx");
+const quotesClient = read("app/crm/quotes/QuotesListClient.tsx");
 const quoteDetail = read("app/crm/quotes/[id]/page.tsx");
 const soDetail = read("app/crm/orders/[id]/page.tsx");
 const quoteTruth = read("app/lib/crm/quoteTruth.ts");
@@ -209,8 +210,8 @@ check(
   />Status</.test(quotesTable) &&
     />\$</.test(quotesTable) &&
     !/>GP</.test(quotesTable) &&
-    !/commission/i.test(quotesTable + quotesList + quoteDetail + soDetail + crmAskTools + helpQuotes + helpOverview) &&
-    !/GP %/.test(quotesTable + quotesList + quoteDetail + soDetail + helpQuotes + helpOverview) &&
+    !/commission/i.test(quotesTable + quotesList + quotesClient + quoteDetail + soDetail + crmAskTools + helpQuotes + helpOverview) &&
+    !/GP %/.test(quotesTable + quotesList + quotesClient + quoteDetail + soDetail + helpQuotes + helpOverview) &&
     !/GP \//.test(quotesTable + quoteDetail + soDetail) &&
     !/moneySql\("gp_2"/.test(quoteTruth) &&
     !/soMoneySql\("gp_pct"/.test(quoteTruth) &&

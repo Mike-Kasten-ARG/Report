@@ -6,6 +6,8 @@
 export const CRM_ACCOUNTS_LITE_LIMIT = 80;
 export const CRM_ACCOUNTS_FULL_LIMIT = 200;
 export const CRM_CONTACTS_LITE_PAGE_SIZE = 50;
+export const CRM_QUOTES_LITE_LIMIT = 80;
+export const CRM_QUOTES_FULL_LIMIT = 200;
 
 export function parseLiteFlag(value?: string | string[] | null): boolean {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -70,5 +72,22 @@ export function activityEmptyCopy(): { title: string; body: string } {
   return {
     title: "No activity yet",
     body: "Calls, notes, and emails will land here. Open an account or contact to keep working the book.",
+  };
+}
+
+export function quotesEmptyCopy(opts?: { q?: string | null; status?: string | null }): { title: string; body: string } {
+  const query = String(opts && opts.q != null ? opts.q : "").trim();
+  const status = String(opts && opts.status != null ? opts.status : "").trim();
+  if (query || status) {
+    return {
+      title: "No matching quotes",
+      body: query
+        ? "Nothing in this tenant matches “" + query + "”" + (status ? " (" + status + ")" : "") + "."
+        : "No " + status + " quotes in this tenant.",
+    };
+  }
+  return {
+    title: "No quotes yet",
+    body: "This tenant has no rows in public.nte_quotes_h yet. Open and converted quotes will land here after Inform syncs.",
   };
 }
