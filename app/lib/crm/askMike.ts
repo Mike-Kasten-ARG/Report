@@ -19,7 +19,7 @@ import {
   isPrepMeetingQuestion,
 } from "./meetingBrief";
 import { crmAccountHref } from "./accountsRoutes";
-import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_FIELD_HREF, CRM_HOME_HREF, CRM_TODAY_HREF, isCrmHomePath } from "./nav";
+import { CRM_ACTIVITY_HREF, CRM_AUDIT_HREF, CRM_COACHING_HREF, CRM_CONTACTS_HREF, CRM_FIELD_HREF, CRM_HOME_HREF, CRM_TODAY_HREF, isCrmHomePath } from "./nav";
 import {
   CRM_OPPORTUNITIES_DASH_HREF,
   CRM_OPPORTUNITIES_HREF,
@@ -41,6 +41,7 @@ export const CRM_ASK_SURFACE_IDS = [
   "activity",
   "today",
   "audit",
+  "coaching",
 ] as const;
 
 export type CrmAskSurface = (typeof CRM_ASK_SURFACE_IDS)[number];
@@ -97,6 +98,7 @@ export function crmAskSurface(pathname: string): CrmAskSurface {
     return "today";
   }
   if (path === CRM_AUDIT_HREF || path.indexOf(CRM_AUDIT_HREF + "/") === 0) return "audit";
+  if (path === CRM_COACHING_HREF || path.indexOf(CRM_COACHING_HREF + "/") === 0) return "coaching";
   return "accounts";
 }
 
@@ -110,6 +112,7 @@ export function crmAskSurfaceLabel(surface: CrmAskSurface): string {
   if (surface === "activity") return "Activity";
   if (surface === "today") return "Today";
   if (surface === "audit") return "Audit";
+  if (surface === "coaching") return "Coaching";
   return "Accounts";
 }
 
@@ -145,6 +148,7 @@ export function crmAskHref(surface: CrmAskSurface): string {
   if (surface === "activity") return CRM_ACTIVITY_HREF;
   if (surface === "today") return CRM_TODAY_HREF;
   if (surface === "audit") return CRM_AUDIT_HREF;
+  if (surface === "coaching") return CRM_COACHING_HREF;
   return CRM_ACCOUNTS_FROM_PROSPECTS;
 }
 
@@ -181,8 +185,8 @@ Rules:
 - Every number must come from a CRM tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
 - Quote accounts (nte_customer), contacts (nte_contacts), prospects, opportunities, quotes, the open-opps dash, and audit exactly as the tools return them.
 - Cite the metric name and the as-of / close / created date from the tool JSON.
-- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Pipeline, Quotes, Manager Dashboard, Activity, Today, Audit).
-- Next steps should point at in-app CRM paths only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/quotes/[quote#], /crm/orders/[so#], /crm/activity, /crm/today, /crm/audit. Never yourcrm.com or any other placeholder host.
+- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Pipeline, Quotes, Manager Dashboard, Activity, Today, Audit, Coaching).
+- Next steps should point at in-app CRM paths only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/quotes/[quote#], /crm/orders/[so#], /crm/activity, /crm/today, /crm/audit, /crm/coaching. Never yourcrm.com or any other placeholder host.
 - Plain text only. Do not wrap words in markdown **bold** or other markup.
 - If a tool returns error or empty data, say you do not have that data and name the right CRM page. Do not fill gaps with guesses.
 - Do not answer sales scorecards, inventory, purchasing, GL, or generic BI questions. Say those live in Ask Mike BI, not CRM.
@@ -204,6 +208,7 @@ Tools:
 - get_crm_opportunities: pipeline rows and stage totals from public.crm_opportunities.
 - get_crm_quotes: warehouse quotes from public.nte_quotes_h (open/expired/converted and $ only).
 - get_crm_open_opps_dash: Manager Dashboard — open $, weighted pipeline, aging, conversion, won/lost MTD.
+- get_crm_coaching: manager coaching workspace — conversion, coverage, stale deals, follow-up compliance, salesperson leaderboard. Manager/master book only.
 - get_crm_audit: who added what, and when — creates plus won/lost.
 - get_crm_predictions: CRM-scoped labeled forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps).
 
@@ -238,6 +243,11 @@ export function suggestCrmAskTools(question: string): string[] {
   if (/contact/.test(q)) addCrmTool(hits, "get_crm_contacts");
   if (/account|credit hold|nte_customer|nte customer/.test(q)) addCrmTool(hits, "get_crm_accounts");
   if (/\bquotes?\b/.test(q) && !/open opportunit/.test(q)) addCrmTool(hits, "get_crm_quotes");
+  if (
+    /coach|win rate|leaderboard|follow-?up compliance|stale opportunit|pipeline coverage/.test(q)
+  ) {
+    addCrmTool(hits, "get_crm_coaching");
+  }
   if (
     /open opportunit|open-?opps?|pipeline|weighted|conversion|aging|dash/.test(q) ||
     /open \$|open dollars/.test(q)
@@ -731,6 +741,7 @@ export const CRM_ASK_TOOL_NAMES = [
   "get_crm_opportunities",
   "get_crm_quotes",
   "get_crm_open_opps_dash",
+  "get_crm_coaching",
   "get_crm_audit",
   "get_crm_predictions",
   "get_crm_account_prep",

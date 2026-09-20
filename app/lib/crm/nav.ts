@@ -23,6 +23,8 @@ export const CRM_TODAY_HREF = "/crm/today";
 export const CRM_FIELD_HREF = "/crm/field";
 /** Coder 2 owns /crm/audit UI. Exported so writeCrmAuditEvent can share the href constant. */
 export const CRM_AUDIT_HREF = "/crm/audit";
+/** Manager coaching workspace. Not a header tab — Home tile + /crm/coaching. */
+export const CRM_COACHING_HREF = "/crm/coaching";
 
 export type CrmNavItem = {
   id: "home" | "accounts" | "contacts" | "opportunities" | "dash" | "activity" | "today" | "audit";

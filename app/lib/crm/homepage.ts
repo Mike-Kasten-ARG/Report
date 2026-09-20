@@ -10,7 +10,7 @@ import { formatCrmMoney } from "./opportunityModel";
 import type { OpenOpportunitiesDash } from "./opportunitiesDash";
 import { CRM_OPPORTUNITIES_DASH_HREF, CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "./opportunityRoutes";
 import { CRM_PROSPECT_STATUS_OPEN } from "./prospectModel";
-import { CRM_AUDIT_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF, CRM_TODAY_HREF } from "./nav";
+import { CRM_AUDIT_HREF, CRM_COACHING_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF, CRM_TODAY_HREF } from "./nav";
 
 export const CRM_NEW_PROSPECT_DAYS = 30;
 
@@ -77,7 +77,7 @@ export type CrmHomepageKpiCard = {
 };
 
 export type CrmHomepageTile = {
-  id: "accounts" | "contacts" | "prospects" | "opportunities" | "quotes" | "today" | "audit" | "ask-mike";
+  id: "accounts" | "contacts" | "prospects" | "opportunities" | "quotes" | "today" | "audit" | "coaching" | "ask-mike";
   name: string;
   href: string;
   icon: IconName;
@@ -206,8 +206,8 @@ export function crmHomepageKpiCards(kpis: CrmHomepageKpis): CrmHomepageKpiCard[]
   ];
 }
 
-export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
-  return [
+export function crmHomepageTiles(kpis: CrmHomepageKpis, opts?: { showCoaching?: boolean }): CrmHomepageTile[] {
+  const tiles: CrmHomepageTile[] = [
     {
       id: "accounts",
       name: "Accounts",
@@ -272,11 +272,21 @@ export function crmHomepageTiles(kpis: CrmHomepageKpis): CrmHomepageTile[] {
       askMike: true,
     },
   ];
+  if (opts && opts.showCoaching) {
+    tiles.splice(tiles.length - 1, 0, {
+      id: "coaching",
+      name: "Coaching",
+      href: CRM_COACHING_HREF,
+      icon: "trophy",
+      blurb: "Conversion, coverage, stale deals, follow-up compliance, and the team leaderboard.",
+    });
+  }
+  return tiles;
 }
 
-export function crmHomepageActions(): CrmHomepageAction[] {
+export function crmHomepageActions(opts?: { showCoaching?: boolean }): CrmHomepageAction[] {
   const wedge = crmHomepageWedge();
-  return [
+  const actions: CrmHomepageAction[] = [
     { id: "ask", label: wedge.ask.label, askMike: true, question: wedge.ask.question },
     { id: "predict", label: wedge.predict.label, askMike: true, predict: true, question: wedge.predict.question },
     { id: "today", label: "Today’s follow-ups", href: CRM_TODAY_HREF },
@@ -286,6 +296,10 @@ export function crmHomepageActions(): CrmHomepageAction[] {
     { id: "prospect", label: "Add a prospect", href: CRM_ACCOUNTS_HREF },
     { id: "audit", label: "What changed", href: CRM_AUDIT_HREF },
   ];
+  if (opts && opts.showCoaching) {
+    actions.splice(3, 0, { id: "coaching", label: "Coach the book", href: CRM_COACHING_HREF });
+  }
+  return actions;
 }
 
 export function crmHomepageTileIds(tiles: CrmHomepageTile[]): string[] {
