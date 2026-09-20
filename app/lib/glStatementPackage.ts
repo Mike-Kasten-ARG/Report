@@ -106,10 +106,15 @@ export function statementPackageBlockMessage(
   );
 }
 
-export function statementPackageFilename(asOf: StatementAsOf | null | undefined) {
+export function statementPackageFilename(asOf: StatementAsOf | null | undefined, format?: "pdf" | "xlsx") {
   const year = asOf && asOf.year ? String(asOf.year) : "period";
   const period = asOf && asOf.period ? "P" + String(asOf.period).padStart(2, "0") : "";
-  return "financial-statements-FY" + year + (period ? "-" + period : "") + ".pdf";
+  const ext = format === "xlsx" ? ".xlsx" : ".pdf";
+  return "financial-statements-FY" + year + (period ? "-" + period : "") + ext;
+}
+
+export function statementPackageWorkbookFilename(asOf: StatementAsOf | null | undefined) {
+  return statementPackageFilename(asOf, "xlsx");
 }
 
 export function statementPackageScopeLabel(opts: {

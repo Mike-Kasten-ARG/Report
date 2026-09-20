@@ -226,14 +226,38 @@ export function statementColumnValue(money: StatementMoney, key: keyof Statement
   return value == null ? null : value;
 }
 
+export type StatementBudgetPick = {
+  budgetId?: string | null;
+  versionKind?: string | null;
+  scopeKind?: string | null;
+  branch?: string | null;
+  dept?: string | null;
+  account?: string | null;
+};
+
+function budgetPickField(row: Record<string, unknown>, keys: string[]) {
+  for (let i = 0; i < keys.length; i++) {
+    if (row[keys[i]] != null && String(row[keys[i]]).trim()) return String(row[keys[i]]).trim();
+  }
+  const scope = row.scope as Record<string, unknown> | undefined;
+  if (scope) {
+    for (let i = 0; i < keys.length; i++) {
+      if (scope[keys[i]] != null && String(scope[keys[i]]).trim()) return String(scope[keys[i]]).trim();
+    }
+  }
+  return "";
+}
+
 export function pickStatementBudget<T extends { id: string; fiscalYear: string; status: string; updatedAt?: string | null }>(
   budgets: T[],
   fiscalYear: number,
-  budgetId?: string | null
+  budgetId?: string | null | StatementBudgetPick
 ): T | null {
-  if (budgetId) {
+  const pick: StatementBudgetPick =
+    budgetId && typeof budgetId === "object" ? budgetId : { budgetId: budgetId as string | null };
+  if (pick.budgetId) {
     for (let i = 0; i < budgets.length; i++) {
-      if (budgets[i].id === budgetId) return budgets[i];
+      if (budgets[i].id === pick.budgetId) return budgets[i];
     }
   }
   const matches: T[] = [];
@@ -241,11 +265,22 @@ export function pickStatementBudget<T extends { id: string; fiscalYear: string; 
     if (fiscalYearNum(budgets[i].fiscalYear) === fiscalYear) matches.push(budgets[i]);
   }
   if (!matches.length) return null;
-  const active: T[] = [];
+  const filtered: T[] = [];
   for (let i = 0; i < matches.length; i++) {
-    if (String(matches[i].status || "").toLowerCase() === "active") active.push(matches[i]);
+    const row = matches[i] as T & Record<string, unknown>;
+    if (pick.versionKind && budgetPickField(row, ["versionKind", "version_kind"]) !== String(pick.versionKind)) continue;
+    if (pick.scopeKind && budgetPickField(row, ["kind", "scopeKind", "scope_kind"]) !== String(pick.scopeKind)) continue;
+    if (pick.branch && budgetPickField(row, ["branch", "scopeBranch", "scope_branch"]) !== String(pick.branch)) continue;
+    if (pick.dept && budgetPickField(row, ["dept", "scopeDept", "scope_dept", "groupCode"]) !== String(pick.dept)) continue;
+    if (pick.account && budgetPickField(row, ["account", "scopeAccount", "scope_account", "glNum"]) !== String(pick.account)) continue;
+    filtered.push(matches[i]);
   }
-  const pool = active.length ? active : matches;
+  const scoped = filtered.length ? filtered : matches;
+  const active: T[] = [];
+  for (let i = 0; i < scoped.length; i++) {
+    if (String(scoped[i].status || "").toLowerCase() === "active") active.push(scoped[i]);
+  }
+  const pool = active.length ? active : scoped;
   pool.sort(function (a, b) {
     return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
   });

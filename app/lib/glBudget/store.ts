@@ -1,7 +1,20 @@
 import { randomUUID } from "crypto";
 import { getSql } from "../db";
 import { fiscalYearNum, loadGlPeriods, monthLabel, type GlPeriod } from "../glLib";
-import { ensureGlBudgetSchema, glBudgetDbSetupError } from "./schema";
+import {
+  normalizeBudgetScope,
+  parseBudgetPrefs,
+  parseBudgetScope,
+  parseBudgetVersionKind,
+  type GlBudgetScope,
+  type GlBudgetVersionKind,
+} from "./prefs";
+import {
+  ensureGlBudgetSchema,
+  glBudgetDbSetupError,
+  glBudgetPrefsColumnsReady,
+  glBudgetPrefsSetupError,
+} from "./schema";
 import type { GlBudgetHeader, GlBudgetLine, GlBudgetLineActual, GlBudgetStatus } from "./types";
 import { GL_BUDGET_STATUSES } from "./types";
 
@@ -38,17 +51,32 @@ function wrapGlBudgetDb(e: any): never {
 }
 
 function mapHeader(row: Record<string, unknown>, extras?: { lineCount?: number; totalAmount?: number }): GlBudgetHeader {
+  const prefs = parseBudgetPrefs(row, str(row.scope_company));
   return {
     id: str(row.id),
     tenantId: str(row.tenant_id),
     name: str(row.name),
     fiscalYear: str(row.fiscal_year),
     status: asStatus(row.status),
+    versionKind: prefs.versionKind,
+    scope: prefs.scope,
     createdAt: isoOrNull(row.created_at),
     updatedAt: isoOrNull(row.updated_at),
     lineCount: extras && extras.lineCount != null ? extras.lineCount : num(row.line_count),
     totalAmount: extras && extras.totalAmount != null ? extras.totalAmount : num(row.total_amount),
   };
+}
+
+function duplicateBudgetError(name: string, fiscalYear: string, versionKind: GlBudgetVersionKind) {
+  return (
+    "A budget named \"" +
+    name +
+    "\" already exists for fiscal year " +
+    fiscalYear +
+    " (" +
+    versionKind +
+    "). If this is a new version of the same budget, run app/lib/glBudget/owner-setup.sql so uniqueness includes version_kind."
+  );
 }
 
 function mapLine(row: Record<string, unknown>): GlBudgetLine {
@@ -67,8 +95,23 @@ function mapLine(row: Record<string, unknown>): GlBudgetLine {
 export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]> {
   await ensureGlBudgetSchema();
   const sql = getSql();
+  const prefsReady = await glBudgetPrefsColumnsReady();
   try {
-    const rows = await sql`
+    const rows = prefsReady
+      ? await sql`
+    SELECT
+      b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
+      b.version_kind, b.scope_kind, b.scope_company, b.scope_branch, b.scope_dept, b.scope_account,
+      COUNT(l.id)::int AS line_count,
+      COALESCE(SUM(l.amount), 0)::float8 AS total_amount
+    FROM public.gl_budget b
+    LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
+    WHERE b.tenant_id = ${tenantId}::uuid
+    GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
+      b.version_kind, b.scope_kind, b.scope_company, b.scope_branch, b.scope_dept, b.scope_account
+    ORDER BY b.fiscal_year DESC, b.name ASC, b.version_kind ASC
+  `
+      : await sql`
     SELECT
       b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
       COUNT(l.id)::int AS line_count,
@@ -93,7 +136,22 @@ export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]>
 export async function getGlBudget(tenantId: string, budgetId: string): Promise<GlBudgetHeader | null> {
   await ensureGlBudgetSchema();
   const sql = getSql();
-  const rows = await sql`
+  const prefsReady = await glBudgetPrefsColumnsReady();
+  const rows = prefsReady
+    ? await sql`
+    SELECT
+      b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
+      b.version_kind, b.scope_kind, b.scope_company, b.scope_branch, b.scope_dept, b.scope_account,
+      COUNT(l.id)::int AS line_count,
+      COALESCE(SUM(l.amount), 0)::float8 AS total_amount
+    FROM public.gl_budget b
+    LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
+    WHERE b.tenant_id = ${tenantId}::uuid AND b.id = ${budgetId}::uuid
+    GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
+      b.version_kind, b.scope_kind, b.scope_company, b.scope_branch, b.scope_dept, b.scope_account
+    LIMIT 1
+  `
+    : await sql`
     SELECT
       b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
       COUNT(l.id)::int AS line_count,
@@ -129,6 +187,9 @@ export async function createGlBudget(input: {
   name: string;
   fiscalYear: string;
   status?: GlBudgetStatus;
+  versionKind?: GlBudgetVersionKind;
+  scope?: GlBudgetScope;
+  companyTag?: string;
 }): Promise<GlBudgetHeader> {
   await ensureGlBudgetSchema();
   const name = str(input.name);
@@ -136,17 +197,42 @@ export async function createGlBudget(input: {
   if (!name) throw new Error("Budget name is required");
   if (!fiscalYear) throw new Error("Fiscal year is required");
   const status = asStatus(input.status || "draft");
+  const prefs = parseBudgetPrefs(
+    { versionKind: input.versionKind, scope: input.scope },
+    input.companyTag
+  );
+  const scope = normalizeBudgetScope(prefs.scope);
   const id = randomUUID();
   const sql = getSql();
+  const prefsReady = await glBudgetPrefsColumnsReady();
+  if (!prefsReady && (prefs.versionKind !== "original" || scope.kind !== "company")) {
+    throw new Error(glBudgetPrefsSetupError());
+  }
   try {
-    await sql`
-      INSERT INTO public.gl_budget (id, tenant_id, name, fiscal_year, status)
-      VALUES (${id}::uuid, ${input.tenantId}::uuid, ${name}, ${fiscalYear}, ${status})
-    `;
+    if (prefsReady) {
+      await sql`
+        INSERT INTO public.gl_budget (
+          id, tenant_id, name, fiscal_year, status,
+          version_kind, scope_kind, scope_company, scope_branch, scope_dept, scope_account
+        )
+        VALUES (
+          ${id}::uuid, ${input.tenantId}::uuid, ${name}, ${fiscalYear}, ${status},
+          ${prefs.versionKind}, ${scope.kind}, ${scope.company}, ${scope.branch}, ${scope.dept}, ${scope.account}
+        )
+      `;
+    } else {
+      await sql`
+        INSERT INTO public.gl_budget (id, tenant_id, name, fiscal_year, status)
+        VALUES (${id}::uuid, ${input.tenantId}::uuid, ${name}, ${fiscalYear}, ${status})
+      `;
+    }
   } catch (e: any) {
     const msg = String((e && e.message) || "");
-    if (msg.toLowerCase().indexOf("gl_budget_tenant_name_year_uidx") >= 0 || msg.toLowerCase().indexOf("duplicate") >= 0) {
-      throw new Error("A budget named \"" + name + "\" already exists for fiscal year " + fiscalYear);
+    if (
+      msg.toLowerCase().indexOf("gl_budget_tenant_name_year") >= 0 ||
+      msg.toLowerCase().indexOf("duplicate") >= 0
+    ) {
+      throw new Error(duplicateBudgetError(name, fiscalYear, prefs.versionKind));
     }
     wrapGlBudgetDb(e);
   }
@@ -161,28 +247,63 @@ export async function updateGlBudget(input: {
   name?: string;
   fiscalYear?: string;
   status?: GlBudgetStatus;
+  versionKind?: GlBudgetVersionKind;
+  scope?: GlBudgetScope;
+  companyTag?: string;
 }): Promise<GlBudgetHeader> {
   const existing = await getGlBudget(input.tenantId, input.budgetId);
   if (!existing) throw new Error("Budget not found");
   const name = input.name != null ? str(input.name) : existing.name;
   const fiscalYear = input.fiscalYear != null ? str(input.fiscalYear) : existing.fiscalYear;
   const status = input.status != null ? asStatus(input.status) : existing.status;
+  const versionKind = input.versionKind != null ? parseBudgetVersionKind(input.versionKind) : existing.versionKind;
+  const scope = input.scope != null
+    ? normalizeBudgetScope(parseBudgetScope(input.scope, input.companyTag || existing.scope.company))
+    : existing.scope;
   if (!name) throw new Error("Budget name is required");
   if (!fiscalYear) throw new Error("Fiscal year is required");
   const sql = getSql();
+  const prefsReady = await glBudgetPrefsColumnsReady();
+  const prefsChanged =
+    versionKind !== existing.versionKind ||
+    scope.kind !== existing.scope.kind ||
+    scope.company !== existing.scope.company ||
+    scope.branch !== existing.scope.branch ||
+    scope.dept !== existing.scope.dept ||
+    scope.account !== existing.scope.account;
+  if (!prefsReady && prefsChanged) {
+    throw new Error(glBudgetPrefsSetupError());
+  }
   try {
-    await sql`
-      UPDATE public.gl_budget
-      SET name = ${name},
-          fiscal_year = ${fiscalYear},
-          status = ${status},
-          updated_at = now()
-      WHERE tenant_id = ${input.tenantId}::uuid AND id = ${input.budgetId}::uuid
-    `;
+    if (prefsReady) {
+      await sql`
+        UPDATE public.gl_budget
+        SET name = ${name},
+            fiscal_year = ${fiscalYear},
+            status = ${status},
+            version_kind = ${versionKind},
+            scope_kind = ${scope.kind},
+            scope_company = ${scope.company},
+            scope_branch = ${scope.branch},
+            scope_dept = ${scope.dept},
+            scope_account = ${scope.account},
+            updated_at = now()
+        WHERE tenant_id = ${input.tenantId}::uuid AND id = ${input.budgetId}::uuid
+      `;
+    } else {
+      await sql`
+        UPDATE public.gl_budget
+        SET name = ${name},
+            fiscal_year = ${fiscalYear},
+            status = ${status},
+            updated_at = now()
+        WHERE tenant_id = ${input.tenantId}::uuid AND id = ${input.budgetId}::uuid
+      `;
+    }
   } catch (e: any) {
     const msg = String((e && e.message) || "");
-    if (msg.toLowerCase().indexOf("duplicate") >= 0 || msg.toLowerCase().indexOf("gl_budget_tenant_name_year_uidx") >= 0) {
-      throw new Error("A budget named \"" + name + "\" already exists for fiscal year " + fiscalYear);
+    if (msg.toLowerCase().indexOf("duplicate") >= 0 || msg.toLowerCase().indexOf("gl_budget_tenant_name_year") >= 0) {
+      throw new Error(duplicateBudgetError(name, fiscalYear, versionKind));
     }
     throw e;
   }
@@ -201,10 +322,27 @@ export async function deleteGlBudget(tenantId: string, budgetId: string) {
   `;
 }
 
-export async function findBudgetByNameYear(tenantId: string, name: string, fiscalYear: string) {
+export async function findBudgetByNameYear(
+  tenantId: string,
+  name: string,
+  fiscalYear: string,
+  versionKind?: GlBudgetVersionKind
+) {
   await ensureGlBudgetSchema();
   const sql = getSql();
-  const rows = await sql`
+  const prefsReady = await glBudgetPrefsColumnsReady();
+  const version = parseBudgetVersionKind(versionKind);
+  const rows = prefsReady
+    ? await sql`
+    SELECT id
+    FROM public.gl_budget
+    WHERE tenant_id = ${tenantId}::uuid
+      AND lower(btrim(name)) = lower(btrim(${name}))
+      AND btrim(fiscal_year) = btrim(${fiscalYear})
+      AND version_kind = ${version}
+    LIMIT 1
+  `
+    : await sql`
     SELECT id
     FROM public.gl_budget
     WHERE tenant_id = ${tenantId}::uuid
@@ -222,13 +360,17 @@ export async function findOrCreateBudget(input: {
   name: string;
   fiscalYear: string;
   status?: GlBudgetStatus;
+  versionKind?: GlBudgetVersionKind;
+  scope?: GlBudgetScope;
+  companyTag?: string;
 }): Promise<GlBudgetHeader> {
   if (input.budgetId) {
     const existing = await getGlBudget(input.tenantId, input.budgetId);
     if (!existing) throw new Error("Budget not found");
     return existing;
   }
-  const foundId = await findBudgetByNameYear(input.tenantId, input.name, input.fiscalYear);
+  const versionKind = parseBudgetVersionKind(input.versionKind);
+  const foundId = await findBudgetByNameYear(input.tenantId, input.name, input.fiscalYear, versionKind);
   if (foundId) {
     const found = await getGlBudget(input.tenantId, foundId);
     if (found) return found;
@@ -238,7 +380,52 @@ export async function findOrCreateBudget(input: {
     name: input.name,
     fiscalYear: input.fiscalYear,
     status: input.status || "draft",
+    versionKind: versionKind,
+    scope: input.scope,
+    companyTag: input.companyTag,
   });
+}
+
+export async function createGlBudgetVersion(input: {
+  tenantId: string;
+  budgetId: string;
+  versionKind: GlBudgetVersionKind;
+  companyTag?: string;
+}): Promise<GlBudgetHeader> {
+  const source = await getGlBudget(input.tenantId, input.budgetId);
+  if (!source) throw new Error("Budget not found");
+  const versionKind = parseBudgetVersionKind(input.versionKind);
+  if (versionKind === source.versionKind) {
+    throw new Error("That version already exists for this budget");
+  }
+  const created = await createGlBudget({
+    tenantId: input.tenantId,
+    name: source.name,
+    fiscalYear: source.fiscalYear,
+    status: "draft",
+    versionKind: versionKind,
+    scope: source.scope,
+    companyTag: input.companyTag || source.scope.company,
+  });
+  const lines = await listGlBudgetLines(input.tenantId, source.id);
+  if (lines.length) {
+    await upsertBudgetLines(
+      input.tenantId,
+      created.id,
+      lines.map(function (line) {
+        return {
+          glNum: line.glNum,
+          groupCode: line.groupCode,
+          glDesc: line.glDesc,
+          period: line.period,
+          amount: line.amount,
+        };
+      })
+    );
+  }
+  const fresh = await getGlBudget(input.tenantId, created.id);
+  if (!fresh) throw new Error("Budget version was not created");
+  return fresh;
 }
 
 export type UpsertLine = {
@@ -357,6 +544,33 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
   });
   years.sort();
   return { accounts: accounts, groups: groups, years: years };
+}
+
+export type BudgetScopeCatalog = GlCatalog & {
+  branches: string[];
+};
+
+/** Scope pick-lists from existing books. Do not invent GL accounts or groups. */
+export async function loadBudgetScopeCatalog(companyTag: string | null): Promise<BudgetScopeCatalog> {
+  const catalog = await loadGlCatalog(companyTag);
+  const sql = getSql();
+  let branches: string[] = [];
+  try {
+    const rows = await sql`
+      SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), '') as branch
+      FROM public.nte_invoice_h h
+      WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      ORDER BY branch
+      LIMIT 400
+    `;
+    for (let i = 0; i < rows.length; i++) {
+      const branch = str((rows[i] as Record<string, unknown>).branch);
+      if (branch && branch !== "Unknown" && branches.indexOf(branch) < 0) branches.push(branch);
+    }
+  } catch {
+    branches = [];
+  }
+  return { accounts: catalog.accounts, groups: catalog.groups, years: catalog.years, branches: branches };
 }
 
 function periodYear(row: GlPeriod) {

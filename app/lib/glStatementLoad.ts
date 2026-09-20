@@ -68,18 +68,19 @@ async function resolveSavedLayout(opts: {
 async function loadStatementBudget(
   tenantId: string | null | undefined,
   fiscalYear: number,
-  budgetId: string | null
+  pick: string | null | { budgetId?: string | null; versionKind?: string | null; scopeKind?: string | null; branch?: string | null; dept?: string | null; account?: string | null }
 ): Promise<{ id: string | null; name: string | null; lines: StatementBudgetLine[] }> {
   const empty = { id: null, name: null, lines: [] as StatementBudgetLine[] };
   if (!tenantId) return empty;
   try {
     const budgets = await listGlBudgets(tenantId);
-    const picked = pickStatementBudget(budgets, fiscalYear, budgetId);
+    const picked = pickStatementBudget(budgets, fiscalYear, pick);
     if (!picked) return empty;
     const raw = await listGlBudgetLines(tenantId, picked.id);
+    const versionLabel = picked.versionKind && picked.versionKind !== "original" ? " · " + picked.versionKind : "";
     return {
       id: picked.id,
-      name: picked.name,
+      name: picked.name + versionLabel,
       lines: raw.map(function (line: GlBudgetLine): StatementBudgetLine {
         return {
           glNum: line.glNum,
@@ -114,7 +115,14 @@ export async function loadBuiltStatement(opts: {
   const budget = await loadStatementBudget(
     opts.tenantId,
     asOf.year || fiscal.year || 0,
-    url.searchParams.get("budgetId")
+    {
+      budgetId: url.searchParams.get("budgetId") || url.searchParams.get("budget"),
+      versionKind: url.searchParams.get("version"),
+      scopeKind: url.searchParams.get("scope"),
+      branch: url.searchParams.get("branch"),
+      dept: url.searchParams.get("dept"),
+      account: url.searchParams.get("account"),
+    }
   );
   return buildStatement({
     kind: kind,

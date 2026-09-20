@@ -214,12 +214,17 @@ test("GL statement surfaces expose one PDF package control on the shared query s
   assert.match(cash, /GlStatementPackageButton/);
   assert.match(cash, /query\.suffix/);
   assert.match(button, /Download PDF package/);
+  assert.match(button, /Download Excel package/);
   assert.match(button, /\/api\/gl\/statements\/package/);
+  assert.match(button, /format.*xlsx/);
   assert.match(button, /Building PDF/);
+  assert.match(button, /Building Excel/);
   assert.match(button, /role="alert"/);
   assert.match(route, /loadStatementPackage/);
+  assert.match(route, /loadStatementPackageBudget/);
   assert.match(route, /statementPackageReadiness/);
   assert.match(route, /buildStatementPackagePdf/);
+  assert.match(route, /buildStatementPackageXlsx/);
   assert.match(route, /EXPORT_GL_STATEMENT_PACKAGE/);
   assert.doesNotMatch(route, /ALTER TABLE/);
   assert.doesNotMatch(route, /nte_/);

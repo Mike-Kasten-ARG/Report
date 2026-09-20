@@ -1,13 +1,24 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, auditGlBudgetSettingsSave } from "../../../../lib/audit";
 import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
+import { tenantDisplayLabel } from "../../../../lib/auth/tenantFilter";
 import { parseExportFormat, respondTableExport } from "../../../../lib/export";
+import {
+  budgetPackageRef,
+  compareBudgetVersionLines,
+  filterLinesByBudgetScope,
+  parseBudgetPrefs,
+  parseBudgetVersionKind,
+  sameBudgetFamily,
+} from "../../../../lib/glBudget/prefs";
 import { GL_BUDGET_STATUSES, type GlBudgetStatus } from "../../../../lib/glBudget/types";
 import {
   attachActuals,
+  createGlBudgetVersion,
   deleteGlBudget,
   getGlBudget,
   listGlBudgetLines,
+  listGlBudgets,
   updateGlBudget,
 } from "../../../../lib/glBudget/store";
 
@@ -17,6 +28,10 @@ export const maxDuration = 60;
 
 type RouteContext = { params: { id: string } };
 
+function displayOf(tenant: { tenantCompanyTag: string; tenantName: string }) {
+  return { companyTag: tenant.tenantCompanyTag, name: tenant.tenantName };
+}
+
 export async function GET(request: Request, context: RouteContext) {
   const scoped = await requireApiSessionTenant();
   if (!scoped.ok) return scoped.response;
@@ -25,11 +40,21 @@ export async function GET(request: Request, context: RouteContext) {
   try {
     const budget = await getGlBudget(scoped.tenant.tenantId, id);
     if (!budget) return NextResponse.json({ error: "Budget not found" }, { status: 404 });
+    const display = displayOf(scoped.tenant);
+    const all = await listGlBudgets(scoped.tenant.tenantId);
+    const family = all.filter(function (row) {
+      return sameBudgetFamily(row, budget);
+    });
+    const versions = family.map(function (row) {
+      return budgetPackageRef(row, display);
+    });
     const lines = await listGlBudgetLines(scoped.tenant.tenantId, id);
-    const withActuals = await attachActuals(scoped.tenant.tenantCompanyTag, budget, lines);
+    const scopedLines = filterLinesByBudgetScope(lines, budget.scope);
+    const withActuals = await attachActuals(scoped.tenant.tenantCompanyTag, budget, scopedLines);
+    const search = new URL(request.url).searchParams;
     const format = parseExportFormat(request);
     if (format) {
-      const group = String(new URL(request.url).searchParams.get("group") || "").trim();
+      const group = String(search.get("group") || "").trim();
       const exportLines =
         group && group !== "all"
           ? withActuals.lines.filter(function (line) {
@@ -56,25 +81,106 @@ export async function GET(request: Request, context: RouteContext) {
           { key: "variancePct", label: "Var %", format: "number" },
         ],
         rows: exportLines,
-        note: budget.name + " · FY " + budget.fiscalYear,
+        note:
+          budget.name +
+          " · FY " +
+          budget.fiscalYear +
+          " · " +
+          budgetPackageRef(budget, display).versionLabel +
+          " · " +
+          budgetPackageRef(budget, display).scopeLabel,
       });
     }
-    const totalBudget = lines.reduce(function (sum, line) {
+    const totalBudget = scopedLines.reduce(function (sum, line) {
       return sum + line.amount;
     }, 0);
+    let compare = null;
+    const compareRaw = String(search.get("compare") || "").trim();
+    if (compareRaw) {
+      let compareId = "";
+      for (let i = 0; i < family.length; i++) {
+        if (family[i].id === compareRaw || family[i].versionKind === parseBudgetVersionKind(compareRaw)) {
+          compareId = family[i].id;
+          break;
+        }
+      }
+      if (compareId && compareId !== budget.id) {
+        const other = await getGlBudget(scoped.tenant.tenantId, compareId);
+        const otherLines = other ? await listGlBudgetLines(scoped.tenant.tenantId, compareId) : [];
+        compare = {
+          budget: other,
+          packageRef: other ? budgetPackageRef(other, display) : null,
+          rows: compareBudgetVersionLines(scopedLines, filterLinesByBudgetScope(otherLines, budget.scope)),
+        };
+      }
+    }
     return NextResponse.json({
       budget: budget,
+      packageRef: budgetPackageRef(budget, display),
+      versions: versions,
+      customer: {
+        displayLabel: tenantDisplayLabel(display),
+        companyTag: scoped.tenant.tenantCompanyTag,
+      },
       kpis: {
         totalBudget: totalBudget,
         totalActual: withActuals.totalActual,
         variance: withActuals.totalActual - totalBudget,
         matchedLines: withActuals.matched,
-        lineCount: lines.length,
+        lineCount: scopedLines.length,
       },
       lines: withActuals.lines,
+      compare: compare,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to load budget" }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request, context: RouteContext) {
+  const scoped = await requireApiSessionTenant();
+  if (!scoped.ok) return scoped.response;
+  const id = String((context.params && context.params.id) || "").trim();
+  if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
+  try {
+    const body = await request.json().catch(function () {
+      return {};
+    });
+    if (String(body.action || "") !== "createVersion") {
+      return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+    }
+    const budget = await createGlBudgetVersion({
+      tenantId: scoped.tenant.tenantId,
+      budgetId: id,
+      versionKind: parseBudgetVersionKind(body.versionKind || body.version),
+      companyTag: scoped.tenant.tenantCompanyTag,
+    });
+    const actor = auditActorFromTenant(scoped.tenant);
+    await auditGlBudgetSettingsSave({
+      request: request,
+      tenantId: actor.tenantId,
+      actorUserId: actor.actorUserId,
+      actorUsername: actor.actorUsername,
+      entityId: budget.id,
+      summary: "Created " + budgetPackageRef(budget).versionLabel + " version of " + budget.name,
+      before: { sourceBudgetId: id },
+      after: {
+        name: budget.name,
+        fiscalYear: budget.fiscalYear,
+        versionKind: budget.versionKind,
+        scope: budget.scope,
+      },
+    });
+    return NextResponse.json({
+      ok: true,
+      budget: budget,
+      packageRef: budgetPackageRef(budget, displayOf(scoped.tenant)),
+    });
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message) : "Failed to create budget version";
+    const status =
+      msg.indexOf("not found") >= 0 ? 404 : msg.indexOf("already") >= 0 || msg.indexOf("TODO(backend)") === 0 ? 400 : 500;
+    return NextResponse.json({ error: msg }, { status: status });
   }
 }
 
@@ -96,12 +202,16 @@ export async function PATCH(request: Request, context: RouteContext) {
       if (!status) return NextResponse.json({ error: "Status must be draft, active, or archived" }, { status: 400 });
     }
     const previous = await getGlBudget(scoped.tenant.tenantId, id);
+    const prefs = parseBudgetPrefs(body, scoped.tenant.tenantCompanyTag);
     const budget = await updateGlBudget({
       tenantId: scoped.tenant.tenantId,
       budgetId: id,
       name: body.name != null ? String(body.name) : undefined,
       fiscalYear: body.fiscalYear != null ? String(body.fiscalYear) : body.fiscal_year != null ? String(body.fiscal_year) : undefined,
       status: status,
+      versionKind: body.versionKind != null || body.version != null ? prefs.versionKind : undefined,
+      scope: body.scope != null || body.scopeKind != null || body.scope_kind != null ? prefs.scope : undefined,
+      companyTag: scoped.tenant.tenantCompanyTag,
     });
     const actor = auditActorFromTenant(scoped.tenant);
     await auditGlBudgetSettingsSave({
@@ -112,14 +222,35 @@ export async function PATCH(request: Request, context: RouteContext) {
       entityId: budget.id,
       summary: "Updated GL budget settings for " + budget.name,
       before: previous
-        ? { name: previous.name, fiscalYear: previous.fiscalYear, status: previous.status }
+        ? {
+            name: previous.name,
+            fiscalYear: previous.fiscalYear,
+            status: previous.status,
+            versionKind: previous.versionKind,
+            scope: previous.scope,
+          }
         : null,
-      after: { name: budget.name, fiscalYear: budget.fiscalYear, status: budget.status },
+      after: {
+        name: budget.name,
+        fiscalYear: budget.fiscalYear,
+        status: budget.status,
+        versionKind: budget.versionKind,
+        scope: budget.scope,
+      },
     });
-    return NextResponse.json({ ok: true, budget: budget });
+    return NextResponse.json({
+      ok: true,
+      budget: budget,
+      packageRef: budgetPackageRef(budget, displayOf(scoped.tenant)),
+    });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to update budget";
-    const status = msg.indexOf("not found") >= 0 ? 404 : msg.indexOf("required") >= 0 || msg.indexOf("already exists") >= 0 ? 400 : 500;
+    const status =
+      msg.indexOf("not found") >= 0
+        ? 404
+        : msg.indexOf("required") >= 0 || msg.indexOf("already exists") >= 0 || msg.indexOf("TODO(backend)") === 0
+          ? 400
+          : 500;
     return NextResponse.json({ error: msg }, { status: status });
   }
 }
