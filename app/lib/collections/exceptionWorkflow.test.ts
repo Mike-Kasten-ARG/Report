@@ -16,6 +16,7 @@ import {
   exceptionAppliesToInvoice,
   exceptionCapabilitiesNote,
   exceptionHistoryBody,
+  shouldCacheExceptionWorkflowCaps,
   excludeInvoicesByExceptions,
   flagInvoiceForExceptions,
   MISSING_EXCEPTION_TABLE_NOTE,
@@ -165,6 +166,8 @@ test("setup notes degrade when the owner table is missing", function () {
   assert.equal(exceptionCapabilitiesNote({ notes: true, amount: true, resolvedAt: true }, false), MISSING_EXCEPTION_TABLE_NOTE);
   assert.match(exceptionCapabilitiesNote({ notes: false, amount: true, resolvedAt: true }), /owner-setup\.sql/);
   assert.equal(exceptionCapabilitiesNote({ notes: true, amount: true, resolvedAt: true }), null);
+  assert.equal(shouldCacheExceptionWorkflowCaps({ notes: true, amount: true, resolvedAt: true }), true);
+  assert.equal(shouldCacheExceptionWorkflowCaps({ notes: false, amount: true, resolvedAt: true }), false);
 });
 
 test("this lane does not write aging population or collector assignment", function () {

@@ -65,4 +65,6 @@ Do not write `collection_exceptions`, assignment tables, or queue chrome from th
 
 ## Owner SQL
 
-[`app/lib/collections/exceptions.sql`](../app/lib/collections/exceptions.sql) and the exceptions section of [`owner-setup.sql`](../app/lib/collections/owner-setup.sql). Probe first, then `CREATE IF NOT EXISTS`. Optional columns (`notes`, `amount`, `resolved_at`, `resolved_by`) degrade if missing. No `NTE_*` DDL.
+[`app/lib/collections/exceptions.sql`](../app/lib/collections/exceptions.sql) and the exceptions section of [`owner-setup.sql`](../app/lib/collections/owner-setup.sql). Probe first, then `CREATE IF NOT EXISTS`. App CREATE omits the `tenants` FK (`authenticator` has no REFERENCES). Owner SQL still adds it. Optional columns (`notes`, `amount`, `resolved_at`, `resolved_by`) degrade if missing. No `NTE_*` DDL.
+
+Production (`steep-mode-39006779` / `production` / `neondb`): owner extras applied **2026-09-20** — table + GRANTs present.

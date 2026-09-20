@@ -86,7 +86,8 @@ Still `DATABASE_URL` (not CRM). Probe first; skip CREATE when the table exists. 
 |-------|------------|-----------|
 | `collection_customer_logos` | S/I/U/D | `owner-setup.sql` + `customer-logos.sql` |
 | `collection_letterhead_settings` | S/I/U/D | `owner-setup.sql` + `letterhead.sql` |
-| `collection_exceptions` | S/I/U/D | `owner-setup.sql` + `exceptions.sql` |
+| `collection_exceptions` | S/I/U/D | **APPLIED 2026-09-20** `owner-setup.sql` + `exceptions.sql` |
+| `collection_promises.promised_at` / `paid_amount` | S/I/U/D (existing table) | **APPLIED 2026-09-20** owner `ADD COLUMN IF NOT EXISTS` |
 
 These GRANTs live in [`app/lib/collections/owner-setup.sql`](../app/lib/collections/owner-setup.sql). They are **not** Hermes B2B.
 
@@ -176,7 +177,7 @@ No further owner DDL is required for the 2026-09-16 pack unless `CRM_DATABASE_UR
 | `collection_chase_pauses` | S/I/U | **applied** |
 | `collection_customer_logos` | S/I/U/D | **owner-setup.sql (post-pack)** |
 | `collection_letterhead_settings` | S/I/U/D | **owner-setup.sql (post-pack)** |
-| `collection_exceptions` | S/I/U/D | **owner-setup.sql (post-pack)** |
+| `collection_exceptions` | S/I/U/D | **APPLIED 2026-09-20** (CREATE + GRANT; tenants FK as owner) |
 | `collection_assignments` | S/I/U/D | **owner-setup.sql (collector ownership)** |
 | `collection_assignment_history` | S/I | **owner-setup.sql (collector ownership)** |
 | schema `public` | USAGE | **applied** (Pack A1 also CREATE) |
@@ -260,7 +261,7 @@ App: never CREATE on request path; probe + 503 `TODO(backend)` (**#164 LIVE**).
 | `ensureFollowUpSchema` | `collection_task_follow_ups` | Collections | **#163 LIVE** | S/I/U/D | **GRANTs applied** | A3 |
 | `ensureCustomerLogoSchema` | `collection_customer_logos` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
 | `ensureLetterheadSchema` | `collection_letterhead_settings` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
-| `ensureExceptionsSchema` | `collection_exceptions` | Collections | Probe + skip-CREATE | S/I/U/D | **owner-setup.sql** | — |
+| `ensureExceptionsSchema` | `collection_exceptions` | Collections | Probe + skip-CREATE (app CREATE omits tenants FK) | S/I/U/D | **APPLIED 2026-09-20** | — |
 | `ensureImportHealthSchema` | `import_health_snapshots` | Workspace Import health | Probe + CREATE IF NOT EXISTS | S/I | **app SQL** | — |
 
 No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABASE_URL`, not app DDL. `crm_user_salesman` is probe-only on BI (never CREATE).
@@ -284,7 +285,7 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 | `app/lib/auth/tabPermissions.sql` | `membership_tab_permissions` | auth | BI | Pack A2 — **applied** |
 | `app/lib/auth/productAccess.sql` | `tenant_product_access` | auth | BI | **#201 LIVE** — CREATE IF NOT EXISTS + GRANT; YB/MG BI-only seed |
 | `app/lib/auth/crmRoles.sql` | `crm_user_salesman` (comment lock) | CRM book | BI | **LIVE table. GRANT only. Never CREATE. Never ALTER nte_*.** |
-| `app/lib/collections/owner-setup.sql` | all `collection_*` | Collections | BI | **#163 canonical CREATE+GRANT — applied** + logos/letterhead |
+| `app/lib/collections/owner-setup.sql` | all `collection_*` | Collections | BI | **#163 canonical CREATE+GRANT — applied** + logos/letterhead + **2026-09-20 PTP columns + exceptions** |
 | `app/lib/collections/promises.sql` | promises, notes | Collections | BI | |
 | `app/lib/collections/letter-types.sql` | letter types | Collections | BI | |
 | `app/lib/collections/letter-assignments.sql` | assignments | Collections | BI | |

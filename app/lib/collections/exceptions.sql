@@ -10,6 +10,8 @@
 --
 -- Run as the Neon owner on DATABASE_URL (not CRM_DATABASE_URL), then GRANT
 -- to the app role. Probe first; skip CREATE when the table exists.
+-- App-role CREATE omits the tenants FK: authenticator has SELECT on tenants
+-- but not REFERENCES, so a request-path CREATE with the FK fails.
 --
 -- Expected columns (app SELECT/INSERT). If a table exists but a required
 -- column is missing, ALTER ADD COLUMN — do not CREATE TABLE.
