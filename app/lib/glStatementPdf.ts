@@ -376,6 +376,23 @@ function writeCashFlow(flow: Flow, cf: CashFlowStatement) {
     8,
     { gray: 0.25, gap: 11 }
   );
+  if (cf.nonCash && cf.nonCash.length) {
+    writeWrapped(
+      flow,
+      "Non-cash: " +
+        cf.nonCash
+          .map(function (row) {
+            return row.label + " " + money(row.amount);
+          })
+          .join("; ") +
+        ".",
+      8,
+      { gray: 0.3, gap: 11 }
+    );
+  }
+  if (cf.trust && cf.trust.residualNote) {
+    writeWrapped(flow, cf.trust.residualNote, 8, { gray: 0.3, gap: 11 });
+  }
   if (cf.prior) {
     writeWrapped(
       flow,

@@ -313,10 +313,14 @@ export function uniqueSorted(values: string[]) {
 export function classifyGroup(code: string) {
   const c = String(code || "").trim().toUpperCase().replace(/\s+/g, " ");
   if (c === "B CASH" || c === "CASH") return "cash";
+  if (c === "B UNDEP" || c === "UNDEP") return "cash";
   if (c === "B AR" || c === "AR") return "ar";
   if (c === "B INV" || c === "INV" || c === "INVENTORY") return "inv";
   if (c === "B AP" || c === "AP") return "ap";
   if (c === "B OCA" || c === "OCA") return "oca";
+  if (c === "B PPD EXP" || c === "PPD EXP" || c === "PPDEXP" || c === "B PPDEXP" || c === "OTHCURRAST") {
+    return "oca";
+  }
   if (c === "B MKT" || c === "MKT") return "mkt";
   if (c === "B CCP" || c === "CCP") return "ccp";
   if (c === "B CUSTDEP" || c === "CUSTDEP") return "custdep";
