@@ -6,6 +6,7 @@ import { fileURLToPath } from "url";
 import { buildCashFlowStatement } from "./glCashFlow";
 import type { GlPeriod } from "./glLib";
 import { buildStatement } from "./glStatement";
+import { emptyBudgetScope } from "./glBudget/prefs";
 import type { GlBudgetHeader, GlBudgetLineActual } from "./glBudget/types";
 import {
   buildPackageBudgetComparison,
@@ -36,6 +37,8 @@ function header(partial: Partial<GlBudgetHeader> & { id: string; name: string })
     updatedAt: partial.updatedAt || partial.createdAt || "2026-01-01T00:00:00.000Z",
     lineCount: partial.lineCount == null ? 1 : partial.lineCount,
     totalAmount: partial.totalAmount == null ? 100 : partial.totalAmount,
+    versionKind: partial.versionKind || "original",
+    scope: partial.scope || emptyBudgetScope(partial.tenantId || "t1"),
   };
 }
 

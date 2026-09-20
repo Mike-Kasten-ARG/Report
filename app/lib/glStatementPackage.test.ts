@@ -192,7 +192,16 @@ test("single-statement PDF paginates instead of dropping overflow lines", functi
       kind: "line",
       sectionId: "other",
       indent: 1,
-      money: { current: i + 1, ytd: (i + 1) * 10, priorYear: i, variance: i + 1 - i, variancePct: null },
+      money: {
+        current: i + 1,
+        ytd: (i + 1) * 10,
+        priorYear: i,
+        budget: null,
+        variance: i + 1 - i,
+        variancePct: null,
+        vsBudget: null,
+        vsBudgetPct: null,
+      },
       accountCount: 0,
     });
   }

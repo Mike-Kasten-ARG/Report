@@ -20,8 +20,9 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const url = new URL(request.url);
     const format = parseExportFormat(request);
-    const budgetPrefs = parseBudgetPrefsQuery(url.searchParams, scoped.companyTag);
-    const budgetRefs = parseStatementPackageBudgetRefQuery(url.searchParams, scoped.companyTag);
+    const companyTag = scoped.companyTag || undefined;
+    const budgetPrefs = parseBudgetPrefsQuery(url.searchParams, companyTag);
+    const budgetRefs = parseStatementPackageBudgetRefQuery(url.searchParams, companyTag);
     const pack = await loadStatementPackage({
       request: request,
       companyTag: scoped.companyTag,

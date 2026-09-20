@@ -77,9 +77,8 @@ function monthRows(
   ];
 }
 
-function fullSpanPeriods() {
-  return []
-    .concat(monthRows(2025, 9, { cash: 50, ap: 30, psi: 10, fiscalYear: "25" }))
+function fullSpanPeriods(): GlPeriod[] {
+  return monthRows(2025, 9, { cash: 50, ap: 30, psi: 10, fiscalYear: "25" })
     .concat(monthRows(2025, 10, { cash: 60, ap: 40, psi: 15, fiscalYear: "25" }))
     .concat(monthRows(2025, 11, { cash: 70, ap: 50, psi: 20, fiscalYear: "25" }))
     .concat(monthRows(2025, 12, { cash: 80, ap: 80, psi: 45, fiscalYear: "25" }))
@@ -146,9 +145,9 @@ test("cash flow Mo / Q / YTD / PY windows use distinct GL spans and do not inven
   assert.notEqual(ni.money.ytd, ni.money.priorYear);
 
   const yearOnly = buildCashFlowStatement(
-    []
-      .concat(monthRows(2026, 11, { cash: 130, ap: 120, psi: 30 }))
-      .concat(monthRows(2026, 12, { cash: 150, ap: 150, psi: 25 })),
+    monthRows(2026, 11, { cash: 130, ap: 120, psi: 30 }).concat(
+      monthRows(2026, 12, { cash: 150, ap: 150, psi: 25 })
+    ),
     2026,
     12
   );
@@ -188,9 +187,9 @@ test("customer-delivery PDF and Excel cash flow print Mo/Q/YTD/PY and leave miss
   assert.ok(solo.toString("latin1").indexOf("Mo") >= 0);
 
   const noPy = buildCashFlowStatement(
-    []
-      .concat(monthRows(2026, 11, { cash: 130, ap: 120, psi: 30 }))
-      .concat(monthRows(2026, 12, { cash: 150, ap: 150, psi: 25 })),
+    monthRows(2026, 11, { cash: 130, ap: 120, psi: 30 }).concat(
+      monthRows(2026, 12, { cash: 150, ap: 150, psi: 25 })
+    ),
     2026,
     12
   );
