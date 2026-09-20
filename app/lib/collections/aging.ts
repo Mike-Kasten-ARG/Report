@@ -176,13 +176,14 @@ export function agingBucketSqlBounds(id: CollectionsAgingBucketId): {
   };
 }
 
+/** Lite is opt-in display enrichment only. It must never change eligible totals. */
 export function agingLiteFromSearch(searchParams: URLSearchParams): boolean {
   const raw = String(searchParams.get("lite") || searchParams.get("core") || "").trim().toLowerCase();
   if (raw === "0" || raw === "false" || raw === "no") return false;
   if (raw === "1" || raw === "true" || raw === "yes") return true;
   const full = String(searchParams.get("full") || "").trim().toLowerCase();
   if (full === "1" || full === "true" || full === "yes") return false;
-  return true;
+  return false;
 }
 
 export function parseAgingBucketParam(raw: string | null | undefined): CollectionsAgingBucketId | null {

@@ -22,7 +22,8 @@ export default function CollectionLettersChrome({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collection letters</h1>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
-        Select open invoices by aging bucket, assign a letter type, and print the PDF statement. Same-customer invoices
+        All aging is the same eligible open AR book as the Aging Dashboard (balance &gt; 0, no silent row cap).
+        Select invoices by bucket, assign a letter type, and print the PDF statement. Same-customer invoices
         share one letter with a line table, totals, due/promise context, and a remit CTA. Blast email stays one send
         per customer. Company letterhead lives on{" "}
         <Link href={COLLECTIONS_LETTERHEAD_HREF} className="text-m-accent-2 underline-offset-2 hover:underline">

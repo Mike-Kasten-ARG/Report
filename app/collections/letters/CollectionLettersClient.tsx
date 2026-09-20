@@ -120,7 +120,7 @@ export default function CollectionLettersClient({
           return letterTypes.types[0] ? letterTypes.types[0].id : "";
         });
       });
-      fetchLetterCustomers(bucket, fetch, { lite: true })
+      fetchLetterCustomers(bucket, fetch, { lite: false })
         .then(function (invoices) {
           if (cancelled) return;
           setCustomers(invoices.customers);
@@ -129,14 +129,6 @@ export default function CollectionLettersClient({
           setSource(invoices.source);
           setLoadError(invoices.status === 401 ? "Unauthorized" : invoices.error);
           setLoading(false);
-          if (!invoices.truncated || invoices.status === 401) return;
-          return fetchLetterCustomers(bucket, fetch, { lite: false }).then(function (full) {
-            if (cancelled || full.error) return;
-            setCustomers(full.customers);
-            setInvoiceCount(full.invoiceCount);
-            setBalance(full.balance);
-            setSource(full.source);
-          });
         })
         .catch(function () {
           if (cancelled) return;

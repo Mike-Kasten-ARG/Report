@@ -78,8 +78,8 @@ test("bucket path aliases decode 120+ and underscores", function () {
   assert.equal(agingLettersPath("60-90"), COLLECTIONS_LETTERS_PATH + "?bucket=" + encodeURIComponent("60-90"));
 });
 
-test("lite aging requests default on and SQL bounds keep unknown due dates in 0-30", function () {
-  assert.equal(agingLiteFromSearch(new URLSearchParams()), true);
+test("lite aging requests are opt-in and SQL bounds keep unknown due dates in 0-30", function () {
+  assert.equal(agingLiteFromSearch(new URLSearchParams()), false);
   assert.equal(agingLiteFromSearch(new URLSearchParams("lite=1")), true);
   assert.equal(agingLiteFromSearch(new URLSearchParams("lite=0")), false);
   assert.equal(agingLiteFromSearch(new URLSearchParams("full=1")), false);

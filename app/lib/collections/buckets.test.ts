@@ -4,6 +4,7 @@ import {
   COLLECTIONS_BUCKETS,
   collectionsBucketHref,
   collectionsBucketLabel,
+  collectionsBucketSqlCase,
   parseCollectionsBucket,
 } from "./buckets";
 
@@ -37,4 +38,12 @@ test("letters drill href keeps bucket query contract", function () {
   assert.equal(collectionsBucketHref("120+"), "/collections/letters?bucket=120%2B");
   assert.equal(collectionsBucketLabel(null), "All aging");
   assert.equal(collectionsBucketLabel("0-30"), "0-30 days");
+});
+
+test("bucket SQL case matches Aging half-open bands and parks unknown due dates in 0-30", function () {
+  const sql = collectionsBucketSqlCase("days_past_due");
+  assert.equal(sql.indexOf("IS NULL THEN '0-30'") >= 0, true);
+  assert.equal(sql.indexOf("< 30 THEN '0-30'") >= 0, true);
+  assert.equal(sql.indexOf("< 120 THEN '90-120'") >= 0, true);
+  assert.equal(sql.indexOf("Unknown") < 0, true);
 });
