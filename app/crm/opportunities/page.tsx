@@ -104,7 +104,9 @@ export default async function CrmOpportunitiesPage({
         </div>
       ) : (
         <OpportunityVarianceScope
-          opportunities={(openRows || []).concat(pipeline ? pipeline.opportunities : [])}
+          opportunities={(openRows as Array<{ nteCustomerId?: string | null }>).concat(
+            pipeline ? pipeline.opportunities : []
+          )}
         >
           <h2 className="mt-8 text-lg font-semibold text-white">Open opportunities</h2>
           <p className="mt-1 text-sm text-m-text-muted">
