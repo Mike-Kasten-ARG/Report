@@ -61,17 +61,22 @@ export async function loadCollectionTasks(opts: {
   };
   const AGING_UNAVAILABLE_NOTE =
     " Open AR aging is not available yet. Create a follow-up task with a customer # and date.";
-  const AGING_BUDGET_MS = 8000;
 
   async function withFollowUps(
     agingTasks: CollectionTask[],
-    extras?: { agingUnavailable?: boolean; exclusion?: EligibleTaskExclusion; population?: CollectionTaskListResult["population"] }
+    extras?: {
+      agingUnavailable?: boolean;
+      error?: string;
+      exclusion?: EligibleTaskExclusion;
+      population?: CollectionTaskListResult["population"];
+    }
   ): Promise<CollectionTaskListResult> {
     const merged = await stampAndMergeFollowUps(agingTasks, opts.tenantId);
     const tasks = filterCollectionTasks(merged, opts.filters || {});
     const agingCount = agingTasks.length;
+    const populationCount = extras && extras.population ? Number(extras.population.invoiceCount) || 0 : 0;
     let source: CollectionTaskListResult["source"] = "empty";
-    if (agingCount) source = "ar-aging";
+    if (agingCount || populationCount) source = "ar-aging";
     else if (merged.length) source = "follow-up";
     const unavailable = extras && extras.agingUnavailable ? true : undefined;
     return {
@@ -82,50 +87,31 @@ export async function loadCollectionTasks(opts: {
         COLLECTIONS_TASK_NOTE +
         (unavailable ? AGING_UNAVAILABLE_NOTE : asExclusionNote(extras && extras.exclusion)),
       agingUnavailable: unavailable,
+      error: extras && extras.error ? extras.error : undefined,
       exclusion: extras && extras.exclusion,
       population: extras && extras.population,
     };
   }
 
-  async function loadAgingTasks(): Promise<{
-    tasks: CollectionTask[];
-    exclusion: EligibleTaskExclusion;
-    population: CollectionTaskListResult["population"];
-  }> {
-    const loaded = await loadEligibleOpenArInvoices({ companyTag: opts.companyTag });
-    if (loaded.error) throw new Error(loaded.error);
+  try {
+    // Coder 1 shared population — do not add a second open-AR query here.
+    const loaded = await loadEligibleOpenArInvoices({ companyTag: String(opts.companyTag || "") });
+    if (loaded.error) {
+      return await withFollowUps([], { agingUnavailable: true, error: loaded.error });
+    }
     const projected = tasksFromEligibleInvoices(loaded.invoices);
-    return {
-      tasks: projected.tasks,
+    return await withFollowUps(projected.tasks, {
       exclusion: projected.exclusion,
       population: {
         invoiceCount: projected.population.invoiceCount,
         customerCount: projected.population.customerCount,
         balance: projected.population.balance,
       },
-    };
-  }
-
-  const followUpsStarted = stampAndMergeFollowUps([], opts.tenantId);
-  let agingTimer: ReturnType<typeof setTimeout> | undefined;
-
-  try {
-    const aging = await Promise.race([
-      loadAgingTasks(),
-      new Promise<{ tasks: CollectionTask[]; exclusion: EligibleTaskExclusion; population: CollectionTaskListResult["population"] }>(
-        function (_, reject) {
-          agingTimer = setTimeout(function () {
-            reject(new Error("aging-timeout"));
-          }, AGING_BUDGET_MS);
-        }
-      ),
-    ]);
-    if (agingTimer) clearTimeout(agingTimer);
-    return await withFollowUps(aging.tasks, { exclusion: aging.exclusion, population: aging.population });
-  } catch {
-    if (agingTimer) clearTimeout(agingTimer);
+    });
+  } catch (e) {
+    const message = e instanceof Error && e.message ? e.message : "Failed to load eligible open AR invoices.";
     try {
-      const merged = await followUpsStarted;
+      const merged = await stampAndMergeFollowUps([], opts.tenantId);
       const tasks = filterCollectionTasks(merged, opts.filters || {});
       return {
         tasks: tasks,
@@ -133,12 +119,14 @@ export async function loadCollectionTasks(opts: {
         source: merged.length ? "follow-up" : "empty",
         note: COLLECTIONS_TASK_NOTE + AGING_UNAVAILABLE_NOTE,
         agingUnavailable: true,
+        error: message,
       };
     } catch {
       return {
         ...empty,
         agingUnavailable: true,
         note: COLLECTIONS_TASK_NOTE + AGING_UNAVAILABLE_NOTE,
+        error: message,
       };
     }
   }

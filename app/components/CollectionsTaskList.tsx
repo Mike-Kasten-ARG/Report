@@ -20,6 +20,7 @@ import {
   TASK_STATUSES,
   priorityLabel,
   statusLabel,
+  taskListAgingBanner,
   type CollectionTask,
   type CollectionTaskSummary,
 } from "../lib/collections/tasks";
@@ -185,7 +186,17 @@ export default function CollectionsTaskList() {
   const summary = data?.summary || { openCount: 0, highPriority: 0, overdueBalance: 0, overdueInvoices: 0 };
   const note = data?.note || "";
   const followUps = scheduledFollowUpCount(tasks);
-  const agingUnavailable = !!data?.agingUnavailable || (!loading && data?.source === "empty");
+  const hasAgingTasks = tasks.some(function (task) {
+    return task.source === "ar-aging";
+  });
+  const agingBanner = taskListAgingBanner({
+    loading: loading,
+    agingUnavailable: !!data?.agingUnavailable,
+    source: data?.source,
+    populationInvoiceCount: data?.population?.invoiceCount,
+    hasAgingTasks: hasAgingTasks,
+  });
+  const agingUnavailable = agingBanner !== "none";
   const exclusion = data?.exclusion;
 
   return (
@@ -389,8 +400,9 @@ export default function CollectionsTaskList() {
       ) : !tasks.length ? (
         <div className="space-y-4">
           <UiEmpty>
-            No collections tasks yet. Create a follow-up task with a customer and date to place them on the
-            calendar. Aged open AR will join this list when it is available.
+            {agingBanner === "none" && exclusion && exclusion.customerCount
+              ? "No overdue customers to chase. Current open AR from the shared aging book stays on Aging and Letters. Create a follow-up with a customer # and date if you still need a calendar row."
+              : "No collections tasks yet. Create a follow-up task with a customer and date to place them on the calendar. Aged open AR will join this list when it is available."}
           </UiEmpty>
           {showCreate ? null : (
             <CollectionsCreateTaskForm

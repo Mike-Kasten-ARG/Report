@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { customer360Href } from "../mikes360/customerHref";
 import {
   agingBucketFromDue,
@@ -7,6 +9,7 @@ import {
   isCollectionsWork,
   priorityFromAging,
   summarizeCollectionTasks,
+  taskListAgingBanner,
   tasksFromArAging,
   type ArAgingCustomerRow,
 } from "./tasks";
@@ -113,4 +116,31 @@ test("filters and summary stay honest on empty or partial queues", function () {
   assert.equal(summary.highPriority, 0);
   assert.equal(summary.overdueBalance, 80);
   assert.equal(summary.overdueInvoices, 2);
+});
+
+test("Task List empty copy only when the shared eligible book is empty or unavailable", function () {
+  assert.equal(taskListAgingBanner({ loading: true, source: "empty" }), "none");
+  assert.equal(taskListAgingBanner({ agingUnavailable: true, source: "empty" }), "unavailable");
+  assert.equal(taskListAgingBanner({ source: "empty", populationInvoiceCount: 0 }), "empty");
+  assert.equal(
+    taskListAgingBanner({ source: "empty", populationInvoiceCount: 21, hasAgingTasks: false }),
+    "none"
+  );
+  assert.equal(
+    taskListAgingBanner({ source: "ar-aging", populationInvoiceCount: 21, hasAgingTasks: false }),
+    "none"
+  );
+  assert.equal(taskListAgingBanner({ source: "follow-up", populationInvoiceCount: 0 }), "empty");
+  assert.equal(taskListAgingBanner({ source: "ar-aging", hasAgingTasks: true }), "none");
+});
+
+test("Task List consumes Coder 1 loadEligibleOpenArInvoices — no parallel open-AR SQL", function () {
+  const loadTasks = readFileSync(join(process.cwd(), "app/lib/collections/loadTasks.ts"), "utf8");
+  const taskList = readFileSync(join(process.cwd(), "app/components/CollectionsTaskList.tsx"), "utf8");
+  assert.equal(loadTasks.indexOf("loadEligibleOpenArInvoices") >= 0, true);
+  assert.equal(loadTasks.indexOf("tasksFromEligibleInvoices") >= 0, true);
+  assert.equal(loadTasks.indexOf("FROM public.nte_accounting_open_ar") < 0, true);
+  assert.equal(loadTasks.indexOf("AGING_BUDGET_MS") < 0, true);
+  assert.equal(loadTasks.indexOf("loadOpenArAgingInvoices") < 0, true);
+  assert.equal(taskList.indexOf("taskListAgingBanner") >= 0, true);
 });
