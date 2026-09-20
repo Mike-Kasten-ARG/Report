@@ -55,119 +55,113 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
   "B UNDEP": "cash",
   UNDEP: "cash",
 
-  // P&L → operating via net income
-  PSI: "income",
-  COS: "income",
-  COGS: "income",
-  CGS: "income",
-  DISC: "income",
-  FRTIN: "income",
-  FRTOUT: "income",
-  PAYROLL: "income",
-  SHI: "income",
-  SFI: "income",
-  INS: "income",
-  RENT: "income",
-  TAXES: "income",
-  TECH: "income",
-  OFFICE: "income",
-  MEALS: "income",
-  "BAD DEBT": "income",
-  BANKCCFEE: "income",
-  CHARITY: "income",
-  OI: "income",
-  OIE: "income",
-  INC: "income",
-  VEREBATE: "income",
-  PCGD: "income",
-  ADVEXP: "income",
-  PROFEE: "income",
-  "INV SHR": "income",
-  "INV-SHR": "income",
-  OTHCOGS: "income",
-  UTIL: "income",
-  LEASE: "income",
-  "OFF MAINT": "income",
-  "REP MAINT": "income",
-  "TR/AU/FU": "income",
-  "TR & ENT": "income",
-  AUTO: "income",
-  TOOLS: "income",
-  "ENG FEE": "income",
+  // Operating — named CF lines (NI, dep, AR, inventory, prepaid, AP, accruals, …)
+  PSI: "operating",
+  COS: "operating",
+  COGS: "operating",
+  CGS: "operating",
+  DISC: "operating",
+  FRTIN: "operating",
+  FRTOUT: "operating",
+  PAYROLL: "operating",
+  SHI: "operating",
+  SFI: "operating",
+  INS: "operating",
+  RENT: "operating",
+  TAXES: "operating",
+  TECH: "operating",
+  OFFICE: "operating",
+  MEALS: "operating",
+  "BAD DEBT": "operating",
+  BANKCCFEE: "operating",
+  CHARITY: "operating",
+  OI: "operating",
+  OIE: "operating",
+  INC: "operating",
+  VEREBATE: "operating",
+  PCGD: "operating",
+  ADVEXP: "operating",
+  PROFEE: "operating",
+  "INV SHR": "operating",
+  "INV-SHR": "operating",
+  OTHCOGS: "operating",
+  UTIL: "operating",
+  LEASE: "operating",
+  "OFF MAINT": "operating",
+  "REP MAINT": "operating",
+  "TR/AU/FU": "operating",
+  "TR & ENT": "operating",
+  AUTO: "operating",
+  TOOLS: "operating",
+  "ENG FEE": "operating",
+  DEPR: "operating",
+  DEP: "operating",
+  DEPEXP: "operating",
+  "DEP EXP": "operating",
+  "I DEPR": "operating",
+  "I AMORT": "operating",
+  AMORT: "operating",
+  "B ACCUM DEP": "operating",
+  "ACCUM DEP": "operating",
+  ACCUMDEP: "operating",
+  "B ACCUMDEP": "operating",
+  "B AR": "operating",
+  AR: "operating",
+  CC: "operating",
+  "B INV": "operating",
+  INV: "operating",
+  INVENTORY: "operating",
+  "B PPD EXP": "operating",
+  "PPD EXP": "operating",
+  PPDEXP: "operating",
+  "B PPDEXP": "operating",
+  PREPAID: "operating",
+  "B PREPAID": "operating",
+  "B OCA": "operating",
+  OCA: "operating",
+  OTHCURRAST: "operating",
+  "B AP": "operating",
+  AP: "operating",
+  "B CCP": "operating",
+  CCP: "operating",
+  "B CUSTDEP": "operating",
+  CUSTDEP: "operating",
+  "B PRLIAB": "operating",
+  PRLIAB: "operating",
+  "B RENTPAY": "operating",
+  RENTPAY: "operating",
+  "B ACCREXP": "operating",
+  ACCREXP: "operating",
+  "B TAXPAY": "operating",
+  TAXPAY: "operating",
+  "B OTHCURLI": "operating",
+  OTHCURLI: "operating",
+  OTHCURLIA: "operating",
 
-  // Depreciation / amortization
-  DEPR: "depreciation",
-  DEP: "depreciation",
-  DEPEXP: "depreciation",
-  "DEP EXP": "depreciation",
-  "I DEPR": "depreciation",
-  "I AMORT": "depreciation",
-  AMORT: "depreciation",
-  "B ACCUM DEP": "depreciation",
-  "ACCUM DEP": "depreciation",
-  ACCUMDEP: "depreciation",
-  "B ACCUMDEP": "depreciation",
+  // Investing — named CF lines (PPE, investments, other assets)
+  "B PPE": "investing",
+  PPE: "investing",
+  FIXAST: "investing",
+  "B OTHAST": "investing",
+  OTHAST: "investing",
+  OA: "investing",
+  "B MKT": "investing",
+  MKT: "investing",
 
-  // Operating assets
-  "B AR": "op_asset",
-  AR: "op_asset",
-  CC: "op_asset",
-  "B INV": "op_asset",
-  INV: "op_asset",
-  INVENTORY: "op_asset",
-  "B PPD EXP": "op_asset",
-  "PPD EXP": "op_asset",
-  PPDEXP: "op_asset",
-  "B PPDEXP": "op_asset",
-  PREPAID: "op_asset",
-  "B PREPAID": "op_asset",
-  "B OCA": "op_asset",
-  OCA: "op_asset",
-  OTHCURRAST: "op_asset",
-
-  // Operating liabilities
-  "B AP": "op_liab",
-  AP: "op_liab",
-  "B CCP": "op_liab",
-  CCP: "op_liab",
-  "B CUSTDEP": "op_liab",
-  CUSTDEP: "op_liab",
-  "B PRLIAB": "op_liab",
-  PRLIAB: "op_liab",
-  "B RENTPAY": "op_liab",
-  RENTPAY: "op_liab",
-  "B ACCREXP": "op_liab",
-  ACCREXP: "op_liab",
-  "B TAXPAY": "op_liab",
-  TAXPAY: "op_liab",
-  "B OTHCURLI": "op_liab",
-  OTHCURLI: "op_liab",
-  OTHCURLIA: "op_liab",
-
-  // Investing
-  "B PPE": "invest",
-  PPE: "invest",
-  FIXAST: "invest",
-  "B OTHAST": "invest",
-  OTHAST: "invest",
-  OA: "invest",
-  "B MKT": "invest",
-  MKT: "invest",
-
-  // Financing
-  "B NP": "finance",
-  NP: "finance",
-  "B STDEBT": "finance",
-  STDEBT: "finance",
-  "B DISTRIB": "finance",
-  DISTRIB: "finance",
-  "B OWNDRW": "finance",
-  OWNDRW: "finance",
-  "B OPBALEQ": "finance",
-  OPBALEQ: "finance",
-  "B ADDPIC": "finance",
-  ADDPIC: "finance",
-  EQUITY: "finance",
+  // Financing — named CF lines (notes, distributions, equity)
+  "B NP": "financing",
+  NP: "financing",
+  "B STDEBT": "financing",
+  STDEBT: "financing",
+  "B DISTRIB": "financing",
+  DISTRIB: "financing",
+  "B OWNDRW": "financing",
+  OWNDRW: "financing",
+  "B OPBALEQ": "financing",
+  OPBALEQ: "financing",
+  "B ADDPIC": "financing",
+  ADDPIC: "financing",
+  EQUITY: "financing",
 
   // Closing / skip
   "B RE": "skip",
@@ -178,6 +172,111 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
   "INC SUM": "skip",
   "INCOME SUMMARY": "skip",
 };
+
+const OPERATING_INCOME: Record<string, true> = {
+  PSI: true,
+  COS: true,
+  COGS: true,
+  CGS: true,
+  DISC: true,
+  FRTIN: true,
+  FRTOUT: true,
+  PAYROLL: true,
+  SHI: true,
+  SFI: true,
+  INS: true,
+  RENT: true,
+  TAXES: true,
+  TECH: true,
+  OFFICE: true,
+  MEALS: true,
+  "BAD DEBT": true,
+  BANKCCFEE: true,
+  CHARITY: true,
+  OI: true,
+  OIE: true,
+  INC: true,
+  VEREBATE: true,
+  PCGD: true,
+  ADVEXP: true,
+  PROFEE: true,
+  "INV SHR": true,
+  "INV-SHR": true,
+  OTHCOGS: true,
+  UTIL: true,
+  LEASE: true,
+  "OFF MAINT": true,
+  "REP MAINT": true,
+  "TR/AU/FU": true,
+  "TR & ENT": true,
+  AUTO: true,
+  TOOLS: true,
+  "ENG FEE": true,
+};
+
+const OPERATING_LIAB: Record<string, true> = {
+  "B AP": true,
+  AP: true,
+  "B CCP": true,
+  CCP: true,
+  "B CUSTDEP": true,
+  CUSTDEP: true,
+  "B PRLIAB": true,
+  PRLIAB: true,
+  "B RENTPAY": true,
+  RENTPAY: true,
+  "B ACCREXP": true,
+  ACCREXP: true,
+  "B TAXPAY": true,
+  TAXPAY: true,
+  "B OTHCURLI": true,
+  OTHCURLI: true,
+  OTHCURLIA: true,
+};
+
+/** O/I/F activity → named CF line role (NI, dep, AR, AP, PPE, …). */
+export function refineOperatingRole(groupCode: string): CfMapRole {
+  const c = normalizeGroupCode(groupCode);
+  if (!c) return "op_asset";
+  if (c.indexOf("BANKCC") < 0 && (c.indexOf("DEPR") >= 0 || c.indexOf("AMORT") >= 0 || c.indexOf("ACCUM DEP") >= 0 || c.indexOf("ACCUMDEP") >= 0 || c === "DEP" || c === "DEPEXP" || c === "DEP EXP")) {
+    return "depreciation";
+  }
+  if (OPERATING_INCOME[c]) return "income";
+  if (OPERATING_LIAB[c] || c.indexOf("PAYABLE") >= 0 || c.indexOf("ACCR") >= 0) return "op_liab";
+  return "op_asset";
+}
+
+/** Place an unmapped group on a named O/I/F section — never residual. */
+export function namedUnmappedActivity(groupCode: string): "operating" | "investing" | "financing" {
+  const c = normalizeGroupCode(groupCode);
+  if (
+    c.indexOf("AST") >= 0 ||
+    c.indexOf("PPE") >= 0 ||
+    c.indexOf("FIXED") >= 0 ||
+    c.indexOf("VEHICLE") >= 0 ||
+    c.indexOf("EQUIP") >= 0 ||
+    c.indexOf("INVEST") >= 0 ||
+    c.indexOf("SECUR") >= 0 ||
+    c.indexOf("MKT") >= 0
+  ) {
+    return "investing";
+  }
+  if (
+    c.indexOf("DEBT") >= 0 ||
+    c.indexOf("NOTE") >= 0 ||
+    c.indexOf("LOAN") >= 0 ||
+    c.indexOf("MORT") >= 0 ||
+    c.indexOf("DIST") >= 0 ||
+    c.indexOf("DRAW") >= 0 ||
+    c.indexOf("DIVID") >= 0 ||
+    c.indexOf("EQUITY") >= 0 ||
+    c.indexOf("CAPITAL") >= 0 ||
+    c.indexOf("PIC") >= 0
+  ) {
+    return "financing";
+  }
+  return "operating";
+}
 
 const ROLE_VALUES: Record<CfMapRole, true> = {
   cash: true,
@@ -248,15 +347,16 @@ export function parseCashFlowMapValue(value: unknown): CashFlowMapValue | null {
   return null;
 }
 
-export function mapValueToRole(value: unknown): CfMapRole | null {
+export function mapValueToRole(value: unknown, groupCode?: string | null): CfMapRole | null {
   if (value == null) return null;
   if ((ROLE_VALUES as Record<string, true>)[value as string]) return value as CfMapRole;
-  if ((ACTIVITY_VALUES as Record<string, true>)[value as string]) {
-    return activityToRole(value as CfActivitySection);
-  }
-  const parsed = parseCashFlowMapValue(value);
+  const parsed =
+    (ACTIVITY_VALUES as Record<string, true>)[value as string]
+      ? (value as CfActivitySection)
+      : parseCashFlowMapValue(value);
   if (!parsed) return null;
   if ((ROLE_VALUES as Record<string, true>)[parsed]) return parsed as CfMapRole;
+  if (parsed === "operating") return refineOperatingRole(groupCode || "");
   return activityToRole(parsed as CfActivitySection);
 }
 
@@ -276,14 +376,14 @@ export function resolveCashFlowMapEntry(
   const merged = resolvedCashFlowMap(groupMap);
   const acct = normalizeGroupCode(glNum || "");
   if (acct) {
-    const role = mapValueToRole(merged[acct]);
+    const role = mapValueToRole(merged[acct], groupCode);
     if (role) {
       return { role: role, source: "account", key: acct, value: merged[acct] };
     }
   }
   const group = normalizeGroupCode(groupCode);
   if (group) {
-    const role = mapValueToRole(merged[group]);
+    const role = mapValueToRole(merged[group], groupCode);
     if (role) {
       return { role: role, source: "group", key: group, value: merged[group] };
     }

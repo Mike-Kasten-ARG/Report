@@ -170,16 +170,19 @@ test("unmapped leftover is named, not Reconciling items, and Coder 1 map can reh
   ];
   const dumped = buildCashFlowStatement(periods, 2026, 12);
   assert.ok(dumped);
-  const residual = lineByLabel(dumped, /B FOOAST/);
-  assert.ok(residual);
-  assert.equal(residual.kind, "residual");
+  const named = lineByLabel(dumped, /B FOOAST/);
+  assert.ok(named);
+  assert.notEqual(named.kind, "residual");
+  assert.equal(named.kind, "investing");
   assert.equal(lineByLabel(dumped, /Reconciling items/i), null);
-  assert.ok(dumped.sections.some(function (s) { return s.id === "other" && s.title === "Unexplained residual"; }));
+  assert.equal(dumped.sections.some(function (s) { return s.id === "other"; }), false);
   assert.ok(dumped.trust && dumped.trust.unmappedGroups.some(function (g) { return g.code === "B FOOAST"; }));
   assert.ok(dumped.trust && dumped.trust.unmappedAccounts.some(function (row) {
-    return row.glNum === "1800" && row.groupCode === "B FOOAST";
+    return row.glNum === "1800" && row.groupCode === "B FOOAST" && row.heuristicSection === "investing";
   }));
   assert.match(dumped.trust!.residualNote, /Unmapped GL accounts with activity/);
+  assert.equal(Math.abs(dumped.other) < 0.5, true);
+  assert.equal(dumped.investing, -30);
 
   const mapped = buildCashFlowStatement(periods, 2026, 12, { groupMap: { "B FOOAST": "investing" } });
   assert.ok(mapped);

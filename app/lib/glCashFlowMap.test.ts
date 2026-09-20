@@ -22,12 +22,18 @@ test("Coder 1 O/I/F aliases parse without inventing roles", function () {
   assert.equal(activityToRole("skip"), "equity_skip");
 });
 
-test("CODER1_CASH_FLOW_ACTIVITY_MAP covers Inform O / I / F / skip groups", function () {
+test("CODER1_CASH_FLOW_ACTIVITY_MAP uses O/I/F keys that refine to named CF lines", function () {
   assert.ok(Object.keys(CODER1_CASH_FLOW_ACTIVITY_MAP).length > 20);
+  assert.equal(CODER1_CASH_FLOW_ACTIVITY_MAP.PSI, "operating");
+  assert.equal(CODER1_CASH_FLOW_ACTIVITY_MAP["B PPD EXP"], "operating");
+  assert.equal(CODER1_CASH_FLOW_ACTIVITY_MAP["B PPE"], "investing");
+  assert.equal(CODER1_CASH_FLOW_ACTIVITY_MAP["B NP"], "financing");
+  assert.equal(CODER1_CASH_FLOW_ACTIVITY_MAP.IS, "skip");
   assert.equal(lookupCashFlowGroupMap("B CASH"), "cash");
   assert.equal(lookupCashFlowGroupMap("psi"), "income");
   assert.equal(lookupCashFlowGroupMap("B PPD EXP"), "op_asset");
   assert.equal(lookupCashFlowGroupMap("B AP"), "op_liab");
+  assert.equal(lookupCashFlowGroupMap("DEPR"), "depreciation");
   assert.equal(lookupCashFlowGroupMap("B PPE"), "invest");
   assert.equal(lookupCashFlowGroupMap("B NP"), "finance");
   assert.equal(lookupCashFlowGroupMap("IS"), "equity_skip");

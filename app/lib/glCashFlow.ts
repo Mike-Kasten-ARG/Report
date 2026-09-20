@@ -4,6 +4,7 @@ import {
   cashFlowRoleSection,
   isCashFlowMapped,
   lookupCashFlowGroupMap,
+  namedUnmappedActivity,
   normalizeGroupCode,
   type CashFlowGroupMap,
   type CashFlowMapSection,
@@ -469,12 +470,13 @@ function lineMeta(role: CfRole, kind: string, code: string): {
     }
     return { id: "finance_other", section: "financing", label: "Other financing", hint: "Other debt or equity", kind: "financing" };
   }
+  const namedSection = namedUnmappedActivity(code);
   return {
-    id: "residual_" + (code || "unknown").replace(/\s+/g, "_"),
-    section: "other",
+    id: "named_" + (code || "unknown").replace(/\s+/g, "_"),
+    section: namedSection,
     label: code || "Unmapped group",
-    hint: "Unmapped GL group — residual until the Coder 1 O/I/F map names this activity.",
-    kind: "residual",
+    hint: "Unmapped GL group with activity — named on " + namedSection + " until the O/I/F map places it. Not a residual dump.",
+    kind: namedSection === "investing" ? "investing" : namedSection === "financing" ? "financing" : "working_capital",
   };
 }
 
@@ -634,7 +636,7 @@ function statementForWindow(
         groupDesc: acc.groupDesc,
         amount: 0,
         heuristicRole: acc.role,
-        heuristicSection: cashFlowRoleSection(acc.role),
+        heuristicSection: acc.role === "other" ? namedUnmappedActivity(acc.groupCode) : cashFlowRoleSection(acc.role),
         note: unmappedAccountNote(acc.role),
       };
     }
