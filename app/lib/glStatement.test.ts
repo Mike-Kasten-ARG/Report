@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "fs";
 import type { GlPeriod } from "./glLib";
 import {
+  PL_ACTUAL_BUDGET_COLUMNS,
   STATEMENT_MONEY_COLUMNS,
   buildStatement,
   defaultLineIdForGroup,
   finishMoney,
   mappingCatalog,
   parseStatementKind,
+  parseStatementBudgetPick,
   pickStatementBudget,
   resolveLineId,
   resolveStatementAsOf,
@@ -164,6 +166,13 @@ test("pickStatementBudget prefers an active budget for the fiscal year", functio
     { versionKind: "revised" }
   );
   assert.equal(byVersion && byVersion.id, "rev");
+  const fromUrl = parseStatementBudgetPick(new URLSearchParams("budgetId=rev&versionKind=revised"));
+  assert.equal(fromUrl.budgetId, "rev");
+  assert.equal(fromUrl.versionKind, "revised");
+  const aliases = parseStatementBudgetPick(new URLSearchParams("budget=orig&version=original&scope=company"));
+  assert.equal(aliases.budgetId, "orig");
+  assert.equal(aliases.versionKind, "original");
+  assert.equal(aliases.scopeKind, "company");
 });
 
 test("period adapter uses resolveReportingPeriod from app/lib/financial-reporting", function () {
@@ -225,6 +234,14 @@ test("shared statement columns cover current, YTD, prior year, budget, and both 
   assert.equal(exportKeys.indexOf("budget") >= 0, true);
   assert.equal(exportKeys.indexOf("vsBudget") >= 0, true);
   assert.equal(exportKeys.indexOf("vsBudgetPct") >= 0, true);
+  assert.deepEqual(
+    PL_ACTUAL_BUDGET_COLUMNS.map(function (col) {
+      return col.label;
+    }),
+    ["Actual", "Budget", "Var $", "Var %"]
+  );
+  assert.equal(STATEMENT_MONEY_COLUMNS.filter(function (col) { return col.key === "current"; })[0].label, "Actual");
+  assert.equal(STATEMENT_MONEY_COLUMNS.filter(function (col) { return col.key === "vsBudget"; })[0].label, "Var $");
 });
 
 test("balance sheet recon badge is RECONCILED when the as-of trial balance ties", function () {
@@ -278,6 +295,8 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   const pdf = readFileSync(new URL("./glStatementPdf.ts", import.meta.url), "utf8");
   const load = readFileSync(new URL("./glStatementLoad.ts", import.meta.url), "utf8");
   assert.equal(view.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
+  assert.equal(view.indexOf("PL_ACTUAL_BUDGET_COLUMNS") >= 0, true);
+  assert.equal(view.indexOf("gl-statement-budget-empty") >= 0, true);
   assert.equal(view.indexOf("fmtAcct") >= 0, true);
   assert.equal(view.indexOf("fmtPct") >= 0, true);
   assert.equal(pdf.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
@@ -285,6 +304,9 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(load.indexOf("resolveStatementPeriod") >= 0, true);
   assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
+  assert.equal(load.indexOf("parseStatementBudgetPick") >= 0, true);
+  assert.equal(load.indexOf("catalog: resolved.catalog") >= 0, true);
+  assert.equal(load.indexOf("from \"app/lib/glBudget\"") >= 0, true);
   assert.equal(load.indexOf("FinancialPeriodSelector") >= 0, false);
   assert.equal(load.indexOf("loadFinancialReportingPackage") >= 0, false);
   const periodAdapter = readFileSync(new URL("./glStatementPeriod.ts", import.meta.url), "utf8");

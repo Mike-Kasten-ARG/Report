@@ -12,8 +12,10 @@ import { CardShell } from "./chrome";
 import GlStatementPackageButton from "./GlStatementPackageButton";
 import StatementChrome from "./StatementChrome";
 import StatementLayoutPicker from "./StatementLayoutPicker";
+import { UiEmpty } from "./UiStates";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
 import {
+  PL_ACTUAL_BUDGET_COLUMNS,
   STATEMENT_MONEY_COLUMNS,
   statementColumnValue,
   type BuiltStatement,
@@ -193,8 +195,17 @@ export default function GlStatementView({
       }
     >
       <p className="text-xs text-commentary mb-4">
-        {scope.note} {data.recon.note} Click a number to expand accounts, then open monthly activity.
+        {scope.note} {data.recon.note} Click a number to expand accounts, then open monthly activity. P&L compare:{" "}
+        {PL_ACTUAL_BUDGET_COLUMNS.map(function (col, i) {
+          return (i ? " / " : "") + col.label;
+        }).join("")}
+        {data.budget && data.budget.allocated ? " · Annual budget is spread across fiscal periods P01–P12." : ""}.
       </p>
+      {data.budget && data.budget.state !== "ok" ? (
+        <div className="mb-4" data-testid="gl-statement-budget-empty">
+          <UiEmpty>{data.budget.message}</UiEmpty>
+        </div>
+      ) : null}
 
       <CardShell padded={false}>
         <div className="overflow-auto">
