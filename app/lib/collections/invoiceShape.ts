@@ -215,7 +215,7 @@ export async function fetchLetterCustomers(
   fetcher: typeof fetch = fetch,
   opts?: { lite?: boolean }
 ): Promise<LetterInvoicesPayload & { error: string | null; status: number }> {
-  const lite = opts && opts.lite === true;
+  const lite = !!(opts && opts.lite === true);
   let lastError = "Aging invoices API unavailable";
   let lastStatus = 0;
   for (let i = 0; i < AGING_INVOICE_PATHS.length; i++) {
