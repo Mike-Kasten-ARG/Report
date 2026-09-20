@@ -2,25 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import CrmActivityTypeChip from "../../components/crm/CrmActivityTypeChip";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
+import CrmTodaySalespersonCard from "../../components/crm/CrmTodaySalespersonCard";
 import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { UiError } from "../../components/UiStates";
 import {
   CRM_TODAY_API,
-  formatCrmDay,
   splitTodayFollowUps,
   todayEmptyCopy,
-  todayItemEntityKind,
-  todayItemTitle,
   todaySummaryCopy,
   type CrmTodayItem,
 } from "../../lib/crm/activitiesMvpModel";
+import { parseCrmFieldFollowUpKind, type CrmFieldFollowUp } from "../../lib/crm/fieldPath";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { demoCacheFlag } from "../../lib/format/dashCache";
-import { displayText } from "../../lib/format/quality";
 import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
+import { todaySalespersonLabels } from "../../lib/crm/todayPresentation";
 
 type TodayDeskCachePayload = {
   followUps: CrmTodayItem[];
@@ -30,6 +28,32 @@ type TodayDeskCachePayload = {
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+}
+
+function asFieldRow(row: CrmTodayItem): CrmFieldFollowUp {
+  const labels = todaySalespersonLabels(row);
+  return {
+    id: row.id,
+    date: row.date,
+    followUpAt: row.followUpAt,
+    dueAt: row.followUpAt,
+    dueStamp: row.followUpAt,
+    kind: parseCrmFieldFollowUpKind(row.kind || row.type),
+    title: labels.title,
+    body: row.body,
+    completed: false,
+    accountId: row.accountCustNum || row.accountId,
+    accountName: labels.customer,
+    opportunityId: row.opportunityId,
+    opportunityName: labels.opportunity,
+    stage: row.stage || "",
+    nextAction: labels.reason,
+    contactId: row.contactId || row.contact_id || "",
+    contactName: labels.contact,
+    phone: labels.phone,
+    href: row.href,
+    activityId: row.id,
+  };
 }
 
 function TodayGroup({
@@ -50,35 +74,11 @@ function TodayGroup({
           {items.length}
         </p>
       </div>
-      <ul className="mt-3 space-y-2">
+      <ol className="mt-3 space-y-3">
         {items.map(function (row) {
-          const entity = todayItemEntityKind(row);
-          return (
-            <li key={row.id}>
-              <Link
-                href={row.href}
-                className="block rounded-xl border border-m-border bg-m-card/55 px-4 py-3.5 transition-colors hover:border-m-accent/60 hover:bg-m-card focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent/50"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <CrmActivityTypeChip type={row.type} label={row.label} />
-                    <span className="text-[11px] font-medium uppercase tracking-wide text-m-text-muted">
-                      {entity === "opportunity" ? "Opportunity" : "Account"}
-                    </span>
-                  </div>
-                  <p className={"text-xs font-medium tabular-nums " + (overdue ? "text-amber-200" : "text-white")}>
-                    {formatCrmDay(row.followUpAt)}
-                  </p>
-                </div>
-                <p className="mt-2 text-sm font-medium text-white">{displayText(todayItemTitle(row))}</p>
-                {row.body ? (
-                  <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-m-text-muted">{displayText(row.body)}</p>
-                ) : null}
-              </Link>
-            </li>
-          );
+          return <CrmTodaySalespersonCard key={row.id} row={asFieldRow(row)} overdue={overdue} />;
         })}
-      </ul>
+      </ol>
     </section>
   );
 }

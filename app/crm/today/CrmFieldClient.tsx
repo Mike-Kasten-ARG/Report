@@ -5,15 +5,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmNearMeControl from "../../components/crm/CrmNearMeControl";
 import CrmTodayLogSlot from "../../components/crm/CrmTodayLogSlot";
-import CrmTodayStageSlot from "../../components/crm/CrmTodayStageSlot";
-import PrepThisMeetingButton from "../../components/crm/PrepThisMeetingButton";
+import CrmTodaySalespersonCard from "../../components/crm/CrmTodaySalespersonCard";
 import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
 import { UiError } from "../../components/UiStates";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import {
   applyNearMeDistances,
-  crmFieldFollowUpKindLabel,
   fieldEmptyCopy,
   formatFieldDateLabel,
   formatFieldMiles,
@@ -23,9 +21,9 @@ import {
 import { fetchFieldFollowUps } from "../../lib/crm/fieldPathClient";
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { demoCacheFlag } from "../../lib/format/dashCache";
-import { displayCompanyName, displayText } from "../../lib/format/quality";
 import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
+import { followUpWithSalespersonLabels } from "../../lib/crm/todayPresentation";
 
 type TodayCachePayload = {
   followUps: CrmFieldFollowUp[];
@@ -33,11 +31,6 @@ type TodayCachePayload = {
 };
 
 type FilterId = "all" | "calls" | "opps";
-
-function telHref(phone: string): string {
-  const raw = String(phone || "").replace(/[^\d+]/g, "");
-  return raw ? "tel:" + raw : "";
-}
 
 type CrmFieldClientProps = {
   initialDate: string;
@@ -129,13 +122,26 @@ export default function CrmFieldClient({
       fetchCrmAccounts({ lite: true, origin: nearMe.origin }).then(function (data) {
         if (cancelled) return;
         const distances: Record<string, number> = {};
+        const names: Record<string, { accountName: string; phone: string }> = {};
         for (let i = 0; i < data.accounts.length; i++) {
           const account = data.accounts[i];
-          if (account.distanceMiles == null || !Number.isFinite(account.distanceMiles)) continue;
-          distances[account.nteCustomerId] = account.distanceMiles;
+          if (account.distanceMiles != null && Number.isFinite(account.distanceMiles)) {
+            distances[account.nteCustomerId] = account.distanceMiles;
+          }
+          names[account.nteCustomerId] = { accountName: account.name, phone: account.phone };
+          if (account.informCustomerId) names[account.informCustomerId] = names[account.nteCustomerId];
+          if (account.accountNumber) names[account.accountNumber] = names[account.nteCustomerId];
         }
         setRows(function (prev) {
-          return applyNearMeDistances(prev, distances);
+          const withMiles = applyNearMeDistances(prev, distances);
+          return withMiles.map(function (row) {
+            const hit = names[row.accountId];
+            if (!hit) return row;
+            return followUpWithSalespersonLabels(row, {
+              accountName: row.accountName || hit.accountName,
+              phone: row.phone || hit.phone,
+            });
+          });
         });
       });
       return function () {
@@ -240,73 +246,18 @@ export default function CrmFieldClient({
       ) : (
         <ol className="mt-5 space-y-3">
           {visible.map(function (row) {
-            const callHref = telHref(row.phone);
             const logType = row.kind === "email" || row.kind === "note" ? row.kind : "call";
             return (
-              <li key={row.id} className={"ui-card px-4 py-3 " + (row.completed ? "opacity-60" : "")}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-m-accent">
-                      {crmFieldFollowUpKindLabel(row.kind)}
-                      {row.stage ? " · " + row.stage : ""}
-                      {nearMe.status === "ready" ? " · " + formatFieldMiles(row.distanceMiles) : ""}
-                    </p>
-                    <Link href={row.href} className="mt-1 block text-base font-semibold text-white hover:text-m-accent">
-                      {displayCompanyName(row.title, { empty: "" }) || displayText(row.title)}
-                    </Link>
-                    {row.accountName && row.accountName !== row.title ? (
-                      <p className="mt-0.5 text-sm text-m-text-muted">{displayCompanyName(row.accountName)}</p>
-                    ) : null}
-                    {row.nextAction || row.body ? (
-                      <p className="mt-2 line-clamp-2 text-sm text-m-text">
-                        {displayText(row.nextAction || row.body)}
-                      </p>
-                    ) : null}
-                    {row.followUpAt ? (
-                      <p className="mt-1 text-xs text-m-text-muted">{formatFieldDateLabel(row.followUpAt)}</p>
-                    ) : null}
-                  </div>
-                  {row.completed ? <p className="text-xs text-m-text-muted">Done</p> : null}
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {callHref ? (
-                    <a href={callHref} className="ui-btn-primary inline-flex min-h-11 items-center justify-center px-3 text-sm">
-                      Call
-                    </a>
-                  ) : null}
-                  <CrmTodayLogSlot
-                    accountId={row.accountId}
-                    accountName={row.accountName}
-                    opportunityId={row.opportunityId}
-                    opportunityName={row.opportunityName}
-                    followUpAt={row.followUpAt || date}
-                    type={logType}
-                    onLogged={load}
-                  />
-                  <PrepThisMeetingButton
-                    accountId={row.accountId}
-                    accountName={row.accountName}
-                    opportunityName={row.opportunityName}
-                    followUpAt={row.followUpAt || date}
-                    label="Prep"
-                    className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm"
-                  />
-                  <Link href={row.href} className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm">
-                    Open
-                  </Link>
-                </div>
-                {row.opportunityId ? (
-                  <div className="mt-2">
-                    <CrmTodayStageSlot
-                      opportunityId={row.opportunityId}
-                      stage={row.stage}
-                      nextAction={row.nextAction}
-                      nextActionAt={row.followUpAt || date}
-                      onChanged={load}
-                    />
-                  </div>
-                ) : null}
-              </li>
+              <CrmTodaySalespersonCard
+                key={row.id}
+                row={row}
+                date={date}
+                logType={logType}
+                showPrep
+                showStage
+                kindExtra={nearMe.status === "ready" ? formatFieldMiles(row.distanceMiles) : ""}
+                onChanged={load}
+              />
             );
           })}
         </ol>

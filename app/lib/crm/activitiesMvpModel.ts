@@ -4,10 +4,11 @@
  * Hard rule: no commission fields or copy. Not a CRM object.
  */
 
-import { isJunkPlaceholder, polishStoredText } from "../format/quality";
+import { polishStoredText } from "../format/quality";
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { crmRouteStatus } from "./schemaErrors";
+import { todayItemTitle as salespersonTodayTitle } from "./todayPresentation";
 
 export const CRM_ACTIVITIES_TABLE = "public.crm_activities";
 export const CRM_TODAY_HREF = "/crm/today";
@@ -47,6 +48,19 @@ export type CrmTodayItem = CrmFollowUp & {
   next_action?: string;
   /** Live public.crm_opportunities.stage — same source as opp detail. */
   stage?: string;
+  title?: string;
+  name?: string;
+  accountName?: string;
+  account_name?: string;
+  opportunityName?: string;
+  opportunity_name?: string;
+  contactId?: string;
+  contact_id?: string;
+  contactName?: string;
+  contact_name?: string;
+  phone?: string;
+  phoneNumber?: string;
+  phone_number?: string;
 };
 
 const TYPE_ALIASES: Record<string, CrmActivityType> = {
@@ -407,10 +421,23 @@ export function applyLiveOpportunityStages<T extends { opportunityId?: string | 
   return out;
 }
 
-export function todayItemTitle(row: Pick<CrmTodayItem, "opportunityId" | "accountCustNum">): string {
-  const opp = isJunkPlaceholder(row.opportunityId) ? "" : text(row.opportunityId);
-  const acct = isJunkPlaceholder(row.accountCustNum) ? "" : text(row.accountCustNum);
-  return opp || acct || "Open";
+export function todayItemTitle(
+  row: Pick<CrmTodayItem, "opportunityId" | "accountCustNum"> &
+    Partial<
+      Pick<
+        CrmTodayItem,
+        | "title"
+        | "name"
+        | "accountName"
+        | "account_name"
+        | "opportunityName"
+        | "opportunity_name"
+        | "contactName"
+        | "contact_name"
+      >
+    >
+): string {
+  return salespersonTodayTitle(row);
 }
 
 export function todaySummaryCopy(opts: { asOf?: string; overdue: number; dueToday: number }): string {

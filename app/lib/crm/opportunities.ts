@@ -685,6 +685,70 @@ export async function getCrmOpportunity(opts: {
   };
 }
 
+export type CrmOpportunityTodayLabel = {
+  id: string;
+  name: string;
+  accountName: string;
+  nteCustomerId: string;
+  contactId: string;
+  stage: string;
+};
+
+/** Live opportunity name / account / contact for Today salesperson cards. */
+export async function listCrmOpportunityTodayLabels(opts: {
+  tenantId: string;
+  opportunityIds: string[];
+}): Promise<Record<string, CrmOpportunityTodayLabel>> {
+  const unique: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < opts.opportunityIds.length; i++) {
+    const id = textField(opts.opportunityIds[i]);
+    if (!id) continue;
+    const key = id.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    unique.push(id);
+  }
+  if (!unique.length) return {};
+  const sql = getCrmSql() as any;
+  const cols = await loadOpportunityColumns(sql);
+  const cust = await loadCustomerColumns(sql);
+  const params: unknown[] = [];
+  const placeholders: string[] = [];
+  for (let i = 0; i < unique.length; i++) {
+    params.push(unique[i]);
+    placeholders.push("LOWER(TRIM($" + params.length + "::text))");
+  }
+  const where = [
+    "LOWER(TRIM(o." + ident(cols.id) + "::text)) IN (" + placeholders.join(", ") + ")",
+    tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o"),
+  ];
+  const rows = await queryRows(
+    sql,
+    `SELECT ${opportunitySelect(cols, cust)}
+     FROM public.crm_opportunities o
+     ${opportunityJoin(cols, cust)}
+     WHERE ${where.join(" AND ")}`,
+    params
+  );
+  const out: Record<string, CrmOpportunityTodayLabel> = {};
+  for (let i = 0; i < rows.length; i++) {
+    const mapped = mapOpportunity(rows[i]);
+    if (!mapped) continue;
+    const label: CrmOpportunityTodayLabel = {
+      id: mapped.id,
+      name: mapped.name === "Untitled opportunity" ? "" : mapped.name,
+      accountName: mapped.accountName,
+      nteCustomerId: mapped.nteCustomerId,
+      contactId: mapped.contactId,
+      stage: mapped.stage,
+    };
+    out[mapped.id] = label;
+    out[mapped.id.toLowerCase()] = label;
+  }
+  return out;
+}
+
 /** Live crm_opportunities.stage for Today cards — same column probe as getCrmOpportunity. */
 export async function listCrmOpportunityStages(opts: {
   tenantId: string;

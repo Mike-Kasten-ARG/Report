@@ -18,6 +18,7 @@ import {
   type CrmOpportunityStage,
 } from "./opportunityModel";
 import { crmOpportunityHref } from "./opportunityRoutes";
+import { applyTodaySalespersonLabels, isDateOnlyStamp } from "./todayPresentation";
 
 export { CRM_FIELD_HREF, CRM_TODAY_HREF };
 
@@ -77,6 +78,8 @@ export type CrmFieldFollowUp = {
   href: string;
   activityId: string;
   distanceMiles?: number | null;
+  /** Original follow-up stamp (ISO) so Today can show due time. */
+  dueStamp?: string;
 };
 
 export type CrmFieldNextActionWrite = {
@@ -356,27 +359,47 @@ export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
           : row.type != null
             ? row.type
             : row.noteType;
+  const rawDue =
+    firstText(row, ["dueAt", "due_at", "followUpAt", "follow_up_at", "dueStamp", "due_stamp"]) || followUpAt || date;
+  const dueDay = followUpAt || date;
+  const stamped = applyTodaySalespersonLabels({
+    id: id,
+    kind: parseCrmFieldFollowUpKind(kindSource),
+    title: firstText(row, ["title", "name", "subject"]),
+    name: firstText(row, ["name", "opportunityName", "opportunity_name"]),
+    body: firstText(row, ["body", "nextAction", "next_action", "notes"]),
+    nextAction: firstText(row, ["nextAction", "next_action"]),
+    accountName: firstText(row, ["accountName", "account_name"]),
+    opportunityName: firstText(row, ["opportunityName", "opportunity_name"]),
+    contactName: firstText(row, ["contactName", "contact_name"]),
+    phone: firstText(row, ["phone", "phoneNumber", "phone_number"]),
+    accountCustNum: accountId,
+    opportunityId: opportunityId,
+    followUpAt: rawDue,
+    dueAt: rawDue,
+  });
   const followUp: CrmFieldFollowUp = {
     id: id,
     date: date,
-    followUpAt: followUpAt || date,
-    dueAt: followUpAt || date,
+    followUpAt: dueDay,
+    dueAt: dueDay,
     kind: parseCrmFieldFollowUpKind(kindSource),
-    title: firstText(row, ["title", "name", "subject", "accountName", "opportunityName"]) || id,
+    title: stamped.title,
     body: firstText(row, ["body", "nextAction", "next_action", "notes"]),
     completed: boolish(row.completed != null ? row.completed : row.status),
     accountId: accountId,
-    accountName: firstText(row, ["accountName", "account_name"]),
+    accountName: stamped.accountName,
     opportunityId: opportunityId,
-    opportunityName: firstText(row, ["opportunityName", "opportunity_name", "name"]),
+    opportunityName: stamped.opportunityName,
     stage: firstText(row, ["stage", "opp_stage", "oppStage", "pipeline_stage"]),
-    nextAction: firstText(row, ["nextAction", "next_action"]),
+    nextAction: stamped.nextAction,
     contactId: firstText(row, ["contactId", "contact_id"]),
-    contactName: firstText(row, ["contactName", "contact_name"]),
-    phone: firstText(row, ["phone", "phoneNumber", "phone_number"]),
+    contactName: stamped.contactName,
+    phone: stamped.phone,
     href: text(row.href, href),
     activityId: firstText(row, ["activityId", "activity_id"]),
   };
+  if (rawDue && !isDateOnlyStamp(rawDue)) followUp.dueStamp = rawDue;
   if (Number.isFinite(miles)) followUp.distanceMiles = miles;
   return followUp;
 }
@@ -453,21 +476,29 @@ export function fieldActivityFromNote(note: CrmActivityNote): CrmFieldActivity {
 
 export function followUpFromOpportunity(opp: CrmOpportunity, today: string): CrmFieldFollowUp {
   const due = parseIsoDateParam(opp.closeDate, today);
+  const stamped = applyTodaySalespersonLabels({
+    accountName: opp.accountName,
+    opportunityName: opp.name,
+    name: opp.name,
+    nextAction: opp.nextAction || opp.notes,
+    body: opp.notes,
+    followUpAt: due || today,
+  });
   return {
     id: "opp:" + opp.id,
     date: due || today,
     followUpAt: due || today,
     dueAt: due,
     kind: "next_action",
-    title: opp.name || opp.accountName || opp.id,
+    title: stamped.title,
     body: opp.notes,
     completed: false,
     accountId: opp.nteCustomerId,
-    accountName: opp.accountName,
+    accountName: stamped.accountName,
     opportunityId: opp.id,
-    opportunityName: opp.name,
+    opportunityName: stamped.opportunityName,
     stage: opp.stage,
-    nextAction: opp.notes,
+    nextAction: stamped.nextAction || opp.notes,
     contactId: opp.contactId,
     contactName: "",
     phone: "",
@@ -484,7 +515,13 @@ export function followUpFromActivity(note: CrmActivityNote, today: string): CrmF
     followUpAt: date,
     dueAt: date,
     kind: parseCrmFieldFollowUpKind(note.noteType),
-    title: note.entityName || note.subject || note.id,
+    title: applyTodaySalespersonLabels({
+      accountName: note.entityType === "account" ? note.entityName : "",
+      opportunityName: note.entityType === "opportunity" ? note.entityName : "",
+      contactName: note.entityType === "contact" ? note.entityName : "",
+      subject: note.subject,
+      body: note.body,
+    }).title,
     body: note.body,
     completed: false,
     accountId: note.nteCustomerId,

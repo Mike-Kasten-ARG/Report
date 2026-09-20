@@ -5,6 +5,7 @@
  *   patchOpportunityNextAction(opportunityId, { stage, nextAction, nextActionAt })
  */
 import { applyLiveOpportunityStages } from "./activitiesMvpModel";
+import { followUpWithSalespersonLabels } from "./todayPresentation";
 import { fetchCrmActivity, postCrmActivity } from "./activityClient";
 import type { CrmActivityNote, CrmActivityNoteType } from "./activityModel";
 import { mapCrmActivityRow } from "./activityModel";
@@ -397,11 +398,15 @@ async function stampFollowUpsWithLiveOpportunityStages(
   } catch {
     listed = { opportunities: [] };
   }
+  const oppsById: Record<string, CrmOpportunity> = {};
   for (let i = 0; i < listed.opportunities.length; i++) {
     const opp = listed.opportunities[i];
     const id = text(opp.id);
+    if (!id) continue;
+    oppsById[id] = opp;
+    oppsById[id.toLowerCase()] = opp;
     const stage = todayStageChipValue(opp.stage) || text(opp.stage);
-    if (!id || !stage) continue;
+    if (!stage) continue;
     stages[id] = parseOpportunityStage(stage);
     stages[id.toLowerCase()] = parseOpportunityStage(stage);
   }
@@ -418,7 +423,18 @@ async function stampFollowUpsWithLiveOpportunityStages(
     stages[id] = parseOpportunityStage(one.stage);
     stages[id.toLowerCase()] = parseOpportunityStage(one.stage);
   }
-  return applyLiveOpportunityStages(followUps, stages);
+  const staged = applyLiveOpportunityStages(followUps, stages);
+  return staged.map(function (row) {
+    const opp = row.opportunityId ? oppsById[row.opportunityId] || oppsById[row.opportunityId.toLowerCase()] : null;
+    if (!opp) return row;
+    return followUpWithSalespersonLabels(row, {
+      accountName: row.accountName || opp.accountName,
+      opportunityName: row.opportunityName || opp.name,
+      name: opp.name,
+      contactId: row.contactId || opp.contactId,
+      nextAction: row.nextAction || opp.nextAction || opp.notes,
+    });
+  });
 }
 
 export async function fetchOpenOpportunities(
