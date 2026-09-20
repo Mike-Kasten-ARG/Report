@@ -291,11 +291,11 @@ test("account-level groupMap override rehomes one GL number and clears it from u
     period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 70 }),
     period({ glNum: "1800", groupCode: "B FOOAST", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 30 }),
   ];
-  const stmt = buildCashFlowStatement(periods, 2026, 12, { groupMap: { "1800": "I" } });
+  const stmt = buildCashFlowStatement(periods, 2026, 12, { groupMap: { "1800": "investing" } });
   assert.ok(stmt);
   assert.equal(stmt.investing, -30);
   assert.equal(stmt.trust && stmt.trust.unmappedAccounts.length, 0);
-  assert.equal(cashFlowRole("B FOOAST", "BS", { "1800": "I" }, "1800"), "invest");
+  assert.equal(cashFlowRole("B FOOAST", "BS", { "1800": "investing" }, "1800"), "invest");
 });
 
 test("zero-activity unmapped accounts are not listed", function () {
