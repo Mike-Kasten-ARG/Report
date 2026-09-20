@@ -33,7 +33,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
           </Suspense>
         }
       />
-      <main className="relative z-0 flex-1">{children}</main>
+      <main className="relative z-0 min-w-0 flex-1 overflow-x-hidden">{children}</main>
       <CrmAskMikeHost />
       <CrmMeetingPrepHost />
     </div>

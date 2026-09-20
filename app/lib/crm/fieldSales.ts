@@ -1,6 +1,7 @@
 /**
  * Mobile field-sales polish — client-safe.
  * Route list, tap-to-call, voice notes, visit outcomes, and next follow-up dates.
+ * Call / Log / Reschedule / Open stay the same book actions as Today.
  * Persist through existing CRM activities / next_action APIs. No commissions. No NTE_* ALTER.
  */
 
@@ -21,6 +22,17 @@ export const CRM_FIELD_SALES_QUEUE_KEY = "askmike.crm.fieldSalesQueue";
 export const CRM_ROUTE_NEARBY_LIMIT = 12;
 export const CRM_VOICE_NOTE_SUBJECT = "Voice note";
 
+export const CRM_FIELD_QUICK_ACTIONS_SLOT = "field-quick-actions";
+export const CRM_FIELD_STICKY_SLOT = "field-sticky-actions";
+export const CRM_FIELD_QUICK_ACTION_LABELS = ["Call", "Log", "Reschedule", "Open"] as const;
+
+/** Two equal columns on a phone; wrap in a row from sm up so desktop cards stay compact. */
+export const CRM_FIELD_ACTION_GRID_CLASS = "grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap";
+
+/** 44px tap target, full-width in the phone grid, auto-width on desktop. */
+export const CRM_FIELD_ACTION_CLASS =
+  "inline-flex min-h-11 w-full items-center justify-center px-3 text-sm sm:w-auto";
+
 export function crmRouteHref(opts?: { date?: string | null }): string {
   const date = parseIsoDateParam(opts && opts.date);
   return date ? CRM_ROUTE_HREF + "?date=" + encodeURIComponent(date) : CRM_ROUTE_HREF;
@@ -30,7 +42,16 @@ export function crmTelHref(phone: unknown): string {
   const raw = String(phone == null ? "" : phone).replace(/[^\d+]/g, "");
   if (!raw) return "";
   if (raw === "+") return "";
-  return "tel:" + raw;
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 7) return "";
+  return raw.charAt(0) === "+" ? "tel:" + raw : "tel:" + digits;
+}
+
+export function crmFieldOpenLabel(kind: "account" | "opportunity" | "contacts" | "record"): string {
+  if (kind === "account") return "Open account";
+  if (kind === "opportunity") return "Open";
+  if (kind === "contacts") return "Open";
+  return "Open";
 }
 
 export const CRM_VISIT_OUTCOME_IDS = [

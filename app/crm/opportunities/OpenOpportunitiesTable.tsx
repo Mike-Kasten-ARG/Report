@@ -70,13 +70,84 @@ export default function OpenOpportunitiesTable({
   }
 
   return (
-    <div>
+    <div className="min-w-0">
       {error ? (
         <p className="mb-3 text-sm text-red-300" role="alert">
           {error}
         </p>
       ) : null}
-      <div className="overflow-x-auto table-scroll">
+      <ul className="space-y-3 lg:hidden">
+        {opportunities.map(function (opp) {
+          const busy = pendingId === opp.id;
+          const stale = "stale" in opp ? !!opp.stale : false;
+          return (
+            <li
+              key={opp.id}
+              className={
+                "min-w-0 overflow-hidden rounded-xl border border-m-border bg-m-dark/70 p-4 " +
+                (stale ? "border-l-2 border-l-red-500 bg-red-500/[0.06]" : "")
+              }
+              data-stale={stale ? "1" : "0"}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <Link
+                  href={crmOpportunityHref(opp.id)}
+                  className="min-w-0 break-words text-base font-semibold text-white hover:text-m-accent"
+                >
+                  {displayCompanyName(opp.name, { empty: "Untitled opportunity" })}
+                </Link>
+                <OpportunityStaleBadge mark={"stale" in opp ? opp : null} />
+              </div>
+              {opp.accountHref ? (
+                <Link href={opp.accountHref} className="mt-1 block truncate text-sm text-m-accent">
+                  {displayCompanyName(opp.accountName, { empty: "" }) || opp.nteCustomerId || "—"}
+                </Link>
+              ) : (
+                <p className="mt-1 truncate text-sm text-m-text-muted">{displayCompanyName(opp.accountName)}</p>
+              )}
+              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                <p className="text-white/90">{opp.stage}</p>
+                <p className="text-right tabular-nums text-white/90">{formatCrmMoney(opp.amount)}</p>
+                <p className="text-m-text-muted">{displayCrmOwner(opp.owner)}</p>
+                <p className="text-right text-m-text-muted">{formatDate(opp.closeDate)}</p>
+              </div>
+              <div className="mt-3">
+                <OpportunitySoftnessChip
+                  softness={opp.nteCustomerId ? variance.byId[opp.nteCustomerId] || null : null}
+                  loading={variance.loading}
+                  size="card"
+                />
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Link href={crmOpportunityHref(opp.id)} className="ui-btn min-h-11 w-full px-3 text-sm">
+                  Open
+                </Link>
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-green-500/40 bg-green-500/15 px-3 text-sm font-medium text-green-300 hover:bg-green-500/25 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={function () {
+                    markStage(opp, "Won");
+                  }}
+                >
+                  Won
+                </button>
+                <button
+                  type="button"
+                  className="col-span-2 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-red-500/40 bg-red-500/15 px-3 text-sm font-medium text-red-300 hover:bg-red-500/25 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={function () {
+                    markStage(opp, "Lost");
+                  }}
+                >
+                  Lost
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto table-scroll lg:block">
         <table className="w-full min-w-[60rem] text-sm">
           <thead>
             <tr className="border-b border-m-border">

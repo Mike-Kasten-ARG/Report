@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   addCalendarDays,
   composeRouteStops,
+  crmFieldOpenLabel,
   crmRouteHref,
   crmTelHref,
   crmVisitOutcome,
@@ -17,12 +18,21 @@ import {
   routeEmptyCopy,
   visitOutcomeBody,
   voiceNoteBody,
+  CRM_FIELD_ACTION_CLASS,
+  CRM_FIELD_ACTION_GRID_CLASS,
+  CRM_FIELD_QUICK_ACTION_LABELS,
+  CRM_FIELD_QUICK_ACTIONS_SLOT,
+  CRM_FIELD_STICKY_SLOT,
   CRM_ROUTE_HREF,
   CRM_VISIT_OUTCOMES,
 } from "./fieldSales";
 import type { CrmFieldFollowUp } from "./fieldPath";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+function read(rel: string) {
+  return readFileSync(join(here, rel), "utf8");
+}
 
 function followUp(partial: Partial<CrmFieldFollowUp>): CrmFieldFollowUp {
   return {
@@ -50,9 +60,13 @@ function followUp(partial: Partial<CrmFieldFollowUp>): CrmFieldFollowUp {
 }
 
 test("tap-to-call strips junk and keeps a leading plus", function () {
+  assert.equal(crmTelHref("4045550100"), "tel:4045550100");
   assert.equal(crmTelHref("(404) 555-0100"), "tel:4045550100");
   assert.equal(crmTelHref("+1 404 555 0100"), "tel:+14045550100");
+  assert.equal(crmTelHref("+1 404-555-0100"), "tel:+14045550100");
+  assert.equal(crmTelHref("555"), "");
   assert.equal(crmTelHref("  "), "");
+  assert.equal(crmTelHref(""), "");
   assert.equal(crmTelHref(null), "");
 });
 
@@ -126,11 +140,11 @@ test("offline queue is JSON-only and drops bad rows", function () {
 });
 
 test("field-sales UI reuses Today persist helpers and never invents CrmFieldVoiceButton", function () {
-  const voice = readFileSync(join(here, "../../components/crm/CrmVoiceNoteSlot.tsx"), "utf8");
-  const outcome = readFileSync(join(here, "../../components/crm/CrmVisitOutcomeSlot.tsx"), "utf8");
-  const route = readFileSync(join(here, "../../crm/route/CrmRouteClient.tsx"), "utf8");
-  const page = readFileSync(join(here, "../../crm/route/page.tsx"), "utf8");
-  const card = readFileSync(join(here, "../../components/crm/CrmTodaySalespersonCard.tsx"), "utf8");
+  const voice = read("../../components/crm/CrmVoiceNoteSlot.tsx");
+  const outcome = read("../../components/crm/CrmVisitOutcomeSlot.tsx");
+  const route = read("../../crm/route/CrmRouteClient.tsx");
+  const page = read("../../crm/route/page.tsx");
+  const card = read("../../components/crm/CrmTodaySalespersonCard.tsx");
   const src = voice + outcome + route + page + card;
   assert.match(voice, /persistFieldSalesWrite/);
   assert.match(voice, /speechRecognitionCtor/);
@@ -148,4 +162,65 @@ test("field-sales UI reuses Today persist helpers and never invents CrmFieldVoic
   assert.doesNotMatch(src, /CREATE TABLE/);
   assert.doesNotMatch(src, /Hermes/i);
   assert.equal(existsSync(join(here, "../../components/crm/CrmFieldVoiceButton.tsx")), false);
+});
+
+test("field-sales tel hrefs stay tap-to-call and skip junk numbers", function () {
+  assert.deepEqual(CRM_FIELD_QUICK_ACTION_LABELS, ["Call", "Log", "Reschedule", "Open"]);
+  assert.equal(CRM_FIELD_QUICK_ACTIONS_SLOT, "field-quick-actions");
+  assert.equal(CRM_FIELD_STICKY_SLOT, "field-sticky-actions");
+  assert.match(CRM_FIELD_ACTION_GRID_CLASS, /grid-cols-2/);
+  assert.match(CRM_FIELD_ACTION_CLASS, /min-h-11/);
+  assert.equal(crmFieldOpenLabel("contacts"), "Open");
+  assert.equal(crmFieldOpenLabel("account"), "Open account");
+});
+
+test("Today / Pipeline / detail keep field-sales taps and do not overflow the phone", function () {
+  const card = read("../../components/crm/CrmTodaySalespersonCard.tsx");
+  const actions = read("../../components/crm/CrmFieldQuickActions.tsx");
+  const sticky = read("../../components/crm/CrmFieldStickyActions.tsx");
+  const pipeline = read("../../crm/opportunities/OpportunityPipeline.tsx");
+  const openList = read("../../crm/opportunities/OpenOpportunitiesTable.tsx");
+  const account = read("../../crm/accounts/[id]/page.tsx");
+  const opportunity = read("../../crm/opportunities/[id]/page.tsx");
+  const today = read("../../crm/today/page.tsx");
+  const layout = read("../../crm/layout.tsx");
+  const src = card + actions + sticky + pipeline + openList + account + opportunity + today + layout;
+
+  assert.match(card, /CrmFieldQuickActions/);
+  assert.match(card, /overflow-hidden/);
+  assert.match(actions, /data-crm-slot=\{CRM_FIELD_QUICK_ACTIONS_SLOT\}/);
+  assert.match(actions, /stretch/);
+  const logSlot = read("../../components/crm/CrmTodayLogSlot.tsx");
+  const reschedule = read("../../components/crm/CrmTodayRescheduleSlot.tsx");
+  assert.match(logSlot, /w-full sm:w-auto/);
+  assert.match(reschedule, /w-full sm:w-auto/);
+  assert.match(actions, />Call</);
+  assert.match(actions, /openLabel \|\| "Open"/);
+  assert.match(sticky, /data-crm-slot=\{CRM_FIELD_STICKY_SLOT\}/);
+  assert.match(sticky, /fixed inset-x-0 bottom-0/);
+  assert.match(sticky, /md:static/);
+
+  assert.match(pipeline, /lg:overflow-x-auto/);
+  assert.match(pipeline, /lg:w-\[16\.5rem\]/);
+  assert.match(pipeline, /w-full min-w-0/);
+  assert.doesNotMatch(pipeline, /className="flex gap-3 overflow-x-auto/);
+  assert.match(pipeline, />\s*Open\s*</);
+
+  assert.match(openList, /lg:hidden/);
+  assert.match(openList, /hidden overflow-x-auto table-scroll lg:block/);
+  assert.match(openList, /min-h-11 w-full/);
+
+  assert.match(account, /CrmFieldStickyActions/);
+  assert.match(account, /CrmFieldQuickActions/);
+  assert.match(account, /crmTelHref/);
+  assert.match(opportunity, /CrmFieldStickyActions/);
+  assert.match(opportunity, /CrmFieldQuickActions/);
+  assert.match(today, /overflow-x-hidden/);
+  assert.match(layout, /overflow-x-hidden/);
+
+  assert.doesNotMatch(src, /commission/i);
+  assert.doesNotMatch(src, /Hermes/i);
+  assert.doesNotMatch(src, /CREATE TABLE/);
+  assert.doesNotMatch(src, /ALTER TABLE/);
+  assert.doesNotMatch(src, /ADD COLUMN/);
 });

@@ -144,7 +144,8 @@ export default async function CrmOpportunitiesPage({
             <OpportunityEditor mode="create" accounts={accounts} />
             <h2 className="mt-8 text-lg font-semibold text-white">Pipeline board</h2>
             <p className="mt-1 mb-4 text-sm text-m-text-muted">
-              Kanban board for Lead, Quote, Won, and Lost. Softness on each card is the account’s YTD vs last year.
+              Kanban board for Lead, Quote, Won, and Lost. On a phone the stages stack as cards — no sideways
+              scroll. Softness on each card is the account’s YTD vs last year.
             </p>
             {pipeline ? <OpportunityPipeline opportunities={pipeline.opportunities} byStage={pipeline.byStage} /> : null}
           </div>

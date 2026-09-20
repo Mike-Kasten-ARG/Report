@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import OppActivitySlot from "../../../components/crm/OppActivitySlot";
+import CrmFieldQuickActions from "../../../components/crm/CrmFieldQuickActions";
+import CrmFieldStickyActions from "../../../components/crm/CrmFieldStickyActions";
 import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import { UiError } from "../../../components/UiStates";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
@@ -87,11 +89,22 @@ export default async function CrmOpportunityDetailPage({
       ) : opportunity ? (
         <>
           <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Opportunity</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">{opportunity.name}</h1>
+          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-white">{opportunity.name}</h1>
           <p className="mt-1 text-sm text-m-text-muted">
             {opportunity.quoteCount ? opportunity.quoteCount + (opportunity.quoteCount === 1 ? " quote" : " quotes") : "No quotes yet"}
           </p>
           {opportunity.nteCustomerId ? <OpportunityDetailSoftness nteCustomerId={opportunity.nteCustomerId} /> : null}
+          <CrmFieldStickyActions>
+            <CrmFieldQuickActions
+              accountId={opportunity.nteCustomerId}
+              accountName={opportunity.accountName}
+              opportunityId={opportunity.id}
+              opportunityName={opportunity.name}
+              nextAction={opportunity.nextAction}
+              followUpAt={opportunity.nextActionDue}
+              openHref={opportunity.accountHref || CRM_OPPORTUNITIES_HREF}
+            />
+          </CrmFieldStickyActions>
           <div className="mt-5">
             <OpportunityStageForm
               opportunityId={opportunity.id}
@@ -142,16 +155,16 @@ export default async function CrmOpportunityDetailPage({
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
             {opportunity.accountHref ? (
-              <Link href={opportunity.accountHref} className="ui-btn-primary px-4">
+              <Link href={opportunity.accountHref} className="ui-btn-primary min-h-11 px-4">
                 Open account
               </Link>
             ) : null}
             {opportunity.nteCustomerId ? (
-              <Link href={crmContactsByAccountHref(opportunity.nteCustomerId)} className="ui-btn px-4">
+              <Link href={crmContactsByAccountHref(opportunity.nteCustomerId)} className="ui-btn min-h-11 px-4">
                 Account contacts
               </Link>
             ) : null}
-            <Link href={CRM_QUOTES_HREF} className="ui-btn px-4">
+            <Link href={CRM_QUOTES_HREF} className="ui-btn min-h-11 px-4">
               All quotes
             </Link>
           </div>
@@ -182,7 +195,7 @@ export default async function CrmOpportunityDetailPage({
           <div className="ui-card mt-4 overflow-hidden">
             <QuotesTable quotes={quotes} empty="No quotes on this opportunity." />
           </div>
-          <div className="mt-4 flex flex-wrap items-start gap-2">
+          <div className="mt-4 flex flex-wrap items-start gap-2 pb-24 md:pb-0">
             <QuoteEditor opportunityId={opportunity.id} nteCustomerId={opportunity.nteCustomerId} />
             {quotes.map(function (quote) {
               return (

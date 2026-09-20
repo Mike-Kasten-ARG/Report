@@ -15,6 +15,8 @@ export type CrmTodayRescheduleSlotProps = {
   opportunityName?: string;
   nextAction?: string;
   followUpAt?: string;
+  /** Full-width trigger in the phone action grid. */
+  stretch?: boolean;
   onChanged?: () => void;
 };
 
@@ -25,6 +27,7 @@ export default function CrmTodayRescheduleSlot({
   opportunityName,
   nextAction,
   followUpAt,
+  stretch,
   onChanged,
 }: CrmTodayRescheduleSlotProps) {
   const initialDue = parseIsoDateParam(followUpAt, localIsoDate());
@@ -97,6 +100,7 @@ export default function CrmTodayRescheduleSlot({
       data-account-id={accountId || ""}
       data-opportunity-id={opportunityId || ""}
       data-follow-up-at={followUpAt || ""}
+      className={stretch ? "min-w-0 w-full sm:w-auto" : undefined}
     >
       <button
         type="button"
@@ -107,7 +111,9 @@ export default function CrmTodayRescheduleSlot({
           setOpen(true);
           setError("");
         }}
-        className="ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm"
+        className={
+          "ui-btn inline-flex min-h-11 items-center justify-center px-3 text-sm" + (stretch ? " w-full sm:w-auto" : "")
+        }
       >
         Reschedule
       </button>

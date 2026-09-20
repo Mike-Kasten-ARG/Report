@@ -11,7 +11,7 @@ export const CRM_FIELD_PATH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Today is the mobile follow-up list in Ask Mike CRM. It shows the calls and follow-ups due today. Each card leads with the customer, contact, phone, reason for follow-up, related opportunity, and due time. One-tap actions are Call, Log, Reschedule, and Open. Voice captures a quick note. Outcome logs what happened at the stop and can schedule the next follow-up. Prep still opens a 60-second Brief, and Stage is there when the stop is an opportunity.",
+          text: "Today is the mobile follow-up list in Ask Mike CRM. It shows the calls and follow-ups due today. Each card leads with the customer, contact, phone, reason for follow-up, related opportunity, and due time. Call, Log, Reschedule, and Open sit in a two-column tap grid on the phone so they do not spill sideways. The same four actions stick to the bottom of Account and Opportunity detail. Voice captures a quick note. Outcome logs what happened at the stop and can schedule the next follow-up. Prep still opens a 60-second Brief, and Stage is there when the stop is an opportunity.",
         },
         {
           type: "p",

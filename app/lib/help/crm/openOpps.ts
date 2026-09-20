@@ -12,7 +12,7 @@ export const CRM_OPEN_OPPS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Open opportunities are deals that are still in Lead or Quote. Won and Lost are closed. Pipeline is the working page — open list, search, create, and the kanban board. Manager Dashboard is the scorecard — KPIs, rep performance, aging, opportunity conversion, quote → order conversion, and weighted forecast — not a second deal list. Both read the same book. Quote → order numbers live on Quotes and a Manager Dashboard glance; they are not Lead → Quote → Won.",
+          text: "Open opportunities are deals that are still in Lead or Quote. Won and Lost are closed. Pipeline is the working page — open list, search, create, and the kanban board. On a phone the open list is cards and the board stacks by stage so you can work a deal without a sideways scroll. Manager Dashboard is the scorecard — KPIs, rep performance, aging, opportunity conversion, quote → order conversion, and weighted forecast — not a second deal list. Both read the same book. Quote → order numbers live on Quotes and a Manager Dashboard glance; they are not Lead → Quote → Won.",
         },
         {
           type: "p",
