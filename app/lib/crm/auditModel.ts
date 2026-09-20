@@ -180,8 +180,16 @@ export function crmAuditClosedStageEvent(
   return { eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST, summaryPrefix: "Opportunity lost: " };
 }
 
-export function crmAuditActorDisplay(event: Pick<CrmAuditEvent, "actorLabel" | "actorId">): string {
-  return text(event.actorLabel) || text(event.actorId) || "Unknown";
+export function crmAuditActorDisplay(
+  event: Pick<CrmAuditEvent, "actorLabel" | "actorId"> & { metadata?: Record<string, unknown> | null }
+): string {
+  const meta = event.metadata;
+  const fromMeta = meta
+    ? text(meta.actorLabel != null ? meta.actorLabel : meta.actor_label) ||
+      text(meta.actor) ||
+      text(meta.owner)
+    : "";
+  return text(event.actorLabel) || text(event.actorId) || fromMeta || "Unknown";
 }
 
 export function crmAuditEntityCta(entityType: unknown): string {
@@ -281,12 +289,17 @@ export function mapCrmAuditEventRow(row: Record<string, unknown> | null | undefi
     row.derived === true ||
     text(row.derived).toLowerCase() === "true" ||
     text(row.id).indexOf("derived:") === 0;
+  const metadata = asMetadata(row.metadata);
   const actorId =
     text(row.actor_id != null ? row.actor_id : row.actorId) ||
-    text(row.actor_user_id != null ? row.actor_user_id : row.actorUserId);
+    text(row.actor_user_id != null ? row.actor_user_id : row.actorUserId) ||
+    (metadata ? text(metadata.actorId != null ? metadata.actorId : metadata.actor_id) : "");
   const actorLabel =
     text(row.actor_label != null ? row.actor_label : row.actorLabel) ||
-    text(row.actor_text != null ? row.actor_text : row.actorText);
+    text(row.actor_text != null ? row.actor_text : row.actorText) ||
+    (metadata
+      ? text(metadata.actorLabel != null ? metadata.actorLabel : metadata.actor_label) || text(metadata.actor)
+      : "");
   return {
     id: text(row.id) || "derived:" + entityType + ":" + entityId,
     tenantId: text(row.tenant_id != null ? row.tenant_id : row.tenantId),
@@ -305,7 +318,7 @@ export function mapCrmAuditEventRow(row: Record<string, unknown> | null | undefi
         nteCustomerId: row.nte_customer_id != null ? row.nte_customer_id : row.nteCustomerId,
       }),
     summary: text(row.summary) || crmAuditEventLabel(eventType),
-    metadata: asMetadata(row.metadata),
+    metadata: metadata,
     derived: derived,
   };
 }

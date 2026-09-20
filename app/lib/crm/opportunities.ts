@@ -24,6 +24,7 @@ import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./sc
 import { asCrmQuote, getWarehouseQuote, listWarehouseQuotes } from "./quoteTruth";
 import {
   crmAuthenticatedActor,
+  crmRecordActorWrites,
   crmScopeAllowsCustomer,
   crmScopeSeesAll,
   type CrmBookScope,
@@ -48,6 +49,7 @@ type OpportunityColumns = {
   probability: string | null;
   owner: string | null;
   createdBy: string | null;
+  createdById: string | null;
   notes: string | null;
   lostReason: string | null;
   nextAction: string | null;
@@ -70,6 +72,8 @@ type QuoteColumns = {
   status: string | null;
   validUntil: string | null;
   notes: string | null;
+  createdBy: string | null;
+  createdById: string | null;
   createdAt: string | null;
   available: string[];
 };
@@ -91,7 +95,8 @@ const OPP_AMOUNT = ["amount", "value", "expected_amount", "est_amount", "total",
 const OPP_CLOSE = ["expected_close_date", "close_date", "close_dt", "expected_close", "target_close_date"];
 const OPP_PROB = ["probability", "win_probability", "win_pct"];
 const OPP_OWNER = ["owner", "owner_name", "assigned_to", "salesperson", "salesman"];
-const OPP_CREATED_BY = ["created_by", "createdby", "created_by_id", "actor_id"];
+const OPP_CREATED_BY = ["created_by", "createdby", "actor_label", "actor"];
+const OPP_CREATED_BY_ID = ["created_by_id", "actor_id", "actor_user_id"];
 const OPP_NOTES = ["notes", "description", "comments"];
 const OPP_LOST = ["lost_reason", "loss_reason"];
 const OPP_NEXT_ACTION = ["next_action", "nextaction"];
@@ -207,6 +212,7 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
     probability: pickColumn(available, OPP_PROB),
     owner: pickColumn(available, OPP_OWNER),
     createdBy: pickColumn(available, OPP_CREATED_BY),
+    createdById: pickColumn(available, OPP_CREATED_BY_ID),
     notes: pickColumn(available, OPP_NOTES),
     lostReason: pickColumn(available, OPP_LOST),
     nextAction: pickColumn(available, OPP_NEXT_ACTION),
@@ -241,6 +247,8 @@ async function loadQuoteColumns(sql: any): Promise<QuoteColumns> {
     status: pickColumn(available, QUOTE_STATUS),
     validUntil: pickColumn(available, QUOTE_VALID),
     notes: pickColumn(available, QUOTE_NOTES),
+    createdBy: pickColumn(available, OPP_CREATED_BY),
+    createdById: pickColumn(available, OPP_CREATED_BY_ID),
     createdAt: pickColumn(available, QUOTE_CREATED),
     available: Array.from(available),
   };
@@ -1123,9 +1131,13 @@ export async function createCrmOpportunity(opts: {
       values.push("$" + params.length);
     }
   }
-  if (cols.createdBy && actor.actorLabel) {
-    insertCols.push(ident(cols.createdBy));
-    params.push(actor.actorLabel);
+  const actorWrites = crmRecordActorWrites(cols.available, {
+    userId: actor.actorId,
+    username: actor.actorLabel,
+  });
+  for (let i = 0; i < actorWrites.length; i++) {
+    insertCols.push(ident(actorWrites[i].column));
+    params.push(actorWrites[i].value);
     values.push("$" + params.length);
   }
   if (cols.notes && opts.write.notes) {
@@ -1173,9 +1185,12 @@ export async function createCrmOpportunity(opts: {
 export async function createCrmQuote(opts: {
   tenantId: string;
   write: CrmQuoteWrite;
+  actorId?: string | null;
+  actorLabel?: string | null;
 }): Promise<CrmQuote> {
   const sql = getCrmSql() as any;
   const cols = await loadQuoteColumns(sql);
+  const actor = crmAuthenticatedActor({ userId: opts.actorId, username: opts.actorLabel });
   const insertCols: string[] = [];
   const values: string[] = [];
   const params: unknown[] = [];
@@ -1227,6 +1242,15 @@ export async function createCrmQuote(opts: {
   if (cols.notes && opts.write.notes) {
     insertCols.push(ident(cols.notes));
     params.push(opts.write.notes);
+    values.push("$" + params.length);
+  }
+  const actorWrites = crmRecordActorWrites(cols.available, {
+    userId: actor.actorId,
+    username: actor.actorLabel,
+  });
+  for (let i = 0; i < actorWrites.length; i++) {
+    insertCols.push(ident(actorWrites[i].column));
+    params.push(actorWrites[i].value);
     values.push("$" + params.length);
   }
   if (cols.createdAt) {

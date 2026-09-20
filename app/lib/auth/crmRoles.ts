@@ -128,6 +128,52 @@ export function crmAuthenticatedActor(opts?: {
   return { actorId: actorId, actorLabel: actorLabel };
 }
 
+const CRM_ACTOR_LABEL_COLUMNS = ["created_by", "createdby", "actor_label", "actor"];
+const CRM_ACTOR_ID_COLUMNS = ["created_by_id", "actor_id", "actor_user_id"];
+
+/**
+ * Probe-only actor columns for CRM record inserts. Writes the display name to
+ * created_by (or alias) and the user id to created_by_id when that column exists.
+ * Does not ALTER. Never writes a name into an id column when userId is present.
+ */
+export function crmRecordActorWrites(
+  available: Iterable<string>,
+  actor?: { userId?: string | null; username?: string | null; name?: string | null; actorId?: string | null; actorLabel?: string | null }
+): { column: string; value: string }[] {
+  const resolved = crmAuthenticatedActor({
+    userId: actor && (actor.userId != null ? actor.userId : actor.actorId),
+    username: actor && (actor.username != null ? actor.username : actor.actorLabel),
+    name: actor && actor.name,
+  });
+  const have = new Set<string>();
+  const names = available == null ? [] : Array.from(available);
+  for (let i = 0; i < names.length; i++) {
+    const name = textKey(names[i]).toLowerCase();
+    if (name) have.add(name);
+  }
+  let labelCol = "";
+  for (let i = 0; i < CRM_ACTOR_LABEL_COLUMNS.length; i++) {
+    if (have.has(CRM_ACTOR_LABEL_COLUMNS[i])) {
+      labelCol = CRM_ACTOR_LABEL_COLUMNS[i];
+      break;
+    }
+  }
+  let idCol = "";
+  for (let i = 0; i < CRM_ACTOR_ID_COLUMNS.length; i++) {
+    if (have.has(CRM_ACTOR_ID_COLUMNS[i])) {
+      idCol = CRM_ACTOR_ID_COLUMNS[i];
+      break;
+    }
+  }
+  const out: { column: string; value: string }[] = [];
+  if (labelCol && resolved.actorLabel) out.push({ column: labelCol, value: resolved.actorLabel });
+  if (idCol && idCol !== labelCol && resolved.actorId) out.push({ column: idCol, value: resolved.actorId });
+  if (!labelCol && idCol && !resolved.actorId && resolved.actorLabel) {
+    out.push({ column: idCol, value: resolved.actorLabel });
+  }
+  return out;
+}
+
 const UNASSIGNED_OWNER_KEYS = ["unassigned", "un-assigned", "none", "n/a", "na"];
 
 export function isUnassignedCrmOwner(value: unknown): boolean {

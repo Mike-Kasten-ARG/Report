@@ -263,7 +263,10 @@ export async function requireMasterAdmin(): Promise<
  */
 export async function requireProductSession(
   productId: ProductAccessId
-): Promise<{ ok: true; userId: string; username: string; isMaster: boolean } | { ok: false; response: NextResponse }> {
+): Promise<
+  | { ok: true; userId: string; username: string; name: string; isMaster: boolean }
+  | { ok: false; response: NextResponse }
+> {
   const session = await auth();
   const user = session && session.user;
   if (!user || !user.userId) {
@@ -276,7 +279,13 @@ export async function requireProductSession(
   if (!canAccessProduct(access, productId)) {
     return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
-  return { ok: true, userId: user.userId, username: user.username, isMaster: !!user.isMaster };
+  return {
+    ok: true,
+    userId: user.userId,
+    username: user.username,
+    name: String(user.name || "").trim(),
+    isMaster: !!user.isMaster,
+  };
 }
 
 /** nte_* tenant_id stores company_tag text (e.g. 'yb'), not tenants.id uuid. */

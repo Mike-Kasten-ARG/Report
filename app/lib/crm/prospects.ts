@@ -3,6 +3,7 @@
  * Hermes applied the table. Do not CREATE. Do not GRANT. Do not touch crm_opportunities.
  */
 
+import { crmAuthenticatedActor, crmRecordActorWrites } from "../auth/crmRoles";
 import { crmTenantMatchers } from "./accountsModel";
 import { getCrmSql } from "./db";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
@@ -41,6 +42,7 @@ type ProspectColumns = {
   createdBy: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  available: string[];
 };
 
 const COL = {
@@ -126,6 +128,7 @@ async function loadProspectColumns(sql: any): Promise<ProspectColumns> {
     createdBy: pickColumn(available, COL.createdBy),
     createdAt: pickColumn(available, COL.createdAt),
     updatedAt: pickColumn(available, COL.updatedAt),
+    available: Array.from(available),
   };
   return cachedCols;
 }
@@ -289,9 +292,14 @@ export async function createCrmProspect(opts: {
       names.push(ident(cols.status));
       values.push(CRM_PROSPECT_STATUS_OPEN);
     }
-    if (cols.createdBy) {
-      names.push(ident(cols.createdBy));
-      values.push(emptyToNull(opts.createdBy));
+    const actor = crmAuthenticatedActor({
+      userId: opts.actorId,
+      username: opts.actorLabel || opts.createdBy,
+    });
+    const actorWrites = crmRecordActorWrites(cols.available, actor);
+    for (let i = 0; i < actorWrites.length; i++) {
+      names.push(ident(actorWrites[i].column));
+      values.push(actorWrites[i].value);
     }
     if (cols.createdAt) {
       names.push(ident(cols.createdAt));
@@ -318,10 +326,14 @@ export async function createCrmProspect(opts: {
       source: sourceMeta(),
     };
   });
+  const actor = crmAuthenticatedActor({
+    userId: opts.actorId,
+    username: opts.actorLabel || opts.createdBy,
+  });
   await writeProspectCreatedAuditEvent({
     tenantId: opts.tenantId,
-    actorId: opts.actorId,
-    actorLabel: opts.actorLabel || opts.createdBy,
+    actorId: actor.actorId,
+    actorLabel: actor.actorLabel,
     entityId: created.prospect.id,
     companyName: created.prospect.companyName,
     entityHref: created.prospect.href,

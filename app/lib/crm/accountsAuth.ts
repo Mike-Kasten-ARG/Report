@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
-import { type CrmBookScope, serializeCrmBookScope } from "../auth/crmAcl";
+import { crmAuthenticatedActor, type CrmBookScope, serializeCrmBookScope } from "../auth/crmAcl";
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { requireProductSession } from "../auth/sessionTenant";
 import { resolveCrmTenantId } from "./accountsModel";
@@ -62,11 +62,16 @@ export async function requireCrmAccountsApi(): Promise<
     username: gated.username,
     tenantId: tenantId,
   });
+  const actor = crmAuthenticatedActor({
+    userId: gated.userId,
+    username: gated.username,
+    name: gated.name,
+  });
   return {
     ok: true,
     tenantId: tenantId,
-    userId: gated.userId,
-    username: gated.username,
+    userId: actor.actorId || gated.userId,
+    username: actor.actorLabel,
     isMaster: gated.isMaster,
     scope: scope,
   };

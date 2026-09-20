@@ -58,6 +58,17 @@ test("audit payload matches Coder 2 contract columns", function () {
   assert.equal(named.actorLabel, "u-pat");
   assert.notEqual(named.actorLabel, "master");
   assert.notEqual(named.actorLabel, "Unknown");
+  const blankLabel = buildCrmAuditEventPayload({
+    tenantId: "t1",
+    actorId: "u-pat",
+    actorLabel: "   ",
+    eventType: "opportunity.created",
+    entityType: "opportunity",
+    entityId: "opp-1",
+    summary: "Created opportunity Acme",
+  });
+  assert.equal(blankLabel.actorLabel, "u-pat");
+  assert.notEqual(blankLabel.actorLabel, "Unknown");
 });
 
 test("writeCrmAuditEvent is non-blocking when CRM_DATABASE_URL is missing", async function () {

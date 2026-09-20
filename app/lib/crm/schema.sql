@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS public.crm_opportunities (
   expected_close_date date,
   probability numeric,
   owner text,
+  created_by text,
+  created_by_id text,
   notes text,
   lost_reason text,
   next_action text,
@@ -58,6 +60,8 @@ CREATE TABLE IF NOT EXISTS public.crm_quotes (
   status text,
   valid_until date,
   notes text,
+  created_by text,
+  created_by_id text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -142,6 +146,12 @@ ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS account_cust_num text
 ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS follow_up_at timestamptz;
 ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action text;
 ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS next_action_due date;
+-- Actor attribution for /crm/audit derived fallback. CRM tables only — never NTE_*.
+ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS created_by text;
+ALTER TABLE public.crm_opportunities ADD COLUMN IF NOT EXISTS created_by_id text;
+ALTER TABLE public.crm_quotes ADD COLUMN IF NOT EXISTS created_by text;
+ALTER TABLE public.crm_quotes ADD COLUMN IF NOT EXISTS created_by_id text;
+ALTER TABLE public.crm_prospects ADD COLUMN IF NOT EXISTS created_by_id text;
 
 -- Email + calendar capture. Additive on crm_* only. source=email|meeting + external ids.
 -- Do not ALTER NTE_*. Do not add commission columns.

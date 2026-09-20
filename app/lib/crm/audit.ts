@@ -13,6 +13,7 @@
  * Do not CREATE / ALTER / GRANT. Do not call writeCrmAuditEvent twice on the same create.
  */
 
+import { crmAuthenticatedActor } from "../auth/crmRoles";
 import { crmTenantMatchers, resolveCrmTenantId } from "./accountsModel";
 import {
   CRM_AUDIT_EVENT_TYPES,
@@ -153,8 +154,9 @@ async function insertCrmAuditEvent(input: WriteCrmAuditEventInput): Promise<void
     params.push(value);
     values.push("$" + params.length + (cast || ""));
   };
-  const actorId = textField(input.actorId);
-  const actorLabel = textField(input.actorLabel) || actorId;
+  const actor = crmAuthenticatedActor({ userId: input.actorId, username: input.actorLabel });
+  const actorId = actor.actorId;
+  const actorLabel = actor.actorLabel;
   push(tenantCol, tenantId, "::uuid");
   push(actorIdCol, actorId || null);
   if (actorIdCol !== "actor_user_id") push(pickCol(available, ["actor_user_id"]), actorId || null);
@@ -164,13 +166,24 @@ async function insertCrmAuditEvent(input: WriteCrmAuditEventInput): Promise<void
     push(pickCol(available, ["actor"]), actorLabel || null);
   }
   if (actorLabelCol !== "actor_text") push(pickCol(available, ["actor_text"]), actorLabel || null);
+  let metadataValue = input.metadata;
+  if (metadataCol) {
+    const baseMeta =
+      input.metadata && typeof input.metadata === "object" && !Array.isArray(input.metadata)
+        ? (input.metadata as Record<string, unknown>)
+        : {};
+    metadataValue = Object.assign({}, baseMeta, {
+      actorId: actorId || baseMeta.actorId || null,
+      actorLabel: actorLabel || baseMeta.actorLabel || null,
+    });
+  }
   push(eventTypeCol, eventType);
   push(entityTypeCol, textField(input.entityType) || null);
   push(entityIdCol, textField(input.entityId) || null);
   push(entityHrefCol, textField(input.entityHref) || null);
   push(summaryCol, textField(input.summary).slice(0, 2000) || null);
   if (metadataCol) {
-    push(metadataCol, metadataJson(input.metadata), "::jsonb");
+    push(metadataCol, metadataJson(metadataValue), "::jsonb");
   }
   if (createdCol) {
     insertCols.push(ident(createdCol));

@@ -85,7 +85,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 400 });
     }
     if (!parsed.nteCustomerId) parsed.nteCustomerId = parent.opportunity.nteCustomerId;
-    const quote = await createCrmQuote({ tenantId: gated.tenantId, write: parsed });
+    const quote = await createCrmQuote({
+      tenantId: gated.tenantId,
+      write: parsed,
+      actorId: gated.userId,
+      actorLabel: gated.username,
+    });
     await writeCrmAuditEvent({
       tenantId: gated.tenantId,
       actorId: gated.userId,

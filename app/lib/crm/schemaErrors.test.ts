@@ -79,6 +79,9 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS follow_up_at/);
   assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS next_action /);
   assert.match(schemaSql, /ADD COLUMN IF NOT EXISTS next_action_due/);
+  assert.match(schemaSql, /ALTER TABLE public\.crm_opportunities ADD COLUMN IF NOT EXISTS created_by/);
+  assert.match(schemaSql, /ALTER TABLE public\.crm_quotes ADD COLUMN IF NOT EXISTS created_by/);
+  assert.match(schemaSql, /ALTER TABLE public\.crm_prospects ADD COLUMN IF NOT EXISTS created_by_id/);
   assert.match(schemaSql, /crm_activities_follow_up_idx/);
   assert.match(schemaSql, /crm_activities_account_idx/);
   assert.match(schemaSql, /crm_activities_opportunity_idx/);

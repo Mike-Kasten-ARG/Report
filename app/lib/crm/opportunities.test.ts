@@ -316,7 +316,12 @@ test("opportunity book scope matches nte_customer cust_num or opportunity.owner 
   assert.match(src, /listCrmOpportunityStages/);
   assert.match(src, /o\.\$\{ident\(cols\.stage\)\}::text AS stage/);
   assert.match(src, /created_by/);
+  assert.match(src, /created_by_id/);
   assert.match(src, /crmAuthenticatedActor/);
+  assert.match(src, /crmRecordActorWrites/);
+  const quotesApi = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../api/crm/quotes/route.ts"), "utf8");
+  assert.match(quotesApi, /actorId: gated\.userId/);
+  assert.match(quotesApi, /actorLabel: gated\.username/);
   assert.doesNotMatch(src, /customerSalesmanWhere/);
   assert.doesNotMatch(src, /CUST_SALESMAN/);
   assert.doesNotMatch(src, /ALTER TABLE/i);

@@ -40,6 +40,15 @@ test("prospect.created payload matches Coder 2 write contract", function () {
   assert.equal(row.entityHref, "/crm/accounts?prospect=11111111-1111-4111-8111-111111111111");
   assert.equal(row.summary, "Created prospect Acme Supply");
   assert.deepEqual(row.metadata, { companyName: "Acme Supply" });
+  const named = buildProspectCreatedAuditPayload({
+    tenantId: "t1",
+    actorId: "u-pat",
+    entityId: "p-2",
+    companyName: "Beta",
+  });
+  assert.equal(named.actorId, "u-pat");
+  assert.equal(named.actorLabel, "u-pat");
+  assert.notEqual(named.actorLabel, "Unknown");
 });
 
 test("writeProspectCreatedAuditEvent is non-blocking when CRM_DATABASE_URL is missing", async function () {
