@@ -125,6 +125,10 @@ test("collector desks roll balance, overdue follow-ups, broken PTP, and recovery
       { customerId: "C1", status: "broken", followUpAt: "2026-09-01", amount: 20 },
       { customerId: "C3", status: "broken", followUpAt: "2026-09-01", amount: 40 },
     ],
+    exceptionSummaries: [
+      { customerId: "C1", openExceptionCount: 2 },
+      { customerId: "C3", openExceptionCount: 1 },
+    ],
   });
   assert.equal(desks.collectors.length, 2);
   const pat = desks.collectors.find(function (row) {
@@ -137,10 +141,13 @@ test("collector desks roll balance, overdue follow-ups, broken PTP, and recovery
   assert.equal(pat.keptPromiseAmount, 80);
   assert.equal(pat.brokenPromiseAmount, 20);
   assert.equal(pat.recoveryRate, 0.8);
+  assert.equal(pat.openExceptions, 2);
   assert.equal(pat.queueHref, "/collections/task-list?owner=pat");
   assert.equal(desks.unassigned.customers, 1);
   assert.equal(desks.unassigned.brokenPromiseAmount, 40);
+  assert.equal(desks.unassigned.openExceptions, 1);
   assert.equal(desks.totals.tasks, 3);
+  assert.equal(desks.totals.openExceptions, 3);
 });
 
 test("broken promise list and activity stay read-only on PTP history", function () {

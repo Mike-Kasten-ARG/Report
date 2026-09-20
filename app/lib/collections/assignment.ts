@@ -78,6 +78,7 @@ export type CollectorDesk = {
   keptPromiseAmount: number;
   cancelledPromises: number;
   openPromises: number;
+  openExceptions: number;
   recoveryRate: number | null;
   queueHref: string;
   deskHref: string;
@@ -300,6 +301,7 @@ function emptyDesk(owner: string): CollectorDesk {
     keptPromiseAmount: 0,
     cancelledPromises: 0,
     openPromises: 0,
+    openExceptions: 0,
     recoveryRate: null,
     queueHref: collectionsTaskListHref({ owner: ownerKey }),
     deskHref: collectionsCollectorsHref({ owner: ownerKey }),
@@ -328,6 +330,7 @@ export function summarizeCollectorDesks(opts: {
     broken?: unknown;
   }>;
   summaries?: CollectionsPtpSummary[];
+  exceptionSummaries?: Array<{ customerId?: unknown; openExceptionCount?: unknown }>;
   today?: string;
 }): { collectors: CollectorDesk[]; unassigned: CollectorDesk; totals: CollectorDesk } {
   const today = normalizeFollowUpAt(opts.today) || localIsoDate();
@@ -419,6 +422,20 @@ export function summarizeCollectorDesks(opts: {
   }
   addOutcomes(unassigned, promiseOutcomesFromSummary(unassignedSummaries, unassignedPromises, today));
   addOutcomes(totals, promiseOutcomesFromSummary(summaries, promises, today));
+
+  const exceptionSummaries = Array.isArray(opts.exceptionSummaries) ? opts.exceptionSummaries : [];
+  for (let e = 0; e < exceptionSummaries.length; e++) {
+    const row = exceptionSummaries[e];
+    const customerId = text(row.customerId);
+    const owner = ownerByCustomer[customerId] || "";
+    const count = money(row.openExceptionCount);
+    const desk =
+      owner && !isUnassignedOwner(owner)
+        ? desks[collectorKey(owner)] || (desks[collectorKey(owner)] = emptyDesk(owner))
+        : unassigned;
+    desk.openExceptions += count;
+    totals.openExceptions += count;
+  }
 
   totals.customers = 0;
   totals.tasks = tasks.length;

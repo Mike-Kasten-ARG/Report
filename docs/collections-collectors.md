@@ -27,16 +27,17 @@ Human-facing identity is the collector **name**. Query strings and JSON use `own
 
 ## PTP coordination (Coder 3 / #326)
 
-This desk **reads** the published PTP contract. It does not create or update `collection_promises`.
+This desk **reads** published PTP (#326) and disputes (#329) contracts. It does not write `collection_promises` or `collection_exceptions`.
 
 | Read | Source |
 |---|---|
 | Broken / open counts, pause chase, remaining $ | `GET /api/collections/promises/summary` |
 | `brokenPromises[]` | `GET /api/collections/promises?broken=true` |
 | Promise history | `GET /api/collections/promises?customerId=` (`history[]`) |
-| Types | `app/lib/collections/ptpContract.ts` |
+| Open exceptions / counts | `GET /api/collections/exceptions/summary` (`customers`, `byCustomerId`, `openExceptions[]`, `counts`) |
+| Types | `ptpContract.ts`, `exceptionContract.ts` |
 
-Recovery = kept $ ÷ (kept $ + **broken remaining $**). Consumes #326 live on `main` (`e81e7ba`, `ptpContract.ts`). Parsers read `remainingAmount` / `brokenPromises[]` / `history[]`. This lane does not write `collection_promises`.
+Recovery = kept $ ÷ (kept $ + **broken remaining $**). Exception counts come from the #329 summary.
 
 ## Owner SQL
 

@@ -131,11 +131,7 @@ export function collectionsAskSystemPrompt(opts?: { customer?: string }): string
 
 Rules:
 - Every number must come from a Collections tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
-<<<<<<< HEAD
-- Quote aging buckets, letter history, outbound send status (dry-run / mock / skip / block / fail / bounce), follow-ups, promises, notes, invoices exceeding promise, and letterhead exactly as the tools return them.
-=======
-- Quote aging buckets, letter history, follow-ups, promises, notes, invoices exceeding promise, collector ownership, and letterhead exactly as the tools return them.
->>>>>>> eacc5da (Add Collections collector ownership and consume PTP remaining dollars.)
+- Quote aging buckets, letter history, outbound send status (dry-run / mock / skip / block / fail / bounce), follow-ups, promises, notes, invoices exceeding promise, collector ownership, and letterhead exactly as the tools return them.
 - Cite the metric name and the as-of / follow-up date from the tool JSON.
 - Name the source page in plain language (Aging Dashboard, Task List, Collectors, Letters, Over-promise, Notes, Document settings).
 - Next steps should point at Collections routes only: /collections, /collections/homepage, /collections/task-list, /collections/collectors, /collections/over-promise, /collections/letters, /collections/notes, /collections/letterhead, /collections/letter-types.

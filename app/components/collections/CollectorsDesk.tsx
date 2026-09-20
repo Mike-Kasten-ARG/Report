@@ -275,6 +275,7 @@ export default function CollectorsDesk() {
                     <th className="px-4 py-3 text-left text-m-text-muted">Balance</th>
                     <th className="px-4 py-3 text-left text-m-text-muted">Overdue follow-ups</th>
                     <th className="px-4 py-3 text-left text-m-text-muted">Broken promises</th>
+                    <th className="px-4 py-3 text-left text-m-text-muted">Open exceptions</th>
                     <th className="px-4 py-3 text-left text-m-text-muted">Recovery</th>
                     <th className="px-4 py-3 text-left text-m-text-muted">Queue</th>
                   </tr>
@@ -292,6 +293,7 @@ export default function CollectorsDesk() {
                         <td className="px-4 py-3 text-white/90">{compactMoney(row.balance)}</td>
                         <td className="px-4 py-3 text-white/90">{compactCount(row.overdueFollowUps)}</td>
                         <td className="px-4 py-3 text-white/90">{compactCount(row.brokenPromises)}</td>
+                        <td className="px-4 py-3 text-white/90">{compactCount(row.openExceptions)}</td>
                         <td className="px-4 py-3 text-white/90">{formatRecoveryPct(row.recoveryRate)}</td>
                         <td className="px-4 py-3">
                           <Link href={row.queueHref} className="text-sm text-m-accent hover:underline">

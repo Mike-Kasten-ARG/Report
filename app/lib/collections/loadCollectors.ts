@@ -24,6 +24,8 @@ import {
 import { listLetterHistory } from "./letterAssign";
 import { LETTER_HISTORY_LIMIT_MAX, type LetterHistoryEvent } from "./letterHistory";
 import { loadCollectionTasks } from "./loadTasks";
+import { emptyCollectorExceptionBook, type CollectionsExceptionRow } from "./exceptionConsume";
+import { loadCollectorExceptionBook } from "./exceptionLoad";
 import { emptyCollectorPtpBook } from "./ptpConsume";
 import { loadCollectorPtpBook, loadCollectorPtpHistory } from "./ptpLoad";
 import { listNotes, type CollectionNote } from "./store";
@@ -39,6 +41,7 @@ export type CollectorsDeskPayload = {
   totals: CollectorDesk;
   queue: CollectionTask[];
   brokenPromises: CollectorBrokenPromise[];
+  openExceptions: CollectionsExceptionRow[];
   activity: CollectorActivity[];
   note: string | null;
 };
@@ -51,7 +54,7 @@ export async function loadCollectorsDesk(opts: {
 }): Promise<CollectorsDeskPayload> {
   const tenantId = String(opts.tenantId || "").trim();
   const owner = parseOwnerFilter(opts.owner);
-  const [taskResult, assignments, roster, ptp, notes, letters, history] = await Promise.all([
+  const [taskResult, assignments, roster, ptp, exceptions, notes, letters, history] = await Promise.all([
     loadCollectionTasks({
       companyTag: String(opts.companyTag || ""),
       tenantId: tenantId,
@@ -64,6 +67,9 @@ export async function loadCollectorsDesk(opts: {
     }),
     loadCollectorPtpBook(tenantId).catch(function () {
       return emptyCollectorPtpBook();
+    }),
+    loadCollectorExceptionBook(tenantId).catch(function () {
+      return emptyCollectorExceptionBook();
     }),
     listNotes(tenantId, { limit: 80 }).catch(function (): CollectionNote[] {
       return [];
@@ -94,6 +100,7 @@ export async function loadCollectorsDesk(opts: {
     roster: roster,
     promises: ptp.promises,
     summaries: ptp.summaries,
+    exceptionSummaries: exceptions.customers,
   });
   const queue = owner
     ? owned.filter(function (task) {
@@ -124,6 +131,11 @@ export async function loadCollectorsDesk(opts: {
     totals: desks.totals,
     queue: queue,
     brokenPromises: brokenPromisesForOwner(ptp.brokenPromises, byCustomer, owner),
+    openExceptions: owner
+      ? exceptions.openExceptions.filter(function (row) {
+          return ownerMatchesFilter(byCustomer[row.customerId] || null, owner);
+        })
+      : exceptions.openExceptions,
     activity: collectorActivityFromSources({
       assignments: history,
       notes: notes
