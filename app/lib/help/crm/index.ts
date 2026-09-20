@@ -9,6 +9,7 @@ import { CRM_OPEN_OPPS_ARTICLE } from "./openOpps";
 import { CRM_OVERVIEW_ARTICLE } from "./overview";
 import { CRM_PROSPECTS_ARTICLE } from "./prospects";
 import { CRM_QUOTES_ARTICLE } from "./quotes";
+import { CRM_MAILBOX_ARTICLE } from "./mailbox";
 import { CRM_VARIANCE_ARTICLE } from "./variance";
 
 /** Planned CRM Help slugs under /settings/help/crm/… */
@@ -21,6 +22,7 @@ export const CRM_HELP_ARTICLE_SLUGS = [
   "quotes",
   "audit",
   "today",
+  "mailbox",
   "near-me",
   "variance",
   "ask-mike-predict",
@@ -38,6 +40,7 @@ export const CRM_HELP_ARTICLES: HelpArticle[] = [
   CRM_QUOTES_ARTICLE,
   CRM_AUDIT_ARTICLE,
   CRM_FIELD_PATH_ARTICLE,
+  CRM_MAILBOX_ARTICLE,
   CRM_NEAR_ME_ARTICLE,
   CRM_VARIANCE_ARTICLE,
   CRM_ASK_MIKE_PREDICT_ARTICLE,
@@ -49,6 +52,7 @@ export {
   CRM_AUDIT_ARTICLE,
   CRM_CONTACTS_ARTICLE,
   CRM_FIELD_PATH_ARTICLE,
+  CRM_MAILBOX_ARTICLE,
   CRM_NEAR_ME_ARTICLE,
   CRM_OPEN_OPPS_ARTICLE,
   CRM_OVERVIEW_ARTICLE,

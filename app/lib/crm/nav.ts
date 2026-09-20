@@ -22,9 +22,10 @@ export const CRM_TODAY_HREF = "/crm/today";
 export const CRM_FIELD_HREF = "/crm/field";
 /** Coder 2 owns /crm/audit UI. Exported so writeCrmAuditEvent can share the href constant. */
 export const CRM_AUDIT_HREF = "/crm/audit";
+export const CRM_MAILBOX_HREF = "/crm/mailbox";
 
 export type CrmNavItem = {
-  id: "home" | "accounts" | "contacts" | "opportunities" | "activity" | "today" | "audit";
+  id: "home" | "accounts" | "contacts" | "opportunities" | "activity" | "today" | "mailbox" | "audit";
   name: string;
   path: string;
 };
@@ -36,6 +37,7 @@ export const CRM_NAV: CrmNavItem[] = [
   { id: "opportunities", name: "Opportunities", path: CRM_OPPORTUNITIES_HREF },
   { id: "activity", name: "Activity", path: CRM_ACTIVITY_HREF },
   { id: "today", name: "Today", path: CRM_TODAY_HREF },
+  { id: "mailbox", name: "Mailbox", path: CRM_MAILBOX_HREF },
   { id: "audit", name: "Audit", path: CRM_AUDIT_HREF },
 ];
 

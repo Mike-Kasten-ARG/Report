@@ -150,9 +150,28 @@ CREATE INDEX IF NOT EXISTS crm_opportunities_next_action_due_idx
   ON public.crm_opportunities (tenant_id, next_action_due)
   WHERE next_action_due IS NOT NULL;
 
+-- Email + calendar connection. Tokens stay on CRM_DATABASE_URL. No NTE_* ALTER.
+CREATE TABLE IF NOT EXISTS public.crm_mailbox_connection (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id text NOT NULL,
+  user_id text NOT NULL,
+  provider text NOT NULL,
+  email text,
+  access_token text,
+  refresh_token text,
+  expires_at timestamptz,
+  last_sync_at timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS crm_mailbox_connection_user_provider_uidx
+  ON public.crm_mailbox_connection (tenant_id, user_id, provider);
+
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_opportunities TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_quotes TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_activities TO authenticator;
 GRANT SELECT, INSERT ON TABLE public.crm_audit_events TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_prospects TO authenticator;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.crm_geo_cache TO authenticator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.crm_mailbox_connection TO authenticator;

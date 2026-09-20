@@ -4,6 +4,7 @@ import {
   CRM_ACCOUNTS_HREF,
   CRM_ACTIVITY_HREF,
   CRM_AUDIT_HREF,
+  CRM_MAILBOX_HREF,
   CRM_FIELD_HREF,
   CRM_TODAY_HREF,
   CRM_CONTACTS_HREF,
@@ -15,7 +16,7 @@ import {
   isCrmHomePath,
 } from "./nav";
 
-test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | Today | Audit", function () {
+test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | Today | Mailbox | Audit", function () {
   assert.deepEqual(CRM_NAV, [
     { id: "home", name: "Home", path: "/crm" },
     { id: "accounts", name: "Accounts", path: "/crm/accounts" },
@@ -23,6 +24,7 @@ test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | T
     { id: "opportunities", name: "Opportunities", path: "/crm/opportunities" },
     { id: "activity", name: "Activity", path: "/crm/activity" },
     { id: "today", name: "Today", path: "/crm/today" },
+    { id: "mailbox", name: "Mailbox", path: "/crm/mailbox" },
     { id: "audit", name: "Audit", path: "/crm/audit" },
   ]);
   assert.equal(CRM_HOME_HREF, "/crm");
@@ -34,6 +36,7 @@ test("CRM shell nav is Home | Accounts | Contacts | Opportunities | Activity | T
   assert.equal(CRM_TODAY_HREF, "/crm/today");
   assert.equal(CRM_FIELD_HREF, "/crm/field");
   assert.equal(CRM_AUDIT_HREF, "/crm/audit");
+  assert.equal(CRM_MAILBOX_HREF, "/crm/mailbox");
   assert.equal(CRM_NAV[0].id, "home");
   assert.equal(CRM_NAV[CRM_NAV.length - 1].id, "audit");
   assert.equal(
@@ -71,6 +74,8 @@ test("Accounts nav stays active on Coder 3 detail /crm/accounts/[id]", function 
   assert.equal(crmNavActive("/crm/today", CRM_TODAY_HREF), true);
   assert.equal(crmNavActive("/crm/today", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_TODAY_HREF), false);
+  assert.equal(crmNavActive("/crm/mailbox", CRM_MAILBOX_HREF), true);
+  assert.equal(crmNavActive("/crm/mailbox", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/audit", CRM_AUDIT_HREF), true);
   assert.equal(crmNavActive("/crm/audit", CRM_ACTIVITY_HREF), false);
   assert.equal(crmNavActive("/crm/activity", CRM_AUDIT_HREF), false);

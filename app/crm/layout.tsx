@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Ask Mike CRM",
-  description: "Ask Mike CRM home, accounts, contacts, opportunities, activity, today follow-ups, and audit.",
+  description: "Ask Mike CRM home, accounts, contacts, opportunities, activity, today follow-ups, mailbox, and audit.",
 };
 
 /** Shared chrome: tenant CRM product gate + Home | Accounts | Contacts | Opportunities | Activity | Today | Audit nav. */

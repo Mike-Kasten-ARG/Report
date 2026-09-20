@@ -87,7 +87,7 @@ test("Field nav sits after Activity and does not insert above Contacts", functio
     CRM_NAV.map(function (item) {
       return item.id;
     }),
-    ["home", "accounts", "contacts", "opportunities", "activity", "today", "audit"]
+    ["home", "accounts", "contacts", "opportunities", "activity", "today", "mailbox", "audit"]
   );
   assert.equal(CRM_NAV[5].path, "/crm/today");
   assert.equal(CRM_NAV[2].id, "contacts");

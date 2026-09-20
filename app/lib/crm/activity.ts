@@ -15,6 +15,7 @@ import {
   requireCrmActivityBody,
   requireCrmActivityEntityId,
   requireCrmActivityWriteEntityType,
+  type CrmActivityEntityType,
   type CrmActivityNote,
   type CrmActivityNoteType,
 } from "./activityModel";
@@ -311,6 +312,74 @@ export async function createCrmActivity(input: {
     );
     const note = mapCrmActivityRow(rows[0]);
     if (!note) throw new Error("Failed to save CRM activity");
+    return note;
+  });
+}
+
+/** Auto-capture from mailbox/calendar. May attach an opportunity. */
+export async function createCapturedCrmActivity(input: {
+  tenantId: string;
+  createdBy?: string | null;
+  entityType: CrmActivityEntityType;
+  entityId: string;
+  nteCustomerId?: string | null;
+  contactId?: string | null;
+  opportunityId?: string | null;
+  noteType: "email" | "meeting";
+  subject?: string | null;
+  body: string;
+}): Promise<CrmActivityNote> {
+  const entityId = requireCrmActivityEntityId(input.entityId);
+  const body = requireCrmActivityBody(input.body);
+  const noteType = input.noteType === "meeting" ? "meeting" : "email";
+  const subject = String(input.subject || "").trim() || crmActivitySubjectFromBody(body, noteType);
+  const nteCustomerId =
+    String(input.nteCustomerId || "").trim() || (input.entityType === "account" ? entityId : "");
+  const contactId = String(input.contactId || "").trim() || (input.entityType === "contact" ? entityId : "");
+  const opportunityId =
+    String(input.opportunityId || "").trim() || (input.entityType === "opportunity" ? entityId : "");
+  const createdBy = String(input.createdBy || "").trim() || null;
+  const id = newId();
+  return wrapDb(async function () {
+    const sql = getCrmSql();
+    const cols = await loadActivityColumns(sql);
+    const names: string[] = [ident(cols.id), ident(cols.tenant), ident(cols.type), ident(cols.body)];
+    const values: unknown[] = [id, input.tenantId, noteType, body];
+    if (cols.subject) {
+      names.push(ident(cols.subject));
+      values.push(subject);
+    }
+    if (cols.customer) {
+      names.push(ident(cols.customer));
+      values.push(input.entityType === "account" ? entityId : nteCustomerId || null);
+    }
+    if (cols.contact) {
+      names.push(ident(cols.contact));
+      values.push(input.entityType === "contact" ? entityId : contactId || null);
+    }
+    if (cols.opportunity) {
+      names.push(ident(cols.opportunity));
+      values.push(input.entityType === "opportunity" ? entityId : opportunityId || null);
+    }
+    if (cols.createdBy) {
+      names.push(ident(cols.createdBy));
+      values.push(createdBy);
+    }
+    if (cols.updatedAt) {
+      names.push(ident(cols.updatedAt));
+      values.push(new Date().toISOString());
+    }
+    const placeholders: string[] = [];
+    for (let i = 0; i < values.length; i++) placeholders.push("$" + (i + 1));
+    const rows = await queryRows(
+      sql,
+      `INSERT INTO ${CRM_ACTIVITY_TABLE} (${names.join(", ")})
+       VALUES (${placeholders.join(", ")})
+       RETURNING ${selectList(cols)}`,
+      values
+    );
+    const note = mapCrmActivityRow(rows[0]);
+    if (!note) throw new Error("Failed to save captured CRM activity");
     return note;
   });
 }

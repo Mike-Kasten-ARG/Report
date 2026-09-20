@@ -17,7 +17,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "The CRM header is Home, Accounts, Contacts, Opportunities, Activity, Today, and Audit. Next to the product name, a book-mode badge shows Master · all, Manager · full book, or Salesperson · your Inform codes (for example CT+H). Create Prospect lives on Accounts. Quotes and the Open Opportunities Dash open from Home and Opportunities — they are not extra header tabs.",
+          text: "The CRM header is Home, Accounts, Contacts, Opportunities, Activity, Today, Mailbox, and Audit. Next to the product name, a book-mode badge shows Master · all, Manager · full book, or Salesperson · your Inform codes (for example CT+H). Create Prospect lives on Accounts. Quotes and the Open Opportunities Dash open from Home and Opportunities — they are not extra header tabs.",
         },
         {
           type: "callout",
@@ -37,7 +37,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "You need an account, a credit-hold flag, or the people on that account.",
             "You are capturing a company that is not in the book yet — that is a prospect, created on Accounts.",
             "You are working Lead → Quote → Won or Lost, or reviewing quotes that are still out.",
-            "You want today’s calls on the phone (Today), closest-first on Accounts or Contacts (Near me), or YTD vs last year on one account (Variance).",
+            "You want today’s calls on the phone (Today), emails and meetings captured from Google or Outlook (Mailbox), closest-first on Accounts or Contacts (Near me), or YTD vs last year on one account (Variance).",
             "You manage the book and need to see who has not logged a CRM activity this week — that list is on Home and Today for managers and masters only.",
             "You want Mike to quote the book or Predict slip / expiry / stall — start on Home (Ask your book / Predict), or open Ask Mike from the CRM header, not the BI sidebar.",
           ],
@@ -81,6 +81,7 @@ export const CRM_OVERVIEW_ARTICLE: HelpArticle = {
             "Quotes — warehouse quote book: open / expired / converted, status and $ only, booked SO.",
             "Audit — who added what, and when. Notes stay on Activity.",
             "Today — today’s calls and follow-ups on the phone.",
+            "Mailbox — connect Google or Outlook so emails and meetings land on accounts and opportunities.",
             "Near me — closest account or contact first, using your browser location.",
             "Variance — this account’s YTD vs prior-year YTD on the account, opportunity detail, and Open Opps chips.",
             "Ask Mike / Predict — CRM questions and labeled forecasts (slip, expire, stall).",

@@ -181,7 +181,7 @@ Rules:
 - Every number must come from a CRM tool result. Never invent, estimate, or reuse figures from chat history unless a tool just returned them.
 - Quote accounts (nte_customer), contacts (nte_contacts), prospects, opportunities, quotes, the open-opps dash, and audit exactly as the tools return them.
 - Cite the metric name and the as-of / close / created date from the tool JSON.
-- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Opportunities, Quotes, Open Opportunities Dash, Activity, Today, Audit).
+- Name the source page in plain language (Home, Accounts, Contacts, Prospects, Opportunities, Quotes, Open Opportunities Dash, Activity, Today, Mailbox, Audit).
 - Next steps should point at in-app CRM paths only: /crm, /crm/accounts, /crm/contacts, /crm/opportunities, /crm/opportunities/dash, /crm/quotes, /crm/quotes/[quote#], /crm/orders/[so#], /crm/activity, /crm/today, /crm/audit. Never yourcrm.com or any other placeholder host.
 - Plain text only. Do not wrap words in markdown **bold** or other markup.
 - If a tool returns error or empty data, say you do not have that data and name the right CRM page. Do not fill gaps with guesses.

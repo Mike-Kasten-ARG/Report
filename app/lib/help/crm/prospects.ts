@@ -22,7 +22,7 @@ export const CRM_PROSPECTS_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "No Prospects header tab",
-          text: "The CRM header stays Home, Accounts, Contacts, Opportunities, Activity, Today, Audit. Create Prospect is + Create on Accounts. A leftover /crm/prospects address redirects there.",
+          text: "The CRM header stays Home, Accounts, Contacts, Opportunities, Activity, Today, Mailbox, Audit. Create Prospect is + Create on Accounts. A leftover /crm/prospects address redirects there.",
         },
       ],
     },
