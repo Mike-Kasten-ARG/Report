@@ -1,39 +1,52 @@
 import Link from "next/link";
-import { ASK_MIKE_ADMIN_HREF, askMikeAdminHref } from "../lib/auth/askMikeAdmin";
+import AskMikeAdminEmptyState from "../components/admin/AskMikeAdminEmptyState";
+import AskMikeAdminPageHeader from "../components/admin/AskMikeAdminPageHeader";
+import Icon, { IconWell } from "../components/icons/Icon";
+import { ASK_MIKE_ADMIN_HREF, askMikeAdminOverviewTiles } from "../lib/auth/askMikeAdmin";
 
 export const dynamic = "force-dynamic";
 
 export default function AskMikeAdminPage() {
+  const tiles = askMikeAdminOverviewTiles();
+
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-1">Ask Mike Admin</h1>
-      <p className="text-sm text-m-text-muted mb-6 max-w-2xl">
-        Master-only shell for Ask Mike operator pages. Non-Master sessions are denied. Sub-pages
-        attach under <code className="text-white">{ASK_MIKE_ADMIN_HREF}</code> and import shared
-        gates from <code className="text-white">app/lib/auth/askMikeAdmin</code>.
-      </p>
+      <AskMikeAdminPageHeader title="Operator workspace">
+        Master-only pages for Ask Mike operators. Auth.js Master is required — a CRM book role or tab
+        grant is not enough.
+      </AskMikeAdminPageHeader>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <section className="bg-m-card border border-m-border rounded-lg p-4">
-          <h2 className="text-sm font-semibold text-white mb-1">Access</h2>
-          <p className="text-sm text-m-text-muted">
-            Only the Auth.js Master flag can open this route. CRM book role=master, tenant admin,
-            and tab grants are not enough.
-          </p>
-        </section>
-        <section className="bg-m-card border border-m-border rounded-lg p-4">
-          <h2 className="text-sm font-semibold text-white mb-1">Sub-pages</h2>
-          <p className="text-sm text-m-text-muted">
-            Later admin pages should use <code className="text-white">askMikeAdminHref()</code> from{" "}
-            <code className="text-white">app/lib/auth/askMikeAdmin</code> and the server gates in{" "}
-            <code className="text-white">app/lib/auth/askMikeAdminGate</code>. Example reserved path:{" "}
-            <code className="text-white">{askMikeAdminHref("saved")}</code>.
-          </p>
-        </section>
-      </div>
+      {tiles.length ? (
+        <nav aria-label="Ask Mike Admin pages" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {tiles.map(function (tile) {
+            return (
+              <Link
+                key={tile.id}
+                href={tile.path || ASK_MIKE_ADMIN_HREF}
+                className="group flex min-h-[9.5rem] flex-col rounded-2xl border border-m-border bg-m-card p-5 transition-colors hover:border-m-accent/70 hover:bg-m-card/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark sm:p-6"
+              >
+                <IconWell name={tile.icon} size={24} className="mb-4" />
+                <span className="text-lg font-semibold tracking-tight text-white">{tile.name}</span>
+                <span className="mt-1.5 text-sm leading-relaxed text-m-text-muted">{tile.blurb}</span>
+                <span className="mt-auto inline-flex items-center gap-0.5 pt-4 text-sm font-medium text-drill">
+                  Open
+                  <Icon name="chevron-right" size={16} className="transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+      ) : (
+        <div className="mt-6">
+          <AskMikeAdminEmptyState
+            title="No admin pages are ready"
+            body="Ask Mike Admin is open. Operator pages appear here when they are marked ready."
+          />
+        </div>
+      )}
 
       <p className="mt-6 text-sm text-m-text-muted">
-        Tenant and user administration stays in{" "}
+        Tenant and user administration that still lives under Master Settings stays at{" "}
         <Link href="/master-settings/tenants" className="text-m-accent hover:underline">
           Master Settings
         </Link>

@@ -12,6 +12,8 @@ import {
 } from "../../../lib/auth/adminTenants";
 import { type TenantProductFlags } from "../../../lib/auth/productAccess";
 import { displayCode, displayStatus } from "../../../lib/format/quality";
+import AskMikeAdminErrorState from "../../../components/admin/AskMikeAdminErrorState";
+import AskMikeAdminLoading from "../../../components/admin/AskMikeAdminLoading";
 import TenantProductChecks from "../TenantProductChecks";
 
 export default function AdminTenantDetailPage() {
@@ -97,19 +99,20 @@ export default function AdminTenantDetailPage() {
   }
 
   if (loading) {
-    return <p className="text-sm text-m-text-muted">Loading tenant…</p>;
+    return <AskMikeAdminLoading label="Loading tenant" />;
   }
 
   if (!tenant) {
     return (
-      <div>
-        <p className="mb-4 text-sm text-red-300" role="alert">
-          {error || "Tenant not found"}
-        </p>
-        <Link href={ADMIN_TENANTS_LIST_PATH} className="text-sm text-m-accent hover:underline">
-          Back to tenants
-        </Link>
-      </div>
+      <AskMikeAdminErrorState
+        title="Tenant not found"
+        error={error || "This tenant is missing or could not be loaded."}
+        action={
+          <Link href={ADMIN_TENANTS_LIST_PATH} className="text-sm text-m-accent hover:underline">
+            Back to tenants
+          </Link>
+        }
+      />
     );
   }
 
@@ -130,9 +133,9 @@ export default function AdminTenantDetailPage() {
         {displayStatus(tenant.active ? "active" : "inactive")}
       </p>
       {error ? (
-        <p className="mb-4 text-sm text-red-300" role="alert">
-          {error}
-        </p>
+        <div className="mb-4">
+          <AskMikeAdminErrorState error={error} />
+        </div>
       ) : null}
       {notice ? <p className="mb-4 text-sm text-emerald-300">{notice}</p> : null}
       {!canWrite ? (

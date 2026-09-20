@@ -28,6 +28,7 @@
  * Ask Mike only. No warehouse-table ALTER. Stay off other product lines.
  */
 
+import type { IconName } from "../icons";
 import { sessionAllowsMaster } from "./productAccess";
 
 export const ASK_MIKE_ADMIN_HREF = "/admin";
@@ -36,6 +37,11 @@ export const ASK_MIKE_ADMIN_USAGE_HREF = "/admin/usage";
 export const ASK_MIKE_ADMIN_DENIED_HREF = "/forbidden";
 export const ASK_MIKE_ADMIN_LOGIN_HREF = "/login";
 export const ASK_MIKE_ADMIN_API_PREFIX = "/api/admin";
+export const ASK_MIKE_ADMIN_CHROME_LABEL = "Admin";
+export const ASK_MIKE_ADMIN_KICKER = "Ask Mike Admin";
+export const ASK_MIKE_ADMIN_EMPTY_TITLE = "Nothing to show yet";
+export const ASK_MIKE_ADMIN_EMPTY_BODY = "This Ask Mike Admin page has no rows to list.";
+export const ASK_MIKE_ADMIN_ERROR_TITLE = "This page could not load";
 
 export type AskMikeAdminOwner = "coder-1" | "coder-2" | "coder-3" | "coder-4";
 
@@ -57,6 +63,28 @@ export type AskMikeAdminActor = {
 export type AskMikeAdminAccess = {
   isMaster?: boolean;
   is_master?: boolean;
+};
+
+export type AskMikeAdminOverviewTile = {
+  id: string;
+  name: string;
+  path: string;
+  blurb: string;
+  icon: IconName;
+};
+
+const ASK_MIKE_ADMIN_BLURBS: Record<string, string> = {
+  overview: "Operator home for Ask Mike Admin.",
+  usage: "Usage by tenant for BI, CRM, and Collections.",
+  tenants: "Tenant catalog, company tags, and product access.",
+  users: "User master, memberships, and roles.",
+};
+
+const ASK_MIKE_ADMIN_ICONS: Record<string, IconName> = {
+  overview: "shield",
+  usage: "bar-chart-3",
+  tenants: "building-2",
+  users: "user",
 };
 
 export const ASK_MIKE_ADMIN_NAV: AskMikeAdminNavItem[] = [
@@ -100,6 +128,11 @@ export function canAccessAskMikeAdmin(user?: AskMikeAdminAccess | null): boolean
   return sessionAllowsMaster(user);
 }
 
+/** App chrome (sidebar / CRM / Collections) shows Admin only for Auth.js Master. */
+export function canShowAskMikeAdminChrome(user?: AskMikeAdminAccess | null): boolean {
+  return canAccessAskMikeAdmin(user);
+}
+
 export function isAskMikeAdminPath(pathname: string): boolean {
   return pathMatchesPrefix(pathname || "", ASK_MIKE_ADMIN_HREF);
 }
@@ -124,6 +157,32 @@ export function readyAskMikeAdminNav(): AskMikeAdminNavItem[] {
   const out: AskMikeAdminNavItem[] = [];
   for (let i = 0; i < ASK_MIKE_ADMIN_NAV.length; i++) {
     if (ASK_MIKE_ADMIN_NAV[i].ready) out.push(ASK_MIKE_ADMIN_NAV[i]);
+  }
+  return out;
+}
+
+function blurbForAdminNav(id: string): string {
+  return ASK_MIKE_ADMIN_BLURBS[id] || "Open this Ask Mike Admin page.";
+}
+
+function iconForAdminNav(id: string): IconName {
+  return ASK_MIKE_ADMIN_ICONS[id] || "shield";
+}
+
+/** Overview launchpad tiles — ready sibling pages only, not the Overview tab itself. */
+export function askMikeAdminOverviewTiles(): AskMikeAdminOverviewTile[] {
+  const ready = readyAskMikeAdminNav();
+  const out: AskMikeAdminOverviewTile[] = [];
+  for (let i = 0; i < ready.length; i++) {
+    const item = ready[i];
+    if (item.id === "overview") continue;
+    out.push({
+      id: item.id,
+      name: item.name,
+      path: item.path,
+      blurb: blurbForAdminNav(item.id),
+      icon: iconForAdminNav(item.id),
+    });
   }
   return out;
 }

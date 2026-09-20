@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashCacheSession";
 import { CRM_NAV, crmNavActive } from "../lib/crm/nav";
 import CrmAskMikeDesk, { CrmAskMikeButton } from "./CrmAskMikeDesk";
+import AskMikeAdminEntry from "./admin/AskMikeAdminEntry";
 import ProductSwitcher from "./ProductSwitcher";
 import CrmRoleSwitch from "./crm/CrmRoleSwitch";
 import { DemoChromeCluster } from "./DemoModeControls";
@@ -52,6 +53,7 @@ export default function CrmChrome({ bookModeBadge }: { bookModeBadge?: ReactNode
         <ProductSwitcher variant="inline" compactMark className="min-w-0 max-w-[11rem] sm:max-w-none" />
         {bookModeBadge}
         <CrmRoleSwitch />
+        <AskMikeAdminEntry variant="chip" />
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           <DemoChromeCluster />
           <CrmSessionControls />

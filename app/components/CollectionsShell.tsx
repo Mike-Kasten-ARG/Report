@@ -8,6 +8,7 @@ import CollectionsAskMikeHost, {
   CollectionsAskMikeButton,
   CollectionsAskMikeMobileButton,
 } from "./CollectionsAskMikeHost";
+import AskMikeAdminEntry from "./admin/AskMikeAdminEntry";
 import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
@@ -58,6 +59,7 @@ export default function CollectionsShell() {
             <Icon name="menu" size={20} />
           </button>
           <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" />
+          <AskMikeAdminEntry variant="chip" />
           <DemoChromeCluster compact />
           <CollectionsAskMikeMobileButton />
         </div>
@@ -133,6 +135,9 @@ export default function CollectionsShell() {
               </Link>
             );
           })}
+          <div className="px-2 pt-1">
+            <AskMikeAdminEntry variant="nav" collapsed={!showLabels} />
+          </div>
         </nav>
         <SidebarAuth collapsed={!showLabels} />
       </aside>
