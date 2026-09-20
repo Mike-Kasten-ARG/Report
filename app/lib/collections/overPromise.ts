@@ -43,8 +43,10 @@ export type OverPromisePromiseInput = {
   invoiceIds?: unknown;
   invoiceNum?: string | null;
   amount: number;
+  remainingAmount?: number;
   status: string;
   followUpAt: string;
+  promisedAt?: string;
   broken?: boolean;
 };
 
@@ -126,10 +128,21 @@ export function promiseInvoiceIds(row: OverPromisePromiseInput): string[] {
   return invoiceIdsFromDb(row.invoiceIds, row.invoiceNum);
 }
 
-/** Open or broken (including open past followUpAt). Kept and cancelled do not cover. */
+function promisedDollars(row: OverPromisePromiseInput): number {
+  if (row.remainingAmount != null && Number.isFinite(Number(row.remainingAmount))) {
+    return money(row.remainingAmount);
+  }
+  return money(row.amount);
+}
+
+function promisedDueAt(row: OverPromisePromiseInput): string {
+  return parseFollowUpAt(row.promisedAt) || parseFollowUpAt(row.followUpAt) || text(row.followUpAt);
+}
+
+/** Open or broken (including open past promised date / followUpAt). Kept and cancelled do not cover. */
 export function isNonKeptPromise(row: OverPromisePromiseInput, today?: string): boolean {
   const followUpAt = parseFollowUpAt(row.followUpAt) || text(row.followUpAt);
-  const display = displayPromiseStatus(row.status, followUpAt, today);
+  const display = displayPromiseStatus(row.status, followUpAt, today, row.promisedAt);
   if (display === "kept" || display === "cancelled") return false;
   if (row.broken === true) return true;
   return display === "open" || display === "broken";
@@ -138,7 +151,7 @@ export function isNonKeptPromise(row: OverPromisePromiseInput, today?: string): 
 export function promiseIsBroken(row: OverPromisePromiseInput, today?: string): boolean {
   if (row.broken === true) return true;
   const followUpAt = parseFollowUpAt(row.followUpAt) || text(row.followUpAt);
-  return displayPromiseStatus(row.status, followUpAt, today) === "broken";
+  return displayPromiseStatus(row.status, followUpAt, today, row.promisedAt) === "broken";
 }
 
 export function uniqueInvoiceIdsFromPromises(promises: OverPromisePromiseInput[], today?: string): string[] {
@@ -186,7 +199,7 @@ function minIsoDate(a: string | null, b: string | null): string | null {
 }
 
 function promiseFollowUpAt(row: OverPromisePromiseInput): string | null {
-  return parseFollowUpAt(row.followUpAt) || text(row.followUpAt).slice(0, 10) || null;
+  return promisedDueAt(row) || text(row.followUpAt).slice(0, 10) || null;
 }
 
 type PromiseCover = {
@@ -214,7 +227,7 @@ export function promisedCoverByInvoice(
     if (!isNonKeptPromise(row, today)) continue;
     const ids = promiseInvoiceIds(row);
     if (!ids.length) continue;
-    const amount = money(row.amount);
+    const amount = promisedDollars(row);
     const broken = promiseIsBroken(row, today);
     const promiseId = text(row.id);
     const customerId = text(row.customerId);
@@ -262,7 +275,7 @@ export function promisedCoverByCustomer(
       cover = emptyCover();
       byKey[key] = cover;
     }
-    cover.promisedAmount = money(cover.promisedAmount + money(row.amount));
+    cover.promisedAmount = money(cover.promisedAmount + promisedDollars(row));
     if (promiseIsBroken(row, today)) cover.broken = true;
     const promiseId = text(row.id);
     if (promiseId && cover.promiseIds.indexOf(promiseId) < 0) cover.promiseIds.push(promiseId);

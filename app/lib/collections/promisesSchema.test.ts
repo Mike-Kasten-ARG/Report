@@ -7,7 +7,9 @@ import { collectionsSetupHttpStatus } from "./dbAccess";
 import {
   COLLECTION_NOTES_PROBED_COLUMNS,
   COLLECTION_NOTES_REQUIRED_COLUMNS,
+  COLLECTION_PROMISES_OPTIONAL_COLUMNS,
   COLLECTION_PROMISES_REQUIRED_COLUMNS,
+  alterColumnStatements,
   collectionsDbSetupError,
   missingRequiredColumns,
   promisesSchemaAlterTodo,
@@ -74,6 +76,15 @@ test("ensure plan skips CREATE when tables exist and columns are missing", funct
   assert.equal(fresh.action, "create");
 });
 
+test("optional PTP workflow columns are documented and not required", function () {
+  assert.deepEqual([...COLLECTION_PROMISES_OPTIONAL_COLUMNS], ["promised_at", "paid_amount"]);
+  const required = COLLECTION_PROMISES_REQUIRED_COLUMNS as readonly string[];
+  assert.equal(required.indexOf("promised_at"), -1);
+  assert.equal(required.indexOf("paid_amount"), -1);
+  assert.match(alterColumnStatements("promised_at")[0], /ADD COLUMN IF NOT EXISTS promised_at date/);
+  assert.match(alterColumnStatements("paid_amount")[0], /ADD COLUMN IF NOT EXISTS paid_amount numeric/);
+});
+
 test("probed notes columns include invoice_ids, note_type, and promise_id", function () {
   assert.deepEqual([...COLLECTION_NOTES_PROBED_COLUMNS], ["invoice_ids", "note_type", "promise_id"]);
   assert.deepEqual(missingRequiredColumns(["invoice_ids"], COLLECTION_NOTES_PROBED_COLUMNS), [
@@ -89,6 +100,8 @@ test("promises.sql documents expected columns and ALTER-not-CREATE", function ()
   assert.match(sql, /invoice_ids\s+jsonb NOT NULL DEFAULT '\[\]'::jsonb/);
   assert.match(sql, /note_type\s+text NOT NULL DEFAULT 'call_log'/);
   assert.match(sql, /promise_id\s+uuid/);
+  assert.match(sql, /promised_at\s+date/);
+  assert.match(sql, /paid_amount\s+numeric NOT NULL DEFAULT 0/);
   assert.match(sql, /ALTER TABLE public\.collection_notes\s+ADD COLUMN IF NOT EXISTS note_type/);
   assert.match(sql, /ALTER TABLE public\.collection_notes\s+ADD COLUMN IF NOT EXISTS promise_id/);
 });

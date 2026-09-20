@@ -1,6 +1,7 @@
 -- Collections beta: promise-to-pay + promise notes + collection call logs.
--- Tenant-scoped. Promise due dates live in follow_up_at (API field followUpAt, ISO date)
--- so Coder 4 Task List calendar can read them. Do not rename that column/field.
+-- Tenant-scoped. Next follow-up lives in follow_up_at (API field followUpAt, ISO date)
+-- so Coder 2 Task List calendar can read it. Promised pay date is promised_at
+-- (API field promisedAt). Do not rename follow_up_at / followUpAt.
 -- Notes reuse this table (note_type = call_log | promise_note). Optional promise_id
 -- links a note to a PTP row. Do not fork a second notes store.
 -- Run as the Neon owner on DATABASE_URL (not CRM_DATABASE_URL), then GRANT to the app role.
@@ -16,7 +17,9 @@
 --   invoice_num   text,
 --   invoice_ids   jsonb NOT NULL DEFAULT '[]'::jsonb,
 --   amount        numeric NOT NULL DEFAULT 0,
---   follow_up_at  date NOT NULL,
+--   promised_at   date,                               -- optional: when they said they will pay
+--   paid_amount   numeric NOT NULL DEFAULT 0,         -- optional: partial keep / remaining
+--   follow_up_at  date NOT NULL,                      -- next collector follow-up (calendar)
 --   status        text NOT NULL DEFAULT 'open',
 --   created_by    text,
 --   created_at    timestamptz NOT NULL DEFAULT now(),
@@ -45,6 +48,8 @@ CREATE TABLE IF NOT EXISTS public.collection_promises (
   invoice_num text,
   invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
   amount numeric NOT NULL DEFAULT 0,
+  promised_at date,
+  paid_amount numeric NOT NULL DEFAULT 0,
   follow_up_at date NOT NULL,
   status text NOT NULL DEFAULT 'open',
   created_by text,
@@ -57,6 +62,15 @@ CREATE INDEX IF NOT EXISTS collection_promises_tenant_follow_up_idx
 
 ALTER TABLE public.collection_promises
   ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.collection_promises
+  ADD COLUMN IF NOT EXISTS promised_at date;
+ALTER TABLE public.collection_promises
+  ADD COLUMN IF NOT EXISTS paid_amount numeric NOT NULL DEFAULT 0;
+
+-- Backfill promised date from the legacy single date when the new column is empty.
+UPDATE public.collection_promises
+SET promised_at = follow_up_at
+WHERE promised_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS collection_promises_tenant_customer_idx
   ON public.collection_promises (tenant_id, customer_id, created_at DESC);

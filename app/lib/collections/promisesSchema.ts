@@ -25,6 +25,9 @@ export const COLLECTION_PROMISES_REQUIRED_COLUMNS = [
 ] as const;
 
 /** Exact columns the app SELECTs/INSERTs on public.collection_notes. */
+/** Optional PTP workflow columns — probe and degrade; do not fail the API. */
+export const COLLECTION_PROMISES_OPTIONAL_COLUMNS = ["promised_at", "paid_amount"] as const;
+
 export const COLLECTION_NOTES_REQUIRED_COLUMNS = [
   "id",
   "tenant_id",
@@ -62,6 +65,8 @@ const COLUMN_ALTER: Record<string, { table: string; spec: string }[]> = {
     { table: "collection_promises", spec: "customer_name text NOT NULL DEFAULT ''" },
     { table: "collection_notes", spec: "customer_name text NOT NULL DEFAULT ''" },
   ],
+  promised_at: [{ table: "collection_promises", spec: "promised_at date" }],
+  paid_amount: [{ table: "collection_promises", spec: "paid_amount numeric NOT NULL DEFAULT 0" }],
 };
 
 export type PromisesSchemaEnsureAction = "ready" | "create" | "alter";
