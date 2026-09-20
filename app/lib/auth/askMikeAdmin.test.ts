@@ -1,0 +1,134 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+import {
+  ASK_MIKE_ADMIN_API_PREFIX,
+  ASK_MIKE_ADMIN_DENIED_HREF,
+  ASK_MIKE_ADMIN_HREF,
+  ASK_MIKE_ADMIN_LOGIN_HREF,
+  ASK_MIKE_ADMIN_NAV,
+  ASK_MIKE_ADMIN_USAGE_HREF,
+  ASK_MIKE_ADMIN_USERS_HREF,
+  askMikeAdminActor,
+  askMikeAdminApiHref,
+  askMikeAdminHref,
+  askMikeAdminNavActive,
+  askMikeAdminPageDenyHref,
+  canAccessAskMikeAdmin,
+  isAskMikeAdminApiPath,
+  isAskMikeAdminPath,
+  readyAskMikeAdminNav,
+} from "./askMikeAdmin";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+function read(rel: string) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+test("Ask Mike Admin route and deny hrefs are stable", function () {
+  assert.equal(ASK_MIKE_ADMIN_HREF, "/admin");
+  assert.equal(ASK_MIKE_ADMIN_USERS_HREF, "/admin/users");
+  assert.equal(ASK_MIKE_ADMIN_USAGE_HREF, "/admin/usage");
+  assert.equal(askMikeAdminHref("usage"), "/admin/usage");
+  assert.equal(askMikeAdminApiHref("usage"), "/api/admin/usage");
+  assert.equal(ASK_MIKE_ADMIN_DENIED_HREF, "/forbidden");
+  assert.equal(ASK_MIKE_ADMIN_LOGIN_HREF, "/login");
+  assert.equal(ASK_MIKE_ADMIN_API_PREFIX, "/api/admin");
+  assert.equal(askMikeAdminHref(), "/admin");
+  assert.equal(askMikeAdminHref("schedules"), "/admin/schedules");
+  assert.equal(askMikeAdminHref("/saved/"), "/admin/saved");
+  assert.equal(askMikeAdminApiHref("schedules"), "/api/admin/schedules");
+  assert.equal(askMikeAdminPageDenyHref(true), "/forbidden");
+  assert.equal(askMikeAdminPageDenyHref(false), "/login");
+});
+
+test("only Auth.js Master opens Ask Mike Admin — CRM role=master is not enough", function () {
+  assert.equal(canAccessAskMikeAdmin({ isMaster: true }), true);
+  assert.equal(canAccessAskMikeAdmin({ is_master: true }), true);
+  assert.equal(canAccessAskMikeAdmin({ isMaster: false }), false);
+  assert.equal(canAccessAskMikeAdmin({ is_master: false }), false);
+  assert.equal(canAccessAskMikeAdmin(null), false);
+  assert.equal(canAccessAskMikeAdmin(undefined), false);
+  assert.equal(canAccessAskMikeAdmin({}), false);
+  assert.equal(canAccessAskMikeAdmin({ isMaster: false, is_master: false } as { isMaster: boolean; is_master: boolean; role?: string }), false);
+  const crmMaster = { role: "master" } as { role: string };
+  assert.equal(canAccessAskMikeAdmin(crmMaster as { isMaster?: boolean }), false);
+});
+
+test("path helpers stay on /admin and /api/admin", function () {
+  assert.equal(isAskMikeAdminPath("/admin"), true);
+  assert.equal(isAskMikeAdminPath("/admin/users"), true);
+  assert.equal(isAskMikeAdminPath("/admin/saved"), true);
+  assert.equal(isAskMikeAdminPath("/administration"), false);
+  assert.equal(isAskMikeAdminPath("/master-settings"), false);
+  assert.equal(isAskMikeAdminPath("/forbidden"), false);
+  assert.equal(isAskMikeAdminApiPath("/api/admin"), true);
+  assert.equal(isAskMikeAdminApiPath("/api/admin/users"), true);
+  assert.equal(isAskMikeAdminApiPath("/api/master-settings/users"), false);
+});
+
+test("overview nav is the only ready Coder 1 item and stays exact on /admin", function () {
+  assert.deepEqual(readyAskMikeAdminNav(), [
+    { id: "overview", name: "Overview", path: "/admin", owner: "coder-1", ready: true },
+    { id: "usage", name: "Usage", path: "/admin/usage", owner: "coder-4", ready: true },
+  ]);
+  assert.equal(ASK_MIKE_ADMIN_NAV.length, 2);
+  assert.equal(askMikeAdminNavActive("/admin", ASK_MIKE_ADMIN_HREF), true);
+  assert.equal(askMikeAdminNavActive("/admin/", ASK_MIKE_ADMIN_HREF), true);
+  assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_HREF, [ASK_MIKE_ADMIN_HREF, ASK_MIKE_ADMIN_USERS_HREF]), false);
+  assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_HREF), false);
+  assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_USAGE_HREF), true);
+  assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_USERS_HREF), true);
+  assert.equal(askMikeAdminNavActive("/crm", ASK_MIKE_ADMIN_HREF), false);
+});
+
+test("askMikeAdminActor mirrors crmAuthenticatedActor and records Master", function () {
+  assert.deepEqual(askMikeAdminActor({ userId: "u1", username: "mike", isMaster: true }), {
+    actorId: "u1",
+    actorLabel: "mike",
+    isMaster: true,
+  });
+  assert.deepEqual(askMikeAdminActor({ userId: "u2", name: "Pat" }), {
+    actorId: "u2",
+    actorLabel: "Pat",
+    isMaster: false,
+  });
+});
+
+test("shell, deny page, and middleware reuse existing Master session gates", function () {
+  const contract = read("app/lib/auth/askMikeAdmin.ts");
+  const gate = read("app/lib/auth/askMikeAdminGate.ts");
+  const layout = read("app/admin/layout.tsx");
+  const page = read("app/admin/page.tsx");
+  const chrome = read("app/components/admin/AskMikeAdminChrome.tsx");
+  const denied = read("app/forbidden/page.tsx");
+  const middleware = read("middleware.ts");
+  const usersApi = read("app/api/admin/users/route.ts");
+  const tabs = read("app/lib/nav/tabs.ts");
+  assert.doesNotMatch(contract, /from ["']\.\.\/\.\.\/\.\.\/auth["']/);
+  assert.doesNotMatch(contract, /from ["']\.\/sessionTenant["']/);
+  assert.match(contract, /sessionAllowsMaster/);
+  assert.match(contract, /from "\.\/productAccess"/);
+  assert.match(gate, /requireMasterAdmin/);
+  assert.match(gate, /from "\.\/sessionTenant"/);
+  assert.match(gate, /from "\.\/askMikeAdmin"/);
+  assert.match(layout, /requireAskMikeAdminPage/);
+  assert.match(layout, /askMikeAdminGate/);
+  assert.match(layout, /AskMikeAdminChrome/);
+  assert.match(page, /Ask Mike Admin/);
+  assert.match(chrome, /ASK_MIKE_ADMIN_NAV|readyAskMikeAdminNav/);
+  assert.match(denied, /Master only/);
+  assert.match(denied, /does not have Master access/);
+  assert.match(middleware, /redirectTo\(req, "\/forbidden"\)/);
+  assert.match(middleware, /path === "\/forbidden"/);
+  assert.match(usersApi, /requireMasterAdmin/);
+  assert.match(tabs, /\{ name: "Ask Mike Admin", path: "\/admin" \}/);
+  assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /CREATE TABLE/i);
+  assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /ALTER TABLE/i);
+  assert.doesNotMatch(contract + gate + layout + page, /NTE_/);
+  assert.doesNotMatch(contract + gate + layout + page + chrome, /Hermes|Hoya|Fractional CFO|commission/i);
+  assert.doesNotMatch(contract + gate, /new Auth|createSession|jwt\.sign/);
+});
