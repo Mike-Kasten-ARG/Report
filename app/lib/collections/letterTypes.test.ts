@@ -79,9 +79,13 @@ test("parseLetterSelection accepts letterTypeId or key plus invoiceIds", functio
   assert.equal(isLetterSelectionError(missing), true);
 });
 
-test("uniqueInvoiceIds drops blanks and caps the print pack", function () {
+test("uniqueInvoiceIds drops blanks and keeps the full selection", function () {
   assert.deepEqual(uniqueInvoiceIds(["", "  ", "1"]), ["1"]);
-  assert.equal(uniqueInvoiceIds(new Array(300).fill(0).map(function (_, i) { return String(i + 1); })).length, 250);
+  const many = new Array(1157).fill(0).map(function (_, i) {
+    return String(i + 1);
+  });
+  assert.equal(uniqueInvoiceIds(many).length, 1157);
+  assert.equal(uniqueInvoiceIds(many.concat(many)).length, 1157);
 });
 
 test("templates fill invoice placeholders", function () {

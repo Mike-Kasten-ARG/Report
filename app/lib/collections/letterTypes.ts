@@ -26,6 +26,7 @@
  * POST /api/collections/letters/pdf
  *      body { letterTypeId | key, invoiceIds: string[] }
  *      → application/pdf (one print pack; one letter per customer with an invoice table)
+ *      Every selected invoice prints. The table paginates — no silent 250 cap.
  *      Reads **live** master body text from collection_letter_types, not hardcoded #119 strings.
  *      Optional per-customer logo from public.collection_customer_logos.logo_url
  *      (missing / invalid logo → no image, letter still prints).
@@ -78,8 +79,6 @@ export type CollectionLetterMaster = CollectionLetterTemplate & {
   sortOrder: number;
   updatedAt: string | null;
 };
-
-export const LETTER_INVOICE_MAX = 250;
 
 export const LETTER_TYPES: CollectionLetterType[] = [
   { id: "reminder", name: "Reminder", key: "reminder" },
@@ -373,6 +372,7 @@ function asRecord(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>;
 }
 
+/** Dedupe invoice ids in selection order. No silent print-pack cap. */
 export function uniqueInvoiceIds(raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : raw == null || raw === "" ? [] : [raw];
   const seen: Record<string, boolean> = {};
@@ -384,7 +384,6 @@ export function uniqueInvoiceIds(raw: unknown): string[] {
     if (seen[key]) continue;
     seen[key] = true;
     out.push(id);
-    if (out.length >= LETTER_INVOICE_MAX) break;
   }
   return out;
 }

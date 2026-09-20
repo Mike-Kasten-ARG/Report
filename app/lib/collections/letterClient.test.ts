@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  LETTER_INVOICE_MAX,
   LETTERS_BLAST_EMAIL_PATH,
   STUB_LETTER_TYPES,
   assignCollectionLetters,
@@ -69,12 +68,13 @@ test("buildLetterActionBody sends letterTypeId, key, invoiceIds, optional custom
   assert.equal("customerId" in multi, false);
 });
 
-test("buildLetterActionBody caps invoiceIds at 250", function () {
+test("buildLetterActionBody keeps every selected invoice id", function () {
   const ids: string[] = [];
-  for (let i = 0; i < 300; i++) ids.push("INV-" + i);
+  for (let i = 0; i < 1157; i++) ids.push("INV-" + i);
   const body = buildLetterActionBody({ id: "reminder", name: "Reminder", key: "reminder" }, ids);
-  assert.equal(body.invoiceIds.length, LETTER_INVOICE_MAX);
-  assert.equal(LETTER_INVOICE_MAX, 250);
+  assert.equal(body.invoiceIds.length, 1157);
+  assert.equal(body.invoiceIds[0], "INV-0");
+  assert.equal(body.invoiceIds[1156], "INV-1156");
 });
 
 test("fetchLetterTypes returns Unauthorized without stubbing on 401", async function () {
