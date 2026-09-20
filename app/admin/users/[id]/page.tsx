@@ -5,10 +5,39 @@ import { useParams } from "next/navigation";
 import UserMasterEditor from "../../../components/admin/UserMasterEditor";
 import { adminUserApiHref } from "../../../lib/admin/routes";
 
+type DetailPayload = {
+  user: {
+    id: string;
+    username: string;
+    active: boolean;
+    isMaster: boolean;
+    seededMaster?: boolean;
+    memberships: {
+      tenantId: string;
+      tenantName: string;
+      tenantCompanyTag: string;
+      role: string;
+      allowedTabs: string[];
+    }[];
+  };
+  tenants: { id: string; name: string; companyTag: string }[];
+  crmBooks?: {
+    tenantId: string;
+    tenantName: string;
+    tenantCompanyTag: string;
+    book: string;
+    role: string | null;
+    slsmanCodes: string[];
+    availableSlsman: { slsman: string; name: string }[];
+    setupError: string | null;
+  }[];
+  crmSetupError?: string | null;
+};
+
 export default function AdminUserDetailPage() {
   const params = useParams();
   const id = String((params && (params.id as string)) || "").trim();
-  const [payload, setPayload] = useState<any>(null);
+  const [payload, setPayload] = useState<DetailPayload | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 

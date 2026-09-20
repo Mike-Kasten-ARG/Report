@@ -42,22 +42,35 @@ export default function UserMasterList() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState(first(searchParams, "q"));
+  const [qDebounced, setQDebounced] = useState(first(searchParams, "q"));
   const [status, setStatus] = useState(first(searchParams, "status") || "all");
   const [tenantId, setTenantId] = useState(first(searchParams, "tenantId"));
   const [role, setRole] = useState(first(searchParams, "role"));
   const [kind, setKind] = useState(first(searchParams, "kind") || "all");
 
+  useEffect(
+    function () {
+      const handle = window.setTimeout(function () {
+        setQDebounced(q);
+      }, 200);
+      return function () {
+        window.clearTimeout(handle);
+      };
+    },
+    [q]
+  );
+
   const query = useMemo(
     function () {
       const params = new URLSearchParams();
-      if (q.trim()) params.set("q", q.trim());
+      if (qDebounced.trim()) params.set("q", qDebounced.trim());
       if (status && status !== "all") params.set("status", status);
       if (tenantId) params.set("tenantId", tenantId);
       if (role) params.set("role", role);
       if (kind && kind !== "all") params.set("kind", kind);
       return params.toString();
     },
-    [q, status, tenantId, role, kind]
+    [qDebounced, status, tenantId, role, kind]
   );
 
   useEffect(
