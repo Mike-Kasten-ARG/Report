@@ -313,7 +313,7 @@ export const NAV_SECTIONS: NavSection[] = [
     apiPrefixes: ["/api/master-settings", "/api/admin"],
     subtabs: [
       { name: "Tenants", path: "/master-settings/tenants" },
-      { name: "User Master", path: "/master-settings/users" },
+      { name: "User Master", path: "/admin/users" },
       { name: "CRM Salesman", path: "/master-settings/crm-salesman" },
       { name: "Audit Trail", path: "/master-settings/audit" },
       { name: "Ask Mike Admin", path: "/admin" },

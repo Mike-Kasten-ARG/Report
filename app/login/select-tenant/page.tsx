@@ -104,7 +104,7 @@ export default function SelectTenantPage() {
               Add a tenant
             </Link>
             {" · "}
-            <Link href="/master-settings/users" className="text-m-accent hover:underline">
+            <Link href="/admin/users" className="text-m-accent hover:underline">
               Open User Master without selecting a tenant
             </Link>
           </p>

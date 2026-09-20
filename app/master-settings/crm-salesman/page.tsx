@@ -157,7 +157,7 @@ export default function CrmSalesmanAdminPage() {
         manager→reps map. Salesperson is scoped from{" "}
         <span className="text-white">nte_so_h.slsman</span>. Codes are loaded from existing Inform/NTE
         reads; nothing here invents a salesman code. Users are created in{" "}
-        <Link href="/master-settings/users" className="text-m-accent hover:underline">
+        <Link href="/admin/users" className="text-m-accent hover:underline">
           User Master
         </Link>
         .
