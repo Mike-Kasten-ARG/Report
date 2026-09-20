@@ -36,7 +36,7 @@ This desk **reads** the published PTP contract. It does not create or update `co
 | Promise history | `GET /api/collections/promises?customerId=` (`history[]`) |
 | Types | `app/lib/collections/ptpContract.ts` |
 
-Recovery = kept $ ÷ (kept $ + **broken remaining $**). Stacked on #326 (`ptpContract.ts` on `main`). Consume parsers accept `remainingAmount` / `brokenPromises[]` / `history[]`. This lane does not write `collection_promises`.
+Recovery = kept $ ÷ (kept $ + **broken remaining $**). Consumes #326 live on `main` (`e81e7ba`, `ptpContract.ts`). Parsers read `remainingAmount` / `brokenPromises[]` / `history[]`. This lane does not write `collection_promises`.
 
 ## Owner SQL
 

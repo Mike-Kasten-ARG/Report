@@ -20,6 +20,7 @@ import { listAssignmentHistory, listAssignments, loadCollectorRoster } from "./a
 import { listLetterHistory } from "./letterAssign";
 import { LETTER_HISTORY_LIMIT_MAX } from "./letterHistory";
 import { loadCollectionTasks } from "./loadTasks";
+import { emptyCollectorPtpBook } from "./ptpConsume";
 import { loadCollectorPtpBook, loadCollectorPtpHistory } from "./ptpLoad";
 import { listNotes } from "./store";
 import type { CollectionTask } from "./tasks";
@@ -57,13 +58,7 @@ export async function loadCollectorsDesk(opts: {
       return [] as CollectorChoice[];
     }),
     loadCollectorPtpBook(tenantId).catch(function () {
-      return {
-        summaries: [],
-        byCustomerId: {},
-        promises: [],
-        brokenPromises: [],
-        history: [],
-      };
+      return emptyCollectorPtpBook();
     }),
     listNotes(tenantId, { limit: 80 }).catch(function () {
       return [];

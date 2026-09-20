@@ -12,6 +12,7 @@
  */
 
 import { parseNoteType } from "./noteModel";
+import { type PromiseCustomerSummary } from "./promiseModel";
 import {
   COLLECTIONS_PTP_API,
   COLLECTIONS_PTP_SUMMARY_API,
@@ -21,17 +22,8 @@ import {
 
 export { COLLECTIONS_PTP_API, COLLECTIONS_PTP_SUMMARY_API };
 
-export type CollectionsPtpSummary = {
-  customerId: string;
-  customerName: string;
-  brokenPromiseCount: number;
-  openPromiseCount: number;
-  pauseChase: boolean;
-  remainingAmount: number;
-  brokenRemainingAmount: number;
-  latestPromisedAt: string | null;
-  latestFollowUpAt: string | null;
-};
+/** Same shape as GET /api/collections/promises/summary (official #326 type). */
+export type CollectionsPtpSummary = PromiseCustomerSummary;
 
 function text(value: unknown): string {
   return String(value == null ? "" : value).trim();

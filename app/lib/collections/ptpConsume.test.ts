@@ -15,8 +15,12 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("PTP consume contract matches Coder 3 published paths", function () {
+  const contract = readFileSync(join(here, "ptpContract.ts"), "utf8");
   assert.equal(COLLECTIONS_PTP_API, "/api/collections/promises");
   assert.equal(COLLECTIONS_PTP_SUMMARY_API, "/api/collections/promises/summary");
+  assert.match(contract, /from "\.\/types"/);
+  assert.match(contract, /remainingAmount/);
+  assert.doesNotMatch(contract, /Soft-stack/);
 });
 
 test("summary parser reads broken/open/pauseChase and remaining $", function () {
