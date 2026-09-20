@@ -1,6 +1,10 @@
 /**
  * Shared Ask Mike Collections eligible-invoice population.
  *
+ * Coder 2 (Task List) contract — import from this file only:
+ *   import { loadEligibleInvoicePopulation } from "../lib/collections/eligibleInvoices"
+ *   const book = await loadEligibleInvoicePopulation({ companyTag })
+ *
  * Eligible = tenant-scoped nte_accounting_open_ar rows with balance > 0.
  * Aging Dashboard, Letters, and Task List must use this same set.
  * Display paging may slice rows for paint, but totals always come from the full set.
@@ -36,6 +40,14 @@ export type EligibleInvoicePopulation = {
   source: typeof ELIGIBLE_INVOICE_SOURCE;
   note: string;
 };
+
+/** Return of loadEligibleInvoicePopulation — full book, never row-capped. */
+export type EligibleInvoiceLoadResult = EligibleInvoicePopulation & {
+  truncated: false;
+  error?: string;
+};
+
+export { loadEligibleOpenArInvoices as loadEligibleInvoicePopulation } from "./loadEligibleInvoices";
 
 export type EligibleDisplayPage = {
   invoices: CollectionsAgingInvoice[];

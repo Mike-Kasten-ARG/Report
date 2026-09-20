@@ -7,13 +7,11 @@ import {
   COLLECTIONS_ELIGIBLE_INVOICE_NOTE,
   ELIGIBLE_INVOICE_SOURCE,
   eligiblePopulationFromInvoices,
-  type EligibleInvoicePopulation,
+  type EligibleInvoiceLoadResult,
 } from "./eligibleInvoices";
 
-export type LoadEligibleOpenArResult = EligibleInvoicePopulation & {
-  truncated: false;
-  error?: string;
-};
+/** @deprecated Import loadEligibleInvoicePopulation from eligibleInvoices.ts */
+export type LoadEligibleOpenArResult = EligibleInvoiceLoadResult;
 
 function asRecord(row: unknown): Record<string, unknown> {
   if (row && typeof row === "object") return row as Record<string, unknown>;

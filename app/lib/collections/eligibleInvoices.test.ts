@@ -8,6 +8,7 @@ import {
   eligibleInvoice,
   eligiblePopulationFromInvoices,
   letterCustomersFromEligible,
+  loadEligibleInvoicePopulation,
   sliceEligibleInvoicesForDisplay,
   tasksFromEligibleInvoices,
 } from "./eligibleInvoices";
@@ -96,6 +97,14 @@ test("task rows keep customer open AR from the shared invoice book", function ()
   assert.equal(rows[0].balance, 50);
   assert.equal(rows[0].due_1_30, 20);
   assert.equal(rows[0].due_31_60, 30);
+});
+
+test("Coder 2 Task List contract is loadEligibleInvoicePopulation from eligibleInvoices.ts", function () {
+  assert.equal(typeof loadEligibleInvoicePopulation, "function");
+  const src = readFileSync(join(process.cwd(), "app/lib/collections/eligibleInvoices.ts"), "utf8");
+  assert.equal(src.indexOf("export { loadEligibleOpenArInvoices as loadEligibleInvoicePopulation }") >= 0, true);
+  assert.equal(src.indexOf("export type EligibleInvoiceLoadResult") >= 0, true);
+  assert.equal(src.indexOf("export type EligibleInvoicePopulation") >= 0, true);
 });
 
 test("Aging, Letters, and Task List loaders share loadEligibleOpenArInvoices and do not SQL-LIMIT the book", function () {
