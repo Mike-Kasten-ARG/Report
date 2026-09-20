@@ -1,25 +1,26 @@
 /**
  * Ask Mike Admin — User master routes.
  *
- * Coder 1 owns Admin shell / gate. Consume their layout, nav, and documented
- * prefixes when Ready. Until then this slice lives at /admin/users* with the
- * existing isMaster / requireMasterAdmin gate.
- *
- * Extension points:
- *   - ADMIN_* hrefs below — do not invent a second users tree
- *   - app/admin/layout.tsx is Master-only only (no competing chrome)
- *   - AdminPageHeader is a swap-in title slot for the shell
+ * Coder 1 owns Admin shell / gate. Consume askMikeAdmin + askMikeAdminGate.
+ * This slice lives at /admin/users* under requireAskMikeAdminPage / Api.
  * Persistence stays public.users / public.memberships / tab grants /
  * public.crm_user_salesman. No parallel ACL. No NTE_* DDL.
  */
 
-export const ADMIN_ROOT = "/admin";
-export const ADMIN_USERS_HREF = "/admin/users";
-export const ADMIN_USERS_NEW_HREF = "/admin/users/new";
-export const ADMIN_API_USERS = "/api/admin/users";
+import {
+  ASK_MIKE_ADMIN_HREF,
+  ASK_MIKE_ADMIN_KICKER,
+  ASK_MIKE_ADMIN_USERS_HREF,
+  askMikeAdminApiHref,
+} from "../auth/askMikeAdmin";
+
+export const ADMIN_ROOT = ASK_MIKE_ADMIN_HREF;
+export const ADMIN_USERS_HREF = ASK_MIKE_ADMIN_USERS_HREF;
+export const ADMIN_USERS_NEW_HREF = ASK_MIKE_ADMIN_USERS_HREF + "/new";
+export const ADMIN_API_USERS = askMikeAdminApiHref("users");
 export const ADMIN_LEGACY_USERS_HREF = "/master-settings/users";
 
-export const ADMIN_PRODUCT_NAME = "Ask Mike Admin";
+export const ADMIN_PRODUCT_NAME = ASK_MIKE_ADMIN_KICKER;
 export const ADMIN_USER_MASTER_TITLE = "User Master";
 
 export function adminUserHref(userId: string): string {

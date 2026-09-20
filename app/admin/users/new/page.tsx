@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import AskMikeAdminErrorState from "../../../components/admin/AskMikeAdminErrorState";
+import AskMikeAdminLoading from "../../../components/admin/AskMikeAdminLoading";
 import UserMasterEditor from "../../../components/admin/UserMasterEditor";
 import { ADMIN_API_USERS } from "../../../lib/admin/routes";
 
@@ -30,13 +32,7 @@ export default function AdminUserCreatePage() {
       });
   }, []);
 
-  if (loading) return <p className="text-sm text-m-text-muted">Loading…</p>;
-  if (error) {
-    return (
-      <p className="text-sm text-red-300" role="alert">
-        {error}
-      </p>
-    );
-  }
+  if (loading) return <AskMikeAdminLoading label="Loading user form" />;
+  if (error) return <AskMikeAdminErrorState error={error} />;
   return <UserMasterEditor mode="create" tenants={tenants} />;
 }

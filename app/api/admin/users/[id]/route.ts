@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireMasterAdmin } from "../../../../lib/admin/gate";
+import { requireAskMikeAdminApi } from "../../../../lib/auth/askMikeAdminGate";
 import { parseStringIds } from "../../../../lib/admin/userMaster";
 import {
   catalogPayload,
@@ -50,7 +50,7 @@ async function loadDetail(userId: string) {
 }
 
 export async function GET(_request: Request, context: { params: { id: string } }) {
-  const scoped = await requireMasterAdmin();
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   const userId = userIdFrom(context.params);
   if (!userId) return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -64,7 +64,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
 }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
-  const scoped = await requireMasterAdmin();
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   const userId = userIdFrom(context.params);
   if (!userId) return NextResponse.json({ error: "userId is required" }, { status: 400 });

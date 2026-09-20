@@ -126,10 +126,10 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   const detailApi = read("app/api/admin/users/[id]/route.ts");
   const usersStore = read("app/lib/auth/users.ts");
   const editor = read("app/components/admin/UserMasterEditor.tsx");
-  assert.match(layout, /isMaster/);
-  assert.match(layout, /redirect\("\/login"\)/);
-  assert.match(listApi, /requireMasterAdmin/);
-  assert.match(detailApi, /requireMasterAdmin/);
+  assert.match(layout, /requireAskMikeAdminPage/);
+  assert.match(layout, /AskMikeAdminChrome/);
+  assert.match(listApi, /requireAskMikeAdminApi/);
+  assert.match(detailApi, /requireAskMikeAdminApi/);
   assert.match(detailApi, /replaceUserCrmSalesman/);
   assert.match(detailApi, /planUserMappings/);
   assert.match(usersStore, /replaceMembershipsDetailed/);

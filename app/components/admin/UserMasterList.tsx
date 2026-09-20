@@ -10,7 +10,10 @@ import {
 } from "../../lib/admin/routes";
 import { MEMBERSHIP_ROLE_LABELS, MEMBERSHIP_ROLES, type MembershipRole } from "../../lib/auth/roles";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
-import AdminPageHeader from "./AdminPageHeader";
+import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
+import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
+import AskMikeAdminLoading from "./AskMikeAdminLoading";
+import AskMikeAdminPageHeader from "./AskMikeAdminPageHeader";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
 type Membership = {
@@ -113,21 +116,21 @@ export default function UserMasterList() {
   );
 
   return (
-    <div className="max-w-6xl">
-      <AdminPageHeader
-        title="User Master"
-        actions={
-          <Link
-            href={ADMIN_USERS_NEW_HREF}
-            className="px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
-          >
-            Create user
-          </Link>
-        }
-      >
-        Search and filter logins, then open a user to edit memberships, BI tab grants, and CRM book
-        role. Master-only. Persistence is public.users / public.memberships / crm_user_salesman.
-      </AdminPageHeader>
+    <div>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <AskMikeAdminPageHeader title="User Master">
+            Search and filter logins, then open a user to edit memberships, BI tab grants, and CRM
+            book role. Persistence is public.users / public.memberships / crm_user_salesman.
+          </AskMikeAdminPageHeader>
+        </div>
+        <Link
+          href={ADMIN_USERS_NEW_HREF}
+          className="px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
+        >
+          Create user
+        </Link>
+      </div>
 
       <section className="card-shell mb-5">
         <div className="p-4 sm:p-5 grid gap-3 md:grid-cols-2 lg:grid-cols-5">
@@ -227,11 +230,28 @@ export default function UserMasterList() {
       </section>
 
       {error ? (
-        <p className="mb-4 text-sm text-red-300" role="alert">
-          {error}
-        </p>
+        <div className="mb-4">
+          <AskMikeAdminErrorState error={error} />
+        </div>
       ) : null}
 
+      {loading ? <AskMikeAdminLoading label="Loading users" /> : null}
+      {!loading && users.length === 0 ? (
+        <AskMikeAdminEmptyState
+          title="No users match"
+          body="Try a different search or filter, or create a user to give them tenant memberships and roles."
+          action={
+            <Link
+              href={ADMIN_USERS_NEW_HREF}
+              className="px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
+            >
+              Create user
+            </Link>
+          }
+        />
+      ) : null}
+
+      {!loading && users.length ? (
       <section className="card-shell overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -245,20 +265,6 @@ export default function UserMasterList() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-6 text-m-text-muted">
-                    Loading users…
-                  </td>
-                </tr>
-              ) : null}
-              {!loading && users.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-6 text-m-text-muted">
-                    No users match these filters.
-                  </td>
-                </tr>
-              ) : null}
               {users.map(function (u) {
                 const tenantNames = u.memberships
                   .map(function (m) {
@@ -294,6 +300,7 @@ export default function UserMasterList() {
           </table>
         </div>
       </section>
+      ) : null}
     </div>
   );
 }

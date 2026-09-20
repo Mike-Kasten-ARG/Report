@@ -14,7 +14,8 @@ import { CRM_USER_ROLES, type CrmUserRole } from "../../lib/auth/crmRoles";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
 import { GRANTABLE_TAB_IDS } from "../../lib/nav/tabs";
 import { isSeededMasterUsername } from "../../lib/admin/userMaster";
-import AdminPageHeader from "./AdminPageHeader";
+import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
+import AskMikeAdminPageHeader from "./AskMikeAdminPageHeader";
 import UserPasswordField from "./UserPasswordField";
 import UserTabAccessGrid from "./UserTabAccessGrid";
 
@@ -293,27 +294,27 @@ export default function UserMasterEditor(props: {
   }
 
   return (
-    <div className="max-w-5xl">
-      <AdminPageHeader
-        title={props.mode === "create" ? "Create user" : user ? user.username : "User"}
-        actions={
-          <Link
-            href={ADMIN_USERS_HREF}
-            className="px-3 py-2 rounded border border-m-border text-xs text-white hover:border-m-accent"
-          >
-            Back to users
-          </Link>
-        }
-      >
-        {props.mode === "create"
-          ? "Create a login on public.users, attach tenant memberships and BI tab grants, then optionally assign the existing CRM book role."
-          : "Edit identity, tenant memberships, BI tab grants, and CRM book role. Same stores as Master Settings — no parallel ACL."}
-      </AdminPageHeader>
+    <div>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <AskMikeAdminPageHeader title={props.mode === "create" ? "Create user" : user ? user.username : "User"}>
+            {props.mode === "create"
+              ? "Create a login on public.users, attach tenant memberships and BI tab grants, then optionally assign the existing CRM book role."
+              : "Edit identity, tenant memberships, BI tab grants, and CRM book role. Same stores as Master Settings — no parallel ACL."}
+          </AskMikeAdminPageHeader>
+        </div>
+        <Link
+          href={ADMIN_USERS_HREF}
+          className="px-3 py-2 rounded border border-m-border text-xs text-white hover:border-m-accent"
+        >
+          Back to users
+        </Link>
+      </div>
 
       {error ? (
-        <p className="mb-4 text-sm text-red-300" role="alert">
-          {error}
-        </p>
+        <div className="mb-4">
+          <AskMikeAdminErrorState error={error} />
+        </div>
       ) : null}
       {notice ? <p className="mb-4 text-sm text-emerald-300">{notice}</p> : null}
 

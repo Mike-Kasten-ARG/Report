@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import AskMikeAdminErrorState from "../../../components/admin/AskMikeAdminErrorState";
+import AskMikeAdminLoading from "../../../components/admin/AskMikeAdminLoading";
 import UserMasterEditor from "../../../components/admin/UserMasterEditor";
 import { adminUserApiHref } from "../../../lib/admin/routes";
 
@@ -68,16 +70,10 @@ export default function AdminUserDetailPage() {
     [id]
   );
 
-  if (loading) return <p className="text-sm text-m-text-muted">Loading user…</p>;
-  if (error) {
-    return (
-      <p className="text-sm text-red-300" role="alert">
-        {error}
-      </p>
-    );
-  }
+  if (loading) return <AskMikeAdminLoading label="Loading user" />;
+  if (error) return <AskMikeAdminErrorState error={error} />;
   if (!payload || !payload.user) {
-    return <p className="text-sm text-m-text-muted">User not found.</p>;
+    return <AskMikeAdminErrorState title="User not found" error="That login is not in public.users." />;
   }
   return (
     <UserMasterEditor

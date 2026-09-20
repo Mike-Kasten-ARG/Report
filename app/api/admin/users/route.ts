@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireMasterAdmin } from "../../../lib/admin/gate";
+import { requireAskMikeAdminApi } from "../../../lib/auth/askMikeAdminGate";
 import {
   catalogPayload,
   parseFiltersFromSearch,
@@ -32,7 +32,7 @@ function parseAllowedTabsBody(value: unknown) {
 }
 
 export async function GET(request: Request) {
-  const scoped = await requireMasterAdmin();
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   try {
     const url = new URL(request.url);
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scoped = await requireMasterAdmin();
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   try {
     const body = await request.json().catch(function () {
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const scoped = await requireMasterAdmin();
+  const scoped = await requireAskMikeAdminApi();
   if (!scoped.ok) return scoped.response;
   try {
     const body = await request.json().catch(function () {
