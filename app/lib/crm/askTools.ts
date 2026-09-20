@@ -2,6 +2,18 @@ import type { CrmBookScope } from "../auth/crmRoles";
 import { canUseCrmAsk } from "../auth/crmAcl";
 import { canViewCrmCoaching, compactCrmCoachingForAsk } from "./coachingModel";
 import { loadCrmCoaching } from "./coachingLoad";
+import {
+  assignmentVisibleToScope,
+  serializeCrmAssignment,
+  serializeCrmAssignmentHistory,
+  serializeCrmTerritory,
+} from "./assignment";
+import {
+  getCrmAccountAssignment,
+  listCrmAccountAssignments,
+  listCrmAssignmentHistory,
+  listCrmTerritories,
+} from "./assignmentStore";
 import { listCrmAccounts, getCrmAccount } from "./accounts";
 import { resolveCrmTenantId } from "./accountsModel";
 import { loadCrmAccountPrep } from "./accountPrepLoad";
@@ -545,6 +557,124 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
           step("Open Today", "/crm/today"),
           step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
         ],
+      };
+    },
+  },
+  {
+    name: "get_crm_territories",
+    description:
+      "Ask Mike CRM territories: salesperson / geo / branch / customer-type coverage for the signed-in book. Read-only.",
+    parameters: {
+      type: "object",
+      properties: {
+        slsman: { type: "string", description: "Optional Inform salesperson code" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const slsman = argText(args, "slsman");
+      const rows = await listCrmTerritories({
+        tenantId: gated.tenantId,
+        slsman: slsman || null,
+        activeOnly: true,
+      });
+      const territories = rows
+        .filter(function (row) {
+          return assignmentVisibleToScope(gated.scope, { slsman: row.slsman });
+        })
+        .map(serializeCrmTerritory);
+      return {
+        ok: true,
+        data: { count: territories.length, territories: territories },
+        sources: [src("CRM Territories", CRM_ACCOUNTS_HREF, "coverage rules")],
+        nextSteps: [step("Open Accounts", CRM_ACCOUNTS_HREF)],
+      };
+    },
+  },
+  {
+    name: "get_crm_account_assignment",
+    description:
+      "Current Ask Mike CRM account owner (slsman / territory) for the signed-in book. Salespeople see assigned; managers team; admins all.",
+    parameters: {
+      type: "object",
+      properties: {
+        nteCustomerId: { type: "string", description: "Account id or Inform cust_num" },
+        slsman: { type: "string", description: "Optional Inform salesperson code" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const customerNum = scopedAccount(ctx, args) || argText(args, "customerNum") || argText(args, "q");
+      const slsman = argText(args, "slsman");
+      if (customerNum && !slsman) {
+        const row = await getCrmAccountAssignment({ tenantId: gated.tenantId, customerNum: customerNum });
+        if (!row || !assignmentVisibleToScope(gated.scope, { slsman: row.slsman, customerNum: row.customerNum })) {
+          return {
+            ok: true,
+            data: { count: 0, assignments: [] },
+            sources: [src("CRM Assignments", crmAccountsHref(customerNum), "account owner")],
+            nextSteps: [step("Open this account", crmAccountsHref(customerNum))],
+          };
+        }
+        return {
+          ok: true,
+          data: { count: 1, assignments: [serializeCrmAssignment(row)] },
+          sources: [src("CRM Assignments", crmAccountsHref(row.customerNum), "account owner")],
+          nextSteps: [step("Open this account", crmAccountsHref(row.customerNum))],
+        };
+      }
+      const rows = await listCrmAccountAssignments({
+        tenantId: gated.tenantId,
+        slsman: slsman || null,
+        customerNum: customerNum || null,
+      });
+      const assignments = rows
+        .filter(function (row) {
+          return assignmentVisibleToScope(gated.scope, { slsman: row.slsman, customerNum: row.customerNum });
+        })
+        .map(serializeCrmAssignment);
+      return {
+        ok: true,
+        data: { count: assignments.length, assignments: assignments },
+        sources: [src("CRM Assignments", CRM_ACCOUNTS_HREF, "account owner")],
+        nextSteps: [step("Open Accounts", CRM_ACCOUNTS_HREF)],
+      };
+    },
+  },
+  {
+    name: "get_crm_assignment_history",
+    description:
+      "Ask Mike CRM account ownership moves: who reassigned, when, and from → to. Signed-in book only.",
+    parameters: {
+      type: "object",
+      properties: {
+        nteCustomerId: { type: "string", description: "Account id or Inform cust_num" },
+      },
+    },
+    run: async function (ctx, args) {
+      const gated = requireTenant(ctx);
+      if (!gated.ok) return gated;
+      const customerNum = scopedAccount(ctx, args) || argText(args, "customerNum");
+      const rows = await listCrmAssignmentHistory({
+        tenantId: gated.tenantId,
+        customerNum: customerNum || null,
+        limit: 50,
+      });
+      const history = rows
+        .filter(function (row) {
+          return (
+            assignmentVisibleToScope(gated.scope, { slsman: row.toSlsman, customerNum: row.customerNum }) ||
+            assignmentVisibleToScope(gated.scope, { slsman: row.fromSlsman, customerNum: row.customerNum })
+          );
+        })
+        .map(serializeCrmAssignmentHistory);
+      return {
+        ok: true,
+        data: { count: history.length, history: history },
+        sources: [src("CRM Assignment history", CRM_ACCOUNTS_HREF, "from → to")],
+        nextSteps: [step("Open Accounts", CRM_ACCOUNTS_HREF)],
       };
     },
   },

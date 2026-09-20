@@ -95,7 +95,10 @@ check(
     /get_crm_audit/.test(crmAskTools) &&
     /get_crm_predictions/.test(crmAskTools) &&
     /get_crm_account_prep/.test(crmAskTools) &&
-    /get_crm_meeting_prep/.test(crmAskTools)
+    /get_crm_meeting_prep/.test(crmAskTools) &&
+    /get_crm_territories/.test(crmAskTools) &&
+    /get_crm_account_assignment/.test(crmAskTools) &&
+    /get_crm_assignment_history/.test(crmAskTools)
 );
 check(
   "Prep this meeting uses Brief exports and account-prep loaders",

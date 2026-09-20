@@ -4,7 +4,7 @@
  * - isMaster login or role=master (admin) → all accounts / opps
  * - role=manager + Inform codes → that team’s books (H, Ct, Sb, …)
  * - role=manager + slsman='*' / no codes → full tenant book
- * - salesperson → assigned accounts (nte_so_h.cust_num) + assigned opps (owner codes)
+ * - salesperson → assigned accounts (nte_so_h.cust_num + crm_account_assignments) + assigned opps (owner codes)
  * slsman='*' is a book key, not a role. Master only when is_master / role=master.
  * users / nte_customer have no slsman. No NTE_* ALTER. No crm_manager_reps.
  *
@@ -181,7 +181,7 @@ export function isMasterSlsmanWildcard(value: unknown): boolean {
   return textKey(value) === MASTER_SLSMAN_WILDCARD;
 }
 
-/** Pure resolver from crm_user_salesman rows. customerNums filled by the store via nte_so_h. */
+/** Pure resolver from crm_user_salesman rows. customerNums filled by the store via nte_so_h + crm_account_assignments. */
 export function resolveCrmBookScope(opts: {
   isMaster?: boolean;
   rows?: Array<{ slsman?: unknown; role?: unknown }> | null;

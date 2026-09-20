@@ -1,4 +1,6 @@
 import { getSql } from "../db";
+import { loadAssignedCustomerNums } from "../crm/assignmentStore";
+import { mergeBookCustomerNums } from "../crm/assignment";
 import {
   nteCompanyTagForBook,
   parseCrmUserRole,
@@ -140,13 +142,18 @@ export async function resolveStoredCrmBookScope(opts: {
     };
   }
   const companyTag = nteCompanyTagForBook({ companyTag: opts.companyTag, tenantId: opts.tenantId });
-  const customerNums = await loadSoCustomerNums({
+  const soNums = await loadSoCustomerNums({
     salesmanKeys: resolved.salesmanKeys,
+    companyTag: companyTag,
+  });
+  const assignedNums = await loadAssignedCustomerNums({
+    salesmanKeys: resolved.salesmanKeys,
+    tenantId: opts.tenantId,
     companyTag: companyTag,
   });
   return {
     role: resolved.role,
     salesmanKeys: resolved.salesmanKeys,
-    customerNums: customerNums,
+    customerNums: mergeBookCustomerNums(soNums, assignedNums),
   };
 }

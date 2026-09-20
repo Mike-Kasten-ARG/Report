@@ -213,6 +213,9 @@ Tools:
 - get_crm_coaching: manager coaching workspace — conversion, coverage, stale deals, follow-up compliance, salesperson leaderboard. Manager/master book only.
 - get_crm_audit: who added what, and when — creates plus won/lost.
 - get_crm_predictions: CRM-scoped labeled forecasts (pipeline slip, quote expiry, credit-hold stall, stalled prospects, contact gaps).
+- get_crm_territories: salesperson / geo / branch / customer-type coverage rules.
+- get_crm_account_assignment: current account owner (slsman) for the signed-in book.
+- get_crm_assignment_history: who moved account ownership, when, and from → to.
 
 ${accountLine}
 ${predictLine}`;
@@ -240,6 +243,14 @@ export function suggestCrmAskTools(question: string): string[] {
   }
   if (/audit|what changed|who added|won or lost|won, or lost/.test(q)) {
     addCrmTool(hits, "get_crm_audit");
+  }
+  if (/territor/.test(q)) addCrmTool(hits, "get_crm_territories");
+  if (/reassign|from.?to|ownership (move|history)|assignment history/.test(q)) {
+    addCrmTool(hits, "get_crm_assignment_history");
+  }
+  if (/assign|who owns|account owner|coverage/.test(q)) {
+    addCrmTool(hits, "get_crm_account_assignment");
+    addCrmTool(hits, "get_crm_territories");
   }
   if (/prospect/.test(q)) addCrmTool(hits, "get_crm_prospects");
   if (/contact/.test(q)) addCrmTool(hits, "get_crm_contacts");
@@ -748,4 +759,7 @@ export const CRM_ASK_TOOL_NAMES = [
   "get_crm_predictions",
   "get_crm_account_prep",
   "get_crm_meeting_prep",
+  "get_crm_territories",
+  "get_crm_account_assignment",
+  "get_crm_assignment_history",
 ] as const;
