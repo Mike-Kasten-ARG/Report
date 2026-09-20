@@ -2,6 +2,11 @@
 -- (same database as public.tenants and public.nte_accounting_open_ar).
 -- Do NOT run against CRM_DATABASE_URL.
 --
+-- PTP workflow extras on collection_promises (safe to re-run):
+--   promised_at  — when the customer said they will pay (separate from follow_up_at)
+--   paid_amount  — partial keep; remaining = amount - paid_amount
+-- The app probes these and degrades if they are missing (no runtime ALTER).
+--
 -- Replace authenticator below if the DATABASE_URL user is a different role:
 --   SELECT current_user;  -- when connected as the app URL
 --
@@ -21,6 +26,8 @@ CREATE TABLE IF NOT EXISTS public.collection_promises (
   invoice_num text,
   invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
   amount numeric NOT NULL DEFAULT 0,
+  promised_at date,
+  paid_amount numeric NOT NULL DEFAULT 0,
   follow_up_at date NOT NULL,
   status text NOT NULL DEFAULT 'open',
   created_by text,
@@ -30,6 +37,17 @@ CREATE TABLE IF NOT EXISTS public.collection_promises (
 
 ALTER TABLE public.collection_promises
   ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
+-- Optional PTP workflow columns. App degrades if these are missing:
+-- promised_at = when the customer said they will pay (not the calendar follow-up).
+-- paid_amount = partial payments; remaining = amount - paid_amount.
+ALTER TABLE public.collection_promises
+  ADD COLUMN IF NOT EXISTS promised_at date;
+ALTER TABLE public.collection_promises
+  ADD COLUMN IF NOT EXISTS paid_amount numeric NOT NULL DEFAULT 0;
+
+UPDATE public.collection_promises
+SET promised_at = follow_up_at
+WHERE promised_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS collection_promises_tenant_follow_up_idx
   ON public.collection_promises (tenant_id, follow_up_at, status);

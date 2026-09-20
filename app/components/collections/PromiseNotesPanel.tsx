@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import CollectionsCreateTaskForm from "../CollectionsCreateTaskForm";
 import { noteTypeLabel, parseNoteType, type CollectionNoteType } from "../../lib/collections/noteModel";
+import { promiseStatusLabel } from "../../lib/collections/ptpWorkflow";
 import type { CollectionNote, CollectionPromise } from "../../lib/collections/types";
 import { formatMoneyExact } from "../../lib/format/display";
 
@@ -17,6 +18,8 @@ type CustomerContext = {
   notes: CollectionNote[];
   brokenPromises: CollectionPromise[];
   pauseChase: boolean;
+  setupNote?: string | null;
+  capabilities?: { promisedAt?: boolean; paidAmount?: boolean };
 };
 
 function invoiceLabel(row: { invoiceNum?: string | null; invoiceIds?: string[] }) {
@@ -36,15 +39,9 @@ function fmtStamp(value: string) {
   return time ? date + " " + time : date;
 }
 
-function statusLabel(status: string, broken: boolean) {
-  if (broken || status === "broken") return "Broken";
-  if (status === "kept") return "Kept";
-  if (status === "cancelled") return "Cancelled";
-  return "Open";
-}
-
 function promiseLinkLabel(row: CollectionPromise) {
-  return compactMoney(row.amount) + " due " + row.followUpAt + (row.broken ? " · broken" : "");
+  const due = row.promisedAt || row.followUpAt;
+  return compactMoney(row.remainingAmount != null ? row.remainingAmount : row.amount) + " promised " + due + (row.broken ? " · broken" : "");
 }
 
 function notePromiseLabel(note: CollectionNote, promises: CollectionPromise[]) {
@@ -62,9 +59,10 @@ async function readJson(res: Response) {
 }
 
 /**
- * Inner content for Coder 2 CollectionCustomerDrawer
+ * Inner content for CollectionCustomerDrawer
  * (`data-collections-slot="promise-to-pay"` children).
- * Promise due dates use followUpAt (ISO date) for Coder 4 Task List.
+ * Promised date (promisedAt) is separate from next follow-up (followUpAt).
+ * Calendar / Task List still consume followUpAt only.
  */
 export default function PromiseNotesPanel({
   customerId,
@@ -87,8 +85,10 @@ export default function PromiseNotesPanel({
   const [notePromiseId, setNotePromiseId] = useState("");
   const [historyType, setHistoryType] = useState<"all" | CollectionNoteType>("all");
   const [amount, setAmount] = useState("");
+  const [promisedAt, setPromisedAt] = useState("");
   const [followUpAt, setFollowUpAt] = useState("");
   const [promiseInvoices, setPromiseInvoices] = useState<string[]>([]);
+  const [partialById, setPartialById] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<"note" | "promise" | string | null>(null);
 
   const load = useCallback(
@@ -109,6 +109,8 @@ export default function PromiseNotesPanel({
           }
           setData({
             customerId: payload.customerId || customerId,
+            setupNote: payload.setupNote || null,
+            capabilities: payload.capabilities || {},
             promises: Array.isArray(payload.promises) ? payload.promises : [],
             notes: (Array.isArray(payload.notes) ? payload.notes : []).map(function (row: CollectionNote) {
               return {
@@ -147,8 +149,10 @@ export default function PromiseNotesPanel({
       setNotePromiseId("");
       setHistoryType(defaultNoteType ? parseNoteType(defaultNoteType) : "all");
       setAmount("");
+      setPromisedAt("");
       setFollowUpAt("");
       setPromiseInvoices([]);
+      setPartialById({});
       setFlash(null);
       return load();
     },
@@ -208,6 +212,7 @@ export default function PromiseNotesPanel({
         invoiceIds: promiseInvoices,
         invoiceNum: promiseInvoices[0] || null,
         amount: amount === "" ? inferred : amount,
+        promisedAt: promisedAt,
         followUpAt: followUpAt,
       }),
     });
@@ -218,6 +223,7 @@ export default function PromiseNotesPanel({
       return;
     }
     setAmount("");
+    setPromisedAt("");
     setFollowUpAt("");
     setPromiseInvoices([]);
     setFlash("Promise logged.");
@@ -241,6 +247,28 @@ export default function PromiseNotesPanel({
     load();
   }
 
+  async function recordPartial(id: string) {
+    const payment = partialById[id];
+    setBusy(id + ":partial");
+    setError(null);
+    const res = await fetch("/api/collections/promises/" + encodeURIComponent(id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payment: payment }),
+    });
+    const payload = await readJson(res);
+    setBusy(null);
+    if (!res.ok) {
+      setError((payload && payload.error) || "Could not record partial payment");
+      return;
+    }
+    setPartialById(function (prev) {
+      return { ...prev, [id]: "" };
+    });
+    setFlash("Partial payment recorded.");
+    load();
+  }
+
   return (
     <div className="space-y-5">
       {error ? (
@@ -249,9 +277,14 @@ export default function PromiseNotesPanel({
         </div>
       ) : null}
       {flash ? <p className="text-sm text-green-300">{flash}</p> : null}
+      {data && data.setupNote ? (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
+          {data.setupNote}
+        </p>
+      ) : null}
       {data && data.pauseChase ? (
         <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
-          Chase paused — this account has an open promise-to-pay.
+          Chase paused — this account has a pending promise-to-pay.
         </p>
       ) : null}
       {loading && !data ? <p className="text-sm text-m-text-muted">Loading notes and promises…</p> : null}
@@ -259,7 +292,8 @@ export default function PromiseNotesPanel({
       <section className="ui-card space-y-3 p-4">
         <h3 className="text-sm font-semibold text-white">Create a task</h3>
         <p className="text-xs leading-relaxed text-m-text-muted">
-          Follow-up date places this customer on the Task List calendar. Promise-to-pay uses the same date.
+          Follow-up date places this customer on the Task List calendar. Promise-to-pay has its own promised date
+          plus a separate next follow-up.
         </p>
         <CollectionsCreateTaskForm customerId={customerId} customerName={customerName} compact />
       </section>
@@ -272,7 +306,7 @@ export default function PromiseNotesPanel({
               return (
                 <li key={row.id} className="text-sm text-white">
                   <span className="font-medium">{compactMoney(row.amount)}</span>
-                  <span className="text-m-text-muted"> due {row.followUpAt}</span>
+                  <span className="text-m-text-muted"> promised {row.promisedAt || row.followUpAt}</span>
                   {invoiceLabel(row) ? <span className="text-m-text-muted"> · {invoiceLabel(row)}</span> : null}
                 </li>
               );
@@ -411,7 +445,7 @@ export default function PromiseNotesPanel({
         ) : null}
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Amount</span>
+            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Promised amount</span>
             <input
               className="ui-input"
               type="number"
@@ -425,18 +459,37 @@ export default function PromiseNotesPanel({
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Due (followUpAt)</span>
+            <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Promised date</span>
             <input
               className="ui-input"
               type="date"
-              value={followUpAt}
+              value={promisedAt}
               onChange={function (event) {
-                setFollowUpAt(event.target.value);
+                setPromisedAt(event.target.value);
               }}
             />
           </label>
         </div>
-        <button type="button" className="ui-btn-primary" disabled={busy === "promise" || !followUpAt} onClick={logPromise}>
+        <label className="block">
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Next follow-up date</span>
+          <input
+            className="ui-input"
+            type="date"
+            value={followUpAt}
+            onChange={function (event) {
+              setFollowUpAt(event.target.value);
+            }}
+          />
+          <span className="mt-1 block text-xs text-m-text-muted">
+            Separate from the promised date. This is the Task List calendar date.
+          </span>
+        </label>
+        <button
+          type="button"
+          className="ui-btn-primary"
+          disabled={busy === "promise" || !promisedAt || !followUpAt || amount === ""}
+          onClick={logPromise}
+        >
           {busy === "promise" ? "Saving…" : "Log promise"}
         </button>
       </section>
@@ -444,26 +497,35 @@ export default function PromiseNotesPanel({
       <section>
         <h3 className="mb-2 text-[11px] uppercase tracking-wide text-m-text-muted">Promises</h3>
         {promises.length === 0 ? (
-          <p className="text-sm text-m-text-muted">No promises logged.</p>
+          <p className="text-sm text-m-text-muted">No promises logged for this customer yet. Add amount, promised date, and next follow-up above.</p>
         ) : (
           <ul className="space-y-2">
             {promises.map(function (row) {
+              const remaining = row.remainingAmount != null ? row.remainingAmount : row.amount;
+              const paid = row.paidAmount || 0;
+              const canAct = row.status === "open" || row.status === "broken" || row.broken;
+              const canPartial = canAct && remaining > 0 && !(data && data.capabilities && data.capabilities.paidAmount === false);
               return (
                 <li key={row.id} className="ui-card p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-medium text-white">{compactMoney(row.amount)}</p>
                       <p className="mt-0.5 text-xs text-m-text-muted">
-                        followUpAt {row.followUpAt}
+                        Promised {row.promisedAt || row.followUpAt}
+                        {" · next follow-up "}
+                        {row.followUpAt}
                         {invoiceLabel(row) ? " · " + invoiceLabel(row) : ""}
                         {row.pauseChase ? " · chase paused" : ""}
                       </p>
+                      <p className="mt-0.5 text-xs text-m-text-muted">
+                        Paid {compactMoney(paid)} · remaining {compactMoney(remaining)}
+                      </p>
                     </div>
-                    <span className={"text-xs font-semibold " + (row.broken ? "text-red-300" : "text-m-text-muted")}>
-                      {statusLabel(row.status, row.broken)}
+                    <span className={"text-xs font-semibold " + (row.broken ? "text-red-300" : row.status === "kept" ? "text-green-300" : "text-m-text-muted")}>
+                      {promiseStatusLabel(row.status, row.broken)}
                     </span>
                   </div>
-                  {row.status === "open" || row.broken ? (
+                  {canAct ? (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -487,6 +549,47 @@ export default function PromiseNotesPanel({
                           Mark broken
                         </button>
                       ) : null}
+                      <button
+                        type="button"
+                        className="ui-btn px-2 text-xs"
+                        disabled={!!busy}
+                        onClick={function () {
+                          setPromiseStatus(row.id, "cancelled");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : null}
+                  {canPartial ? (
+                    <div className="mt-3 flex flex-wrap items-end gap-2">
+                      <label className="block min-w-[8rem] flex-1">
+                        <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Partial payment</span>
+                        <input
+                          className="ui-input"
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          value={partialById[row.id] || ""}
+                          onChange={function (event) {
+                            const value = event.target.value;
+                            setPartialById(function (prev) {
+                              return { ...prev, [row.id]: value };
+                            });
+                          }}
+                          placeholder="0.00"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="ui-btn-primary px-3 text-xs"
+                        disabled={!!busy || !(partialById[row.id] || "").trim()}
+                        onClick={function () {
+                          recordPartial(row.id);
+                        }}
+                      >
+                        {busy === row.id + ":partial" ? "Saving…" : "Record partial"}
+                      </button>
                     </div>
                   ) : null}
                 </li>
@@ -498,7 +601,7 @@ export default function PromiseNotesPanel({
 
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[11px] uppercase tracking-wide text-m-text-muted">History</h3>
+          <h3 className="text-[11px] uppercase tracking-wide text-m-text-muted">History · notes and status changes</h3>
           <div className="inline-flex rounded-lg border border-m-border p-0.5" role="tablist" aria-label="Note history filter">
             {(["all", "call_log", "promise_note"] as const).map(function (id) {
               const selected = historyType === id;

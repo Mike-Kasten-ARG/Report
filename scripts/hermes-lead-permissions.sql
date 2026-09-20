@@ -340,6 +340,8 @@ CREATE TABLE IF NOT EXISTS public.collection_promises (
   invoice_num text,
   invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
   amount numeric NOT NULL DEFAULT 0,
+  promised_at date,
+  paid_amount numeric NOT NULL DEFAULT 0,
   follow_up_at date NOT NULL,
   status text NOT NULL DEFAULT 'open',
   created_by text,
@@ -348,6 +350,10 @@ CREATE TABLE IF NOT EXISTS public.collection_promises (
 );
 ALTER TABLE public.collection_promises
   ADD COLUMN IF NOT EXISTS invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.collection_promises
+  ADD COLUMN IF NOT EXISTS promised_at date;
+ALTER TABLE public.collection_promises
+  ADD COLUMN IF NOT EXISTS paid_amount numeric NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS collection_promises_tenant_follow_up_idx
   ON public.collection_promises (tenant_id, follow_up_at, status);
 CREATE INDEX IF NOT EXISTS collection_promises_tenant_customer_idx

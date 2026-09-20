@@ -30,6 +30,16 @@ import {
   utcToday,
   type PromiseCustomerSummary,
 } from "./promiseModel";
+import {
+  applyPartialPayment,
+  emptyPromiseWorkflowCaps,
+  moneyCents,
+  promiseHistoryBody,
+  remainingPromiseAmount,
+  requirePromisedAt,
+  resolvePromiseDates,
+  type PromiseWorkflowCaps,
+} from "./ptpWorkflow";
 import { isUuid, newId } from "./ids";
 import type { CollectionNote, CollectionPromise } from "./types";
 
@@ -92,17 +102,66 @@ function requireNoteBody(value: unknown): string {
   return body;
 }
 
-function storedStatusForWrite(status: unknown, followUpAt: string, fallback: string, today?: string) {
+function storedStatusForWrite(
+  status: unknown,
+  followUpAt: string,
+  fallback: string,
+  today?: string,
+  promisedAt?: string
+) {
   const parsed = parsePromiseStatus(status, parsePromiseStatus(fallback));
-  if (isPromiseBroken(parsed, followUpAt, today) && parsed === "open") return "broken" as const;
+  if (isPromiseBroken(parsed, followUpAt, today, promisedAt) && parsed === "open") return "broken" as const;
   return parsed;
 }
 
-function rowToPromise(row: any, today?: string): CollectionPromise {
+let cachedPromiseCaps: PromiseWorkflowCaps | null = null;
+
+export function resetPromiseWorkflowCapsForTests() {
+  cachedPromiseCaps = null;
+}
+
+async function loadPromiseWorkflowCaps(): Promise<PromiseWorkflowCaps> {
+  if (cachedPromiseCaps) return cachedPromiseCaps;
+  const sql = getSql();
+  const caps: PromiseWorkflowCaps = { promisedAt: false, paidAmount: false };
+  try {
+    await sql`SELECT promised_at FROM public.collection_promises LIMIT 0`;
+    caps.promisedAt = true;
+  } catch (e: unknown) {
+    if (!isCollectionsMissingColumn(e) && !isCollectionsMissingRelation(e) && !isCollectionsPermissionError(e)) {
+      throw e;
+    }
+  }
+  try {
+    await sql`SELECT paid_amount FROM public.collection_promises LIMIT 0`;
+    caps.paidAmount = true;
+  } catch (e: unknown) {
+    if (!isCollectionsMissingColumn(e) && !isCollectionsMissingRelation(e) && !isCollectionsPermissionError(e)) {
+      throw e;
+    }
+  }
+  cachedPromiseCaps = caps;
+  return caps;
+}
+
+export async function getPromiseWorkflowCaps(): Promise<PromiseWorkflowCaps> {
+  try {
+    await ensureCollectionsContextSchema();
+    return await loadPromiseWorkflowCaps();
+  } catch {
+    return emptyPromiseWorkflowCaps();
+  }
+}
+
+function rowToPromise(row: any, today?: string, caps?: PromiseWorkflowCaps): CollectionPromise {
   const followUpAt = parseFollowUpAt(row.follow_up_at) || "";
+  const hasPromised = !caps || caps.promisedAt;
+  const promisedAt = hasPromised ? parseFollowUpAt(row.promised_at) || followUpAt : followUpAt;
   const stored = parsePromiseStatus(row.status);
-  const broken = isPromiseBroken(stored, followUpAt, today);
+  const broken = isPromiseBroken(stored, followUpAt, today, promisedAt);
   const invoiceIds = invoiceIdsFromDb(row.invoice_ids, row.invoice_num);
+  const amount = money(row.amount);
+  const paidAmount = !caps || caps.paidAmount ? money(row.paid_amount) : 0;
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
@@ -110,11 +169,14 @@ function rowToPromise(row: any, today?: string): CollectionPromise {
     customerName: text(row.customer_name, text(row.customer_id, "Unknown")),
     invoiceNum: invoiceIds[0] || optionalInvoice(row.invoice_num),
     invoiceIds: invoiceIds,
-    amount: money(row.amount),
+    amount: amount,
+    promisedAt: promisedAt,
     followUpAt: followUpAt,
-    status: displayPromiseStatus(stored, followUpAt, today),
+    paidAmount: paidAmount,
+    remainingAmount: remainingPromiseAmount(amount, paidAmount),
+    status: displayPromiseStatus(stored, followUpAt, today, promisedAt),
     broken: broken,
-    pauseChase: isOpenPromise(stored, followUpAt, today),
+    pauseChase: isOpenPromise(stored, followUpAt, today, promisedAt),
     createdBy: text(row.created_by) || null,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -194,6 +256,7 @@ export async function ensurePromisesSchema() {
     await probeExistingColumns(function () {
       return sql`SELECT invoice_ids FROM public.collection_promises LIMIT 0`;
     });
+    await loadPromiseWorkflowCaps();
   }
   if (hasNotes) {
     await probeExistingColumns(function () {
@@ -213,6 +276,8 @@ export async function ensurePromisesSchema() {
           invoice_num text,
           invoice_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
           amount numeric NOT NULL DEFAULT 0,
+          promised_at date,
+          paid_amount numeric NOT NULL DEFAULT 0,
           follow_up_at date NOT NULL,
           status text NOT NULL DEFAULT 'open',
           created_by text,
@@ -318,43 +383,85 @@ export async function listPromises(tenantId: string, filters: PromiseListFilters
   const today = utcToday();
   const limit = Math.min(5000, Math.max(1, Number(filters.limit) || 200));
 
+  const caps = await loadPromiseWorkflowCaps();
   return wrapDb(async function () {
-    const rows = await sql`
-      SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
-      FROM public.collection_promises
-      WHERE tenant_id = ${tenantId}::uuid
-        AND (${customerId}::text IS NULL OR customer_id = ${customerId})
-        AND (
-          ${invoiceNum}::text IS NULL
-          OR invoice_num = ${invoiceNum}
-          OR invoice_ids @> ${invoiceJson}::jsonb
-        )
-        AND (${from}::date IS NULL OR follow_up_at >= ${from}::date)
-        AND (${to}::date IS NULL OR follow_up_at <= ${to}::date)
-        AND (
-          ${status}::text IS NULL OR ${status} = '' OR ${status} = 'all'
-          OR (
-            ${status} = 'broken'
-            AND (
-              status = 'broken'
-              OR (status = 'open' AND follow_up_at < ${today}::date)
+    let rows;
+    try {
+      rows = await sql`
+        SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, promised_at, paid_amount, follow_up_at, status, created_by, created_at, updated_at
+        FROM public.collection_promises
+        WHERE tenant_id = ${tenantId}::uuid
+          AND (${customerId}::text IS NULL OR customer_id = ${customerId})
+          AND (
+            ${invoiceNum}::text IS NULL
+            OR invoice_num = ${invoiceNum}
+            OR invoice_ids @> ${invoiceJson}::jsonb
+          )
+          AND (${from}::date IS NULL OR follow_up_at >= ${from}::date)
+          AND (${to}::date IS NULL OR follow_up_at <= ${to}::date)
+          AND (
+            ${status}::text IS NULL OR ${status} = '' OR ${status} = 'all'
+            OR (
+              ${status} = 'broken'
+              AND (
+                status = 'broken'
+                OR (status = 'open' AND COALESCE(promised_at, follow_up_at) < ${today}::date)
+              )
+            )
+            OR (
+              ${status} <> 'broken'
+              AND status = ${status}
             )
           )
-          OR (
-            ${status} <> 'broken'
-            AND status = ${status}
+          AND (
+            ${brokenOnly}::boolean IS NOT TRUE
+            OR status = 'broken'
+            OR (status = 'open' AND COALESCE(promised_at, follow_up_at) < ${today}::date)
           )
-        )
-        AND (
-          ${brokenOnly}::boolean IS NOT TRUE
-          OR status = 'broken'
-          OR (status = 'open' AND follow_up_at < ${today}::date)
-        )
-      ORDER BY follow_up_at ASC, created_at DESC
-      LIMIT ${limit}
-    `;
+        ORDER BY COALESCE(promised_at, follow_up_at) ASC, created_at DESC
+        LIMIT ${limit}
+      `;
+    } catch (e: unknown) {
+      if (!isCollectionsMissingColumn(e)) throw e;
+      cachedPromiseCaps = { promisedAt: false, paidAmount: false };
+      rows = await sql`
+        SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
+        FROM public.collection_promises
+        WHERE tenant_id = ${tenantId}::uuid
+          AND (${customerId}::text IS NULL OR customer_id = ${customerId})
+          AND (
+            ${invoiceNum}::text IS NULL
+            OR invoice_num = ${invoiceNum}
+            OR invoice_ids @> ${invoiceJson}::jsonb
+          )
+          AND (${from}::date IS NULL OR follow_up_at >= ${from}::date)
+          AND (${to}::date IS NULL OR follow_up_at <= ${to}::date)
+          AND (
+            ${status}::text IS NULL OR ${status} = '' OR ${status} = 'all'
+            OR (
+              ${status} = 'broken'
+              AND (
+                status = 'broken'
+                OR (status = 'open' AND follow_up_at < ${today}::date)
+              )
+            )
+            OR (
+              ${status} <> 'broken'
+              AND status = ${status}
+            )
+          )
+          AND (
+            ${brokenOnly}::boolean IS NOT TRUE
+            OR status = 'broken'
+            OR (status = 'open' AND follow_up_at < ${today}::date)
+          )
+        ORDER BY follow_up_at ASC, created_at DESC
+        LIMIT ${limit}
+      `;
+    }
+    const resolvedCaps = cachedPromiseCaps || caps;
     const out: CollectionPromise[] = [];
-    for (let i = 0; i < rows.length; i++) out.push(rowToPromise(rows[i], today));
+    for (let i = 0; i < rows.length; i++) out.push(rowToPromise(rows[i], today, resolvedCaps));
     return out;
   });
 }
@@ -416,7 +523,8 @@ export async function createPromise(opts: {
   invoiceNum?: unknown;
   invoiceIds?: unknown;
   amount: unknown;
-  followUpAt: unknown;
+  followUpAt?: unknown;
+  promisedAt?: unknown;
   status?: unknown;
 }): Promise<CollectionPromise> {
   if (!isUuid(opts.tenantId)) throw new Error("Select a tenant");
@@ -425,34 +533,64 @@ export async function createPromise(opts: {
   const invoiceIds = parseInvoiceIds(opts.invoiceIds, opts.invoiceNum);
   const invoiceNum = invoiceIds[0] || optionalInvoice(opts.invoiceNum);
   const amount = requireAmount(opts.amount);
-  const followUpAt = requireFollowUpAt(opts.followUpAt);
-  const storedStatus = storedStatusForWrite(opts.status, followUpAt, "open");
+  const dates = resolvePromiseDates({ promisedAt: opts.promisedAt, followUpAt: opts.followUpAt });
+  const followUpAt = dates.followUpAt;
+  const promisedAt = dates.promisedAt;
+  const storedStatus = storedStatusForWrite(opts.status, followUpAt, "open", undefined, promisedAt);
   const createdBy = text(opts.createdBy).slice(0, 80) || null;
   const invoiceJson = JSON.stringify(invoiceIds);
   await ensureCollectionsContextSchema();
+  const caps = await loadPromiseWorkflowCaps();
   const id = newId();
   const sql = getSql();
   const saved = await wrapDb(async function () {
-    const rows = await sql`
-      INSERT INTO public.collection_promises (
-        id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
-      ) VALUES (
-        ${id}::uuid,
-        ${opts.tenantId}::uuid,
-        ${customerId},
-        ${customerName},
-        ${invoiceNum},
-        ${invoiceJson}::jsonb,
-        ${amount},
-        ${followUpAt}::date,
-        ${storedStatus},
-        ${createdBy},
-        now(),
-        now()
-      )
-      RETURNING id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
-    `;
-    return rowToPromise(rows[0]);
+    try {
+      const rows = await sql`
+        INSERT INTO public.collection_promises (
+          id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, promised_at, paid_amount, follow_up_at, status, created_by, created_at, updated_at
+        ) VALUES (
+          ${id}::uuid,
+          ${opts.tenantId}::uuid,
+          ${customerId},
+          ${customerName},
+          ${invoiceNum},
+          ${invoiceJson}::jsonb,
+          ${amount},
+          ${promisedAt}::date,
+          ${0},
+          ${followUpAt}::date,
+          ${storedStatus},
+          ${createdBy},
+          now(),
+          now()
+        )
+        RETURNING id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, promised_at, paid_amount, follow_up_at, status, created_by, created_at, updated_at
+      `;
+      return rowToPromise(rows[0], undefined, caps);
+    } catch (e: unknown) {
+      if (!isCollectionsMissingColumn(e)) throw e;
+      cachedPromiseCaps = { promisedAt: false, paidAmount: false };
+      const rows = await sql`
+        INSERT INTO public.collection_promises (
+          id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
+        ) VALUES (
+          ${id}::uuid,
+          ${opts.tenantId}::uuid,
+          ${customerId},
+          ${customerName},
+          ${invoiceNum},
+          ${invoiceJson}::jsonb,
+          ${amount},
+          ${followUpAt}::date,
+          ${storedStatus},
+          ${createdBy},
+          now(),
+          now()
+        )
+        RETURNING id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
+      `;
+      return rowToPromise(rows[0], undefined, cachedPromiseCaps);
+    }
   });
   try {
     await writeCalendarFollowUp({
@@ -469,6 +607,20 @@ export async function createPromise(opts: {
   if (shouldWriteBrokenFollowUp("open", storedStatus)) {
     await writeBrokenFollowUp({ tenantId: opts.tenantId, customerId: customerId, userId: createdBy });
   }
+  await writePromiseHistoryNote({
+    tenantId: opts.tenantId,
+    createdBy: createdBy,
+    customerId: customerId,
+    customerName: customerName,
+    invoiceNum: invoiceNum,
+    invoiceIds: invoiceIds,
+    promiseId: saved.id,
+    body: promiseHistoryBody("created", {
+      amount: saved.amount,
+      promisedAt: saved.promisedAt,
+      followUpAt: saved.followUpAt,
+    }),
+  });
   return saved;
 }
 
@@ -478,45 +630,120 @@ export async function updatePromise(opts: {
   status?: unknown;
   amount?: unknown;
   followUpAt?: unknown;
+  promisedAt?: unknown;
   invoiceIds?: unknown;
   invoiceNum?: unknown;
+  paidAmount?: unknown;
+  payment?: unknown;
 }): Promise<CollectionPromise | null> {
   if (!isUuid(opts.tenantId) || !isUuid(opts.id)) return null;
   await ensureCollectionsContextSchema();
+  const caps = await loadPromiseWorkflowCaps();
   const sql = getSql();
   const result = await wrapDb(async function () {
-    const existingRows = await sql`
-      SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
-      FROM public.collection_promises
-      WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
-      LIMIT 1
-    `;
+    let existingRows;
+    try {
+      existingRows = await sql`
+        SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, promised_at, paid_amount, follow_up_at, status, created_by, created_at, updated_at
+        FROM public.collection_promises
+        WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
+        LIMIT 1
+      `;
+    } catch (e: unknown) {
+      if (!isCollectionsMissingColumn(e)) throw e;
+      cachedPromiseCaps = { promisedAt: false, paidAmount: false };
+      existingRows = await sql`
+        SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
+        FROM public.collection_promises
+        WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
+        LIMIT 1
+      `;
+    }
     if (!existingRows || !existingRows[0]) return null;
+    const resolvedCaps = cachedPromiseCaps || caps;
     const existingStored = parsePromiseStatus(existingRows[0].status);
-    const existing = rowToPromise(existingRows[0]);
+    const existing = rowToPromise(existingRows[0], undefined, resolvedCaps);
     const followUpAt = opts.followUpAt != null ? requireFollowUpAt(opts.followUpAt) : existing.followUpAt;
-    const storedStatus =
-      opts.status != null ? storedStatusForWrite(opts.status, followUpAt, existingStored) : storedStatusForWrite(existingStored, followUpAt, existingStored);
+    const promisedAt =
+      opts.promisedAt != null ? requirePromisedAt(opts.promisedAt) : existing.promisedAt || followUpAt;
+    let storedStatus =
+      opts.status != null
+        ? storedStatusForWrite(opts.status, followUpAt, existingStored, undefined, promisedAt)
+        : storedStatusForWrite(existingStored, followUpAt, existingStored, undefined, promisedAt);
     const amount = opts.amount != null ? requireAmount(opts.amount) : existing.amount;
+    let paidAmount = existing.paidAmount;
+    let historyKind: "status" | "partial" | null = opts.status != null && parsePromiseStatus(opts.status) !== existingStored ? "status" : null;
+    let paymentAmount = 0;
+    if (opts.payment != null) {
+      const applied = applyPartialPayment({
+        amount: amount,
+        paidAmount: paidAmount,
+        payment: opts.payment,
+        status: storedStatus,
+      });
+      paidAmount = applied.paidAmount;
+      storedStatus = applied.status;
+      paymentAmount = moneyCents(opts.payment);
+      historyKind = "partial";
+    } else if (opts.paidAmount != null) {
+      paidAmount = requireAmount(opts.paidAmount);
+      if (paidAmount > amount) paidAmount = amount;
+      if (remainingPromiseAmount(amount, paidAmount) <= 0 && storedStatus !== "cancelled") storedStatus = "kept";
+      historyKind = "partial";
+      paymentAmount = Math.max(0, moneyCents(paidAmount - existing.paidAmount));
+    } else if (storedStatus === "kept" && paidAmount < amount) {
+      paidAmount = amount;
+    }
     const invoiceIds =
       opts.invoiceIds != null || opts.invoiceNum != null
         ? parseInvoiceIds(opts.invoiceIds, opts.invoiceNum)
         : existing.invoiceIds;
     const invoiceNum = invoiceIds[0] || existing.invoiceNum;
     const invoiceJson = JSON.stringify(invoiceIds);
-    const rows = await sql`
-      UPDATE public.collection_promises
-      SET status = ${storedStatus},
-          amount = ${amount},
-          follow_up_at = ${followUpAt}::date,
-          invoice_num = ${invoiceNum},
-          invoice_ids = ${invoiceJson}::jsonb,
-          updated_at = now()
-      WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
-      RETURNING id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
-    `;
-    const saved = rows && rows[0] ? rowToPromise(rows[0]) : null;
-    return { saved: saved, existingStored: existingStored, storedStatus: storedStatus, customerId: existing.customerId };
+    let saved: CollectionPromise | null = null;
+    try {
+      const rows = await sql`
+        UPDATE public.collection_promises
+        SET status = ${storedStatus},
+            amount = ${amount},
+            promised_at = ${promisedAt}::date,
+            paid_amount = ${paidAmount},
+            follow_up_at = ${followUpAt}::date,
+            invoice_num = ${invoiceNum},
+            invoice_ids = ${invoiceJson}::jsonb,
+            updated_at = now()
+        WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
+        RETURNING id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, promised_at, paid_amount, follow_up_at, status, created_by, created_at, updated_at
+      `;
+      saved = rows && rows[0] ? rowToPromise(rows[0], undefined, resolvedCaps) : null;
+    } catch (e: unknown) {
+      if (!isCollectionsMissingColumn(e)) throw e;
+      cachedPromiseCaps = { promisedAt: false, paidAmount: false };
+      if (opts.payment != null || opts.paidAmount != null) {
+        throw new Error("Partial payments need the paid_amount column. Run app/lib/collections/owner-setup.sql as the database owner.");
+      }
+      const rows = await sql`
+        UPDATE public.collection_promises
+        SET status = ${storedStatus},
+            amount = ${amount},
+            follow_up_at = ${followUpAt}::date,
+            invoice_num = ${invoiceNum},
+            invoice_ids = ${invoiceJson}::jsonb,
+            updated_at = now()
+        WHERE id = ${opts.id}::uuid AND tenant_id = ${opts.tenantId}::uuid
+        RETURNING id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
+      `;
+      saved = rows && rows[0] ? rowToPromise(rows[0], undefined, cachedPromiseCaps) : null;
+    }
+    return {
+      saved: saved,
+      existingStored: existingStored,
+      storedStatus: storedStatus,
+      customerId: existing.customerId,
+      historyKind: historyKind,
+      paymentAmount: paymentAmount,
+      previousPaid: existing.paidAmount,
+    };
   });
   if (!result || !result.saved) return null;
   try {
@@ -536,6 +763,26 @@ export async function updatePromise(opts: {
       tenantId: opts.tenantId,
       customerId: result.customerId,
       userId: result.saved.createdBy,
+    });
+  }
+  if (result.historyKind) {
+    await writePromiseHistoryNote({
+      tenantId: opts.tenantId,
+      createdBy: result.saved.createdBy,
+      customerId: result.saved.customerId,
+      customerName: result.saved.customerName,
+      invoiceNum: result.saved.invoiceNum,
+      invoiceIds: result.saved.invoiceIds,
+      promiseId: result.saved.id,
+      body: promiseHistoryBody(result.historyKind, {
+        amount: result.saved.amount,
+        promisedAt: result.saved.promisedAt,
+        followUpAt: result.saved.followUpAt,
+        status: result.saved.status,
+        payment: result.paymentAmount,
+        paidAmount: result.saved.paidAmount,
+        remainingAmount: result.saved.remainingAmount,
+      }),
     });
   }
   return result.saved;
@@ -649,18 +896,60 @@ export async function createNote(opts: {
   });
 }
 
+async function writePromiseHistoryNote(opts: {
+  tenantId: string;
+  createdBy?: string | null;
+  customerId: string;
+  customerName: string;
+  invoiceNum?: string | null;
+  invoiceIds?: string[];
+  promiseId: string;
+  body: string;
+}) {
+  try {
+    await createNote({
+      tenantId: opts.tenantId,
+      createdBy: opts.createdBy,
+      customerId: opts.customerId,
+      customerName: opts.customerName,
+      invoiceNum: opts.invoiceNum,
+      invoiceIds: opts.invoiceIds,
+      noteType: "promise_note",
+      promiseId: opts.promiseId,
+      body: opts.body,
+    });
+  } catch {
+    // History is best-effort; the PTP row is the source of truth.
+  }
+}
+
 async function persistOverduePromises(tenantId: string, customerId: string) {
   const sql = getSql();
   const today = utcToday();
-  const rows = await sql`
-    UPDATE public.collection_promises
-    SET status = 'broken', updated_at = now()
-    WHERE tenant_id = ${tenantId}::uuid
-      AND customer_id = ${customerId}
-      AND status = 'open'
-      AND follow_up_at < ${today}::date
-    RETURNING id
-  `;
+  let rows;
+  try {
+    rows = await sql`
+      UPDATE public.collection_promises
+      SET status = 'broken', updated_at = now()
+      WHERE tenant_id = ${tenantId}::uuid
+        AND customer_id = ${customerId}
+        AND status = 'open'
+        AND COALESCE(promised_at, follow_up_at) < ${today}::date
+      RETURNING id
+    `;
+  } catch (e: unknown) {
+    if (!isCollectionsMissingColumn(e)) throw e;
+    cachedPromiseCaps = { promisedAt: false, paidAmount: cachedPromiseCaps ? cachedPromiseCaps.paidAmount : false };
+    rows = await sql`
+      UPDATE public.collection_promises
+      SET status = 'broken', updated_at = now()
+      WHERE tenant_id = ${tenantId}::uuid
+        AND customer_id = ${customerId}
+        AND status = 'open'
+        AND follow_up_at < ${today}::date
+      RETURNING id
+    `;
+  }
   if (rows && rows.length) {
     try {
       await writeBrokenFollowUp({ tenantId: tenantId, customerId: customerId });
@@ -678,9 +967,11 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
   brokenPromiseCount: number;
   openPromiseCount: number;
   pauseChase: boolean;
+  capabilities: PromiseWorkflowCaps;
 }> {
   const id = requireCustomerId(customerId);
   await ensureCollectionsContextSchema();
+  const capabilities = await loadPromiseWorkflowCaps();
   await wrapDb(async function () {
     await persistOverduePromises(tenantId, id);
     return true;
@@ -703,5 +994,6 @@ export async function loadCustomerContext(tenantId: string, customerId: string):
     brokenPromiseCount: brokenPromises.length,
     openPromiseCount: openPromiseCount,
     pauseChase: pauseChaseFromPromises(promises),
+    capabilities: cachedPromiseCaps || capabilities,
   };
 }

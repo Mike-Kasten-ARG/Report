@@ -846,8 +846,8 @@ export const COLLECTIONS_TASK_LIST_ARTICLE: HelpArticle = {
         {
           type: "callout",
           tone: "note",
-          title: "One date field",
-          text: "Follow-up and promise-to-pay share follow-up date. Changing the date on Task List moves the calendar chip. A new PTP on Notes / Letters uses the same date field so the calendar does not fork.",
+          title: "Calendar follow-up field",
+          text: "Task List calendar reads follow-up date only. PTP promised date is a separate field on the promise. A new PTP still writes next follow-up to this same calendar field so the chip does not fork.",
         },
       ],
     },
@@ -938,7 +938,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
   slug: "notes-promises",
   title: "Notes and promises",
   summary:
-    "Call logs and promise notes, plus promise-to-pay (PTP). Open, kept, broken, or cancelled. A broken PTP is an open promise whose follow-up date is already past — or one marked broken.",
+    "Call logs and promise notes, plus promise-to-pay (PTP). Pending, kept, broken, or cancelled. Promised date and next follow-up are separate. A broken PTP is still pending after the promised date — or one marked broken.",
   sections: [
     {
       id: "what-it-is",
@@ -953,7 +953,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
           items: [
             "Call log — what was said. Timestamp and signed-in user are stored with the row.",
             "Promise note — narrative next to a PTP (optional link to an existing promise).",
-            "PTP — amount, follow-up date, optional invoice tags. Status: open, kept, broken, cancelled.",
+            "PTP — promised amount, promised date, next follow-up date, optional invoice tags. Status: pending (open), kept, broken, cancelled. Partial payments update remaining.",
             "Pause chase — while any PTP is still open (not kept, cancelled, or broken), chase can pause on that customer.",
           ],
         },
@@ -966,17 +966,17 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Open — still expected, and the follow-up date is today or later. Open PTP $ on Home / the manager strip counts these.",
-            "Kept — they paid (or you marked it kept). Kept rows do not count toward exceeding promise.",
+            "Pending / open — still expected, and the promised date is today or later. Open PTP $ on Home / the manager strip counts remaining $.",
+            "Kept — they paid in full (or you marked it kept). Partial payments reduce remaining; remaining $0 marks kept. Kept rows do not count toward exceeding promise.",
             "Cancelled — you voided the promise. Also out of the exceeding-promise math.",
-            "Broken — marked broken, or still open with a follow-up date before today. Broken PTP boosts Letters worklist priority and can write a calendar follow-up the first time it breaks.",
+            "Broken — marked broken, or still pending with a promised date before today. Broken PTP boosts Letters worklist priority and can write a calendar follow-up the first time it breaks.",
           ],
         },
         {
           type: "callout",
           tone: "note",
-          title: "Same date as Task List",
-          text: "PTP due date is the follow-up date. Changing it moves the Task List calendar chip. Do not keep a second date in the note body and expect the calendar to see it.",
+          title: "Two dates",
+          text: "Promised date is when they said they will pay. Next follow-up is the Task List calendar date (followUpAt). Do not collapse them. Changing the follow-up moves the calendar chip; the promised date does not replace it.",
         },
       ],
     },
@@ -990,7 +990,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
             "Open Notes. Enter customer # (required) and optional name, then Open notes — or click a row already on the page.",
             "Filter All / Call log / Promise note if you are scanning history.",
             "In the customer drawer: pick Call log or Promise note, type the body, optionally tag invoices, save.",
-            "To add PTP: amount, follow-up date, optional invoices. Save. The date appears on Task List.",
+            "To add PTP: promised amount, promised date, next follow-up date, optional invoices. Save. The follow-up appears on Task List.",
             "From Letters, open the customer row and use the same promise / notes panel. You do not need a second store.",
           ],
         },
@@ -1018,7 +1018,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Post the payment that would keep a PTP. Mark kept after the books show it, or leave it open until it breaks.",
+            "Post the payment to the ledger. Record a partial on the PTP to update remaining, or mark kept after the books show it.",
             "Replace Customer 360. Notes are collector history; 360 is the health read.",
             "Show another tenant’s calls.",
           ],

@@ -447,7 +447,9 @@ export function compactPromisesForAsk(
     customerId?: string;
     customerName?: string;
     amount?: number;
+    remainingAmount?: number;
     followUpAt?: string;
+    promisedAt?: string;
     status?: string;
     broken?: boolean;
     invoiceIds?: string[];
@@ -496,7 +498,10 @@ export function compactPromisesForAsk(
   }> = [];
   for (let i = 0; i < list.length; i++) {
     const row = list[i];
-    const amount = Number(row.amount) || 0;
+    const amount =
+      row.remainingAmount != null && Number.isFinite(Number(row.remainingAmount))
+        ? Number(row.remainingAmount)
+        : Number(row.amount) || 0;
     const status = String(row.status || "");
     const isBroken = row.broken === true || status === "broken";
     if (isBroken) {

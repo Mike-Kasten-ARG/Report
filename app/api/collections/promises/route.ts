@@ -3,7 +3,8 @@ import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../l
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
-import { createPromise, listPromises } from "../../../lib/collections/store";
+import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../lib/collections/ptpWorkflow";
+import { createPromise, getPromiseWorkflowCaps, listPromises } from "../../../lib/collections/store";
 import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ function boolParam(value: string | null): boolean {
 }
 
 function clientError(msg: string) {
-  return /required|followUpAt|amount|customerId|Select a tenant/i.test(msg);
+  return /required|followUpAt|promisedAt|amount|payment|paidAmount|customerId|Select a tenant/i.test(msg);
 }
 
 export async function GET(request: Request) {
@@ -32,8 +33,12 @@ export async function GET(request: Request) {
       to: searchParams.get("to"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 200,
     });
+    const capabilities = await getPromiseWorkflowCaps();
     return demoJson({
       field: FOLLOW_UP_AT_FIELD,
+      promisedAtField: PROMISED_AT_FIELD,
+      capabilities: capabilities,
+      setupNote: capabilitiesNote(capabilities),
       promises: promises,
     });
   } catch (e: any) {
@@ -60,7 +65,8 @@ export async function POST(request: Request) {
       invoiceNum: body && (body.invoiceNum || body.invoice_num || body.invoice),
       invoiceIds: body && (body.invoiceIds || body.invoice_ids),
       amount: body && body.amount,
-      followUpAt: body && (body.followUpAt || body.follow_up_at),
+      followUpAt: body && (body.followUpAt || body.follow_up_at || body.nextFollowUpAt || body.next_follow_up_at),
+      promisedAt: body && (body.promisedAt || body.promised_at || body.promisedDate || body.promised_date),
       status: body && body.status,
     });
     const actor = auditActorFromTenant(scoped.tenant);
@@ -72,10 +78,24 @@ export async function POST(request: Request) {
       action: AUDIT_ACTIONS.COLLECTIONS_PROMISE_CREATE,
       entityType: "collection_promise",
       entityId: saved.id,
-      summary: "Logged promise-to-pay for " + saved.customerName + " (" + saved.followUpAt + ")",
+      summary:
+        "Logged promise-to-pay for " +
+        saved.customerName +
+        " (promised " +
+        saved.promisedAt +
+        ", follow-up " +
+        saved.followUpAt +
+        ")",
       after: saved,
     });
-    return demoJson({ promise: saved, field: FOLLOW_UP_AT_FIELD });
+    const capabilities = await getPromiseWorkflowCaps();
+    return demoJson({
+      promise: saved,
+      field: FOLLOW_UP_AT_FIELD,
+      promisedAtField: PROMISED_AT_FIELD,
+      capabilities: capabilities,
+      setupNote: capabilitiesNote(capabilities),
+    });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to log promise";
     if (clientError(msg)) {

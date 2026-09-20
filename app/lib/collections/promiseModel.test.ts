@@ -44,7 +44,10 @@ test("open promises past followUpAt are broken; kept is not", function () {
   assert.equal(displayPromiseStatus("open", "2026-09-01", "2026-09-16"), "broken");
   assert.equal(displayPromiseStatus("open", "2026-09-20", "2026-09-16"), "open");
   assert.equal(parsePromiseStatus("KEPT"), "kept");
+  assert.equal(parsePromiseStatus("pending"), "open");
   assert.equal(parsePromiseStatus("nope"), "open");
+  assert.equal(isPromiseBroken("open", "2026-09-25", "2026-09-20", "2026-09-18"), true);
+  assert.equal(isPromiseBroken("open", "2026-09-10", "2026-09-20", "2026-09-22"), false);
 });
 
 test("calendar items expose followUpAt for Task List, not a renamed due field", function () {

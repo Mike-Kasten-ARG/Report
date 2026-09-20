@@ -3,13 +3,14 @@ import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../.
 import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
-import { updatePromise } from "../../../../lib/collections/store";
+import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../../lib/collections/ptpWorkflow";
+import { getPromiseWorkflowCaps, updatePromise } from "../../../../lib/collections/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function clientError(msg: string) {
-  return /required|followUpAt|amount|Select a tenant/i.test(msg);
+  return /required|followUpAt|promisedAt|amount|payment|paidAmount|cancelled|Select a tenant/i.test(msg);
 }
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
@@ -24,9 +25,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       id: params.id,
       status: body && body.status,
       amount: body && body.amount,
-      followUpAt: body && (body.followUpAt || body.follow_up_at),
+      followUpAt: body && (body.followUpAt || body.follow_up_at || body.nextFollowUpAt || body.next_follow_up_at),
+      promisedAt: body && (body.promisedAt || body.promised_at || body.promisedDate || body.promised_date),
       invoiceIds: body && (body.invoiceIds || body.invoice_ids),
       invoiceNum: body && (body.invoiceNum || body.invoice_num || body.invoice),
+      paidAmount: body && (body.paidAmount || body.paid_amount),
+      payment: body && (body.payment || body.partialAmount || body.partial_amount),
     });
     if (!saved) {
       return NextResponse.json({ error: "Promise not found" }, { status: 404 });
@@ -43,7 +47,14 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       summary: "Updated promise-to-pay for " + saved.customerName,
       after: saved,
     });
-    return NextResponse.json({ promise: saved, field: FOLLOW_UP_AT_FIELD });
+    const capabilities = await getPromiseWorkflowCaps();
+    return NextResponse.json({
+      promise: saved,
+      field: FOLLOW_UP_AT_FIELD,
+      promisedAtField: PROMISED_AT_FIELD,
+      capabilities: capabilities,
+      setupNote: capabilitiesNote(capabilities),
+    });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to update promise";
     if (clientError(msg)) {

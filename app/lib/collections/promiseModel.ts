@@ -1,6 +1,7 @@
 /**
  * Promise-to-pay status helpers.
- * Due dates use Coder 4's shared `followUpAt` field (ISO date YYYY-MM-DD).
+ * Next follow-up uses Coder 2/4 shared `followUpAt` (ISO date YYYY-MM-DD).
+ * Promised pay date is a separate field (`promisedAt`) — do not rename followUpAt.
  */
 
 import { FOLLOW_UP_AT_FIELD, localIsoDate, normalizeFollowUpAt } from "./followUp";
@@ -9,6 +10,8 @@ export { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt };
 
 export const PROMISE_STATUSES = ["open", "kept", "broken", "cancelled"] as const;
 export type PromiseStatus = (typeof PROMISE_STATUSES)[number];
+
+const PENDING_ALIASES: Record<string, true> = { pending: true, open: true, waiting: true };
 
 export function utcToday(): string {
   return localIsoDate();
@@ -26,29 +29,35 @@ export function requireFollowUpAt(value: unknown): string {
 
 export function parsePromiseStatus(value: unknown, fallback: PromiseStatus = "open"): PromiseStatus {
   const raw = String(value || "").trim().toLowerCase();
+  if (PENDING_ALIASES[raw]) return "open";
   for (let i = 0; i < PROMISE_STATUSES.length; i++) {
     if (PROMISE_STATUSES[i] === raw) return PROMISE_STATUSES[i];
   }
   return fallback;
 }
 
-/** Open promises whose followUpAt is before today are broken. Kept/cancelled stay as stored. */
-export function isPromiseBroken(status: string, followUpAt: string, today?: string): boolean {
+/** Open promises whose promised date (else followUpAt) is before today are broken. */
+export function isPromiseBroken(status: string, followUpAt: string, today?: string, promisedAt?: string): boolean {
   const st = String(status || "").trim().toLowerCase();
   if (st === "broken") return true;
   if (st === "kept" || st === "cancelled") return false;
-  const due = parseFollowUpAt(followUpAt);
+  const due = parseFollowUpAt(promisedAt) || parseFollowUpAt(followUpAt);
   if (!due) return false;
   return due < (today || utcToday());
 }
 
-export function displayPromiseStatus(status: string, followUpAt: string, today?: string): PromiseStatus {
-  if (isPromiseBroken(status, followUpAt, today) && parsePromiseStatus(status) === "open") return "broken";
+export function displayPromiseStatus(
+  status: string,
+  followUpAt: string,
+  today?: string,
+  promisedAt?: string
+): PromiseStatus {
+  if (isPromiseBroken(status, followUpAt, today, promisedAt) && parsePromiseStatus(status) === "open") return "broken";
   return parsePromiseStatus(status);
 }
 
-export function isOpenPromise(status: string, followUpAt: string, today?: string): boolean {
-  return displayPromiseStatus(status, followUpAt, today) === "open";
+export function isOpenPromise(status: string, followUpAt: string, today?: string, promisedAt?: string): boolean {
+  return displayPromiseStatus(status, followUpAt, today, promisedAt) === "open";
 }
 
 /**
@@ -119,12 +128,12 @@ export function invoiceIdsFromDb(value: unknown, extra?: unknown): string[] {
 
 /** Pause chase while any promise is still open (not kept/cancelled/broken). */
 export function pauseChaseFromPromises(
-  promises: Array<{ status: string; followUpAt: string; broken?: boolean }>,
+  promises: Array<{ status: string; followUpAt: string; promisedAt?: string; broken?: boolean }>,
   today?: string
 ): boolean {
   const list = Array.isArray(promises) ? promises : [];
   for (let i = 0; i < list.length; i++) {
-    if (isOpenPromise(list[i].status, list[i].followUpAt, today)) return true;
+    if (isOpenPromise(list[i].status, list[i].followUpAt, today, list[i].promisedAt)) return true;
   }
   return false;
 }
@@ -147,6 +156,7 @@ export function summarizePromisesByCustomer(
     customerName?: string;
     status: string;
     followUpAt: string;
+    promisedAt?: string;
     broken?: boolean;
   }>,
   today?: string
@@ -175,8 +185,8 @@ export function summarizePromisesByCustomer(
       const name = String(row.customerName || "").trim();
       if (name) bucket.customerName = name;
     }
-    if (isOpenPromise(row.status, row.followUpAt, today)) bucket.openPromiseCount += 1;
-    else if (isPromiseBroken(row.status, row.followUpAt, today)) bucket.brokenPromiseCount += 1;
+    if (isOpenPromise(row.status, row.followUpAt, today, row.promisedAt)) bucket.openPromiseCount += 1;
+    else if (isPromiseBroken(row.status, row.followUpAt, today, row.promisedAt)) bucket.brokenPromiseCount += 1;
   }
   const out: PromiseCustomerSummary[] = [];
   for (let j = 0; j < order.length; j++) {
@@ -219,11 +229,13 @@ export function toPromiseCalendarItem(row: {
   invoiceIds?: string[];
   amount: number;
   followUpAt: string;
+  promisedAt?: string;
   status: string;
   broken?: boolean;
 }): PromiseCalendarItem {
   const followUpAt = parseFollowUpAt(row.followUpAt) || "";
-  const broken = row.broken === true || isPromiseBroken(row.status, followUpAt);
+  const promisedAt = parseFollowUpAt(row.promisedAt) || undefined;
+  const broken = row.broken === true || isPromiseBroken(row.status, followUpAt, undefined, promisedAt);
   const invoiceIds = Array.isArray(row.invoiceIds) ? row.invoiceIds : parseInvoiceIds(row.invoiceNum);
   return {
     id: row.id,
@@ -233,7 +245,7 @@ export function toPromiseCalendarItem(row: {
     invoiceIds: invoiceIds,
     amount: Number(row.amount) || 0,
     followUpAt: followUpAt,
-    status: displayPromiseStatus(row.status, followUpAt),
+    status: displayPromiseStatus(row.status, followUpAt, undefined, promisedAt),
     broken: broken,
     pauseChase: !broken && parsePromiseStatus(row.status) === "open",
     kind: "promise",
