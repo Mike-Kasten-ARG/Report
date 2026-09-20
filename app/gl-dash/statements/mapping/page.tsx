@@ -174,7 +174,7 @@ export default function GlStatementMappingPage() {
                     </td>
                   </tr>
                 ) : null;
-                const body = section.blocks.map(function (block) {
+                const body = section.blocks.flatMap(function (block) {
                   return block.rows.map(function (row) {
                     return (
                     <tr
@@ -218,7 +218,7 @@ export default function GlStatementMappingPage() {
                       </td>
                     </tr>
                   );
-                });
+                  });
                 });
                 return [heading].concat(body);
               })}
