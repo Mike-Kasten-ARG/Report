@@ -200,20 +200,20 @@ export function buildQuoteConversionIntel(input: {
 export function mapQuoteConversion(value: unknown): CrmQuoteConversionIntel {
   const rec = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   return buildQuoteConversionIntel({
-    total: rec.totalCount != null ? rec.totalCount : rec.total,
-    open: rec.openCount != null ? rec.openCount : rec.open,
-    expired: rec.expiredCount != null ? rec.expiredCount : rec.expired,
-    converted: rec.convertedCount != null ? rec.convertedCount : rec.converted,
-    convertedQuoteAmount: rec.convertedQuoteAmount,
-    expiredAmount: rec.expiredAmount,
-    convertedSoAmount: rec.convertedSoAmount,
-    convertedWithSo: rec.convertedWithSo,
-    convertedWithoutSo: rec.convertedWithoutSo,
-    convertedQuoteAmountWithSo: rec.convertedQuoteAmountWithSo,
-    medianDaysToConvert: rec.medianDaysToConvert,
-    avgDaysToConvert: rec.avgDaysToConvert,
-    datedConversions: rec.datedConversions,
-    undatedConversions: rec.undatedConversions,
+    total: finiteOrNull(rec.totalCount != null ? rec.totalCount : rec.total),
+    open: finiteOrNull(rec.openCount != null ? rec.openCount : rec.open),
+    expired: finiteOrNull(rec.expiredCount != null ? rec.expiredCount : rec.expired),
+    converted: finiteOrNull(rec.convertedCount != null ? rec.convertedCount : rec.converted),
+    convertedQuoteAmount: finiteOrNull(rec.convertedQuoteAmount),
+    expiredAmount: finiteOrNull(rec.expiredAmount),
+    convertedSoAmount: finiteOrNull(rec.convertedSoAmount),
+    convertedWithSo: finiteOrNull(rec.convertedWithSo),
+    convertedWithoutSo: finiteOrNull(rec.convertedWithoutSo),
+    convertedQuoteAmountWithSo: finiteOrNull(rec.convertedQuoteAmountWithSo),
+    medianDaysToConvert: finiteOrNull(rec.medianDaysToConvert),
+    avgDaysToConvert: finiteOrNull(rec.avgDaysToConvert),
+    datedConversions: finiteOrNull(rec.datedConversions),
+    undatedConversions: finiteOrNull(rec.undatedConversions),
   });
 }
 

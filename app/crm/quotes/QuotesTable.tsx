@@ -90,6 +90,7 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                       : "—"}
                   </td>
                 ) : null}
+              </tr>
             );
           })}
         </tbody>
