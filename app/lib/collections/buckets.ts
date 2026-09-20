@@ -46,25 +46,25 @@ export function collectionsBucketHref(bucket: CollectionsBucket | null): string 
   return "/collections/letters?bucket=" + encodeURIComponent(bucket);
 }
 
-/** SQL CASE expression fragment producing locked bucket labels from days past due. */
+/** SQL CASE matching Aging half-open buckets. Unknown due date lands in 0-30. */
 export function collectionsBucketSqlCase(daysExpr: string): string {
   return (
     "CASE" +
     " WHEN " +
     daysExpr +
-    " IS NULL THEN 'Unknown'" +
+    " IS NULL THEN '0-30'" +
     " WHEN " +
     daysExpr +
-    " <= 30 THEN '0-30'" +
+    " < 30 THEN '0-30'" +
     " WHEN " +
     daysExpr +
-    " <= 60 THEN '30-60'" +
+    " < 60 THEN '30-60'" +
     " WHEN " +
     daysExpr +
-    " <= 90 THEN '60-90'" +
+    " < 90 THEN '60-90'" +
     " WHEN " +
     daysExpr +
-    " <= 120 THEN '90-120'" +
+    " < 120 THEN '90-120'" +
     " ELSE '120+'" +
     " END"
   );
