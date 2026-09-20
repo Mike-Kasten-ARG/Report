@@ -97,6 +97,10 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /warehouseBookWhere/);
   assert.match(src, /crmScopeSeesAll/);
   assert.match(src, /h\.cust_num/);
+  assert.match(src, /DISTINCT ON \(LOWER\(TRIM\(c\./);
+  assert.match(src, /c\.cust_key = LOWER\(TRIM\(h\.cust_num\)\)/);
+  assert.doesNotMatch(src, /keys\.join\(" OR "\)/);
+  assert.match(src, /skipSummary/);
 });
 
 test("CRM quotes UI is status+$ only — no commission or GP %", function () {

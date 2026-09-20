@@ -223,21 +223,32 @@ function convertedJoin(matchers: string[], params: unknown[]): string {
 
 function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
   if (!cust) return "";
-  const keys: string[] = [];
-  if (cust.informCustomerId) {
-    keys.push("TRIM(c." + ident(cust.informCustomerId) + "::text) = TRIM(h.cust_num)");
-  }
-  if (cust.accountNumber && cust.accountNumber !== cust.informCustomerId) {
-    keys.push("TRIM(c." + ident(cust.accountNumber) + "::text) = TRIM(h.cust_num)");
-  }
-  if (!keys.length) return "";
+  const joinKey = cust.informCustomerId || cust.accountNumber;
+  if (!joinKey) return "";
   const tenant =
-    cust.tenantId && matchers.length ? " AND " + tenantIn("c." + ident(cust.tenantId), matchers, params) : "";
+    cust.tenantId && matchers.length ? " WHERE " + tenantIn("c." + ident(cust.tenantId), matchers, params) : "";
+  // 1:1 hash join on TRIM(cust_num). The previous OR-equality LEFT JOIN nested-looped
+  // every quote against every customer (~12k × ~4k) and timed the RSC out to a blank page.
   return (
-    " LEFT JOIN public.nte_customer c ON NULLIF(TRIM(h.cust_num), '') IS NOT NULL AND (" +
-    keys.join(" OR ") +
-    ")" +
-    tenant
+    " LEFT JOIN (" +
+    "SELECT DISTINCT ON (LOWER(TRIM(c." +
+    ident(joinKey) +
+    "::text)))" +
+    " LOWER(TRIM(c." +
+    ident(joinKey) +
+    "::text)) AS cust_key," +
+    " c." +
+    ident(cust.id) +
+    "," +
+    " c." +
+    ident(cust.name) +
+    " FROM public.nte_customer c" +
+    tenant +
+    " ORDER BY LOWER(TRIM(c." +
+    ident(joinKey) +
+    "::text)), c." +
+    ident(cust.id) +
+    ") c ON c.cust_key = LOWER(TRIM(h.cust_num))"
   );
 }
 
@@ -365,6 +376,10 @@ export async function summarizeWarehouseQuotes(opts: {
   }, { inform: true });
 }
 
+function emptyWarehouseQuoteSummary(): CrmWarehouseQuoteSummary {
+  return { total: 0, open: 0, expired: 0, converted: 0, openAmount: 0 };
+}
+
 export async function listWarehouseQuotes(opts: {
   tenantId: string;
   q?: string | null;
@@ -372,6 +387,7 @@ export async function listWarehouseQuotes(opts: {
   custNum?: string | null;
   nteCustomerId?: string | null;
   limit?: number;
+  skipSummary?: boolean;
   scope?: CrmBookScope | null;
 }): Promise<{
   quotes: CrmWarehouseQuote[];
@@ -410,7 +426,7 @@ export async function listWarehouseQuotes(opts: {
     }
     const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 200;
     params.push(limit + 1);
-    const rows = await queryRows(
+    const listP = queryRows(
       sql,
       `SELECT ${quoteHeaderSelect(cust)},
               ${statusSql()} AS status
@@ -424,12 +440,15 @@ export async function listWarehouseQuotes(opts: {
        LIMIT $${params.length}`,
       params
     );
+    const summaryP = opts.skipSummary
+      ? Promise.resolve(emptyWarehouseQuoteSummary())
+      : summarizeWarehouseQuotes({ tenantId: opts.tenantId, scope: opts.scope });
+    const [rows, summary] = await Promise.all([listP, summaryP]);
     const quotes: CrmWarehouseQuote[] = [];
     for (let i = 0; i < rows.length && quotes.length < limit; i++) {
       const mapped = mapWarehouseQuote(rows[i]);
       if (mapped && warehouseQuoteMatchesQuery(mapped, opts.q)) quotes.push(mapped);
     }
-    const summary = await summarizeWarehouseQuotes({ tenantId: opts.tenantId, scope: opts.scope });
     return {
       quotes: quotes,
       summary: summary,

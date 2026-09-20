@@ -58,6 +58,7 @@ import {
 } from "./opportunityRoutes";
 import { CRM_ACCOUNTS_HREF } from "./accountsRoutes";
 import { crmDatabaseUrlFromEnv } from "./accountsModel";
+import { fetchCrmQuotes } from "./quotesClient";
 
 test("opportunity routes prefer /crm/opportunities and Account nteCustomerId links", function () {
   assert.equal(CRM_OPPORTUNITIES_HREF, "/crm/opportunities");
@@ -316,12 +317,64 @@ test("opportunity book scope matches nte_customer cust_num, not opportunity.owne
   assert.doesNotMatch(src, /CUST_SALESMAN/);
 });
 
+test("quotes list is chrome-first and warehouse loader can skip the COUNT", function () {
+  const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../crm/quotes/page.tsx"), "utf8");
+  const client = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../crm/quotes/QuotesListClient.tsx"), "utf8");
+  const api = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../api/crm/quotes/route.ts"), "utf8");
+  const loader = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "opportunities.ts"), "utf8");
+  assert.match(page, /QuotesListClient/);
+  assert.match(page, /QuotesSearchForm/);
+  assert.doesNotMatch(page, /listCrmQuotes|resolveCrmPageContext/);
+  assert.match(client, /fetchCrmQuotes/);
+  assert.match(client, /CrmEmptyState/);
+  assert.match(client, /UiError/);
+  assert.match(api, /parseLiteFlag/);
+  assert.match(api, /skipSummary: lite/);
+  assert.match(loader, /skipSummary: opts\.skipSummary/);
+});
+
 test("open opportunities page loads accounts in parallel with the pipeline", function () {
   const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../crm/opportunities/page.tsx"), "utf8");
   assert.match(page, /Promise\.all\(\[/);
   assert.match(page, /listCrmOpportunities/);
   assert.match(page, /listCrmAccounts/);
   assert.doesNotMatch(page, /commission/i);
+});
+
+test("quotes client maps warehouse rows and never hides an API failure", async function () {
+  const ok = await fetchCrmQuotes({ q: "Q1", status: "open", lite: true }, async function (url) {
+    assert.match(String(url), /\/api\/crm\/quotes/);
+    assert.match(String(url), /lite=1/);
+    assert.match(String(url), /q=Q1/);
+    assert.match(String(url), /status=open/);
+    return {
+      ok: true,
+      status: 200,
+      json: async function () {
+        return {
+          quotes: [{ id: "Q057475", quoteNumber: "Q057475", accountName: "S&E", amount: 1482.8, status: "open" }],
+          truncated: true,
+          summary: { total: 12425, open: 100, expired: 20, converted: 50, openAmount: 12 },
+        };
+      },
+    } as Response;
+  });
+  assert.equal(ok.quotes.length, 1);
+  assert.equal(ok.quotes[0].quoteNumber, "Q057475");
+  assert.equal(ok.summary.total, 12425);
+  assert.equal(ok.error, "");
+  const failed = await fetchCrmQuotes({}, async function () {
+    return {
+      ok: false,
+      status: 500,
+      json: async function () {
+        return { error: "quote book timed out" };
+      },
+    } as Response;
+  });
+  assert.equal(failed.quotes.length, 0);
+  assert.equal(failed.error, "quote book timed out");
+  assert.equal(failed.statusCode, 500);
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {
