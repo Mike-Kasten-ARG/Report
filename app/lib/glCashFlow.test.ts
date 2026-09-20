@@ -210,7 +210,7 @@ test("Coder 2 cashFlowToReport still consumes O/I/F sections and columns", funct
   const periods = [
     period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 80 }),
     period({ glNum: "2000", groupCode: "B AP", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 80 }),
-    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 150 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 210 }),
     period({ glNum: "2000", groupCode: "B AP", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 150 }),
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", fiscalYear: "26", endDate: "2026-12-31", amount: 100 }),
     period({ glNum: "5000", groupCode: "COS", statement: "IS", fiscalYear: "26", endDate: "2026-12-31", amount: 40 }),
