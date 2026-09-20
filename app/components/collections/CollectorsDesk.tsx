@@ -177,12 +177,12 @@ export default function CollectorsDesk() {
         <KPICard
           title="Broken promises"
           value={compactCount(selected && selected.brokenPromises ? selected.brokenPromises : 0)}
-          subtitle="Kept / broken recovery uses promise history"
+          subtitle="From the promise desk remaining $"
         />
         <KPICard
           title="Recovery"
           value={formatRecoveryPct(selected?.recoveryRate)}
-          subtitle="Kept $ ÷ (kept $ + broken $)"
+          subtitle="Kept $ ÷ (kept $ + broken remaining $)"
         />
       </div>
 
@@ -430,7 +430,7 @@ export default function CollectorsDesk() {
         <Link href={collectionsTaskListHref({ owner: owner || null })} className="text-m-accent hover:underline">
           Task List
         </Link>
-        . Recovery reads kept and broken promise history only.
+        . Recovery reads kept $ and broken remaining $ from the promise desk.
       </p>
     </div>
   );
