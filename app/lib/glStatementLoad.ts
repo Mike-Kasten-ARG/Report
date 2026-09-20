@@ -11,6 +11,7 @@ import {
   buildStatement,
   lineActivity,
   emptyMapping,
+  annotateMappingRows,
   layoutLineChoices,
   mappingCatalog,
   parseStatementKind,
@@ -229,13 +230,25 @@ export async function loadStatementMappingPage(opts: {
     tenantId: opts.tenantId,
     kind: opts.kind,
   });
+  const asOf = statementFiscalAsOf(resolved.period, resolved.query);
+  const built = buildStatement({
+    kind: opts.kind,
+    periods: resolved.periods,
+    year: asOf.year,
+    month: asOf.month,
+    mapping: saved.mapping,
+    layout: saved.layout || undefined,
+    layoutName: saved.layoutName,
+    savedLayout: saved.saved,
+  });
   return {
     kind: opts.kind,
     mapping: saved.mapping,
     layoutName: saved.layoutName,
     savedLayout: saved.saved,
     definition: saved.layout || null,
-    rows: mappingCatalog(resolved.periods, opts.kind, saved.mapping),
+    recon: built.recon,
+    rows: annotateMappingRows(mappingCatalog(resolved.periods, opts.kind, saved.mapping), built),
     choices: layoutLineChoices(opts.kind, saved.layout),
   };
 }

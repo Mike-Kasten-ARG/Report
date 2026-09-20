@@ -138,7 +138,12 @@ export function fiscalYearNum(value: unknown) {
 
 export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
   const r = String(reports || "").toUpperCase();
-  const is = r.indexOf("INCOME") >= 0 || r === "IS" || r.indexOf("P&L") >= 0 || r.indexOf("P AND L") >= 0;
+  const is =
+    r.indexOf("INCOME") >= 0 ||
+    r === "IS" ||
+    r.indexOf("P&L") >= 0 ||
+    r.indexOf("P AND L") >= 0 ||
+    r.indexOf("PROFIT AND LOSS") >= 0;
   const bs = r.indexOf("BALANCE") >= 0 || r === "BS" || r.indexOf("SHEET") >= 0;
   if (is && !bs) return "IS";
   if (bs && !is) return "BS";
