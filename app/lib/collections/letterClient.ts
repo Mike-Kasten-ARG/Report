@@ -394,8 +394,8 @@ export async function fetchLetterSends(
         status: res.status,
       };
     }
-    const events = Array.isArray(row && row.events) ? (row.events as LetterSendEvent[]) : [];
-    const sendMode = text(row && row.sendMode) === "dry_run" ? "dry_run" : "mock";
+    const events = row && Array.isArray(row.events) ? (row.events as LetterSendEvent[]) : [];
+    const sendMode = row && text(row.sendMode) === "dry_run" ? "dry_run" : "mock";
     return {
       events: events,
       sendMode: sendMode,

@@ -174,7 +174,7 @@ export default function LetterBlastPanel({
     onError("");
     const result = await printCollectionLettersPdf(buildLetterActionBody(letterType, row.invoiceIds, row.customerId));
     setPdfBusy(null);
-    if (!result.ok) {
+    if (result.ok === false) {
       onError(result.error || "Could not preview PDF attachment.");
       return;
     }
