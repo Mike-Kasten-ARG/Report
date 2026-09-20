@@ -98,6 +98,7 @@ export default function CrmCoachingWorkspace({
         asOf={data.asOf}
         extra="Coaching metrics from CRM opportunities, activities, and Today follow-ups"
       />
+      {data.identityNote ? <p className="text-xs text-m-text-muted">{data.identityNote}</p> : null}
 
       <section aria-label="Conversion">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -356,6 +357,7 @@ export default function CrmCoachingWorkspace({
           <h2 className="text-lg font-semibold tracking-tight text-white">Performance by salesperson</h2>
           <p className="text-xs text-m-text-muted">
             Ranked by won $ this month, then open pipeline. Win rate is closed won ÷ closed won+lost.
+            Split identity rows (same user, or seeded yb / CT / H on Y&amp;B) roll up to one rep.
           </p>
         </div>
         {data.salespeople.length ? (
