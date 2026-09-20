@@ -24,10 +24,30 @@ import {
   type StatementMoney,
   type StatementMoneyColumn,
 } from "../lib/glStatement";
+import { defaultStatementScope, statementScopeChip, type StatementScope } from "../lib/glStatementScope";
 
 function moneyClass(n: number) {
   if (n < 0) return "text-rose-300 tabular-nums";
   return "text-white tabular-nums";
+}
+
+function ScopeBadge({ scope }: { scope: StatementScope }) {
+  const branch = scope.kind === "branch" && scope.applied;
+  return (
+    <span
+      data-testid="gl-statement-scope"
+      data-scope={scope.kind}
+      data-applied={scope.applied ? "1" : "0"}
+      className={
+        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold tracking-wide " +
+        (branch
+          ? "bg-sky-950/50 text-sky-200 border-sky-800/60"
+          : "bg-slate-800/70 text-slate-200 border-slate-600/60")
+      }
+    >
+      {statementScopeChip(scope)}
+    </span>
+  );
 }
 
 function ReconBadge({ recon }: { recon: BuiltStatement["recon"] }) {
@@ -129,12 +149,13 @@ export default function GlStatementView({
   }
 
   function activityHref(glNum: string) {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
     params.set("item", glNum);
     params.set("kind", kind);
     return "/gl-dash/statements/activity?" + params.toString();
   }
 
+  const scope = data.scope || defaultStatementScope();
   const exportParams = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
   exportParams.set("kind", kind);
   const exportBase = "/api/gl/statements?" + exportParams.toString();
@@ -145,11 +166,18 @@ export default function GlStatementView({
       subtitle={
         data.asOf.label +
         " · " +
+        scope.label +
+        " · " +
         data.layoutName +
         (data.savedLayout ? " (saved for this customer)" : "") +
         (data.budget && data.budget.name ? " · Budget " + data.budget.name : "")
       }
-      badge={<ReconBadge recon={data.recon} />}
+      badge={
+        <>
+          <ScopeBadge scope={scope} />
+          <ReconBadge recon={data.recon} />
+        </>
+      }
       actions={
         <>
           <StatementLayoutPicker kind={kind} onActivated={onLayoutChange} />
@@ -167,7 +195,7 @@ export default function GlStatementView({
       }
     >
       <p className="text-xs text-commentary mb-4">
-        {data.recon.note} Click a number to expand accounts, then open monthly activity. P&L compare:{" "}
+        {scope.note} {data.recon.note} Click a number to expand accounts, then open monthly activity. P&L compare:{" "}
         {PL_ACTUAL_BUDGET_COLUMNS.map(function (col, i) {
           return (i ? " / " : "") + col.label;
         }).join("")}

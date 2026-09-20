@@ -4,7 +4,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
   slug: "gl-dash",
   title: "GL Dash",
   summary:
-    "Formatted P&L and balance sheet, financial report period close, account-to-line mapping, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year and month apply. This is not a salesman book.",
+    "Formatted P&L and balance sheet, financial report period close, account-to-line mapping, cash flow, budgets, raw monthly rows, and wholesale financial ratios. Year, month, and branch apply on statements. This is not a salesman book.",
   sections: [
     {
       id: "what-it-is",
@@ -12,15 +12,15 @@ export const GL_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, budget, and dollar / percent variance versus both prior year and budget. Statement Builder saves customer-specific row layouts. Mapping saves account-to-line maps on the same customer. Salesman does not cut the GL.",
+          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, budget, and dollar / percent variance versus both prior year and budget. All branches is the consolidated company statement. One branch recuts the same layout when the ledger is posted by branch. Statement Builder saves customer-specific row layouts. Mapping saves account-to-line maps on the same customer. Salesman does not cut the GL.",
         },
         {
           type: "ul",
           items: [
             "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
-            "P&L / Balance Sheet — expandable statement lines (Actual, Actual YTD, prior year, Budget, vs prior year, Var $ / Var % versus budget), reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export, and Download PDF package or Download Excel package (P&L + Balance Sheet + Cash Flow + Actual vs Budget for the selected period and layout). Missing budget stays blank (—), not a silent $0. Annual budget amounts are spread evenly across fiscal periods P01–P12.",
-            "Statement Builder — save and load customer-specific layouts for P&L, Balance Sheet, and Cash Flow. Reorder sections, move lines, show or hide rows. Hidden lines still count in totals.",
-            "Financial Reports — pick a calendar month and the matching fiscal period, then load statement numbers for that close. Other report pages and PDF use the same period.",
+            "P&L / Balance Sheet — expandable statement lines (Actual, Actual YTD, prior year, Budget, vs prior year, Var $ / Var % versus budget), Consolidated or Branch chip from Filters, reconciliation badge, click a number for accounts then monthly activity, Excel/PDF export, and Download PDF package or Download Excel package (P&L + Balance Sheet + Cash Flow + Actual vs Budget for the selected period and layout). Missing budget stays blank (—), not a silent $0. Annual budget amounts are spread evenly across fiscal periods P01–P12.",
+            "Statement Builder — save and load customer-specific layouts for P&L, Balance Sheet, and Cash Flow. Reorder sections, move lines, show or hide rows. Hidden lines still count in totals. The same layout is used for consolidated and branch.",
+            "Financial Reports — pick a calendar month and the matching fiscal period, then load statement numbers for that close. Other report pages and PDF use the same period. All branches is consolidated; one branch follows the Filters chip.",
             "Mapping — GL account to statement line, saved per customer on the active layout.",
             "Cash Flow — Cash Flow Statement, indirect method, with month, quarter, YTD, and prior-year comparisons through the as-of date. Badge: Ties to cash, or Off by {amount}. Non-cash items (depreciation / amortization) are labeled and added back. Prepaid expenses (B PPD EXP) and accruals are their own operating lines — not dumped into Other, Reconciling items, or IS. GL accounts with activity that are not on the O/I/F map are listed on the page (not silent heuristics-only). Unexplained residual is shown only when something still does not classify, with the leftover groups named. Same Download PDF package and Download Excel package controls as P&L and Balance Sheet; those packages print the same Mo/Q/YTD/PY cash-flow columns. Missing windows stay blank — they are not invented.",
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, Original/Revised/Forecast, company/branch/dept/account scope), Import Excel/CSV, map each line to a GL account, compare to GL actuals or another version. Scope is a header label; nte_glb actuals stay company-level. Annual amounts allocate across the 12 fiscal periods before they hit the P&L. Not an ERP post.",
@@ -57,7 +57,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Set Year and Month, then pick Report and GROUP on the page. On Financial Reports, use calendar month or fiscal period — they stay tied to the same GL close.",
+            "Set Year and Month. All branches is consolidated; pick one Branch in Filters for a branch statement. On Financial Reports, calendar month and fiscal period stay tied to the same GL close. Then pick Report and GROUP on Overview / Raw Data.",
             "On Statement Builder, arrange P&L, Balance Sheet, or Cash Flow rows for this customer, then Save. Hidden lines still count in totals.",
             "On Cash Flow, read month / quarter / YTD / prior year, Brought in versus Used (green in, red out), the Ties to cash badge, the Non-cash add-back chip, any Unmapped GL accounts table, and any Unexplained residual note.",
             "Download PDF package or Download Excel package from P&L, Balance Sheet, or Cash Flow to get a customer-delivery package of all three statements plus Actual vs Budget for the sidebar year/month, this customer's saved layouts, and stored budget versions. Cash Flow in the package uses Mo/Q/YTD/PY. Missing budgets and missing cash-flow windows stay blank — they are not invented.",
@@ -76,6 +76,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           items: [
             "Post a journal entry or change the ERP GL.",
             "Filter GL by salesman the way Invoice Dash does.",
+            "Pick a branch on a second statement picker. Branch is the same Filters chip as Invoice and Morning Brief.",
             "Treat an imported budget as a posted ledger.",
           ],
         },
@@ -114,6 +115,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
+            "Statement still says Consolidated after you picked a branch. — These books are posted company-wide. Clear filters or keep the Branch chip; the layout is the same either way.",
             "No groups for this filter. — Widen GROUP or change Report.",
             "Off by {amount} on Cash Flow. — The bridge does not tie. Read Unmapped GL accounts and Unexplained residual for named leftover accounts before you escalate. Open Raw Data and the as-of date.",
             "PDF or Excel package was not created. — The selected period is missing P&L activity, Balance Sheet balances, or a cash-flow statement. The app will not download an empty package.",

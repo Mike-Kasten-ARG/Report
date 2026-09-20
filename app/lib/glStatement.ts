@@ -28,6 +28,7 @@ import {
   type GlPeriod,
 } from "./glLib";
 import { budgetEmptyMessage, periodizeBudgetLines } from "./glBudget/allocate";
+import { defaultStatementScope, type StatementScope } from "./glStatementScope";
 
 export type StatementKind = "pl" | "bs";
 
@@ -173,6 +174,7 @@ export type BuiltStatement = {
   accounts: StatementAccountRow[];
   recon: StatementRecon;
   unmappedGroups: string[];
+  scope: StatementScope;
 };
 
 function normGroup(code: string) {
@@ -675,6 +677,7 @@ export function buildStatement(opts: {
   layout?: StatementLayout;
   layoutName?: string;
   savedLayout?: boolean;
+  scope?: StatementScope;
   budgetLines?: StatementBudgetLine[];
   budgetName?: string | null;
   budgetId?: string | null;
@@ -818,6 +821,7 @@ export function buildStatement(opts: {
     accounts: accounts,
     recon: recon,
     unmappedGroups: unmapped.sort(),
+    scope: opts.scope || defaultStatementScope(),
   };
 }
 
