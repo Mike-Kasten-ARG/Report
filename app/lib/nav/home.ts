@@ -21,7 +21,7 @@ const HOME_BLURBS: Record<string, string> = {
   "mikes-report-builder": "Report Builder and Dashboard Builder in one studio.",
   "invoice-dash": "Revenue, margin, freight, leaks, trends, variance, and customer mix.",
   "returns-dash": "Returns by customer, product, and line.",
-  "gl-dash": "P&L, balance sheet, mapping, cash flow, budgets, and ratios.",
+  "gl-dash": "P&L, balance sheet, financial reports, mapping, cash flow, budgets, and ratios.",
   "ar-ap-dash": "Open and paid AR/AP, plus month-over-month.",
   "inventory-dash": "On-hand value, shorts, and inventory month-over-month.",
   "operations-dash": "Backorders, writers, cycle times, and warehouse.",

@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { CardShell } from "../../../components/chrome";
+import StatementChrome from "../../../components/StatementChrome";
 import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import { UiError } from "../../../components/UiStates";
+import { COPY } from "../../../lib/copy/format";
 import { parseStatementKind, type StatementMapping } from "../../../lib/glStatement";
 
 type MapRow = {
@@ -41,7 +45,7 @@ export default function GlStatementMappingPage() {
         else {
           setRows(body.rows || []);
           setChoices(body.choices || []);
-          setName(body.layoutName || (kind === "bs" ? "Saved balance sheet" : "Saved P&L"));
+          setName(body.layoutName || (kind === "bs" ? "Saved Balance Sheet" : "Saved P&L"));
           setOverrides({});
         }
         setLoading(false);
@@ -105,39 +109,37 @@ export default function GlStatementMappingPage() {
       });
       const body = await res.json();
       if (!res.ok || (body && body.error)) setError((body && body.error) || "Save failed");
-      else setSavedNote("Saved " + (body.name || "layout") + " for this tenant.");
+      else setSavedNote("Saved " + (body.name || "layout") + " for this customer.");
     } catch (err: any) {
       setError(err.message || "Save failed");
     }
     setSaving(false);
   }
 
-  if (loading) return <DashPageSkeleton title="Statement mapping" kpis={0} charts={0} tables={1} />;
+  if (loading) return <DashPageSkeleton title="GL Account Mapping" kpis={0} charts={0} tables={1} />;
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white">GL account mapping</h1>
-          <p className="text-sm text-m-text-muted mt-1">
-            Unmapped, misclassified, and Income Summary reconciling accounts are listed first. Map them onto a statement
-            line — or exclude a reconciling item from net income — then save. Users see RECONCILED once net income ties
-            within 0.1%.
-          </p>
+    <StatementChrome
+      title="GL Account Mapping"
+      subtitle="Unmapped, misclassified, and Income Summary reconciling accounts are listed first. Map them onto a statement line — or exclude a reconciling item from net income — then save. Users see RECONCILED once net income ties within 0.1%."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Link href="/gl-dash/statements/mapping?kind=pl" className={kind === "pl" ? "ui-btn-primary" : "ui-btn"}>
+            Profit & Loss
+          </Link>
+          <Link href="/gl-dash/statements/mapping?kind=bs" className={kind === "bs" ? "ui-btn-primary" : "ui-btn"}>
+            Balance Sheet
+          </Link>
+          <Link href={"/gl-dash/statements/builder?kind=" + kind} className="ui-btn">
+            Statement Builder
+          </Link>
         </div>
-        <div className="flex gap-2">
-          <a href="/gl-dash/statements/mapping?kind=pl" className={kind === "pl" ? "ui-btn-primary" : "ui-btn"}>
-            P&L
-          </a>
-          <a href="/gl-dash/statements/mapping?kind=bs" className={kind === "bs" ? "ui-btn-primary" : "ui-btn"}>
-            Balance sheet
-          </a>
-        </div>
-      </div>
-      {error ? <UiError error={error} /> : null}
+      }
+    >
+      {error ? <div className="mb-4"><UiError error={error} /></div> : null}
       <div className="flex flex-wrap items-end gap-3 mb-4">
-        <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
-          Layout name
+        <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
+          Layout Name
           <input
             value={name}
             onChange={function (e) {
@@ -147,33 +149,34 @@ export default function GlStatementMappingPage() {
           />
         </label>
         <button type="button" className="ui-btn-primary" disabled={saving} onClick={save}>
-          {saving ? "Saving…" : "Save tenant layout"}
+          {saving ? "Saving…" : COPY.save}
         </button>
         {savedNote ? <p className="text-sm text-emerald-300">{savedNote}</p> : null}
       </div>
 
-      <div className="bg-m-card rounded-lg border border-m-border overflow-auto max-h-[78vh]">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-m-dark text-[11px] uppercase tracking-wider text-m-text-muted">
-            <tr>
-              <th className="px-3 py-2 text-left font-medium">Account</th>
-              <th className="px-3 py-2 text-left font-medium">Group</th>
-              <th className="px-3 py-2 text-left font-medium">Issue</th>
-              <th className="px-3 py-2 text-left font-medium">Statement line</th>
-            </tr>
-          </thead>
-          <tbody>
-            {grouped.map(function (section) {
-              const heading = section.heading ? (
-                <tr key={"h-" + section.heading} className="border-t border-m-border/60 bg-black/30">
-                  <td colSpan={4} className="px-3 py-2 text-[11px] uppercase tracking-wide text-amber-200 font-semibold">
-                    {section.heading}
-                  </td>
-                </tr>
-              ) : null;
-              const body = section.blocks.map(function (block) {
-                return block.rows.map(function (row) {
-                  return (
+      <CardShell padded={false}>
+        <div className="overflow-auto max-h-[78vh]">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-m-dark text-[11px] uppercase tracking-wider text-commentary">
+              <tr>
+                <th className="px-3 py-2 text-left font-medium">Account</th>
+                <th className="px-3 py-2 text-left font-medium">Group</th>
+                <th className="px-3 py-2 text-left font-medium">Issue</th>
+                <th className="px-3 py-2 text-left font-medium">Statement Line</th>
+              </tr>
+            </thead>
+            <tbody>
+              {grouped.map(function (section) {
+                const heading = section.heading ? (
+                  <tr key={"h-" + section.heading} className="border-t border-m-border/60 bg-black/30">
+                    <td colSpan={4} className="px-3 py-2 text-[11px] uppercase tracking-wide text-amber-200 font-semibold">
+                      {section.heading}
+                    </td>
+                  </tr>
+                ) : null;
+                const body = section.blocks.map(function (block) {
+                  return block.rows.map(function (row) {
+                    return (
                     <tr
                       key={row.glNum + row.groupCode}
                       className="border-t border-m-border/60"
@@ -181,16 +184,16 @@ export default function GlStatementMappingPage() {
                     >
                       <td className="px-3 py-2 text-white">
                         <span className="font-mono text-xs">{row.glNum}</span>
-                        <span className="block text-xs text-m-text-muted">{row.glDesc}</span>
+                        <span className="block text-xs text-commentary">{row.glDesc}</span>
                       </td>
-                      <td className="px-3 py-2 text-m-text-muted">{row.groupCode}</td>
+                      <td className="px-3 py-2 text-commentary">{row.groupCode}</td>
                       <td className="px-3 py-2">
                         {row.issue ? (
                           <span className="inline-flex items-center rounded-full border border-amber-800/60 bg-amber-950/50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
                             {row.issueLabel || row.issue}
                           </span>
                         ) : (
-                          <span className="text-xs text-m-text-muted">—</span>
+                          <span className="text-xs text-commentary">—</span>
                         )}
                       </td>
                       <td className="px-3 py-2">
@@ -216,12 +219,13 @@ export default function GlStatementMappingPage() {
                     </tr>
                   );
                 });
-              });
-              return [heading].concat(body);
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                });
+                return [heading].concat(body);
+              })}
+            </tbody>
+          </table>
+        </div>
+      </CardShell>
+    </StatementChrome>
   );
 }

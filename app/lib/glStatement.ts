@@ -2,6 +2,18 @@
  * Formatted P&L / balance sheet from nte_glb periods.
  * Default layout maps Inform groups to statement lines. Tenants can override
  * group and account → line. Do not invent Neon GL columns.
+ *
+ * This lane: statement columns + $/% variance (CM / YTD / PY / budget / vs PY / vs budget).
+ *
+ * Coder 1 period contract: import parseReportingPeriodQuery /
+ * catalogReportingPeriods / resolveReportingPeriod from
+ * app/lib/financial-reporting (see glStatementPeriod.ts). Do not add selector
+ * UI or loadFinancialReportingPackage here.
+ *
+ * Coder 3 owns Statement UI chrome + saved layouts builder — do not expand
+ * mapping/layout store from this file.
+ *
+ * Coder 4 owns consolidated vs branch chrome/filters. Reuse STATEMENT_MONEY_COLUMNS.
  */
 
 import {
@@ -15,6 +27,7 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
+import { budgetEmptyMessage, periodizeBudgetLines } from "./glBudget/allocate";
 
 export type StatementKind = "pl" | "bs";
 
@@ -29,6 +42,8 @@ export type StatementLayoutLine = {
   groupCodes?: string[];
   sumIds?: string[];
   sign?: 1 | -1;
+  /** Presentation only. Hidden lines still roll into subtotals. */
+  hidden?: boolean;
 };
 
 export type StatementLayoutSection = {
@@ -37,7 +52,7 @@ export type StatementLayoutSection = {
 };
 
 export type StatementLayout = {
-  kind: StatementKind;
+  kind: StatementKind | "cf";
   name: string;
   sections: StatementLayoutSection[];
   lines: StatementLayoutLine[];
@@ -52,8 +67,68 @@ export type StatementMoney = {
   current: number;
   ytd: number;
   priorYear: number;
+  /** YTD budget through the as-of period. Null when no budget is in play. */
+  budget: number | null;
+  /** YTD vs prior-year YTD (same span). */
   variance: number;
   variancePct: number | null;
+  /** YTD vs YTD budget. Null when budget is not in play. */
+  vsBudget: number | null;
+  vsBudgetPct: number | null;
+};
+
+/** Coder 1 FINANCIAL_REPORT_COLUMNS ids plus this lane's budget / vs-budget pair. */
+export type StatementColumnId = keyof StatementMoney;
+
+export type StatementMoneyColumn = {
+  /** Same as Coder 1 FinancialReportColumn.id when the column exists there. */
+  id: StatementColumnId;
+  key: StatementColumnId;
+  label: string;
+  pdfLabel: string;
+  format: "money" | "pct";
+};
+
+/**
+ * Column hook stacked on Coder 1's current/YTD/priorYear/variance/variancePct.
+ * Adds budget + vsBudget $/%. Coder 3/4 should render these instead of a second header.
+ */
+export const STATEMENT_MONEY_COLUMNS: StatementMoneyColumn[] = [
+  { id: "current", key: "current", label: "Actual", pdfLabel: "Current", format: "money" },
+  { id: "ytd", key: "ytd", label: "Actual YTD", pdfLabel: "YTD", format: "money" },
+  { id: "priorYear", key: "priorYear", label: "Prior year", pdfLabel: "Prior yr", format: "money" },
+  { id: "budget", key: "budget", label: "Budget", pdfLabel: "Budget", format: "money" },
+  { id: "variance", key: "variance", label: "vs Prior year", pdfLabel: "vs PY", format: "money" },
+  { id: "variancePct", key: "variancePct", label: "vs Prior year %", pdfLabel: "vs PY%", format: "pct" },
+  { id: "vsBudget", key: "vsBudget", label: "Var $", pdfLabel: "vs Bud", format: "money" },
+  { id: "vsBudgetPct", key: "vsBudgetPct", label: "Var %", pdfLabel: "vs Bud%", format: "pct" },
+];
+
+/** Focused P&L compare: Actual / Budget / Var$ / Var%. Reuses the #285 keys + fmt layer. */
+export const PL_ACTUAL_BUDGET_COLUMNS: StatementMoneyColumn[] = [
+  { id: "ytd", key: "ytd", label: "Actual", pdfLabel: "Actual", format: "money" },
+  { id: "budget", key: "budget", label: "Budget", pdfLabel: "Budget", format: "money" },
+  { id: "vsBudget", key: "vsBudget", label: "Var $", pdfLabel: "Var $", format: "money" },
+  { id: "vsBudgetPct", key: "vsBudgetPct", label: "Var %", pdfLabel: "Var %", format: "pct" },
+];
+
+export type StatementBudgetLine = {
+  glNum: string;
+  groupCode: string;
+  /** Fiscal period 1-12. 0 / omitted / grain=annual is spread across the year. */
+  period: number;
+  amount: number;
+  grain?: "annual" | "period";
+};
+
+export type StatementBudgetState = "ok" | "empty" | "insufficient";
+
+export type StatementBudgetMeta = {
+  id: string | null;
+  name: string | null;
+  state: StatementBudgetState;
+  message: string;
+  allocated: boolean;
 };
 
 export type StatementAccountRow = {
@@ -99,6 +174,7 @@ export type BuiltStatement = {
   asOf: StatementAsOf;
   layoutName: string;
   savedLayout: boolean;
+  budget: StatementBudgetMeta;
   sections: StatementLayoutSection[];
   lines: StatementLineRow[];
   accounts: StatementAccountRow[];
@@ -116,23 +192,134 @@ function normGroup(code: string) {
 }
 
 function emptyMoney(): StatementMoney {
-  return { current: 0, ytd: 0, priorYear: 0, variance: 0, variancePct: null };
+  return {
+    current: 0,
+    ytd: 0,
+    priorYear: 0,
+    budget: null,
+    variance: 0,
+    variancePct: null,
+    vsBudget: null,
+    vsBudgetPct: null,
+  };
 }
 
-function finishMoney(current: number, ytd: number, priorYear: number): StatementMoney {
-  const variance = ytd - priorYear;
-  const variancePct = priorYear === 0 ? (ytd === 0 ? 0 : null) : variance / Math.abs(priorYear);
+function ratioVariance(actual: number, baseline: number): { delta: number; pct: number | null } {
+  const delta = actual - baseline;
+  const pct = baseline === 0 ? (actual === 0 ? 0 : null) : delta / Math.abs(baseline);
+  return { delta: delta, pct: pct };
+}
+
+function addNullable(a: number | null, b: number | null, sign: number): number | null {
+  if (a == null && b == null) return null;
+  return (a || 0) + (b || 0) * sign;
+}
+
+export function finishMoney(
+  current: number,
+  ytd: number,
+  priorYear: number,
+  budget: number | null = null
+): StatementMoney {
+  const vsPrior = ratioVariance(ytd, priorYear);
+  const vsBudget = budget == null ? null : ratioVariance(ytd, budget);
   return {
     current: current,
     ytd: ytd,
     priorYear: priorYear,
-    variance: variance,
-    variancePct: variancePct,
+    budget: budget,
+    variance: vsPrior.delta,
+    variancePct: vsPrior.pct,
+    vsBudget: vsBudget ? vsBudget.delta : null,
+    vsBudgetPct: vsBudget ? vsBudget.pct : null,
   };
 }
 
 function addMoney(a: StatementMoney, b: StatementMoney, sign: number): StatementMoney {
-  return finishMoney(a.current + b.current * sign, a.ytd + b.ytd * sign, a.priorYear + b.priorYear * sign);
+  return finishMoney(
+    a.current + b.current * sign,
+    a.ytd + b.ytd * sign,
+    a.priorYear + b.priorYear * sign,
+    addNullable(a.budget, b.budget, sign)
+  );
+}
+
+export function statementColumnValue(money: StatementMoney, key: keyof StatementMoney): number | null {
+  const value = money[key];
+  return value == null ? null : value;
+}
+
+/** Coder 3 #291 may pass version/scope. This lane only selects which header to allocate against. */
+export type StatementBudgetPick = {
+  budgetId?: string | null;
+  versionKind?: string | null;
+  scopeKind?: string | null;
+  branch?: string | null;
+  dept?: string | null;
+  account?: string | null;
+};
+
+function budgetPickField(row: Record<string, unknown>, keys: string[]) {
+  for (let i = 0; i < keys.length; i++) {
+    if (row[keys[i]] != null && String(row[keys[i]]).trim()) return String(row[keys[i]]).trim();
+  }
+  const scope = row.scope as Record<string, unknown> | undefined;
+  if (scope) {
+    for (let i = 0; i < keys.length; i++) {
+      if (scope[keys[i]] != null && String(scope[keys[i]]).trim()) return String(scope[keys[i]]).trim();
+    }
+  }
+  return "";
+}
+
+export function parseStatementBudgetPick(searchParams: URLSearchParams): StatementBudgetPick {
+  return {
+    budgetId: String(searchParams.get("budgetId") || searchParams.get("budget") || "").trim() || null,
+    versionKind: String(searchParams.get("versionKind") || searchParams.get("version") || "").trim() || null,
+    scopeKind: String(searchParams.get("scopeKind") || searchParams.get("scope") || "").trim() || null,
+    branch: String(searchParams.get("branch") || "").trim() || null,
+    dept: String(searchParams.get("dept") || "").trim() || null,
+    account: String(searchParams.get("account") || "").trim() || null,
+  };
+}
+
+export function pickStatementBudget<T extends { id: string; fiscalYear: string; status: string; updatedAt?: string | null }>(
+  budgets: T[],
+  fiscalYear: number,
+  budgetId?: string | null | StatementBudgetPick
+): T | null {
+  const pick: StatementBudgetPick =
+    budgetId && typeof budgetId === "object" ? budgetId : { budgetId: budgetId as string | null };
+  if (pick.budgetId) {
+    for (let i = 0; i < budgets.length; i++) {
+      if (budgets[i].id === pick.budgetId) return budgets[i];
+    }
+  }
+  const matches: T[] = [];
+  for (let i = 0; i < budgets.length; i++) {
+    if (fiscalYearNum(budgets[i].fiscalYear) === fiscalYear) matches.push(budgets[i]);
+  }
+  if (!matches.length) return null;
+  const filtered: T[] = [];
+  for (let i = 0; i < matches.length; i++) {
+    const row = matches[i] as T & Record<string, unknown>;
+    if (pick.versionKind && budgetPickField(row, ["versionKind", "version_kind"]) !== String(pick.versionKind)) continue;
+    if (pick.scopeKind && budgetPickField(row, ["kind", "scopeKind", "scope_kind"]) !== String(pick.scopeKind)) continue;
+    if (pick.branch && pick.branch !== "all" && budgetPickField(row, ["branch", "scopeBranch", "scope_branch"]) !== String(pick.branch)) continue;
+    if (pick.dept && budgetPickField(row, ["dept", "scopeDept", "scope_dept", "groupCode"]) !== String(pick.dept)) continue;
+    if (pick.account && budgetPickField(row, ["account", "scopeAccount", "scope_account", "glNum"]) !== String(pick.account)) continue;
+    filtered.push(matches[i]);
+  }
+  const scoped = filtered.length ? filtered : matches;
+  const active: T[] = [];
+  for (let i = 0; i < scoped.length; i++) {
+    if (String(scoped[i].status || "").toLowerCase() === "active") active.push(scoped[i]);
+  }
+  const pool = active.length ? active : scoped;
+  pool.sort(function (a, b) {
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+  });
+  return pool[0] || null;
 }
 
 function line(def: Omit<StatementLayoutLine, "kind" | "indent"> & { indent?: number }): StatementLayoutLine {
@@ -428,24 +615,138 @@ function storedEndBal(row: GlPeriod) {
   return naturalBalance(row.groupCode, row.statement) === "credit" ? -row.endBal : row.endBal;
 }
 
+type StatementAcc = StatementAccountRow & {
+  cur: number;
+  ytd: number;
+  py: number;
+  budgetCur: number;
+  budgetYtd: number | null;
+};
+
+function emptyAcc(partial: {
+  glNum: string;
+  glDesc: string;
+  groupCode: string;
+  lineId: string;
+}): StatementAcc {
+  return {
+    glNum: partial.glNum,
+    glDesc: partial.glDesc,
+    groupCode: partial.groupCode,
+    lineId: partial.lineId,
+    money: emptyMoney(),
+    cur: 0,
+    ytd: 0,
+    py: 0,
+    budgetCur: 0,
+    budgetYtd: null,
+  };
+}
+
+function addBudgetAmount(row: StatementAcc, amount: number, current: boolean, ytd: boolean) {
+  if (current) row.budgetCur += amount;
+  if (ytd) row.budgetYtd = (row.budgetYtd || 0) + amount;
+}
+
+function emptyBudgetMeta(): StatementBudgetMeta {
+  return {
+    id: null,
+    name: null,
+    state: "empty",
+    message: budgetEmptyMessage("empty"),
+    allocated: false,
+  };
+}
+
+function finishBudgetMeta(
+  opts: { budgetId?: string | null; budgetName?: string | null; budgetLines?: StatementBudgetLine[] },
+  periodized: { lines: { period: number; amount: number }[]; allocated: boolean; insufficient: boolean; reason: string }
+): StatementBudgetMeta {
+  const id = opts.budgetId || null;
+  const name = opts.budgetName || null;
+  const named = !!(id || name);
+  if (periodized.lines.length) {
+    return {
+      id: id,
+      name: name,
+      state: "ok",
+      message: periodized.allocated
+        ? "Annual budget spread evenly across fiscal periods P01–P12. Remainder cents land on P12."
+        : "",
+      allocated: periodized.allocated,
+    };
+  }
+  if (named || periodized.insufficient) {
+    return {
+      id: id,
+      name: name,
+      state: "insufficient",
+      message: named ? budgetEmptyMessage("insufficient", name) : periodized.reason || budgetEmptyMessage("insufficient"),
+      allocated: false,
+    };
+  }
+  return emptyBudgetMeta();
+}
+
+/**
+ * Map tenant budget lines onto the same statement lines as actuals.
+ * Annual rows are spread onto fiscal P01–P12 first (Coder 2 allocate).
+ * P&L: period amount for current; sum of periods ≤ as-of for YTD.
+ * BS: as-of period amount is both current and YTD (same as actual end bals).
+ */
+function applyBudgetLines(
+  kind: StatementKind,
+  asOf: StatementAsOf,
+  mapping: StatementMapping,
+  budgetLines: Array<{ glNum: string; groupCode: string; period: number; amount: number }>,
+  acc: Record<AccKey, StatementAcc>
+) {
+  for (let i = 0; i < budgetLines.length; i++) {
+    const line = budgetLines[i];
+    if (!line.period || line.period > asOf.period) continue;
+    const statement = kind === "bs" ? "BS" : "IS";
+    const lineId = resolveLineId(kind, line.groupCode, line.glNum, statement, mapping);
+    if (!lineId) continue;
+    const key = accountKey(line.glNum || "budget:" + line.groupCode, line.groupCode);
+    if (!acc[key]) {
+      acc[key] = emptyAcc({
+        glNum: line.glNum || "",
+        glDesc: line.glNum ? line.glNum : line.groupCode ? "Budget · " + line.groupCode : "Budget",
+        groupCode: line.groupCode,
+        lineId: lineId,
+      });
+    }
+    const useBal = kind === "bs";
+    const isCurrent = line.period === asOf.period;
+    const isYtd = useBal ? isCurrent : line.period <= asOf.period;
+    addBudgetAmount(acc[key], line.amount, isCurrent, isYtd);
+  }
+}
+
 export function buildStatement(opts: {
   kind: StatementKind;
   periods: GlPeriod[];
   year: number | null;
   month: number | null;
   mapping?: StatementMapping;
+  layout?: StatementLayout;
   layoutName?: string;
   savedLayout?: boolean;
   skipAutoExclude?: boolean;
   reconcilingGroups?: string[];
+  budgetLines?: StatementBudgetLine[];
+  budgetName?: string | null;
+  budgetId?: string | null;
+  /** Coder 1 reporting catalog — allocation overlays these fiscal keys when present. */
+  catalog?: Array<{ fiscalYear: number; fiscalPeriod: number; key: string }>;
 }): BuiltStatement {
   const kind = opts.kind;
-  const layout = defaultLayoutFor(kind);
+  const layout = opts.layout && opts.layout.lines && opts.layout.lines.length ? opts.layout : defaultLayoutFor(kind);
   const mapping = opts.mapping || emptyMapping();
   const asOf = resolveStatementAsOf(opts.periods, opts.year, opts.month);
   const priorYear = asOf.year - 1;
 
-  const acc: Record<AccKey, StatementAccountRow & { cur: number; ytd: number; py: number }> = {};
+  const acc: Record<AccKey, StatementAcc> = {};
   const unmapped: string[] = [];
   let debit = 0;
   let credit = 0;
@@ -476,16 +777,12 @@ export function buildStatement(opts: {
 
     const key = accountKey(row.glNum, row.groupCode);
     if (!acc[key]) {
-      acc[key] = {
+      acc[key] = emptyAcc({
         glNum: row.glNum,
         glDesc: row.glDesc,
         groupCode: row.groupCode,
         lineId: lineId,
-        money: emptyMoney(),
-        cur: 0,
-        ytd: 0,
-        py: 0,
-      };
+      });
     }
     const useBal = kind === "bs" || row.statement === "BS";
     const value = useBal ? row.endBal : row.amount;
@@ -506,13 +803,16 @@ export function buildStatement(opts: {
     }
   }
 
+  const periodized = periodizeBudgetLines(opts.budgetLines || [], asOf.year, opts.catalog);
+  applyBudgetLines(kind, asOf, mapping, periodized.lines, acc);
+
   const accounts: StatementAccountRow[] = [];
   const byLine: Record<string, StatementMoney> = {};
   const countByLine: Record<string, number> = {};
   const keys = Object.keys(acc);
   for (let i = 0; i < keys.length; i++) {
     const row = acc[keys[i]];
-    row.money = finishMoney(row.cur, row.ytd, row.py);
+    row.money = finishMoney(row.cur, row.ytd, row.py, row.budgetYtd);
     accounts.push({
       glNum: row.glNum,
       glDesc: row.glDesc,
@@ -532,7 +832,9 @@ export function buildStatement(opts: {
     let money = emptyMoney();
     if (def.kind === "line") {
       money = byLine[def.id] || emptyMoney();
-      if (def.sign === -1) money = finishMoney(-money.current, -money.ytd, -money.priorYear);
+      if (def.sign === -1) {
+        money = finishMoney(-money.current, -money.ytd, -money.priorYear, money.budget == null ? null : -money.budget);
+      }
     } else if (def.kind === "subtotal" || def.kind === "total") {
       const ids = def.sumIds || [];
       for (let s = 0; s < ids.length; s++) {
@@ -549,6 +851,7 @@ export function buildStatement(opts: {
       }
     }
     computed[def.id] = money;
+    if (def.hidden) continue;
     lines.push({
       id: def.id,
       label: def.label,
@@ -563,7 +866,7 @@ export function buildStatement(opts: {
   const recon = kind === "bs" ? bsRecon(debit, credit) : plRecon(computed["net-income"], incomeSummaryYtd);
   const reconcilingGroups = (opts.reconcilingGroups || []).slice();
 
-  if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude) {
+  if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude && incomeSummaryYtd) {
     const residual = recon.difference;
     const contrib: Record<string, number> = {};
     for (let i = 0; i < accounts.length; i++) {
@@ -587,10 +890,15 @@ export function buildStatement(opts: {
         year: opts.year,
         month: opts.month,
         mapping: { groups: nextGroups, accounts: mapping.accounts },
+        layout: opts.layout,
         layoutName: opts.layoutName,
         savedLayout: opts.savedLayout,
         skipAutoExclude: true,
         reconcilingGroups: found,
+        budgetLines: opts.budgetLines,
+        budgetName: opts.budgetName,
+        budgetId: opts.budgetId,
+        catalog: opts.catalog,
       });
     }
   }
@@ -601,6 +909,7 @@ export function buildStatement(opts: {
     asOf: asOf,
     layoutName: opts.layoutName || layout.name,
     savedLayout: opts.savedLayout === true,
+    budget: finishBudgetMeta(opts, periodized),
     sections: layout.sections,
     lines: lines,
     accounts: accounts,
@@ -666,27 +975,33 @@ export function statementExportRows(built: BuiltStatement) {
     const line = built.lines[i];
     if (line.kind === "spacer") continue;
     const pad = line.indent ? "  ".repeat(line.indent) : "";
-    rows.push({
+    const row: Record<string, unknown> = {
       line: pad + line.label,
       kind: line.kind,
-      current: line.kind === "header" ? "" : line.money.current,
-      ytd: line.kind === "header" ? "" : line.money.ytd,
-      priorYear: line.kind === "header" ? "" : line.money.priorYear,
-      variance: line.kind === "header" ? "" : line.money.variance,
-    });
+    };
+    for (let c = 0; c < STATEMENT_MONEY_COLUMNS.length; c++) {
+      const col = STATEMENT_MONEY_COLUMNS[c];
+      row[col.key] = line.kind === "header" ? "" : statementColumnValue(line.money, col.key);
+    }
+    rows.push(row);
   }
   return rows;
 }
 
 export function statementExportColumns() {
-  return [
+  const cols: Array<{ key: string; label: string; format?: string }> = [
     { key: "line", label: "Line" },
     { key: "kind", label: "Kind" },
-    { key: "current", label: "Current month", format: "money" },
-    { key: "ytd", label: "YTD", format: "money" },
-    { key: "priorYear", label: "Prior year", format: "money" },
-    { key: "variance", label: "Variance", format: "money" },
   ];
+  for (let i = 0; i < STATEMENT_MONEY_COLUMNS.length; i++) {
+    const col = STATEMENT_MONEY_COLUMNS[i];
+    cols.push({
+      key: col.key,
+      label: col.label,
+      format: col.format === "pct" ? "number" : "money",
+    });
+  }
+  return cols;
 }
 
 export type MappingIssue = "unmapped" | "misclassified" | "reconciling" | "";
@@ -727,7 +1042,7 @@ export function annotateMappingRows(rows: MappingCatalogRow[], built: BuiltState
       issueLabel = "Not on Inform IS/BS";
     } else if (
       built.kind === "pl" &&
-      (built.reconcilingGroups.indexOf(normGroup(row.groupCode)) >= 0 ||
+      ((built.reconcilingGroups || []).indexOf(normGroup(row.groupCode)) >= 0 ||
         (Math.abs(residual) > 0.005 && nearMoney(groupContrib[normGroup(row.groupCode)] || 0, residual)))
     ) {
       issue = "reconciling";
@@ -789,12 +1104,12 @@ export function mappingCatalog(periods: GlPeriod[], kind: StatementKind, mapping
   return rows;
 }
 
-export function layoutLineChoices(kind: StatementKind) {
-  const layout = defaultLayoutFor(kind);
+export function layoutLineChoices(kind: StatementKind, layout?: StatementLayout) {
+  const src = layout && layout.lines && layout.lines.length ? layout : defaultLayoutFor(kind);
   const out: Array<{ id: string; label: string }> = [];
-  for (let i = 0; i < layout.lines.length; i++) {
-    if (layout.lines[i].kind !== "line") continue;
-    out.push({ id: layout.lines[i].id, label: layout.lines[i].label });
+  for (let i = 0; i < src.lines.length; i++) {
+    if (src.lines[i].kind !== "line") continue;
+    out.push({ id: src.lines[i].id, label: src.lines[i].label });
   }
   return out;
 }

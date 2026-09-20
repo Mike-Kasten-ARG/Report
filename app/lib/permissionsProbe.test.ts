@@ -39,6 +39,11 @@ test("BI core stores probe tables before CREATE on public", function () {
   probeBeforeCreate(read("app/lib/mom/schema.ts"), "mom_snapshots");
   probeBeforeCreate(read("app/lib/glBudget/schema.ts"), "gl_budget");
   probeBeforeCreate(read("app/lib/glBudget/schema.ts"), "gl_budget_line");
+  probeBeforeCreate(read("app/lib/glBudget/schema.ts"), "gl_budget_import_map");
+  const glBudgetSchema = read("app/lib/glBudget/schema.ts");
+  assert.match(glBudgetSchema, /SELECT version_kind, scope_kind/);
+  assert.doesNotMatch(glBudgetSchema, /ALTER TABLE/);
+  assert.doesNotMatch(glBudgetSchema, /ADD COLUMN IF NOT EXISTS/);
   probeBeforeCreate(read("app/lib/glStatement/store.ts"), "gl_statement_layout");
   probeBeforeCreate(read("app/lib/audit/write.ts"), "audit_events");
   probeBeforeCreate(read("app/lib/theme/store.ts"), "user_theme_preferences");
@@ -64,6 +69,7 @@ test("setup errors stay TODO(backend) and list APIs stay usable", function () {
   assert.match(read("app/lib/briefing/settings.ts"), /TODO\(backend\): create public\.morning_brief_settings/);
   assert.match(read("app/lib/mom/schema.ts"), /TODO\(backend\): create public\.mom_snapshots/);
   assert.match(read("app/lib/glBudget/schema.ts"), /TODO\(backend\): create public\.gl_budget/);
+  assert.match(read("app/lib/glBudget/schema.ts"), /TODO\(backend\): create public\.gl_budget_import_map/);
   assert.match(read("app/lib/glStatement/store.ts"), /TODO\(backend\): create public\.gl_statement_layout/);
   assert.match(read("app/lib/audit/write.ts"), /TODO\(backend\): create public\.audit_events/);
   assert.match(read("app/lib/theme/store.ts"), /TODO\(backend\): create public\.user_theme_preferences/);

@@ -23,7 +23,10 @@ export async function GET(request: Request) {
     });
     const formatRaw = String(new URL(request.url).searchParams.get("format") || "").toLowerCase();
     if (formatRaw === "pdf") {
-      const pdf = buildStatementPdf(built);
+      const pdf = buildStatementPdf(built, {
+        tenantName: scoped.tenant && scoped.tenant.tenantName,
+        companyTag: scoped.companyTag,
+      });
       const filename = (kind === "bs" ? "balance-sheet" : "profit-and-loss") + "-" + built.asOf.year + ".pdf";
       return new NextResponse(new Uint8Array(pdf), {
         headers: {

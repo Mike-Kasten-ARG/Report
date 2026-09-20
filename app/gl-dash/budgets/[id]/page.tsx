@@ -3,9 +3,15 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import BudgetScopeBar, { type BudgetScopeCatalog } from "../../../components/BudgetScopeBar";
+import BudgetVersionBar from "../../../components/BudgetVersionBar";
+import { CardShell } from "../../../components/chrome";
 import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import ExportButtons from "../../../components/ExportButtons";
 import KPICard from "../../../components/KPICard";
+import StatementChrome from "../../../components/StatementChrome";
+import { UiError } from "../../../components/UiStates";
+import { formatBudgetCompareValue, type GlBudgetPackageRef, type GlBudgetScope, type GlBudgetVersionCompareRow, type GlBudgetVersionKind } from "../../../lib/glBudget/prefs";
 import { fmtAcct, fmtPct } from "../../../lib/glFormat";
 
 type Budget = {
@@ -13,6 +19,8 @@ type Budget = {
   name: string;
   fiscalYear: string;
   status: string;
+  versionKind: GlBudgetVersionKind;
+  scope: GlBudgetScope;
 };
 
 type Line = {
@@ -34,6 +42,13 @@ function moneyClass(n: number) {
   return "text-white";
 }
 
+const emptyCatalog: BudgetScopeCatalog = {
+  companies: [],
+  branches: [],
+  depts: [],
+  accounts: [],
+};
+
 export default function GlBudgetDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -41,29 +56,51 @@ export default function GlBudgetDetailPage() {
   const [budget, setBudget] = useState<Budget | null>(null);
   const [kpis, setKpis] = useState<any>(null);
   const [lines, setLines] = useState<Line[]>([]);
+  const [versions, setVersions] = useState<GlBudgetPackageRef[]>([]);
+  const [compareRows, setCompareRows] = useState<GlBudgetVersionCompareRow[]>([]);
+  const [compareRef, setCompareRef] = useState<GlBudgetPackageRef | null>(null);
+  const [compareId, setCompareId] = useState("");
+  const [catalog, setCatalog] = useState<BudgetScopeCatalog>(emptyCatalog);
+  const [customer, setCustomer] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("draft");
+  const [scope, setScope] = useState<GlBudgetScope | null>(null);
   const [saving, setSaving] = useState(false);
   const [groupFilter, setGroupFilter] = useState("all");
+
+  async function loadDetail(budgetId: string, compare?: string) {
+    const qs = compare ? "?compare=" + encodeURIComponent(compare) : "";
+    const res = await fetch("/api/gl/budgets/" + budgetId + qs);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load budget");
+    setBudget(data.budget);
+    setStatus(data.budget.status);
+    setScope(data.budget.scope);
+    setKpis(data.kpis);
+    setLines(Array.isArray(data.lines) ? data.lines : []);
+    setVersions(Array.isArray(data.versions) ? data.versions : []);
+    setCompareRows(data.compare && Array.isArray(data.compare.rows) ? data.compare.rows : []);
+    setCompareRef(data.compare && data.compare.packageRef ? data.compare.packageRef : null);
+    if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
+  }
 
   useEffect(
     function () {
       if (!id) return;
       setLoading(true);
       setError(null);
-      fetch("/api/gl/budgets/" + id)
-        .then(function (r) {
-          return r.json().then(function (d) {
-            return { ok: r.ok, d: d };
-          });
-        })
+      Promise.all([loadDetail(id, compareId), fetch("/api/gl/budgets").then(function (r) { return r.json(); })])
         .then(function (res) {
-          if (!res.ok) throw new Error(res.d.error || "Failed to load budget");
-          setBudget(res.d.budget);
-          setStatus(res.d.budget.status);
-          setKpis(res.d.kpis);
-          setLines(Array.isArray(res.d.lines) ? res.d.lines : []);
+          const list = res[1];
+          if (list && list.catalog) {
+            setCatalog({
+              companies: Array.isArray(list.catalog.companies) ? list.catalog.companies : [],
+              branches: Array.isArray(list.catalog.branches) ? list.catalog.branches : [],
+              depts: Array.isArray(list.catalog.depts) ? list.catalog.depts : [],
+              accounts: Array.isArray(list.catalog.accounts) ? list.catalog.accounts : [],
+            });
+          }
           setLoading(false);
         })
         .catch(function (err) {
@@ -71,7 +108,7 @@ export default function GlBudgetDetailPage() {
           setLoading(false);
         });
     },
-    [id]
+    [id, compareId]
   );
 
   const groups = useMemo(
@@ -97,22 +134,42 @@ export default function GlBudgetDetailPage() {
     [lines, groupFilter]
   );
 
-  async function saveStatus() {
-    if (!id) return;
+  async function saveSettings() {
+    if (!id || !scope) return;
     setSaving(true);
     setError(null);
     try {
       const res = await fetch("/api/gl/budgets/" + id, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: status }),
+        body: JSON.stringify({ status: status, scope: scope }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update");
       setBudget(data.budget);
+      setScope(data.budget.scope);
     } catch (err: any) {
       setError(err && err.message ? String(err.message) : "Failed to update");
     } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createVersion(kind: GlBudgetVersionKind) {
+    if (!id) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/gl/budgets/" + id, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "createVersion", versionKind: kind }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create version");
+      router.push("/gl-dash/budgets/" + data.budget.id);
+    } catch (err: any) {
+      setError(err && err.message ? String(err.message) : "Failed to create version");
       setSaving(false);
     }
   }
@@ -140,75 +197,81 @@ export default function GlBudgetDetailPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">GL Budget</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
-        <div>
-          <p className="text-xs text-m-text-muted mb-1">
-            <Link href="/gl-dash/budgets" className="hover:text-white">
-              GL Budgets
-            </Link>
-            <span> / </span>
-            <span>{budget?.name}</span>
-          </p>
-          <h1 className="text-2xl font-bold text-white">{budget?.name}</h1>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+    <StatementChrome
+      title={budget?.name || "GL Budget"}
+      subtitle={
+        "Fiscal year " +
+        (budget?.fiscalYear || "—") +
+        (customer ? " · " + customer : "") +
+        ". Actuals join existing /api/gl keys: gl_num, group, period 1-12. No invented GL numbers."
+      }
+      actions={
+        <>
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
             Status
             <select
               value={status}
               onChange={function (e) {
                 setStatus(e.target.value);
               }}
-              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-m-accent"
+              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white min-h-11 focus:outline-none focus:border-m-accent"
             >
               <option value="draft">draft</option>
               <option value="active">active</option>
               <option value="archived">archived</option>
             </select>
           </label>
-          <button
-            type="button"
-            onClick={saveStatus}
-            disabled={saving}
-            className="px-3 py-2 rounded border border-m-border text-sm text-white hover:border-m-accent disabled:opacity-50"
-          >
+          <button type="button" onClick={saveSettings} disabled={saving} className="ui-btn disabled:opacity-50">
             Save
           </button>
-          <Link
-            href={"/gl-dash/budgets/import?budget=" + encodeURIComponent(id)}
-            className="px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
-          >
+          <Link href={"/gl-dash/budgets/import?budget=" + encodeURIComponent(id)} className="ui-btn-primary">
             Import lines
           </Link>
           <button
             type="button"
             onClick={onDelete}
             disabled={saving}
-            className="px-3 py-2 rounded border border-red-500/40 text-sm text-red-300 hover:border-red-400 disabled:opacity-50"
+            className="px-3 py-2 rounded border border-red-500/40 text-sm text-red-300 hover:border-red-400 disabled:opacity-50 min-h-11"
           >
             Delete
           </button>
+        </>
+      }
+      filterSlot={
+        <div className="mb-6 space-y-3">
+          <p className="text-xs text-commentary">
+            <Link href="/gl-dash/budgets" className="hover:text-white">
+              GL Budgets
+            </Link>
+            <span> / </span>
+            <span>{budget?.name}</span>
+          </p>
+          <BudgetVersionBar
+            versionKind={budget?.versionKind || "original"}
+            versions={versions}
+            compareId={compareId}
+            disabled={saving}
+            creating={saving}
+            onSelect={function (nextId) {
+              setCompareId("");
+              router.push("/gl-dash/budgets/" + nextId);
+            }}
+            onCreate={createVersion}
+            onCompare={setCompareId}
+          />
+          {scope ? (
+            <BudgetScopeBar scope={scope} catalog={catalog} disabled={saving} onChange={setScope} />
+          ) : null}
         </div>
-      </div>
-      <p className="text-sm text-m-text-muted mb-6">
-        Fiscal year {budget?.fiscalYear}. Actuals join existing `/api/gl` keys: `gl_num`, group, period 1-12.
-      </p>
-
-      {error ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-6">
-          <p className="text-red-300 text-sm">{error}</p>
-        </div>
-      ) : null}
+      }
+    >
+      {error ? <div className="mb-6"><UiError error={error} /></div> : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <KPICard title="Budget" value={fmtAcct(kpis?.totalBudget)} subtitle="Sum of imported lines" />
@@ -226,21 +289,73 @@ export default function GlBudgetDetailPage() {
         />
       </div>
 
+      {compareRef ? (
+        <CardShell
+          kicker="Version compare"
+          title={(budget?.name || "Budget") + " · " + (compareRef.versionLabel ? "vs " + compareRef.versionLabel : "")}
+          className="mb-6"
+          padded={false}
+        >
+          <div className="overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary">
+                <tr>
+                  <th className="px-4 py-3 text-left font-medium">Account</th>
+                  <th className="px-4 py-3 text-left font-medium">Group</th>
+                  <th className="px-4 py-3 text-left font-medium">Period</th>
+                  <th className="px-4 py-3 text-right font-medium">{budget?.versionKind || "This"}</th>
+                  <th className="px-4 py-3 text-right font-medium">{compareRef.versionLabel}</th>
+                  <th className="px-4 py-3 text-right font-medium">Variance</th>
+                  <th className="px-4 py-3 text-right font-medium">Var %</th>
+                </tr>
+              </thead>
+              <tbody>
+                {compareRows.length ? (
+                  compareRows.map(function (row) {
+                    return (
+                      <tr key={row.key} className="border-t border-m-border/50">
+                        <td className="px-4 py-2 text-white">{row.glNum || "—"}</td>
+                        <td className="px-4 py-2 text-m-text">{row.groupCode || "—"}</td>
+                        <td className="px-4 py-2 text-m-text">P{row.period}</td>
+                        <td className="px-4 py-2 text-right text-white">{formatBudgetCompareValue("money", row.left)}</td>
+                        <td className="px-4 py-2 text-right text-white">{formatBudgetCompareValue("money", row.right)}</td>
+                        <td className={"px-4 py-2 text-right " + moneyClass(row.values.variance)}>
+                          {formatBudgetCompareValue("money", row.values.variance)}
+                        </td>
+                        <td className={"px-4 py-2 text-right " + moneyClass(row.values.variance)}>
+                          {formatBudgetCompareValue("pct", row.values.variancePct)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td className="px-4 py-8 text-commentary" colSpan={7}>
+                      No overlapping lines to compare. Import stays on the existing CSV map.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardShell>
+      ) : null}
+
       <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
         <h2 className="text-sm font-semibold text-white">Lines</h2>
         <div className="flex flex-wrap items-end gap-3">
-        <ExportButtons
-          path={"/api/gl/budgets/" + encodeURIComponent(id)}
-          suffix={groupFilter !== "all" ? "?group=" + encodeURIComponent(groupFilter) : ""}
-        />
-          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+          <ExportButtons
+            path={"/api/gl/budgets/" + encodeURIComponent(id)}
+            suffix={groupFilter !== "all" ? "?group=" + encodeURIComponent(groupFilter) : ""}
+          />
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
             GROUP
             <select
               value={groupFilter}
               onChange={function (e) {
                 setGroupFilter(e.target.value);
               }}
-              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-m-accent"
+              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white min-h-11 focus:outline-none focus:border-m-accent"
             >
               <option value="all">All groups</option>
               {groups.map(function (g) {
@@ -255,51 +370,53 @@ export default function GlBudgetDetailPage() {
         </div>
       </div>
 
-      <div className="bg-m-card rounded-lg border border-m-border overflow-auto max-h-[70vh]">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-m-border">
-              <th className="px-4 py-3 text-left text-m-text-muted font-medium">Account</th>
-              <th className="px-4 py-3 text-left text-m-text-muted font-medium">Description</th>
-              <th className="px-4 py-3 text-left text-m-text-muted font-medium">Group</th>
-              <th className="px-4 py-3 text-left text-m-text-muted font-medium">Period</th>
-              <th className="px-4 py-3 text-right text-m-text-muted font-medium">Budget</th>
-              <th className="px-4 py-3 text-right text-m-text-muted font-medium">Actual</th>
-              <th className="px-4 py-3 text-right text-m-text-muted font-medium">Variance</th>
-              <th className="px-4 py-3 text-right text-m-text-muted font-medium">Var %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.length ? (
-              shown.map(function (line) {
-                return (
-                  <tr key={line.id} className="border-b border-m-border/50">
-                    <td className="px-4 py-2 text-white">{line.glNum || "—"}</td>
-                    <td className="px-4 py-2 text-m-text">{line.glDesc || "—"}</td>
-                    <td className="px-4 py-2 text-m-text">{line.groupCode || "—"}</td>
-                    <td className="px-4 py-2 text-m-text">
-                      P{line.period}
-                      {line.periodLabel ? <span className="text-m-text-muted"> · {line.periodLabel}</span> : null}
-                    </td>
-                    <td className="px-4 py-2 text-right text-white">{fmtAcct(line.amount)}</td>
-                    <td className="px-4 py-2 text-right text-white">{fmtAcct(line.actual)}</td>
-                    <td className={"px-4 py-2 text-right " + moneyClass(line.variance)}>{fmtAcct(line.variance)}</td>
-                    <td className={"px-4 py-2 text-right " + moneyClass(line.variance)}>
-                      {fmtPct(line.variancePct)}
-                    </td>
-                  </tr>
-                );
-              })
-            ) : (
+      <CardShell padded={false}>
+        <div className="overflow-auto max-h-[70vh]">
+          <table className="w-full text-sm">
+            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary">
               <tr>
-                <td className="px-4 py-8 text-m-text-muted" colSpan={8}>
-                  No lines yet. Import a CSV to add period amounts.
-                </td>
+                <th className="px-4 py-3 text-left font-medium">Account</th>
+                <th className="px-4 py-3 text-left font-medium">Description</th>
+                <th className="px-4 py-3 text-left font-medium">Group</th>
+                <th className="px-4 py-3 text-left font-medium">Period</th>
+                <th className="px-4 py-3 text-right font-medium">Budget</th>
+                <th className="px-4 py-3 text-right font-medium">Actual</th>
+                <th className="px-4 py-3 text-right font-medium">Variance</th>
+                <th className="px-4 py-3 text-right font-medium">Var %</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+            </thead>
+            <tbody>
+              {shown.length ? (
+                shown.map(function (line) {
+                  return (
+                    <tr key={line.id} className="border-t border-m-border/50">
+                      <td className="px-4 py-2 text-white">{line.glNum || "—"}</td>
+                      <td className="px-4 py-2 text-m-text">{line.glDesc || "—"}</td>
+                      <td className="px-4 py-2 text-m-text">{line.groupCode || "—"}</td>
+                      <td className="px-4 py-2 text-m-text">
+                        P{line.period}
+                        {line.periodLabel ? <span className="text-commentary"> · {line.periodLabel}</span> : null}
+                      </td>
+                      <td className="px-4 py-2 text-right text-white">{fmtAcct(line.amount)}</td>
+                      <td className="px-4 py-2 text-right text-white">{fmtAcct(line.actual)}</td>
+                      <td className={"px-4 py-2 text-right " + moneyClass(line.variance)}>{fmtAcct(line.variance)}</td>
+                      <td className={"px-4 py-2 text-right " + moneyClass(line.variance)}>
+                        {fmtPct(line.variancePct)}
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td className="px-4 py-8 text-commentary" colSpan={8}>
+                    No lines yet. Import a CSV to add period amounts.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </CardShell>
+    </StatementChrome>
   );
 }

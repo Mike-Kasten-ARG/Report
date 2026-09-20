@@ -147,9 +147,10 @@ No further owner DDL is required for the 2026-09-16 pack unless `CRM_DATABASE_UR
 | `morning_brief_settings` | permission denied CREATE/ALTER on **existing** table | Morning Brief | S/I/U | **DML OK** |
 | `morning_brief_send_log` | CREATE denied + missing seq GRANT | Morning Brief | S/I + USAGE/SELECT on seq | **DML + seq OK** |
 | `mom_snapshots` | TODO CREATE | MoM | S/I/U | **DML OK** |
-| `gl_budget` | TODO CREATE | GL budget | S/I/U/D | **DML OK** |
+| `gl_budget` | TODO CREATE | GL budget | S/I/U/D | **DML OK** — Phase 2 `version_kind` + `scope_*` via `app/lib/glBudget/owner-setup.sql` |
 | `gl_budget_line` | TODO CREATE | GL budget | S/I/U/D | **DML OK** |
-| `gl_statement_layout` | TODO CREATE | GL statement layouts | S/I/U/D | App-owned mapping |
+| `gl_budget_import_map` | TODO CREATE | GL budget Excel/CSV line→GL map | S/I/U/D | App-owned mapping |
+| `gl_statement_layout` | TODO CREATE | GL statement layouts | S/I/U/D | App-owned mapping + `mapping.definition` jsonb; kind `pl`/`bs`/`cf` (Hermes: `owner-setup.sql`) |
 | `audit_events` | TODO CREATE | audit | S/I | **DML OK** |
 | `user_theme_preferences` | TODO CREATE | user_theme | S/I/U | **DML OK** |
 | `membership_tab_permissions` | TODO CREATE | membership tabs | S/I/U/D | **DML OK** |
@@ -238,6 +239,7 @@ App: never CREATE on request path; probe + 503 `TODO(backend)` (**#164 LIVE**).
 | `ensureMomSchema` | `mom_snapshots` | AR/AP/Inventory MoM | Skip-CREATE (#162 **LIVE**) | S/I/U | **DML OK** | A2 |
 | `ensureBriefingSchema` | `morning_brief_settings`, `morning_brief_send_log` | Morning Brief | Skip-CREATE (#162 **LIVE**) | settings S/I/U; log S/I + seq | **DML + seq OK** | A2 |
 | `ensureGlBudgetSchema` | `gl_budget`, `gl_budget_line` | GL Budgets | Skip-CREATE (#162 **LIVE**) | S/I/U/D | **DML OK** | A2 |
+| `ensureGlBudgetImportMapSchema` | `gl_budget_import_map` | GL budget import map | Probe + CREATE IF NOT EXISTS | S/I/U/D | **app SQL** | — |
 | `ensureAuditSchema` | `audit_events` | master audit | Skip-CREATE (#162 **LIVE**) | S/I | **DML OK** | A2 |
 | `ensureTabPermissionsSchema` | `membership_tab_permissions` | tab grants | Skip-CREATE (#162 **LIVE**, soft fail) | S/I/U/D | **DML OK** | A2 |
 | `ensureProductAccessSchema` | `tenant_product_access` | tenant products | Skip-CREATE (#201 **LIVE**) | S/I/U/D | **App SQL** | — |
@@ -265,7 +267,8 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 | `app/lib/theme/schema.sql` | `user_theme_preferences` | BI | BI | Pack A2 from #162 — **applied** |
 | `app/lib/mom/schema.sql` | `mom_snapshots` | BI | BI | Pack A2 — **applied** |
 | `app/lib/briefing/schema.sql` | `morning_brief_*` | BI | BI | Pack A2; seq GRANT — **applied** |
-| `app/lib/glBudget/schema.sql` | `gl_budget*` | BI | BI | Pack A2 CHECKs from #162 — **applied** |
+| `app/lib/glBudget/schema.sql` | `gl_budget*`, `gl_budget_import_map` | BI | BI | Pack A2 CHECKs from #162 — **applied**. Import map is app SQL (probe + CREATE). |
+| `app/lib/glBudget/owner-setup.sql` | `gl_budget` version/scope cols | BI | BI | Phase 2 Hermes ALTER on existing `gl_budget` — probe-only on the request path |
 | `app/lib/audit/schema.sql` | `audit_events` | auth | BI | Pack A2 — **applied** |
 | `app/lib/auth/tabPermissions.sql` | `membership_tab_permissions` | auth | BI | Pack A2 — **applied** |
 | `app/lib/auth/productAccess.sql` | `tenant_product_access` | auth | BI | **#201 LIVE** — CREATE IF NOT EXISTS + GRANT; YB/MG BI-only seed |

@@ -1,10 +1,30 @@
 "use client";
 
+/**
+ * Statement surface. This lane maps STATEMENT_MONEY_COLUMNS
+ * (CM / YTD / PY / budget / $/% variances). Coder 3 owns chrome,
+ * mapping, and saved-layout builder — do not expand those here.
+ */
+
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { CardShell } from "./chrome";
+import GlStatementPackageButton from "./GlStatementPackageButton";
+import StatementChrome from "./StatementChrome";
+import StatementLayoutPicker from "./StatementLayoutPicker";
+import { UiEmpty } from "./UiStates";
 import { fmtAcct, fmtPct } from "../lib/glFormat";
-import type { BuiltStatement, StatementAccountRow, StatementLineRow } from "../lib/glStatement";
+import {
+  PL_ACTUAL_BUDGET_COLUMNS,
+  STATEMENT_MONEY_COLUMNS,
+  statementColumnValue,
+  type BuiltStatement,
+  type StatementAccountRow,
+  type StatementLineRow,
+  type StatementMoney,
+  type StatementMoneyColumn,
+} from "../lib/glStatement";
 
 function moneyClass(n: number) {
   if (n < 0) return "text-rose-300 tabular-nums";
@@ -30,51 +50,56 @@ function ReconBadge({ recon }: { recon: BuiltStatement["recon"] }) {
   );
 }
 
-function AmountLink({
-  value,
-  href,
-}: {
-  value: number;
-  href: string;
-}) {
-  return (
-    <Link href={href} className={"hover:underline " + moneyClass(value)}>
-      {fmtAcct(value)}
-    </Link>
-  );
+function formatColumn(money: StatementMoney, col: StatementMoneyColumn) {
+  const value = statementColumnValue(money, col.key);
+  if (col.format === "pct") return value == null ? "—" : fmtPct(value);
+  if (value == null) return "—";
+  return fmtAcct(value);
 }
 
-function periodHref(querySuffix: string, year: number, period: number) {
-  const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
-  params.set("year", String(year));
-  params.set("month", String(period));
-  const text = params.toString();
-  return text ? "?" + text : "";
+function AmountCell({
+  money,
+  col,
+  href,
+}: {
+  money: StatementMoney;
+  col: StatementMoneyColumn;
+  href?: string;
+}) {
+  const value = statementColumnValue(money, col.key);
+  const text = formatColumn(money, col);
+  const cls =
+    "px-3 py-2 text-right " +
+    (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
+  if (href && col.format === "money" && value != null && (col.key === "current" || col.key === "ytd" || col.key === "priorYear")) {
+    return (
+      <td className={cls}>
+        <Link href={href} className={"hover:underline " + moneyClass(value)}>
+          {text}
+        </Link>
+      </td>
+    );
+  }
+  return <td className={cls}>{text}</td>;
 }
 
 export default function GlStatementView({
   data,
   kind,
   querySuffix,
+  onLayoutChange,
 }: {
   data: BuiltStatement;
   kind: "pl" | "bs";
   querySuffix: string;
+  onLayoutChange?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    revenue: true,
-    cos: true,
-    opex: true,
-    other: true,
-    net: true,
-    ca: true,
-    nca: true,
-    cl: true,
-    ncl: true,
-    eq: true,
-    tie: true,
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(function () {
+    const next: Record<string, boolean> = {};
+    for (let i = 0; i < data.sections.length; i++) next[data.sections[i].id] = true;
+    return next;
   });
   const [openLines, setOpenLines] = useState<Record<string, boolean>>({});
 
@@ -118,17 +143,19 @@ export default function GlStatementView({
   const exportBase = "/api/gl/statements?" + exportParams.toString();
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-2">
-        <div>
-          <h1 className="text-2xl font-bold text-white">{data.title}</h1>
-          <p className="text-sm text-m-text-muted mt-1">
-            {data.asOf.label} · {data.layoutName}
-            {data.savedLayout ? " (saved for this tenant)" : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
+    <StatementChrome
+      title={data.title}
+      subtitle={
+        data.asOf.label +
+        " · " +
+        data.layoutName +
+        (data.savedLayout ? " (saved for this customer)" : "") +
+        (data.budget && data.budget.name ? " · Budget " + data.budget.name : "")
+      }
+      badge={<ReconBadge recon={data.recon} />}
+      actions={
+        <>
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
             Accounting period
             <select
               data-testid="gl-statement-period"
@@ -139,34 +166,48 @@ export default function GlStatementView({
                 const year = parseInt(bits[0], 10);
                 const period = parseInt(bits[1], 10);
                 if (!year || !period) return;
-                router.push(pathname + periodHref(querySuffix, year, period));
+                const params = new URLSearchParams(
+                  querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || ""
+                );
+                params.set("year", String(year));
+                params.set("month", String(period));
+                router.push(pathname + "?" + params.toString());
               }}
             >
-              {(data.asOf.availableYears.length ? data.asOf.availableYears : [data.asOf.year]).map(function (year) {
-                return (data.asOf.availablePeriods || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).map(function (period) {
-                  return (
-                    <option key={year + "-" + period} value={year + "-" + period}>
-                      FY {year} · Period {String(period).padStart(2, "0")}
-                    </option>
-                  );
-                });
-              })}
+              {(data.asOf.availableYears && data.asOf.availableYears.length ? data.asOf.availableYears : [data.asOf.year]).map(
+                function (year) {
+                  return (data.asOf.availablePeriods || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).map(function (period) {
+                    return (
+                      <option key={year + "-" + period} value={year + "-" + period}>
+                        FY {year} · Period {String(period).padStart(2, "0")}
+                      </option>
+                    );
+                  });
+                }
+              )}
             </select>
           </label>
-          <ReconBadge recon={data.recon} />
+          <StatementLayoutPicker kind={kind} onActivated={onLayoutChange} />
           <Link href={"/gl-dash/statements/mapping?kind=" + kind} className="ui-btn">
             Mapping
           </Link>
           <a href={exportBase + (exportBase.indexOf("?") >= 0 ? "&" : "?") + "format=xlsx"} className="ui-btn">
             Excel
           </a>
-          <a href={exportBase + (exportBase.indexOf("?") >= 0 ? "&" : "?") + "format=pdf"} className="ui-btn-primary">
+          <a href={exportBase + (exportBase.indexOf("?") >= 0 ? "&" : "?") + "format=pdf"} className="ui-btn">
             PDF
           </a>
-        </div>
-      </div>
-      <p className="text-xs text-m-text-muted mb-2">
-        Current month is {data.asOf.label}. {data.recon.note} Click a number to expand accounts, then open monthly activity.
+          <GlStatementPackageButton querySuffix={querySuffix} />
+        </>
+      }
+    >
+      <p className="text-xs text-commentary mb-2">
+        Current month is {data.asOf.label}. {data.recon.note} Click a number to expand accounts, then open monthly
+        activity. P&L compare:{" "}
+        {PL_ACTUAL_BUDGET_COLUMNS.map(function (col, i) {
+          return (i ? " / " : "") + col.label;
+        }).join("")}
+        {data.budget && data.budget.allocated ? " · Annual budget is spread across fiscal periods P01–P12." : ""}.
       </p>
       {data.isMaster && kind === "pl" && (data.recon.netIncome || data.recon.incomeSummary) ? (
         <p className="text-xs text-amber-200/90 mb-4" data-testid="gl-statement-admin-recon-diff">
@@ -174,113 +215,125 @@ export default function GlStatementView({
           difference {fmtAcct(data.recon.difference)} ({fmtPct(data.recon.differencePct, true)})
         </p>
       ) : (
-        <div className="mb-4" />
+        <div className="mb-2" />
       )}
+      {data.budget && data.budget.state !== "ok" ? (
+        <div className="mb-4" data-testid="gl-statement-budget-empty">
+          <UiEmpty>{data.budget.message}</UiEmpty>
+        </div>
+      ) : null}
 
-      <div className="bg-m-card rounded-lg border border-m-border overflow-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-m-text-muted">
-            <tr>
-              <th className="px-3 py-2 text-left font-medium">Line</th>
-              <th className="px-3 py-2 text-right font-medium">Current month</th>
-              <th className="px-3 py-2 text-right font-medium">YTD</th>
-              <th className="px-3 py-2 text-right font-medium">Prior year</th>
-              <th className="px-3 py-2 text-right font-medium">Variance</th>
-              <th className="px-3 py-2 text-right font-medium">Var %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.lines.map(function (line) {
-              if (line.kind === "spacer") return null;
-              if (line.id === "exclude-ni" && !line.accountCount) return null;
-              if (line.kind !== "header" && line.kind !== "total" && !openSections[line.sectionId] && line.kind !== "subtotal") {
-                return null;
-              }
-              const accounts = accountsByLine[line.id] || [];
-              const showAccounts = openLines[line.id] && accounts.length > 0;
-              const indent = { paddingLeft: 12 + line.indent * 16 };
-              const weight =
-                line.kind === "total"
-                  ? "font-semibold text-white border-t border-m-border"
-                  : line.kind === "subtotal"
-                    ? "font-medium text-white"
-                    : line.kind === "header"
-                      ? "font-semibold text-m-text-muted uppercase tracking-wide text-[11px]"
-                      : "text-m-text";
-              return (
-                <Fragment key={line.id}>
-                  <tr className="border-t border-m-border/60" data-testid={"gl-statement-line-" + line.id}>
-                    <td className={"px-3 py-2 " + weight} style={indent}>
+      <CardShell padded={false}>
+        <div className="overflow-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary" data-testid="gl-statement-columns">
+              <tr>
+                <th className="px-3 py-2 text-left font-medium">Line</th>
+                {STATEMENT_MONEY_COLUMNS.map(function (col) {
+                  return (
+                    <th
+                      key={col.key}
+                      data-testid={"gl-statement-col-" + col.key}
+                      className="px-3 py-2 text-right font-medium whitespace-nowrap"
+                    >
+                      {col.label}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {data.lines.map(function (line) {
+                if (line.kind === "spacer") return null;
+                if (line.id === "exclude-ni" && !line.accountCount) return null;
+                if (line.kind !== "header" && line.kind !== "total" && !openSections[line.sectionId] && line.kind !== "subtotal") {
+                  return null;
+                }
+                const accounts = accountsByLine[line.id] || [];
+                const showAccounts = openLines[line.id] && accounts.length > 0;
+                const indent = { paddingLeft: 12 + line.indent * 16 };
+                const weight =
+                  line.kind === "total"
+                    ? "font-semibold text-white border-t border-m-border"
+                    : line.kind === "subtotal"
+                      ? "font-medium text-white"
+                      : line.kind === "header"
+                        ? "font-semibold text-commentary uppercase tracking-wide text-[11px]"
+                        : "text-m-text";
+                return (
+                  <Fragment key={line.id}>
+                    <tr className="border-t border-m-border/60" data-testid={"gl-statement-line-" + line.id}>
+                      <td className={"px-3 py-2 " + weight} style={indent}>
+                        {line.kind === "header" ? (
+                          <button type="button" className="hover:text-white" onClick={function () { toggleSection(line.sectionId); }}>
+                            {openSections[line.sectionId] === false ? "▸ " : "▾ "}
+                            {line.label}
+                          </button>
+                        ) : line.kind === "line" && accounts.length ? (
+                          <button type="button" className="hover:text-white" onClick={function () { toggleLine(line.id); }}>
+                            {openLines[line.id] ? "▾ " : "▸ "}
+                            {line.label}
+                          </button>
+                        ) : (
+                          line.label
+                        )}
+                      </td>
                       {line.kind === "header" ? (
-                        <button type="button" className="hover:text-white" onClick={function () { toggleSection(line.sectionId); }}>
-                          {openSections[line.sectionId] === false ? "▸ " : "▾ "}
-                          {line.label}
-                        </button>
-                      ) : line.kind === "line" && accounts.length ? (
-                        <button type="button" className="hover:text-white" onClick={function () { toggleLine(line.id); }}>
-                          {openLines[line.id] ? "▾ " : "▸ "}
-                          {line.label}
-                        </button>
+                        <td colSpan={STATEMENT_MONEY_COLUMNS.length} />
                       ) : (
-                        line.label
+                        STATEMENT_MONEY_COLUMNS.map(function (col) {
+                          return (
+                            <AmountCell
+                              key={col.key}
+                              money={line.money}
+                              col={col}
+                              href={drillHref(line)}
+                            />
+                          );
+                        })
                       )}
-                    </td>
-                    {line.kind === "header" ? (
-                      <td colSpan={5} />
-                    ) : (
-                      <>
-                        <td className="px-3 py-2 text-right">
-                          <AmountLink value={line.money.current} href={drillHref(line)} />
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <AmountLink value={line.money.ytd} href={drillHref(line)} />
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <AmountLink value={line.money.priorYear} href={drillHref(line)} />
-                        </td>
-                        <td className={"px-3 py-2 text-right " + moneyClass(line.money.variance)}>{fmtAcct(line.money.variance)}</td>
-                        <td className="px-3 py-2 text-right text-m-text-muted">
-                          {line.money.variancePct == null ? "—" : fmtPct(line.money.variancePct)}
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                  {showAccounts
-                    ? accounts.map(function (acct) {
-                        return (
-                          <tr key={acct.glNum + acct.groupCode} className="border-t border-m-border/40 bg-black/20">
-                            <td className="px-3 py-1.5 text-xs text-m-text-muted" style={{ paddingLeft: 44 }}>
-                              <Link href={activityHref(acct.glNum)} className="hover:text-white hover:underline">
-                                {acct.glNum} · {acct.glDesc || acct.groupCode}
-                              </Link>
-                            </td>
-                            <td className="px-3 py-1.5 text-right text-xs">
-                              <Link href={activityHref(acct.glNum)} className={moneyClass(acct.money.current)}>
-                                {fmtAcct(acct.money.current)}
-                              </Link>
-                            </td>
-                            <td className="px-3 py-1.5 text-right text-xs">
-                              <Link href={activityHref(acct.glNum)} className={moneyClass(acct.money.ytd)}>
-                                {fmtAcct(acct.money.ytd)}
-                              </Link>
-                            </td>
-                            <td className="px-3 py-1.5 text-right text-xs">{fmtAcct(acct.money.priorYear)}</td>
-                            <td className={"px-3 py-1.5 text-right text-xs " + moneyClass(acct.money.variance)}>
-                              {fmtAcct(acct.money.variance)}
-                            </td>
-                            <td className="px-3 py-1.5 text-right text-xs text-m-text-muted">
-                              {acct.money.variancePct == null ? "—" : fmtPct(acct.money.variancePct)}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    : null}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                    </tr>
+                    {showAccounts
+                      ? accounts.map(function (acct) {
+                          return (
+                            <tr key={acct.glNum + acct.groupCode} className="border-t border-m-border/40 bg-black/20">
+                              <td className="px-3 py-1.5 text-xs text-commentary" style={{ paddingLeft: 44 }}>
+                                <Link href={activityHref(acct.glNum)} className="hover:text-white hover:underline">
+                                  {acct.glNum} · {acct.glDesc || acct.groupCode}
+                                </Link>
+                              </td>
+                              {STATEMENT_MONEY_COLUMNS.map(function (col) {
+                                const value = statementColumnValue(acct.money, col.key);
+                                const text = formatColumn(acct.money, col);
+                                const cls =
+                                  "px-3 py-1.5 text-right text-xs " +
+                                  (col.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
+                                if (col.key === "current" || col.key === "ytd") {
+                                  return (
+                                    <td key={col.key} className={cls}>
+                                      <Link href={activityHref(acct.glNum)} className={moneyClass(value == null ? 0 : value)}>
+                                        {text}
+                                      </Link>
+                                    </td>
+                                  );
+                                }
+                                return (
+                                  <td key={col.key} className={cls}>
+                                    {text}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })
+                      : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </CardShell>
+    </StatementChrome>
   );
 }

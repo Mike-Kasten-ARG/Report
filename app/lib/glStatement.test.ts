@@ -1,16 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "fs";
 import type { GlPeriod } from "./glLib";
 import {
   annotateMappingRows,
+  PL_ACTUAL_BUDGET_COLUMNS,
+  STATEMENT_MONEY_COLUMNS,
   buildStatement,
   defaultLineIdForGroup,
+  finishMoney,
   mappingCatalog,
   parseStatementKind,
+  parseStatementBudgetPick,
+  pickStatementBudget,
   resolveLineId,
   resolveStatementAsOf,
+  statementExportColumns,
   statementExportRows,
 } from "./glStatement";
+import { buildStatementPdf } from "./glStatementPdf";
+import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
+import { catalogReportingPeriods, parseReportingPeriodQuery, resolveReportingPeriod } from "app/lib/financial-reporting";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
   return {
@@ -60,12 +70,177 @@ test("P&L has current, YTD, prior year, and variance on expandable lines", funct
   assert.equal(sales && sales.money.ytd, 180);
   assert.equal(sales && sales.money.priorYear, 160);
   assert.equal(sales && sales.money.variance, 20);
+  assert.equal(sales && sales.money.budget, null);
+  assert.equal(sales && sales.money.vsBudget, null);
+  assert.equal(sales && sales.money.vsBudgetPct, null);
   const gp = built.lines.find(function (row) {
     return row.id === "gross-profit";
   });
   assert.equal(gp && gp.money.ytd, 110);
   assert.ok(built.accounts.length >= 2);
   assert.ok(statementExportRows(built).length > 4);
+});
+
+test("statement money has budget plus $ and % variance vs prior year and vs budget", function () {
+  const withBudget = finishMoney(100, 180, 160, 150);
+  assert.equal(withBudget.current, 100);
+  assert.equal(withBudget.ytd, 180);
+  assert.equal(withBudget.priorYear, 160);
+  assert.equal(withBudget.budget, 150);
+  assert.equal(withBudget.variance, 20);
+  assert.ok(withBudget.variancePct != null && Math.abs(withBudget.variancePct - 20 / 160) < 1e-9);
+  assert.equal(withBudget.vsBudget, 30);
+  assert.ok(withBudget.vsBudgetPct != null && Math.abs(withBudget.vsBudgetPct - 30 / 150) < 1e-9);
+  const noBudget = finishMoney(100, 180, 160, null);
+  assert.equal(noBudget.budget, null);
+  assert.equal(noBudget.vsBudget, null);
+  assert.equal(noBudget.vsBudgetPct, null);
+  const zeroPrior = finishMoney(10, 10, 0, 0);
+  assert.equal(zeroPrior.variancePct, null);
+  assert.equal(zeroPrior.vsBudgetPct, null);
+});
+
+test("P&L rolls budget lines onto the same mapped statement lines as actuals", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, fiscalYear: "26", amount: 100, endBal: 1200 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 11, fiscalYear: "26", amount: 80, endBal: 1100 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, fiscalYear: "25", amount: 90, endBal: 1000 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 11, fiscalYear: "25", amount: 70, endBal: 910 }),
+  ];
+  const built = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 12,
+    budgetId: "bud-1",
+    budgetName: "FY2026 Operating",
+    budgetLines: [
+      { glNum: "4000", groupCode: "PSI", period: 11, amount: 70 },
+      { glNum: "4000", groupCode: "PSI", period: 12, amount: 80 },
+      { glNum: "4000", groupCode: "PSI", period: 10, amount: 50 },
+    ],
+  });
+  const sales = built.lines.find(function (row) {
+    return row.id === "sales-product";
+  });
+  assert.equal(built.budget.name, "FY2026 Operating");
+  assert.equal(sales && sales.money.current, 100);
+  assert.equal(sales && sales.money.ytd, 180);
+  assert.equal(sales && sales.money.priorYear, 160);
+  assert.equal(sales && sales.money.budget, 200);
+  assert.equal(sales && sales.money.variance, 20);
+  assert.equal(sales && sales.money.vsBudget, -20);
+  const gp = built.lines.find(function (row) {
+    return row.id === "gross-profit";
+  });
+  assert.equal(gp && gp.money.budget, 200);
+});
+
+test("pickStatementBudget prefers an active budget for the fiscal year", function () {
+  const picked = pickStatementBudget(
+    [
+      { id: "old", fiscalYear: "2025", status: "active", updatedAt: "2026-01-01" },
+      { id: "draft", fiscalYear: "2026", status: "draft", updatedAt: "2026-09-01" },
+      { id: "live", fiscalYear: "26", status: "active", updatedAt: "2026-08-01" },
+    ],
+    2026,
+    null
+  );
+  assert.equal(picked && picked.id, "live");
+  const pinned = pickStatementBudget(
+    [
+      { id: "live", fiscalYear: "2026", status: "active", updatedAt: "2026-08-01" },
+      { id: "other", fiscalYear: "2026", status: "draft", updatedAt: "2026-09-01" },
+    ],
+    2026,
+    "other"
+  );
+  assert.equal(pinned && pinned.id, "other");
+  const byVersion = pickStatementBudget(
+    [
+      { id: "orig", fiscalYear: "2026", status: "active", updatedAt: "2026-09-01", versionKind: "original" },
+      { id: "rev", fiscalYear: "2026", status: "active", updatedAt: "2026-09-02", versionKind: "revised" },
+    ],
+    2026,
+    { versionKind: "revised" }
+  );
+  assert.equal(byVersion && byVersion.id, "rev");
+  const fromUrl = parseStatementBudgetPick(new URLSearchParams("budgetId=rev&versionKind=revised"));
+  assert.equal(fromUrl.budgetId, "rev");
+  assert.equal(fromUrl.versionKind, "revised");
+  const aliases = parseStatementBudgetPick(new URLSearchParams("budget=orig&version=original&scope=company"));
+  assert.equal(aliases.budgetId, "orig");
+  assert.equal(aliases.versionKind, "original");
+  assert.equal(aliases.scopeKind, "company");
+});
+
+test("period adapter uses resolveReportingPeriod from app/lib/financial-reporting", function () {
+  const periods = [
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      period: 3,
+      fiscalYear: "26",
+      endDate: "2025-09-30",
+      amount: 100,
+      endBal: 100,
+    }),
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      period: 1,
+      fiscalYear: "26",
+      endDate: "2025-07-31",
+      amount: 10,
+      endBal: 10,
+    }),
+  ];
+  const params = new URLSearchParams("year=2026&month=3");
+  const asOf = statementAsOfForColumns(periods, params);
+  const selected = resolveReportingPeriod(
+    catalogReportingPeriods(periods),
+    parseReportingPeriodQuery(params)
+  );
+  assert.equal(CODER_1_PERIOD_IMPORT, "app/lib/financial-reporting");
+  assert.ok(selected);
+  assert.equal(asOf.year, selected.fiscalYear);
+  assert.equal(asOf.period, selected.fiscalPeriod);
+  assert.equal(asOf.label, selected.fiscalLabel);
+  assert.equal(asOf.year, 2026);
+  assert.equal(asOf.period, 3);
+  assert.equal(asOf.label, "FY 2026 P03");
+});
+
+test("shared statement columns cover current, YTD, prior year, budget, and both variances", function () {
+  const keys = STATEMENT_MONEY_COLUMNS.map(function (col) {
+    return col.key;
+  });
+  assert.deepEqual(keys, [
+    "current",
+    "ytd",
+    "priorYear",
+    "budget",
+    "variance",
+    "variancePct",
+    "vsBudget",
+    "vsBudgetPct",
+  ]);
+  const exportKeys = statementExportColumns().map(function (col) {
+    return col.key;
+  });
+  assert.equal(exportKeys.indexOf("budget") >= 0, true);
+  assert.equal(exportKeys.indexOf("vsBudget") >= 0, true);
+  assert.equal(exportKeys.indexOf("vsBudgetPct") >= 0, true);
+  assert.deepEqual(
+    PL_ACTUAL_BUDGET_COLUMNS.map(function (col) {
+      return col.label;
+    }),
+    ["Actual", "Budget", "Var $", "Var %"]
+  );
+  assert.equal(STATEMENT_MONEY_COLUMNS.filter(function (col) { return col.key === "current"; })[0].label, "Actual");
+  assert.equal(STATEMENT_MONEY_COLUMNS.filter(function (col) { return col.key === "vsBudget"; })[0].label, "Var $");
 });
 
 test("balance sheet recon badge is RECONCILED when the as-of trial balance ties", function () {
@@ -180,4 +355,50 @@ test("current month defaults to the last period with P&L activity, not an empty 
     return row.id === "sales-product";
   });
   assert.equal(forcedSales && forcedSales.money.current, 0);
+});
+
+test("statement PDF includes budget and both variance columns", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, fiscalYear: "26", amount: 100, endBal: 1200 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 11, fiscalYear: "26", amount: 80, endBal: 1100 }),
+  ];
+  const built = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 12,
+    budgetName: "FY2026 Operating",
+    budgetLines: [{ glNum: "4000", groupCode: "PSI", period: 12, amount: 90 }],
+  });
+  const pdf = buildStatementPdf(built).toString("latin1");
+  assert.match(pdf, /Budget/);
+  assert.match(pdf, /vs PY/);
+  assert.match(pdf, /vs Bud/);
+});
+
+test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat display layer", function () {
+  const view = readFileSync(new URL("../components/GlStatementView.tsx", import.meta.url), "utf8");
+  const pdf = readFileSync(new URL("./glStatementPdf.ts", import.meta.url), "utf8");
+  const load = readFileSync(new URL("./glStatementLoad.ts", import.meta.url), "utf8");
+  assert.equal(view.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
+  assert.equal(view.indexOf("PL_ACTUAL_BUDGET_COLUMNS") >= 0, true);
+  assert.equal(view.indexOf("gl-statement-budget-empty") >= 0, true);
+  assert.equal(view.indexOf("fmtAcct") >= 0, true);
+  assert.equal(view.indexOf("fmtPct") >= 0, true);
+  assert.equal(pdf.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
+  assert.equal(pdf.indexOf("fmtAcct") >= 0, true);
+  assert.equal(load.indexOf("resolveStatementPeriod") >= 0, true);
+  assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
+  assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
+  assert.equal(load.indexOf("parseStatementBudgetPick") >= 0, true);
+  assert.equal(load.indexOf("catalog: resolved.catalog") >= 0, true);
+  assert.equal(load.indexOf("from \"app/lib/glBudget\"") >= 0, true);
+  assert.equal(load.indexOf("FinancialPeriodSelector") >= 0, false);
+  assert.equal(load.indexOf("loadFinancialReportingPackage") >= 0, false);
+  const periodAdapter = readFileSync(new URL("./glStatementPeriod.ts", import.meta.url), "utf8");
+  assert.equal(periodAdapter.indexOf("TODO(coder-1)") >= 0, false);
+  assert.equal(periodAdapter.indexOf("from \"app/lib/financial-reporting\"") >= 0, true);
+  assert.equal(periodAdapter.indexOf("parseReportingPeriodQuery") >= 0, true);
+  assert.equal(periodAdapter.indexOf("catalogReportingPeriods") >= 0, true);
+  assert.equal(periodAdapter.indexOf("resolveReportingPeriod") >= 0, true);
 });
