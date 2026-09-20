@@ -8,6 +8,7 @@
  * Coder 4 Contacts: public.nte_contacts via getContactsSql() (contacts-scoped) or getCrmSql() here.
  * B5 Activity: existing public.crm_activities (notes + last-touch) via getCrmSql(). Do not CREATE that table.
  * CRM #2 follow-ups: same table + account_cust_num / follow_up_at columns (owner ADD COLUMN in schema.sql).
+ * Email + calendar capture: same crm_activities row (source / external_id / provider) plus public.crm_mailbox_connections.
  * CRM audit: existing public.crm_audit_events (Hermes schema lock — do not CREATE).
  * Prospects Path B: existing public.crm_prospects (Hermes applied — no CREATE, no DDL).
  * Near me cache: public.crm_geo_cache (new table — probe, never ALTER NTE_*).

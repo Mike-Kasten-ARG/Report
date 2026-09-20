@@ -124,6 +124,15 @@ check(
 );
 
 check(
+  "CRM email/calendar capture is additive on crm_* only",
+  /crm_mailbox_connections/.test(crmSchema) &&
+    /ADD COLUMN IF NOT EXISTS source/.test(crmSchema) &&
+    /ADD COLUMN IF NOT EXISTS external_id/.test(crmSchema) &&
+    /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.crm_mailbox_connections/.test(crmSchema) &&
+    !/\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?nte_/i.test(crmSchema)
+);
+
+check(
   "matrix Collections logos + letterhead",
   /collection_customer_logos/.test(matrix) &&
     /collection_letterhead_settings/.test(matrix) &&

@@ -48,6 +48,23 @@ Owner pack already includes:
 
 Follow-ups only (`call` / `email` / `note`). Do not add pay-split columns.
 
+## Email + calendar capture (additive on `crm_*` only)
+
+App never CREATE/ALTER at request time. Never ALTER `NTE_*`. Capture writes `public.crm_activities` with `source=email|meeting` plus external ids. OAuth tokens live on `public.crm_mailbox_connections`.
+
+Owner pack already includes:
+
+- `ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS source text`
+- `ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS external_id text`
+- `ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS provider text`
+- `ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS thread_id text`
+- `ALTER TABLE public.crm_activities ADD COLUMN IF NOT EXISTS occurred_at timestamptz`
+- `public.crm_mailbox_connections` `CREATE TABLE IF NOT EXISTS` + GRANT `SELECT, INSERT, UPDATE, DELETE`
+- `crm_activities_external_uidx` on `(tenant_id, provider, external_id)` where both are present
+- `crm_mailbox_connections_user_provider_uidx` on `(tenant_id, user_id, provider)`
+
+Env (optional until a mailbox is connected): `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, optional `CRM_CAPTURE_REDIRECT_URL`. Callback is `/api/crm/integrations/callback`. Cron: `GET /api/cron/crm-capture-sync` with `CRON_SECRET`.
+
 ## Contact email / phone / job title (WebAppData only)
 
 Do **not** ADD COLUMN to `nte_contacts`. Do **not** put this table on `CRM_DATABASE_URL`.

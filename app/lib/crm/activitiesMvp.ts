@@ -85,6 +85,9 @@ type ActivityColumns = {
   subject: string | null;
   body: string;
   followUpAt: string | null;
+  source: string | null;
+  externalId: string | null;
+  provider: string | null;
   createdBy: string | null;
   createdAt: string;
 };
@@ -186,6 +189,9 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
     subject: pickColumn(available, SUBJECT_CANDIDATES),
     body: requireColumn(available, BODY_CANDIDATES, "body"),
     followUpAt: pickColumn(available, FOLLOW_UP_CANDIDATES),
+    source: pickColumn(available, ["source"]),
+    externalId: pickColumn(available, ["external_id"]),
+    provider: pickColumn(available, ["provider"]),
     createdBy: pickColumn(available, CREATED_BY_CANDIDATES),
     createdAt: requireColumn(available, CREATED_AT_CANDIDATES, "created_at"),
   };
@@ -218,6 +224,10 @@ function selectList(cols: ActivityColumns): string {
     (cols.followUpAt ? ident(cols.followUpAt) : "NULL") + " AS follow_up_at",
     (cols.createdBy ? ident(cols.createdBy) + "::text" : "NULL") + " AS created_by",
     ident(cols.createdAt) + " AS created_at",
+    (cols.subject ? ident(cols.subject) + "::text" : "NULL") + " AS subject",
+    (cols.source ? ident(cols.source) + "::text" : "NULL") + " AS source",
+    (cols.externalId ? ident(cols.externalId) + "::text" : "NULL") + " AS external_id",
+    (cols.provider ? ident(cols.provider) + "::text" : "NULL") + " AS provider",
   ].join(",\n        ");
 }
 

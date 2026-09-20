@@ -3,6 +3,7 @@ import { CRM_ACCOUNTS_ARTICLE } from "./accounts";
 import { CRM_ASK_MIKE_PREDICT_ARTICLE } from "./askMikePredict";
 import { CRM_AUDIT_ARTICLE } from "./audit";
 import { CRM_CONTACTS_ARTICLE } from "./contacts";
+import { CRM_EMAIL_CALENDAR_ARTICLE } from "./emailCalendar";
 import { CRM_FIELD_PATH_ARTICLE } from "./fieldPath";
 import { CRM_NEAR_ME_ARTICLE } from "./nearMe";
 import { CRM_OPEN_OPPS_ARTICLE } from "./openOpps";
@@ -23,6 +24,7 @@ export const CRM_HELP_ARTICLE_SLUGS = [
   "today",
   "near-me",
   "variance",
+  "email-calendar",
   "ask-mike-predict",
 ] as const;
 
@@ -40,6 +42,7 @@ export const CRM_HELP_ARTICLES: HelpArticle[] = [
   CRM_FIELD_PATH_ARTICLE,
   CRM_NEAR_ME_ARTICLE,
   CRM_VARIANCE_ARTICLE,
+  CRM_EMAIL_CALENDAR_ARTICLE,
   CRM_ASK_MIKE_PREDICT_ARTICLE,
 ];
 
@@ -48,6 +51,7 @@ export {
   CRM_ASK_MIKE_PREDICT_ARTICLE,
   CRM_AUDIT_ARTICLE,
   CRM_CONTACTS_ARTICLE,
+  CRM_EMAIL_CALENDAR_ARTICLE,
   CRM_FIELD_PATH_ARTICLE,
   CRM_NEAR_ME_ARTICLE,
   CRM_OPEN_OPPS_ARTICLE,
