@@ -976,7 +976,7 @@ export const COLLECTIONS_NOTES_PROMISES_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "Two dates",
-          text: "Promised date is when they said they will pay. Next follow-up is the Task List calendar date (followUpAt). Do not collapse them. Changing the follow-up moves the calendar chip; the promised date does not replace it.",
+          text: "Promised date is when they said they will pay. Next follow-up is the Task List calendar date. Do not collapse them. Changing the follow-up moves the calendar chip; the promised date does not replace it.",
         },
       ],
     },
