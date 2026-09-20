@@ -19,7 +19,6 @@ import {
   fetchLetterTypes,
   printCollectionLettersPdf,
   triggerPdfDownload,
-  LETTER_INVOICE_MAX,
   type LetterType,
 } from "../../lib/collections/letterClient";
 import {
@@ -450,7 +449,8 @@ export default function CollectionLettersClient({
                 " customer" +
                 (selectedPacks.length === 1 ? "" : "s")
               : "No invoices selected"}
-            {selectedIds.length > LETTER_INVOICE_MAX ? " · first " + LETTER_INVOICE_MAX + " will print" : ""}
+            {selectedIds.length ? " · all selected invoices print" : ""}
+            {selectedIds.length > 40 ? " · invoice table continues across pages" : ""}
             {typesStub ? " · letter types stubbed" : ""}
             {selectedIds.length ? " · one letter per customer" : ""}
           </p>

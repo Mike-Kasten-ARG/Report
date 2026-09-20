@@ -88,6 +88,47 @@ test("same-customer invoices share one letter with a line table and totals", fun
   assert.equal(text.indexOf("Days PD") >= 0, true);
 });
 
+test("print pack paginates every selected invoice — no 250 cap (1157-invoice case)", function () {
+  const type = resolveLetterType("past-due")!;
+  const master = seedLetterMasters()[1];
+  const invoices: LetterInvoice[] = [];
+  for (let i = 1; i <= 1157; i++) {
+    const balance = i === 1 ? 10.25 : i === 1157 ? 20.5 : 1;
+    invoices.push(
+      invoice({
+        invoiceId: "INV-" + String(i).padStart(4, "0"),
+        customerId: "C-LARGE",
+        customerName: "Large Account",
+        balance: balance,
+        daysPastDue: i,
+      })
+    );
+  }
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    template: printPackTemplate(type, master),
+    invoices: invoices,
+    asOf: "2026-09-20",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.slice(0, 8), "%PDF-1.4");
+  assert.equal(text.indexOf("%%EOF") >= 0, true);
+  const countMatch = /\/Count (\d+)\b/.exec(text);
+  assert.ok(countMatch);
+  assert.ok(Number(countMatch[1]) >= 20, "1157 invoice rows must continue onto additional pages");
+  assert.equal(text.indexOf("INV-0001") >= 0, true);
+  assert.equal(text.indexOf("INV-0250") >= 0, true);
+  assert.equal(text.indexOf("INV-0251") >= 0, true);
+  assert.equal(text.indexOf("INV-1157") >= 0, true);
+  assert.equal(text.indexOf("1,157 invoices") >= 0, true);
+  assert.equal(text.indexOf("$1,185.75") >= 0, true);
+  assert.equal(text.indexOf("1,157 invoices listed below") >= 0, true);
+  assert.equal(text.indexOf("1,157 invoices listed above") >= 0, true);
+  assert.equal(text.indexOf("first 250") >= 0, false);
+  const headerHits = text.split("Days PD").length - 1;
+  assert.ok(headerHits >= 2, "continued pages repeat the invoice table header");
+});
+
 test("print pack uses live master template text", function () {
   const type = resolveLetterType("reminder")!;
   const pdf = buildCollectionLetterPdf({

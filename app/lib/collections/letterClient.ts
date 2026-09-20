@@ -13,14 +13,14 @@
  * 5) GET  /api/collections/letters/sends → outbound ledger
  */
 
-import { LETTER_INVOICE_MAX } from "./letterTypes";
+import { uniqueInvoiceIds } from "./letterTypes";
 import { LETTERS_BLAST_EMAIL_PATH, type LetterBlastResult } from "./letterBlast";
 import { LETTERS_SENDS_PATH, type LetterSendEvent, type LetterSendMode } from "./letterSendSafeguards";
 
 export const LETTER_TYPES_PATH = "/api/collections/letter-types";
 export const LETTERS_ASSIGN_PATH = "/api/collections/letters/assign";
 export const LETTERS_PDF_PATH = "/api/collections/letters/pdf";
-export { LETTER_INVOICE_MAX, LETTERS_BLAST_EMAIL_PATH, LETTERS_SENDS_PATH };
+export { LETTERS_BLAST_EMAIL_PATH, LETTERS_SENDS_PATH };
 
 export type LetterType = {
   id: string;
@@ -92,15 +92,7 @@ export function buildLetterActionBody(
   invoiceIds: string[],
   customerId?: string | null
 ): LetterActionBody {
-  const ids: string[] = [];
-  const seen: Record<string, boolean> = {};
-  for (let i = 0; i < invoiceIds.length; i++) {
-    const id = text(invoiceIds[i]);
-    if (!id || seen[id]) continue;
-    seen[id] = true;
-    ids.push(id);
-    if (ids.length >= LETTER_INVOICE_MAX) break;
-  }
+  const ids = uniqueInvoiceIds(invoiceIds);
   const body: LetterActionBody = {
     letterTypeId: type.id,
     key: type.key,

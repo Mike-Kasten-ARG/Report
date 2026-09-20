@@ -8,6 +8,7 @@ import {
 import type { LetterInvoice } from "./loadLetterInvoices";
 import { promiseNotesForInvoices, type LetterPromiseNote } from "./letterPromiseNotes";
 import { fitLetterLogo, type LetterPdfLogo } from "./pdfImage";
+import { invoiceCountLabel, invoiceIdsForLetterCopy, remittanceInvoiceReference } from "./letterFormat";
 import { formatDate, formatMoneyExact } from "../format/display";
 
 const PAGE_W = 612;
@@ -38,8 +39,11 @@ type DrawOp =
   | { t: "rect"; x: number; y: number; w: number; h: number; fill?: number; stroke?: number; lw?: number }
   | { t: "logo"; name: "ImL" | "ImC"; dest: { w: number; h: number }; x: number; y: number };
 
+type BlockKind = "table-header" | "table-row";
+
 type Block = {
   height: number;
+  kind?: BlockKind;
   draw: (ops: DrawOp[], yTop: number) => void;
 };
 
@@ -421,6 +425,7 @@ const COLS = [
 function tableHeaderBlock(): Block {
   return {
     height: 20,
+    kind: "table-header",
     draw: function (ops, yTop) {
       const h = 18;
       const y = pdfY(yTop + h);
@@ -453,6 +458,7 @@ function tableRowBlock(invoice: LetterInvoice, stripe: boolean): Block {
   ];
   return {
     height: 18,
+    kind: "table-row",
     draw: function (ops, yTop) {
       const h = 17;
       const y = pdfY(yTop + h);
@@ -490,7 +496,7 @@ function tableTotalsBlock(count: number, total: number, terms: string): Block {
         t: "text",
         x: MARGIN_X + 8,
         y: y + (lines > 1 ? 16 : 6.5),
-        text: "Amount due now  ·  " + count + " invoice" + (count === 1 ? "" : "s"),
+        text: "Amount due now  ·  " + invoiceCountLabel(count),
         size: 9,
         bold: true,
       });
@@ -579,7 +585,7 @@ function duePromiseBlock(invoices: LetterInvoice[], notes: LetterPromiseNote[]):
 
 function ctaBlock(type: CollectionLetterType, total: number, invoiceIds: string[]): Block {
   const headline = "PLEASE REMIT " + money(total);
-  const detail = letterCta(type, total) + " Reference invoice(s) " + invoiceIds.join(", ") + " on your remittance.";
+  const detail = letterCta(type, total) + remittanceInvoiceReference(invoiceIds);
   const detailLines = wrapToWidth(detail, 9, CONTENT_W - 20);
   const h = 40 + detailLines.length * 12;
   return {
@@ -624,7 +630,7 @@ function groupFillValues(invoices: LetterInvoice[]): LetterFillValues {
     if (due && (!earliestDue || due < earliestDue)) earliestDue = due;
   }
   return {
-    invoiceId: ids.length <= 1 ? ids[0] || first.invoiceId || "—" : ids.join(", "),
+    invoiceId: invoiceIdsForLetterCopy(ids.length ? ids : first.invoiceId ? [first.invoiceId] : []),
     customerName: first.customerName || first.customerId || "Customer",
     invoiceDate: displayDate(first.invoiceDate),
     dueDate: displayDate(earliestDue || first.dueDate),
@@ -755,6 +761,11 @@ function paginateBlocks(
     }
     if (!current.length) {
       reserve = pages.length ? laterReserve : firstReserve;
+      if (block.kind === "table-row") {
+        const header = tableHeaderBlock();
+        current.push(header);
+        used += header.height;
+      }
     }
     current.push(block);
     used += block.height;

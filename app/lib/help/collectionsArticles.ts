@@ -391,7 +391,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
             "Find customer — name or customer #. A ?customer= link from another desk opens that account.",
             "Letter type — Reminder, Past due, Final notice, or any active type from Letter types.",
             "Assign letter type — records the type on the selected invoices (history action: assign).",
-            "Print PDF — downloads one print pack. One letter per customer; selected invoices become the line table.",
+            "Print PDF — downloads one print pack. One letter per customer; every selected invoice is on the line table (additional pages if needed).",
             "Blast email — one send per customer, after an exact recipient + message + PDF preview. Live bulk email is blocked; confirm records a dry-run or mock.",
           ],
         },
@@ -436,7 +436,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
             "The pack is a distributor statement: company letterhead band, invoice table, totals, due/promise context, remit CTA.",
             "Placeholders in the template ({invoiceId}, {customerName}, {invoiceDate}, {dueDate}, {balance}, {daysPastDue}) fill at print time from the live Letter types text.",
             "Company logo and sender come from Document settings. A customer logo, if one is set on the customer drawer, prints on the opposite side. Missing logos still print the letter.",
-            "The pack prints the first 250 selected invoices. Select a tighter set if you are over that cap.",
+            "The pack prints every selected invoice. Same-customer invoices share one letter; the invoice table continues onto additional pages so the statement is complete.",
           ],
         },
         {
