@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { CrmQuote } from "../../lib/crm/opportunityModel";
 import { CRM_QUOTES_API_HREF, crmQuoteApiHref } from "../../lib/crm/opportunityRoutes";
+import { crmUserFacingError } from "../../lib/crm/userFacing";
 
 export default function QuoteEditor({
   opportunityId,
@@ -51,7 +52,7 @@ export default function QuoteEditor({
         return {};
       });
       if (!res.ok) {
-        setError(String(data.error || "Save failed"));
+        setError(crmUserFacingError(data.error || "Save failed"));
         return;
       }
       router.refresh();

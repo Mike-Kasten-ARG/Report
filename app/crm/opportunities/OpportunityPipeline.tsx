@@ -9,6 +9,7 @@ import { UiEmpty } from "../../components/UiStates";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, hasRequiredNextAction, requireNextActionForStage } from "../../lib/crm/opportunityModel";
 import { crmOpportunityApiHref, crmOpportunityHref, crmOpportunityStageHref } from "../../lib/crm/opportunityRoutes";
+import { crmDisplayLabel, crmUserFacingError } from "../../lib/crm/userFacing";
 
 const STAGE_HINT: Record<string, string> = {
   Lead: "New demand",
@@ -50,7 +51,7 @@ export default function OpportunityPipeline({
         return {};
       });
       if (!res.ok) {
-        setError(String(data.error || "Could not update stage"));
+        setError(crmUserFacingError(data.error || "Could not update stage"));
         return;
       }
       router.refresh();
@@ -110,7 +111,7 @@ export default function OpportunityPipeline({
                             href={opp.accountHref}
                             className="mt-1 block truncate text-xs text-m-accent hover:underline"
                           >
-                            {opp.accountName || opp.nteCustomerId}
+                            {crmDisplayLabel(opp.accountName, opp.nteCustomerId, "Account")}
                           </Link>
                         ) : (
                           <p className="mt-1 truncate text-xs text-m-text-muted">{opp.accountName || "No account"}</p>

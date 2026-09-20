@@ -6,6 +6,7 @@ import Customer360Link from "../Customer360Link";
 import type { CrmContact } from "../../lib/crm/contacts";
 import { contactAccountHref } from "../../lib/crm/routes";
 import { displayText } from "../../lib/format/quality";
+import { crmDisplayLabel } from "../../lib/crm/userFacing";
 import ContactActivitySlot from "./ContactActivitySlot";
 import ContactHygieneEditor from "./ContactHygieneEditor";
 import ContactNameWithAccount from "./ContactNameWithAccount";
@@ -58,31 +59,6 @@ export default function ContactDetailDrawer({
   if (!contact) return null;
 
   const accountHref = contactAccountHref(contact);
-  const extras = Object.keys(contact.fields)
-    .filter(function (key) {
-      const used = [
-        "party_type",
-        "partyType",
-        "contact_type",
-        "contactType",
-        "is_primary_email",
-        "isPrimaryEmail",
-        "dont_send_mass_mail",
-        "dontSendMassMail",
-        "name",
-        "first_name",
-        "last_name",
-        "email",
-        "phone",
-        "title",
-        "nte_customer_id",
-        "inform_customer_id",
-        "account_name",
-        "accountName",
-      ];
-      return used.indexOf(key) === -1 && used.indexOf(key.toLowerCase()) === -1;
-    })
-    .slice(0, 24);
 
   return (
     <div className="fixed inset-0 z-[70] flex justify-end">
@@ -98,7 +74,7 @@ export default function ContactDetailDrawer({
             <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Contact</p>
             <ContactNameWithAccount contact={contact} heading />
             <p className="truncate text-xs text-m-text-muted">
-              {[contact.contactType, contact.partyType].filter(Boolean).join(" · ") || contact.id}
+              {[contact.contactType, contact.partyType].filter(Boolean).join(" · ") || "Contact"}
             </p>
           </div>
           <button ref={closeRef} type="button" className="ui-btn px-3 text-sm" onClick={onClose}>
@@ -139,7 +115,7 @@ export default function ContactDetailDrawer({
               <dd className="mt-1 text-sm">
                 {accountHref ? (
                   <Link href={accountHref} className="font-medium text-white hover:text-m-accent hover:underline">
-                    {contact.accountName || contact.nteCustomerId}
+                    {crmDisplayLabel(contact.accountName, contact.nteCustomerId, "Account")}
                   </Link>
                 ) : (
                   <span className="text-m-text-muted">No linked account</span>
@@ -150,13 +126,10 @@ export default function ContactDetailDrawer({
               <div className="ui-card px-3 py-2">
                 <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">Customer 360</dt>
                 <dd className="mt-1 text-sm">
-                  <Customer360Link customer={contact.informCustomerId}>{contact.informCustomerId}</Customer360Link>
+                  <Customer360Link customer={contact.informCustomerId}>Open Customer 360</Customer360Link>
                 </dd>
               </div>
             ) : null}
-            {extras.map(function (key) {
-              return <Field key={key} label={key} value={contact.fields[key]} />;
-            })}
           </dl>
           <ContactActivitySlot
             contactId={contact.id}

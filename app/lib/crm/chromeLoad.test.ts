@@ -59,7 +59,7 @@ test("CRM list clients show a timestamp and never leave a blank spinner", functi
   assert.match(field, /CrmTrust/);
   assert.match(quotes, /CrmTrust/);
   assert.match(quotes, /CrmListPending/);
-  assert.match(quotes, /UiError/);
+  assert.match(quotes, /CrmUiError|UiError/);
   assert.match(quotes, /CrmEmptyState/);
   assert.match(quotes, /QuotesConversionPanel/);
   assert.match(quotesPage, /QuotesListClient/);
@@ -87,4 +87,8 @@ test("empty copy distinguishes search miss from a vacant book", function () {
   assert.equal(quotesEmptyCopy({ status: "open" }).title, "No matching quotes");
   assert.equal(quotesEmptyCopy({ owner: "Ct" }).title, "No matching quotes");
   assert.match(quotesEmptyCopy({ owner: "Ct" }).body, /Ct/);
+  assert.doesNotMatch(accountsEmptyCopy("").body, /public\.|nte_|crm_/);
+  assert.doesNotMatch(contactsEmptyCopy({}).body, /public\.|nte_|crm_/);
+  assert.doesNotMatch(contactsEmptyCopy({ nteCustomerId: "YB-1" }).body, /nteCustomerId|public\./);
+  assert.doesNotMatch(quotesEmptyCopy().body, /public\.|nte_/);
 });

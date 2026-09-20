@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
+import { crmDisplayLabel } from "../../lib/crm/userFacing";
 import { crmActivityNoteTypeLabel, type CrmActivityNote, type CrmLastTouch } from "../../lib/crm/activityModel";
 import { fetchCrmActivity } from "../../lib/crm/activityClient";
 import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
@@ -146,7 +147,7 @@ export default function CrmActivityClient({
           fromCache={fromCache}
           loading={loading && !notes.length && !lastTouches.length}
           refreshing={refreshing}
-          extra="Notes and last-touch from public.crm_activities"
+          extra="Notes and last-touch from the CRM book"
         />
       </div>
 
@@ -156,7 +157,7 @@ export default function CrmActivityClient({
         </div>
       ) : error && !notes.length && !lastTouches.length ? (
         <div className="mt-6">
-          <UiError title="Activity" error={error} />
+          <CrmUiError title="Activity" error={error} />
         </div>
       ) : notes.length === 0 && lastTouches.length === 0 ? (
         <div className="mt-6">
@@ -196,7 +197,7 @@ export default function CrmActivityClient({
                       <tr key={row.entityType + ":" + row.entityId} className="border-t border-m-border">
                         <td className="px-3 py-2">
                           <Link href={row.href} className="font-medium text-white hover:text-m-accent hover:underline">
-                            {displayCompanyName(row.entityName, { empty: "" }) || row.entityId}
+                            {crmDisplayLabel(displayCompanyName(row.entityName, { empty: "" }), "", row.entityType === "contact" ? "Contact" : "Account")}
                           </Link>
                         </td>
                         <td className="px-3 py-2 capitalize text-m-text-muted">{row.entityType}</td>
@@ -219,7 +220,7 @@ export default function CrmActivityClient({
                   <li key={row.id} className="ui-card px-4 py-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <Link href={row.href} className="text-sm font-medium text-white hover:text-m-accent hover:underline">
-                        {displayCompanyName(row.entityName, { empty: "" }) || row.entityId}
+                        {crmDisplayLabel(displayCompanyName(row.entityName, { empty: "" }), "", row.entityType === "contact" ? "Contact" : "Account")}
                       </Link>
                       <p className="text-xs text-m-text-muted">{fmtStamp(row.createdAt)}</p>
                     </div>

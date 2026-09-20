@@ -19,6 +19,7 @@ import { crmTelHref } from "../../lib/crm/fieldSales";
 import { CRM_CONTACTS_HREF, contactAccountHref, crmAccountHref } from "../../lib/crm/routes";
 import { demoCacheFlag } from "../../lib/format/dashCache";
 import { displayCompanyName, displayEmail, displayPhone, displayText } from "../../lib/format/quality";
+import { crmDisplayLabel } from "../../lib/crm/userFacing";
 import { CRM_CONTACTS_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
 import { useNearMe } from "../../lib/crm/useNearMe";
 
@@ -27,7 +28,6 @@ type ContactsCachePayload = {
   total: number;
   pageSize: number;
   truncated: boolean;
-  sourceTable: string;
   sort: "name" | "near";
 };
 
@@ -61,9 +61,6 @@ export default function CrmContactsClient({
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [truncated, setTruncated] = useState(false);
-  const [sourceTable, setSourceTable] = useState("public.nte_contacts");
-  const [columns, setColumns] = useState<string[]>([]);
-  const [contactTables, setContactTables] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
@@ -98,7 +95,6 @@ export default function CrmContactsClient({
         setTotal(cached.data.total);
         setPageSize(cached.data.pageSize || 50);
         setTruncated(!!cached.data.truncated);
-        setSourceTable(cached.data.sourceTable || "public.nte_contacts");
         setSort(cached.data.sort === "near" ? "near" : "name");
         setCachedAt(cached.cachedAt);
         setFromCache(true);
@@ -126,7 +122,6 @@ export default function CrmContactsClient({
           setTotal(data.total);
           setPageSize(data.pageSize);
           setTruncated(!!data.truncated);
-          setSourceTable(data.source.table);
           setSort(data.sort === "near" ? "near" : "name");
           setError(data.error || null);
           setLoading(false);
@@ -139,7 +134,6 @@ export default function CrmContactsClient({
               total: data.total,
               pageSize: data.pageSize,
               truncated: !!data.truncated,
-              sourceTable: data.source.table,
               sort: data.sort === "near" ? "near" : "name",
             }, demoOn);
           }
@@ -156,9 +150,6 @@ export default function CrmContactsClient({
         if (cancelled || data.error) return;
         setTotal(data.total);
         setTruncated(false);
-        setSourceTable(data.source.table);
-        setColumns(data.source.columns);
-        setContactTables(data.source.contactTables || []);
       });
       return function () {
         cancelled = true;
@@ -346,37 +337,26 @@ export default function CrmContactsClient({
         fromCache={fromCache}
         loading={loading && !contacts.length}
         refreshing={refreshing}
-        extra="Contacts from public.nte_contacts"
+        extra="Customer contacts from the CRM book"
       />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <div className="mb-5">
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Contacts</p>
           <p className="mt-1 text-lg font-semibold text-white">{loading && !total ? "—" : countLabel}</p>
-        </div>
-        <div className="ui-card px-4 py-3">
-          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Source</p>
-          <p className="mt-1 truncate text-sm font-medium text-white">{sourceTable}</p>
-        </div>
-        <div className="ui-card col-span-2 px-4 py-3 lg:col-span-1">
-          <p className="text-[11px] uppercase tracking-wide text-m-text-muted">CRM_DATABASE_URL</p>
-          <p className="mt-1 text-sm text-m-text-muted">
-            {emptyView &&
-            (emptyView.kind === "missing_url" || emptyView.kind === "wrong_database")
-              ? "Not connected"
-              : "public.nte_contacts · Ask Mike CRM"}
-          </p>
         </div>
       </div>
 
       {nteCustomerId ? (
         <p className="mb-4 rounded-lg border border-m-border bg-m-card/50 px-3 py-2 text-sm text-m-text-muted">
-          Showing contacts for account{" "}
+          Showing contacts for{" "}
           {accountHref ? (
             <Link href={accountHref} className="text-white hover:text-m-accent hover:underline">
-              {nteCustomerId}
+              {crmDisplayLabel(contacts[0] && contacts[0].accountName, "", "this account")}
             </Link>
           ) : (
-            <span className="text-white">{nteCustomerId}</span>
+            <span className="text-white">
+              {crmDisplayLabel(contacts[0] && contacts[0].accountName, "", "this account")}
+            </span>
           )}
           .{" "}
           <Link href={CRM_CONTACTS_HREF} className="text-white hover:text-m-accent hover:underline">
@@ -469,7 +449,7 @@ export default function CrmContactsClient({
                               event.stopPropagation();
                             }}
                           >
-                            {displayCompanyName(contact.accountName, { empty: "" }) || contact.nteCustomerId}
+                            {crmDisplayLabel(displayCompanyName(contact.accountName, { empty: "" }), contact.nteCustomerId, "Account")}
                           </Link>
                         ) : (
                           <span className="text-m-text-muted">—</span>
@@ -508,21 +488,6 @@ export default function CrmContactsClient({
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
-
-      {contactTables.length || columns.length ? (
-        <div className="mt-6 space-y-1 text-xs text-m-text-muted">
-          {contactTables.length ? (
-            <p>
-              public %contact% tables: <span className="text-white/80">{contactTables.join(", ")}</span>
-            </p>
-          ) : null}
-          {columns.length ? (
-            <p>
-              Schema columns: <span className="text-white/80">{columns.join(", ")}</span>
-            </p>
-          ) : null}
         </div>
       ) : null}
 

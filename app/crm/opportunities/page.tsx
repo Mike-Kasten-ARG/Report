@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DataTimestamp } from "../../components/DashLoadStates";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
+import { crmUserFacingError } from "../../lib/crm/userFacing";
 import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
 import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
@@ -33,7 +34,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Pipeline · Ask Mike CRM",
-  description: "Working pipeline board and open deal list from public.crm_opportunities.",
+  description: "Working pipeline board and open deal list.",
 };
 
 export default async function CrmOpportunitiesPage({
@@ -88,7 +89,7 @@ export default async function CrmOpportunitiesPage({
     });
     accounts = await demoPayload(accounts);
   } catch (e: any) {
-    error = e && e.message ? String(e.message) : "Failed to load CRM opportunities";
+    error = crmUserFacingError(e, "Failed to load CRM opportunities");
   }
 
   return (
@@ -109,12 +110,12 @@ export default async function CrmOpportunitiesPage({
             </Link>
             .
           </p>
-          <DataTimestamp asOf={asOf || null} extra="Open pipeline from public.crm_opportunities" />
+          <DataTimestamp asOf={asOf || null} extra="Open pipeline from the CRM book" />
         </div>
       </div>
       {error ? (
         <div className="mt-6">
-          <UiError error={error} />
+          <CrmUiError error={error} />
         </div>
       ) : (
         <OpportunityVarianceScope

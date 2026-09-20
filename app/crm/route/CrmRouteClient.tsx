@@ -10,7 +10,7 @@ import CrmTodaySalespersonCard from "../../components/crm/CrmTodaySalespersonCar
 import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmVisitOutcomeSlot from "../../components/crm/CrmVisitOutcomeSlot";
 import CrmVoiceNoteSlot from "../../components/crm/CrmVoiceNoteSlot";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
 import type { CrmAccount } from "../../lib/crm/accountsModel";
 import { fetchCrmAccounts } from "../../lib/crm/accountsClient";
 import {
@@ -222,7 +222,7 @@ export default function CrmRouteClient({ initialDate }: { initialDate: string })
         </div>
       ) : error && !rows.length ? (
         <div className="mt-6">
-          <UiError title="Route" error={error} />
+          <CrmUiError title="Route" error={error} />
         </div>
       ) : stops.length === 0 ? (
         <div className="mt-6">

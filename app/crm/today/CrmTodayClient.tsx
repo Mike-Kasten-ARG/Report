@@ -6,7 +6,7 @@ import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmTodaySalespersonCard from "../../components/crm/CrmTodaySalespersonCard";
 import { CrmTrust } from "../../components/crm/CrmTrust";
 import CrmListPending from "../../components/crm/CrmListPending";
-import { UiError } from "../../components/UiStates";
+import CrmUiError from "../../components/crm/CrmUiError";
 import {
   CRM_TODAY_API,
   splitTodayFollowUps,
@@ -167,7 +167,7 @@ export default function CrmTodayClient() {
         refreshing={refreshing}
         extra="Today’s follow-ups from the CRM book"
       />
-      {error && !rows.length ? <UiError error={error} /> : null}
+      {error && !rows.length ? <CrmUiError error={error} /> : null}
       {loading && !rows.length ? <CrmListPending label="Reading the books…" /> : null}
       {!loading && !error && !rows.length ? (
       <CrmEmptyState

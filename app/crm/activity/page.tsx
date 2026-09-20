@@ -18,7 +18,7 @@ function firstParam(value?: string | string[]): string {
   return String(raw || "").trim();
 }
 
-/** Chrome-first: header paints immediately; notes load client-side from public.crm_activities. */
+/** Chrome-first: header paints immediately; notes load client-side. */
 export default function CrmActivityPage({
   searchParams,
 }: {
@@ -35,10 +35,8 @@ export default function CrmActivityPage({
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CrmPageHeader title="Activity">
-        Notes and last-touch on Accounts and Contacts.{" "}
-        <code className="text-white/80">public.crm_activities</code> via{" "}
-        <code className="text-white/80">CRM_DATABASE_URL</code>. Chrome paints immediately — no
-        full-book load on open. On the phone, use{" "}
+        Notes and last-touch on Accounts and Contacts. Chrome paints immediately — no full-book load
+        on open. On the phone, use{" "}
         <Link href={CRM_TODAY_HREF} className="text-m-accent hover:underline">
           Today
         </Link>{" "}

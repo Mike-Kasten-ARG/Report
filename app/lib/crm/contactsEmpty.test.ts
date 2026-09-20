@@ -12,12 +12,13 @@ import {
   crmContactsByAccountHref,
 } from "./routes";
 
-test("Contacts empty copy is honest about CRM_DATABASE_URL vs filters vs account slot", function () {
+test("Contacts empty copy is honest about source vs filters vs account slot without leaking internals", function () {
   const missing = contactsEmptyView({ error: "CRM_DATABASE_URL is not set" });
   assert.equal(missing.kind, "missing_url");
   assert.equal(missing.tone, "empty");
-  assert.match(missing.title, /CRM_DATABASE_URL is not set/);
-  assert.match(missing.body, /public\.nte_contacts/);
+  assert.match(missing.title, /aren.t connected yet/i);
+  assert.match(missing.body, /Nothing was invented/);
+  assert.doesNotMatch(missing.title + missing.body, /CRM_DATABASE_URL|public\.nte_|nteCustomerId/);
   assert.doesNotMatch(missing.body, /match these filters/i);
 
   const wrongDb = contactsEmptyView({
@@ -25,7 +26,8 @@ test("Contacts empty copy is honest about CRM_DATABASE_URL vs filters vs account
   });
   assert.equal(wrongDb.kind, "wrong_database");
   assert.equal(wrongDb.tone, "empty");
-  assert.match(wrongDb.body, /CRM_DATABASE_URL/);
+  assert.match(wrongDb.body, /CRM book/);
+  assert.doesNotMatch(wrongDb.title + wrongDb.body, /CRM_DATABASE_URL|DATABASE_URL|public\.nte_/);
   assert.doesNotMatch(missing.title + missing.body, /Hermes/i);
   assert.doesNotMatch(wrongDb.title + wrongDb.body, /Hermes/i);
 
@@ -34,7 +36,8 @@ test("Contacts empty copy is honest about CRM_DATABASE_URL vs filters vs account
       "public.nte_contacts was not found on CRM_DATABASE_URL. Searched: public.nte_contacts. public tables matching %contact%: (none).",
   });
   assert.equal(missingTable.kind, "missing_table");
-  assert.match(missingTable.body, /was not found on CRM_DATABASE_URL/);
+  assert.match(missingTable.body, /isn.t ready/i);
+  assert.doesNotMatch(missingTable.title + missingTable.body, /CRM_DATABASE_URL|public\.nte_/);
 
   const denied = contactsEmptyView({
     error:
@@ -42,29 +45,34 @@ test("Contacts empty copy is honest about CRM_DATABASE_URL vs filters vs account
   });
   assert.equal(denied.kind, "permission");
   assert.equal(denied.tone, "error");
-  assert.match(denied.body, /TODO\(backend\)/);
+  assert.match(denied.body, /permission/i);
+  assert.doesNotMatch(denied.title + denied.body, /TODO\(backend\)|GRANT |public\.nte_|CRM_DATABASE_URL/);
   assert.doesNotMatch(denied.title + denied.body, /Hermes/i);
 
   const boom = contactsEmptyView({ error: "relation does not exist" });
   assert.equal(boom.kind, "error");
   assert.equal(boom.tone, "error");
+  assert.doesNotMatch(boom.body, /relation does not exist/);
 
   const account = contactsEmptyView({ nteCustomerId: "YB-1001" });
   assert.equal(account.kind, "account_empty");
-  assert.match(account.body, /nteCustomerId YB-1001/);
-  assert.doesNotMatch(account.body, /match these filters/i);
+  assert.match(account.body, /This account has no contacts yet/);
+  assert.doesNotMatch(account.body, /nteCustomerId|YB-1001|public\.nte_/);
 
   const accountFiltered = contactsEmptyView({ nteCustomerId: "YB-1001", name: "Ada" });
   assert.equal(accountFiltered.kind, "account_empty");
-  assert.match(accountFiltered.body, /also match the current filters/);
+  assert.match(accountFiltered.body, /match the current filters/);
+  assert.doesNotMatch(accountFiltered.body, /nteCustomerId|public\.nte_/);
 
   const filtered = contactsEmptyView({ email: "ada@nte.test" });
   assert.equal(filtered.kind, "filtered_empty");
   assert.match(filtered.title, /No matching contacts/);
+  assert.doesNotMatch(filtered.body, /public\.nte_/);
 
   const none = contactsEmptyView({});
   assert.equal(none.kind, "no_rows");
-  assert.match(none.body, /zero rows/);
+  assert.match(none.body, /nothing to show/i);
+  assert.doesNotMatch(none.body, /public\.nte_|zero rows/);
 });
 
 test("classifyContactsSourceError does not treat empty lists as source failures", function () {

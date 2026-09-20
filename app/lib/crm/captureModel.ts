@@ -246,7 +246,7 @@ export function captureStatusCopy(opts: {
   if (!opts.configured) {
     return {
       title: "Mailbox + calendar is not configured",
-      body: "Set MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET or GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, then connect Outlook or Google. Emails and meetings will link to accounts and opportunities from contact emails.",
+      body: "Ask a manager to turn on Outlook or Google capture, then connect a mailbox. Emails and meetings will link to accounts and opportunities from contact emails.",
     };
   }
   if (!opts.connected) {

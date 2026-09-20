@@ -52,7 +52,7 @@ export function accountsEmptyCopy(
   }
   return {
     title: "No accounts yet",
-    body: "This tenant has no rows in public.nte_customer yet. Search once accounts sync from Inform.",
+    body: "No accounts in this book yet. Search again after accounts sync.",
   };
 }
 
@@ -65,7 +65,7 @@ export function contactsEmptyCopy(opts: {
   if (account) {
     return {
       title: "No contacts on this account",
-      body: "public.nte_contacts has no rows for nteCustomerId " + account + ".",
+      body: "This account has no contacts yet.",
     };
   }
   if (opts.filtered || String(opts.q == null ? "" : opts.q).trim()) {
@@ -76,7 +76,7 @@ export function contactsEmptyCopy(opts: {
   }
   return {
     title: "No contacts yet",
-    body: "This tenant has no rows in public.nte_contacts yet. Filters stay available while the list loads.",
+    body: "No contacts in this book yet. Filters stay available while the list loads.",
   };
 }
 
@@ -114,6 +114,6 @@ export function quotesEmptyCopy(opts?: {
   }
   return {
     title: "No quotes yet",
-    body: "This tenant has no rows in public.nte_quotes_h yet. Open and converted quotes will land here after Inform syncs.",
+    body: "No quotes in this book yet. Open and converted quotes will land here after sync.",
   };
 }

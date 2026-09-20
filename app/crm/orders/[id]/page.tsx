@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { UiError } from "../../../components/UiStates";
+import CrmUiError from "../../../components/crm/CrmUiError";
+import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { getBookedSalesOrder } from "../../../lib/crm/quoteTruth";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Sales order · Ask Mike CRM",
-  description: "Read-only booked sales order from public.nte_so_h / nte_so_d.",
+  description: "Read-only booked sales order.",
 };
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -36,7 +37,7 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
     const tenantId = await crmAccountsTenantId();
     order = await demoPayload(await getBookedSalesOrder({ tenantId: tenantId, orderNum: orderNum, includeLines: true }));
   } catch (e: any) {
-    error = e && e.message ? String(e.message) : "Failed to load booked sales order";
+    error = crmUserFacingError(e, "Failed to load booked sales order");
   }
 
   if (!error && !order) notFound();
@@ -48,26 +49,28 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
       </Link>
       {error ? (
         <div className="mt-6">
-          <UiError title="Sales order" error={error} />
+          <CrmUiError title="Sales order" error={error} />
         </div>
       ) : order ? (
         <>
           <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Booked sales order</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">SO {order.orderNum}</h1>
           <p className="mt-1 text-sm text-m-text-muted">
-            Read-only <code className="text-white/80">nte_so_h</code> / <code className="text-white/80">nte_so_d</code>
+            Read-only booked sales order
             {order.found ? "" : " — this SO is no longer on the open extract."}
           </p>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Account">
               {order.accountHref ? (
                 <Link href={order.accountHref} className="text-m-accent hover:underline">
-                  {order.customerName || order.nteCustomerId}
+                  {crmDisplayLabel(order.customerName, order.custNum || order.nteCustomerId, "Account")}
                 </Link>
               ) : (
-                order.customerName || "—"
+                crmDisplayLabel(order.customerName, order.custNum, "—")
               )}
-              {order.custNum ? <p className="mt-1 text-xs text-m-text-muted">cust {order.custNum}</p> : null}
+              {crmDisplayLabel(order.custNum, "", "") ? (
+                <p className="mt-1 text-xs text-m-text-muted">Account # {crmDisplayLabel(order.custNum)}</p>
+              ) : null}
             </Field>
             <Field label="Order date">{order.ordDate || "—"}</Field>
             <Field label="Writer">{order.writer || "—"}</Field>
@@ -79,7 +82,7 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
             <Field label="Tax">{formatCrmMoney(order.dollars.taxAmt)}</Field>
             <Field label="Freight">{formatCrmMoney(order.dollars.freight)}</Field>
             <Field label="Misc">{formatCrmMoney(order.dollars.miscChargeAmt)}</Field>
-            <Field label="all_status">{order.allStatus || "—"}</Field>
+            <Field label="Warehouse status">{order.allStatus || "—"}</Field>
           </dl>
           <h2 className="mt-10 text-lg font-semibold text-white">Lines</h2>
           <div className="ui-card mt-4 overflow-hidden">

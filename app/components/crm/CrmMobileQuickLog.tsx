@@ -14,6 +14,7 @@ import {
 } from "../../lib/crm/quickLog";
 import { postCrmQuickLog } from "../../lib/crm/quickLogClient";
 import { requireCrmActivityWriteEntityType, type CrmActivityWriteEntityType } from "../../lib/crm/activityModel";
+import { crmDisplayLabel, crmUserFacingError } from "../../lib/crm/userFacing";
 
 type SearchHit = CrmQuickLogTarget;
 
@@ -82,7 +83,7 @@ export default function CrmMobileQuickLog({
                   return {
                     entityType: "contact" as const,
                     entityId: row.id,
-                    entityName: row.name || row.id,
+                    entityName: crmDisplayLabel(row.name, "", "Contact"),
                     nteCustomerId: row.nteCustomerId,
                   };
                 });
@@ -92,7 +93,7 @@ export default function CrmMobileQuickLog({
                   return {
                     entityType: "account" as const,
                     entityId: row.nteCustomerId,
-                    entityName: row.name || row.nteCustomerId,
+                    entityName: crmDisplayLabel(row.name, row.nteCustomerId, "Account"),
                     nteCustomerId: row.nteCustomerId,
                   };
                 });
@@ -133,14 +134,14 @@ export default function CrmMobileQuickLog({
         body: body,
       });
       if (!result.note) {
-        setError(result.error || "Failed to log activity");
+        setError(crmUserFacingError(result.error || "Failed to log activity"));
         return;
       }
       setBody("");
-      setSaved(crmQuickLogTypeLabel(type) + " logged on " + (target.entityName || target.entityId));
+      setSaved(crmQuickLogTypeLabel(type) + " logged on " + crmDisplayLabel(target.entityName, "", target.entityType === "contact" ? "this contact" : "this account"));
       if (onLogged) onLogged(target, type);
     } catch (e: unknown) {
-      setError(e instanceof Error && e.message ? e.message : "Failed to log activity");
+      setError(crmUserFacingError(e, "Failed to log activity"));
     } finally {
       setBusy(false);
     }
@@ -186,7 +187,7 @@ export default function CrmMobileQuickLog({
         {target ? (
           <div className="mt-2 flex min-h-12 items-center justify-between gap-3 rounded-xl border border-m-accent/40 bg-m-card px-3">
             <p className="min-w-0 truncate text-sm font-medium text-white">
-              {target.entityName || target.entityId}
+              {crmDisplayLabel(target.entityName, "", target.entityType === "contact" ? "Contact" : "Account")}
               <span className="ml-2 text-xs font-normal capitalize text-m-text-muted">{target.entityType}</span>
             </p>
             <button
@@ -255,7 +256,7 @@ export default function CrmMobileQuickLog({
                         }}
                       >
                         <span className="min-w-0 truncate text-sm font-medium text-white">
-                          {hit.entityName || hit.entityId}
+                          {crmDisplayLabel(hit.entityName, "", hit.entityType === "contact" ? "Contact" : "Account")}
                         </span>
                         <span className="shrink-0 text-xs capitalize text-m-text-muted">{hit.entityType}</span>
                       </button>

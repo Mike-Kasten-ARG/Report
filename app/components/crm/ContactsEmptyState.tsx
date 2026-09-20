@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { UiEmpty, UiError } from "../UiStates";
+import { UiEmpty } from "../UiStates";
+import CrmUiError from "./CrmUiError";
 import {
   contactsAccountHref,
   contactsAllHref,
@@ -20,7 +21,7 @@ export default function ContactsEmptyState({
   onRetry?: () => void;
 }) {
   if (view.tone === "error") {
-    return <UiError error={view.body} />;
+    return <CrmUiError error={view.body} />;
   }
 
   const accountHref = contactsAccountHref(nteCustomerId);
