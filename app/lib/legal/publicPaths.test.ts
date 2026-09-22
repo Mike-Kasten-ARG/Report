@@ -46,7 +46,7 @@ test("counsel placeholders stay draft-safe", function () {
   assert.equal(LEGAL_PRODUCT_NAME, "Ask Mike");
   assert.equal(LEGAL_COMPANY_LINE, "an MCubed company");
   assert.equal(LEGAL_COMPANY_FULL, "AskMike.AI, an MCubed company");
-  assert.equal(LEGAL_CONTACT_EMAIL, "mike@nipseytech.com");
+  assert.equal(LEGAL_CONTACT_EMAIL, "info@mcubedbi.net");
   assert.equal(LEGAL_EFFECTIVE_DATE, "TBD");
 });
 
@@ -107,8 +107,10 @@ test("legal pages are draft placeholders for counsel, not certification claims",
   assert.match(termsMd, /DRAFT FOR COUNSEL REVIEW/);
   assert.match(privacyMd, /AskMike\.AI, an MCubed company/);
   assert.match(termsMd, /AskMike\.AI, an MCubed company/);
-  assert.match(privacyMd, /mike@nipseytech\.com/);
-  assert.match(termsMd, /mike@nipseytech\.com/);
+  assert.match(privacyMd, /info@mcubedbi\.net/);
+  assert.match(termsMd, /info@mcubedbi\.net/);
+  assert.doesNotMatch(privacyMd, /mike@nipseytech\.com/);
+  assert.doesNotMatch(termsMd, /mike@nipseytech\.com/);
   assert.ok((privacyMd.match(/^## /gm) || []).length >= 14, "privacy.md should be a full counsel draft");
   assert.ok((termsMd.match(/^## /gm) || []).length >= 16, "terms.md should be a full counsel draft");
   assert.doesNotMatch(privacy + terms + privacyMd + termsMd, /lorem ipsum/i);

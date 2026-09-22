@@ -2,7 +2,7 @@
 
 **Document:** AI Data Processing — One-Pager (customer / counsel explainer)  
 **Product:** AskMike.AI (askmike.tools) — Ask Mike  
-**Company:** AskMike.AI, an MCubed company | Contact: mike@nipseytech.com  
+**Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
 **Status:** Operational summary for counsel review — **not a warranty schedule** unless expressly incorporated into an Order Form after verification
 
 ---
@@ -98,7 +98,7 @@ AskMike.AI / MCubed **does not claim** in this one-pager (and customer drafts sh
 - Treat AI Features as **optional processing** that expands Subprocessor reach to the model vendor.  
 - Require users to minimize personal data in prompts.  
 - Align Customer’s own notices to end customers if collections/CRM personal data may be included in AI context.  
-- Request updated Subprocessor list and (when available) confirmation of OpenAI enterprise settings from **mike@nipseytech.com**.
+- Request updated Subprocessor list and (when available) confirmation of OpenAI enterprise settings from **info@mcubedbi.net**.
 
 ---
 

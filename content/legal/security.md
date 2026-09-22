@@ -3,7 +3,7 @@
 **Document:** Vendor Security Questionnaire Pack (common Q&A)  
 **Product:** AskMike.AI (askmike.tools) — multi-tenant B2B analytics / CRM / collections with AI assist  
 **Company:** AskMike.AI, an MCubed company  
-**Security / incident contact:** mike@nipseytech.com  
+**Security / incident contact:** info@mcubedbi.net  
 **Stack (stated):** Vercel + Neon Postgres + OpenAI API (assumed for AI Features)  
 **Status:** Draft answers for counsel and engineering validation — **no fake certifications**
 
@@ -21,7 +21,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 |---|---------|
 | Legal / trading name | AskMike.AI, an MCubed company |
 | Product URL | askmike.tools |
-| Primary contact | mike@nipseytech.com |
+| Primary contact | info@mcubedbi.net |
 | Product type | Multi-tenant B2B SaaS (analytics, CRM, collections, AI assist) |
 | Hosting model | Cloud SaaS (Provider-hosted); no Customer-managed on-prem appliance |
 
@@ -67,7 +67,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 | Secure development | Reasonable secure coding practices for company stage; dependency updates — **[formalize]**. |
 | Code review | **[TBD — PR review required Y/N]** |
 | Dependency scanning | **[TBD]** |
-| Vulnerability management | Critical issues prioritized; contact mike@nipseytech.com for coordinated disclosure. |
+| Vulnerability management | Critical issues prioritized; contact info@mcubedbi.net for coordinated disclosure. |
 | Pen test | **Status: UNKNOWN / not claimed.** No customer-facing claim of recent independent penetration test unless a report exists and counsel approves sharing under NDA. |
 | Bug bounty | **Not claimed / TBD**. |
 
@@ -114,9 +114,9 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 | Q | Draft A |
 |---|---------|
-| IR contact | **mike@nipseytech.com** |
+| IR contact | **info@mcubedbi.net** |
 | Process | Provider investigates suspected Security Incidents, contains, remediates, and notifies affected Customers per DPA (target notice without undue delay / within **[72 hours]** where feasible). |
-| Customer notification | Via account admin email and/or mike@nipseytech.com coordination |
+| Customer notification | Via account admin email and/or info@mcubedbi.net coordination |
 | Tabletop / IR plan | **[TBD — informal vs. documented plan]** |
 | Breach history | Answer truthfully per counsel; do not invent. Default draft: “No reportable Security Incidents involving Customer Personal Data to disclose as of draft date — **confirm before sending**.” |
 
@@ -167,7 +167,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 14. Customer responsibilities (for questionnaires that ask)
 
-Customer should: manage user access; use strong authentication; avoid submitting unnecessary sensitive data to AI prompts; configure integrations lawfully; export data before account closure if desired; report suspected account compromise to mike@nipseytech.com promptly.
+Customer should: manage user access; use strong authentication; avoid submitting unnecessary sensitive data to AI prompts; configure integrations lawfully; export data before account closure if desired; report suspected account compromise to info@mcubedbi.net promptly.
 
 ---
 

@@ -16,7 +16,8 @@ test("counsel markdown files exist for every pack doc", function () {
     assert.match(sources, new RegExp("content/legal/" + doc.file.replace(".", "\\.")));
     const src = readFileSync(join(legalDir, doc.file), "utf8");
     assert.match(src, /DRAFT FOR COUNSEL REVIEW/);
-    assert.match(src, /mike@nipseytech\.com/);
+    assert.match(src, /info@mcubedbi\.net/);
+    assert.doesNotMatch(src, /mike@nipseytech\.com/);
     assert.match(src, /AskMike\.AI/);
   }
 });

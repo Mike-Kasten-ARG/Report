@@ -2,7 +2,7 @@
 
 **Document:** Security certifications posture  
 **Product:** AskMike.AI (askmike.tools)  
-**Company:** AskMike.AI, an MCubed company | Contact: mike@nipseytech.com  
+**Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
 **Status:** Leadership decision (2026-09-22) — **SOC 2 / ISO not pursued**
 
 ---
@@ -23,11 +23,11 @@ There is **no** SOC 2 readiness program, observation period, auditor engagement,
 ## What we share with prospects / counsel instead
 
 1. Privacy Policy + Terms (askmike.tools)  
-2. MSA + DPA (drafts for counsel)  
-3. Subprocessors list  
-4. AI data-processing one-pager  
-5. Security questionnaire pack  
-6. OpenAI / model-vendor data controls as applicable (e.g. MAM when verified) — vendor facts only, not MCubed warranties  
+2. MSA + DPA (drafts for counsel) — [MSA.md](MSA.md), [DPA.md](DPA.md)  
+3. Subprocessors list — [SUBPROCESSORS.md](SUBPROCESSORS.md)  
+4. AI data-processing one-pager — [AI-data-processing-one-pager.md](AI-data-processing-one-pager.md)  
+5. Security questionnaire pack — [security-questionnaire-pack.md](security-questionnaire-pack.md)  
+6. OpenAI / model-vendor data controls as applicable (e.g. MAM when verified) — vendor facts only, not MCubed warranties. Checklist stub: [OPENAI-MAM-CHECKLIST.md](OPENAI-MAM-CHECKLIST.md).  
 
 ---
 

@@ -3,7 +3,7 @@
 **Document:** Data Processing Addendum (DPA)  
 **Product:** AskMike.AI (askmike.tools)  
 **Provider / Processor:** AskMike.AI, an MCubed company  
-**Contact:** mike@nipseytech.com  
+**Contact:** info@mcubedbi.net  
 **Status:** Draft for counsel hardening  
 **Related:** SUBPROCESSORS.md, MSA.md, AI-data-processing-one-pager.md
 
@@ -94,7 +94,7 @@ Without claiming certifications not held, Provider implements technical and orga
 - Logging and monitoring of administrative and security-relevant events  
 - Secure development and change practices appropriate to stage of company  
 - Vendor due diligence for Subprocessors  
-- Incident response procedures with contact mike@nipseytech.com  
+- Incident response procedures with contact info@mcubedbi.net  
 
 Details suitable for vendor questionnaires appear in **security-questionnaire-pack.md**. Measures may evolve; material degradation relative to this DPA requires notice. **This Section does not assert SOC 2, ISO 27001, or similar certifications.**
 
@@ -153,7 +153,7 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 
 11.1 Provider will notify Customer without undue delay after becoming aware of a Security Incident affecting Customer Personal Data, and in any event within **[72 hours]** where feasible (or sooner if required by law applicable to Provider as processor).
 
-11.2 Notice will include, to the extent known: nature of the incident, categories/approximate numbers of data subjects and records, likely consequences, and measures taken or proposed. Contact for incidents: **mike@nipseytech.com**.
+11.2 Notice will include, to the extent known: nature of the incident, categories/approximate numbers of data subjects and records, likely consequences, and measures taken or proposed. Contact for incidents: **info@mcubedbi.net**.
 
 11.3 Provider will reasonably cooperate with Customer’s investigation and mitigation. Notification is not an admission of fault or liability.
 
@@ -187,7 +187,7 @@ If this DPA conflicts with the MSA on Personal Data Processing, this DPA control
 
 ## Signature block (DO NOT EXECUTE THIS DRAFT)
 
-**AskMike.AI, an MCubed company** — mike@nipseytech.com  
+**AskMike.AI, an MCubed company** — info@mcubedbi.net  
 Signature / Name / Title / Date: _______________________
 
 **Customer**  

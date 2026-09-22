@@ -3,7 +3,7 @@
 **Document:** Master Service Agreement (MSA)  
 **Product:** AskMike.AI (askmike.tools)  
 **Provider:** AskMike.AI, an MCubed company  
-**Contact:** mike@nipseytech.com  
+**Contact:** info@mcubedbi.net  
 **Status:** Draft outline + full draft terms for counsel hardening  
 **Governing law:** TBD (United States jurisdiction to be selected)
 
@@ -49,7 +49,7 @@ This document is a working draft of a B2B SaaS Master Service Agreement for Ask 
 
 **This Master Service Agreement** (“**Agreement**”) is entered into as of the Effective Date set forth on the applicable Order Form (or, if none, the date Customer first accepts this Agreement electronically) by and between:
 
-**AskMike.AI, an MCubed company** (“**Provider**,” “**we**,” “**us**”), contact: mike@nipseytech.com  
+**AskMike.AI, an MCubed company** (“**Provider**,” “**we**,” “**us**”), contact: info@mcubedbi.net  
 
 and  
 
@@ -117,7 +117,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 ## 4. Customer Responsibilities
 
-4.1 Customer is responsible for: (a) accuracy of account information; (b) configuring access and roles; (c) Customer Data content and legal basis for processing; (d) obtaining any consents required for Customer’s use of the Services with its own customers/end users; (e) securing credentials; (f) promptly notifying Provider of suspected unauthorized access at mike@nipseytech.com.
+4.1 Customer is responsible for: (a) accuracy of account information; (b) configuring access and roles; (c) Customer Data content and legal basis for processing; (d) obtaining any consents required for Customer’s use of the Services with its own customers/end users; (e) securing credentials; (f) promptly notifying Provider of suspected unauthorized access at info@mcubedbi.net.
 
 4.2 Customer represents it has rights to submit Customer Data to the Services (including to AI Features where used).
 
@@ -231,13 +231,13 @@ Each a “**Party**” and together the “**Parties**.”
 
 ## 14. Suspension
 
-Provider may suspend access immediately if: (a) required by law; (b) Customer’s use poses a security risk to the Services or other customers; (c) fees are overdue after notice; or (d) suspected abuse or AUP violation. Provider will use reasonable efforts to notify Customer at the account email and at mike@nipseytech.com coordination as applicable, and to restore access promptly after resolution.
+Provider may suspend access immediately if: (a) required by law; (b) Customer’s use poses a security risk to the Services or other customers; (c) fees are overdue after notice; or (d) suspected abuse or AUP violation. Provider will use reasonable efforts to notify Customer at the account email and at info@mcubedbi.net coordination as applicable, and to restore access promptly after resolution.
 
 ---
 
 ## 15. Publicity
 
-Neither Party will issue a press release using the other’s name without prior written consent, except Provider may identify Customer as a customer on websites and marketing materials using Customer’s name and logo unless Customer opts out by written notice to mike@nipseytech.com. [Counsel: confirm logo license.]
+Neither Party will issue a press release using the other’s name without prior written consent, except Provider may identify Customer as a customer on websites and marketing materials using Customer’s name and logo unless Customer opts out by written notice to info@mcubedbi.net. [Counsel: confirm logo license.]
 
 ---
 
@@ -267,7 +267,7 @@ Customer represents it is not barred under U.S. export or sanctions laws from re
 
 18.3 **Assignment.** Neither Party may assign without prior written consent, except to an Affiliate or successor in connection with merger, acquisition, or sale of substantially all assets, provided the assignee assumes this Agreement and is not a direct competitor [optional]. This Agreement binds successors.
 
-18.4 **Notices.** Legal notices to Provider: mike@nipseytech.com (with copy by mail if counsel requires a physical address — **TBD physical address**). Notices to Customer: address/email on the Order Form.
+18.4 **Notices.** Legal notices to Provider: info@mcubedbi.net (with copy by mail if counsel requires a physical address — **TBD physical address**). Notices to Customer: address/email on the Order Form.
 
 18.5 **Force majeure.** Neither Party is liable for delays beyond reasonable control (excluding payment obligations).
 
@@ -288,7 +288,7 @@ In case of conflict: (1) Order Form (solely for commercial terms expressly state
 Signature: _______________________  
 Name / Title: _______________________  
 Date: _______________________  
-Contact: mike@nipseytech.com  
+Contact: info@mcubedbi.net  
 
 **Customer**  
 Signature: _______________________  

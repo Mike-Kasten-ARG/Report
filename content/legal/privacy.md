@@ -3,7 +3,7 @@
 **Document:** Privacy Policy  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company  
-**Contact:** mike@nipseytech.com  
+**Contact:** info@mcubedbi.net  
 **Effective date:** TBD  
 **Status:** Public draft for counsel hardening — not a final policy  
 **Related:** `DPA.md`, `SUBPROCESSORS.md`, `AI-data-processing-one-pager.md`, `MSA.md`
@@ -14,7 +14,7 @@
 
 This Privacy Policy describes how **AskMike.AI, an MCubed company** (“we,” “us,” or “our”) collects, uses, discloses, and otherwise processes information in connection with Ask Mike and related products (including BI, CRM, and Collections) available at askmike.tools and associated applications, APIs, and support channels (the “Services”).
 
-Counsel should confirm the contracting legal entity, registered address, and any DBA names before this policy is treated as final. Questions: **mike@nipseytech.com**.
+Counsel should confirm the contracting legal entity, registered address, and any DBA names before this policy is treated as final. Questions: **info@mcubedbi.net**.
 
 ---
 
@@ -51,7 +51,7 @@ We do not intentionally collect government ID numbers, payment-card primary acco
 - Directly from you or your administrator when an account is created or updated.
 - Automatically from your browser or device when you visit or sign in.
 - From the Customer organization that grants you access, including data it loads or connects.
-- From you when you send a support or legal request to mike@nipseytech.com.
+- From you when you send a support or legal request to info@mcubedbi.net.
 - From infrastructure providers that host or deliver the Services, to the extent their logs or telemetry include personal information.
 
 ---
@@ -102,7 +102,7 @@ When a Customer account ends, we will delete or return Customer business data as
 
 We use commercially reasonable administrative and technical measures to protect the Services, including access controls, encryption in transit to the public site, and infrastructure provided by our hosting and database vendors. A draft security questionnaire is at `security-questionnaire-pack.md`.
 
-This policy does not claim any certification, audit, attestation, or compliance framework. No method of transmission or storage is perfectly secure. Report suspected security issues to **mike@nipseytech.com**.
+This policy does not claim any certification, audit, attestation, or compliance framework. No method of transmission or storage is perfectly secure. Report suspected security issues to **info@mcubedbi.net**.
 
 ---
 
@@ -116,7 +116,7 @@ If you block required cookies, you may not be able to sign in or keep a session.
 
 ## 11. Your choices and requests
 
-Authorized administrators at your organization control who has access to the tenant and can correct many account details in the product. Individuals who want to request a copy of information we hold about them, ask us to correct or delete it, or ask a privacy question can contact **mike@nipseytech.com**.
+Authorized administrators at your organization control who has access to the tenant and can correct many account details in the product. Individuals who want to request a copy of information we hold about them, ask us to correct or delete it, or ask a privacy question can contact **info@mcubedbi.net**.
 
 When we act as a service provider / processor, we will route end-user requests to the relevant Customer where appropriate and assist that Customer as the final DPA requires. We may need to verify the requester and may decline requests that are unlawful, overly repetitive, or that would break another user’s account security.
 
@@ -126,7 +126,7 @@ When we act as a service provider / processor, we will route end-user requests t
 
 Depending on your state of residence, you may have rights to know, access, correct, delete, or opt out of certain processing of personal information, and to appeal a denied request. We do not sell personal information or share it for cross-context behavioral advertising.
 
-Counsel should insert any California, Colorado, Virginia, or other state-specific notices, categories, and lookback periods that apply after a data map is completed. Until then, send requests to **mike@nipseytech.com**. We will not discriminate against you for exercising a privacy right.
+Counsel should insert any California, Colorado, Virginia, or other state-specific notices, categories, and lookback periods that apply after a data map is completed. Until then, send requests to **info@mcubedbi.net**. We will not discriminate against you for exercising a privacy right.
 
 ---
 
@@ -140,7 +140,7 @@ This draft does not claim participation in any privacy framework or adequacy arr
 
 ## 14. Children
 
-Ask Mike is a business tool. It is not directed to children, and we do not knowingly collect personal information from children under 16 (or under 13 where that is the applicable standard). If you believe a child has provided personal information, contact **mike@nipseytech.com** and we will delete it.
+Ask Mike is a business tool. It is not directed to children, and we do not knowingly collect personal information from children under 16 (or under 13 where that is the applicable standard). If you believe a child has provided personal information, contact **info@mcubedbi.net** and we will delete it.
 
 ---
 
@@ -153,7 +153,7 @@ When this draft is replaced with a reviewed policy, we will post the updated tex
 ## 16. Contact
 
 **AskMike.AI, an MCubed company**  
-Email: mike@nipseytech.com  
+Email: info@mcubedbi.net  
 Public site: askmike.tools  
 Effective date: TBD  
 

@@ -8,7 +8,7 @@ export const LEGAL_PRODUCT_NAME = "Ask Mike";
 export const LEGAL_COMPANY_LINE = "an MCubed company";
 /** Canonical company string for counsel-facing copy. */
 export const LEGAL_COMPANY_FULL = "AskMike.AI, an MCubed company";
-export const LEGAL_CONTACT_EMAIL = "mike@nipseytech.com";
+export const LEGAL_CONTACT_EMAIL = "info@mcubedbi.net";
 export const LEGAL_EFFECTIVE_DATE = "TBD";
 export const LEGAL_PUBLIC_SITE = "askmike.tools";
 

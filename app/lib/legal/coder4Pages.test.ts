@@ -52,12 +52,13 @@ test("Coder 4 pages render counsel markdown with the shared draft chrome", funct
     assert.match(sources, new RegExp("content/legal/" + item.file.replace(".", "\\.")));
     const src = draftFor(item);
     assert.match(src, /DRAFT FOR COUNSEL REVIEW/);
-    assert.match(src, /mike@nipseytech\.com/);
+    assert.match(src, /info@mcubedbi\.net/);
+    assert.doesNotMatch(src, /mike@nipseytech\.com/);
     const html = renderLegalMarkdown(stripCounselDraftHeading(src));
     assert.doesNotMatch(html, /<h1[^>]*>DRAFT FOR COUNSEL REVIEW/);
     assert.match(html, /<h2/);
   }
-  assert.equal(LEGAL_CONTACT_EMAIL, "mike@nipseytech.com");
+  assert.equal(LEGAL_CONTACT_EMAIL, "info@mcubedbi.net");
 });
 
 test("Coder 4 drafts do not claim ZDR, MAM, or SOC 2 as current facts", function () {
