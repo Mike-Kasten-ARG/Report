@@ -124,9 +124,15 @@ test("legal pages are draft placeholders for counsel, not certification claims",
   assert.doesNotMatch(index, /SOC ?2|HIPAA|internal checklist|certifications-roadmap/i);
   assert.match(slugPage, /title=\{doc\.title\}/);
   assert.match(slugPage, /legalMarkdownForSlug/);
+  const msaPage = readFileSync(join(root, "app/legal/msa/page.tsx"), "utf8");
+  const dpaPage = readFileSync(join(root, "app/legal/dpa/page.tsx"), "utf8");
   const subprocessors = readFileSync(join(root, "app/legal/subprocessors/page.tsx"), "utf8");
   const aiData = readFileSync(join(root, "app/legal/ai-data/page.tsx"), "utf8");
   const security = readFileSync(join(root, "app/legal/security/page.tsx"), "utf8");
+  assert.match(msaPage, /CounselDocPage/);
+  assert.match(msaPage, /"msa"/);
+  assert.match(dpaPage, /CounselDocPage/);
+  assert.match(dpaPage, /"dpa"/);
   assert.match(subprocessors, /CounselDocPage/);
   assert.match(aiData, /CounselDocPage/);
   assert.match(security, /CounselDocPage/);
