@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import {
   AUTH_COMPANY_LINE,
   AUTH_SUITE_NAME,
@@ -47,6 +48,29 @@ function CompanyLine() {
   return <p className="text-xs tracking-wide text-m-text-muted">{AUTH_COMPANY_LINE}</p>;
 }
 
+function AuthLegalLinks() {
+  const linkClass =
+    "transition-colors hover:text-m-text-muted/70 focus-visible:text-m-text-muted/70 focus-visible:outline-none";
+  return (
+    <nav
+      aria-label="Legal"
+      className="mt-5 flex items-center justify-center gap-2 text-[11px] leading-none text-m-text-muted/40"
+    >
+      <Link href="/privacy" className={linkClass}>
+        Privacy
+      </Link>
+      <span aria-hidden="true">·</span>
+      <Link href="/terms" className={linkClass}>
+        Terms
+      </Link>
+      <span aria-hidden="true">·</span>
+      <Link href="/legal" className={linkClass}>
+        Legal
+      </Link>
+    </nav>
+  );
+}
+
 export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProps) {
   return (
     <div
@@ -90,6 +114,7 @@ export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProp
                 <CompanyLine />
               </div>
             </div>
+            <AuthLegalLinks />
           </div>
         </div>
       </div>

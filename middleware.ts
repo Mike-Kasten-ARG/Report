@@ -10,6 +10,7 @@ import {
 } from "./app/lib/nav/tabs";
 import { canAccessProduct } from "./app/lib/auth/productAccess";
 import { firstAllowedProductHref, gatedProductIdForPath } from "./app/lib/products";
+import { isPublicLegalPath } from "./app/lib/legal/publicPaths";
 
 const { auth } = NextAuth(authConfig);
 
@@ -57,7 +58,7 @@ function productAccess(user: { isMaster?: boolean; allowedProducts?: string[] | 
 export default auth((req) => {
   const path = req.nextUrl.pathname;
 
-  if (PUBLIC_BRAND_ASSETS.has(path) || path.startsWith("/brand/")) {
+  if (PUBLIC_BRAND_ASSETS.has(path) || path.startsWith("/brand/") || isPublicLegalPath(path)) {
     return;
   }
 

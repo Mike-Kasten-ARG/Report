@@ -1,3 +1,4 @@
+import { PUBLIC_LEGAL_PATHS, isPublicLegalPath } from "../legal/publicPaths";
 import {
   COLOR_SCHEMES,
   cssHexVarName,
@@ -33,7 +34,7 @@ export function applyThemeToDocument(themeId: unknown) {
   return scheme.id;
 }
 
-/** Keep /login on the default Ask Mike blue/cyan gate, not the user's last theme. */
+/** Keep /login and public legal pages on the default Ask Mike blue/cyan gate. */
 export function applyLoginGateTheme() {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -42,7 +43,8 @@ export function applyLoginGateTheme() {
 }
 
 export function isLoginGatePath(pathname: string | null | undefined) {
-  return String(pathname || "").startsWith("/login");
+  const path = String(pathname || "");
+  return path.startsWith("/login") || isPublicLegalPath(path);
 }
 
 export function persistThemeLocally(themeId: ThemeId) {
@@ -87,9 +89,12 @@ function bootstrapScript(): string {
     JSON.stringify(LOGIN_GATE_TOKENS) +
     ";function ch(h){h=String(h||'').replace('#','');if(h.length===3)h=h.charAt(0)+h.charAt(0)+h.charAt(1)+h.charAt(1)+h.charAt(2)+h.charAt(2);var n=parseInt(h,16);if(isNaN(n))return '0 0 0';return ((n>>16)&255)+' '+((n>>8)&255)+' '+(n&255)}" +
     "function v(k){if(k==='muted')return '--m-text-muted';if(k==='onAccent')return '--m-on-accent';if(k==='accent2')return '--m-accent-2';return '--m-'+k}" +
+    "var LEGAL=" +
+    JSON.stringify(PUBLIC_LEGAL_PATHS) +
+    ";function isLegal(p){for(var i=0;i<LEGAL.length;i++){var x=LEGAL[i];if(p===x||p.indexOf(x+'/')===0)return true}return false}" +
     "var path='';try{path=location.pathname||''}catch(e){}" +
     "var id=DEFAULT;try{id=localStorage.getItem(KEY)||id}catch(e){}" +
-    "var gate=path.indexOf('/login')===0;" +
+    "var gate=path.indexOf('/login')===0||isLegal(path);" +
     "var t=gate?GATE:(THEMES[id]||THEMES[DEFAULT]);if(!t)return;" +
     "var r=document.documentElement;r.setAttribute('data-theme',gate?'login-gate':(THEMES[id]?id:DEFAULT));" +
     "for(var i=0;i<KEYS.length;i++){var k=KEYS[i];r.style.setProperty(v(k),ch(t[k]));r.style.setProperty(v(k)+'-hex',t[k])}" +
