@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  LEGAL_BRAND_NAME,
+  LEGAL_COMPANY_LINE,
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_EFFECTIVE_DATE,
+  LEGAL_PRODUCT_NAME,
+  PUBLIC_LEGAL_PATHS,
+  isPublicLegalPath,
+} from "./publicPaths";
+
+const root = process.cwd();
+
+test("canonical legal paths and aliases are public", function () {
+  assert.deepEqual(PUBLIC_LEGAL_PATHS.slice(), [
+    "/privacy",
+    "/privacy-policy",
+    "/terms",
+    "/terms-of-service",
+  ]);
+  assert.equal(isPublicLegalPath("/privacy"), true);
+  assert.equal(isPublicLegalPath("/privacy-policy"), true);
+  assert.equal(isPublicLegalPath("/terms"), true);
+  assert.equal(isPublicLegalPath("/terms-of-service"), true);
+  assert.equal(isPublicLegalPath("/privacy?from=login"), true);
+  assert.equal(isPublicLegalPath("/login"), false);
+  assert.equal(isPublicLegalPath("/"), false);
+  assert.equal(isPublicLegalPath("/executive-overview"), false);
+});
+
+test("counsel placeholders stay draft-safe", function () {
+  assert.equal(LEGAL_BRAND_NAME, "AskMike.AI");
+  assert.equal(LEGAL_PRODUCT_NAME, "Ask Mike");
+  assert.equal(LEGAL_COMPANY_LINE, "an MCubed company");
+  assert.equal(LEGAL_CONTACT_EMAIL, "mike@nipseytech.com");
+  assert.equal(LEGAL_EFFECTIVE_DATE, "TBD");
+});
+
+test("middleware allows public legal routes before the login bounce", function () {
+  const src = readFileSync(join(root, "middleware.ts"), "utf8");
+  assert.match(src, /isPublicLegalPath/);
+  assert.match(src, /from "\.\/app\/lib\/legal\/publicPaths"/);
+  const bounce = src.indexOf('redirectTo(req, "/login", "?callbackUrl="');
+  const allow = src.indexOf("isPublicLegalPath(path)");
+  assert.ok(allow >= 0 && bounce > allow, "public legal check must run before the unauthenticated login redirect");
+});
+
+test("AppShell keeps legal pages on bare chrome like login", function () {
+  const src = readFileSync(join(root, "app/components/AppShell.tsx"), "utf8");
+  assert.match(src, /isPublicLegalPath/);
+  assert.match(src, /isBareChrome/);
+});
+
+test("sign-in chrome has discreet Privacy and Terms links only", function () {
+  const auth = readFileSync(join(root, "app/components/AuthScreen.tsx"), "utf8");
+  const login = readFileSync(join(root, "app/login/page.tsx"), "utf8");
+  assert.match(auth, /href="\/privacy"/);
+  assert.match(auth, /href="\/terms"/);
+  assert.match(auth, /text-\[11px\]/);
+  assert.match(auth, /text-m-text-muted\/40/);
+  assert.match(auth, /aria-label="Legal"/);
+  assert.doesNotMatch(login, /DRAFT FOR COUNSEL/);
+  assert.doesNotMatch(login, /SOC ?2|HIPAA|zero data retention/i);
+  assert.doesNotMatch(auth, /SOC ?2|HIPAA/);
+});
+
+test("legal pages are draft placeholders for counsel, not certification claims", function () {
+  const chrome = readFileSync(join(root, "app/components/LegalDocument.tsx"), "utf8");
+  const privacy = readFileSync(join(root, "app/privacy/page.tsx"), "utf8");
+  const terms = readFileSync(join(root, "app/terms/page.tsx"), "utf8");
+  const aliasPrivacy = readFileSync(join(root, "app/privacy-policy/page.tsx"), "utf8");
+  const aliasTerms = readFileSync(join(root, "app/terms-of-service/page.tsx"), "utf8");
+  assert.match(chrome, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(chrome, /LEGAL_CONTACT_EMAIL/);
+  assert.match(privacy, /LEGAL_CONTACT_EMAIL/);
+  assert.match(terms, /LEGAL_CONTACT_EMAIL/);
+  assert.match(privacy, /LEGAL_BRAND_NAME/);
+  assert.match(terms, /LEGAL_PRODUCT_NAME/);
+  assert.doesNotMatch(chrome + privacy + terms, /SOC ?2|HIPAA/);
+  assert.match(aliasPrivacy, /redirect\("\/privacy"\)/);
+  assert.match(aliasTerms, /redirect\("\/terms"\)/);
+});

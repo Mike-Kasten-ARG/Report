@@ -7,6 +7,7 @@ import CollectionsShell from "./CollectionsShell";
 import Sidebar from "./Sidebar";
 import { ThemeProvider } from "./ThemeProvider";
 import { DemoModeHintProvider } from "../lib/demo/DemoModeHint";
+import { isPublicLegalPath } from "../lib/legal/publicPaths";
 import { isBareProductPath, isCollectionsPath } from "../lib/products";
 
 export default function AppShell({
@@ -17,7 +18,8 @@ export default function AppShell({
   initialDemoMode?: boolean;
 }) {
   const pathname = usePathname() || "";
-  const isBareChrome = pathname.startsWith("/login") || isBareProductPath(pathname);
+  const isBareChrome =
+    pathname.startsWith("/login") || isPublicLegalPath(pathname) || isBareProductPath(pathname);
   const isCollections = isCollectionsPath(pathname);
 
   return (

@@ -7,6 +7,7 @@
  */
 
 import type { IconName } from "../icons";
+import { isPublicLegalPath } from "../legal/publicPaths";
 import { mikes360HomeHref, mikes360NavSubtabs } from "../mikes360/catalog";
 
 export type NavSubtab = { name: string; path: string };
@@ -428,6 +429,7 @@ export function tabIdForPagePath(pathname: string): string | null {
   const path = pathname || "/";
   if (path === "/" || path === "/no-access" || path === "/forbidden") return null;
   if (path.startsWith("/login") || path.startsWith("/crm") || path.startsWith("/collections")) return null;
+  if (isPublicLegalPath(path)) return null;
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
     for (let j = 0; j < section.pathPrefixes.length; j++) {
