@@ -24,13 +24,31 @@ test("counsel markdown files exist for every pack doc", function () {
 test("rewrites counsel .md filenames to public /legal routes", function () {
   const src =
     "See [DPA](DPA.md) and `SUBPROCESSORS.md` plus [AI](AI-data-processing-one-pager.md) " +
-    "and [certs](certifications-roadmap.md) plus `OPENAI-MAM-CHECKLIST.md`.";
+    "and [certs](certifications-roadmap.md) plus `OPENAI-MAM-CHECKLIST.md` " +
+    "and [Privacy](privacy.md) plus [Terms](terms.md).";
   const next = rewriteLegalMdLinks(src);
   assert.match(next, /\]\(\/legal\/dpa\)/);
   assert.match(next, /\]\(\/legal\/subprocessors\)/);
   assert.match(next, /\]\(\/legal\/ai-data\)/);
   assert.match(next, /\]\(\/legal\/certifications\)/);
   assert.match(next, /\]\(\/legal\/openai-mam-checklist\)/);
+  assert.match(next, /\]\(\/privacy\)/);
+  assert.match(next, /\]\(\/terms\)/);
+});
+
+test("privacy and terms pages render counsel markdown", function () {
+  const privacy = readFileSync(join(legalDir, "privacy.md"), "utf8");
+  const terms = readFileSync(join(legalDir, "terms.md"), "utf8");
+  const privacyHtml = renderLegalMarkdown(privacy);
+  const termsHtml = renderLegalMarkdown(terms);
+  assert.match(privacyHtml, /<h1[^>]*>DRAFT FOR COUNSEL REVIEW/);
+  assert.match(termsHtml, /<h1[^>]*>DRAFT FOR COUNSEL REVIEW/);
+  assert.match(privacyHtml, /AskMike\.AI, an MCubed company/);
+  assert.match(termsHtml, /AskMike\.AI, an MCubed company/);
+  assert.match(privacyHtml, /href="\/legal\/dpa"/);
+  assert.match(privacyHtml, /href="\/legal\/subprocessors"/);
+  assert.match(termsHtml, /href="\/legal\/msa"/);
+  assert.doesNotMatch(privacy + terms, /SOC ?2|HIPAA|in progress/i);
 });
 
 test("certifications page is a not-pursuing posture, not a SOC 2 program", function () {

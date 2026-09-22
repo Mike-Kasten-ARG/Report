@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { AUTH_SUITE_NAME } from "../lib/brand";
 import {
-  AUTH_COMPANY_LINE,
-  AUTH_SUITE_NAME,
-} from "../lib/brand";
-import {
+  LEGAL_COMPANY_FULL,
   LEGAL_CONTACT_EMAIL,
   LEGAL_EFFECTIVE_DATE,
 } from "../lib/legal/publicPaths";
@@ -54,7 +52,7 @@ function LegalFooter() {
       <p className="mt-3">
         Questions:{" "}
         <a href={"mailto:" + LEGAL_CONTACT_EMAIL}>{LEGAL_CONTACT_EMAIL}</a>
-        . {AUTH_SUITE_NAME}, {AUTH_COMPANY_LINE}.
+        . {LEGAL_COMPANY_FULL}.
       </p>
     </footer>
   );
@@ -89,7 +87,7 @@ export function LegalDocument({ title, children }: LegalDocumentProps) {
             <>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">{title}</h1>
               <p className="mt-3 text-sm leading-relaxed text-m-text-muted">
-                {AUTH_SUITE_NAME} / Ask Mike, {AUTH_COMPANY_LINE}. Effective date: {LEGAL_EFFECTIVE_DATE}.
+                {LEGAL_COMPANY_FULL}. Effective date: {LEGAL_EFFECTIVE_DATE}.
               </p>
             </>
           ) : null}

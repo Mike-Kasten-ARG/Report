@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   LEGAL_BRAND_NAME,
+  LEGAL_COMPANY_FULL,
   LEGAL_COMPANY_LINE,
   LEGAL_CONTACT_EMAIL,
   LEGAL_EFFECTIVE_DATE,
@@ -44,6 +45,7 @@ test("counsel placeholders stay draft-safe", function () {
   assert.equal(LEGAL_BRAND_NAME, "AskMike.AI");
   assert.equal(LEGAL_PRODUCT_NAME, "Ask Mike");
   assert.equal(LEGAL_COMPANY_LINE, "an MCubed company");
+  assert.equal(LEGAL_COMPANY_FULL, "AskMike.AI, an MCubed company");
   assert.equal(LEGAL_CONTACT_EMAIL, "mike@nipseytech.com");
   assert.equal(LEGAL_EFFECTIVE_DATE, "TBD");
 });
@@ -83,15 +85,34 @@ test("legal pages are draft placeholders for counsel, not certification claims",
   const chrome = readFileSync(join(root, "app/components/LegalDocument.tsx"), "utf8");
   const privacy = readFileSync(join(root, "app/privacy/page.tsx"), "utf8");
   const terms = readFileSync(join(root, "app/terms/page.tsx"), "utf8");
+  const privacyMd = readFileSync(join(root, "content/legal/privacy.md"), "utf8");
+  const termsMd = readFileSync(join(root, "content/legal/terms.md"), "utf8");
+  const sources = readFileSync(join(root, "app/lib/legal/markdownSources.ts"), "utf8");
   const aliasPrivacy = readFileSync(join(root, "app/privacy-policy/page.tsx"), "utf8");
   const aliasTerms = readFileSync(join(root, "app/terms-of-service/page.tsx"), "utf8");
   assert.match(chrome, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(chrome, /LEGAL_COMPANY_FULL/);
   assert.match(chrome, /LEGAL_CONTACT_EMAIL/);
-  assert.match(privacy, /LEGAL_CONTACT_EMAIL/);
-  assert.match(terms, /LEGAL_CONTACT_EMAIL/);
-  assert.match(privacy, /LEGAL_BRAND_NAME/);
-  assert.match(terms, /LEGAL_PRODUCT_NAME/);
-  assert.doesNotMatch(chrome + privacy + terms, /SOC ?2|HIPAA/);
+  assert.match(privacy, /legalMarkdownForCanonical\("privacy"\)/);
+  assert.match(terms, /legalMarkdownForCanonical\("terms"\)/);
+  assert.match(privacy, /title="Privacy Policy"/);
+  assert.match(terms, /title="Terms of Service"/);
+  assert.match(privacy, /renderLegalMarkdown/);
+  assert.match(terms, /renderLegalMarkdown/);
+  assert.match(privacy, /stripCounselDraftHeading/);
+  assert.match(terms, /stripCounselDraftHeading/);
+  assert.match(sources, /content\/legal\/privacy\.md/);
+  assert.match(sources, /content\/legal\/terms\.md/);
+  assert.match(privacyMd, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(termsMd, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(privacyMd, /AskMike\.AI, an MCubed company/);
+  assert.match(termsMd, /AskMike\.AI, an MCubed company/);
+  assert.match(privacyMd, /mike@nipseytech\.com/);
+  assert.match(termsMd, /mike@nipseytech\.com/);
+  assert.ok((privacyMd.match(/^## /gm) || []).length >= 14, "privacy.md should be a full counsel draft");
+  assert.ok((termsMd.match(/^## /gm) || []).length >= 16, "terms.md should be a full counsel draft");
+  assert.doesNotMatch(privacy + terms + privacyMd + termsMd, /lorem ipsum/i);
+  assert.doesNotMatch(chrome + privacy + terms + privacyMd + termsMd, /SOC ?2|HIPAA|in progress/i);
   assert.match(aliasPrivacy, /redirect\("\/privacy"\)/);
   assert.match(aliasTerms, /redirect\("\/terms"\)/);
   const index = readFileSync(join(root, "app/legal/page.tsx"), "utf8");

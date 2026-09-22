@@ -1,6 +1,8 @@
 import { marked } from "marked";
 
 const MD_HREF: Record<string, string> = {
+  "privacy.md": "/privacy",
+  "terms.md": "/terms",
   "MSA.md": "/legal/msa",
   "DPA.md": "/legal/dpa",
   "SUBPROCESSORS.md": "/legal/subprocessors",

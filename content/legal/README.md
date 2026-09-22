@@ -4,6 +4,8 @@ Markdown sources for Coders 2–5. Rendering and middleware stay with those owne
 
 | File | Target route |
 |------|----------------|
+| `privacy.md` | `/privacy` |
+| `terms.md` | `/terms` |
 | `msa.md` | `/legal/msa` |
 | `dpa.md` | `/legal/dpa` |
 | `subprocessors.md` | `/legal/subprocessors` |
