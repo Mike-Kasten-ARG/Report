@@ -4,11 +4,18 @@ const MD_HREF: Record<string, string> = {
   "MSA.md": "/legal/msa",
   "DPA.md": "/legal/dpa",
   "SUBPROCESSORS.md": "/legal/subprocessors",
+  "subprocessors.md": "/legal/subprocessors",
   "AI-data-processing-one-pager.md": "/legal/ai-data",
+  "ai-data-processing-one-pager.md": "/legal/ai-data",
   "security-questionnaire-pack.md": "/legal/security",
   "certifications-roadmap.md": "/legal/certifications",
   "OPENAI-MAM-CHECKLIST.md": "/legal/openai-mam-checklist",
 };
+
+/** Chrome already shows the DRAFT banner; drop the matching counsel H1. */
+export function stripCounselDraftHeading(source: string): string {
+  return String(source || "").replace(/^#\s*DRAFT FOR COUNSEL REVIEW[^\n]*\n+/, "");
+}
 
 marked.setOptions({ gfm: true, breaks: false });
 

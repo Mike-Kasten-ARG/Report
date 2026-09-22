@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { LEGAL_DOCS } from "./docs";
-import { renderLegalMarkdown, rewriteLegalMdLinks } from "./renderMarkdown";
+import { renderLegalMarkdown, rewriteLegalMdLinks, stripCounselDraftHeading } from "./renderMarkdown";
 
 const legalDir = join(process.cwd(), "content/legal");
 
@@ -87,4 +87,28 @@ test("renders GFM tables and draft heading to HTML", function () {
   assert.match(html, /Vercel/);
   assert.match(html, /Neon/);
   assert.match(html, /OpenAI/);
+});
+
+test("Coder 4 routes load Coder 1 counsel markdown filenames", function () {
+  const ai = LEGAL_DOCS.find(function (doc) {
+    return doc.slug === "ai-data";
+  });
+  const security = LEGAL_DOCS.find(function (doc) {
+    return doc.slug === "security";
+  });
+  const subprocessors = LEGAL_DOCS.find(function (doc) {
+    return doc.slug === "subprocessors";
+  });
+  assert.ok(ai && security && subprocessors);
+  assert.equal(ai.file, "ai-data-processing-one-pager.md");
+  assert.equal(security.file, "security-questionnaire-pack.md");
+  assert.equal(subprocessors.file, "subprocessors.md");
+  assert.match(readFileSync(join(legalDir, ai.file), "utf8"), /AI Data Processing — One-Pager/);
+  assert.match(readFileSync(join(legalDir, security.file), "utf8"), /Vendor Security Questionnaire Pack/);
+  assert.match(readFileSync(join(legalDir, subprocessors.file), "utf8"), /Subprocessors List/);
+});
+
+test("strips the counsel draft H1 so chrome can own the banner", function () {
+  const src = "# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED\n\n## Purpose\n";
+  assert.equal(stripCounselDraftHeading(src), "## Purpose\n");
 });

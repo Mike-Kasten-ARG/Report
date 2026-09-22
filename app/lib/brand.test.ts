@@ -141,6 +141,9 @@ test("login gate uses AskMike.AI and the default blue/cyan palette", function ()
   assert.equal(isLoginGatePath("/terms-of-service"), true);
   assert.equal(isLoginGatePath("/legal"), true);
   assert.equal(isLoginGatePath("/legal/msa"), true);
+  assert.equal(isLoginGatePath("/legal/subprocessors"), true);
+  assert.equal(isLoginGatePath("/legal/ai-data"), true);
+  assert.equal(isLoginGatePath("/legal/security"), true);
   assert.equal(isLoginGatePath("/"), false);
   assert.equal(isLoginGatePath("/executive-overview"), false);
 });

@@ -34,14 +34,14 @@ export const LEGAL_DOCS: LegalDoc[] = [
     slug: "ai-data",
     title: "AI data processing",
     href: "/legal/ai-data",
-    file: "ai-data.md",
+    file: "ai-data-processing-one-pager.md",
     summary: "Plain-language explainer of AI feature data flows. Not a warranty.",
   },
   {
     slug: "security",
     title: "Security questionnaire pack",
     href: "/legal/security",
-    file: "security.md",
+    file: "security-questionnaire-pack.md",
     summary: "Draft vendor security Q&A. No fake certifications.",
   },
   {
