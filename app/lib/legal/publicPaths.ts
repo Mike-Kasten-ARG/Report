@@ -10,12 +10,13 @@ export const LEGAL_CONTACT_EMAIL = "mike@nipseytech.com";
 export const LEGAL_EFFECTIVE_DATE = "TBD";
 export const LEGAL_PUBLIC_SITE = "askmike.tools";
 
-/** Canonical public routes plus the aliases counsel / bookmarks may use. */
+/** Canonical public routes plus aliases. `/legal` covers the full counsel pack. */
 export const PUBLIC_LEGAL_PATHS = [
   "/privacy",
   "/privacy-policy",
   "/terms",
   "/terms-of-service",
+  "/legal",
 ] as const;
 
 export function isPublicLegalPath(pathname: string | null | undefined): boolean {

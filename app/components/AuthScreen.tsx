@@ -63,6 +63,10 @@ function AuthLegalLinks() {
       <Link href="/terms" className={linkClass}>
         Terms
       </Link>
+      <span aria-hidden="true">·</span>
+      <Link href="/legal" className={linkClass}>
+        Legal
+      </Link>
     </nav>
   );
 }

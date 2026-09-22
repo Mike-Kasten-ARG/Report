@@ -20,11 +20,20 @@ test("canonical legal paths and aliases are public", function () {
     "/privacy-policy",
     "/terms",
     "/terms-of-service",
+    "/legal",
   ]);
   assert.equal(isPublicLegalPath("/privacy"), true);
   assert.equal(isPublicLegalPath("/privacy-policy"), true);
   assert.equal(isPublicLegalPath("/terms"), true);
   assert.equal(isPublicLegalPath("/terms-of-service"), true);
+  assert.equal(isPublicLegalPath("/legal"), true);
+  assert.equal(isPublicLegalPath("/legal/msa"), true);
+  assert.equal(isPublicLegalPath("/legal/dpa"), true);
+  assert.equal(isPublicLegalPath("/legal/subprocessors"), true);
+  assert.equal(isPublicLegalPath("/legal/ai-data"), true);
+  assert.equal(isPublicLegalPath("/legal/security"), true);
+  assert.equal(isPublicLegalPath("/legal/certifications"), true);
+  assert.equal(isPublicLegalPath("/legal/openai-mam-checklist"), true);
   assert.equal(isPublicLegalPath("/privacy?from=login"), true);
   assert.equal(isPublicLegalPath("/login"), false);
   assert.equal(isPublicLegalPath("/"), false);
@@ -54,14 +63,17 @@ test("AppShell keeps legal pages on bare chrome like login", function () {
   assert.match(src, /isBareChrome/);
 });
 
-test("sign-in chrome has discreet Privacy and Terms links only", function () {
+test("sign-in chrome has discreet Privacy, Terms, and Legal links only", function () {
   const auth = readFileSync(join(root, "app/components/AuthScreen.tsx"), "utf8");
   const login = readFileSync(join(root, "app/login/page.tsx"), "utf8");
   assert.match(auth, /href="\/privacy"/);
   assert.match(auth, /href="\/terms"/);
+  assert.match(auth, /href="\/legal"/);
   assert.match(auth, /text-\[11px\]/);
   assert.match(auth, /text-m-text-muted\/40/);
   assert.match(auth, /aria-label="Legal"/);
+  assert.doesNotMatch(auth, /href="\/legal\/msa"/);
+  assert.doesNotMatch(auth, /Master Service Agreement|Data Processing Addendum|Subprocessors/);
   assert.doesNotMatch(login, /DRAFT FOR COUNSEL/);
   assert.doesNotMatch(login, /SOC ?2|HIPAA|zero data retention/i);
   assert.doesNotMatch(auth, /SOC ?2|HIPAA/);
@@ -82,4 +94,7 @@ test("legal pages are draft placeholders for counsel, not certification claims",
   assert.doesNotMatch(chrome + privacy + terms, /SOC ?2|HIPAA/);
   assert.match(aliasPrivacy, /redirect\("\/privacy"\)/);
   assert.match(aliasTerms, /redirect\("\/terms"\)/);
+  const index = readFileSync(join(root, "app/legal/page.tsx"), "utf8");
+  assert.match(index, /LEGAL_DOCS/);
+  assert.match(index, /href="\/privacy"/);
 });
