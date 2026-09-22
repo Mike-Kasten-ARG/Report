@@ -2,7 +2,7 @@
 
 **Document:** OpenAI org settings checklist (MAM / ZDR / data controls)  
 **Product:** AskMike.AI (askmike.tools)  
-**Company:** AskMike.AI, an MCubed company | Contact: mike@nipseytech.com  
+**Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
 **Status:** **STUB — FOR MIKE TO CONFIRM**  
 **Rule:** Do not claim MAM, ZDR, or related enterprise data controls in MSA/DPA/customer materials until items below are verified and counsel updates contract language.
 
@@ -45,7 +45,7 @@ Customer and counsel drafts currently assume **OpenAI API** with **default** abu
 
 ## Owner
 
-**Mike** — mike@nipseytech.com  
+**Owner:** Mike · legal/security contact: info@mcubedbi.net  
 When complete, notify counsel and update: AI-data-processing-one-pager.md, DPA.md, SUBPROCESSORS.md, security-questionnaire-pack.md.
 
 ---

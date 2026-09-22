@@ -3,7 +3,7 @@
 **Document:** Terms of Service  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company  
-**Contact:** mike@nipseytech.com  
+**Contact:** info@mcubedbi.net  
 **Effective date:** TBD  
 **Status:** Public draft for counsel hardening — not a binding contract  
 **Related:** `MSA.md`, `DPA.md`, `SUBPROCESSORS.md`, `AI-data-processing-one-pager.md`
@@ -16,7 +16,7 @@ These Terms of Service (“Terms”) describe a proposed agreement between **Ask
 
 They are a working draft for counsel. They are not a final or binding contract until counsel completes this draft and the parties agree to the reviewed terms, including any Order Form, Master Service Agreement, or Data Processing Addendum. A longer MSA draft is at `MSA.md`. If an executed MSA and these public Terms conflict, the executed MSA controls.
 
-Questions: **mike@nipseytech.com**.
+Questions: **info@mcubedbi.net**.
 
 ---
 
@@ -32,7 +32,7 @@ Access is limited to users Customer authorizes. Customer is responsible for its 
 
 Ask Mike provides business software tools, including BI, CRM, and Collections features, that Authorized Users access after signing in. Features available to a user depend on Customer’s tenant, licenses, and the access its administrator grants. We may update, add, or remove features as the product evolves, provided we do not materially reduce the core subscribed functionality except as an executed agreement allows.
 
-We do not guarantee uninterrupted availability. Planned maintenance, third-party outages, and issues in Customer-connected data sources can affect the Services. Support is available through **mike@nipseytech.com** unless a separate support schedule is signed.
+We do not guarantee uninterrupted availability. Planned maintenance, third-party outages, and issues in Customer-connected data sources can affect the Services. Support is available through **info@mcubedbi.net** unless a separate support schedule is signed.
 
 ---
 
@@ -46,7 +46,7 @@ Using AI features may send prompts and selected context to a model provider. See
 
 ## 5. Accounts and access
 
-- Each Authorized User must keep credentials confidential and notify us of suspected unauthorized use at mike@nipseytech.com.
+- Each Authorized User must keep credentials confidential and notify us of suspected unauthorized use at info@mcubedbi.net.
 - Customer administrators are responsible for granting and revoking tenant, product, and tab access, including promptly removing users who leave Customer’s organization.
 - We may suspend an account that we reasonably believe is compromised, used to attack the Services, or used in a way that risks other customers, after notice where practicable.
 
@@ -144,7 +144,7 @@ Governing law, venue, and dispute process are TBD. Counsel should insert the cho
 - Neither party may assign these Terms without consent, except to an affiliate or successor in a corporate transaction, with notice.
 - If a provision is unenforceable, the rest remains in effect.
 - Failure to enforce a provision is not a waiver.
-- Notices to Provider may be sent to **mike@nipseytech.com**. Notices to Customer may be sent to the administrator email on the account.
+- Notices to Provider may be sent to **info@mcubedbi.net**. Notices to Customer may be sent to the administrator email on the account.
 
 ---
 
@@ -157,7 +157,7 @@ We may post updated Terms at this URL. Counsel should describe when changes take
 ## 19. Contact
 
 **AskMike.AI, an MCubed company**  
-Email: mike@nipseytech.com  
+Email: info@mcubedbi.net  
 Public site: askmike.tools  
 Effective date: TBD  
 

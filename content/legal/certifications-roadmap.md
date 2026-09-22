@@ -2,7 +2,7 @@
 
 **Document:** Security certifications posture  
 **Product:** AskMike.AI (askmike.tools)  
-**Company:** AskMike.AI, an MCubed company | Contact: mike@nipseytech.com  
+**Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
 **Status:** Leadership decision (2026-09-22) — **SOC 2 / ISO not pursued**
 
 ---

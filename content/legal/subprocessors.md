@@ -2,7 +2,7 @@
 
 **Document:** Subprocessors List  
 **Product:** AskMike.AI (askmike.tools)  
-**Company:** AskMike.AI, an MCubed company | Contact: mike@nipseytech.com  
+**Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
 **Related:** DPA.md (Customer authorization & change-notice process)  
 **Last updated (draft):** 2026-09-22 (America/New_York)  
 **Status:** Working list for counsel / customer review — mark TBD items before execution
@@ -13,7 +13,7 @@
 
 This list identifies third parties that may Process Customer Personal Data on behalf of AskMike.AI in providing the Services. It is intended to be incorporated by reference into the DPA.
 
-Provider may update this list per the DPA notice process. Questions: **mike@nipseytech.com**.
+Provider may update this list per the DPA notice process. Questions: **info@mcubedbi.net**.
 
 ---
 
