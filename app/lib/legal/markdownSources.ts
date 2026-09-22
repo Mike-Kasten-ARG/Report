@@ -1,5 +1,5 @@
 import aiData from "../../../content/legal/ai-data.md";
-import certifications from "../../../content/legal/certifications.md";
+import certifications from "../../../content/legal/certifications-roadmap.md";
 import dpa from "../../../content/legal/dpa.md";
 import msa from "../../../content/legal/msa.md";
 import openaiMam from "../../../content/legal/openai-mam-checklist.md";

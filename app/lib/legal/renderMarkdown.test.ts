@@ -9,9 +9,11 @@ const legalDir = join(process.cwd(), "content/legal");
 
 test("counsel markdown files exist for every pack doc", function () {
   const files = readdirSync(legalDir);
+  const sources = readFileSync(join(process.cwd(), "app/lib/legal/markdownSources.ts"), "utf8");
   for (let i = 0; i < LEGAL_DOCS.length; i++) {
     const doc = LEGAL_DOCS[i];
     assert.ok(files.indexOf(doc.file) >= 0, doc.file);
+    assert.match(sources, new RegExp("content/legal/" + doc.file.replace(".", "\\.")));
     const src = readFileSync(join(legalDir, doc.file), "utf8");
     assert.match(src, /DRAFT FOR COUNSEL REVIEW/);
     assert.match(src, /mike@nipseytech\.com/);
@@ -20,11 +22,53 @@ test("counsel markdown files exist for every pack doc", function () {
 });
 
 test("rewrites counsel .md filenames to public /legal routes", function () {
-  const src = "See [DPA](DPA.md) and `SUBPROCESSORS.md` plus [AI](AI-data-processing-one-pager.md).";
+  const src =
+    "See [DPA](DPA.md) and `SUBPROCESSORS.md` plus [AI](AI-data-processing-one-pager.md) " +
+    "and [certs](certifications-roadmap.md) plus `OPENAI-MAM-CHECKLIST.md`.";
   const next = rewriteLegalMdLinks(src);
   assert.match(next, /\]\(\/legal\/dpa\)/);
   assert.match(next, /\]\(\/legal\/subprocessors\)/);
   assert.match(next, /\]\(\/legal\/ai-data\)/);
+  assert.match(next, /\]\(\/legal\/certifications\)/);
+  assert.match(next, /\]\(\/legal\/openai-mam-checklist\)/);
+});
+
+test("certifications page is a not-pursuing posture, not a SOC 2 program", function () {
+  const cert = LEGAL_DOCS.find(function (doc) {
+    return doc.slug === "certifications";
+  });
+  assert.ok(cert);
+  assert.equal(cert.file, "certifications-roadmap.md");
+  assert.equal(cert.href, "/legal/certifications");
+  const src = readFileSync(join(legalDir, cert.file), "utf8");
+  assert.match(src, /not obtained/i);
+  assert.match(src, /[Nn]ot pursu/);
+  assert.match(src, /DPA/);
+  assert.match(src, /[Ss]ecurity questionnaire/);
+  assert.match(src, /[Ss]ubprocessor/);
+  assert.doesNotMatch(src, /Phase [0-3]/);
+  assert.doesNotMatch(src, /aspirational program/i);
+  assert.doesNotMatch(src, /Timeline:\s*\*\*TBD\*\*/);
+  const html = renderLegalMarkdown(src);
+  assert.match(html, /href="\/legal\/dpa"/);
+  assert.match(html, /href="\/legal\/security"/);
+  assert.match(html, /href="\/legal\/subprocessors"/);
+});
+
+test("OpenAI MAM checklist is a stub and does not claim MAM enabled", function () {
+  const mam = LEGAL_DOCS.find(function (doc) {
+    return doc.slug === "openai-mam-checklist";
+  });
+  assert.ok(mam);
+  assert.equal(mam.file, "openai-mam-checklist.md");
+  assert.equal(mam.href, "/legal/openai-mam-checklist");
+  const src = readFileSync(join(legalDir, mam.file), "utf8");
+  assert.match(src, /STUB/);
+  assert.match(src, /Do not claim/);
+  assert.match(src, /not claimed/i);
+  assert.match(src, /\bTBD\b/);
+  assert.doesNotMatch(src, /MAM is enabled/i);
+  assert.doesNotMatch(src, /currently enabled/i);
 });
 
 test("renders GFM tables and draft heading to HTML", function () {

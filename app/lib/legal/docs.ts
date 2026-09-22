@@ -46,17 +46,19 @@ export const LEGAL_DOCS: LegalDoc[] = [
   },
   {
     slug: "certifications",
-    title: "Certifications roadmap",
+    title: "Security certifications",
     href: "/legal/certifications",
-    file: "certifications.md",
-    summary: "Honest SOC 2 / ISO planning template. None claimed today.",
+    file: "certifications-roadmap.md",
+    summary:
+      "SOC 2 and ISO are not obtained and not being pursued. Links to DPA, security pack, and subprocessors.",
   },
   {
     slug: "openai-mam-checklist",
     title: "OpenAI MAM / ZDR checklist",
     href: "/legal/openai-mam-checklist",
     file: "openai-mam-checklist.md",
-    summary: "Internal stub for Mike to confirm OpenAI org settings before any claim.",
+    summary:
+      "Internal stub for Mike. Do not claim MAM or ZDR is enabled until this checklist is confirmed.",
     internal: true,
   },
 ];
