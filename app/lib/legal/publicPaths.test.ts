@@ -95,6 +95,12 @@ test("legal pages are draft placeholders for counsel, not certification claims",
   assert.match(aliasPrivacy, /redirect\("\/privacy"\)/);
   assert.match(aliasTerms, /redirect\("\/terms"\)/);
   const index = readFileSync(join(root, "app/legal/page.tsx"), "utf8");
+  const slugPage = readFileSync(join(root, "app/legal/[slug]/page.tsx"), "utf8");
   assert.match(index, /LEGAL_DOCS/);
   assert.match(index, /href="\/privacy"/);
+  assert.match(index, /href="\/terms"/);
+  assert.doesNotMatch(index, /doc\.summary/);
+  assert.doesNotMatch(index, /SOC ?2|HIPAA|internal checklist|certifications-roadmap/i);
+  assert.match(slugPage, /title=\{doc\.title\}/);
+  assert.match(slugPage, /legalMarkdownForSlug/);
 });

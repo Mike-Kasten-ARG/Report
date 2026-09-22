@@ -36,7 +36,7 @@ export default function LegalDocPage({ params }: PageProps) {
   if (!doc || !source) notFound();
 
   return (
-    <LegalDocument>
+    <LegalDocument title={doc.title}>
       <div dangerouslySetInnerHTML={{ __html: renderLegalMarkdown(source) }} />
     </LegalDocument>
   );

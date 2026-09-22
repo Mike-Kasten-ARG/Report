@@ -28,28 +28,17 @@ export const metadata: Metadata = {
 export default function LegalIndexPage() {
   return (
     <LegalDocument title="Legal">
-      <p>
-        Public drafts for counsel. None of these documents is executed, and none is legal
-        advice. Privacy and Terms stay on their own routes; the rest of the pack lives here.
-      </p>
-      <h2>Site policies</h2>
       <ul>
         <li>
-          <Link href="/privacy">Privacy Policy</Link> — <code>/privacy</code>
+          <Link href="/privacy">Privacy Policy</Link>
         </li>
         <li>
-          <Link href="/terms">Terms of Service</Link> — <code>/terms</code>
+          <Link href="/terms">Terms of Service</Link>
         </li>
-      </ul>
-      <h2>Counsel pack</h2>
-      <ul>
         {LEGAL_DOCS.map(function (doc) {
           return (
             <li key={doc.slug}>
               <Link href={doc.href}>{doc.title}</Link>
-              {doc.internal ? " (internal checklist, still public as draft)" : ""}
-              {" — "}
-              {doc.summary} <code>{doc.href}</code>
             </li>
           );
         })}

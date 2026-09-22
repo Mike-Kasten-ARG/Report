@@ -71,6 +71,14 @@ test("OpenAI MAM checklist is a stub and does not claim MAM enabled", function (
   assert.doesNotMatch(src, /currently enabled/i);
 });
 
+test("MSA and DPA drafts stay marked for counsel and are not a SOC 2 roadmap", function () {
+  const msa = readFileSync(join(legalDir, "msa.md"), "utf8");
+  const dpa = readFileSync(join(legalDir, "dpa.md"), "utf8");
+  assert.match(msa, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(dpa, /DRAFT FOR COUNSEL REVIEW/);
+  assert.doesNotMatch(msa + dpa, /working toward|aspirational program|Phase 1 — SOC 2/i);
+});
+
 test("renders GFM tables and draft heading to HTML", function () {
   const src = readFileSync(join(legalDir, "subprocessors.md"), "utf8");
   const html = renderLegalMarkdown(src);

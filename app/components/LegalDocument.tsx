@@ -82,11 +82,11 @@ export function LegalDocument({ title, children }: LegalDocumentProps) {
             <BrandMark variant="sidebar" size="md" alt={AUTH_SUITE_NAME + " logo"} />
             <span className="text-sm font-semibold tracking-tight text-white">{AUTH_SUITE_NAME}</span>
           </Link>
+          <p className="mt-6 text-[11px] font-semibold uppercase tracking-[0.16em] text-m-accent">
+            DRAFT FOR COUNSEL REVIEW
+          </p>
           {title ? (
             <>
-              <p className="mt-6 text-[11px] font-semibold uppercase tracking-[0.16em] text-m-accent">
-                DRAFT FOR COUNSEL REVIEW
-              </p>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">{title}</h1>
               <p className="mt-3 text-sm leading-relaxed text-m-text-muted">
                 {AUTH_SUITE_NAME} / Ask Mike, {AUTH_COMPANY_LINE}. Effective date: {LEGAL_EFFECTIVE_DATE}.
@@ -95,15 +95,12 @@ export function LegalDocument({ title, children }: LegalDocumentProps) {
           ) : null}
         </header>
 
-        {title ? (
-          <aside className="mb-8 rounded-xl border border-m-accent/25 bg-m-accent/10 px-4 py-3 text-sm leading-relaxed text-m-text-muted">
-            <p>
-              This page is a readable placeholder for counsel to replace. It is not a final,
-              reviewed, or binding policy. Do not treat any statement here as a certification,
-              audit result, or completed legal review.
-            </p>
-          </aside>
-        ) : null}
+        <aside className="mb-8 rounded-xl border border-m-accent/25 bg-m-accent/10 px-4 py-3 text-sm leading-relaxed text-m-text-muted">
+          <p>
+            This document is a draft for counsel review. It is not executed, not legal advice,
+            and not a certification or audit result.
+          </p>
+        </aside>
 
         <article className={legalArticleClass}>{children}</article>
 
