@@ -69,6 +69,9 @@ test("force flag reuses session overlay — no second mapper, no NTE ALTER", fun
   assert.match(types, /forceDemo/);
   assert.doesNotMatch(types, /isDemo:/);
   assert.match(users, /force_demo/);
+  assert.doesNotMatch(users, /is_demo/);
+  assert.match(seed, /force_demo/);
+  assert.doesNotMatch(seed, /is_demo/);
   assert.match(hook, /canToggleDemoMode/);
   assert.match(sessionFlag, /forceDemo/);
   assert.match(controls, /data-demo-forced/);

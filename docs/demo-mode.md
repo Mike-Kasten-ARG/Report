@@ -40,7 +40,7 @@ Non-master, non-demo sessions always get `demoMode: false` and never see the tog
 
 Forced demo reuses `app/lib/demo/overlay.ts` — no second mapper. Detection lives in `app/lib/demo/forceFlag.ts`:
 
-1. Session / JWT `forceDemo` (optional DB column `users.is_demo` maps to it)
+1. Session / JWT `forceDemo` (optional DB column `users.force_demo` maps to it)
 2. Username `Demo` (always, case-insensitive), plus extras from env `DEMO_USERNAMES`
 
 That user is **not** Master. They do not get Ask Mike Admin / Master Settings. They do get:

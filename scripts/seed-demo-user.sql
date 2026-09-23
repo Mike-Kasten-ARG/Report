@@ -4,7 +4,7 @@
 --
 -- Creates / updates username Demo with password AskMike123.
 -- Overlay: Mike's Supply House (same mapper as Master Demo Mode).
--- App session flag is forceDemo. Optional users.is_demo maps to it.
+-- Durable flag: users.force_demo → session forceDemo.
 -- Username Demo alone is enough if the column is missing.
 --
 -- After this script: https://askmike.tools  →  Demo / AskMike123
@@ -16,9 +16,9 @@
 --   WHERE LOWER(TRIM(username)) = 'demo';
 
 ALTER TABLE public.users
-  ADD COLUMN IF NOT EXISTS is_demo boolean NOT NULL DEFAULT FALSE;
+  ADD COLUMN IF NOT EXISTS force_demo boolean NOT NULL DEFAULT FALSE;
 
-INSERT INTO public.users (username, password_hash, is_master, is_demo, active)
+INSERT INTO public.users (username, password_hash, is_master, force_demo, active)
 SELECT 'Demo', crypt('AskMike123', gen_salt('bf')), FALSE, TRUE, TRUE
 WHERE NOT EXISTS (
   SELECT 1 FROM public.users WHERE LOWER(TRIM(username)) = 'demo'
@@ -29,7 +29,7 @@ SET
   username = 'Demo',
   password_hash = crypt('AskMike123', gen_salt('bf')),
   is_master = FALSE,
-  is_demo = TRUE,
+  force_demo = TRUE,
   active = TRUE
 WHERE LOWER(TRIM(username)) = 'demo';
 

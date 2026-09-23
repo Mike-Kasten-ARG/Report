@@ -62,11 +62,7 @@ function mapUser(row: Record<string, unknown> | null | undefined): AuthUserRow |
     username: username,
     password_hash: str(row.password_hash) || str(row.hashed_password) || str(row.password),
     is_master: boolish(row.is_master) || boolish(row.isMaster),
-    force_demo:
-      boolish(row.force_demo) ||
-      boolish(row.forceDemo) ||
-      boolish(row.is_demo) ||
-      isForcedDemoUsername(username),
+    force_demo: boolish(row.force_demo) || boolish(row.forceDemo) || isForcedDemoUsername(username),
     active: row.active == null && row.is_active == null ? true : boolish(row.active) || boolish(row.is_active),
   };
 }

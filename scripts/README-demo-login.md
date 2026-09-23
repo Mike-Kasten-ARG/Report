@@ -20,4 +20,4 @@ SET password_hash = crypt('NEW_PASSWORD', gen_salt('bf')),
 WHERE LOWER(TRIM(username)) = 'demo';
 ```
 
-App flag is `forceDemo` (JWT / session). Optional DB column `users.is_demo` maps to it. Username `Demo` is also treated as forced-demo if the column is missing.
+App flag is `forceDemo` (JWT / session). Optional DB column `users.force_demo` maps to it (`forceDemo: true`). Username `Demo` is also treated as forced-demo if the column is missing.

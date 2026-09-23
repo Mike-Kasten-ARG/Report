@@ -9,7 +9,7 @@
  *   1. Session / JWT flag `forceDemo`
  *   2. Username `Demo` (always, case-insensitive), plus extras from env `DEMO_USERNAMES`
  *
- * Optional DB column `users.is_demo` is mapped to `forceDemo` at login.
+ * Optional DB column `users.force_demo` maps to session `forceDemo` at login.
  * No NTE_* ALTER.
  */
 
