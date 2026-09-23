@@ -33,9 +33,10 @@ SET
   active = TRUE
 WHERE LOWER(TRIM(username)) = 'demo';
 
--- Y&B membership (admin = typical demo tabs; null tab grants = all grantable).
+-- Y&B membership (readonly = explore, not admin-destructive).
+-- Missing membership_tab_permissions row = all current grantable BI tabs.
 INSERT INTO public.memberships (user_id, tenant_id, role)
-SELECT u.id, t.id, 'admin'
+SELECT u.id, t.id, 'readonly'
 FROM public.users u
 INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE
 WHERE LOWER(TRIM(u.username)) = 'demo'
@@ -44,6 +45,11 @@ WHERE LOWER(TRIM(u.username)) = 'demo'
     FROM public.memberships m
     WHERE m.user_id = u.id AND m.tenant_id = t.id
   );
+
+UPDATE public.memberships m
+SET role = 'readonly'
+FROM public.users u
+WHERE m.user_id = u.id AND LOWER(TRIM(u.username)) = 'demo';
 
 -- CRM book: manager + slsman='*' → full tenant (not Auth.js Master).
 INSERT INTO public.crm_user_salesman (user_id, tenant_id, slsman, role)

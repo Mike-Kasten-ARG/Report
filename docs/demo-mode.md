@@ -49,7 +49,7 @@ That user is **not** Master. They do not get Ask Mike Admin / Master Settings. T
 - Demo badge + company mark; **toggle hidden** (`data-demo-forced="true"`)
 - BI + CRM + Collections product access (even when YB `tenant_product_access` is BI-only)
 - CRM **manager · full book** (not Master admin)
-- Typical admin membership tabs on the Y&B tenant (all grantable tabs when `allowedTabs` is null)
+- Explore membership on the Y&B tenant (`readonly`; all grantable tabs when `allowedTabs` is null)
 
 Masters keep the existing toggle. A leftover Master “off” cookie is overwritten to `1` for the demo login so first paint does not flash Y&B.
 
@@ -73,7 +73,7 @@ Optional: set `DEMO_USERNAMES=demo,partner` to treat extra usernames as forced-d
 2. Sign in at https://askmike.tools as `Demo` / `AskMike123`.
 3. Confirm BI / CRM / Collections switcher, Mike's Supply House chrome, **no** Demo toggle, and no Y&B wordmark.
 
-**Also works without the column:** Ask Mike Admin → Users → create username `Demo`, password `AskMike123`, **not** Master, membership on the **yb** tenant, role `admin`, leave tab grants at the default (all). The username alone forces overlay + products.
+**Also works without the column:** Ask Mike Admin → Users → create username `Demo`, password `AskMike123`, **not** Master, membership on the **yb** tenant, role `readonly`, leave tab grants at the default (all). The username alone forces overlay + products.
 
 Internal rotate notes: [`scripts/README-demo-login.md`](../scripts/README-demo-login.md).
 
