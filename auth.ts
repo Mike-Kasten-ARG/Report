@@ -197,7 +197,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
       token.forceDemo = isForcedDemoUser({
-        forceDemo: token.forceDemo,
+        // Auth.js JWT is Record<string, unknown> & JWT → forceDemo widens to unknown
+        forceDemo: !!token.forceDemo,
         username: String(token.username || ""),
       });
       const resolved = resolveSessionDemoMode({
