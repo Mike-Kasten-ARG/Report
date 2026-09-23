@@ -55,10 +55,10 @@ test("Master-only gate: demoMode is ignored unless isMaster", function () {
 });
 
 test("forced demo user overlay is on without Master and ignores demoMode false", function () {
-  assert.equal(demoEnabledFromUser({ isDemo: true, isMaster: false, demoMode: false }), true);
-  assert.equal(demoEnabledFromUser({ is_demo: true, username: "pat" }), true);
+  assert.equal(demoEnabledFromUser({ forceDemo: true, isMaster: false, demoMode: false }), true);
+  assert.equal(demoEnabledFromUser({ force_demo: true, username: "pat" }), true);
   assert.equal(demoEnabledFromUser({ username: "demo", demoMode: false }), true);
-  assert.equal(demoEnabledFromUserOrHint({ isDemo: true, isMaster: false, demoMode: false }, false), true);
+  assert.equal(demoEnabledFromUserOrHint({ forceDemo: true, isMaster: false, demoMode: false }, false), true);
 });
 
 test("same real id always maps to the same fictional customer", function () {

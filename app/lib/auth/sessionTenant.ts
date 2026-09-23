@@ -14,7 +14,7 @@ export type SessionTenant = {
   userId: string;
   username: string;
   isMaster: boolean;
-  isDemo?: boolean;
+  forceDemo?: boolean;
   tenantId: string;
   tenantCompanyTag: string;
   tenantName: string;
@@ -114,7 +114,7 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     userId: user.userId,
     username: user.username,
     isMaster: !!user.isMaster,
-    isDemo: !!user.isDemo,
+    forceDemo: !!user.forceDemo,
     tenantId: tenantId,
     tenantCompanyTag: tenantCompanyTag,
     tenantName: String(user.tenantName || "").trim(),
@@ -153,7 +153,7 @@ export async function requireApiTenant(request: Request): Promise<
       !canAccessProduct(
         {
           isMaster: tenant.isMaster,
-          isDemo: !!tenant.isDemo,
+          forceDemo: !!tenant.forceDemo,
           username: tenant.username,
           allowedProducts: tenant.allowedProducts,
         },
@@ -257,7 +257,7 @@ export async function requireMasterAdmin(): Promise<
       userId: gated.userId,
       username: gated.username,
       isMaster: true,
-      isDemo: !!(user && user.isDemo),
+      forceDemo: !!(user && user.forceDemo),
       tenantId: tenantId,
       tenantCompanyTag: tenantCompanyTag,
       tenantName: String((user && user.tenantName) || "").trim(),
@@ -285,7 +285,7 @@ export async function requireProductSession(
   }
   const access = {
     isMaster: !!user.isMaster,
-    isDemo: !!user.isDemo,
+    forceDemo: !!user.forceDemo,
     username: user.username,
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
   };

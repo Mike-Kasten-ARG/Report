@@ -127,8 +127,8 @@ export function sessionAllowsDemoProducts(
     | {
         isMaster?: boolean;
         is_master?: boolean;
-        isDemo?: boolean;
-        is_demo?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
         username?: string | null;
       }
     | null
@@ -142,8 +142,8 @@ export function effectiveAllowedProducts(
     | {
         isMaster?: boolean;
         is_master?: boolean;
-        isDemo?: boolean;
-        is_demo?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
         username?: string | null;
         allowedProducts?: string[] | null;
       }
@@ -160,8 +160,8 @@ export function canAccessProduct(
     | {
         isMaster?: boolean;
         is_master?: boolean;
-        isDemo?: boolean;
-        is_demo?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
         username?: string | null;
         allowedProducts?: string[] | null;
       }

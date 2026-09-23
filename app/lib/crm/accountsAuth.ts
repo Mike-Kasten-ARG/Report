@@ -27,11 +27,11 @@ export async function resolveSessionCrmScope(opts?: {
   const user = session && session.user;
   const tenantId = opts && opts.tenantId ? opts.tenantId : await crmAccountsTenantId();
   const isMaster = opts && opts.isMaster != null ? opts.isMaster : !!(user && user.isMaster);
-  const isDemo = isForcedDemoUser(user);
+  const forceDemo = isForcedDemoUser(user);
   const companyTag = (opts && opts.companyTag) || (user && user.tenantCompanyTag) || "";
   const live = await resolveStoredCrmBookScope({
     isMaster: isMaster,
-    isDemo: isDemo,
+    forceDemo: forceDemo,
     userId: (opts && opts.userId) || (user && user.userId) || "",
     username: (opts && opts.username) || (user && user.username) || "",
     tenantId: tenantId,

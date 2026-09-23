@@ -50,13 +50,13 @@ function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } |
 
 function productAccess(user: {
   isMaster?: boolean;
-  isDemo?: boolean;
+  forceDemo?: boolean;
   username?: string;
   allowedProducts?: string[] | null;
 } | undefined) {
   return {
     isMaster: !!(user && user.isMaster),
-    isDemo: !!(user && user.isDemo),
+    forceDemo: !!(user && user.forceDemo),
     username: user && user.username,
     allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts : null,
   };

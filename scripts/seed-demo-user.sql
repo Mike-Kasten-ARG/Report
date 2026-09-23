@@ -2,26 +2,32 @@
 -- Run as neondb_owner on BI DATABASE_URL (steep-mode / neondb).
 -- Do NOT run against CRM_DATABASE_URL. Do NOT ALTER nte_*.
 --
--- Creates / updates username `demo` with password DemoMike2026!
+-- Creates / updates username Demo with password AskMike123.
 -- Overlay: Mike's Supply House (same mapper as Master Demo Mode).
--- The app also treats username `demo` as forced-demo if is_demo is missing.
+-- App session flag is forceDemo. Optional users.is_demo maps to it.
+-- Username Demo alone is enough if the column is missing.
 --
--- After this script: https://askmike.tools  →  demo / DemoMike2026!
+-- After this script: https://askmike.tools  →  Demo / AskMike123
 -- Do not put these credentials on public legal pages.
+--
+-- Rotate password later (owner, same session):
+--   UPDATE public.users
+--   SET password_hash = crypt('NEW_PASSWORD', gen_salt('bf'))
+--   WHERE LOWER(TRIM(username)) = 'demo';
 
--- Optional flag column. App maps it when present; username `demo` is enough without it.
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS is_demo boolean NOT NULL DEFAULT FALSE;
 
 INSERT INTO public.users (username, password_hash, is_master, is_demo, active)
-SELECT 'demo', crypt('DemoMike2026!', gen_salt('bf')), FALSE, TRUE, TRUE
+SELECT 'Demo', crypt('AskMike123', gen_salt('bf')), FALSE, TRUE, TRUE
 WHERE NOT EXISTS (
   SELECT 1 FROM public.users WHERE LOWER(TRIM(username)) = 'demo'
 );
 
 UPDATE public.users
 SET
-  password_hash = crypt('DemoMike2026!', gen_salt('bf')),
+  username = 'Demo',
+  password_hash = crypt('AskMike123', gen_salt('bf')),
   is_master = FALSE,
   is_demo = TRUE,
   active = TRUE
@@ -40,7 +46,6 @@ WHERE LOWER(TRIM(u.username)) = 'demo'
   );
 
 -- CRM book: manager + slsman='*' → full tenant (not Auth.js Master).
--- Table is LIVE. Do not CREATE. Skip if the table is missing.
 INSERT INTO public.crm_user_salesman (user_id, tenant_id, slsman, role)
 SELECT u.id, t.id, '*', 'manager'
 FROM public.users u
@@ -52,5 +57,5 @@ WHERE LOWER(TRIM(u.username)) = 'demo'
     WHERE r.user_id = u.id AND r.tenant_id = t.id AND r.slsman = '*'
   );
 
--- Product entitlements stay tenant-level. The app forces BI+CRM+Collections
--- for this user so YB can remain BI-only for everyone else.
+-- Product entitlements stay tenant-level. The app sets forceDemo users to
+-- BI + CRM + Collections so YB can remain BI-only for everyone else.

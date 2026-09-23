@@ -124,8 +124,8 @@ export function demoEnabledFromUser(
     | {
         isMaster?: boolean;
         is_master?: boolean;
-        isDemo?: boolean;
-        is_demo?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
         username?: string | null;
         name?: string | null;
         demoMode?: boolean;
@@ -145,8 +145,8 @@ export function demoEnabledFromUserOrHint(
     | {
         isMaster?: boolean;
         is_master?: boolean;
-        isDemo?: boolean;
-        is_demo?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
         username?: string | null;
         name?: string | null;
         demoMode?: boolean;

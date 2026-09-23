@@ -12,7 +12,7 @@ export async function requireProductPage(productId: ProductAccessId) {
   }
   const access = {
     isMaster: !!(user && user.isMaster),
-    isDemo: !!(user && user.isDemo),
+    forceDemo: !!(user && user.forceDemo),
     username: user && user.username,
     allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts : null,
   };

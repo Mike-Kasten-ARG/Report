@@ -53,7 +53,7 @@ test("CRM roles parse salesperson/manager/master", function () {
 test("forced demo login sees manager full book — not Master admin", function () {
   const demo = resolveCrmBookScope({
     isMaster: false,
-    isDemo: true,
+    forceDemo: true,
     rows: [{ slsman: "CT", role: "salesperson" }],
   });
   assert.deepEqual(demo, { role: "manager", salesmanKeys: null, customerNums: null });
@@ -62,7 +62,7 @@ test("forced demo login sees manager full book — not Master admin", function (
   assert.notEqual(crmBookModeBadge(demo).label, "Master · all");
   const masterWins = resolveCrmBookScope({
     isMaster: true,
-    isDemo: true,
+    forceDemo: true,
     rows: [{ slsman: "CT", role: "salesperson" }],
   });
   assert.equal(masterWins.role, "master");

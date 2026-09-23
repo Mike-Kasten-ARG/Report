@@ -16,7 +16,7 @@ export function useDemoMode() {
   const stored = typeof document !== "undefined" ? readRawClientDemoValue() : undefined;
   const enabled = resolveClientDemoMode({
     isMaster: !!(user && user.isMaster),
-    isDemo: forced,
+    forceDemo: forced,
     sessionDemoMode: !!(user && user.demoMode),
     hint: hint,
     cookieValue: stored,

@@ -27,7 +27,7 @@ export function demoFlagFromUpdatePayload(session: unknown): boolean | undefined
 export type ResolveDemoModeInput = {
   isMaster: boolean;
   /** Forced customer-demo login — overlay always on, toggle ignored. */
-  isDemo?: boolean;
+  forceDemo?: boolean;
   tokenDemoMode?: unknown;
   trigger?: string;
   session?: unknown;
@@ -56,7 +56,7 @@ export function resolveForcedDemoMode(input: Pick<ResolveDemoModeInput, "cookieV
  * Session Demo Mode. Forced demo users stay on. Masters keep cookie / JWT toggle.
  */
 export function resolveSessionDemoMode(input: ResolveDemoModeInput): ResolveDemoModeResult {
-  if (input.isDemo) return resolveForcedDemoMode(input);
+  if (input.forceDemo) return resolveForcedDemoMode(input);
   return resolveMasterDemoMode(input);
 }
 
@@ -70,7 +70,7 @@ export function resolveSessionDemoMode(input: ResolveDemoModeInput): ResolveDemo
  * Non-master (and non-forced) is always off.
  */
 export function resolveMasterDemoMode(input: ResolveDemoModeInput): ResolveDemoModeResult {
-  if (input.isDemo) return resolveForcedDemoMode(input);
+  if (input.forceDemo) return resolveForcedDemoMode(input);
   if (!input.isMaster) {
     const fromUpdate = input.trigger === "update" ? demoFlagFromUpdatePayload(input.session) : undefined;
     return { demoMode: false, shouldWriteCookie: fromUpdate !== undefined };
@@ -98,13 +98,13 @@ export function demoCookieStoreValue(enabled: boolean): "1" | "0" {
  */
 export function resolveClientDemoMode(input: {
   isMaster: boolean;
-  isDemo?: boolean;
+  forceDemo?: boolean;
   sessionDemoMode?: boolean;
   hint?: boolean;
   cookieValue?: string | null;
   pending?: boolean;
 }): boolean {
-  if (input.isDemo) return true;
+  if (input.forceDemo) return true;
   if (input.pending) {
     if (input.cookieValue != null && String(input.cookieValue).trim() !== "") {
       return parseDemoFlag(input.cookieValue);

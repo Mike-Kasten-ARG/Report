@@ -89,7 +89,7 @@ test("missing cookie falls back to JWT; non-master is always off", function () {
 test("forced demo login stays on and overwrites a leftover off cookie", function () {
   const leftover = resolveSessionDemoMode({
     isMaster: false,
-    isDemo: true,
+    forceDemo: true,
     tokenDemoMode: false,
     cookieValue: "0",
     trigger: "update",
@@ -101,7 +101,7 @@ test("forced demo login stays on and overwrites a leftover off cookie", function
 
   const alreadyOn = resolveSessionDemoMode({
     isMaster: false,
-    isDemo: true,
+    forceDemo: true,
     cookieValue: "1",
   });
   assert.equal(alreadyOn.demoMode, true);
@@ -110,7 +110,7 @@ test("forced demo login stays on and overwrites a leftover off cookie", function
   assert.equal(
     resolveMasterDemoMode({
       isMaster: true,
-      isDemo: true,
+      forceDemo: true,
       tokenDemoMode: false,
       cookieValue: "0",
       trigger: "update",
@@ -136,7 +136,7 @@ test("client Demo Mode keeps cookie 1 after session hydrates false", function ()
   assert.equal(resolveClientDemoMode({ isMaster: false, sessionDemoMode: true, cookieValue: "1" }), false);
   assert.equal(resolveClientDemoMode({ isMaster: false, pending: true, hint: true }), true);
   assert.equal(
-    resolveClientDemoMode({ isMaster: false, isDemo: true, sessionDemoMode: false, cookieValue: "0" }),
+    resolveClientDemoMode({ isMaster: false, forceDemo: true, sessionDemoMode: false, cookieValue: "0" }),
     true
   );
 });

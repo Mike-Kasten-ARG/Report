@@ -7,7 +7,7 @@ declare module "next-auth" {
       username: string;
       isMaster: boolean;
       /** Forced customer-demo login. Overlay always on; toggle hidden. */
-      isDemo: boolean;
+      forceDemo: boolean;
       /** Demo overlay. True for forced demo users, or Master when toggled on. */
       demoMode: boolean;
       tenantId: string | null;
@@ -26,7 +26,7 @@ declare module "next-auth" {
     userId: string;
     username: string;
     isMaster: boolean;
-    isDemo: boolean;
+    forceDemo: boolean;
     demoMode: boolean;
     tenantId: string | null;
     tenantCompanyTag: string | null;
@@ -43,7 +43,7 @@ declare module "next-auth/jwt" {
     userId: string;
     username: string;
     isMaster: boolean;
-    isDemo: boolean;
+    forceDemo: boolean;
     demoMode: boolean;
     tenantId: string | null;
     tenantCompanyTag: string | null;

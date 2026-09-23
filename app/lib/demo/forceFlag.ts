@@ -1,18 +1,20 @@
 /**
- * User-level Demo Mode force flag.
+ * User-level forced Demo Mode (`forceDemo`).
  *
  * Dedicated customer-demo logins reuse the same Mike's Supply House overlay as
  * Master Demo Mode. Overlay stays on for the whole session and the toggle is
  * hidden. Masters keep the existing cookie / JWT toggle.
  *
  * Detection (first match wins):
- *   1. Session / users flag `isDemo` / `is_demo`
- *   2. Username `demo` (always), plus extras from env `DEMO_USERNAMES`
+ *   1. Session / JWT flag `forceDemo`
+ *   2. Username `Demo` (always, case-insensitive), plus extras from env `DEMO_USERNAMES`
  *
- * No NTE_* ALTER. `users.is_demo` is optional — owner SQL can add it.
+ * Optional DB column `users.is_demo` is mapped to `forceDemo` at login.
+ * No NTE_* ALTER.
  */
 
 export const DEFAULT_DEMO_USERNAME = "demo";
+export const SEEDED_DEMO_USERNAME = "Demo";
 export const DEMO_USERNAMES_ENV = "DEMO_USERNAMES";
 
 function str(value: unknown): string {
@@ -25,7 +27,7 @@ function boolish(value: unknown): boolean {
   return s === "t" || s === "true" || s === "1" || s === "yes" || s === "y";
 }
 
-/** Comma / space / semicolon list. Always includes the seeded `demo` login. */
+/** Comma / space / semicolon list. Always includes the seeded Demo login. */
 export function parseDemoUsernames(raw?: string | null): string[] {
   const out: string[] = [DEFAULT_DEMO_USERNAME];
   const seen: Record<string, boolean> = { [DEFAULT_DEMO_USERNAME]: true };
@@ -58,8 +60,8 @@ export function isForcedDemoUsername(
 }
 
 export type DemoForceUser = {
-  isDemo?: boolean;
-  is_demo?: boolean;
+  forceDemo?: boolean;
+  force_demo?: boolean;
   username?: string | null;
   name?: string | null;
 } | null | undefined;
@@ -69,7 +71,7 @@ export function isForcedDemoUser(
   env: NodeJS.Dict<string> | undefined = typeof process !== "undefined" ? process.env : undefined
 ): boolean {
   if (!user) return false;
-  if (boolish(user.isDemo) || boolish(user.is_demo)) return true;
+  if (boolish(user.forceDemo) || boolish(user.force_demo)) return true;
   return isForcedDemoUsername(user.username || user.name || "", env);
 }
 

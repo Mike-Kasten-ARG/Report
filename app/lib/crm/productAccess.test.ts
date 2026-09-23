@@ -7,7 +7,7 @@ test("master CRM access matches current LIVE gate", function () {
   assert.equal(canAccessCrmProduct({ is_master: true }), true);
   assert.equal(canAccessCrmProduct({ isMaster: true, tenantFlags: { crm: false } }), true);
   assert.equal(canAccessCrmProduct({ isMaster: false }), false);
-  assert.equal(canAccessCrmProduct({ isMaster: false, isDemo: true }), true);
+  assert.equal(canAccessCrmProduct({ isMaster: false, forceDemo: true }), true);
   assert.equal(canAccessCrmProduct({}), false);
 });
 
@@ -46,6 +46,6 @@ test("allowedProducts from tenant-auth #201 unlocks CRM for non-master", functio
   assert.equal(canAccessCrmProduct({ isMaster: false, allowedProducts: ["bi", "crm"] }), true);
   assert.equal(canAccessCrmProduct({ isMaster: false, allowedProducts: ["bi"] }), false);
   assert.equal(canAccessCrmProduct({ isMaster: true, allowedProducts: ["bi"] }), true);
-  assert.equal(canAccessCrmProduct({ isMaster: false, isDemo: true, allowedProducts: ["bi"] }), true);
+  assert.equal(canAccessCrmProduct({ isMaster: false, forceDemo: true, allowedProducts: ["bi"] }), true);
   assert.equal(canAccessCrmProduct({ isMaster: false, username: "demo" }), true);
 });

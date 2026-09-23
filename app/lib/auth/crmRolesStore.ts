@@ -124,7 +124,7 @@ export async function loadSoCustomerNums(opts: {
 
 export async function resolveStoredCrmBookScope(opts: {
   isMaster?: boolean;
-  isDemo?: boolean;
+  forceDemo?: boolean;
   userId: string;
   tenantId: string;
   companyTag?: string | null;
@@ -133,7 +133,7 @@ export async function resolveStoredCrmBookScope(opts: {
   if (opts.isMaster) {
     return { role: "master", salesmanKeys: null, customerNums: null };
   }
-  if (opts.isDemo) {
+  if (opts.forceDemo) {
     return { role: "manager", salesmanKeys: null, customerNums: null };
   }
   const rows = await loadCrmUserSalesmanRows(opts.userId, opts.tenantId);
