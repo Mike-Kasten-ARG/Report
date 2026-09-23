@@ -1,4 +1,5 @@
 import { getSql } from "../db";
+import { isForcedDemoUsername } from "../demo/forceFlag";
 import { hashPassword, verifyPassword } from "./passwords";
 import { DEFAULT_MEMBERSHIP_ROLE, isMembershipRole, parseMembershipRole, type MembershipRole } from "./roles";
 import {
@@ -20,6 +21,7 @@ export type AuthUserRow = {
   username: string;
   password_hash: string;
   is_master: boolean;
+  is_demo: boolean;
   active: boolean;
 };
 
@@ -60,6 +62,7 @@ function mapUser(row: Record<string, unknown> | null | undefined): AuthUserRow |
     username: username,
     password_hash: str(row.password_hash) || str(row.hashed_password) || str(row.password),
     is_master: boolish(row.is_master) || boolish(row.isMaster),
+    is_demo: boolish(row.is_demo) || boolish(row.isDemo) || isForcedDemoUsername(username),
     active: row.active == null && row.is_active == null ? true : boolish(row.active) || boolish(row.is_active),
   };
 }

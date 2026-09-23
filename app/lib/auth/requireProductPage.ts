@@ -12,6 +12,8 @@ export async function requireProductPage(productId: ProductAccessId) {
   }
   const access = {
     isMaster: !!(user && user.isMaster),
+    isDemo: !!(user && user.isDemo),
+    username: user && user.username,
     allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts : null,
   };
   if (canAccessProduct(access, productId)) return;

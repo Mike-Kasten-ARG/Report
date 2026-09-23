@@ -26,6 +26,8 @@ export function demoFlagFromUpdatePayload(session: unknown): boolean | undefined
 
 export type ResolveDemoModeInput = {
   isMaster: boolean;
+  /** Forced customer-demo login — overlay always on, toggle ignored. */
+  isDemo?: boolean;
   tokenDemoMode?: unknown;
   trigger?: string;
   session?: unknown;
@@ -40,15 +42,35 @@ export type ResolveDemoModeResult = {
 };
 
 /**
+ * Forced demo login: overlay always on. Cookie 0 from a prior Master session
+ * is overwritten so first paint does not flash Y&B. Updates cannot turn it off.
+ */
+export function resolveForcedDemoMode(input: Pick<ResolveDemoModeInput, "cookieValue">): ResolveDemoModeResult {
+  const raw = input.cookieValue;
+  const present = raw != null && String(raw).trim() !== "";
+  const cookieOn = present && parseDemoFlag(raw);
+  return { demoMode: true, shouldWriteCookie: !cookieOn };
+}
+
+/**
+ * Session Demo Mode. Forced demo users stay on. Masters keep cookie / JWT toggle.
+ */
+export function resolveSessionDemoMode(input: ResolveDemoModeInput): ResolveDemoModeResult {
+  if (input.isDemo) return resolveForcedDemoMode(input);
+  return resolveMasterDemoMode(input);
+}
+
+/**
  * Master Demo Mode source of truth.
  *
  * 1. Explicit session `update()` wins (and must be written to the cookie).
  * 2. Else a present cookie wins — Auth.js may return demoMode:false on POST
  *    while leaving the JWT cookie at true; GET must not revive ON from JWT.
  * 3. Else the JWT flag.
- * Non-master is always off.
+ * Non-master (and non-forced) is always off.
  */
 export function resolveMasterDemoMode(input: ResolveDemoModeInput): ResolveDemoModeResult {
+  if (input.isDemo) return resolveForcedDemoMode(input);
   if (!input.isMaster) {
     const fromUpdate = input.trigger === "update" ? demoFlagFromUpdatePayload(input.session) : undefined;
     return { demoMode: false, shouldWriteCookie: fromUpdate !== undefined };
@@ -76,11 +98,13 @@ export function demoCookieStoreValue(enabled: boolean): "1" | "0" {
  */
 export function resolveClientDemoMode(input: {
   isMaster: boolean;
+  isDemo?: boolean;
   sessionDemoMode?: boolean;
   hint?: boolean;
   cookieValue?: string | null;
   pending?: boolean;
 }): boolean {
+  if (input.isDemo) return true;
   if (input.pending) {
     if (input.cookieValue != null && String(input.cookieValue).trim() !== "") {
       return parseDemoFlag(input.cookieValue);

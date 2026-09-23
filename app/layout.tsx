@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import Script from "next/script";
 import "./globals.css";
+import { auth } from "../auth";
 import AppShell from "./components/AppShell";
+import { isForcedDemoUser } from "./lib/demo/forceFlag";
 import { DEMO_COOKIE, parseDemoFlag } from "./lib/demo/persist";
 import { THEME_BOOTSTRAP_SCRIPT, THEME_COOKIE } from "./lib/theme/apply";
 import { normalizeThemeId } from "./lib/theme/schemes";
@@ -28,7 +30,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
@@ -36,7 +38,9 @@ export default function RootLayout({
   const cookieStore = cookies();
   const cookieTheme = cookieStore.get(THEME_COOKIE)?.value;
   const themeId = normalizeThemeId(cookieTheme);
-  const initialDemoMode = parseDemoFlag(cookieStore.get(DEMO_COOKIE)?.value);
+  const session = await auth();
+  const initialDemoMode =
+    isForcedDemoUser(session && session.user) || parseDemoFlag(cookieStore.get(DEMO_COOKIE)?.value);
 
   return (
     <html lang="en" data-theme={themeId} suppressHydrationWarning>

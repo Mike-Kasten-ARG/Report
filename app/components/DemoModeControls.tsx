@@ -69,7 +69,7 @@ export function DemoToggle({ compact = false, className = "" }: { compact?: bool
   );
 }
 
-/** Master-only cluster: toggle always, badge + company wordmark when on. */
+/** Master toggle plus badge/wordmark. Forced demo users get badge/wordmark only. */
 export function DemoChromeCluster({
   compact = false,
   layout = "inline",
@@ -78,7 +78,7 @@ export function DemoChromeCluster({
   layout?: "inline" | "rail";
 }) {
   const { allowed, enabled } = useDemoMode();
-  if (!allowed) return null;
+  if (!allowed && !enabled) return null;
   const rail = layout === "rail";
   return (
     <div
@@ -89,8 +89,9 @@ export function DemoChromeCluster({
       }
       data-testid="demo-mode-chrome"
       data-demo-layout={layout}
+      data-demo-forced={allowed ? undefined : "true"}
     >
-      <DemoToggle compact={compact} className={rail && !compact ? "min-h-9 px-3" : ""} />
+      {allowed ? <DemoToggle compact={compact} className={rail && !compact ? "min-h-9 px-3" : ""} /> : null}
       {enabled ? <DemoBadge /> : null}
       {enabled && !compact ? <DemoCompanyMark className="hidden max-w-[9rem] sm:inline" /> : null}
     </div>
@@ -99,8 +100,8 @@ export function DemoChromeCluster({
 
 /** Own row under the BI / Collections wordmark so the logo cannot cover the switch. */
 export function DemoSidebarSlot({ collapsed = false }: { collapsed?: boolean }) {
-  const { allowed } = useDemoMode();
-  if (!allowed) return null;
+  const { allowed, enabled } = useDemoMode();
+  if (!allowed && !enabled) return null;
   return (
     <div
       className={collapsed ? "mb-2 flex justify-center" : "mb-3"}

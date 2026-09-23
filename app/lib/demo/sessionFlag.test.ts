@@ -6,6 +6,7 @@ import {
   demoFlagFromUpdatePayload,
   resolveClientDemoMode,
   resolveMasterDemoMode,
+  resolveSessionDemoMode,
 } from "./sessionFlag";
 
 test("parseDemoFlag treats false/0/false-string as off (not !!)", function () {
@@ -85,6 +86,40 @@ test("missing cookie falls back to JWT; non-master is always off", function () {
   );
 });
 
+test("forced demo login stays on and overwrites a leftover off cookie", function () {
+  const leftover = resolveSessionDemoMode({
+    isMaster: false,
+    isDemo: true,
+    tokenDemoMode: false,
+    cookieValue: "0",
+    trigger: "update",
+    session: { demoMode: false },
+  });
+  assert.equal(leftover.demoMode, true);
+  assert.equal(leftover.shouldWriteCookie, true);
+  assert.equal(demoCookieStoreValue(leftover.demoMode), "1");
+
+  const alreadyOn = resolveSessionDemoMode({
+    isMaster: false,
+    isDemo: true,
+    cookieValue: "1",
+  });
+  assert.equal(alreadyOn.demoMode, true);
+  assert.equal(alreadyOn.shouldWriteCookie, false);
+
+  assert.equal(
+    resolveMasterDemoMode({
+      isMaster: true,
+      isDemo: true,
+      tokenDemoMode: false,
+      cookieValue: "0",
+      trigger: "update",
+      session: { demoMode: false },
+    }).demoMode,
+    true
+  );
+});
+
 test("client Demo Mode keeps cookie 1 after session hydrates false", function () {
   assert.equal(
     resolveClientDemoMode({ isMaster: true, sessionDemoMode: false, cookieValue: "1" }),
@@ -100,6 +135,10 @@ test("client Demo Mode keeps cookie 1 after session hydrates false", function ()
   );
   assert.equal(resolveClientDemoMode({ isMaster: false, sessionDemoMode: true, cookieValue: "1" }), false);
   assert.equal(resolveClientDemoMode({ isMaster: false, pending: true, hint: true }), true);
+  assert.equal(
+    resolveClientDemoMode({ isMaster: false, isDemo: true, sessionDemoMode: false, cookieValue: "0" }),
+    true
+  );
 });
 
 test("nested update payload false is not ignored", function () {

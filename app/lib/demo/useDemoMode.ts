@@ -1,6 +1,7 @@
 "use client";
 
 import { useSession } from "next-auth/react";
+import { canToggleDemoMode, isForcedDemoUser } from "./forceFlag";
 import { useDemoModeHint } from "./DemoModeHint";
 import { persistDemoMode, readRawClientDemoValue } from "./persist";
 import { resolveClientDemoMode } from "./sessionFlag";
@@ -9,11 +10,13 @@ export function useDemoMode() {
   const { data, status, update } = useSession();
   const hint = useDemoModeHint();
   const user = data && data.user;
-  const allowed = !!(user && user.isMaster);
+  const forced = isForcedDemoUser(user);
+  const allowed = canToggleDemoMode(user);
   const pending = status === "loading";
   const stored = typeof document !== "undefined" ? readRawClientDemoValue() : undefined;
   const enabled = resolveClientDemoMode({
-    isMaster: allowed,
+    isMaster: !!(user && user.isMaster),
+    isDemo: forced,
     sessionDemoMode: !!(user && user.demoMode),
     hint: hint,
     cookieValue: stored,
@@ -32,6 +35,7 @@ export function useDemoMode() {
   return {
     status: status,
     allowed: allowed,
+    forced: forced,
     enabled: enabled,
     setEnabled: setEnabled,
   };

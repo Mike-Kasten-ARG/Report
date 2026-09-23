@@ -36,6 +36,8 @@ export default function ProductSwitcher({
   const current = productFromPath(pathname);
   const items = productsForSession({
     isMaster: isMaster,
+    isDemo: !!(session && session.user && session.user.isDemo),
+    username: session && session.user ? session.user.username : null,
     allowedProducts:
       session && session.user && Array.isArray(session.user.allowedProducts)
         ? session.user.allowedProducts

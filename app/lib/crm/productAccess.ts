@@ -18,6 +18,9 @@ export type TenantProductFlags = {
 export type CrmProductAccessInput = {
   isMaster?: boolean;
   is_master?: boolean;
+  isDemo?: boolean;
+  is_demo?: boolean;
+  username?: string | null;
   tenantFlags?: TenantProductFlags | null;
   allowedProducts?: string[] | null;
 };
@@ -85,6 +88,9 @@ export function canAccessCrmProduct(opts: CrmProductAccessInput): boolean {
       {
         isMaster: opts.isMaster,
         is_master: opts.is_master,
+        isDemo: opts.isDemo,
+        is_demo: opts.is_demo,
+        username: opts.username,
         allowedProducts: opts.allowedProducts,
       },
       "crm"
