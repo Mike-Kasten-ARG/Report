@@ -28,7 +28,7 @@ export default function LetterheadSettingsForm() {
   const [busy, setBusy] = useState<"save" | "upload" | "url" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const { enabled: demoMode } = useDemoMode();
+  const { enabled: demoMode, allowed: canToggleDemo } = useDemoMode();
 
   useEffect(function () {
     let cancelled = false;
@@ -119,7 +119,8 @@ export default function LetterheadSettingsForm() {
             </p>
             {demoMode ? (
               <p className="mt-2 text-sm text-amber-200" data-testid="demo-letterhead-lock">
-                Demo Mode shows {DEMO_COMPANY_NAME}. Turn Demo off to edit the real sender.
+                Demo Mode shows {DEMO_COMPANY_NAME}.
+                {canToggleDemo ? " Turn Demo off to edit the real sender." : ""}
               </p>
             ) : null}
           </div>

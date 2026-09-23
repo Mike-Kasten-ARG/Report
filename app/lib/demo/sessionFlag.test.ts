@@ -136,6 +136,24 @@ test("client Demo Mode keeps cookie 1 after session hydrates false", function ()
   assert.equal(resolveClientDemoMode({ isMaster: false, sessionDemoMode: true, cookieValue: "1" }), false);
   assert.equal(resolveClientDemoMode({ isMaster: false, pending: true, hint: true }), true);
   assert.equal(
+    resolveClientDemoMode({
+      isMaster: false,
+      pending: true,
+      hint: true,
+      cookieValue: "0",
+    }),
+    true
+  );
+  assert.equal(
+    resolveClientDemoMode({
+      isMaster: true,
+      pending: true,
+      hint: false,
+      cookieValue: "0",
+    }),
+    false
+  );
+  assert.equal(
     resolveClientDemoMode({ isMaster: false, forceDemo: true, sessionDemoMode: false, cookieValue: "0" }),
     true
   );

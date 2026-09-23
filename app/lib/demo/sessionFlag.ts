@@ -106,10 +106,13 @@ export function resolveClientDemoMode(input: {
 }): boolean {
   if (input.forceDemo) return true;
   if (input.pending) {
+    // Layout hint already ORs forceDemo. Trust it so a leftover Master cookie 0
+    // cannot hide DEMO chrome before the session hydrates.
+    if (input.hint) return true;
     if (input.cookieValue != null && String(input.cookieValue).trim() !== "") {
       return parseDemoFlag(input.cookieValue);
     }
-    return !!input.hint || parseDemoFlag(input.sessionDemoMode);
+    return parseDemoFlag(input.sessionDemoMode);
   }
   if (!input.isMaster) return false;
   const resolved = resolveMasterDemoMode({

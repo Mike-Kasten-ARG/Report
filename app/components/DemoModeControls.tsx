@@ -36,8 +36,8 @@ export function DemoCompanyMark({ className = "" }: { className?: string }) {
 }
 
 export function DemoToggle({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
-  const { allowed, enabled, setEnabled } = useDemoMode();
-  if (!allowed) return null;
+  const { allowed, enabled, locked, setEnabled } = useDemoMode();
+  if (!allowed || locked) return null;
   return (
     <button
       type="button"
@@ -77,9 +77,10 @@ export function DemoChromeCluster({
   compact?: boolean;
   layout?: "inline" | "rail";
 }) {
-  const { allowed, enabled } = useDemoMode();
+  const { allowed, enabled, locked } = useDemoMode();
   if (!allowed && !enabled) return null;
   const rail = layout === "rail";
+  const showToggle = allowed && !locked;
   return (
     <div
       className={
@@ -89,9 +90,9 @@ export function DemoChromeCluster({
       }
       data-testid="demo-mode-chrome"
       data-demo-layout={layout}
-      data-demo-forced={allowed ? undefined : "true"}
+      data-demo-forced={locked || (!allowed && enabled) ? "true" : undefined}
     >
-      {allowed ? <DemoToggle compact={compact} className={rail && !compact ? "min-h-9 px-3" : ""} /> : null}
+      {showToggle ? <DemoToggle compact={compact} className={rail && !compact ? "min-h-9 px-3" : ""} /> : null}
       {enabled ? <DemoBadge /> : null}
       {enabled && !compact ? <DemoCompanyMark className="hidden max-w-[9rem] sm:inline" /> : null}
     </div>

@@ -24,7 +24,7 @@ export function useDemoMode() {
   });
 
   async function setEnabled(next: boolean) {
-    if (!allowed) return;
+    if (!allowed || forced) return;
     persistDemoMode(next);
     await update({
       demoMode: next,
@@ -36,6 +36,7 @@ export function useDemoMode() {
     status: status,
     allowed: allowed,
     forced: forced,
+    locked: forced,
     enabled: enabled,
     setEnabled: setEnabled,
   };

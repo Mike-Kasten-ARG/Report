@@ -59,6 +59,7 @@ test("force flag reuses session overlay — no second mapper, no NTE ALTER", fun
   const rotate = read("scripts/README-demo-login.md");
   const docs = read("docs/demo-mode.md");
   const legal = read("content/legal/README.md") + read("content/legal/privacy.md") + read("content/legal/terms.md");
+  const letterhead = read("app/components/collections/LetterheadSettingsForm.tsx");
 
   assert.match(overlay, /isForcedDemoUser/);
   assert.match(overlay, /forceDemo/);
@@ -73,9 +74,11 @@ test("force flag reuses session overlay — no second mapper, no NTE ALTER", fun
   assert.match(seed, /force_demo/);
   assert.doesNotMatch(seed, /is_demo/);
   assert.match(hook, /canToggleDemoMode/);
+  assert.match(hook, /locked:\s*forced/);
   assert.match(sessionFlag, /forceDemo/);
   assert.match(controls, /data-demo-forced/);
-  assert.match(controls, /allowed \? <DemoToggle/);
+  assert.match(controls, /showToggle \? <DemoToggle/);
+  assert.match(controls, /if \(!allowed \|\| locked\) return null/);
   assert.match(seed, /username.*Demo/i);
   assert.match(seed, /AskMike123/);
   assert.match(seed, /Mike's Supply House/);
@@ -87,4 +90,6 @@ test("force flag reuses session overlay — no second mapper, no NTE ALTER", fun
   assert.match(docs, /Username \| `Demo`/);
   assert.doesNotMatch(legal, /AskMike123/);
   assert.doesNotMatch(legal, /shareable customer demo login/i);
+  assert.match(letterhead, /canToggleDemo \? " Turn Demo off to edit the real sender\." : ""/);
+  assert.match(hook, /if \(!allowed \|\| forced\) return/);
 });

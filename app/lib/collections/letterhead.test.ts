@@ -75,6 +75,7 @@ test("document settings UI and PDF route are wired, distinct from customer logos
   assert.match(page, /Document settings/);
   assert.match(form, /Company sending the letter/);
   assert.match(form, /demoMode\s*\?\s*"Legal or trading name printed with the logo\. Required to save\."/);
+  assert.match(form, /canToggleDemo \? " Turn Demo off to edit the real sender\." : ""/);
   assert.match(form, /Upload logo/);
   assert.match(form, /Replace logo/);
   assert.match(form, /Remove logo/);

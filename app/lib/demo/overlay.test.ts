@@ -298,7 +298,7 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(controls, /demo-mode-badge/);
   assert.match(controls, /demo-mode-toggle/);
   assert.match(controls, /data-demo-forced/);
-  assert.match(controls, /allowed \? <DemoToggle/);
+  assert.match(controls, /showToggle \? <DemoToggle/);
   assert.match(controls, /demo-mode-rail/);
   assert.match(controls, /DemoSidebarSlot/);
   assert.match(chrome, /DemoChromeCluster/);
