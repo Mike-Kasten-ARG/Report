@@ -11,7 +11,8 @@ import {
 } from "./app/lib/auth/users";
 import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, parseDemoFlag } from "./app/lib/demo/persist";
-import { demoCookieStoreValue, resolveMasterDemoMode } from "./app/lib/demo/sessionFlag";
+import { isForcedDemoUser } from "./app/lib/demo/forceFlag";
+import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/sessionFlag";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
@@ -78,8 +79,8 @@ function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
   return ids;
 }
 
-async function productsForActiveTenant(opts: { isMaster: boolean; tenantId: string | null }) {
-  if (opts.isMaster) return masterProductIds();
+async function productsForActiveTenant(opts: { isMaster: boolean; forceDemo?: boolean; tenantId: string | null }) {
+  if (opts.isMaster || opts.forceDemo) return masterProductIds();
   return loadAllowedProductIds(opts.tenantId);
 }
 
@@ -135,6 +136,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             tenantCompanyTag = memberships[0].tenantCompanyTag;
             tenantName = memberships[0].tenantName;
           }
+          const forceDemo = isForcedDemoUser({ forceDemo: user.force_demo, username: user.username });
           const pickable = user.is_master
             ? await pickableTenantsForUser({ userId: user.id, isMaster: true })
             : membershipRows(memberships);
@@ -144,7 +146,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             userId: user.id,
             username: user.username,
             isMaster: user.is_master,
-            demoMode: !!user.is_master && demoModeFromCookie(),
+            forceDemo: forceDemo,
+            demoMode: forceDemo || (!!user.is_master && demoModeFromCookie()),
             tenantId: tenantId,
             tenantCompanyTag: tenantCompanyTag,
             tenantName: tenantName,
@@ -156,6 +159,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             }),
             allowedProducts: await productsForActiveTenant({
               isMaster: user.is_master,
+              forceDemo: forceDemo,
               tenantId: tenantId,
             }),
             tenants: jwtTenantsFromRows(pickable),
@@ -182,7 +186,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.userId = user.userId;
         token.username = user.username;
         token.isMaster = user.isMaster;
-        token.demoMode = !!user.isMaster && parseDemoFlag(user.demoMode);
+        token.forceDemo = !!user.forceDemo;
+        token.demoMode = !!user.forceDemo || (!!user.isMaster && parseDemoFlag(user.demoMode));
         token.tenantId = user.tenantId;
         token.tenantCompanyTag = user.tenantCompanyTag;
         token.tenantName = user.tenantName;
@@ -191,8 +196,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedProducts = user.allowedProducts || [];
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
-      const resolved = resolveMasterDemoMode({
+      token.forceDemo = isForcedDemoUser({
+        // Auth.js JWT is Record<string, unknown> & JWT → forceDemo widens to unknown
+        forceDemo: !!token.forceDemo,
+        username: String(token.username || ""),
+      });
+      const resolved = resolveSessionDemoMode({
         isMaster: !!token.isMaster,
+        forceDemo: !!token.forceDemo,
         tokenDemoMode: token.demoMode,
         trigger: trigger,
         session: session,
@@ -205,6 +216,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
         const userId = String(token.userId || "");
         const isMaster = !!token.isMaster;
+        const forceDemo = !!token.forceDemo;
         if (!userId || !nextId) return token;
         const tenant = await userCanActivateTenant({
           userId: userId,
@@ -223,6 +235,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
         token.allowedProducts = await productsForActiveTenant({
           isMaster: isMaster,
+          forceDemo: forceDemo,
           tenantId: tenant.id,
         });
         const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });

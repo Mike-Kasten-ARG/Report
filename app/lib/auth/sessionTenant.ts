@@ -14,6 +14,7 @@ export type SessionTenant = {
   userId: string;
   username: string;
   isMaster: boolean;
+  forceDemo?: boolean;
   tenantId: string;
   tenantCompanyTag: string;
   tenantName: string;
@@ -113,6 +114,7 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     userId: user.userId,
     username: user.username,
     isMaster: !!user.isMaster,
+    forceDemo: !!user.forceDemo,
     tenantId: tenantId,
     tenantCompanyTag: tenantCompanyTag,
     tenantName: String(user.tenantName || "").trim(),
@@ -148,7 +150,15 @@ export async function requireApiTenant(request: Request): Promise<
     const productId = productPath ? gatedProductIdForPath(productPath) : null;
     if (
       productId &&
-      !canAccessProduct({ isMaster: tenant.isMaster, allowedProducts: tenant.allowedProducts }, productId)
+      !canAccessProduct(
+        {
+          isMaster: tenant.isMaster,
+          forceDemo: !!tenant.forceDemo,
+          username: tenant.username,
+          allowedProducts: tenant.allowedProducts,
+        },
+        productId
+      )
     ) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
     }
@@ -247,6 +257,7 @@ export async function requireMasterAdmin(): Promise<
       userId: gated.userId,
       username: gated.username,
       isMaster: true,
+      forceDemo: !!(user && user.forceDemo),
       tenantId: tenantId,
       tenantCompanyTag: tenantCompanyTag,
       tenantName: String((user && user.tenantName) || "").trim(),
@@ -274,6 +285,8 @@ export async function requireProductSession(
   }
   const access = {
     isMaster: !!user.isMaster,
+    forceDemo: !!user.forceDemo,
+    username: user.username,
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
   };
   if (!canAccessProduct(access, productId)) {

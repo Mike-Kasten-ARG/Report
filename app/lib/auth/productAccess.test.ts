@@ -44,6 +44,21 @@ test("master always receives BI + CRM + Collections", function () {
   );
 });
 
+test("forced demo login receives BI + CRM + Collections without Master", function () {
+  assert.deepEqual(effectiveAllowedProducts({ forceDemo: true, isMaster: false, allowedProducts: ["bi"] }), [
+    "bi",
+    "crm",
+    "collections",
+  ]);
+  assert.deepEqual(effectiveAllowedProducts({ username: "demo", isMaster: false }), [
+    "bi",
+    "crm",
+    "collections",
+  ]);
+  assert.equal(canAccessProduct({ forceDemo: true, isMaster: false, allowedProducts: [] }, "crm"), true);
+  assert.equal(canAccessProduct({ forceDemo: true, isMaster: false, allowedProducts: [] }, "collections"), true);
+});
+
 test("missing allowedProducts defaults to BI only for non-master", function () {
   assert.deepEqual(defaultProductIds(), ["bi"]);
   assert.deepEqual(effectiveAllowedProducts({ isMaster: false }), ["bi"]);

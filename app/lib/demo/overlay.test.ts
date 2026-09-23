@@ -54,6 +54,13 @@ test("Master-only gate: demoMode is ignored unless isMaster", function () {
   assert.equal(demoEnabledFromUserOrHint({ isMaster: true, demoMode: true }, false), true);
 });
 
+test("forced demo user overlay is on without Master and ignores demoMode false", function () {
+  assert.equal(demoEnabledFromUser({ forceDemo: true, isMaster: false, demoMode: false }), true);
+  assert.equal(demoEnabledFromUser({ force_demo: true, username: "pat" }), true);
+  assert.equal(demoEnabledFromUser({ username: "demo", demoMode: false }), true);
+  assert.equal(demoEnabledFromUserOrHint({ forceDemo: true, isMaster: false, demoMode: false }, false), true);
+});
+
 test("same real id always maps to the same fictional customer", function () {
   const a = overlayCustomerName("cust-100");
   const b = overlayCustomerName("cust-100");
@@ -290,6 +297,8 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(controls, /Mike(?:'s|&apos;s) Supply House/);
   assert.match(controls, /demo-mode-badge/);
   assert.match(controls, /demo-mode-toggle/);
+  assert.match(controls, /data-demo-forced/);
+  assert.match(controls, /showToggle \? <DemoToggle/);
   assert.match(controls, /demo-mode-rail/);
   assert.match(controls, /DemoSidebarSlot/);
   assert.match(chrome, /DemoChromeCluster/);
@@ -299,7 +308,8 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(collections, /DemoSidebarSlot/);
   assert.doesNotMatch(sidebar, /showLabels \? <DemoChromeCluster/);
   assert.doesNotMatch(collections, /showLabels \? <DemoChromeCluster/);
-  assert.match(auth, /resolveMasterDemoMode/);
+  assert.match(auth, /resolveSessionDemoMode/);
+  assert.match(auth, /isForcedDemoUser/);
   assert.match(auth, /writeDemoCookie/);
   const hint = readFileSync(join(root, "app/lib/demo/useDemoMode.ts"), "utf8");
   const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
@@ -309,6 +319,7 @@ test("Master chrome ships Demo toggle and Mike's Supply House wordmark", functio
   assert.match(hint, /resolveClientDemoMode/);
   assert.match(layout, /initialDemoMode/);
   assert.match(layout, /DEMO_COOKIE/);
+  assert.match(layout, /isForcedDemoUser/);
   assert.match(shell, /DemoModeHintProvider/);
   assert.doesNotMatch(controls + chrome + sidebar + collections, /Northline/);
   assert.doesNotMatch(controls, /Y&B/);

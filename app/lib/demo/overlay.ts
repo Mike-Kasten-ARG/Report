@@ -1,5 +1,7 @@
+import { isForcedDemoUser } from "./forceFlag";
+
 /**
- * Master-only Demo Mode overlay.
+ * Demo Mode overlay (Master toggle or forced customer-demo login).
  *
  * Real Y&B / NTE warehouse rows stay untouched. This mapper rewrites
  * identity/branding strings for display (company, customers, contacts,
@@ -118,19 +120,43 @@ export function demoHash(key: string): number {
 }
 
 export function demoEnabledFromUser(
-  user: { isMaster?: boolean; is_master?: boolean; demoMode?: boolean } | null | undefined
+  user:
+    | {
+        isMaster?: boolean;
+        is_master?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
+        username?: string | null;
+        name?: string | null;
+        demoMode?: boolean;
+      }
+    | null
+    | undefined
 ): boolean {
   if (!user) return false;
+  if (isForcedDemoUser(user)) return true;
   const master = !!(user.isMaster || user.is_master);
   return master && !!user.demoMode;
 }
 
 /** Master session flag, or cookie/hint for first paint when JWT has not caught up. */
 export function demoEnabledFromUserOrHint(
-  user: { isMaster?: boolean; is_master?: boolean; demoMode?: boolean } | null | undefined,
+  user:
+    | {
+        isMaster?: boolean;
+        is_master?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
+        username?: string | null;
+        name?: string | null;
+        demoMode?: boolean;
+      }
+    | null
+    | undefined,
   hint?: boolean
 ): boolean {
   if (!user) return false;
+  if (isForcedDemoUser(user)) return true;
   const master = !!(user.isMaster || user.is_master);
   return master && (!!user.demoMode || !!hint);
 }

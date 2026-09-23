@@ -2,6 +2,7 @@
  * CRM book roles from public.crm_user_salesman (already LIVE on BI DATABASE_URL).
  *
  * - isMaster login or role=master (admin) → all accounts / opps
+ * - forced demo login (forceDemo) → manager full book (not Auth.js Master)
  * - role=manager + Inform codes → that team’s books (H, Ct, Sb, …)
  * - role=manager + slsman='*' / no codes → full tenant book
  * - salesperson → assigned accounts (nte_so_h.cust_num + crm_account_assignments) + assigned opps (owner codes)
@@ -230,10 +231,15 @@ export function isMasterSlsmanWildcard(value: unknown): boolean {
 /** Pure resolver from crm_user_salesman rows. customerNums filled by the store via nte_so_h + crm_account_assignments. */
 export function resolveCrmBookScope(opts: {
   isMaster?: boolean;
+  /** Forced customer-demo login — full tenant book, manager (not Master admin). */
+  forceDemo?: boolean;
   rows?: Array<{ slsman?: unknown; role?: unknown }> | null;
 }): Omit<CrmBookScope, "customerNums"> & { customerNums?: string[] | null } {
   if (opts.isMaster) {
     return { role: "master", salesmanKeys: null, customerNums: null };
+  }
+  if (opts.forceDemo) {
+    return { role: "manager", salesmanKeys: null, customerNums: null };
   }
   const rows = Array.isArray(opts.rows) ? opts.rows : [];
   let role: CrmUserRole = DEFAULT_CRM_USER_ROLE;

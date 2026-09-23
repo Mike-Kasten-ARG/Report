@@ -1,6 +1,10 @@
+import { isForcedDemoUser } from "../demo/forceFlag";
+
 /**
  * Tenant product entitlements (BI / CRM / Collections).
- * Master sessions always receive every product. Missing table rows default to BI only.
+ * Master sessions always receive every product. Forced demo logins do too
+ * so a customer can explore BI / CRM / Collections on Y&B seed (BI-only row).
+ * Missing table rows default to BI only.
  */
 
 export const PRODUCT_ACCESS_IDS = ["bi", "crm", "collections"] as const;
@@ -118,17 +122,35 @@ export function sessionAllowsMaster(
   return !!(user.isMaster || user.is_master);
 }
 
+export function sessionAllowsDemoProducts(
+  user:
+    | {
+        isMaster?: boolean;
+        is_master?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
+        username?: string | null;
+      }
+    | null
+    | undefined
+): boolean {
+  return isForcedDemoUser(user);
+}
+
 export function effectiveAllowedProducts(
   user:
     | {
         isMaster?: boolean;
         is_master?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
+        username?: string | null;
         allowedProducts?: string[] | null;
       }
     | null
     | undefined
 ): ProductAccessId[] {
-  if (sessionAllowsMaster(user)) return masterProductIds();
+  if (sessionAllowsMaster(user) || sessionAllowsDemoProducts(user)) return masterProductIds();
   if (!user || user.allowedProducts == null) return defaultProductIds();
   return sanitizeProductIds(user.allowedProducts);
 }
@@ -138,6 +160,9 @@ export function canAccessProduct(
     | {
         isMaster?: boolean;
         is_master?: boolean;
+        forceDemo?: boolean;
+        force_demo?: boolean;
+        username?: string | null;
         allowedProducts?: string[] | null;
       }
     | null

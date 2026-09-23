@@ -18,6 +18,9 @@ export type TenantProductFlags = {
 export type CollectionsProductAccessInput = {
   isMaster?: boolean;
   is_master?: boolean;
+  forceDemo?: boolean;
+  force_demo?: boolean;
+  username?: string | null;
   tenantFlags?: TenantProductFlags | null;
   allowedProducts?: string[] | null;
 };
@@ -85,6 +88,9 @@ export function canAccessCollectionsProduct(opts: CollectionsProductAccessInput)
       {
         isMaster: opts.isMaster,
         is_master: opts.is_master,
+        forceDemo: opts.forceDemo,
+        force_demo: opts.force_demo,
+        username: opts.username,
         allowedProducts: opts.allowedProducts,
       },
       "collections"

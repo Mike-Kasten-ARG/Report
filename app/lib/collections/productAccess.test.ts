@@ -7,6 +7,7 @@ test("master Collections access matches current LIVE gate", function () {
   assert.equal(canAccessCollectionsProduct({ is_master: true }), true);
   assert.equal(canAccessCollectionsProduct({ isMaster: true, tenantFlags: { collections: false } }), true);
   assert.equal(canAccessCollectionsProduct({ isMaster: false }), false);
+  assert.equal(canAccessCollectionsProduct({ isMaster: false, forceDemo: true }), true);
   assert.equal(canAccessCollectionsProduct({}), false);
 });
 
@@ -45,4 +46,6 @@ test("allowedProducts from tenant-auth #201 unlocks Collections for non-master",
   assert.equal(canAccessCollectionsProduct({ isMaster: false, allowedProducts: ["bi", "collections"] }), true);
   assert.equal(canAccessCollectionsProduct({ isMaster: false, allowedProducts: ["bi"] }), false);
   assert.equal(canAccessCollectionsProduct({ isMaster: true, allowedProducts: ["bi"] }), true);
+  assert.equal(canAccessCollectionsProduct({ isMaster: false, forceDemo: true, allowedProducts: ["bi"] }), true);
+  assert.equal(canAccessCollectionsProduct({ isMaster: false, username: "demo" }), true);
 });

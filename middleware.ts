@@ -48,9 +48,16 @@ function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } |
   };
 }
 
-function productAccess(user: { isMaster?: boolean; allowedProducts?: string[] | null } | undefined) {
+function productAccess(user: {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  username?: string;
+  allowedProducts?: string[] | null;
+} | undefined) {
   return {
     isMaster: !!(user && user.isMaster),
+    forceDemo: !!(user && user.forceDemo),
+    username: user && user.username,
     allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts : null,
   };
 }

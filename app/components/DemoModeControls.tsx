@@ -36,8 +36,8 @@ export function DemoCompanyMark({ className = "" }: { className?: string }) {
 }
 
 export function DemoToggle({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
-  const { allowed, enabled, setEnabled } = useDemoMode();
-  if (!allowed) return null;
+  const { allowed, enabled, locked, setEnabled } = useDemoMode();
+  if (!allowed || locked) return null;
   return (
     <button
       type="button"
@@ -69,7 +69,7 @@ export function DemoToggle({ compact = false, className = "" }: { compact?: bool
   );
 }
 
-/** Master-only cluster: toggle always, badge + company wordmark when on. */
+/** Master toggle plus badge/wordmark. Forced demo users get badge/wordmark only. */
 export function DemoChromeCluster({
   compact = false,
   layout = "inline",
@@ -77,9 +77,10 @@ export function DemoChromeCluster({
   compact?: boolean;
   layout?: "inline" | "rail";
 }) {
-  const { allowed, enabled } = useDemoMode();
-  if (!allowed) return null;
+  const { allowed, enabled, locked } = useDemoMode();
+  if (!allowed && !enabled) return null;
   const rail = layout === "rail";
+  const showToggle = allowed && !locked;
   return (
     <div
       className={
@@ -89,8 +90,9 @@ export function DemoChromeCluster({
       }
       data-testid="demo-mode-chrome"
       data-demo-layout={layout}
+      data-demo-forced={locked || (!allowed && enabled) ? "true" : undefined}
     >
-      <DemoToggle compact={compact} className={rail && !compact ? "min-h-9 px-3" : ""} />
+      {showToggle ? <DemoToggle compact={compact} className={rail && !compact ? "min-h-9 px-3" : ""} /> : null}
       {enabled ? <DemoBadge /> : null}
       {enabled && !compact ? <DemoCompanyMark className="hidden max-w-[9rem] sm:inline" /> : null}
     </div>
@@ -99,8 +101,8 @@ export function DemoChromeCluster({
 
 /** Own row under the BI / Collections wordmark so the logo cannot cover the switch. */
 export function DemoSidebarSlot({ collapsed = false }: { collapsed?: boolean }) {
-  const { allowed } = useDemoMode();
-  if (!allowed) return null;
+  const { allowed, enabled } = useDemoMode();
+  if (!allowed && !enabled) return null;
   return (
     <div
       className={collapsed ? "mb-2 flex justify-center" : "mb-3"}

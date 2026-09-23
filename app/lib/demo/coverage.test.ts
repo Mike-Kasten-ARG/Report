@@ -11,7 +11,7 @@ function walk(dir: string, out: string[]) {
     const full = join(dir, entries[i]);
     const st = statSync(full);
     if (st.isDirectory()) walk(full, out);
-    else if (full.endsWith(".ts") || full.endsWith(".tsx")) out.push(full);
+    else if ((full.endsWith(".ts") || full.endsWith(".tsx")) && full.indexOf(".test.") < 0) out.push(full);
   }
   return out;
 }
