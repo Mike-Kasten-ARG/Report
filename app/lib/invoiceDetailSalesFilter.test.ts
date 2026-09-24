@@ -45,14 +45,16 @@ const SKIP_SALES_SCAN =
 
 test("NON_SALES_INVOICE_PROD is exact SP, not a contains fragment", function () {
   assert.equal(NON_SALES_INVOICE_PROD, "SP");
-  assert.equal(INVOICE_DETAIL_EXCLUDE_NON_SALES_SQL, "\"PROD\" IS DISTINCT FROM 'SP'");
-  assert.equal(invoiceDetailExcludeNonSalesSql("d"), "d.\"PROD\" IS DISTINCT FROM 'SP'");
-  assert.equal(invoiceDetailExcludeNonSalesSql("ddim"), "ddim.\"PROD\" IS DISTINCT FROM 'SP'");
-  assert.equal(invoiceDetailExcludeNonSalesSql(""), "\"PROD\" IS DISTINCT FROM 'SP'");
+  assert.equal(INVOICE_DETAIL_EXCLUDE_NON_SALES_SQL, "TRIM(\"PROD\") IS DISTINCT FROM 'SP'");
+  assert.equal(invoiceDetailExcludeNonSalesSql("d"), "TRIM(d.\"PROD\") IS DISTINCT FROM 'SP'");
+  assert.equal(invoiceDetailExcludeNonSalesSql("ddim"), "TRIM(ddim.\"PROD\") IS DISTINCT FROM 'SP'");
+  assert.equal(invoiceDetailExcludeNonSalesSql(""), "TRIM(\"PROD\") IS DISTINCT FROM 'SP'");
 });
 
-test("isNonSalesInvoiceProd skips exact SP only", function () {
+test("isNonSalesInvoiceProd skips TRIM(PROD) = SP only", function () {
   assert.equal(isNonSalesInvoiceProd("SP"), true);
+  assert.equal(isNonSalesInvoiceProd("SP "), true);
+  assert.equal(isNonSalesInvoiceProd(" SP"), true);
   assert.equal(keepSalesInvoiceDetailProd("SP"), false);
 
   const keep = [
@@ -61,8 +63,6 @@ test("isNonSalesInvoiceProd skips exact SP only", function () {
     "SPARE",
     "sp",
     "Sp",
-    "SP ",
-    " SP",
     "HUB-515SP",
     "PIPE-100",
     "",
@@ -113,7 +113,7 @@ test("query-shaped predicate matches Neon exact equality, not ILIKE %SP%", funct
     { PROD: "PIPE-100", "LINE.EXT": "100.00" },
   ];
   const sqlKeep = warehouseSample.filter(function (row) {
-    return row.PROD !== NON_SALES_INVOICE_PROD;
+    return String(row.PROD || "").trim() !== NON_SALES_INVOICE_PROD;
   });
   const containsKeep = warehouseSample.filter(function (row) {
     return row.PROD.indexOf("SP") < 0;
@@ -147,7 +147,7 @@ test("sales/returns nte_invoice_d SQL templates exclude PROD = SP exactly", func
       while ((m = aliasRe.exec(sql))) {
         scanned += 1;
         const alias = m[1];
-        const needle = alias + ".\"PROD\" IS DISTINCT FROM 'SP'";
+        const needle = "TRIM(" + alias + ".\"PROD\") IS DISTINCT FROM 'SP'";
         if (sql.indexOf(needle) < 0) {
           missing.push(rel + " query " + (t + 1) + " alias " + alias);
         }
@@ -170,7 +170,7 @@ test("Ask Mike tenant wrapper also excludes nte_invoice_d PROD = SP", function (
     "SELECT d.\"PROD\", d.\"LINE.EXT\" FROM public.nte_invoice_d d LIMIT 10",
     "yb"
   );
-  assert.match(wrapped, /FROM \(SELECT \* FROM public\.nte_invoice_d WHERE TRIM\(tenant_id::text\) = 'yb' AND "PROD" IS DISTINCT FROM 'SP'\) d/);
+  assert.match(wrapped, /FROM \(SELECT \* FROM public\.nte_invoice_d WHERE TRIM\(tenant_id::text\) = 'yb' AND TRIM\("PROD"\) IS DISTINCT FROM 'SP'\) d/);
   const other = applyNteTenantWrappers("SELECT * FROM public.nte_invoice_h h LIMIT 1", "yb");
   assert.equal(other.indexOf("PROD"), -1);
 });

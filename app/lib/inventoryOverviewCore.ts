@@ -91,7 +91,7 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
       FROM public.nte_invoice_d d
       JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
       WHERE 1=1
-      AND d."PROD" IS DISTINCT FROM 'SP'
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date

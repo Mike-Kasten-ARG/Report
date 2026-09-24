@@ -82,7 +82,7 @@ export async function loadReturnsOverview(q) {
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
-        AND d."PROD" IS DISTINCT FROM 'SP'
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -351,7 +351,7 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
-        AND d."PROD" IS DISTINCT FROM 'SP'
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -394,7 +394,7 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
-        AND d."PROD" IS DISTINCT FROM 'SP'
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -444,7 +444,7 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
-        AND d."PROD" IS DISTINCT FROM 'SP'
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -462,7 +462,7 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
-        AND d."PROD" IS DISTINCT FROM 'SP'
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -503,7 +503,7 @@ export async function loadReturnCustomers(q) {
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
       ON d."INVOICE#" = h.invoice_num
-      AND d."PROD" IS DISTINCT FROM 'SP'
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
       AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
     WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
@@ -554,7 +554,7 @@ export async function loadReturnProducts(q) {
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
       ON d."INVOICE#" = h.invoice_num
-      AND d."PROD" IS DISTINCT FROM 'SP'
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
       AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
     WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})

@@ -58,7 +58,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         ON h.invoice_num = d."INVOICE#"
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
-      AND d."PROD" IS DISTINCT FROM 'SP'
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
         AND (
@@ -180,7 +180,7 @@ export async function loadCustomerVarianceSoftnessBatch(
         ON h.invoice_num = d."INVOICE#"
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
-      AND d."PROD" IS DISTINCT FROM 'SP'
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
         AND (

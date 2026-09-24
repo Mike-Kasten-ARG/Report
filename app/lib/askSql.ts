@@ -89,7 +89,7 @@ export function applyNteTenantWrappers(query: string, companyTag: string) {
     function (_m, kw, pub, table, alias) {
       const schema = pub || "public.";
       const extra = /^nte_invoice_d$/i.test(table)
-        ? " AND \"PROD\" IS DISTINCT FROM 'SP'"
+        ? " AND TRIM(\"PROD\") IS DISTINCT FROM 'SP'"
         : "";
       return (
         kw +
