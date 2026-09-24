@@ -43,6 +43,7 @@ export async function GET(request: Request) {
         SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
         FROM public.nte_invoice_d d
         WHERE 1=1
+        AND d."PROD" IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         ORDER BY label
         LIMIT 400
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
         SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown') as label
         FROM public.nte_invoice_d d
         WHERE 1=1
+        AND d."PROD" IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         ORDER BY label
         LIMIT 400

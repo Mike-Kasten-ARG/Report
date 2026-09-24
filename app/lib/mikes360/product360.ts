@@ -158,6 +158,7 @@ async function loadTopCustomersForProduct(opts: {
       ON h.invoice_num = d."INVOICE#"
       AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
     WHERE 1=1
+    AND d."PROD" IS DISTINCT FROM 'SP'
       AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
       AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
@@ -272,6 +273,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
           ON h.invoice_num = d."INVOICE#"
           AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         WHERE 1=1
+        AND d."PROD" IS DISTINCT FROM 'SP'
           AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
           AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
           AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
@@ -294,6 +296,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
           ON h.invoice_num = d."INVOICE#"
           AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         WHERE 1=1
+        AND d."PROD" IS DISTINCT FROM 'SP'
           AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
           AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
           AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date

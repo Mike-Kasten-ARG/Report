@@ -144,6 +144,7 @@ export async function listVendorsLite(request: Request, companyTag: string | nul
       ON h.invoice_num = d."INVOICE#"
       AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
     WHERE 1=1
+    AND d."PROD" IS DISTINCT FROM 'SP'
       AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       AND h.inv_date IS NOT NULL
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
@@ -177,6 +178,7 @@ export async function listProductsLite(request: Request, companyTag: string | nu
       ON h.invoice_num = d."INVOICE#"
       AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
     WHERE 1=1
+    AND d."PROD" IS DISTINCT FROM 'SP'
       AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       AND h.inv_date IS NOT NULL
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
@@ -213,6 +215,7 @@ export async function listProductLinesLite(request: Request, companyTag: string 
       ON h.invoice_num = d."INVOICE#"
       AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
     WHERE 1=1
+    AND d."PROD" IS DISTINCT FROM 'SP'
       AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       AND h.inv_date IS NOT NULL
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)

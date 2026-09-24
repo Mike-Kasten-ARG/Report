@@ -88,6 +88,9 @@ export function applyNteTenantWrappers(query: string, companyTag: string) {
     /\b(FROM|JOIN)\s+(public\.)?(nte_[a-zA-Z0-9_]+)\s+(?:AS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)/gi,
     function (_m, kw, pub, table, alias) {
       const schema = pub || "public.";
+      const extra = /^nte_invoice_d$/i.test(table)
+        ? " AND \"PROD\" IS DISTINCT FROM 'SP'"
+        : "";
       return (
         kw +
         " (SELECT * FROM " +
@@ -95,7 +98,9 @@ export function applyNteTenantWrappers(query: string, companyTag: string) {
         table +
         " WHERE TRIM(tenant_id::text) = '" +
         safe +
-        "') " +
+        "'" +
+        extra +
+        ") " +
         alias
       );
     }
