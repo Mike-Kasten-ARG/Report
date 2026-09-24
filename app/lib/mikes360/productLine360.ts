@@ -110,6 +110,7 @@ async function loadLineCore(
           ) as gp
         FROM public.nte_invoice_d d
         WHERE 1=1
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
           AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))
@@ -139,6 +140,7 @@ async function loadLineCore(
           ) as gp
         FROM public.nte_invoice_d d
         WHERE 1=1
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
           AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))

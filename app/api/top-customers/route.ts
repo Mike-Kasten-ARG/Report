@@ -92,6 +92,7 @@ export async function GET(request: Request) {
                   AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
                     SELECT 1 FROM public.nte_invoice_d ddim
                     WHERE ddim."INVOICE#" = h.invoice_num
+                    AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
                       AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
                       AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                       AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -146,6 +147,7 @@ export async function GET(request: Request) {
                   AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
                     SELECT 1 FROM public.nte_invoice_d ddim
                     WHERE ddim."INVOICE#" = h.invoice_num
+                    AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
                       AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
                       AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                       AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -188,6 +190,7 @@ export async function GET(request: Request) {
           AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
             SELECT 1 FROM public.nte_invoice_d ddim
             WHERE ddim."INVOICE#" = h.invoice_num
+            AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
               AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -206,6 +209,7 @@ export async function GET(request: Request) {
           AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
             SELECT 1 FROM public.nte_invoice_d ddim
             WHERE ddim."INVOICE#" = h.invoice_num
+            AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
               AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))

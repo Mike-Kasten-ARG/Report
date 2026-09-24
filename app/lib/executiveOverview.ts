@@ -112,6 +112,7 @@ async function loadOpsSignals(request: Request, companyTag: string | null) {
     FROM public.nte_invoice_d d
     INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
     WHERE 1=1
+    AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${kpiStart}::date
@@ -295,6 +296,7 @@ async function loadCoreLedger(opts: {
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
+          AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
             AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -439,6 +441,7 @@ export async function loadBriefMonthScoreWindows(opts: {
       AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
         SELECT 1 FROM public.nte_invoice_d ddim
         WHERE ddim."INVOICE#" = h.invoice_num
+        AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
           AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))

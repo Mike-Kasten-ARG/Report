@@ -217,6 +217,7 @@ async function queryHouse(sql: any, w: HeaderWhere) {
       AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (
         SELECT 1 FROM public.nte_invoice_d ddim
         WHERE ddim."INVOICE#" = h.invoice_num
+        AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
           AND (${w.companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${w.companyTag})
           AND (${w.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.productLine}::text, ',')) AS x))
           AND (${w.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.priceGroup}::text, ',')) AS x))
@@ -256,6 +257,7 @@ async function queryCustomers(sql: any, w: HeaderWhere, limit: number) {
         AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
+          AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
             AND (${w.companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${w.companyTag})
             AND (${w.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.productLine}::text, ',')) AS x))
             AND (${w.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.priceGroup}::text, ',')) AS x))
@@ -300,6 +302,7 @@ async function querySalesmen(sql: any, w: HeaderWhere, limit: number) {
         AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
+          AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
             AND (${w.companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${w.companyTag})
             AND (${w.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.productLine}::text, ',')) AS x))
             AND (${w.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.priceGroup}::text, ',')) AS x))
@@ -335,6 +338,7 @@ async function queryLines(sql: any, w: HeaderWhere, limit: number) {
         ON h.invoice_num = d."INVOICE#"
         AND (${w.companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${w.companyTag})
       WHERE 1=1
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${w.companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${w.companyTag})
         AND h.inv_date IS NOT NULL
         AND (
@@ -388,6 +392,7 @@ async function queryInvoices(sql: any, w: HeaderWhere, limit: number) {
         AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
+          AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
             AND (${w.companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${w.companyTag})
             AND (${w.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.productLine}::text, ',')) AS x))
             AND (${w.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.priceGroup}::text, ',')) AS x))
