@@ -280,10 +280,11 @@ export function toPromiseCalendarItem(row: {
   promisedAt?: string;
   status: string;
   broken?: boolean;
+  today?: string;
 }): PromiseCalendarItem {
   const followUpAt = parseFollowUpAt(row.followUpAt) || "";
   const promisedAt = parseFollowUpAt(row.promisedAt) || undefined;
-  const broken = row.broken === true || isPromiseBroken(row.status, followUpAt, undefined, promisedAt);
+  const broken = row.broken === true || isPromiseBroken(row.status, followUpAt, row.today, promisedAt);
   const invoiceIds = Array.isArray(row.invoiceIds) ? row.invoiceIds : parseInvoiceIds(row.invoiceNum);
   return {
     id: row.id,
@@ -293,7 +294,7 @@ export function toPromiseCalendarItem(row: {
     invoiceIds: invoiceIds,
     amount: Number(row.amount) || 0,
     followUpAt: followUpAt,
-    status: displayPromiseStatus(row.status, followUpAt, undefined, promisedAt),
+    status: displayPromiseStatus(row.status, followUpAt, row.today, promisedAt),
     broken: broken,
     pauseChase: !broken && parsePromiseStatus(row.status) === "open",
     kind: "promise",

@@ -545,7 +545,7 @@ export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, m
   const asYear = year || latestY;
   const explicit = month != null && month >= 1 && month <= 12;
   const asPeriod = explicit ? month : latestActivePeriod(periods, asYear);
-  const periodBit = "Period " + String(asPeriod).padStart(2, "0");
+  const periodBit = "P" + String(asPeriod).padStart(2, "0");
   return {
     year: asYear,
     period: asPeriod,
@@ -553,8 +553,8 @@ export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, m
     availableYears: years.length ? years : asYear ? [asYear] : [],
     availablePeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     label: explicit
-      ? "FY " + asYear + " · " + periodBit
-      : "FY " + asYear + " · " + periodBit + " · last period with activity",
+      ? "FY " + asYear + " " + periodBit
+      : "FY " + asYear + " " + periodBit + " · last period with activity",
   };
 }
 

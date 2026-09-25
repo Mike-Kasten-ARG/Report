@@ -18,7 +18,7 @@ function firstParam(value?: string | string[]): string {
   return String(raw || "").trim();
 }
 
-/** Chrome-first: header paints immediately; notes load client-side. */
+/** Chrome-first: header paints immediately; notes load client-side from public.crm_activities. */
 export default function CrmActivityPage({
   searchParams,
 }: {
