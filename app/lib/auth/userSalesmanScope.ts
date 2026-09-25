@@ -7,7 +7,6 @@ import { getSql } from "../db";
 import { MASTER_SLSMAN_WILDCARD, textKey } from "./crmRoles";
 import {
   DEFAULT_TENANT_USER_TYPE,
-  mapLegacyToUserType,
   parseTenantUserType,
   type TenantUserType,
 } from "./userTypes";
@@ -376,6 +375,10 @@ export async function deleteUserSalesmanScopesNotIn(userId: string, tenantIds: s
   `;
 }
 
+/**
+ * First-login seed only. Never maps crm_user_salesman → Salesman.
+ * Salesman is assigned explicitly in User Master.
+ */
 export async function migrateUserSalesmanScopeIfMissing(opts: {
   userId: string;
   tenantId: string;
@@ -392,21 +395,12 @@ export async function migrateUserSalesmanScopeIfMissing(opts: {
   if (!ok) {
     throw new SalesmanScopeUnavailableError("scope_table");
   }
-  const mapped = mapLegacyToUserType({
-    isMaster: opts.isMaster,
-    forceDemo: opts.forceDemo,
-    username: opts.username,
-    membershipRole: opts.membershipRole,
-    crmRole: opts.crmRole,
-    crmSlsmanCodes: opts.crmSlsmanCodes,
-  });
   try {
     return await saveUserSalesmanScope({
       userId: opts.userId,
       tenantId: opts.tenantId,
-      userType: mapped.userType,
-      slsmanCodes: mapped.slsmanCodes,
-      availableCodes: mapped.slsmanCodes,
+      userType: DEFAULT_TENANT_USER_TYPE,
+      slsmanCodes: [],
     });
   } catch (e: unknown) {
     if (isSalesmanScopeUnavailableError(e)) throw e;
@@ -434,12 +428,12 @@ export type CrmHintsLoad =
 export type SessionScopeDecision =
   | { action: "unrestricted"; userType: "tenant_admin"; slsmanCodes: [] }
   | { action: "use_row"; userType: TenantUserType; slsmanCodes: string[] }
-  | { action: "migrate"; crmRole: string | null; crmSlsmanCodes: string[] }
   | { action: "deny"; reason: "scope_table" | "crm_hints"; error: string };
 
 /**
- * Session policy: unreadable scope table or failed CRM hints never become tenant_admin.
- * Legacy CRM mapping only seeds when the table is readable and the user has no row.
+ * Session policy: unreadable scope table never becomes tenant_admin.
+ * A readable table with no row defaults to Tenant Admin.
+ * crm_user_salesman never auto-converts anyone to Salesman.
  */
 export function decideSessionSalesmanScope(input: {
   isMaster?: boolean;
@@ -465,14 +459,8 @@ export function decideSessionSalesmanScope(input: {
       slsmanCodes: input.existing.slsmanCodes,
     };
   }
-  if (!input.hints.ok) {
-    return { action: "deny", reason: "crm_hints", error: SALESMAN_SCOPE_UNAVAILABLE };
-  }
-  return {
-    action: "migrate",
-    crmRole: input.hints.crmRole,
-    crmSlsmanCodes: input.hints.crmSlsmanCodes,
-  };
+  void input.hints;
+  return { action: "unrestricted", userType: "tenant_admin", slsmanCodes: [] };
 }
 
 export async function loadCrmHints(userId: string, tenantId: string): Promise<CrmHintsLoad> {
@@ -523,7 +511,6 @@ export async function resolveSessionSalesmanScope(opts: {
   const tenantId = str(opts.tenantId);
   const tableReadable = await ensureUserSalesmanScopeSchema();
   let existing: UserSalesmanScopeRow | null = null;
-  let hints: CrmHintsLoad = { ok: true, crmRole: null, crmSlsmanCodes: [] };
   if (tableReadable && tenantId) {
     try {
       existing = await loadUserSalesmanScope(opts.userId, tenantId);
@@ -533,9 +520,6 @@ export async function resolveSessionSalesmanScope(opts: {
       }
       throw e;
     }
-    if (!existing) {
-      hints = await loadCrmHints(opts.userId, tenantId);
-    }
   }
   const decided = decideSessionSalesmanScope({
     isMaster: opts.isMaster,
@@ -543,7 +527,7 @@ export async function resolveSessionSalesmanScope(opts: {
     tenantId: tenantId,
     tableReadable: tableReadable,
     existing: existing,
-    hints: hints,
+    hints: { ok: true, crmRole: null, crmSlsmanCodes: [] },
   });
   if (decided.action === "unrestricted") {
     return { userType: "tenant_admin", slsmanCodes: [] };
@@ -551,21 +535,5 @@ export async function resolveSessionSalesmanScope(opts: {
   if (decided.action === "use_row") {
     return { userType: decided.userType, slsmanCodes: decided.slsmanCodes };
   }
-  if (decided.action === "deny") {
-    denySession(decided.reason, decided.error);
-  }
-  if (decided.action !== "migrate") {
-    denySession("scope_table");
-  }
-  const migrated = await migrateUserSalesmanScopeIfMissing({
-    userId: opts.userId,
-    tenantId: tenantId,
-    isMaster: opts.isMaster,
-    forceDemo: opts.forceDemo,
-    username: opts.username,
-    membershipRole: opts.membershipRole,
-    crmRole: decided.crmRole,
-    crmSlsmanCodes: decided.crmSlsmanCodes,
-  });
-  return { userType: migrated.userType, slsmanCodes: migrated.slsmanCodes };
+  denySession(decided.reason, decided.error);
 }

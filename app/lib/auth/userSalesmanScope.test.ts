@@ -83,27 +83,17 @@ test("table missing / permission denied never becomes unrestricted tenant_admin"
   assert.equal(master.action, "unrestricted");
 });
 
-test("CRM hint errors fail closed and do not auto-grant tenant_admin", function () {
+test("CRM salesperson rows do not convert a missing scope row to Salesman", function () {
   const decided = decideSessionSalesmanScope({
     tableReadable: true,
     existing: null,
     tenantId: TENANT,
-    hints: { ok: false, error: "permission denied for table crm_user_salesman" },
+    hints: { ok: true, crmRole: "salesperson", crmSlsmanCodes: ["CT", "H"] },
   });
-  denyNeverUnrestricted(decided);
-  assert.equal(decided.action === "deny" && decided.reason, "crm_hints");
-});
-
-test("legacy CRM mapping only seeds when the table is readable and the user has no row", function () {
-  const migrate = decideSessionSalesmanScope({
-    tableReadable: true,
-    existing: null,
-    tenantId: TENANT,
-    hints: { ok: true, crmRole: "salesperson", crmSlsmanCodes: ["CT"] },
-  });
-  assert.equal(migrate.action, "migrate");
-  if (migrate.action === "migrate") {
-    assert.deepEqual(migrate.crmSlsmanCodes, ["CT"]);
+  assert.equal(decided.action, "unrestricted");
+  if (decided.action === "unrestricted") {
+    assert.equal(decided.userType, "tenant_admin");
+    assert.deepEqual(decided.slsmanCodes, []);
   }
   const useRow = decideSessionSalesmanScope({
     tableReadable: true,
@@ -178,7 +168,7 @@ test("ensure + resolve refuse login when the scope table is missing", async func
   );
 });
 
-test("loadCrmHints permission denied is fail-closed for session resolve", async function () {
+test("loadCrmHints permission denied does not block Tenant Admin default", async function () {
   setUserSalesmanScopeSqlForTests(
     sqlFromQueries(function (query) {
       if (query.indexOf("LIMIT 0") >= 0) return [];
@@ -191,24 +181,74 @@ test("loadCrmHints permission denied is fail-closed for session resolve", async 
   );
   const hints = await loadCrmHints(USER, TENANT);
   assert.equal(hints.ok, false);
-  await assert.rejects(
-    function () {
-      return resolveSessionSalesmanScope({
-        userId: USER,
-        tenantId: TENANT,
-        isMaster: false,
-        forceDemo: false,
-        username: "manager",
-        membershipRole: "admin",
-      });
-    },
-    function (e: unknown) {
-      assert.equal(isSalesmanScopeUnavailableError(e), true);
-      const session = salesmanScopeFromSession({ userType: "salesman", slsmanCodes: [] });
-      assert.equal(session.mode, "forced");
-      return true;
-    }
+  const session = await resolveSessionSalesmanScope({
+    userId: USER,
+    tenantId: TENANT,
+    isMaster: false,
+    forceDemo: false,
+    username: "manager",
+    membershipRole: "admin",
+  });
+  assert.equal(session.userType, "tenant_admin");
+  assert.deepEqual(session.slsmanCodes, []);
+});
+
+test("yb, Demo, manager, and Master stay Tenant Admin even with CRM salesperson codes", async function () {
+  const crmSalesperson = [{ slsman: "CT", role: "salesperson" }, { slsman: "H", role: "salesperson" }];
+  setUserSalesmanScopeSqlForTests(
+    sqlFromQueries(function (query) {
+      if (query.indexOf("LIMIT 0") >= 0) return [];
+      if (query.indexOf("FROM public.user_salesman_scope") >= 0) return [];
+      if (query.indexOf("crm_user_salesman") >= 0) return crmSalesperson;
+      throw new Error("unexpected query " + query);
+    })
   );
+
+  const yb = await resolveSessionSalesmanScope({
+    userId: USER,
+    tenantId: TENANT,
+    isMaster: false,
+    forceDemo: false,
+    username: "yb",
+    membershipRole: "admin",
+  });
+  assert.equal(yb.userType, "tenant_admin");
+  assert.deepEqual(yb.slsmanCodes, []);
+
+  const manager = await resolveSessionSalesmanScope({
+    userId: USER,
+    tenantId: TENANT,
+    isMaster: false,
+    forceDemo: false,
+    username: "manager",
+    membershipRole: "finance",
+  });
+  assert.equal(manager.userType, "tenant_admin");
+  assert.deepEqual(manager.slsmanCodes, []);
+
+  const demo = await resolveSessionSalesmanScope({
+    userId: USER,
+    tenantId: TENANT,
+    isMaster: false,
+    forceDemo: true,
+    username: "Demo",
+  });
+  assert.equal(demo.userType, "tenant_admin");
+  assert.deepEqual(demo.slsmanCodes, []);
+
+  const master = await resolveSessionSalesmanScope({
+    userId: USER,
+    tenantId: TENANT,
+    isMaster: true,
+    forceDemo: false,
+    username: "master",
+  });
+  assert.equal(master.userType, "tenant_admin");
+  assert.deepEqual(master.slsmanCodes, []);
+
+  const src = readFileSync(join(process.cwd(), "app/lib/auth/userSalesmanScope.ts"), "utf8");
+  assert.doesNotMatch(src, /action: "migrate"/);
+  assert.match(src, /crm_user_salesman never auto-converts anyone to Salesman/);
 });
 
 test("master and demo stay unrestricted even when the scope table is down", async function () {
