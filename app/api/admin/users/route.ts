@@ -3,6 +3,8 @@ import { requireAskMikeAdminApi } from "../../../lib/auth/askMikeAdminGate";
 import {
   catalogPayload,
   parseFiltersFromSearch,
+  attachUserSalesmanScopes,
+  saveMembershipSalesmanScopes,
   serializeListedUsers,
   serializeTenants,
 } from "../../../lib/admin/userMasterLoad";
@@ -38,9 +40,18 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const filters = parseFiltersFromSearch(url.searchParams);
     const [users, tenants] = await Promise.all([listUsersWithMemberships(), listActiveTenants()]);
+    const scopedUsers = await attachUserSalesmanScopes(users);
+    const { loadAvailableSalesmanCodes } = await import("../../../lib/auth/userSalesmanScope");
+    const availableSlsmanByTenant: Record<string, { slsman: string; name: string }[]> = {};
+    await Promise.all(
+      tenants.map(async function (tenant) {
+        availableSlsmanByTenant[tenant.id] = await loadAvailableSalesmanCodes(tenant.company_tag);
+      })
+    );
     return NextResponse.json({
-      users: serializeListedUsers(users, filters),
+      users: serializeListedUsers(scopedUsers, filters),
       tenants: serializeTenants(tenants),
+      availableSlsmanByTenant: availableSlsmanByTenant,
       filters: filters,
       ...catalogPayload(),
     });
@@ -68,18 +79,40 @@ export async function POST(request: Request) {
       allowedTabs: allowedTabs,
     });
     if (Array.isArray(body.memberships) && body.memberships.length) {
-      const items: { tenantId: string; role?: string; allowedTabs?: string[] | null }[] = [];
+      const items: {
+        tenantId: string;
+        role?: string;
+        allowedTabs?: string[] | null;
+        userType?: string;
+        slsmanCodes?: unknown;
+      }[] = [];
       for (let i = 0; i < body.memberships.length; i++) {
-        const row = body.memberships[i] as { tenantId?: string; role?: string; allowedTabs?: unknown };
+        const row = body.memberships[i] as {
+          tenantId?: string;
+          role?: string;
+          allowedTabs?: unknown;
+          userType?: string;
+          slsmanCodes?: unknown;
+        };
         const tenantId = String((row && row.tenantId) || "").trim();
         if (!tenantId) continue;
         items.push({
           tenantId: tenantId,
           role: row.role,
           allowedTabs: row.allowedTabs == null ? allowedTabs : sanitizeGrantableTabIds(row.allowedTabs),
+          userType: row.userType,
+          slsmanCodes: row.slsmanCodes,
         });
       }
-      if (items.length) await replaceMembershipsDetailed(user.id, items);
+      if (items.length) {
+        await replaceMembershipsDetailed(
+          user.id,
+          items.map(function (row) {
+            return { tenantId: row.tenantId, role: row.role, allowedTabs: row.allowedTabs };
+          })
+        );
+        await saveMembershipSalesmanScopes(user.id, items);
+      }
     }
     await writeAuditEvent({
       request: request,

@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { FilterMultiSelect } from "./OpenOrderControls";
 import Icon from "./icons/Icon";
+import SalesmanFilter from "./SalesmanFilter";
 import {
   countActiveSidebarFilters,
   readSidebarFiltersOpen,
@@ -12,8 +13,15 @@ import {
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
 import type { FilterTenant } from "../lib/auth/tenantFilter";
-import { DEMO_COMPANY_NAME, overlayProductLine, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
+import { DEMO_COMPANY_NAME, overlayProductLine, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
+import {
+  displaySalesmanSelection,
+  formatSalesmanOptionLabel,
+  normalizeSalesmanOptions,
+  salesmanAllOptionLabel,
+  type SalesmanFilterOption,
+} from "../lib/salesmanFilterUi";
 
 type SidebarFiltersProps = {
   tenants: FilterTenant[];
@@ -22,11 +30,15 @@ type SidebarFiltersProps = {
   selectedYear: string;
   selectedMonth: string;
   selectedSalesman: string;
+  selectedSalesmen?: string[];
+  salesmanAllLabel?: string;
+  salesmanUserType?: string | null;
+  salesmanAssignedCodes?: string[] | null;
   selectedBranch: string;
   selectedProductLines: string[];
   selectedPriceGroups: string[];
   yearOptions: number[];
-  salesmen: string[];
+  salesmen: Array<SalesmanFilterOption | string>;
   branches: string[];
   productLineOptions: string[];
   priceGroupOptions: string[];
@@ -49,6 +61,10 @@ export default function SidebarFilters({
   selectedYear,
   selectedMonth,
   selectedSalesman,
+  selectedSalesmen,
+  salesmanAllLabel,
+  salesmanUserType,
+  salesmanAssignedCodes,
   selectedBranch,
   selectedProductLines,
   selectedPriceGroups,
@@ -80,6 +96,20 @@ export default function SidebarFilters({
   const currentTenant = tenants.find(function (t) {
     return t.id === selectedTenantId;
   });
+  const salesmanOptions = normalizeSalesmanOptions(salesmen);
+  const selectedCodes = Array.isArray(selectedSalesmen)
+    ? selectedSalesmen
+    : selectedSalesman && selectedSalesman !== "all"
+      ? selectedSalesman.split(",")
+      : [];
+  const resolvedAllLabel = salesmanAllLabel || salesmanAllOptionLabel(salesmanUserType);
+  const labeledOptions = salesmanOptions.map(function (opt) {
+    if (!demoMode) return { value: opt.value, label: formatSalesmanOptionLabel(opt) };
+    return {
+      value: opt.value,
+      label: overlaySalesmanName(opt.value) + " (" + overlaySalesmanCode(opt.value) + ")",
+    };
+  });
   const snapshot = {
     tenantLabel: currentTenant
       ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
@@ -88,7 +118,9 @@ export default function SidebarFilters({
         : "",
     year: selectedYear,
     month: selectedMonth,
-    salesman: demoMode && selectedSalesman !== "all" ? overlaySalesmanName(selectedSalesman) : selectedSalesman,
+    salesman: selectedCodes.length ? selectedCodes.join(",") : "all",
+    salesmanDisplay: displaySalesmanSelection(selectedCodes, labeledOptions, resolvedAllLabel),
+    salesmanAllLabel: resolvedAllLabel,
     branch: selectedBranch,
     productLines: demoMode ? selectedProductLines.map(overlayProductLine) : selectedProductLines,
     priceGroups: demoMode ? selectedPriceGroups.map(overlayProductLine) : selectedPriceGroups,
@@ -232,24 +264,18 @@ export default function SidebarFilters({
             <option value="11">November</option>
             <option value="12">December</option>
           </select>
-          <select
-            value={selectedSalesman}
-            onChange={(e) => updateFilter("salesman", e.target.value)}
-            className="ui-input mb-2"
-            title="Salesman"
-          >
-            <option value="all">All Salesmen</option>
-            {selectedSalesman !== "all" && !salesmen.includes(selectedSalesman) && (
-              <option value={selectedSalesman}>
-                {demoMode ? overlaySalesmanName(selectedSalesman) : selectedSalesman}
-              </option>
-            )}
-            {salesmen.map((name) => (
-              <option key={name} value={name}>
-                {demoMode ? overlaySalesmanName(name) : name}
-              </option>
-            ))}
-          </select>
+          <div className="mb-2">
+            <SalesmanFilter
+              options={salesmanOptions}
+              values={selectedCodes}
+              userType={salesmanUserType}
+              assignedCodes={salesmanAssignedCodes}
+              allLabel={resolvedAllLabel}
+              onChange={(v) => updateList("salesman", v)}
+              fullWidth
+              inline
+            />
+          </div>
           <select
             value={selectedTenantId}
             onChange={(e) => onTenantChange(e.target.value)}

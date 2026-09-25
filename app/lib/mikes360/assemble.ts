@@ -3,6 +3,37 @@
  * Customer / Salesman / Vendor loaders call existing tenant APIs through these.
  */
 
+import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
+import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
+
+export function scoped360Salesman(value: unknown) {
+  return scopedSalesmanFilterValue(value);
+}
+
+/** CSV + repeated `salesman=` params, then intersect with the session scope. */
+export function scoped360SalesmanFromParams(searchParams: { getAll(name: string): string[] }) {
+  return scoped360Salesman(searchParams.getAll("salesman").join(","));
+}
+
+/**
+ * Salesman 360 is one identity, but the scoped salesman param may be a CSV of
+ * assigned codes. Honor the full intersected list. `__none__` stays empty —
+ * never coerce it to "" (that falls back to the assigned-rep chooser).
+ */
+export function resolveSalesman360Selection(value: unknown): {
+  kind: "none" | "chooser" | "codes";
+  salesman: string;
+} {
+  const selected = scoped360Salesman(value);
+  if (selected === SALESMAN_NONE_SENTINEL) {
+    return { kind: "none", salesman: SALESMAN_NONE_SENTINEL };
+  }
+  if (!selected || selected === "all") {
+    return { kind: "chooser", salesman: "" };
+  }
+  return { kind: "codes", salesman: selected };
+}
+
 export type Mikes360Filters = {
   year: string;
   month: string;

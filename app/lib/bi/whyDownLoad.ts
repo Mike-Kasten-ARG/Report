@@ -211,7 +211,7 @@ async function queryHouse(sql: any, w: HeaderWhere) {
         h.inv_date::date BETWEEN ${w.currentStart}::date AND ${w.currentEnd}::date
         OR h.inv_date::date BETWEEN ${w.priorStart}::date AND ${w.priorEnd}::date
       )
-      AND (${w.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${w.salesman}))
+      AND (${w.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.salesman}::text, ',')) AS x))
       AND (${w.customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${w.customer})
       AND (${w.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${w.branch})
       AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (
@@ -251,7 +251,7 @@ async function queryCustomers(sql: any, w: HeaderWhere, limit: number) {
           h.inv_date::date BETWEEN ${w.currentStart}::date AND ${w.currentEnd}::date
           OR h.inv_date::date BETWEEN ${w.priorStart}::date AND ${w.priorEnd}::date
         )
-        AND (${w.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${w.salesman}))
+        AND (${w.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.salesman}::text, ',')) AS x))
         AND (${w.customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${w.customer})
         AND (${w.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${w.branch})
         AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (
@@ -296,7 +296,7 @@ async function querySalesmen(sql: any, w: HeaderWhere, limit: number) {
           h.inv_date::date BETWEEN ${w.currentStart}::date AND ${w.currentEnd}::date
           OR h.inv_date::date BETWEEN ${w.priorStart}::date AND ${w.priorEnd}::date
         )
-        AND (${w.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${w.salesman}))
+        AND (${w.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.salesman}::text, ',')) AS x))
         AND (${w.customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${w.customer})
         AND (${w.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${w.branch})
         AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (
@@ -345,7 +345,7 @@ async function queryLines(sql: any, w: HeaderWhere, limit: number) {
           h.inv_date::date BETWEEN ${w.currentStart}::date AND ${w.currentEnd}::date
           OR h.inv_date::date BETWEEN ${w.priorStart}::date AND ${w.priorEnd}::date
         )
-        AND (${w.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${w.salesman}))
+        AND (${w.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.salesman}::text, ',')) AS x))
         AND (${w.customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${w.customer})
         AND (${w.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${w.branch})
         AND (${w.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.productLine}::text, ',')) AS x))
@@ -386,7 +386,7 @@ async function queryInvoices(sql: any, w: HeaderWhere, limit: number) {
         AND (${w.companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${w.companyTag})
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${w.priorStart}::date AND ${w.priorEnd}::date
-        AND (${w.salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${w.salesman}))
+        AND (${w.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${w.salesman}::text, ',')) AS x))
         AND (${w.customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${w.customer})
         AND (${w.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${w.branch})
         AND ((${w.productLine}::text IS NULL AND ${w.priceGroup}::text IS NULL) OR EXISTS (

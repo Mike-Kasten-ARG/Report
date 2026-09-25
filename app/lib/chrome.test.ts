@@ -20,6 +20,7 @@ const CHROME = [
   "app/components/collections/CollectionsHomepage.tsx",
   "app/components/KPICard.tsx",
   "app/components/SidebarFilters.tsx",
+  "app/components/SalesmanFilter.tsx",
   "app/components/AskMike.tsx",
   "app/executive-overview/page.tsx",
   "app/executive-overview/custom/page.tsx",

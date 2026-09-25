@@ -1,4 +1,7 @@
 // @ts-nocheck
+import { getActiveSalesmanScope } from "./auth/salesmanScopeAls";
+import { SALESMAN_NONE_SENTINEL } from "./auth/userTypes";
+
 const ALLOWED_TABLES = new Set([
   "nte_invoice_h",
   "nte_invoice_d",
@@ -80,6 +83,32 @@ export function assertSafeSelect(raw: string) {
   return query;
 }
 
+function salesmanWrapperSql(table: string) {
+  const scope = getActiveSalesmanScope();
+  if (!scope || scope.mode !== "forced") return "";
+  const raw = Array.isArray(scope.assignedCodes) && scope.assignedCodes.length
+    ? scope.assignedCodes
+    : [SALESMAN_NONE_SENTINEL];
+  const codes = raw
+    .map(function (code) {
+      return String(code || "").replace(/'/g, "''");
+    })
+    .filter(Boolean);
+  if (!codes.length) return "";
+  const list = codes
+    .map(function (code) {
+      return "'" + String(code).toLowerCase() + "'";
+    })
+    .join(",");
+  if (/^nte_invoice_h$|^nte_so_h$|^nte_quotes_h$/i.test(table)) {
+    return " AND LOWER(NULLIF(TRIM(slsman), '')) IN (" + list + ")";
+  }
+  if (/^nte_accounting_open_ar$/i.test(table)) {
+    return " AND LOWER(NULLIF(TRIM(slsmn), '')) IN (" + list + ")";
+  }
+  return "";
+}
+
 export function applyNteTenantWrappers(query: string, companyTag: string) {
   const safe = String(companyTag || "").replace(/'/g, "''");
   if (!safe) return query;
@@ -88,9 +117,10 @@ export function applyNteTenantWrappers(query: string, companyTag: string) {
     /\b(FROM|JOIN)\s+(public\.)?(nte_[a-zA-Z0-9_]+)\s+(?:AS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)/gi,
     function (_m, kw, pub, table, alias) {
       const schema = pub || "public.";
-      const extra = /^nte_invoice_d$/i.test(table)
+      let extra = /^nte_invoice_d$/i.test(table)
         ? " AND TRIM(\"PROD\") IS DISTINCT FROM 'SP'"
         : "";
+      extra += salesmanWrapperSql(table);
       return (
         kw +
         " (SELECT * FROM " +

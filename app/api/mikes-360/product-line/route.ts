@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { parseDimensionFilters } from "../../../lib/dimensionFilters";
 import { demoJson } from "../../../lib/demo/session";
-import { mikes360LoadMode } from "../../../lib/mikes360/assemble";
+import { mikes360LoadMode, scoped360SalesmanFromParams } from "../../../lib/mikes360/assemble";
 import { loadProductLine360 } from "../../../lib/mikes360/productLine360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
 
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       companyTag: scoped.companyTag,
       year: filterText(searchParams.get("year")),
       month: filterText(searchParams.get("month")),
-      salesman: filterText(searchParams.get("salesman")),
+      salesman: scoped360SalesmanFromParams(searchParams),
       branch: filterText(searchParams.get("branch")),
       productLine: productLine,
       priceGroup: dims.priceGroup || "all",

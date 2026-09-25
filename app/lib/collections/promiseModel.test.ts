@@ -59,6 +59,7 @@ test("calendar items expose followUpAt for Task List, not a renamed due field", 
     amount: 1250.5,
     followUpAt: "2026-09-20T00:00:00.000Z",
     status: "open",
+    today: "2026-09-19",
   });
   assert.equal(item.kind, "promise");
   assert.equal(item.followUpAt, "2026-09-20");

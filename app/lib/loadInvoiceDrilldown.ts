@@ -67,7 +67,7 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND NULLIF(TRIM(h.cust_num), '') IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
@@ -98,7 +98,7 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND NULLIF(TRIM(h.cust_num), '') IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
@@ -167,7 +167,7 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -198,7 +198,7 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -266,7 +266,7 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
@@ -301,7 +301,7 @@ export async function loadInvoiceDrilldown(request: Request, options?: { allRows
         WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim

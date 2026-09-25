@@ -1,6 +1,7 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
+import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
 import { demoPayload } from "../demo/session";
 import { fallbackMorningBrief } from "../executiveExceptions";
 import type { ReportDoc, ReportFilters, ResolvedBlock, ResolvedMap } from "./types";
@@ -10,13 +11,17 @@ function filterValue(value: unknown) {
   return text && text !== "all" ? text : "all";
 }
 
+function scopedSalesmanValue(value: unknown) {
+  return scopedSalesmanFilterValue(value);
+}
+
 export function askContextFromRequest(request: Request, companyTag: string | null, filters: ReportFilters): AskContext {
   return {
     request: request,
     companyTag: companyTag,
     year: filterValue(filters.year),
     month: filterValue(filters.month),
-    salesman: filterValue(filters.salesman),
+    salesman: scopedSalesmanValue(filters.salesman),
     branch: filterValue(filters.branch),
     productLine: filterValue(filters.productLine),
     priceGroup: filterValue(filters.priceGroup),

@@ -17,6 +17,10 @@ declare module "next-auth" {
       allowedTenantIds: string[];
       allowedTabs?: string[];
       allowedProducts?: string[];
+      /** UC3 Lane A: tenant_admin | salesman for the active tenant. */
+      userType?: string;
+      /** Inform codes from nte_invoice_h.slsman when userType is salesman. */
+      slsmanCodes?: string[];
       /** Coder 3: optional membership-filtered list for the left-rail Tenant filter. */
       tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
     };
@@ -34,6 +38,8 @@ declare module "next-auth" {
     allowedTenantIds: string[];
     allowedTabs?: string[];
     allowedProducts?: string[];
+    userType?: string;
+    slsmanCodes?: string[];
     tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
   }
 }
@@ -52,6 +58,8 @@ declare module "next-auth/jwt" {
     allowedTenantIds: string[];
     allowedTabs?: string[];
     allowedProducts?: string[];
+    userType?: string;
+    slsmanCodes?: string[];
     tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
   }
 }

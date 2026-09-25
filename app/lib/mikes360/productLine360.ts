@@ -120,7 +120,7 @@ async function loadLineCore(
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `,
     sql`
@@ -150,7 +150,7 @@ async function loadLineCore(
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE h.inv_date IS NOT NULL
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month ASC

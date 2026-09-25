@@ -6,10 +6,17 @@ import { useRouter } from "next/navigation";
 import { ADMIN_API_USERS, ADMIN_CRM_USERS_HREF, ADMIN_USERS_HREF, adminUserApiHref, adminUserHref } from "../../lib/admin/routes";
 import {
   DEFAULT_MEMBERSHIP_ROLE,
-  MEMBERSHIP_ROLE_LABELS,
   MEMBERSHIP_ROLES,
   type MembershipRole,
 } from "../../lib/auth/roles";
+import {
+  DEFAULT_TENANT_USER_TYPE,
+  TENANT_USER_TYPE_LABELS,
+  TENANT_USER_TYPES,
+  membershipRoleForUserType,
+  parseTenantUserType,
+  type TenantUserType,
+} from "../../lib/auth/userTypes";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
 import { GRANTABLE_TAB_IDS } from "../../lib/nav/tabs";
 import { isSeededMasterUsername } from "../../lib/admin/userMaster";
@@ -25,6 +32,8 @@ type Membership = {
   tenantCompanyTag: string;
   role: string;
   allowedTabs: string[];
+  userType?: string;
+  slsmanCodes?: string[];
 };
 type UserDetail = {
   id: string;
@@ -53,10 +62,30 @@ function toggleId(ids: string[], id: string) {
   return ids.concat([id]);
 }
 
+function hasCode(codes: string[], code: string) {
+  const needle = code.trim().toLowerCase();
+  for (let i = 0; i < codes.length; i++) {
+    if (codes[i].trim().toLowerCase() === needle) return true;
+  }
+  return false;
+}
+
+function toggleCode(codes: string[], code: string) {
+  if (hasCode(codes, code)) {
+    const out: string[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      if (codes[i].trim().toLowerCase() !== code.trim().toLowerCase()) out.push(codes[i]);
+    }
+    return out;
+  }
+  return codes.concat([code]);
+}
+
 export default function UserMasterEditor(props: {
   mode: "create" | "edit";
   user?: UserDetail | null;
   tenants: TenantOpt[];
+  availableSlsmanByTenant?: Record<string, { slsman: string; name: string }[]>;
 }) {
   const router = useRouter();
   const user = props.user || null;
@@ -95,7 +124,25 @@ export default function UserMasterEditor(props: {
     }
     return next;
   });
+  const [userTypesByTenant, setUserTypesByTenant] = useState<Record<string, TenantUserType>>(function () {
+    const next: Record<string, TenantUserType> = {};
+    if (!user) return next;
+    for (let i = 0; i < user.memberships.length; i++) {
+      next[user.memberships[i].tenantId] = parseTenantUserType(user.memberships[i].userType);
+    }
+    return next;
+  });
+  const [slsmanByTenant, setSlsmanByTenant] = useState<Record<string, string[]>>(function () {
+    const next: Record<string, string[]> = {};
+    if (!user) return next;
+    for (let i = 0; i < user.memberships.length; i++) {
+      const codes = user.memberships[i].slsmanCodes;
+      next[user.memberships[i].tenantId] = Array.isArray(codes) ? codes.slice() : [];
+    }
+    return next;
+  });
   const [createRole, setCreateRole] = useState<MembershipRole>(DEFAULT_MEMBERSHIP_ROLE);
+  const [createUserType, setCreateUserType] = useState<TenantUserType>(DEFAULT_TENANT_USER_TYPE);
   const [createTabs, setCreateTabs] = useState<string[]>(GRANTABLE_TAB_IDS.slice());
 
   const selectedTenants = useMemo(function () {
@@ -108,6 +155,20 @@ export default function UserMasterEditor(props: {
 
   function roleFor(tenantId: string): MembershipRole {
     return rolesByTenant[tenantId] || createRole || DEFAULT_MEMBERSHIP_ROLE;
+  }
+
+  function userTypeFor(tenantId: string): TenantUserType {
+    return userTypesByTenant[tenantId] || createUserType || DEFAULT_TENANT_USER_TYPE;
+  }
+
+  function slsmanFor(tenantId: string): string[] {
+    return slsmanByTenant[tenantId] || [];
+  }
+
+  function availableCodesFor(tenantId: string): { slsman: string; name: string }[] {
+    const fromProp = props.availableSlsmanByTenant && props.availableSlsmanByTenant[tenantId];
+    if (fromProp && fromProp.length) return fromProp;
+    return [];
   }
 
   function tabsFor(tenantId: string): string[] {
@@ -136,9 +197,12 @@ export default function UserMasterEditor(props: {
     try {
       if (props.mode === "create") {
         const memberships = tenantIds.map(function (tenantId) {
+          const userType = userTypeFor(tenantId);
           return {
             tenantId: tenantId,
-            role: roleFor(tenantId),
+            role: membershipRoleForUserType(userType, roleFor(tenantId)),
+            userType: userType,
+            slsmanCodes: slsmanFor(tenantId),
             allowedTabs: tabsFor(tenantId),
           };
         });
@@ -166,9 +230,12 @@ export default function UserMasterEditor(props: {
         }
       } else if (user) {
         const memberships = tenantIds.map(function (tenantId) {
+          const userType = userTypeFor(tenantId);
           return {
             tenantId: tenantId,
-            role: roleFor(tenantId),
+            role: membershipRoleForUserType(userType, roleFor(tenantId)),
+            userType: userType,
+            slsmanCodes: slsmanFor(tenantId),
             allowedTabs: tabsFor(tenantId),
           };
         });
@@ -295,26 +362,27 @@ export default function UserMasterEditor(props: {
             <p className="card-shell-kicker">BI memberships</p>
             <div className="card-shell-title">Tenants and roles</div>
             <p className="mt-2 text-xs text-m-text-muted mb-3">
-              Roles are public.memberships.role ({MEMBERSHIP_ROLES.join(", ")}). Tab checkboxes are the
-              existing User Master grants — not a new permission table.
+              User type is Tenant Admin or Salesman. Tab checkboxes stay the existing page-level
+              grants. Salesman codes are Inform slsman values from nte_invoice_h.
             </p>
             {props.mode === "create" ? (
               <div className="mb-4">
-                <label htmlFor="admin-user-default-role" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
-                  Default membership role
+                <label htmlFor="admin-user-default-type" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+                  Default user type
                 </label>
                 <select
-                  id="admin-user-default-role"
-                  value={createRole}
+                  id="admin-user-default-type"
+                  value={createUserType}
                   onChange={function (e) {
-                    setCreateRole(e.target.value as MembershipRole);
+                    setCreateUserType(e.target.value as TenantUserType);
+                    setCreateRole(membershipRoleForUserType(e.target.value as TenantUserType) as MembershipRole);
                   }}
                   className="w-full max-w-sm bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
                 >
-                  {MEMBERSHIP_ROLES.map(function (r) {
+                  {TENANT_USER_TYPES.map(function (r) {
                     return (
                       <option key={r} value={r}>
-                        {MEMBERSHIP_ROLE_LABELS[r]}
+                        {TENANT_USER_TYPE_LABELS[r]}
                       </option>
                     );
                   })}
@@ -333,7 +401,12 @@ export default function UserMasterEditor(props: {
                       if (!on && !rolesByTenant[t.id]) {
                         setRolesByTenant(function (prev) {
                           const next = Object.assign({}, prev);
-                          next[t.id] = createRole;
+                          next[t.id] = membershipRoleForUserType(createUserType, createRole) as MembershipRole;
+                          return next;
+                        });
+                        setUserTypesByTenant(function (prev) {
+                          const next = Object.assign({}, prev);
+                          next[t.id] = createUserType;
                           return next;
                         });
                         setTabsByTenant(function (prev) {
@@ -365,28 +438,64 @@ export default function UserMasterEditor(props: {
                 <div key={t.id} className="mt-4 border border-m-border rounded-md p-3">
                   <p className="text-sm text-white mb-2">{tenantUiLabel(t)}</p>
                   <label className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
-                    Membership role
+                    User type
                   </label>
                   <select
-                    value={roleFor(t.id)}
+                    value={userTypeFor(t.id)}
                     onChange={function (e) {
-                      const value = e.target.value as MembershipRole;
-                      setRolesByTenant(function (prev) {
+                      const value = e.target.value as TenantUserType;
+                      setUserTypesByTenant(function (prev) {
                         const next = Object.assign({}, prev);
                         next[t.id] = value;
+                        return next;
+                      });
+                      setRolesByTenant(function (prev) {
+                        const next = Object.assign({}, prev);
+                        next[t.id] = membershipRoleForUserType(value, roleFor(t.id)) as MembershipRole;
                         return next;
                       });
                     }}
                     className="w-full max-w-sm bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent mb-3"
                   >
-                    {MEMBERSHIP_ROLES.map(function (r) {
+                    {TENANT_USER_TYPES.map(function (r) {
                       return (
                         <option key={r} value={r}>
-                          {MEMBERSHIP_ROLE_LABELS[r]}
+                          {TENANT_USER_TYPE_LABELS[r]}
                         </option>
                       );
                     })}
                   </select>
+                  {userTypeFor(t.id) === "salesman" ? (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {availableCodesFor(t.id).map(function (opt) {
+                        const on = hasCode(slsmanFor(t.id), opt.slsman);
+                        return (
+                          <button
+                            type="button"
+                            key={opt.slsman}
+                            onClick={function () {
+                              setSlsmanByTenant(function (prev) {
+                                const next = Object.assign({}, prev);
+                                next[t.id] = toggleCode(prev[t.id] || [], opt.slsman);
+                                return next;
+                              });
+                            }}
+                            className={`px-2 py-1 rounded text-xs border ${
+                              on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
+                            }`}
+                          >
+                            {opt.slsman}
+                            {opt.name ? " · " + opt.name : ""}
+                          </button>
+                        );
+                      })}
+                      {availableCodesFor(t.id).length === 0 ? (
+                        <span className="text-xs text-m-text-muted">No Inform salesman codes on nte_invoice_h / nte_so_h for this tenant.</span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-m-text-muted mb-3">Tenant Admin sees every salesman. Page grants below are unchanged.</p>
+                  )}
                   {props.mode === "edit" ? (
                     <UserTabAccessGrid
                       idPrefix={"tabs-" + t.id}

@@ -8,6 +8,7 @@ import { GET as getQuotes } from "../../api/quotes/route";
 import { GET as getArOpen } from "../../api/ar/open/route";
 import { GET as getFilters } from "../../api/filters/route";
 import { dashHref } from "../dashHref";
+import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 import { isDemoSalesmanDisplayName, resolveInformSalesman } from "../demo/overlay";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "../loadOpenOrderDrilldown";
@@ -17,6 +18,7 @@ import {
   firstText,
   num,
   polish360Headline,
+  resolveSalesman360Selection,
   scopedRequest,
   sliceOf,
   text,
@@ -57,8 +59,35 @@ async function polishBrief(request: Request, snap: Salesman360Snap, brief: Sales
   return { brief: polishSalesman360Brief(brief, polished.text), source: polished.source };
 }
 
+function emptySalesman360None() {
+  return {
+    salesmen: [],
+    selectedSalesman: SALESMAN_NONE_SENTINEL,
+    identity: null,
+    sales: null,
+    scorecard: null,
+    customerScorecard: null,
+    topCustomers: null,
+    margin: null,
+    ar: null,
+    orders: null,
+    invoices: null,
+    quotes: null,
+    hrefs: {},
+    sources: [],
+    mikeBrief: null,
+    mikeSource: "rules",
+    errors: [],
+    error: undefined,
+  };
+}
+
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
-  let selected = text(opts.salesman);
+  const selection = resolveSalesman360Selection(opts.salesman);
+  if (selection.kind === "none") {
+    return emptySalesman360None();
+  }
+  let selected = selection.salesman;
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const listFilters: Mikes360Filters = {
     year: opts.year,

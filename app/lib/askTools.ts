@@ -32,6 +32,7 @@ import { loadProduct360 } from "./mikes360/product360";
 import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
+import { scopedSalesmanFilterValue } from "./auth/salesmanFilter";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { sessionDemoEnabled } from "./demo/session";
 import {
@@ -115,7 +116,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     tenantId: ctx.tenantId,
     year: overrideFilter(ctx.year, args.year),
     month: overrideFilter(ctx.month, args.month),
-    salesman: overrideFilter(ctx.salesman, args.salesman),
+    salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman)),
     branch: overrideFilter(ctx.branch, args.branch),
     productLine: overrideFilter(ctx.productLine || "", args.productLine),
     priceGroup: overrideFilter(ctx.priceGroup || "", args.priceGroup),

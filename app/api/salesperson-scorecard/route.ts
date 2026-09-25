@@ -187,6 +187,7 @@ export async function GET(request: Request) {
             AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         ) line
         GROUP BY line.salesman
       ) x

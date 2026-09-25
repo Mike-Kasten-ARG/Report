@@ -19,7 +19,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
           items: [
             "Year — Last 3 years, or one calendar year.",
             "Month — All Months, or January–December.",
-            "Salesman — All Salesmen, or one salesman.",
+            "Salesman — multi-select of Inform codes. Labels show name plus code. Tenant Admin sees every rep (All). Salesman users see All mine or any subset of their assigned codes. A salesman with one assigned code sees that assignment read-only.",
             "Tenant — the signed-in company (shown when you have more than one).",
             "Branch — All Branches, or one branch.",
             "Product Line — All product lines, multi-select, searchable.",

@@ -29,6 +29,7 @@ import {
   polishAskAnswer,
   sanitizeAskLinkList,
 } from "./display";
+import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
 import { applyDemoOverlay, overlaySalesmanQueryValue } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
@@ -216,8 +217,8 @@ function fallbackArgs(
     if (why.compare) args.compare = why.compare;
     if (why.entityKind === "customer" && why.entityId) args.customer = why.entityId;
     else if (why.customer) args.customer = why.customer;
-    if (why.entityKind === "salesman" && why.entityId) args.salesman = why.entityId;
-    else if (why.salesman) args.salesman = why.salesman;
+    if (why.entityKind === "salesman" && why.entityId) args.salesman = scopedSalesmanFilterValue(why.entityId);
+    else if (why.salesman) args.salesman = scopedSalesmanFilterValue(why.salesman);
   }
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
@@ -322,7 +323,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
 
   const year = strOrAll(input.year);
   const month = strOrAll(input.month);
-  const salesman = strOrAll(input.salesman);
+  const salesman = scopedSalesmanFilterValue(input.salesman);
   const branch = strOrAll(input.branch);
   const productLine = strOrAll(input.productLine);
   const priceGroup = strOrAll(input.priceGroup);

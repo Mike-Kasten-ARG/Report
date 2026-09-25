@@ -10,6 +10,9 @@ type TenantOpt = { id: string; name: string; companyTag: string };
 
 export default function AdminUserCreatePage() {
   const [tenants, setTenants] = useState<TenantOpt[]>([]);
+  const [availableSlsmanByTenant, setAvailableSlsmanByTenant] = useState<
+    Record<string, { slsman: string; name: string }[]>
+  >({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -23,6 +26,7 @@ export default function AdminUserCreatePage() {
       })
       .then(function (data) {
         setTenants(Array.isArray(data.tenants) ? data.tenants : []);
+        setAvailableSlsmanByTenant(data.availableSlsmanByTenant || {});
       })
       .catch(function (e) {
         setError(e && e.message ? String(e.message) : "Failed to load tenants");
@@ -34,5 +38,5 @@ export default function AdminUserCreatePage() {
 
   if (loading) return <AskMikeAdminLoading label="Loading user form" />;
   if (error) return <AskMikeAdminErrorState error={error} />;
-  return <UserMasterEditor mode="create" tenants={tenants} />;
+  return <UserMasterEditor mode="create" tenants={tenants} availableSlsmanByTenant={availableSlsmanByTenant} />;
 }

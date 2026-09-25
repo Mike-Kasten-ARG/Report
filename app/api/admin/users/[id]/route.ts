@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../../lib/auth/askMikeAdminGate";
 import { parseStringIds } from "../../../../lib/admin/userMaster";
 import {
+  attachUserSalesmanScopes,
   catalogPayload,
+  saveMembershipSalesmanScopes,
   serializeListedUsers,
   serializeTenants,
 } from "../../../../lib/admin/userMasterLoad";
+import { loadAvailableSalesmanCodes } from "../../../../lib/auth/userSalesmanScope";
 import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../../lib/audit";
 import {
   findUserById,
@@ -28,7 +31,8 @@ function userIdFrom(params: { id?: string }) {
 }
 
 async function loadDetail(userId: string) {
-  const [allUsers, tenants] = await Promise.all([listUsersWithMemberships(), listActiveTenants()]);
+  const [listedUsers, tenants] = await Promise.all([listUsersWithMemberships(), listActiveTenants()]);
+  const allUsers = await attachUserSalesmanScopes(listedUsers);
   let listed = null as (typeof allUsers)[number] | null;
   for (let i = 0; i < allUsers.length; i++) {
     if (allUsers[i].id === userId) {
@@ -37,9 +41,16 @@ async function loadDetail(userId: string) {
     }
   }
   if (!listed) return null;
+  const availableSlsmanByTenant: Record<string, { slsman: string; name: string }[]> = {};
+  await Promise.all(
+    tenants.map(async function (tenant) {
+      availableSlsmanByTenant[tenant.id] = await loadAvailableSalesmanCodes(tenant.company_tag);
+    })
+  );
   return {
     user: serializeListedUsers([listed])[0],
     tenants: serializeTenants(tenants),
+    availableSlsmanByTenant: availableSlsmanByTenant,
     ...catalogPayload(),
   };
 }
@@ -120,18 +131,38 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
 
     if (Array.isArray(body.memberships)) {
-      const items: { tenantId: string; role?: string; allowedTabs?: string[] | null }[] = [];
+      const items: {
+        tenantId: string;
+        role?: string;
+        allowedTabs?: string[] | null;
+        userType?: string;
+        slsmanCodes?: unknown;
+      }[] = [];
       for (let i = 0; i < body.memberships.length; i++) {
-        const row = body.memberships[i] as { tenantId?: string; role?: string; allowedTabs?: unknown };
+        const row = body.memberships[i] as {
+          tenantId?: string;
+          role?: string;
+          allowedTabs?: unknown;
+          userType?: string;
+          slsmanCodes?: unknown;
+        };
         const tenantId = String((row && row.tenantId) || "").trim();
         if (!tenantId) continue;
         items.push({
           tenantId: tenantId,
           role: row.role,
           allowedTabs: row.allowedTabs == null ? undefined : sanitizeGrantableTabIds(row.allowedTabs),
+          userType: row.userType,
+          slsmanCodes: row.slsmanCodes,
         });
       }
-      await replaceMembershipsDetailed(userId, items);
+      await replaceMembershipsDetailed(
+        userId,
+        items.map(function (row) {
+          return { tenantId: row.tenantId, role: row.role, allowedTabs: row.allowedTabs };
+        })
+      );
+      await saveMembershipSalesmanScopes(userId, items);
       const afterMemberships = await listMembershipTenants(userId);
       await writeAuditEvent({
         request: request,

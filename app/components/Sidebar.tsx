@@ -11,6 +11,7 @@ import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
 import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
+import { parseSalesmanSearchParam, salesmanAllOptionLabel, writeSalesmanSearchParam } from "../lib/salesmanFilterUi";
 import {
   homeNavMatches,
   matchingNavSubtabs,
@@ -75,7 +76,8 @@ export default function Sidebar() {
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
-  const selectedSalesman = searchParams.get("salesman") || "all";
+  const selectedSalesmen = parseSalesmanSearchParam(searchParams);
+  const selectedSalesman = selectedSalesmen.length ? selectedSalesmen.join(",") : "all";
   const selectedBranch = searchParams.get("branch") || "all";
   const dimFilters = parseDimensionFilters(searchParams);
   const selectedProductLines = dimFilters.productLines;
@@ -116,7 +118,8 @@ export default function Sidebar() {
   const updateList = useCallback(
     (key: string, values: string[]) => {
       const params = new URLSearchParams(searchParams.toString());
-      setCsvParam(params, key, values);
+      if (key === "salesman") writeSalesmanSearchParam(params, values);
+      else setCsvParam(params, key, values);
       if (key === "productLine") params.delete("line");
       const qs = params.toString();
       router.replace(`${pathname}${qs ? "?" + qs : ""}`);
@@ -158,14 +161,14 @@ export default function Sidebar() {
       const params = new URLSearchParams();
       if (selectedYear !== "all") params.set("year", selectedYear);
       if (selectedMonth !== "all") params.set("month", selectedMonth);
-      if (selectedSalesman !== "all" && path !== "/mikes-360/salesman") params.set("salesman", selectedSalesman);
+      if (selectedSalesmen.length && path !== "/mikes-360/salesman") params.set("salesman", selectedSalesmen.join(","));
       if (selectedBranch !== "all") params.set("branch", selectedBranch);
       if (selectedProductLines.length) params.set("productLine", selectedProductLines.join(","));
       if (selectedPriceGroups.length) params.set("priceGroup", selectedPriceGroups.join(","));
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth, selectedSalesman, selectedBranch, selectedProductLines, selectedPriceGroups]
+    [selectedYear, selectedMonth, selectedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups]
   );
 
   useEffect(() => {
@@ -245,7 +248,7 @@ export default function Sidebar() {
         .then((r) => r.json())
         .then((d) => {
           if (cancelled || d?.error) return;
-          setSalesmen(Array.isArray(d.salesmen) ? d.salesmen : []);
+          setSalesmen(Array.isArray(d.salesmanOptions) && d.salesmanOptions.length ? d.salesmanOptions : Array.isArray(d.salesmen) ? d.salesmen : []);
           setBranches(Array.isArray(d.branches) ? d.branches : []);
           setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
           setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
@@ -359,6 +362,10 @@ export default function Sidebar() {
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
         selectedSalesman={selectedSalesman}
+        selectedSalesmen={selectedSalesmen}
+        salesmanAllLabel={salesmanAllOptionLabel(session && session.user ? session.user.userType : null)}
+        salesmanUserType={session && session.user ? session.user.userType : null}
+        salesmanAssignedCodes={session && session.user ? session.user.slsmanCodes : []}
         selectedBranch={selectedBranch}
         selectedProductLines={selectedProductLines}
         selectedPriceGroups={selectedPriceGroups}

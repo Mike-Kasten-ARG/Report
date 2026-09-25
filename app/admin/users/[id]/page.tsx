@@ -20,9 +20,12 @@ type DetailPayload = {
       tenantCompanyTag: string;
       role: string;
       allowedTabs: string[];
+      userType?: string;
+      slsmanCodes?: string[];
     }[];
   };
   tenants: { id: string; name: string; companyTag: string }[];
+  availableSlsmanByTenant?: Record<string, { slsman: string; name: string }[]>;
 };
 
 export default function AdminUserDetailPage() {
@@ -69,6 +72,7 @@ export default function AdminUserDetailPage() {
       mode="edit"
       user={payload.user}
       tenants={Array.isArray(payload.tenants) ? payload.tenants : []}
+      availableSlsmanByTenant={payload.availableSlsmanByTenant || {}}
     />
   );
 }
