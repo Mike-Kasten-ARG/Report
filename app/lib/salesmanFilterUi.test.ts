@@ -1,0 +1,130 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  SALESMAN_ALL_LABEL,
+  SALESMAN_ALL_MINE_LABEL,
+  displaySalesmanSelection,
+  formatSalesmanOptionLabel,
+  isReadOnlySalesmanFilter,
+  isSalesmanUserType,
+  normalizeSalesmanOptions,
+  parseSalesmanCsv,
+  parseSalesmanSearchParam,
+  salesmanAllOptionLabel,
+  serializeSalesmanParam,
+  writeSalesmanSearchParam,
+} from "./salesmanFilterUi";
+
+test("salesmanFilterUi stays browser-safe (no node:async_hooks)", function () {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "salesmanFilterUi.ts"), "utf8");
+  assert.doesNotMatch(src, /async_hooks/);
+});
+
+test("parseSalesmanCsv accepts CSV and drops all/empty/dupes", function () {
+  assert.deepEqual(parseSalesmanCsv("CT,H"), ["CT", "H"]);
+  assert.deepEqual(parseSalesmanCsv("CT, H, CT"), ["CT", "H"]);
+  assert.deepEqual(parseSalesmanCsv("all"), []);
+  assert.deepEqual(parseSalesmanCsv(""), []);
+  assert.deepEqual(parseSalesmanCsv(["CT", "all", "H"]), ["CT", "H"]);
+});
+
+test("parseSalesmanSearchParam accepts CSV or repeated params", function () {
+  assert.deepEqual(parseSalesmanSearchParam(new URLSearchParams("salesman=CT,H")), ["CT", "H"]);
+  assert.deepEqual(parseSalesmanSearchParam(new URLSearchParams("salesman=CT&salesman=H")), ["CT", "H"]);
+  assert.deepEqual(parseSalesmanSearchParam(new URLSearchParams("salesman=all")), []);
+  assert.deepEqual(parseSalesmanSearchParam(new URLSearchParams("")), []);
+});
+
+test("serializeSalesmanParam writes CSV and omits All / All mine", function () {
+  assert.equal(serializeSalesmanParam(["CT", "H"]), "CT,H");
+  assert.equal(serializeSalesmanParam("CT, H"), "CT,H");
+  assert.equal(serializeSalesmanParam(["all"]), null);
+  assert.equal(serializeSalesmanParam([]), null);
+  assert.equal(serializeSalesmanParam(""), null);
+  const params = new URLSearchParams("year=2024&salesman=76");
+  writeSalesmanSearchParam(params, ["CT", "H"]);
+  assert.equal(params.get("salesman"), "CT,H");
+  writeSalesmanSearchParam(params, []);
+  assert.equal(params.get("salesman"), null);
+  writeSalesmanSearchParam(params, ["all"]);
+  assert.equal(params.get("salesman"), null);
+});
+
+test("All vs All mine follows session user type", function () {
+  assert.equal(isSalesmanUserType("salesman"), true);
+  assert.equal(isSalesmanUserType("tenant_admin"), false);
+  assert.equal(isSalesmanUserType("master"), false);
+  assert.equal(salesmanAllOptionLabel("salesman"), SALESMAN_ALL_MINE_LABEL);
+  assert.equal(salesmanAllOptionLabel("tenant_admin"), SALESMAN_ALL_LABEL);
+  assert.equal(salesmanAllOptionLabel(undefined), SALESMAN_ALL_LABEL);
+  assert.equal(salesmanAllOptionLabel("master"), SALESMAN_ALL_LABEL);
+  assert.equal(salesmanAllOptionLabel("demo"), SALESMAN_ALL_LABEL);
+});
+
+test("salesman option labels show name plus Inform code", function () {
+  assert.equal(formatSalesmanOptionLabel({ value: "CT", label: "Chris Thompson" }), "Chris Thompson (CT)");
+  assert.equal(formatSalesmanOptionLabel({ value: "H", label: "H" }), "H");
+  assert.equal(formatSalesmanOptionLabel({ value: "76", label: "Pat Lee (76)" }), "Pat Lee (76)");
+  assert.equal(formatSalesmanOptionLabel("CT"), "CT");
+});
+
+test("normalizeSalesmanOptions accepts salesmanOptions or code strings", function () {
+  assert.deepEqual(
+    normalizeSalesmanOptions([
+      { value: "CT", label: "Chris" },
+      { value: "CT", label: "dup" },
+      { value: "H", label: "Hank" },
+      "76",
+    ]),
+    [
+      { value: "CT", label: "Chris" },
+      { value: "H", label: "Hank" },
+      { value: "76", label: "76" },
+    ]
+  );
+});
+
+test("salesmen with exactly one code are read-only; admins stay multi-select", function () {
+  assert.equal(
+    isReadOnlySalesmanFilter({ userType: "salesman", assignedCodes: ["CT"], options: [{ value: "CT" }] }),
+    true
+  );
+  assert.equal(
+    isReadOnlySalesmanFilter({
+      userType: "salesman",
+      assignedCodes: ["CT", "H"],
+      options: [{ value: "CT" }, { value: "H" }],
+    }),
+    false
+  );
+  assert.equal(
+    isReadOnlySalesmanFilter({ userType: "salesman", assignedCodes: [], options: [{ value: "CT" }] }),
+    true
+  );
+  assert.equal(
+    isReadOnlySalesmanFilter({ userType: "tenant_admin", assignedCodes: [], options: [{ value: "CT" }] }),
+    false
+  );
+});
+
+test("displaySalesmanSelection uses All / All mine or formatted chips", function () {
+  const options = [
+    { value: "CT", label: "Chris" },
+    { value: "H", label: "Hank" },
+  ];
+  assert.equal(displaySalesmanSelection([], options, "All mine"), "All mine");
+  assert.equal(displaySalesmanSelection(["CT"], options, "All"), "Chris (CT)");
+  assert.equal(displaySalesmanSelection(["CT", "H"], options, "All"), "2 reps");
+});
+
+test("sidebar salesman filter uses the shared SalesmanFilter component", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const sidebar = readFileSync(join(here, "../components/SidebarFilters.tsx"), "utf8");
+  assert.match(sidebar, /SalesmanFilter/);
+  assert.doesNotMatch(sidebar, /title=\"Salesman\"/);
+  const controls = readFileSync(join(here, "../components/OpenOrderControls.tsx"), "utf8");
+  assert.doesNotMatch(controls, /title=\"Salesman\"/);
+});

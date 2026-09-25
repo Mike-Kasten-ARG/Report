@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { querySuffix } from "./auth/tenantFilter";
 import { parseDimensionFilters } from "./dimensionFilters";
+import { parseSalesmanSearchParam, serializeSalesmanParam } from "./salesmanFilterUi";
 import { useSelectedTenantId } from "./useTenantScope";
 
 export function useInvoiceQuery() {
@@ -10,7 +11,7 @@ export function useInvoiceQuery() {
   const tenantId = useSelectedTenantId();
   const year = searchParams.get("year") || "";
   const month = searchParams.get("month") || "";
-  const salesman = searchParams.get("salesman") || "";
+  const salesman = serializeSalesmanParam(parseSalesmanSearchParam(searchParams)) || "";
   const branch = searchParams.get("branch") || "";
   const dims = parseDimensionFilters(searchParams);
   const params = new URLSearchParams();

@@ -40,7 +40,7 @@ test("countActiveSidebarFilters counts scalars plus each line/group", function (
 });
 
 test("sidebarFilterSummary stays readable when only tenant is set", function () {
-  assert.equal(sidebarFilterSummary(empty), "3yr · All sls · All br");
+  assert.equal(sidebarFilterSummary(empty), "3yr · All · All br");
   assert.equal(
     sidebarFilterSummary({
       year: "2024",
@@ -50,7 +50,7 @@ test("sidebarFilterSummary stays readable when only tenant is set", function () 
       productLines: ["PIPE", "VALVE"],
       priceGroups: ["A"],
     }),
-    "Mar 2024 · All sls · Midwest · 2 lines · A"
+    "Mar 2024 · All · Midwest · 2 lines · A"
   );
   assert.equal(
     sidebarFilterSummary({
@@ -62,7 +62,19 @@ test("sidebarFilterSummary stays readable when only tenant is set", function () 
       productLines: [],
       priceGroups: [],
     }),
-    "Y&B · 3yr · All sls · All br"
+    "Y&B · 3yr · All · All br"
+  );
+  assert.equal(
+    sidebarFilterSummary({
+      year: "all",
+      month: "all",
+      salesman: "all",
+      salesmanAllLabel: "All mine",
+      branch: "all",
+      productLines: [],
+      priceGroups: [],
+    }),
+    "3yr · Mine · All br"
   );
 });
 
@@ -80,7 +92,7 @@ test("sidebarFilterChips always expose year, salesperson, branch, and tenant", f
     chips.map(function (chip) {
       return chip.id + ":" + chip.compact;
     }),
-    ["tenant:Y&B", "year:3yr", "salesman:All sls", "branch:All br"]
+    ["tenant:Y&B", "year:3yr", "salesman:All", "branch:All br"]
   );
   assert.equal(
     chips.some(function (chip) {

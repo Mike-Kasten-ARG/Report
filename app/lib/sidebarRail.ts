@@ -22,6 +22,8 @@ export type SidebarFilterSnapshot = {
   year: string;
   month: string;
   salesman: string;
+  salesmanDisplay?: string;
+  salesmanAllLabel?: string;
   branch: string;
   productLines: string[];
   priceGroups: string[];
@@ -111,11 +113,15 @@ export function sidebarFilterChips(filters: SidebarFilterSnapshot): SidebarFilte
       active: true,
     });
   }
+  const salesmanAll = String(filters.salesmanAllLabel || "All").trim() || "All";
+  const salesmanValue = salesmanActive
+    ? String(filters.salesmanDisplay || filters.salesman)
+    : salesmanAll;
   chips.push({
     id: "salesman",
     label: "Salesperson",
-    value: salesmanActive ? filters.salesman : "All salespeople",
-    compact: salesmanActive ? clipChip(filters.salesman, 8) : "All sls",
+    value: salesmanValue,
+    compact: salesmanActive ? clipChip(salesmanValue, 8) : salesmanAll === "All mine" ? "Mine" : "All",
     active: salesmanActive,
   });
   chips.push({

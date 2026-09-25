@@ -10,7 +10,8 @@ import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
-import { parseCsvList, parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
+import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
+import { parseSalesmanSearchParam, salesmanAllOptionLabel, writeSalesmanSearchParam } from "../lib/salesmanFilterUi";
 import {
   homeNavMatches,
   matchingNavSubtabs,
@@ -75,7 +76,7 @@ export default function Sidebar() {
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
-  const selectedSalesmen = parseCsvList(searchParams, "salesman");
+  const selectedSalesmen = parseSalesmanSearchParam(searchParams);
   const selectedSalesman = selectedSalesmen.length ? selectedSalesmen.join(",") : "all";
   const selectedBranch = searchParams.get("branch") || "all";
   const dimFilters = parseDimensionFilters(searchParams);
@@ -117,7 +118,8 @@ export default function Sidebar() {
   const updateList = useCallback(
     (key: string, values: string[]) => {
       const params = new URLSearchParams(searchParams.toString());
-      setCsvParam(params, key, values);
+      if (key === "salesman") writeSalesmanSearchParam(params, values);
+      else setCsvParam(params, key, values);
       if (key === "productLine") params.delete("line");
       const qs = params.toString();
       router.replace(`${pathname}${qs ? "?" + qs : ""}`);
@@ -361,9 +363,9 @@ export default function Sidebar() {
         selectedMonth={selectedMonth}
         selectedSalesman={selectedSalesman}
         selectedSalesmen={selectedSalesmen}
-        salesmanAllLabel={
-          session && session.user && session.user.userType === "salesman" ? "All mine" : "All salespeople"
-        }
+        salesmanAllLabel={salesmanAllOptionLabel(session && session.user ? session.user.userType : null)}
+        salesmanUserType={session && session.user ? session.user.userType : null}
+        salesmanAssignedCodes={session && session.user ? session.user.slsmanCodes : []}
         selectedBranch={selectedBranch}
         selectedProductLines={selectedProductLines}
         selectedPriceGroups={selectedPriceGroups}
