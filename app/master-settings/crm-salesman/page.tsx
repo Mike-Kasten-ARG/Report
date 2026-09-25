@@ -164,6 +164,10 @@ export default function CrmSalesmanAdminPage() {
         <Link href="/admin/users" className="text-m-accent hover:underline">
           User Master
         </Link>
+        . Per-user CRM access is on{" "}
+        <Link href="/admin/crm-users" className="text-m-accent hover:underline">
+          CRM User Master
+        </Link>
         .
       </p>
       {error ? (

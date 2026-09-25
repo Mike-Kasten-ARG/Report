@@ -63,5 +63,13 @@ WHERE LOWER(TRIM(u.username)) = 'demo'
     WHERE r.user_id = u.id AND r.tenant_id = t.id AND r.slsman = '*'
   );
 
+-- CRM User Master grant (app table). Idempotent; never overwrite a later revoke.
+INSERT INTO public.crm_user_access (user_id, tenant_id, enabled, updated_at)
+SELECT u.id, t.id, TRUE, now()
+FROM public.users u
+INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE
+WHERE LOWER(TRIM(u.username)) = 'demo'
+ON CONFLICT (user_id, tenant_id) DO NOTHING;
+
 -- Product entitlements stay tenant-level. The app sets forceDemo users to
 -- BI + CRM + Collections so YB can remain BI-only for everyone else.

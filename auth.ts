@@ -16,6 +16,8 @@ import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/ses
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
+import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
+import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
 import { cookies } from "next/headers";
 
 function demoModeFromCookie() {
@@ -79,9 +81,25 @@ function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
   return ids;
 }
 
-async function productsForActiveTenant(opts: { isMaster: boolean; forceDemo?: boolean; tenantId: string | null }) {
+async function productsForActiveTenant(opts: {
+  isMaster: boolean;
+  forceDemo?: boolean;
+  tenantId: string | null;
+  userId?: string | null;
+  username?: string | null;
+}) {
   if (opts.isMaster || opts.forceDemo) return masterProductIds();
-  return loadAllowedProductIds(opts.tenantId);
+  const ids = await loadAllowedProductIds(opts.tenantId);
+  const userId = String(opts.userId || "").trim();
+  const tenantId = String(opts.tenantId || "").trim();
+  if (!userId || !tenantId) return ids;
+  const enabled = await loadCrmUserAccessEnabled(userId, tenantId);
+  return applyCrmUserAccessToProducts(ids, {
+    isMaster: opts.isMaster,
+    forceDemo: opts.forceDemo,
+    username: opts.username,
+    crmUserEnabled: enabled,
+  });
 }
 
 function tabsForActiveTenant(opts: {
@@ -161,6 +179,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               isMaster: user.is_master,
               forceDemo: forceDemo,
               tenantId: tenantId,
+              userId: user.id,
+              username: user.username,
             }),
             tenants: jwtTenantsFromRows(pickable),
           };
@@ -237,6 +257,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           isMaster: isMaster,
           forceDemo: forceDemo,
           tenantId: tenant.id,
+          userId: userId,
+          username: String(token.username || ""),
         });
         const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });
         token.tenants = jwtTenantsFromRows(pickable);

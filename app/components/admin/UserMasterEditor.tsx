@@ -3,14 +3,13 @@
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ADMIN_API_USERS, ADMIN_USERS_HREF, adminUserApiHref, adminUserHref } from "../../lib/admin/routes";
+import { ADMIN_API_USERS, ADMIN_CRM_USERS_HREF, ADMIN_USERS_HREF, adminUserApiHref, adminUserHref } from "../../lib/admin/routes";
 import {
   DEFAULT_MEMBERSHIP_ROLE,
   MEMBERSHIP_ROLE_LABELS,
   MEMBERSHIP_ROLES,
   type MembershipRole,
 } from "../../lib/auth/roles";
-import { CRM_USER_ROLES, type CrmUserRole } from "../../lib/auth/crmRoles";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
 import { GRANTABLE_TAB_IDS } from "../../lib/nav/tabs";
 import { isSeededMasterUsername } from "../../lib/admin/userMaster";
@@ -26,16 +25,6 @@ type Membership = {
   tenantCompanyTag: string;
   role: string;
   allowedTabs: string[];
-};
-type CrmBook = {
-  tenantId: string;
-  tenantName: string;
-  tenantCompanyTag: string;
-  book: string;
-  role: string | null;
-  slsmanCodes: string[];
-  availableSlsman: { slsman: string; name: string }[];
-  setupError: string | null;
 };
 type UserDetail = {
   id: string;
@@ -64,31 +53,10 @@ function toggleId(ids: string[], id: string) {
   return ids.concat([id]);
 }
 
-function hasCode(codes: string[], code: string) {
-  const needle = code.trim().toLowerCase();
-  for (let i = 0; i < codes.length; i++) {
-    if (codes[i].trim().toLowerCase() === needle) return true;
-  }
-  return false;
-}
-
-function toggleCode(codes: string[], code: string) {
-  if (hasCode(codes, code)) {
-    const out: string[] = [];
-    for (let i = 0; i < codes.length; i++) {
-      if (codes[i].trim().toLowerCase() !== code.trim().toLowerCase()) out.push(codes[i]);
-    }
-    return out;
-  }
-  return codes.concat([code]);
-}
-
 export default function UserMasterEditor(props: {
   mode: "create" | "edit";
   user?: UserDetail | null;
   tenants: TenantOpt[];
-  crmBooks?: CrmBook[];
-  crmSetupError?: string | null;
 }) {
   const router = useRouter();
   const user = props.user || null;
@@ -129,23 +97,6 @@ export default function UserMasterEditor(props: {
   });
   const [createRole, setCreateRole] = useState<MembershipRole>(DEFAULT_MEMBERSHIP_ROLE);
   const [createTabs, setCreateTabs] = useState<string[]>(GRANTABLE_TAB_IDS.slice());
-  const [crmRoleByTenant, setCrmRoleByTenant] = useState<Record<string, CrmUserRole>>(function () {
-    const next: Record<string, CrmUserRole> = {};
-    const books = props.crmBooks || [];
-    for (let i = 0; i < books.length; i++) {
-      const role = books[i].role;
-      next[books[i].tenantId] = (
-        role === "master" || role === "manager" || role === "salesperson" ? role : "salesperson"
-      ) as CrmUserRole;
-    }
-    return next;
-  });
-  const [crmCodesByTenant, setCrmCodesByTenant] = useState<Record<string, string[]>>(function () {
-    const next: Record<string, string[]> = {};
-    const books = props.crmBooks || [];
-    for (let i = 0; i < books.length; i++) next[books[i].tenantId] = books[i].slsmanCodes.slice();
-    return next;
-  });
 
   const selectedTenants = useMemo(function () {
     const out: TenantOpt[] = [];
@@ -243,33 +194,6 @@ export default function UserMasterEditor(props: {
     setPending(false);
   }
 
-  async function saveCrm(tenantId: string) {
-    if (!user) return;
-    setError("");
-    setNotice("");
-    setPending(true);
-    try {
-      const res = await fetch(adminUserApiHref(user.id), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          crm: {
-            tenantId: tenantId,
-            role: crmRoleByTenant[tenantId] || "salesperson",
-            slsmanCodes: crmCodesByTenant[tenantId] || [],
-          },
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "CRM save failed");
-      setNotice("CRM book role saved.");
-      router.refresh();
-    } catch (err: any) {
-      setError(err && err.message ? String(err.message) : "CRM save failed");
-    }
-    setPending(false);
-  }
-
   async function toggleActive() {
     if (!user) return;
     setError("");
@@ -299,8 +223,8 @@ export default function UserMasterEditor(props: {
         <div className="min-w-0">
           <AskMikeAdminPageHeader title={props.mode === "create" ? "Create user" : user ? user.username : "User"}>
             {props.mode === "create"
-              ? "Create a login on public.users, attach tenant memberships and BI tab grants, then optionally assign the existing CRM book role."
-              : "Edit identity, tenant memberships, BI tab grants, and CRM book role. Same stores as Master Settings — no parallel ACL."}
+              ? "Create a login on public.users, then attach tenant memberships and BI tab grants."
+              : "Edit identity, tenant memberships, and BI tab grants. CRM access lives on CRM User Master."}
           </AskMikeAdminPageHeader>
         </div>
         <Link
@@ -484,97 +408,13 @@ export default function UserMasterEditor(props: {
         </section>
 
         {props.mode === "edit" && user ? (
-          <section className="card-shell">
-            <div className="p-4 sm:p-5">
-              <p className="card-shell-kicker">Ask Mike CRM</p>
-              <div className="card-shell-title">Book role</div>
-              <p className="mt-2 text-xs text-m-text-muted mb-3">
-                Reuses public.crm_user_salesman — salesperson / manager / master plus Inform codes.
-                Same store as CRM salesman admin. Codes come from nte_so_h / nte_invoice_h (read-only).
-              </p>
-              {props.crmSetupError ? (
-                <p className="mb-3 text-sm text-amber-200">{props.crmSetupError}</p>
-              ) : null}
-              {(props.crmBooks || []).length === 0 ? (
-                <p className="text-sm text-m-text-muted">Attach a tenant to assign a CRM book role.</p>
-              ) : null}
-              {(props.crmBooks || []).map(function (book) {
-                const role = crmRoleByTenant[book.tenantId] || "salesperson";
-                const codes = crmCodesByTenant[book.tenantId] || [];
-                return (
-                  <div key={book.tenantId} className="mb-4 border border-m-border rounded-md p-3">
-                    <p className="text-sm text-white">{tenantUiLabel(book)}</p>
-                    <p className="text-xs text-m-text-muted mb-2">{book.book}</p>
-                    <label className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
-                      CRM role
-                    </label>
-                    <select
-                      value={role}
-                      onChange={function (e) {
-                        const value = e.target.value as CrmUserRole;
-                        setCrmRoleByTenant(function (prev) {
-                          const next = Object.assign({}, prev);
-                          next[book.tenantId] = value;
-                          return next;
-                        });
-                      }}
-                      className="w-full max-w-sm bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent mb-3"
-                    >
-                      {CRM_USER_ROLES.map(function (r) {
-                        const label = r === "master" ? "Master" : r === "manager" ? "Manager" : "Salesperson";
-                        return (
-                          <option key={r} value={r}>
-                            {label}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    {role !== "master" ? (
-                      <div className="flex flex-wrap gap-2 mb-3">
-                        {book.availableSlsman.map(function (opt) {
-                          const on = hasCode(codes, opt.slsman);
-                          return (
-                            <button
-                              type="button"
-                              key={opt.slsman}
-                              onClick={function () {
-                                setCrmCodesByTenant(function (prev) {
-                                  const next = Object.assign({}, prev);
-                                  next[book.tenantId] = toggleCode(prev[book.tenantId] || [], opt.slsman);
-                                  return next;
-                                });
-                              }}
-                              className={`px-2 py-1 rounded text-xs border ${
-                                on ? "border-m-accent bg-m-dark text-white" : "border-m-border text-m-text-muted"
-                              }`}
-                            >
-                              {opt.slsman}
-                              {opt.name ? " · " + opt.name : ""}
-                            </button>
-                          );
-                        })}
-                        {book.availableSlsman.length === 0 ? (
-                          <span className="text-xs text-m-text-muted">No Inform codes on this tenant book.</span>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-m-text-muted mb-3">Master stores slsman=* (existing convention).</p>
-                    )}
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={function () {
-                        saveCrm(book.tenantId);
-                      }}
-                      className="px-3 py-1.5 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
-                    >
-                      Save CRM role
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <p className="text-xs text-m-text-muted">
+            CRM access and book role are edited on{" "}
+            <Link href={ADMIN_CRM_USERS_HREF} className="text-m-accent hover:underline">
+              CRM User Master
+            </Link>
+            .
+          </p>
         ) : null}
 
         <div className="flex flex-wrap gap-2">

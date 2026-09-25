@@ -1,18 +1,5 @@
-import { CRM_USER_ROLES } from "../auth/crmRoles";
-import {
-  describeMappingBook,
-  planUserMappings,
-  type CrmSalesmanMapping,
-  type InformSlsmanOpt,
-} from "../auth/crmSalesmanAdmin";
-import {
-  loadAvailableInformSlsman,
-  loadTenantCrmSalesmanRows,
-  replaceUserCrmSalesman,
-} from "../auth/crmSalesmanAdminStore";
-import { nteCompanyTagForBook } from "../auth/crmRoles";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../auth/roles";
-import { findActiveTenantById, listActiveTenants, type ListedUser } from "../auth/users";
+import { listActiveTenants, type ListedUser } from "../auth/users";
 import { GRANTABLE_TABS } from "../nav/tabs";
 import {
   filterUserMasterRows,
@@ -28,7 +15,6 @@ export function catalogPayload() {
     grantableTabs: GRANTABLE_TABS.map(function (tab) {
       return { id: tab.id, name: tab.name };
     }),
-    crmRoles: CRM_USER_ROLES,
   };
 }
 
@@ -67,111 +53,4 @@ export function parseFiltersFromSearch(searchParams: URLSearchParams) {
 export function serializeListedUsers(users: ListedUser[], filters?: UserMasterFilters) {
   const rows = filters ? filterListedUsers(users, filters) : listedToMasterRows(users);
   return rows.map(serializeUserMasterRow);
-}
-
-export type UserCrmBook = {
-  tenantId: string;
-  tenantName: string;
-  tenantCompanyTag: string;
-  book: string;
-  role: string | null;
-  slsmanCodes: string[];
-  mappings: CrmSalesmanMapping[];
-  availableSlsman: InformSlsmanOpt[];
-  setupError: string | null;
-};
-
-export async function loadUserCrmBooks(
-  user: ListedUser
-): Promise<{ books: UserCrmBook[]; setupError: string | null }> {
-  const books: UserCrmBook[] = [];
-  let setupError: string | null = null;
-  const tenants = user.isMaster
-    ? await listActiveTenants()
-    : user.memberships.map(function (m) {
-        return { id: m.tenantId, name: m.tenantName, company_tag: m.tenantCompanyTag, slug: null, active: true };
-      });
-  for (let i = 0; i < tenants.length; i++) {
-    const tenant = tenants[i];
-    try {
-      const [mappings, available] = await Promise.all([
-        loadTenantCrmSalesmanRows(tenant.id),
-        loadAvailableInformSlsman(
-          nteCompanyTagForBook({ companyTag: tenant.company_tag, tenantId: tenant.id }) || tenant.company_tag
-        ),
-      ]);
-      const mine: CrmSalesmanMapping[] = [];
-      for (let j = 0; j < mappings.length; j++) {
-        if (mappings[j].userId === user.id) mine.push(mappings[j]);
-      }
-      const codes: string[] = [];
-      let role: string | null = null;
-      for (let j = 0; j < mine.length; j++) {
-        if (!role) role = mine[j].role;
-        if (mine[j].role === "master") role = "master";
-        else if (mine[j].role === "manager" && role !== "master") role = "manager";
-        if (mine[j].slsman && mine[j].slsman !== "*") codes.push(mine[j].slsman);
-      }
-      books.push({
-        tenantId: tenant.id,
-        tenantName: tenant.name,
-        tenantCompanyTag: tenant.company_tag,
-        book: mine.length ? describeMappingBook(mine) : "Not mapped",
-        role: role,
-        slsmanCodes: codes,
-        mappings: mine,
-        availableSlsman: available,
-        setupError: null,
-      });
-    } catch (e: unknown) {
-      const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-      setupError = msg || setupError;
-      books.push({
-        tenantId: tenant.id,
-        tenantName: tenant.name,
-        tenantCompanyTag: tenant.company_tag,
-        book: "Unavailable",
-        role: null,
-        slsmanCodes: [],
-        mappings: [],
-        availableSlsman: [],
-        setupError: msg || "CRM salesman table unavailable",
-      });
-    }
-  }
-  return { books: books, setupError: setupError };
-}
-
-export async function saveUserCrmBook(opts: {
-  userId: string;
-  tenantId: string;
-  role: unknown;
-  slsmanCodes?: unknown;
-}) {
-  const tenant = await findActiveTenantById(opts.tenantId);
-  const companyTag =
-    nteCompanyTagForBook({
-      companyTag: tenant ? tenant.company_tag : null,
-      tenantId: opts.tenantId,
-    }) ||
-    (tenant ? tenant.company_tag : "") ||
-    "";
-  const available = await loadAvailableInformSlsman(companyTag);
-  const availableKeys: string[] = [];
-  if (!available.length) {
-    const rows = await loadTenantCrmSalesmanRows(opts.tenantId);
-    for (let i = 0; i < rows.length; i++) availableKeys.push(rows[i].slsman);
-  }
-  for (let i = 0; i < available.length; i++) availableKeys.push(available[i].slsman);
-  const planned = planUserMappings({
-    role: opts.role,
-    slsmanCodes: opts.slsmanCodes,
-    availableSlsman: availableKeys,
-  });
-  if (!planned.ok) throw new Error(planned.error);
-  return replaceUserCrmSalesman({
-    userId: opts.userId,
-    tenantId: opts.tenantId,
-    rows: planned.rows,
-  });
 }
