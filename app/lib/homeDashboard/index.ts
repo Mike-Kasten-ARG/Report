@@ -16,11 +16,11 @@ export { resolvePostLoginHref, resolvePostLoginPath } from "./resolve";
 export {
   clearHomeDashboard,
   clearHomeDashboardSafe,
-  ensureHomeDashboardSchema,
   getHomeDashboardId,
   getHomeDashboardIdSafe,
   getHomeDashboardPref,
   homeDashboardDbSetupError,
+  probeHomeDashboardSchema,
   setHomeDashboard,
   type HomeDashboardPref,
 } from "./store";

@@ -100,6 +100,12 @@ check(
   "home screen additive table",
   /CREATE TABLE IF NOT EXISTS public\.user_home_dashboards/.test(read("app/lib/homeDashboard/schema.sql")) &&
     /PRIMARY KEY \(tenant_id, user_id\)/.test(read("app/lib/homeDashboard/schema.sql")) &&
+    /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.user_home_dashboards TO authenticator/.test(
+      read("app/lib/homeDashboard/schema.sql")
+    ) &&
+    /SELECT 1 FROM public\.user_home_dashboards LIMIT 0/.test(read("app/lib/homeDashboard/store.ts")) &&
+    !/CREATE TABLE IF NOT EXISTS/i.test(read("app/lib/homeDashboard/store.ts")) &&
+    !/sql`[\s\S]{0,120}CREATE TABLE/i.test(read("app/lib/homeDashboard/store.ts")) &&
     !/ALTER TABLE/.test(read("app/lib/homeDashboard/schema.sql")) &&
     !/ALTER TABLE/.test(read("app/lib/homeDashboard/store.ts")) &&
     !/ALTER[\s\S]{0,40}nte_/i.test(read("app/lib/homeDashboard/schema.sql")) &&

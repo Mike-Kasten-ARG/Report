@@ -130,6 +130,25 @@ test("set, replace, and clear update the one home screen per user+tenant", async
   assert.equal(mem.get(TENANT, USER), null);
 });
 
+test("missing or unreadable home-screen store degrades to overview", async function () {
+  const decided = await decidePostLoginLanding(
+    { tenantId: TENANT, userId: USER, isMaster: true },
+    {
+      loadHomeDashboardId: async function () {
+        throw new Error("TODO(backend): create public.user_home_dashboards");
+      },
+      loadDashboard: async function () {
+        return null;
+      },
+      clearStale: async function () {
+        throw new Error("should not clear when load failed");
+      },
+    }
+  );
+  assert.equal(decided.href, OVERVIEW_HREF);
+  assert.equal(decided.stale, false);
+});
+
 test("login redirect without a setting stays on overview", async function () {
   const mem = memoryHome();
   const decided = await decidePostLoginLanding(

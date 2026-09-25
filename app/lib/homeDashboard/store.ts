@@ -11,12 +11,12 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function homeDashboardDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
+export function homeDashboardDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
   return (
-    "TODO(backend): create public.user_home_dashboards as the database owner (see app/lib/homeDashboard/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
+    "TODO(backend): create public.user_home_dashboards as the database owner (see app/lib/homeDashboard/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the DATABASE_URL role (authenticator). " +
+    (msg || "table is missing")
   );
 }
 
@@ -26,49 +26,30 @@ function requireOwnerId(value: unknown): string {
   return id.slice(0, 80);
 }
 
-function relPresent(value: unknown) {
-  return value === true || value === "t" || value === "true";
+function iso(value: unknown): string {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+  const d = new Date(String(value || ""));
+  if (!isNaN(d.getTime())) return d.toISOString();
+  return new Date().toISOString();
 }
 
-export async function ensureHomeDashboardSchema() {
-  const sql = getSql();
-  let hasTable = false;
-  try {
-    const rows = await sql`
-      SELECT (
-        to_regclass('public.user_home_dashboards') IS NOT NULL
-        OR EXISTS (
-          SELECT 1 FROM information_schema.tables
-          WHERE table_schema = 'public' AND table_name = 'user_home_dashboards'
-        )
-      ) AS present
-    `;
-    hasTable = relPresent(rows && rows[0] && (rows[0] as { present?: unknown }).present);
-  } catch (probeErr: any) {
-    if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
-      throw new Error(homeDashboardDbSetupError(probeErr));
-    }
-    throw probeErr;
-  }
-  if (hasTable) return;
+let probeState: "unknown" | "ok" | "missing" = "unknown";
 
+/**
+ * Probe-only. Owner SQL creates the table. The DATABASE_URL role must not CREATE TABLE.
+ */
+export async function probeHomeDashboardSchema(): Promise<boolean> {
+  if (probeState === "ok") return true;
+  if (probeState === "missing") return false;
+  const sql = getSql();
   try {
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.user_home_dashboards (
-        tenant_id uuid NOT NULL REFERENCES public.tenants(id),
-        user_id text NOT NULL,
-        dashboard_id uuid NOT NULL,
-        updated_at timestamptz NOT NULL DEFAULT now(),
-        PRIMARY KEY (tenant_id, user_id)
-      )
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS user_home_dashboards_dashboard_idx
-      ON public.user_home_dashboards (tenant_id, dashboard_id)
-    `;
+    await sql`SELECT 1 FROM public.user_home_dashboards LIMIT 0`;
+    probeState = "ok";
+    return true;
   } catch (e: any) {
-    if (isPermissionError(e)) {
-      throw new Error(homeDashboardDbSetupError(e));
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      probeState = "missing";
+      return false;
     }
     throw e;
   }
@@ -79,13 +60,6 @@ export type HomeDashboardPref = {
   updatedAt: string;
 };
 
-function iso(value: unknown): string {
-  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
-  const d = new Date(String(value || ""));
-  if (!isNaN(d.getTime())) return d.toISOString();
-  return new Date().toISOString();
-}
-
 export async function getHomeDashboardId(tenantId: string, userId: string): Promise<string | null> {
   const row = await getHomeDashboardPref(tenantId, userId);
   return row ? row.dashboardId : null;
@@ -94,7 +68,8 @@ export async function getHomeDashboardId(tenantId: string, userId: string): Prom
 export async function getHomeDashboardPref(tenantId: string, userId: string): Promise<HomeDashboardPref | null> {
   if (!isUuid(tenantId)) throw new Error("Select a tenant");
   const owner = requireOwnerId(userId);
-  await ensureHomeDashboardSchema();
+  const present = await probeHomeDashboardSchema();
+  if (!present) return null;
   const sql = getSql();
   try {
     const rows = await sql`
@@ -111,13 +86,14 @@ export async function getHomeDashboardPref(tenantId: string, userId: string): Pr
     return { dashboardId: dashboardId, updatedAt: iso(row.updated_at) };
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
-      throw new Error(homeDashboardDbSetupError(e));
+      probeState = "missing";
+      return null;
     }
     throw e;
   }
 }
 
-/** List/login stay up even when the home-screen table is not created yet. */
+/** Login / GET stay on overview when the owner table is not installed yet. */
 export async function getHomeDashboardIdSafe(tenantId: string, userId: string): Promise<string | null> {
   try {
     return await getHomeDashboardId(tenantId, userId);
@@ -135,7 +111,8 @@ export async function setHomeDashboard(opts: {
   const owner = requireOwnerId(opts.userId);
   const dashboardId = String(opts.dashboardId || "").trim();
   if (!isUuid(dashboardId)) throw new Error("dashboardId must be a dashboard id");
-  await ensureHomeDashboardSchema();
+  const present = await probeHomeDashboardSchema();
+  if (!present) throw new Error(homeDashboardDbSetupError());
   const sql = getSql();
   try {
     const rows = await sql`
@@ -157,6 +134,7 @@ export async function setHomeDashboard(opts: {
     };
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
+      probeState = "missing";
       throw new Error(homeDashboardDbSetupError(e));
     }
     throw e;
@@ -166,7 +144,8 @@ export async function setHomeDashboard(opts: {
 export async function clearHomeDashboard(tenantId: string, userId: string): Promise<void> {
   if (!isUuid(tenantId)) throw new Error("Select a tenant");
   const owner = requireOwnerId(userId);
-  await ensureHomeDashboardSchema();
+  const present = await probeHomeDashboardSchema();
+  if (!present) return;
   const sql = getSql();
   try {
     await sql`
@@ -176,7 +155,8 @@ export async function clearHomeDashboard(tenantId: string, userId: string): Prom
     `;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
-      throw new Error(homeDashboardDbSetupError(e));
+      probeState = "missing";
+      return;
     }
     throw e;
   }

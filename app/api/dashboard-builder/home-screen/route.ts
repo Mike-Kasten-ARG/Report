@@ -42,8 +42,12 @@ export async function GET() {
       href: decided.href,
       path: HOME_SCREEN_API_PATH,
     });
-  } catch (e: any) {
-    return setupStatus(e);
+  } catch {
+    return NextResponse.json({
+      dashboardId: null,
+      href: OVERVIEW_HREF,
+      path: HOME_SCREEN_API_PATH,
+    });
   }
 }
 

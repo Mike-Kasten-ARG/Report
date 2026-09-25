@@ -33,18 +33,22 @@ test("home screen lives on a new app table, never ALTER NTE_* or user-master/rol
   assert.doesNotMatch(store, /ALTER TABLE public\.users/i);
 });
 
-test("store probes before CREATE and set/replace/clear are tenant+user scoped", function () {
+test("store probes only and never CREATE TABLE; set/replace/clear stay tenant+user scoped", function () {
   const store = read("app/lib/homeDashboard/store.ts");
-  assert.match(store, /to_regclass\('public\.user_home_dashboards'\)/);
-  assert.match(store, /information_schema\.tables/);
-  assert.match(store, /if \(hasTable\) return/);
-  assert.match(store, /CREATE TABLE IF NOT EXISTS public\.user_home_dashboards/);
+  const sql = read("app/lib/homeDashboard/schema.sql");
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.user_home_dashboards/);
+  assert.match(sql, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.user_home_dashboards TO authenticator/);
+  assert.match(store, /SELECT 1 FROM public\.user_home_dashboards LIMIT 0/);
+  assert.doesNotMatch(store, /CREATE TABLE IF NOT EXISTS/i);
+  assert.doesNotMatch(store, /sql`[\s\S]{0,120}CREATE TABLE/i);
+  assert.doesNotMatch(store, /CREATE INDEX IF NOT EXISTS/i);
   assert.match(store, /INSERT INTO public\.user_home_dashboards/);
   assert.match(store, /ON CONFLICT \(tenant_id, user_id\)/);
   assert.match(store, /DO UPDATE SET dashboard_id = EXCLUDED\.dashboard_id/);
   assert.match(store, /DELETE FROM public\.user_home_dashboards/);
   assert.match(store, /tenant_id = \$\{tenantId\}::uuid/);
   assert.match(store, /user_id = \$\{owner\}/);
+  assert.match(store, /if \(!present\) return null/);
 });
 
 test("API set/replace/clear and login landing use the same home-screen path", function () {
