@@ -111,7 +111,7 @@ Owner DML for the 2026-09-16 pack is done. Durable app rule: **probe catalog, sk
 |---------|-----------------|------------------|
 | Report Builder `mike_reports*` | Probe first (#159, #161) | **LIVE** |
 | Dashboard Builder `mike_dashboards` | Probe first (#161) | **LIVE** |
-| Home screen `user_home_dashboards` | Probe only; **never CREATE** | Owner SQL `schema.sql` |
+| Home screen `user_home_dashboards` | Probe first / skip CREATE | Owner SQL `schema.sql` |
 | Ask Mike saved + schedules | Probe first (#160) | **LIVE** |
 | BI core (Morning Brief, MoM, GL budget, audit, theme, tab perms) | Probe first (#162) | **LIVE** |
 | Tenant product access `tenant_product_access` | Probe first (#201) | **LIVE** |
@@ -245,7 +245,7 @@ App: never CREATE on request path; probe + 503 `TODO(backend)` (**#164 LIVE**).
 | `ensureReportsSchema` | `mike_reports`, `mike_report_schedules`, `mike_report_send_log` | Report Builder | Skip if catalog has them (#161 **LIVE**) | S/I/U/D + seq | **Applied** | A4 GRANT only |
 | `ensureReportScheduleSchema` | same as reports | Report email | **No CREATE** (calls reports) | S/I/U/D | **Applied** | A4 |
 | `ensureDashboardsSchema` | `mike_dashboards` | Dashboard Builder | Skip-CREATE (#161 **LIVE**) | S/I/U/D | **Applied** | A4 GRANT only |
-| `probeHomeDashboardSchema` | `user_home_dashboards` | Dashboard home screen | **Never CREATE** (owner SQL) | S/I/U/D | **owner SQL** | — |
+| `probeHomeDashboardSchema` | `user_home_dashboards` | Dashboard home screen | Probe first / skip CREATE | S/I/U/D | **owner SQL** | — |
 | `ensureAskSavedSchema` | `ask_mike_saved_prompts` | Ask Mike | Skip-CREATE (#160 **LIVE**) | S/I/U/D | **Applied** (CREATE skipped) | A5 GRANT only |
 | `ensureAskScheduleSchema` | `ask_mike_schedules`, `ask_mike_schedule_send_log` | Ask Mike | Skip-CREATE (#160 **LIVE**) | S/I/U/D + seq | **Applied** | A5 GRANT only |
 | `ensureThemeSchema` | `user_theme_preferences` | shell theme | Skip-CREATE (#162 **LIVE**) | S/I/U | **DML OK** | A2 |
@@ -276,7 +276,7 @@ No CRM `ensure*Schema`. Coder 3 walls were GRANT / missing-table on `CRM_DATABAS
 |------|--------|---------|------|-------|
 | `app/lib/reports/schema.sql` | `mike_reports*` | BI | BI | Owner GRANT; pack A4 GRANT only |
 | `app/lib/dashboards/schema.sql` | `mike_dashboards` | BI | BI | Owner GRANT; pack A4 GRANT only |
-| `app/lib/homeDashboard/schema.sql` | `user_home_dashboards` | BI | BI | Owner CREATE IF NOT EXISTS + GRANT `authenticator`. App never CREATE. |
+| `app/lib/homeDashboard/schema.sql` | `user_home_dashboards` | BI | BI | Owner CREATE IF NOT EXISTS + GRANT `<DATABASE_URL_ROLE>`. App never CREATE. |
 | `app/lib/askSaved/schema.sql` | `ask_mike_saved_prompts` | BI | BI | Pack SKIP CREATE |
 | `app/lib/askSchedules/schema.sql` | `ask_mike_schedules*` | BI | BI | Pack SKIP CREATE |
 | `app/lib/theme/schema.sql` | `user_theme_preferences` | BI | BI | Pack A2 from #162 — **applied** |

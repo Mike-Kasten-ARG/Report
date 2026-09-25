@@ -6,6 +6,7 @@ export {
   decidePostLoginLanding,
   homeDashboardHref,
   landingHrefFromHomeScreenPayload,
+  loginContinueGate,
   resolveHomeLanding,
   type HomeDashboardCandidate,
   type HomeLandingDecision,

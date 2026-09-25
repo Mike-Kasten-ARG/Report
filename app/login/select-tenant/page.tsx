@@ -29,10 +29,19 @@ export default function SelectTenantPage() {
       router.replace("/login");
       return;
     }
-    if (status === "authenticated" && data && data.user && data.user.tenantId) {
+    // Masters may switch tenant mid-session here; onContinue lands on that tenant's home screen.
+    // Skip the bounce while Continue is in flight so update({tenantId}) cannot race to `/`.
+    if (
+      status === "authenticated" &&
+      data &&
+      data.user &&
+      data.user.tenantId &&
+      !pending &&
+      !data.user.isMaster
+    ) {
       router.replace("/");
     }
-  }, [status, data, router]);
+  }, [status, data, router, pending]);
 
   useEffect(() => {
     const fromSession = tenantsFromSession(data && data.user);

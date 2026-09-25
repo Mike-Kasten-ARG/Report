@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "../../../auth";
-import { OVERVIEW_HREF } from "../../lib/homeDashboard/landing";
+import { OVERVIEW_HREF, loginContinueGate } from "../../lib/homeDashboard/landing";
 import { resolvePostLoginPath } from "../../lib/homeDashboard/resolve";
 
 export const dynamic = "force-dynamic";
@@ -8,11 +8,12 @@ export const dynamic = "force-dynamic";
 export default async function LoginContinuePage() {
   const session = await auth();
   const user = session && session.user;
-  if (!user || !user.userId) {
+  if (!user) {
     redirect("/login");
   }
-  if (!user.tenantId) {
-    redirect("/login/select-tenant");
+  const gate = loginContinueGate(user);
+  if (gate) {
+    redirect(gate);
   }
   let href = OVERVIEW_HREF;
   try {

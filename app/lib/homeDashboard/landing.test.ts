@@ -8,6 +8,7 @@ import {
   decidePostLoginLanding,
   homeDashboardHref,
   landingHrefFromHomeScreenPayload,
+  loginContinueGate,
   resolveHomeLanding,
   type HomeDashboardCandidate,
   type HomeLandingDeps,
@@ -195,6 +196,14 @@ test("forceDemo / explore sessions (null allowedTabs) can still land on a home d
     mem.deps()
   );
   assert.equal(decided.href, homeDashboardHref(DASH_A));
+});
+
+test("login/continue with no tenant goes to select-tenant and does not loop", function () {
+  assert.equal(loginContinueGate(null), "/login");
+  assert.equal(loginContinueGate({ userId: "u1" }), "/login/select-tenant");
+  assert.equal(loginContinueGate({ userId: "u1", tenantId: "" }), "/login/select-tenant");
+  assert.equal(loginContinueGate({ userId: "u1", tenantId: TENANT }), null);
+  assert.notEqual(loginContinueGate({ userId: "u1" }), "/login/continue");
 });
 
 test("landingHrefFromHomeScreenPayload rejects open redirects", function () {

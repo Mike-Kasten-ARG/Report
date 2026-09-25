@@ -37,7 +37,7 @@ test("store probes only and never CREATE TABLE; set/replace/clear stay tenant+us
   const store = read("app/lib/homeDashboard/store.ts");
   const sql = read("app/lib/homeDashboard/schema.sql");
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.user_home_dashboards/);
-  assert.match(sql, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.user_home_dashboards TO authenticator/);
+  assert.match(sql, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.user_home_dashboards TO <DATABASE_URL_ROLE>/);
   assert.match(store, /SELECT 1 FROM public\.user_home_dashboards LIMIT 0/);
   assert.doesNotMatch(store, /CREATE TABLE IF NOT EXISTS/i);
   assert.doesNotMatch(store, /sql`[\s\S]{0,120}CREATE TABLE/i);
@@ -61,8 +61,11 @@ test("API set/replace/clear and login landing use the same home-screen path", fu
   assert.match(api, /export async function GET/);
   assert.match(api, /export async function PUT/);
   assert.match(api, /export async function DELETE/);
+  assert.match(api, /status: 503/);
+  assert.match(api, /TODO\(backend\)/);
   assert.match(api, /setHomeDashboard/);
   assert.match(api, /clearHomeDashboard/);
+  assert.match(read("app/lib/homeDashboard/store.ts"), /if \(!present\) throw new Error\(homeDashboardDbSetupError\(\)\)/);
   assert.match(api, /requireApiSessionTab\(MIKES_BUILDER_TAB_ID\)/);
   assert.match(api, /getDashboard/);
   assert.match(api, /layout\.archived/);
@@ -81,10 +84,14 @@ test("post-login landing is continue + tenant pick only; Home nav still opens ov
   const homePage = read("app/page.tsx");
   const sidebar = read("app/components/Sidebar.tsx");
   const middleware = read("middleware.ts");
+  assert.match(continuePage, /loginContinueGate/);
   assert.match(continuePage, /resolvePostLoginPath/);
   assert.match(selectTenant, /router\.replace\(href\)/);
-  assert.match(selectTenant, /status === "authenticated" && data && data\.user && data\.user\.tenantId/);
+  assert.match(selectTenant, /!pending/);
+  assert.match(selectTenant, /!data\.user\.isMaster/);
   assert.match(selectTenant, /router\.replace\("\/"\)/);
+  assert.match(middleware, /\/login\/select-tenant"\) \|\| path\.startsWith\("\/login\/continue"\)/);
+  assert.doesNotMatch(middleware, /\/login\/continue[\s\S]{0,80}redirectTo\(req, "\/"\)/);
   assert.doesNotMatch(homePage, /resolvePostLogin/);
   assert.doesNotMatch(homePage, /home-screen/);
   assert.match(sidebar, /href="\/"/);
@@ -104,7 +111,8 @@ test("forceDemo login path still signs in through /login/continue", function () 
   assert.match(demoLogin, /export const DEMO_FORCE_DEMO_FIELD = "forceDemo"/);
   assert.match(auth, /forceDemo/);
   assert.match(continuePage, /redirect\("\/login"\)/);
-  assert.match(continuePage, /redirect\("\/login\/select-tenant"\)/);
+  assert.match(continuePage, /loginContinueGate/);
+  assert.match(continuePage, /redirect\(gate\)/);
   assert.doesNotMatch(loginAction, /home-screen/);
   assert.doesNotMatch(demoLogin, /user_home_dashboards/);
 });

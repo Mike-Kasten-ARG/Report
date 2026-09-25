@@ -15,7 +15,7 @@ export function homeDashboardDbSetupError(e?: any) {
   const msg = e && e.message ? String(e.message) : "";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
   return (
-    "TODO(backend): create public.user_home_dashboards as the database owner (see app/lib/homeDashboard/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the DATABASE_URL role (authenticator). " +
+    "TODO(backend): create public.user_home_dashboards as the database owner (see app/lib/homeDashboard/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to <DATABASE_URL_ROLE>. " +
     (msg || "table is missing")
   );
 }
@@ -145,7 +145,7 @@ export async function clearHomeDashboard(tenantId: string, userId: string): Prom
   if (!isUuid(tenantId)) throw new Error("Select a tenant");
   const owner = requireOwnerId(userId);
   const present = await probeHomeDashboardSchema();
-  if (!present) return;
+  if (!present) throw new Error(homeDashboardDbSetupError());
   const sql = getSql();
   try {
     await sql`
@@ -156,7 +156,7 @@ export async function clearHomeDashboard(tenantId: string, userId: string): Prom
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       probeState = "missing";
-      return;
+      throw new Error(homeDashboardDbSetupError(e));
     }
     throw e;
   }
