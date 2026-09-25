@@ -96,6 +96,23 @@ check("lastOpenedAt on list items", /lastOpenedAt: string \| null/.test(types));
 check("opens attached without ALTER mike_dashboards", /openedAtMapSafe/.test(schemaTs) && !/ALTER TABLE/.test(schemaTs) && !/ALTER TABLE/.test(schemaSql));
 check("GET marks last opened", /markOpenedSafe/.test(itemApi));
 check("builder opens prefix", /"\/api\/builder"/.test(tabs) && /"\/api\/dashboard-builder"/.test(tabs));
+check(
+  "home screen additive table",
+  /CREATE TABLE IF NOT EXISTS public\.user_home_dashboards/.test(read("app/lib/homeDashboard/schema.sql")) &&
+    /PRIMARY KEY \(tenant_id, user_id\)/.test(read("app/lib/homeDashboard/schema.sql")) &&
+    !/ALTER TABLE/.test(read("app/lib/homeDashboard/schema.sql")) &&
+    !/ALTER TABLE/.test(read("app/lib/homeDashboard/store.ts")) &&
+    !/nte_/i.test(read("app/lib/homeDashboard/schema.sql"))
+);
+check(
+  "home screen studio + post-login only",
+  /Set as Home Screen/.test(studioUi) &&
+    /Clear home screen/.test(studioUi) &&
+    /resolvePostLoginPath/.test(read("app/login/continue/page.tsx")) &&
+    /href="\/"/.test(read("app/components/Sidebar.tsx")) &&
+    />Home</.test(read("app/components/Sidebar.tsx")) &&
+    !/resolvePostLogin/.test(read("app/page.tsx"))
+);
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

@@ -74,7 +74,7 @@ export default auth((req) => {
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
   const isMaster = !!(user && user.isMaster);
 
-  if (path.startsWith("/login/select-tenant")) {
+  if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
     if (!loggedIn) {
       return redirectTo(req, "/login");
     }

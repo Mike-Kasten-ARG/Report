@@ -16,6 +16,7 @@ export const CONTRACT_SAVED_VIEWS_TABLE = "dashboard_saved_views";
 
 export const DASHBOARD_BUILDER_LAST_OPENED_PATH = "/api/dashboard-builder/last-opened";
 export const DASHBOARD_BUILDER_SAVED_VIEWS_PATH = "/api/dashboard-builder/saved-views";
+export const DASHBOARD_BUILDER_HOME_SCREEN_PATH = "/api/dashboard-builder/home-screen";
 
 /** Keys found in-repo. Read-once then prefer server. */
 export const FOUND_OPENED_STORAGE_KEYS = [DASHBOARD_OPENED_STORAGE_KEY] as const;
