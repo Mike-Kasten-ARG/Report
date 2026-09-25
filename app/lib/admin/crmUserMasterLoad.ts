@@ -202,7 +202,7 @@ export async function saveCrmUserMaster(opts: {
     }
   }
   const detail = await loadCrmUserMasterDetail(uid, tid);
-  return { ok: true, book: book, ...detail };
+  return { ok: true, savedBook: book, ...detail };
 }
 
 export async function saveUserCrmBook(opts: {

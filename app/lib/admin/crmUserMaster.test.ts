@@ -68,6 +68,8 @@ test("CRM User Master pages and APIs are tenant-scoped and stay off BI user PATC
   assert.match(load, /upsertCrmUserAccess/);
   assert.match(load, /backfillCrmUserAccess/);
   assert.match(load, /replaceUserCrmSalesman/);
+  assert.match(load, /savedBook/);
+  assert.doesNotMatch(load, /book:\s*book,\s*\.\.\.detail/);
   assert.doesNotMatch(biDetail, /body\.crm/);
   assert.doesNotMatch(biDetail, /saveUserCrmBook/);
   assert.doesNotMatch(editor, /Save CRM role/);
