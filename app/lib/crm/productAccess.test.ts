@@ -33,6 +33,29 @@ test("readTenantProductFlags stays null until tenant auth lands a field", functi
   assert.deepEqual(readTenantProductFlags({ crmEnabled: true }), { crm: true, collections: null });
 });
 
+test("CRM User Master revoke blocks tenant CRM unless Master or Demo", function () {
+  assert.equal(
+    canAccessCrmProduct({ isMaster: false, tenantFlags: { crm: true }, crmUserEnabled: false }),
+    false
+  );
+  assert.equal(
+    canAccessCrmProduct({ isMaster: false, allowedProducts: ["bi", "crm"], crmUserEnabled: false }),
+    false
+  );
+  assert.equal(
+    canAccessCrmProduct({ isMaster: true, tenantFlags: { crm: true }, crmUserEnabled: false }),
+    true
+  );
+  assert.equal(
+    canAccessCrmProduct({ forceDemo: true, allowedProducts: ["bi"], crmUserEnabled: false }),
+    true
+  );
+  assert.equal(
+    canAccessCrmProduct({ username: "Demo", allowedProducts: ["bi"], crmUserEnabled: false }),
+    true
+  );
+});
+
 test("allowedProducts from tenant-auth #201 unlocks CRM for non-master", function () {
   assert.deepEqual(readAllowedProducts({ allowedProducts: ["bi", "crm"] }), ["bi", "crm"]);
   assert.deepEqual(readTenantProductFlags({ allowedProducts: ["bi", "crm"] }), {

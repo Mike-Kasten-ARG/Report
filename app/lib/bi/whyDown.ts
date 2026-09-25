@@ -4,6 +4,7 @@
  * nte_invoice_* reads (same windows as Invoice Dash variance).
  */
 
+import { applySalesmanScope, parseSalesmanValue } from "../auth/salesmanFilter";
 import { formatVariancePct, variancePct, type InvoiceVarianceWindows, type VarianceCompare } from "../invoiceDashVariance";
 import { applyDemoOverlay, isDemoSalesmanDisplayName, overlaySalesmanCode, overlaySalesmanName, overlaySalesmanQueryValue } from "../demo/overlay";
 import { formatMoneyCompact } from "../format/display";
@@ -585,12 +586,13 @@ export function whyDownLoadInputFromContext(
   let salesman = clean(extra && extra.salesman ? extra.salesman : ctx.salesman);
   if (extra && extra.entityKind === "customer" && extra.entityId) customer = extra.entityId;
   if (extra && extra.entityKind === "salesman" && extra.entityId) salesman = extra.entityId;
+  const scopedSalesman = applySalesmanScope(parseSalesmanValue(salesman));
   return {
     companyTag: companyTag,
     year: Number.isInteger(yearN) ? yearN : null,
     month: Number.isInteger(monthN) ? monthN : null,
     compare: extra ? extra.compare : ("mom" as VarianceCompare),
-    salesman: salesman || null,
+    salesman: scopedSalesman.salesman,
     branch: clean(extra && extra.branch ? extra.branch : ctx.branch) || null,
     productLine: clean(extra && extra.productLine ? extra.productLine : ctx.productLine) || null,
     priceGroup: clean(extra && extra.priceGroup ? extra.priceGroup : ctx.priceGroup) || null,

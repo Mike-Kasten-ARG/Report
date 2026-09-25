@@ -41,6 +41,7 @@ test("seed script sets forceDemo and the locked Demo password without NTE ALTER"
   assert.match(seed, /is_master = FALSE/);
   assert.match(seed, /readonly/);
   assert.match(seed, /crm_user_salesman/);
+  assert.match(seed, /crm_user_access/);
   assert.doesNotMatch(seed, /tenant_product_access/);
   assert.doesNotMatch(seed, /\bis_demo\b/);
   assert.doesNotMatch(seed, /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?nte_/i);
@@ -49,6 +50,7 @@ test("seed script sets forceDemo and the locked Demo password without NTE ALTER"
   assert.match(sql, /force_demo/);
   assert.match(sql, /'Demo'/);
   assert.match(sql, /readonly/);
+  assert.match(sql, /crm_user_access/);
   assert.doesNotMatch(sql, /\bis_demo\b/);
   assert.doesNotMatch(sql, /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?nte_/i);
 });

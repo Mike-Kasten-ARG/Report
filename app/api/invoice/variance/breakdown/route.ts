@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { scopedSalesmanFilterValue } from "../../../../lib/auth/salesmanFilter";
 import { getSql, parseYearMonth } from "../../../../lib/db";
 import {
   INVOICE_VARIANCE_BREAKDOWN_LIMIT,
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
     const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
     const sql = getSql() as any;
     const companyTag = scoped.companyTag;
-    const salesman = by === "salesman" ? entityId : parsed.salesman;
+    const salesman = by === "salesman" ? scopedSalesmanFilterValue(entityId) : parsed.salesman;
     const customer = by === "customer" ? entityId : null;
     const branch = parsed.branch;
     const productLine = parsed.productLine;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ADMIN_API_USERS,
+  ADMIN_CRM_USERS_HREF,
   ADMIN_USERS_NEW_HREF,
   adminUserHref,
 } from "../../lib/admin/routes";
@@ -120,16 +121,24 @@ export default function UserMasterList() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <AskMikeAdminPageHeader title="User Master">
-            Search and filter logins, then open a user to edit memberships, BI tab grants, and CRM
-            book role. Persistence is public.users / public.memberships / crm_user_salesman.
+            Search and filter logins, then open a user to edit memberships and BI tab grants.
+            Persistence is public.users / public.memberships. CRM access is on CRM User Master.
           </AskMikeAdminPageHeader>
         </div>
-        <Link
-          href={ADMIN_USERS_NEW_HREF}
-          className="px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
-        >
-          Create user
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={ADMIN_CRM_USERS_HREF}
+            className="px-3 py-2 rounded border border-m-border text-xs text-white hover:border-m-accent"
+          >
+            CRM User Master
+          </Link>
+          <Link
+            href={ADMIN_USERS_NEW_HREF}
+            className="px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90"
+          >
+            Create user
+          </Link>
+        </div>
       </div>
 
       <section className="card-shell mb-5">

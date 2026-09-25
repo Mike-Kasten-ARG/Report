@@ -9,6 +9,7 @@
  */
 
 import { canAccessProduct } from "../auth/productAccess";
+import { canAccessCrmForTenantUser } from "../auth/crmUserAccess";
 
 export type TenantProductFlags = {
   crm?: boolean | null;
@@ -23,6 +24,8 @@ export type CrmProductAccessInput = {
   username?: string | null;
   tenantFlags?: TenantProductFlags | null;
   allowedProducts?: string[] | null;
+  /** Explicit CRM User Master revoke for this tenant. */
+  crmUserEnabled?: boolean | null;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -83,6 +86,20 @@ export function readAllowedProducts(source?: unknown): string[] | null {
 
 /** Master always has CRM. Tenant users follow allowedProducts / explicit crm flag. */
 export function canAccessCrmProduct(opts: CrmProductAccessInput): boolean {
+  if (
+    !canAccessCrmForTenantUser({
+      isMaster: opts.isMaster,
+      is_master: opts.is_master,
+      forceDemo: opts.forceDemo,
+      force_demo: opts.force_demo,
+      username: opts.username,
+      tenantCrm: opts.tenantFlags ? opts.tenantFlags.crm : null,
+      allowedProducts: opts.allowedProducts,
+      crmUserEnabled: opts.crmUserEnabled,
+    })
+  ) {
+    return false;
+  }
   if (
     canAccessProduct(
       {

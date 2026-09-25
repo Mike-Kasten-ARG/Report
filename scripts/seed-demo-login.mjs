@@ -167,6 +167,36 @@ async function replaceMembership(sql, userId, tenantId) {
   }
 }
 
+async function seedCrmUserAccess(sql, userId, tenantId) {
+  try {
+    await sql`SELECT 1 FROM public.crm_user_access LIMIT 0`;
+  } catch (e) {
+    try {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.crm_user_access (
+          user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+          tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+          enabled boolean NOT NULL DEFAULT TRUE,
+          updated_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (user_id, tenant_id)
+        )
+      `;
+    } catch (createErr) {
+      return { ok: false, error: errMsg(createErr) };
+    }
+  }
+  try {
+    await sql`
+      INSERT INTO public.crm_user_access (user_id, tenant_id, enabled, updated_at)
+      VALUES (${userId}::uuid, ${tenantId}::uuid, TRUE, now())
+      ON CONFLICT (user_id, tenant_id) DO NOTHING
+    `;
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: errMsg(e) };
+  }
+}
+
 async function seedCrmExploreBook(sql, userId, tenantId) {
   try {
     await sql`SELECT 1 FROM public.crm_user_salesman LIMIT 0`;
@@ -200,6 +230,7 @@ async function main() {
   const forceDemoSet = await setForceDemo(sql, user.id, forceCol.column);
   await replaceMembership(sql, user.id, tenantId);
   const crmBook = await seedCrmExploreBook(sql, user.id, tenantId);
+  const crmAccess = await seedCrmUserAccess(sql, user.id, tenantId);
 
   const summary = {
     ok: true,
@@ -217,6 +248,7 @@ async function main() {
     tenantName: tenant.name || null,
     tenantCompanyTag: tenant.company_tag || null,
     crmBook: crmBook.ok ? { role: CRM_BOOK_ROLE, slsman: CRM_BOOK_SLSMAN } : { skipped: true, error: crmBook.error },
+    crmUserAccess: crmAccess.ok ? { enabled: true } : { skipped: true, error: crmAccess.error },
     passwordSource: str(process.env.DEMO_PASSWORD) ? "DEMO_PASSWORD" : "default",
     nteAlter: false,
   };

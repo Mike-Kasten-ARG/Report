@@ -4,12 +4,11 @@ import { parseStringIds } from "../../../../lib/admin/userMaster";
 import {
   attachUserSalesmanScopes,
   catalogPayload,
-  loadUserCrmBooks,
   saveMembershipSalesmanScopes,
-  saveUserCrmBook,
   serializeListedUsers,
   serializeTenants,
 } from "../../../../lib/admin/userMasterLoad";
+import { loadAvailableSalesmanCodes } from "../../../../lib/auth/userSalesmanScope";
 import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../../lib/audit";
 import {
   findUserById,
@@ -42,12 +41,16 @@ async function loadDetail(userId: string) {
     }
   }
   if (!listed) return null;
-  const crm = await loadUserCrmBooks(listed);
+  const availableSlsmanByTenant: Record<string, { slsman: string; name: string }[]> = {};
+  await Promise.all(
+    tenants.map(async function (tenant) {
+      availableSlsmanByTenant[tenant.id] = await loadAvailableSalesmanCodes(tenant.company_tag);
+    })
+  );
   return {
     user: serializeListedUsers([listed])[0],
-    crmBooks: crm.books,
-    crmSetupError: crm.setupError,
     tenants: serializeTenants(tenants),
+    availableSlsmanByTenant: availableSlsmanByTenant,
     ...catalogPayload(),
   };
 }
@@ -201,30 +204,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         entityId: userId,
         summary: "Updated tab permissions for " + existing.username,
         after: { allowedTabs: displayAllowedTabs(nextTabs) },
-      });
-    }
-
-    if (body.crm && typeof body.crm === "object") {
-      const crm = body.crm as { tenantId?: string; role?: string; slsmanCodes?: unknown };
-      const tenantId = String(crm.tenantId || "").trim();
-      if (!tenantId) throw new Error("crm.tenantId is required");
-      // saveUserCrmBook → planUserMappings + replaceUserCrmSalesman (existing CRM ACL).
-      const after = await saveUserCrmBook({
-        userId: userId,
-        tenantId: tenantId,
-        role: crm.role,
-        slsmanCodes: crm.slsmanCodes,
-      });
-      await writeAuditEvent({
-        request: request,
-        tenantId: tenantId,
-        actorUserId: scoped.userId,
-        actorUsername: scoped.username,
-        action: AUDIT_ACTIONS.CRM_USER_SALESMAN_CHANGE,
-        entityType: "crm_user_salesman",
-        entityId: userId,
-        summary: "Updated CRM book role for " + existing.username,
-        after: after,
       });
     }
 

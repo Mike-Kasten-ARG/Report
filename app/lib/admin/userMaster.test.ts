@@ -5,11 +5,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MASTER_SETTINGS_TAB_ID, tabIdForPagePath } from "../nav/tabs";
 import {
+  ADMIN_API_CRM_USERS,
   ADMIN_API_USERS,
+  ADMIN_CRM_USERS_HREF,
   ADMIN_PRODUCT_NAME,
   ADMIN_USERS_HREF,
   ADMIN_USERS_NEW_HREF,
+  adminCrmUserHref,
   adminUserHref,
+  isAdminCrmUsersPath,
   isAdminPath,
   isAdminUsersPath,
 } from "./routes";
@@ -115,6 +119,11 @@ test("admin user routes stay under /admin/users for Coder 1 shell", function () 
   assert.equal(ADMIN_API_USERS, "/api/admin/users");
   assert.equal(adminUserHref("abc"), "/admin/users/abc");
   assert.equal(isAdminUsersPath("/admin/users/abc"), true);
+  assert.equal(isAdminUsersPath("/admin/crm-users"), false);
+  assert.equal(ADMIN_CRM_USERS_HREF, "/admin/crm-users");
+  assert.equal(ADMIN_API_CRM_USERS, "/api/admin/crm-users");
+  assert.equal(adminCrmUserHref("abc", "t1"), "/admin/crm-users/abc?tenantId=t1");
+  assert.equal(isAdminCrmUsersPath("/admin/crm-users/abc"), true);
   assert.equal(isAdminPath("/admin"), true);
   assert.equal(isAdminPath("/master-settings/users"), false);
   assert.equal(ADMIN_PRODUCT_NAME, "Ask Mike Admin");
@@ -130,18 +139,25 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.match(layout, /AskMikeAdminChrome/);
   assert.match(listApi, /requireAskMikeAdminApi/);
   assert.match(detailApi, /requireAskMikeAdminApi/);
-  assert.match(detailApi, /replaceUserCrmSalesman/);
-  assert.match(detailApi, /planUserMappings/);
+  assert.doesNotMatch(detailApi, /replaceUserCrmSalesman/);
+  assert.doesNotMatch(detailApi, /planUserMappings/);
+  assert.doesNotMatch(detailApi, /body\.crm/);
   assert.match(usersStore, /replaceMembershipsDetailed/);
   assert.match(usersStore, /setUserPassword/);
   assert.doesNotMatch(editor, /CREATE TABLE/i);
+  assert.doesNotMatch(editor, /Save CRM role/);
+  assert.doesNotMatch(editor, /crmBooks/);
+  assert.match(editor, /CRM User Master/);
   assert.doesNotMatch(listApi, /ALTER TABLE nte_/i);
 });
 
 test("nav User Master subtab points at Ask Mike Admin", function () {
   const tabs = read("app/lib/nav/tabs.ts");
   assert.match(tabs, /name: "User Master", path: "\/admin\/users"/);
+  assert.match(tabs, /name: "CRM User Master", path: "\/admin\/crm-users"/);
   assert.equal(tabIdForPagePath("/admin/users"), MASTER_SETTINGS_TAB_ID);
   assert.equal(tabIdForPagePath("/admin/users/new"), MASTER_SETTINGS_TAB_ID);
   assert.equal(tabIdForPagePath("/admin/users/abc"), MASTER_SETTINGS_TAB_ID);
+  assert.equal(tabIdForPagePath("/admin/crm-users"), MASTER_SETTINGS_TAB_ID);
+  assert.equal(tabIdForPagePath("/admin/crm-users/abc"), MASTER_SETTINGS_TAB_ID);
 });

@@ -77,7 +77,14 @@ test("master launchpad tiles match sidebar order and include User Master", funct
     masterNav.subtabs.map(function (tab) {
       return tab.path;
     }),
-    ["/master-settings/tenants", "/admin/users", "/master-settings/crm-salesman", "/master-settings/audit", "/admin"]
+    [
+      "/master-settings/tenants",
+      "/admin/users",
+      "/admin/crm-users",
+      "/master-settings/crm-salesman",
+      "/master-settings/audit",
+      "/admin",
+    ]
   );
 });
 

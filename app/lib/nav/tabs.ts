@@ -315,6 +315,7 @@ export const NAV_SECTIONS: NavSection[] = [
     subtabs: [
       { name: "Tenants", path: "/master-settings/tenants" },
       { name: "User Master", path: "/admin/users" },
+      { name: "CRM User Master", path: "/admin/crm-users" },
       { name: "CRM Salesman", path: "/master-settings/crm-salesman" },
       { name: "Audit Trail", path: "/master-settings/audit" },
       { name: "Ask Mike Admin", path: "/admin" },

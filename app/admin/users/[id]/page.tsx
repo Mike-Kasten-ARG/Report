@@ -25,17 +25,7 @@ type DetailPayload = {
     }[];
   };
   tenants: { id: string; name: string; companyTag: string }[];
-  crmBooks?: {
-    tenantId: string;
-    tenantName: string;
-    tenantCompanyTag: string;
-    book: string;
-    role: string | null;
-    slsmanCodes: string[];
-    availableSlsman: { slsman: string; name: string }[];
-    setupError: string | null;
-  }[];
-  crmSetupError?: string | null;
+  availableSlsmanByTenant?: Record<string, { slsman: string; name: string }[]>;
 };
 
 export default function AdminUserDetailPage() {
@@ -82,8 +72,7 @@ export default function AdminUserDetailPage() {
       mode="edit"
       user={payload.user}
       tenants={Array.isArray(payload.tenants) ? payload.tenants : []}
-      crmBooks={Array.isArray(payload.crmBooks) ? payload.crmBooks : []}
-      crmSetupError={payload.crmSetupError || null}
+      availableSlsmanByTenant={payload.availableSlsmanByTenant || {}}
     />
   );
 }
