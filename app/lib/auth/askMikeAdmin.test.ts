@@ -87,19 +87,22 @@ test("overview nav is the only ready Coder 1 item and stays exact on /admin", fu
     { id: "usage", name: "Usage", path: "/admin/usage", owner: "coder-4", ready: true },
     { id: "tenants", name: "Tenants", path: "/admin/tenants", owner: "coder-2", ready: true },
     { id: "users", name: "Users", path: "/admin/users", owner: "coder-3", ready: true },
+    { id: "crm-users", name: "CRM Users", path: "/admin/crm-users", owner: "coder-3", ready: true },
   ]);
   let coder1 = 0;
   for (let i = 0; i < ASK_MIKE_ADMIN_NAV.length; i++) {
     if (ASK_MIKE_ADMIN_NAV[i].owner === "coder-1") coder1 += 1;
   }
   assert.equal(coder1, 1);
-  assert.equal(ASK_MIKE_ADMIN_NAV.length, 4);
+  assert.equal(ASK_MIKE_ADMIN_NAV.length, 5);
   assert.equal(askMikeAdminNavActive("/admin", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_HREF, [ASK_MIKE_ADMIN_HREF, ASK_MIKE_ADMIN_USERS_HREF]), false);
   assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_HREF), false);
   assert.equal(askMikeAdminNavActive("/admin/usage", ASK_MIKE_ADMIN_USAGE_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_USERS_HREF), true);
+  assert.equal(askMikeAdminNavActive("/admin/crm-users", ASK_MIKE_ADMIN_USERS_HREF), false);
+  assert.equal(askMikeAdminNavActive("/admin/crm-users", "/admin/crm-users"), true);
   assert.equal(askMikeAdminNavActive("/admin/tenants", ASK_MIKE_ADMIN_HREF, [ASK_MIKE_ADMIN_HREF, "/admin/tenants"]), false);
   assert.equal(askMikeAdminNavActive("/admin/tenants", "/admin/tenants"), true);
   assert.equal(askMikeAdminNavActive("/crm", ASK_MIKE_ADMIN_HREF), false);
@@ -141,6 +144,13 @@ test("overview launchpad lists ready sibling pages and keeps empty copy", functi
       blurb: "User master, memberships, and roles.",
       icon: "user",
     },
+    {
+      id: "crm-users",
+      name: "CRM Users",
+      path: "/admin/crm-users",
+      blurb: "CRM user master — tenant-scoped CRM access and book role.",
+      icon: "user",
+    },
   ]);
   assert.equal(ASK_MIKE_ADMIN_CHROME_LABEL, "Admin");
   assert.equal(ASK_MIKE_ADMIN_KICKER, "Ask Mike Admin");
@@ -165,6 +175,8 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   const tenantDetail = read("app/admin/tenants/[id]/page.tsx");
   const usersPage = read("app/admin/users/page.tsx");
   const usersList = read("app/components/admin/UserMasterList.tsx");
+  const crmUsersPage = read("app/admin/crm-users/page.tsx");
+  const crmUsersList = read("app/components/admin/CrmUserMasterList.tsx");
   const denied = read("app/forbidden/page.tsx");
   const middleware = read("middleware.ts");
   const usersApi = read("app/api/admin/users/route.ts");
@@ -197,6 +209,8 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   assert.match(tenantDetail, /AskMikeAdminErrorState/);
   assert.match(usersPage + usersList, /AskMikeAdminEmptyState/);
   assert.match(usersPage + usersList, /AskMikeAdminErrorState/);
+  assert.match(crmUsersPage + crmUsersList, /AskMikeAdminEmptyState/);
+  assert.match(crmUsersPage + crmUsersList, /AskMikeAdminErrorState/);
   assert.match(denied, /Master only/);
   assert.match(denied, /does not have Master access/);
   assert.match(middleware, /redirectTo\(req, "\/forbidden"\)/);

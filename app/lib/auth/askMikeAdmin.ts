@@ -33,6 +33,7 @@ import { sessionAllowsMaster } from "./productAccess";
 
 export const ASK_MIKE_ADMIN_HREF = "/admin";
 export const ASK_MIKE_ADMIN_USERS_HREF = "/admin/users";
+export const ASK_MIKE_ADMIN_CRM_USERS_HREF = "/admin/crm-users";
 export const ASK_MIKE_ADMIN_USAGE_HREF = "/admin/usage";
 export const ASK_MIKE_ADMIN_DENIED_HREF = "/forbidden";
 export const ASK_MIKE_ADMIN_LOGIN_HREF = "/login";
@@ -78,6 +79,7 @@ const ASK_MIKE_ADMIN_BLURBS: Record<string, string> = {
   usage: "Usage by tenant for BI, CRM, and Collections.",
   tenants: "Tenant catalog, company tags, and product access.",
   users: "User master, memberships, and roles.",
+  "crm-users": "CRM user master — tenant-scoped CRM access and book role.",
 };
 
 const ASK_MIKE_ADMIN_ICONS: Record<string, IconName> = {
@@ -85,6 +87,7 @@ const ASK_MIKE_ADMIN_ICONS: Record<string, IconName> = {
   usage: "bar-chart-3",
   tenants: "building-2",
   users: "user",
+  "crm-users": "user",
 };
 
 export const ASK_MIKE_ADMIN_NAV: AskMikeAdminNavItem[] = [
@@ -113,6 +116,13 @@ export const ASK_MIKE_ADMIN_NAV: AskMikeAdminNavItem[] = [
     id: "users",
     name: "Users",
     path: ASK_MIKE_ADMIN_USERS_HREF,
+    owner: "coder-3",
+    ready: true,
+  },
+  {
+    id: "crm-users",
+    name: "CRM Users",
+    path: ASK_MIKE_ADMIN_CRM_USERS_HREF,
     owner: "coder-3",
     ready: true,
   },

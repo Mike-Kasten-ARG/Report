@@ -186,6 +186,10 @@ export default function TenantMasterPage() {
         <Link href="/admin/users" className="text-m-accent hover:underline">
           User Master
         </Link>
+        . Grant CRM access on{" "}
+        <Link href="/admin/crm-users" className="text-m-accent hover:underline">
+          CRM User Master
+        </Link>
         . Map those users to Inform salesman codes on{" "}
         <Link href="/master-settings/crm-salesman" className="text-m-accent hover:underline">
           CRM salesman
