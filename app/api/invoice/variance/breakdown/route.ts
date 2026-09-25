@@ -26,13 +26,13 @@ export async function GET(request: Request) {
     if (!entityId) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
     }
-    const parsed = parseYearMonth(request);
+    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
     const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
     const sql = getSql() as any;
     const companyTag = scoped.companyTag;
-    const salesman = by === "salesman" ? scopedSalesmanFilterValue(entityId) : parsed.salesman;
+    const salesman = by === "salesman" ? scopedSalesmanFilterValue(entityId, scoped.salesmanScope) : parsed.salesman;
     const customer = by === "customer" ? entityId : null;
     const branch = parsed.branch;
     const productLine = parsed.productLine;

@@ -32,7 +32,7 @@ import { loadProduct360 } from "./mikes360/product360";
 import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
-import { scopedSalesmanFilterValue } from "./auth/salesmanFilter";
+import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { sessionDemoEnabled } from "./demo/session";
 import {
@@ -72,6 +72,7 @@ export type AskContext = {
   scope?: import("./auth/crmRoles").CrmBookScope | null;
   question?: string;
   whyDownContext?: unknown;
+  salesmanScope?: SalesmanScope | null;
 };
 
 export type AskToolDef = {
@@ -116,7 +117,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     tenantId: ctx.tenantId,
     year: overrideFilter(ctx.year, args.year),
     month: overrideFilter(ctx.month, args.month),
-    salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman)),
+    salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman), ctx.salesmanScope),
     branch: overrideFilter(ctx.branch, args.branch),
     productLine: overrideFilter(ctx.productLine || "", args.productLine),
     priceGroup: overrideFilter(ctx.priceGroup || "", args.priceGroup),
@@ -128,6 +129,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     scope: ctx.scope,
     question: ctx.question,
     whyDownContext: ctx.whyDownContext,
+    salesmanScope: ctx.salesmanScope,
   };
 }
 
@@ -881,7 +883,7 @@ const ASK_TOOLS: AskToolDef[] = [
       try {
         const customer = scopedCustomer(scoped, args);
         const extra = customer ? { customer: customer } : undefined;
-        const q = Object.assign({}, parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra)), {
+        const q = Object.assign({}, parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra), scoped.salesmanScope), {
           companyTag: scoped.companyTag,
         });
         const data = await loadReturnsOverview(q);
@@ -957,7 +959,7 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/overview")), {
+        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/overview"), scoped.salesmanScope), {
           companyTag: scoped.companyTag,
         });
         const data = await loadOpsOverview(q);
@@ -1260,7 +1262,8 @@ const ASK_TOOLS: AskToolDef[] = [
           priceGroup: scoped.priceGroup,
           customer: scoped.customer,
           whyDownContext: scoped.whyDownContext as any,
-        });
+          salesmanScope: scoped.salesmanScope,
+        }, scoped.salesmanScope);
         if (args.compare != null) input.compare = parseWhyDownCompare(args.compare);
         let data = await loadWhyDownDrivers(input);
         const whyCtx = (scoped.whyDownContext || null) as any;
@@ -1379,7 +1382,7 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/backorders")), {
+        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/backorders"), scoped.salesmanScope), {
           companyTag: scoped.companyTag,
         });
         const data = await loadBackorders(q);

@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
+    const q = Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag });
     return NextResponse.json(await loadBackorders(q));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

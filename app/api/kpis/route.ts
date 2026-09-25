@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
     const ytd = ytdLytdWindow(year, month);
     const compareYear = ytd.compareYear;
     const yoyStart = ytd.ytdStart;

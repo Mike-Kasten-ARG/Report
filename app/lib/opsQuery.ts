@@ -1,4 +1,5 @@
 import { parseYearMonth } from "./db";
+import type { SalesmanScope } from "./auth/salesmanFilter";
 import { ytdLytdWindow } from "./years";
 
 export const TOP_N = 12;
@@ -66,8 +67,8 @@ export function opsKpiWindow(year: number | null, month: number | null) {
   return { ...w, kpiLabel: "MTD" };
 }
 
-export function parseOpsQuery(request: Request): OpsQuery {
-  const base = parseYearMonth(request);
+export function parseOpsQuery(request: Request, scope?: SalesmanScope | null): OpsQuery {
+  const base = parseYearMonth(request, undefined, scope);
   const { searchParams } = new URL(request.url);
   const yearInUrl = Boolean(emptyToNull(searchParams.get("year")));
   const kpi = opsKpiWindow(base.year, base.month);

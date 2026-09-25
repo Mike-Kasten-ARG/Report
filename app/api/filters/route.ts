@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { startDate, endDate } = parseYearMonth(request);
+    const { startDate, endDate } = parseYearMonth(request, undefined, scoped.salesmanScope);
 
     const [salesmen, branches, productLines, priceGroups] = await Promise.all([
       sql`
@@ -70,7 +70,8 @@ export async function GET(request: Request) {
         };
       }).filter(function (opt: { value: string }) {
         return !!opt.value;
-      })
+      }),
+      scoped.salesmanScope
     );
 
     return demoJson({

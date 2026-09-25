@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
 
     const result = await sql`
       SELECT

@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = Object.assign({}, parseArQuery(request, "open"), { companyTag: companyTag });
+    const q = Object.assign({}, parseArQuery(request, "open", scoped.salesmanScope), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const branch = q.branch;

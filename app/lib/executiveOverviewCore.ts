@@ -53,6 +53,7 @@ export function briefDashHrefs(filters: {
 export type LoadExecutiveOverviewCoreOpts = {
   request: Request;
   companyTag: string | null;
+  salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
 };
 
 export type BriefSalesFilterOpts = {
@@ -114,7 +115,11 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
 export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreOpts) {
   const request = opts.request;
   const companyTag = opts.companyTag;
-  const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request);
+  const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(
+    request,
+    undefined,
+    opts.salesmanScope
+  );
   const w = executiveWindows(year, month);
   const filters = {
     year: year,

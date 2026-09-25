@@ -8,7 +8,10 @@ import { loadOpenOrderDrilldown } from "./loadOpenOrderDrilldown";
 import { loadPurchasingDrilldown } from "./loadPurchasingDrilldown";
 import { loadReturnsDrilldown } from "./loadReturnsDrilldown";
 
-export async function loadDrilldown(request: Request, options?: { allRows?: boolean }): Promise<any> {
+export async function loadDrilldown(
+  request: Request,
+  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
+): Promise<any> {
   const dash = emptyToNull(new URL(request.url).searchParams.get("dash")) || "invoice";
   if (dash === "orders" || dash === "quotes") {
     return loadOpenOrderDrilldown(request, dash, options);

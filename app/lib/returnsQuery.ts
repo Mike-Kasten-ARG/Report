@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { parseYearMonth } from "./db";
+import type { SalesmanScope } from "./auth/salesmanFilter";
 import { ytdLytdWindow } from "./years";
 
 export const LINE_ROW_MAX = 400;
@@ -13,8 +14,8 @@ function emptyToNull(value: string | null) {
   return text && text !== "all" ? text : null;
 }
 
-export function parseReturnsQuery(request: Request) {
-  const base = parseYearMonth(request);
+export function parseReturnsQuery(request: Request, scope?: SalesmanScope | null) {
+  const base = parseYearMonth(request, undefined, scope);
   const { searchParams } = new URL(request.url);
   const ytd = ytdLytdWindow(base.year, base.month);
   const rawPage = parseInt(searchParams.get("page") || "0", 10);

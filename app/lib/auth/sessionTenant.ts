@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { auth } from "../../../auth";
 import { canAccessProduct, masterProductIds, type ProductAccessId } from "./productAccess";
 import { gatedProductIdForPath } from "../products";
 import { canAccessTab } from "../nav/tabs";
-import { salesmanScopeFromSession } from "./salesmanFilter";
-import { enterSalesmanScope } from "./salesmanScopeAls";
+import {
+  resolveRequestSalesmanScope,
+  salesmanScopeFromSession,
+  type SalesmanScope,
+} from "./salesmanFilter";
+import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
@@ -26,6 +29,7 @@ export type SessionTenant = {
   allowedProducts: string[] | null;
   userType: string;
   slsmanCodes: string[];
+  salesmanScope: SalesmanScope;
 };
 
 function sessionSlsmanCodes(value: unknown): string[] {
@@ -43,6 +47,36 @@ export class TenantAuthError extends Error {
 }
 
 export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
+
+type AuthSession = { user?: Record<string, unknown> & { userId?: string } } | null;
+type AuthReader = () => Promise<AuthSession>;
+
+let authReaderForTests: AuthReader | null = null;
+
+/** Test hook so regression tests can call the real getSessionTenant without NextAuth. */
+export function setSessionAuthForTests(reader: AuthReader | null) {
+  authReaderForTests = reader;
+}
+
+async function readAuth(): Promise<AuthSession> {
+  if (authReaderForTests) return authReaderForTests();
+  const { auth } = await import("../../../auth");
+  return auth();
+}
+
+function bindAndScope(
+  user: {
+    isMaster?: boolean;
+    forceDemo?: boolean;
+    userType?: string | null;
+    slsmanCodes?: string[] | null;
+  } | null,
+  sessionExpected: boolean
+): SalesmanScope {
+  const scope = resolveRequestSalesmanScope(user, { sessionExpected: sessionExpected });
+  bindRequestSalesmanScope({ hasSession: sessionExpected, scope: scope });
+  return scope;
+}
 
 export function isInternalBriefRequest(request: Request) {
   try {
@@ -96,7 +130,7 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
 }
 
 export async function getSessionTenant(): Promise<SessionTenant> {
-  const session = await auth();
+  const session = await readAuth();
   const user = session && session.user;
   if (!user || !user.userId) {
     throw new TenantAuthError(401, "Unauthorized");
@@ -120,8 +154,8 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     }
   }
   const tenant: SessionTenant = {
-    userId: user.userId,
-    username: user.username,
+    userId: String(user.userId),
+    username: String(user.username || ""),
     isMaster: !!user.isMaster,
     forceDemo: !!user.forceDemo,
     tenantId: tenantId,
@@ -132,22 +166,36 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
     userType: String(user.userType || "tenant_admin"),
     slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
+    salesmanScope: bindAndScope(
+      {
+        isMaster: !!user.isMaster,
+        forceDemo: !!user.forceDemo,
+        userType: String(user.userType || "tenant_admin"),
+        slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
+      },
+      true
+    ),
   };
-  enterSalesmanScope(salesmanScopeFromSession(tenant));
   return tenant;
 }
 
+export type ApiTenantOk = {
+  ok: true;
+  tenant: SessionTenant | null;
+  companyTag: string | null;
+  salesmanScope: SalesmanScope;
+};
+
 export async function requireApiTenant(request: Request): Promise<
-  | { ok: true; tenant: SessionTenant | null; companyTag: string | null }
-  | { ok: false; response: NextResponse }
+  ApiTenantOk | { ok: false; response: NextResponse }
 > {
   if (isInternalBriefRequest(request)) {
     const companyTag = internalBriefCompanyTag(request);
     if (!companyTag) {
       return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
     }
-    enterSalesmanScope(salesmanScopeFromSession({ isMaster: true }));
-    return { ok: true, tenant: null, companyTag: companyTag };
+    const salesmanScope = bindAndScope({ isMaster: true }, false);
+    return { ok: true, tenant: null, companyTag: companyTag, salesmanScope: salesmanScope };
   }
   try {
     const tenant = await getSessionTenant();
@@ -176,7 +224,7 @@ export async function requireApiTenant(request: Request): Promise<
     ) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
     }
-    return { ok: true, tenant: tenant, companyTag: companyTag };
+    return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: tenant.salesmanScope };
   } catch (e) {
     if (e instanceof TenantAuthError) {
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
@@ -188,10 +236,7 @@ export async function requireApiTenant(request: Request): Promise<
 export async function requireApiTenantTab(
   request: Request,
   tabId: string
-): Promise<
-  | { ok: true; tenant: SessionTenant | null; companyTag: string | null }
-  | { ok: false; response: NextResponse }
-> {
+): Promise<ApiTenantOk | { ok: false; response: NextResponse }> {
   const scoped = await requireApiTenant(request);
   if (!scoped.ok) return scoped;
   if (!scoped.tenant) return scoped;
@@ -240,7 +285,7 @@ export async function requireApiSessionTab(
 export async function requireMasterSession(): Promise<
   { ok: true; userId: string; username: string } | { ok: false; response: NextResponse }
 > {
-  const session = await auth();
+  const session = await readAuth();
   const user = session && session.user;
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
@@ -256,7 +301,7 @@ export async function requireMasterAdmin(): Promise<
 > {
   const gated = await requireMasterSession();
   if (!gated.ok) return gated;
-  const session = await auth();
+  const session = await readAuth();
   const user = session && session.user;
   const tenantId = String((user && user.tenantId) || "").trim();
   const tenantCompanyTag = String((user && user.tenantCompanyTag) || "").trim();
@@ -280,6 +325,7 @@ export async function requireMasterAdmin(): Promise<
       allowedProducts: masterProductIds(),
       userType: "tenant_admin",
       slsmanCodes: [],
+      salesmanScope: salesmanScopeFromSession({ isMaster: true }),
     },
   };
 }
@@ -294,7 +340,7 @@ export async function requireProductSession(
   | { ok: true; userId: string; username: string; name: string; isMaster: boolean }
   | { ok: false; response: NextResponse }
 > {
-  const session = await auth();
+  const session = await readAuth();
   const user = session && session.user;
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };

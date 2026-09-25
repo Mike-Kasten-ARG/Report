@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = Object.assign({}, parseArQuery(request, "paid"), { companyTag: companyTag });
+    const q = Object.assign({}, parseArQuery(request, "paid", scoped.salesmanScope), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;

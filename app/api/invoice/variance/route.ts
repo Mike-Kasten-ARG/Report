@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
-    const parsed = parseYearMonth(request);
+    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
     const qLike = varianceSearchLike(searchParams.get("q") || searchParams.get("customer"));

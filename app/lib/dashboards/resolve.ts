@@ -1,6 +1,6 @@
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
-import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
+import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
 import { demoPayload } from "../demo/session";
 import type { DashboardFilters, DashboardLayout, DashboardResolvedMap, ResolvedWidget } from "./types";
 
@@ -9,20 +9,26 @@ function filterValue(value: unknown) {
   return text && text !== "all" ? text : "all";
 }
 
-function scopedSalesmanValue(value: unknown) {
-  return scopedSalesmanFilterValue(value);
+function scopedSalesmanValue(value: unknown, scope?: SalesmanScope | null) {
+  return scopedSalesmanFilterValue(value, scope);
 }
 
-export function askContextFromRequest(request: Request, companyTag: string | null, filters: DashboardFilters): AskContext {
+export function askContextFromRequest(
+  request: Request,
+  companyTag: string | null,
+  filters: DashboardFilters,
+  scope?: SalesmanScope | null
+): AskContext {
   return {
     request: request,
     companyTag: companyTag,
     year: filterValue(filters.year),
     month: filterValue(filters.month),
-    salesman: scopedSalesmanValue(filters.salesman),
+    salesman: scopedSalesmanValue(filters.salesman, scope),
     branch: filterValue(filters.branch),
     productLine: filterValue(filters.productLine),
     priceGroup: filterValue(filters.priceGroup),
+    salesmanScope: scope,
   };
 }
 

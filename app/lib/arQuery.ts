@@ -1,12 +1,13 @@
 import { parseYearMonth } from "./db";
+import type { SalesmanScope } from "./auth/salesmanFilter";
 
 function emptyToNull(value: string | null) {
   const text = (value || "").trim();
   return text && text !== "all" ? text : null;
 }
 
-export function parseArQuery(request: Request, kind: "open" | "paid") {
-  const base = parseYearMonth(request);
+export function parseArQuery(request: Request, kind: "open" | "paid", scope?: SalesmanScope | null) {
+  const base = parseYearMonth(request, undefined, scope);
   const { searchParams } = new URL(request.url);
   const yearInUrl = Boolean(emptyToNull(searchParams.get("year")));
   const openDates = yearInUrl;

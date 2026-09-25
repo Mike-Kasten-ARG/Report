@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
-    const parsed = parseYearMonth(request);
+    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
     const compare = parseFreightCompare(searchParams.get("compare"));
     const windows = freightDashWindows(compare, parsed.year, parsed.month);
     const sql = getSql() as any;

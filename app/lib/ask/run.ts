@@ -29,7 +29,7 @@ import {
   polishAskAnswer,
   sanitizeAskLinkList,
 } from "./display";
-import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
+import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
 import { applyDemoOverlay, overlaySalesmanQueryValue } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
@@ -57,6 +57,7 @@ export type AskQuestionInput = {
   surface?: unknown;
   prepContext?: unknown;
   whyDownContext?: unknown;
+  salesmanScope?: SalesmanScope | null;
 };
 
 export type AskQuestionOk = {
@@ -200,7 +201,8 @@ function fallbackArgs(
   product?: string,
   productLine?: string,
   question?: string,
-  whyDownContext?: unknown
+  whyDownContext?: unknown,
+  salesmanScope?: SalesmanScope | null
 ) {
   const args: Record<string, string> = {};
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
@@ -217,8 +219,8 @@ function fallbackArgs(
     if (why.compare) args.compare = why.compare;
     if (why.entityKind === "customer" && why.entityId) args.customer = why.entityId;
     else if (why.customer) args.customer = why.customer;
-    if (why.entityKind === "salesman" && why.entityId) args.salesman = scopedSalesmanFilterValue(why.entityId);
-    else if (why.salesman) args.salesman = scopedSalesmanFilterValue(why.salesman);
+    if (why.entityKind === "salesman" && why.entityId) args.salesman = scopedSalesmanFilterValue(why.entityId, salesmanScope);
+    else if (why.salesman) args.salesman = scopedSalesmanFilterValue(why.salesman, salesmanScope);
   }
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
@@ -231,7 +233,8 @@ function fallbackToolCalls(
   product?: string,
   productLine?: string,
   surface?: string,
-  whyDownContext?: unknown
+  whyDownContext?: unknown,
+  salesmanScope?: SalesmanScope | null
 ) {
   const names = isCrmAskSurface(surface)
     ? suggestCrmAskTools(question)
@@ -254,7 +257,7 @@ function fallbackToolCalls(
     calls.push({
       id: "ask-fallback-" + names[i],
       type: "function",
-      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine, question, whyDownContext) },
+      function: { name: names[i], arguments: fallbackArgs(names[i], customer, vendor, product, productLine, question, whyDownContext, salesmanScope) },
     });
   }
   return calls;
@@ -323,7 +326,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
 
   const year = strOrAll(input.year);
   const month = strOrAll(input.month);
-  const salesman = scopedSalesmanFilterValue(input.salesman);
+  const salesmanScope = input.salesmanScope;
+  const salesman = scopedSalesmanFilterValue(input.salesman, salesmanScope);
   const branch = strOrAll(input.branch);
   const productLine = strOrAll(input.productLine);
   const priceGroup = strOrAll(input.priceGroup);
@@ -351,6 +355,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     scope: crmScope,
     question: question,
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
+    salesmanScope: salesmanScope,
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -449,7 +454,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         product,
         productLine,
         surface,
-        ctx.whyDownContext
+        ctx.whyDownContext,
+        salesmanScope
       );
       messages.push({
         role: "assistant",

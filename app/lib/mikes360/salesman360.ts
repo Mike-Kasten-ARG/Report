@@ -9,6 +9,7 @@ import { GET as getArOpen } from "../../api/ar/open/route";
 import { GET as getFilters } from "../../api/filters/route";
 import { dashHref } from "../dashHref";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
+import type { SalesmanScope } from "../auth/salesmanFilter";
 import { isDemoSalesmanDisplayName, resolveInformSalesman } from "../demo/overlay";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "../loadOpenOrderDrilldown";
@@ -41,6 +42,7 @@ export type Salesman360LoadOpts = Mikes360Filters & {
   companyTag: string | null;
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
+  scope?: SalesmanScope | null;
 };
 
 function metricNum(metrics: any, id: string, key: string) {
@@ -83,7 +85,7 @@ function emptySalesman360None() {
 }
 
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
-  const selection = resolveSalesman360Selection(opts.salesman);
+  const selection = resolveSalesman360Selection(opts.salesman, opts.scope);
   if (selection.kind === "none") {
     return emptySalesman360None();
   }

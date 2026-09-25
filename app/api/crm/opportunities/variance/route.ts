@@ -47,7 +47,7 @@ export async function GET(request: Request) {
       }),
       CRM_OPP_VARIANCE_ID_LIMIT
     );
-    const parsed = parseYearMonth(request);
+    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
     const period = customerVariancePeriod(parsed.year, parsed.month);
     const payload = emptyOpportunityVariancePayload(period.currentKind);
     payload.truncated = sliced.truncated;
