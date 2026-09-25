@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     const companyTag = scoped.companyTag;
     const sql = getSql();
     const { searchParams } = new URL(request.url);
-    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
     const ytd = ytdLytdWindow(year, month);
     const ytdStart = ytd.ytdStart;
     const ytdEnd = ytd.ytdEnd;

@@ -46,6 +46,7 @@ export async function POST(request: Request) {
       surface: body && body.surface,
       prepContext: body && body.prepContext,
       whyDownContext: body && body.whyDownContext,
+      salesmanScope: scoped.salesmanScope,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

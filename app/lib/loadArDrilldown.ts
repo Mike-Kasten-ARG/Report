@@ -10,12 +10,12 @@ function metricTitle(metric: string) {
 export async function loadArDrilldown(
   request: Request,
   dash: "ar-open" | "ar-paid",
-  options?: { allRows?: boolean }
+  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
 ) {
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const kind = dash === "ar-paid" ? "paid" : "open";
-  const q = parseArQuery(request, kind);
+  const q = parseArQuery(request, kind, options && options.salesmanScope);
   const { searchParams } = new URL(request.url);
   const metric = emptyToNull(searchParams.get("metric")) || (dash === "ar-paid" ? "arPaid" : "arOpen");
   const startDate = q.startDate;

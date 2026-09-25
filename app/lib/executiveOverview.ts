@@ -95,9 +95,13 @@ async function mikeSays(request: Request, snap: any, exceptions: any[], predicti
   return { brief: next, text: next.text, source: polished.source };
 }
 
-async function loadOpsSignals(request: Request, companyTag: string | null) {
+async function loadOpsSignals(
+  request: Request,
+  companyTag: string | null,
+  scope?: import("./auth/salesmanFilter").SalesmanScope | null
+) {
   const sql = getSql();
-  const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
+  const q = Object.assign({}, parseOpsQuery(request, scope), { companyTag: companyTag });
   const salesman = q.salesman;
   const branch = q.branch;
   const productLine = q.productLine;
@@ -479,6 +483,7 @@ export type LoadExecutiveOverviewOpts = {
   isMaster: boolean;
   mode?: ExecutiveOverviewLoadMode;
   skipNarrative?: boolean;
+  salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
 };
 
 export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
@@ -486,7 +491,11 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const companyTag = opts.companyTag;
   const mode: ExecutiveOverviewLoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const skipNarrative = !!opts.skipNarrative;
-  const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request);
+  const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(
+    request,
+    undefined,
+    opts.salesmanScope
+  );
   const w = executiveWindows(year, month);
   const monthWindows = trailingScoreWindows(year, month, new Date(), false);
   const thisW = monthWindows[monthWindows.length - 1];
@@ -550,7 +559,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     : Promise.resolve(null);
 
   const opsP = needSlices
-    ? loadOpsSignals(request, companyTag).catch(function () {
+    ? loadOpsSignals(request, companyTag, opts.salesmanScope).catch(function () {
         return EMPTY_OPS;
       })
     : Promise.resolve(EMPTY_OPS);

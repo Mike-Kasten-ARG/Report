@@ -224,7 +224,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           };
         } catch (err: unknown) {
           const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : "";
-          if (msg.indexOf("NO_MEMBERSHIPS") >= 0 || msg.indexOf("AUTH_MAP") >= 0 || msg.indexOf("AUTH_DB") >= 0) {
+          if (
+            msg.indexOf("NO_MEMBERSHIPS") >= 0 ||
+            msg.indexOf("AUTH_MAP") >= 0 ||
+            msg.indexOf("AUTH_DB") >= 0 ||
+            msg.indexOf("AUTH_SALESMAN_SCOPE") >= 0
+          ) {
             throw err;
           }
           const lower = msg.toLowerCase();

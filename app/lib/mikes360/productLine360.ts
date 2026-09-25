@@ -7,6 +7,7 @@ import { GET as getInventoryGmroi } from "../../api/inventory/gmroi/route";
 import { GET as getInventoryLacking } from "../../api/inventory/lacking/route";
 import { dashHref } from "../dashHref";
 import { getSql, parseYearMonth } from "../db";
+import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadReturnsOverview } from "../returnsLib";
 import { parseReturnsQuery } from "../returnsQuery";
@@ -75,7 +76,7 @@ async function loadLineCore(
   const extra = dimExtra(line, priceGroup);
   const scoped = scopedRequest(request, "/api/mikes-360/product-line", filters, extra);
   const sql = getSql();
-  const parsed = parseYearMonth(scoped);
+  const parsed = parseYearMonth(scoped, undefined, peekRequestSalesmanScope());
   const ytd = ytdLytdWindow(parsed.year, parsed.month);
   const salesman = parsed.salesman;
   const branch = parsed.branch;

@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
+    const q = Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag });
     const format = parseExportFormat(request);
     const mode = warehouseLoadMode(new URL(request.url).searchParams);
 

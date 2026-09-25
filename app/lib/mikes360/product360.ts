@@ -1,5 +1,6 @@
 import { dashHref } from "../dashHref";
 import { getSql, parseYearMonth } from "../db";
+import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { buildGmroi, buildLacking, buildOverview, loadInventoryBundle } from "../inventoryLib";
 import { parseInventoryQuery } from "../inventoryQuery";
@@ -134,7 +135,7 @@ async function loadTopCustomersForProduct(opts: {
   ytdEnd: string;
 }) {
   const sql = getSql();
-  const parsed = parseYearMonth(opts.request);
+  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
   const companyTag = opts.companyTag;
   const product = opts.product;
   const salesman = parsed.salesman;
@@ -186,7 +187,7 @@ async function loadTopCustomersForProduct(opts: {
 }
 
 export async function loadProduct360(opts: Product360LoadOpts) {
-  const parsed = parseYearMonth(opts.request);
+  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
   const filters: Mikes360Filters = {
     year: opts.year,
     month: opts.month,

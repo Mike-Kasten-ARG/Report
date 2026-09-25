@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const sort = searchParams.get("sort") || "top";
     const rawLimit = parseInt(searchParams.get("limit") || "20", 10);
     const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 20 : rawLimit, 100));
-    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
 
     const result =
       sort === "bottom"

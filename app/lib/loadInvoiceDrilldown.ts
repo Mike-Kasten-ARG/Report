@@ -18,11 +18,18 @@ function num(value: unknown) {
   return Number(value) || 0;
 }
 
-export async function loadInvoiceDrilldown(request: Request, options?: { allRows?: boolean }) {
+export async function loadInvoiceDrilldown(
+  request: Request,
+  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
+) {
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const { searchParams } = new URL(request.url);
-  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request);
+  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(
+    request,
+    undefined,
+    options && options.salesmanScope
+  );
   const metric = emptyToNull(searchParams.get("metric")) || "invoices";
   const state = emptyToNull(searchParams.get("state"));
   const shipVia = emptyToNull(searchParams.get("shipVia"));

@@ -4,6 +4,7 @@
  */
 
 import { getSql, parseYearMonth } from "../db";
+import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
 import {
   buildCustomerVariancePayload,
   buildVarianceSoftness,
@@ -26,7 +27,7 @@ function emptyToNull(value: string | null | undefined) {
 
 export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Promise<CustomerVariancePayload> {
   const customer = String(opts.customer || "").trim();
-  const parsed = parseYearMonth(opts.request);
+  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
   const period = customerVariancePeriod(parsed.year, parsed.month);
   if (!customer) {
     return emptyCustomerVariancePayload("", period, "Customer is required");
@@ -155,7 +156,7 @@ export async function loadCustomerVarianceSoftnessBatch(
   opts: LoadCustomerVarianceSoftnessOpts
 ): Promise<Record<string, CustomerVarianceSoftness>> {
   const customers = uniqueCustomerKeys(opts.customers);
-  const parsed = parseYearMonth(opts.request);
+  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
   const period = customerVariancePeriod(parsed.year, parsed.month);
   if (!customers.length) return {};
 

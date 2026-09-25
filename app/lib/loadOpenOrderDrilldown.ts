@@ -19,11 +19,11 @@ function firstPresent(have: string[], candidates: string[]) {
 export async function loadOpenOrderDrilldown(
   request: Request,
   dash: "orders" | "quotes",
-  options?: { allRows?: boolean }
+  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
 ) {
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
-  const q = parseOpenOrderQuery(request);
+  const q = parseOpenOrderQuery(request, options && options.salesmanScope);
   const { searchParams } = new URL(request.url);
   const metric = emptyToNull(searchParams.get("metric")) || (dash === "quotes" ? "quoted" : "openOrders");
   const orderNum = emptyToNull(searchParams.get("order") || searchParams.get("quote"));

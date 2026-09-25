@@ -19,7 +19,7 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
     const report = await getReport(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
     const filters = filtersFromSearch(new URL(request.url).searchParams);
-    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters);
+    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters, scoped.tenant.salesmanScope);
     const resolved = await resolveReportDoc(report.doc, askCtx);
     const pages = layoutReport(report.doc, resolved, filters);
     return NextResponse.json({

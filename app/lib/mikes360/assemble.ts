@@ -3,16 +3,19 @@
  * Customer / Salesman / Vendor loaders call existing tenant APIs through these.
  */
 
-import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
+import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 
-export function scoped360Salesman(value: unknown) {
-  return scopedSalesmanFilterValue(value);
+export function scoped360Salesman(value: unknown, scope?: SalesmanScope | null) {
+  return scopedSalesmanFilterValue(value, scope);
 }
 
 /** CSV + repeated `salesman=` params, then intersect with the session scope. */
-export function scoped360SalesmanFromParams(searchParams: { getAll(name: string): string[] }) {
-  return scoped360Salesman(searchParams.getAll("salesman").join(","));
+export function scoped360SalesmanFromParams(
+  searchParams: { getAll(name: string): string[] },
+  scope?: SalesmanScope | null
+) {
+  return scoped360Salesman(searchParams.getAll("salesman").join(","), scope);
 }
 
 /**
@@ -20,11 +23,11 @@ export function scoped360SalesmanFromParams(searchParams: { getAll(name: string)
  * assigned codes. Honor the full intersected list. `__none__` stays empty —
  * never coerce it to "" (that falls back to the assigned-rep chooser).
  */
-export function resolveSalesman360Selection(value: unknown): {
+export function resolveSalesman360Selection(value: unknown, scope?: SalesmanScope | null): {
   kind: "none" | "chooser" | "codes";
   salesman: string;
 } {
-  const selected = scoped360Salesman(value);
+  const selected = scoped360Salesman(value, scope);
   if (selected === SALESMAN_NONE_SENTINEL) {
     return { kind: "none", salesman: SALESMAN_NONE_SENTINEL };
   }

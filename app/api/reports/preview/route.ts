@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     });
     const doc = normalizeDoc(body && body.doc);
     const filters = filtersFromBody(body);
-    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters);
+    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters, scoped.tenant.salesmanScope);
     const resolved = await resolveReportDoc(doc, askCtx);
     const pages = layoutReport(doc, resolved, filters);
     return NextResponse.json({ resolved: resolved, pages: pages, filters: filters });

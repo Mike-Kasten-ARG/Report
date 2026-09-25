@@ -20,7 +20,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
     }
-    const parsed = parseYearMonth(request);
+    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
     const { searchParams } = new URL(request.url);
     const surface = String(searchParams.get("surface") || "").trim();
     if (surface === "crm") {

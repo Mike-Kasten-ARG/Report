@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       companyTag: scoped.companyTag,
       year: filterText(searchParams.get("year")),
       month: filterText(searchParams.get("month")),
-      salesman: scoped360SalesmanFromParams(searchParams),
+      salesman: scoped360SalesmanFromParams(searchParams, scoped.salesmanScope),
       branch: filterText(searchParams.get("branch")),
       vendor: String(searchParams.get("vendor") || "").trim(),
       skipNarrative: searchParams.get("skipNarrative") !== "0",

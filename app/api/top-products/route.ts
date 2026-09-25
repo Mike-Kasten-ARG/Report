@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     const companyTag = scoped.companyTag;
     const sql = getSql();
     const { searchParams } = new URL(request.url);
-    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request);
+    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
     const byRaw = emptyToNull(searchParams.get("by")) || "sales";
     const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
     const dir = searchParams.get("dir") === "asc" ? "asc" : "desc";

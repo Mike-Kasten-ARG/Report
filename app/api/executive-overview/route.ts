@@ -20,6 +20,7 @@ export async function GET(request: Request) {
       isMaster: scoped.tenant ? scoped.tenant.isMaster : true,
       mode: mode,
       skipNarrative: skipNarrative,
+      salesmanScope: scoped.salesmanScope,
     });
     return NextResponse.json(payload);
   } catch (e: any) {

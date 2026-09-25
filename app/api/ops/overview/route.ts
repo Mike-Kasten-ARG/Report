@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseOpsQuery(request), { companyTag: companyTag });
+    const q = Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag });
     const mode = opsOverviewLoadMode(new URL(request.url).searchParams);
     if (mode === "core") return NextResponse.json(await loadOverviewCore(q));
     if (mode === "slices") return NextResponse.json(await loadOverviewSlices(q));

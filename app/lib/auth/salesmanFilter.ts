@@ -28,6 +28,13 @@ export const UNRESTRICTED_SALESMAN_SCOPE: SalesmanScope = {
   assignedCodes: [],
 };
 
+/** Session present but scope unreadable → empty intersection, never the full book. */
+export const FAIL_CLOSED_SALESMAN_SCOPE: SalesmanScope = {
+  mode: "forced",
+  userType: "salesman",
+  assignedCodes: [],
+};
+
 type ScopeReader = () => SalesmanScope;
 
 let activeScopeReader: ScopeReader | null = null;
@@ -37,6 +44,12 @@ export function setActiveSalesmanScopeReader(reader: ScopeReader | null) {
   activeScopeReader = reader;
 }
 
+/**
+ * Outside a bound request this stays unrestricted.
+ * Background jobs (cron / briefing) rely on that default — do not change it.
+ * Request handlers must return/pass salesmanScope from getSessionTenant /
+ * requireApiTenant (or bind the request store). Do not use ALS enterWith.
+ */
 export function getActiveSalesmanScope(): SalesmanScope {
   return activeScopeReader ? activeScopeReader() : UNRESTRICTED_SALESMAN_SCOPE;
 }
@@ -190,6 +203,29 @@ export function salesmanScopeFromSession(user: {
     };
   }
   return UNRESTRICTED_SALESMAN_SCOPE;
+}
+
+/**
+ * Request-path resolver. Session expected but missing/unreadable → fail closed.
+ * No session (background) → unrestricted.
+ */
+export function resolveRequestSalesmanScope(
+  user: {
+    isMaster?: boolean;
+    forceDemo?: boolean;
+    userType?: string | null;
+    slsmanCodes?: string[] | null;
+  } | null | undefined,
+  opts?: { sessionExpected?: boolean }
+): SalesmanScope {
+  if (!user) {
+    return opts && opts.sessionExpected ? FAIL_CLOSED_SALESMAN_SCOPE : UNRESTRICTED_SALESMAN_SCOPE;
+  }
+  try {
+    return salesmanScopeFromSession(user);
+  } catch {
+    return FAIL_CLOSED_SALESMAN_SCOPE;
+  }
 }
 
 export function validateAssignedSalesmanCodes(

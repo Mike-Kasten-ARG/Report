@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     const payload = await loadExecutiveOverviewCore({
       request: request,
       companyTag: scoped.companyTag,
+      salesmanScope: scoped.salesmanScope,
     });
     return NextResponse.json(payload);
   } catch (e: any) {

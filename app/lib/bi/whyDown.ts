@@ -4,7 +4,7 @@
  * nte_invoice_* reads (same windows as Invoice Dash variance).
  */
 
-import { applySalesmanScope, parseSalesmanValue } from "../auth/salesmanFilter";
+import { applySalesmanScope, parseSalesmanValue, type SalesmanScope } from "../auth/salesmanFilter";
 import { formatVariancePct, variancePct, type InvoiceVarianceWindows, type VarianceCompare } from "../invoiceDashVariance";
 import { applyDemoOverlay, isDemoSalesmanDisplayName, overlaySalesmanCode, overlaySalesmanName, overlaySalesmanQueryValue } from "../demo/overlay";
 import { formatMoneyCompact } from "../format/display";
@@ -575,7 +575,9 @@ export function whyDownLoadInputFromContext(
     priceGroup?: string | null;
     customer?: string | null;
     whyDownContext?: WhyDownContext | null;
-  }
+    salesmanScope?: SalesmanScope | null;
+  },
+  scope?: SalesmanScope | null
 ) {
   const extra = ctx.whyDownContext || null;
   const yearRaw = extra && extra.year ? extra.year : ctx.year;
@@ -586,7 +588,10 @@ export function whyDownLoadInputFromContext(
   let salesman = clean(extra && extra.salesman ? extra.salesman : ctx.salesman);
   if (extra && extra.entityKind === "customer" && extra.entityId) customer = extra.entityId;
   if (extra && extra.entityKind === "salesman" && extra.entityId) salesman = extra.entityId;
-  const scopedSalesman = applySalesmanScope(parseSalesmanValue(salesman));
+  const scopedSalesman = applySalesmanScope(
+    parseSalesmanValue(salesman),
+    scope != null ? scope : ctx.salesmanScope
+  );
   return {
     companyTag: companyTag,
     year: Number.isInteger(yearN) ? yearN : null,

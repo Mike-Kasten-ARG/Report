@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Ask Mike what section to add." }, { status: 400 });
     }
     const filters = filtersFromBody(body);
-    const ctx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters);
+    const ctx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters, scoped.tenant.salesmanScope);
     const proposal = await proposeReportBlocks({ request: request, ctx: ctx, question: question });
     return NextResponse.json({ proposal: proposal });
   } catch (e: any) {

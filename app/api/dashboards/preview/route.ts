@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     });
     const layout = normalizeLayout(body && body.layout);
     const filters = filtersFromBody(body);
-    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters);
+    const askCtx = askContextFromRequest(request, scoped.tenant.tenantCompanyTag, filters, scoped.tenant.salesmanScope);
     askCtx.allowedTabs = scoped.tenant.allowedTabs;
     askCtx.isMaster = scoped.tenant.isMaster;
     const resolved = await resolveDashboardLayout(layout, askCtx);

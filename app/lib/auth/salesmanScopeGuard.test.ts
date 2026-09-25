@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
+import { getActiveSalesmanScope, UNRESTRICTED_SALESMAN_SCOPE } from "./salesmanFilter";
+import { resetRequestSalesmanScopeForTests } from "./salesmanRequestScope";
 
 const ROOT = process.cwd();
 
@@ -38,6 +40,27 @@ function readsSalesmanFilter(src: string) {
   return false;
 }
 
+test("getActiveSalesmanScope stays unrestricted outside a session (background jobs)", function () {
+  resetRequestSalesmanScopeForTests();
+  const filter = readFileSync(join(ROOT, "app/lib/auth/salesmanFilter.ts"), "utf8");
+  assert.match(filter, /Background jobs \(cron \/ briefing\) rely on that default/);
+  assert.equal(getActiveSalesmanScope().mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+  assert.equal(getActiveSalesmanScope().userType, "tenant_admin");
+});
+
+test("sessionTenant returns and binds salesmanScope without enterWith", function () {
+  const src = readFileSync(join(ROOT, "app/lib/auth/sessionTenant.ts"), "utf8");
+  assert.match(src, /salesmanScope: SalesmanScope/);
+  assert.match(src, /bindAndScope|bindRequestSalesmanScope/);
+  assert.match(src, /salesmanScope: tenant\.salesmanScope/);
+  assert.equal(src.indexOf("enterSalesmanScope"), -1);
+  assert.equal(src.indexOf(".enterWith("), -1);
+  const als = readFileSync(join(ROOT, "app/lib/auth/salesmanScopeAls.ts"), "utf8");
+  assert.match(als, /runWithSalesmanScope/);
+  assert.match(als, /peekRequestSalesmanScope/);
+  assert.equal(als.indexOf(".enterWith("), -1);
+});
+
 test("every BI API route that reads a salesman filter goes through the scoped path", function () {
   const files: string[] = [];
   walk(join(ROOT, "app/api"), files);
@@ -50,6 +73,12 @@ test("every BI API route that reads a salesman filter goes through the scoped pa
     if (!readsSalesmanFilter(src)) continue;
     scanned += 1;
     if (!SCOPED_PATH.test(src)) missing.push(rel);
+    else if (
+      !/scoped\.salesmanScope|peekRequestSalesmanScope|tenant\.salesmanScope/.test(src) &&
+      !INTENTIONAL_UNSCOPED.test(rel)
+    ) {
+      missing.push(rel + " (missing explicit or session-derived salesmanScope)");
+    }
   }
   assert.ok(scanned >= 20, "expected to scan salesman-filter API routes, got " + scanned);
   assert.deepEqual(missing, []);
@@ -66,6 +95,7 @@ test("query wrappers that feed AR / orders / returns / ops pass parseYearMonth s
     const src = readFileSync(join(ROOT, wrappers[i]), "utf8");
     assert.match(src, /parseYearMonth/, wrappers[i]);
     assert.match(src, /salesman:\s*base\.salesman/, wrappers[i]);
+    assert.match(src, /parseYearMonth\(request, undefined, scope\)/, wrappers[i]);
   }
 });
 
@@ -119,11 +149,12 @@ test("Ask Mike POST and 360 GET read salesman through the scoped helpers", funct
   assert.match(ask, /requireApiTenantTab/);
   assert.match(ask, /body && body\.salesman/);
   const run = readFileSync(join(ROOT, "app/lib/ask/run.ts"), "utf8");
-  assert.match(run, /scopedSalesmanFilterValue\(input\.salesman\)/);
-  assert.match(run, /scopedSalesmanFilterValue\(why\.entityId\)/);
+  assert.match(run, /scopedSalesmanFilterValue\(input\.salesman,\s*salesmanScope\)/);
+  assert.match(run, /scopedSalesmanFilterValue\(why\.entityId,\s*salesmanScope\)/);
+  assert.match(ask, /salesmanScope: scoped\.salesmanScope/);
 
   const tools = readFileSync(join(ROOT, "app/lib/askTools.ts"), "utf8");
-  assert.match(tools, /scopedSalesmanFilterValue\(overrideFilter\(ctx\.salesman, args\.salesman\)\)/);
+  assert.match(tools, /scopedSalesmanFilterValue\(overrideFilter\(ctx\.salesman, args\.salesman\),\s*ctx\.salesmanScope\)/);
 
   const threeSixty = [
     "app/api/mikes-360/salesman/route.ts",
@@ -134,11 +165,15 @@ test("Ask Mike POST and 360 GET read salesman through the scoped helpers", funct
   ];
   for (let i = 0; i < threeSixty.length; i++) {
     const src = readFileSync(join(ROOT, threeSixty[i]), "utf8");
-    assert.match(src, /scoped360SalesmanFromParams\(searchParams\)/, threeSixty[i]);
+    assert.match(src, /scoped360SalesmanFromParams\(searchParams,\s*scoped\.salesmanScope\)/, threeSixty[i]);
     assert.match(src, /requireApiTenantTab/, threeSixty[i]);
   }
 
   const filters = readFileSync(join(ROOT, "app/api/filters/route.ts"), "utf8");
   assert.match(filters, /filterSalesmanOptions/);
+  assert.match(filters, /scoped\.salesmanScope/);
   assert.match(filters, /requireApiTenant/);
+
+  const exportRoute = readFileSync(join(ROOT, "app/api/drilldown/export/route.ts"), "utf8");
+  assert.match(exportRoute, /salesmanScope: scoped\.salesmanScope/);
 });

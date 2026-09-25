@@ -13,10 +13,13 @@ import {
 } from "./salesmanFilter";
 import { mapLegacyToUserType, SALESMAN_NONE_SENTINEL } from "./userTypes";
 import { runWithSalesmanScope } from "./salesmanScopeAls";
+import { resetRequestSalesmanScopeForTests } from "./salesmanRequestScope";
+import { requireApiTenant, setSessionAuthForTests } from "./sessionTenant";
 
 /**
- * JWT → ALS mapping copied from getSessionTenant / requireApiTenant.
- * Those functions call enterSalesmanScope(salesmanScopeFromSession(tenant)).
+ * JWT → scope mapping copied from getSessionTenant / requireApiTenant.
+ * Those functions return salesmanScope and bind the request store.
+ * Tests that wrap with runWithSalesmanScope still cover the ALS.run opt-in.
  */
 function jwtTenant(user: {
   isMaster?: boolean;
@@ -248,8 +251,9 @@ test("Master (isMaster) stays unrestricted full book even if JWT says salesman",
 
 test("internal brief / Master session shape is unrestricted (requireApiTenant briefing path)", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/auth/sessionTenant.ts"), "utf8");
-  assert.match(src, /enterSalesmanScope\(salesmanScopeFromSession\(\{ isMaster: true \}\)\)/);
-  assert.match(src, /enterSalesmanScope\(salesmanScopeFromSession\(tenant\)\)/);
+  assert.match(src, /bindAndScope\(\{ isMaster: true \}/);
+  assert.match(src, /salesmanScope: tenant\.salesmanScope/);
+  assert.equal(src.indexOf("enterSalesmanScope"), -1);
   const brief = salesmanScopeFromSession({ isMaster: true });
   assert.equal(brief.mode, "unrestricted");
   assert.equal(brief.userType, "master");
@@ -407,3 +411,124 @@ test("__none__ stays empty through re-parse, 360 selection, and filter value", f
     assert.equal(scopedSalesmanFilterValue(SALESMAN_NONE_SENTINEL), SALESMAN_NONE_SENTINEL);
   });
 });
+
+/**
+ * Reproduces the ae1150d prod leak: enterWith inside awaited getSessionTenant
+ * does not propagate back to the route. After await requireApiTenant(), helpers
+ * must still intersect using the returned / request-bound scope — not ALS.
+ */
+test("awaited requireApiTenant: query helpers intersect without ALS enterWith", async function () {
+  resetRequestSalesmanScopeForTests();
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "u1",
+        username: "chris",
+        isMaster: false,
+        tenantId: "t1",
+        tenantCompanyTag: "yb",
+        tenantName: "YB",
+        allowedTenantIds: ["t1"],
+        userType: "salesman",
+        slsmanCodes: ["CT", "H"],
+      },
+    };
+  });
+  try {
+    async function routeLike(request: Request) {
+      const scoped = await requireApiTenant(request);
+      if (!scoped.ok) throw new Error("auth failed");
+      const options = [
+        { value: "CT", label: "Chris" },
+        { value: "GL", label: "Other" },
+        { value: "H", label: "Hank" },
+      ];
+      return {
+        returned: scoped.salesmanScope,
+        kpis: parseYearMonth(request, undefined, scoped.salesmanScope).salesman,
+        kpisDerived: parseYearMonth(request).salesman,
+        filters: filterSalesmanOptions(options, scoped.salesmanScope).map(function (row) {
+          return row.value;
+        }),
+        breakdown: scopedSalesmanFilterValue("GL", scoped.salesmanScope),
+        mix: scopedSalesmanFilterValue("CT,GL", scoped.salesmanScope),
+        ask: scopedSalesmanFilterValue("GL", scoped.salesmanScope),
+        why: whyDownLoadInputFromContext(
+          "yb",
+          {
+            salesman: "all",
+            whyDownContext: {
+              kind: "bi-why-down",
+              surface: "invoice-variance",
+              metric: "invoice_sales",
+              compare: "mom",
+              entityKind: "salesman",
+              entityId: "GL",
+              salesman: "GL",
+            },
+          },
+          scoped.salesmanScope
+        ).salesman,
+        threeSixty: scoped360SalesmanFromParams(new URL(request.url).searchParams, scoped.salesmanScope),
+        exportCsv: parseYearMonth(request, undefined, scoped.salesmanScope).salesman,
+      };
+    }
+
+    const omitted = await routeLike(req("/api/kpis"));
+    assert.equal(omitted.returned.mode, "forced");
+    assert.deepEqual(omitted.returned.assignedCodes, ["CT", "H"]);
+    assert.equal(omitted.kpis, "CT,H");
+    assert.equal(omitted.kpisDerived, "CT,H", "session-bound request store must survive await");
+    assert.deepEqual(omitted.filters, ["CT", "H"]);
+    assert.equal(omitted.breakdown, SALESMAN_NONE_SENTINEL);
+    assert.equal(omitted.mix, "CT");
+    assert.equal(omitted.ask, SALESMAN_NONE_SENTINEL);
+    assert.equal(omitted.why, SALESMAN_NONE_SENTINEL);
+    assert.equal(omitted.exportCsv, "CT,H");
+
+    const foreign = await routeLike(req("/api/kpis", "salesman=GL"));
+    assert.equal(foreign.kpis, SALESMAN_NONE_SENTINEL);
+    assert.equal(foreign.kpisDerived, SALESMAN_NONE_SENTINEL);
+    assert.equal(foreign.threeSixty, SALESMAN_NONE_SENTINEL);
+    assert.equal(foreign.exportCsv, SALESMAN_NONE_SENTINEL);
+
+    const mixed = await routeLike(req("/api/kpis", "salesman=CT,GL"));
+    assert.equal(mixed.kpis, "CT");
+    assert.equal(mixed.kpisDerived, "CT");
+    assert.equal(mixed.threeSixty, "CT");
+  } finally {
+    setSessionAuthForTests(null);
+    resetRequestSalesmanScopeForTests();
+  }
+});
+
+test("request with a session but unresolved scope fails closed, never unrestricted", async function () {
+  resetRequestSalesmanScopeForTests();
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "u2",
+        username: "broken",
+        isMaster: false,
+        tenantId: "t1",
+        tenantCompanyTag: "yb",
+        tenantName: "YB",
+        allowedTenantIds: ["t1"],
+        userType: "salesman",
+        slsmanCodes: null,
+      },
+    };
+  });
+  try {
+    const scoped = await requireApiTenant(req("/api/kpis"));
+    if (!scoped.ok) throw new Error("auth failed");
+    assert.equal(scoped.salesmanScope.mode, "forced");
+    assert.deepEqual(scoped.salesmanScope.assignedCodes, []);
+    assert.equal(parseYearMonth(req("/api/kpis")).salesman, SALESMAN_NONE_SENTINEL);
+    assert.equal(scopedSalesmanFilterValue("CT", scoped.salesmanScope), SALESMAN_NONE_SENTINEL);
+  } finally {
+    setSessionAuthForTests(null);
+    resetRequestSalesmanScopeForTests();
+  }
+});
+

@@ -38,6 +38,10 @@ function LoginForm() {
           setError("Found a users row but required columns are missing. Check public.users in Neon.");
         } else if (code === "AUTH_CRYPT") {
           setError("App database role cannot call crypt(). In Neon as owner run: GRANT EXECUTE ON FUNCTION crypt(text, text) TO PUBLIC;");
+        } else if (code === "AUTH_SALESMAN_SCOPE") {
+          setError(
+            "Salesman scope is unavailable. Sign-in is blocked until public.user_salesman_scope can be read."
+          );
         } else if (code === "not_found") {
           setError('No user named "' + username.trim() + '". ' + detail);
         } else if (code === "inactive") {
