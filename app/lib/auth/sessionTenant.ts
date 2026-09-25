@@ -48,7 +48,22 @@ export class TenantAuthError extends Error {
 
 export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
 
-type AuthSession = { user?: Record<string, unknown> & { userId?: string } } | null;
+type AuthUser = {
+  userId?: string;
+  username?: unknown;
+  name?: unknown;
+  isMaster?: unknown;
+  forceDemo?: unknown;
+  tenantId?: unknown;
+  tenantCompanyTag?: unknown;
+  tenantName?: unknown;
+  allowedTenantIds?: unknown;
+  allowedTabs?: unknown;
+  allowedProducts?: unknown;
+  userType?: unknown;
+  slsmanCodes?: unknown;
+};
+type AuthSession = { user?: AuthUser } | null;
 type AuthReader = () => Promise<AuthSession>;
 
 let authReaderForTests: AuthReader | null = null;
@@ -61,7 +76,8 @@ export function setSessionAuthForTests(reader: AuthReader | null) {
 async function readAuth(): Promise<AuthSession> {
   if (authReaderForTests) return authReaderForTests();
   const { auth } = await import("../../../auth");
-  return auth();
+  const session = await auth();
+  return session as AuthSession;
 }
 
 function bindAndScope(
@@ -293,7 +309,7 @@ export async function requireMasterSession(): Promise<
   if (!user.isMaster) {
     return { ok: false, response: NextResponse.json({ error: "Master only" }, { status: 403 }) };
   }
-  return { ok: true, userId: user.userId, username: user.username };
+  return { ok: true, userId: user.userId, username: String(user.username || "") };
 }
 
 export async function requireMasterAdmin(): Promise<
@@ -348,7 +364,7 @@ export async function requireProductSession(
   const access = {
     isMaster: !!user.isMaster,
     forceDemo: !!user.forceDemo,
-    username: user.username,
+    username: String(user.username || ""),
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
   };
   if (!canAccessProduct(access, productId)) {
@@ -357,7 +373,7 @@ export async function requireProductSession(
   return {
     ok: true,
     userId: user.userId,
-    username: user.username,
+    username: String(user.username || ""),
     name: String(user.name || "").trim(),
     isMaster: !!user.isMaster,
   };
