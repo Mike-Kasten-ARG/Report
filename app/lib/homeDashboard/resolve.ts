@@ -1,31 +1,13 @@
 import { getDashboard } from "../dashboards";
-import { isUuid } from "../dashboards/ids";
-import type { TabAccess } from "../nav/tabs";
 import {
-  OVERVIEW_HREF,
-  canOpenHomeBuilder,
-  resolveHomeLanding,
-  type HomeDashboardCandidate,
+  decidePostLoginLanding,
   type HomeLandingDecision,
+  type HomeLandingDeps,
+  type HomeLandingSession,
 } from "./landing";
 import { clearHomeDashboardSafe, getHomeDashboardIdSafe } from "./store";
 
-export type HomeLandingSession = {
-  tenantId: string;
-  userId: string;
-  isMaster?: boolean;
-  allowedTabs?: string[] | null;
-};
-
-export type HomeLandingDeps = {
-  loadHomeDashboardId: (tenantId: string, userId: string) => Promise<string | null>;
-  loadDashboard: (
-    tenantId: string,
-    id: string,
-    userId: string
-  ) => Promise<HomeDashboardCandidate | null>;
-  clearStale: (tenantId: string, userId: string) => Promise<void>;
-};
+export type { HomeLandingDeps, HomeLandingSession };
 
 function defaultDeps(): HomeLandingDeps {
   return {
@@ -51,39 +33,7 @@ export async function resolvePostLoginHref(
   session: HomeLandingSession,
   deps?: HomeLandingDeps
 ): Promise<HomeLandingDecision> {
-  const tenantId = String(session.tenantId || "").trim();
-  const userId = String(session.userId || "").trim();
-  const access: TabAccess = {
-    isMaster: !!session.isMaster,
-    allowedTabs: Array.isArray(session.allowedTabs) ? session.allowedTabs : null,
-  };
-  const impl = deps || defaultDeps();
-  if (!isUuid(tenantId) || !userId) {
-    return { href: OVERVIEW_HREF, dashboardId: null, stale: false };
-  }
-  let stored: string | null = null;
-  try {
-    stored = await impl.loadHomeDashboardId(tenantId, userId);
-  } catch {
-    return { href: OVERVIEW_HREF, dashboardId: null, stale: false };
-  }
-  let dashboard: HomeDashboardCandidate | null = null;
-  if (stored && isUuid(stored)) {
-    try {
-      dashboard = await impl.loadDashboard(tenantId, stored, userId);
-    } catch {
-      dashboard = null;
-    }
-  }
-  const decided = resolveHomeLanding({
-    dashboardId: stored,
-    dashboard: dashboard,
-    canOpenBuilder: canOpenHomeBuilder(access),
-  });
-  if (decided.stale) {
-    await impl.clearStale(tenantId, userId);
-  }
-  return decided;
+  return decidePostLoginLanding(session, deps || defaultDeps());
 }
 
 export async function resolvePostLoginPath(session: HomeLandingSession, deps?: HomeLandingDeps): Promise<string> {

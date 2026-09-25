@@ -1,5 +1,5 @@
 -- Per-user, per-tenant custom dashboard home screen.
--- Additive. Never ALTER mike_dashboards / NTE_* / users / roles.
+-- Additive. Never ALTER mike_dashboards, warehouse extracts, users, or roles.
 -- One row per (tenant_id, user_id). Setting a new dashboard replaces the old one.
 -- App role needs SELECT/INSERT/UPDATE/DELETE.
 

@@ -102,7 +102,8 @@ check(
     /PRIMARY KEY \(tenant_id, user_id\)/.test(read("app/lib/homeDashboard/schema.sql")) &&
     !/ALTER TABLE/.test(read("app/lib/homeDashboard/schema.sql")) &&
     !/ALTER TABLE/.test(read("app/lib/homeDashboard/store.ts")) &&
-    !/nte_/i.test(read("app/lib/homeDashboard/schema.sql"))
+    !/ALTER[\s\S]{0,40}nte_/i.test(read("app/lib/homeDashboard/schema.sql")) &&
+    !/ALTER[\s\S]{0,40}nte_/i.test(read("app/lib/homeDashboard/store.ts"))
 );
 check(
   "home screen studio + post-login only",

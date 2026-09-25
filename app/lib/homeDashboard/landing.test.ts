@@ -5,12 +5,13 @@ import {
   HOME_DASHBOARD_PATH_PREFIX,
   OVERVIEW_HREF,
   canOpenHomeBuilder,
+  decidePostLoginLanding,
   homeDashboardHref,
   landingHrefFromHomeScreenPayload,
   resolveHomeLanding,
   type HomeDashboardCandidate,
+  type HomeLandingDeps,
 } from "./landing";
-import { resolvePostLoginHref, type HomeLandingDeps } from "./resolve";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const USER = "user-1";
@@ -112,26 +113,26 @@ test("set, replace, and clear update the one home screen per user+tenant", async
   mem.dashboards.set(DASH_B, { id: DASH_B });
 
   mem.set(TENANT, USER, DASH_A);
-  let decided = await resolvePostLoginHref(
+  let decided = await decidePostLoginLanding(
     { tenantId: TENANT, userId: USER, isMaster: true },
     mem.deps()
   );
   assert.equal(decided.href, HOME_DASHBOARD_PATH_PREFIX + DASH_A);
 
   mem.set(TENANT, USER, DASH_B);
-  decided = await resolvePostLoginHref({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
+  decided = await decidePostLoginLanding({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
   assert.equal(decided.href, HOME_DASHBOARD_PATH_PREFIX + DASH_B);
   assert.equal(mem.get(TENANT, USER), DASH_B);
 
   mem.clear(TENANT, USER);
-  decided = await resolvePostLoginHref({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
+  decided = await decidePostLoginLanding({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
   assert.equal(decided.href, OVERVIEW_HREF);
   assert.equal(mem.get(TENANT, USER), null);
 });
 
 test("login redirect without a setting stays on overview", async function () {
   const mem = memoryHome();
-  const decided = await resolvePostLoginHref(
+  const decided = await decidePostLoginLanding(
     { tenantId: TENANT, userId: USER, allowedTabs: [MIKES_BUILDER_TAB_ID] },
     mem.deps()
   );
@@ -143,7 +144,7 @@ test("login redirect with a setting opens that custom dashboard", async function
   const mem = memoryHome();
   mem.dashboards.set(DASH_A, { id: DASH_A });
   mem.set(TENANT, USER, DASH_A);
-  const decided = await resolvePostLoginHref(
+  const decided = await decidePostLoginLanding(
     { tenantId: TENANT, userId: USER, allowedTabs: null },
     mem.deps()
   );
@@ -153,14 +154,14 @@ test("login redirect with a setting opens that custom dashboard", async function
 test("deleted or inaccessible home dashboard falls back to overview and clears the stale row", async function () {
   const mem = memoryHome();
   mem.set(TENANT, USER, DASH_A);
-  const deleted = await resolvePostLoginHref({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
+  const deleted = await decidePostLoginLanding({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
   assert.equal(deleted.href, OVERVIEW_HREF);
   assert.equal(deleted.stale, true);
   assert.equal(mem.get(TENANT, USER), null);
 
   mem.set(TENANT, USER, DASH_A);
   mem.dashboards.set(DASH_A, { id: DASH_A, archived: true });
-  const archived = await resolvePostLoginHref({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
+  const archived = await decidePostLoginLanding({ tenantId: TENANT, userId: USER, isMaster: true }, mem.deps());
   assert.equal(archived.href, OVERVIEW_HREF);
   assert.equal(mem.get(TENANT, USER), null);
 });
@@ -170,7 +171,7 @@ test("forceDemo / explore sessions (null allowedTabs) can still land on a home d
   mem.dashboards.set(DASH_A, { id: DASH_A });
   mem.set(TENANT, USER, DASH_A);
   assert.equal(canOpenHomeBuilder({ isMaster: false, allowedTabs: null }), true);
-  const decided = await resolvePostLoginHref(
+  const decided = await decidePostLoginLanding(
     { tenantId: TENANT, userId: USER, isMaster: false, allowedTabs: null },
     mem.deps()
   );

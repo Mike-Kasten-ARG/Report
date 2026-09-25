@@ -3,18 +3,16 @@ export {
   HOME_SCREEN_API_PATH,
   OVERVIEW_HREF,
   canOpenHomeBuilder,
+  decidePostLoginLanding,
   homeDashboardHref,
   landingHrefFromHomeScreenPayload,
   resolveHomeLanding,
   type HomeDashboardCandidate,
   type HomeLandingDecision,
-} from "./landing";
-export {
-  resolvePostLoginHref,
-  resolvePostLoginPath,
   type HomeLandingDeps,
   type HomeLandingSession,
-} from "./resolve";
+} from "./landing";
+export { resolvePostLoginHref, resolvePostLoginPath } from "./resolve";
 export {
   clearHomeDashboard,
   clearHomeDashboardSafe,

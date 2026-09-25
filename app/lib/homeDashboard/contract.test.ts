@@ -62,6 +62,7 @@ test("API set/replace/clear and login landing use the same home-screen path", fu
   assert.match(api, /requireApiSessionTab\(MIKES_BUILDER_TAB_ID\)/);
   assert.match(api, /getDashboard/);
   assert.match(api, /layout\.archived/);
+  assert.match(read("app/lib/homeDashboard/resolve.ts"), /decidePostLoginLanding/);
   assert.match(continuePage, /resolvePostLoginPath/);
   assert.match(selectTenant, /HOME_SCREEN_API_PATH/);
   assert.match(selectTenant, /landingHrefFromHomeScreenPayload/);
@@ -86,7 +87,7 @@ test("post-login landing is continue + tenant pick only; Home nav still opens ov
   assert.match(sidebar, /<span className="flex-1 text-left">Home<\/span>/);
   assert.match(sidebar, /Icon name="home"/);
   assert.match(middleware, /\/login\/continue/);
-  assert.match(middleware, /if \(loggedIn && tenantId\) \{\s*return redirectTo\(req, "\/"\);/s);
+  assert.match(middleware, /if \(loggedIn && tenantId\) \{\s*return redirectTo\(req, "\/"\);/);
   assert.equal(OVERVIEW_HREF, "/");
 });
 

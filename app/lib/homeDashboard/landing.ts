@@ -56,3 +56,58 @@ export function landingHrefFromHomeScreenPayload(data: unknown): string {
   if (!isUuid(id) || id.indexOf("/") >= 0 || id.indexOf("?") >= 0) return OVERVIEW_HREF;
   return homeDashboardHref(id);
 }
+
+export type HomeLandingSession = {
+  tenantId: string;
+  userId: string;
+  isMaster?: boolean;
+  allowedTabs?: string[] | null;
+};
+
+export type HomeLandingDeps = {
+  loadHomeDashboardId: (tenantId: string, userId: string) => Promise<string | null>;
+  loadDashboard: (
+    tenantId: string,
+    id: string,
+    userId: string
+  ) => Promise<HomeDashboardCandidate | null>;
+  clearStale: (tenantId: string, userId: string) => Promise<void>;
+};
+
+export async function decidePostLoginLanding(
+  session: HomeLandingSession,
+  deps: HomeLandingDeps
+): Promise<HomeLandingDecision> {
+  const tenantId = String(session.tenantId || "").trim();
+  const userId = String(session.userId || "").trim();
+  const access: TabAccess = {
+    isMaster: !!session.isMaster,
+    allowedTabs: Array.isArray(session.allowedTabs) ? session.allowedTabs : null,
+  };
+  if (!isUuid(tenantId) || !userId) {
+    return { href: OVERVIEW_HREF, dashboardId: null, stale: false };
+  }
+  let stored: string | null = null;
+  try {
+    stored = await deps.loadHomeDashboardId(tenantId, userId);
+  } catch {
+    return { href: OVERVIEW_HREF, dashboardId: null, stale: false };
+  }
+  let dashboard: HomeDashboardCandidate | null = null;
+  if (stored && isUuid(stored)) {
+    try {
+      dashboard = await deps.loadDashboard(tenantId, stored, userId);
+    } catch {
+      dashboard = null;
+    }
+  }
+  const decided = resolveHomeLanding({
+    dashboardId: stored,
+    dashboard: dashboard,
+    canOpenBuilder: canOpenHomeBuilder(access),
+  });
+  if (decided.stale) {
+    await deps.clearStale(tenantId, userId);
+  }
+  return decided;
+}
