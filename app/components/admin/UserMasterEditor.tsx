@@ -62,6 +62,25 @@ function toggleId(ids: string[], id: string) {
   return ids.concat([id]);
 }
 
+function hasCode(codes: string[], code: string) {
+  const needle = code.trim().toLowerCase();
+  for (let i = 0; i < codes.length; i++) {
+    if (codes[i].trim().toLowerCase() === needle) return true;
+  }
+  return false;
+}
+
+function toggleCode(codes: string[], code: string) {
+  if (hasCode(codes, code)) {
+    const out: string[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      if (codes[i].trim().toLowerCase() !== code.trim().toLowerCase()) out.push(codes[i]);
+    }
+    return out;
+  }
+  return codes.concat([code]);
+}
+
 export default function UserMasterEditor(props: {
   mode: "create" | "edit";
   user?: UserDetail | null;
