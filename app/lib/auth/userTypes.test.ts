@@ -22,6 +22,11 @@ import {
 import { SALESMAN_NONE_SENTINEL } from "./userTypes";
 import { validateAssignedSalesmanCodes } from "./salesmanFilter";
 
+test("salesmanFilter stays browser-safe (no node:async_hooks)", function () {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "salesmanFilter.ts"), "utf8");
+  assert.doesNotMatch(src, /async_hooks/);
+});
+
 test("tenant user types are exactly Tenant Admin and Salesman", function () {
   assert.deepEqual(TENANT_USER_TYPES, ["tenant_admin", "salesman"]);
   assert.equal(parseTenantUserType("Salesman"), "salesman");
@@ -123,7 +128,7 @@ test("master and demo stay unrestricted", function () {
 
 test("parseYearMonth reads CSV salesman and applies the active ALS scope", async function () {
   const { parseYearMonth } = await import("../parseYearMonth");
-  const { runWithSalesmanScope } = await import("./salesmanFilter");
+  const { runWithSalesmanScope } = await import("./salesmanScopeAls");
   const parsed = parseYearMonth(new Request("http://local.test/api/kpis?salesman=CT,H"));
   assert.deepEqual(parsed.salesmen, ["CT", "H"]);
   assert.equal(parsed.salesman, "CT,H");
@@ -138,7 +143,7 @@ test("parseYearMonth reads CSV salesman and applies the active ALS scope", async
 
 test("Ask Mike tenant wrapper adds salesman codes for forced scope and keeps UC1", async function () {
   const { applyNteTenantWrappers } = await import("../askSql");
-  const { runWithSalesmanScope } = await import("./salesmanFilter");
+  const { runWithSalesmanScope } = await import("./salesmanScopeAls");
   const sql = runWithSalesmanScope(
     { mode: "forced", userType: "salesman", assignedCodes: ["CT", "H"] },
     function () {

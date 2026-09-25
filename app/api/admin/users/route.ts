@@ -79,7 +79,13 @@ export async function POST(request: Request) {
       allowedTabs: allowedTabs,
     });
     if (Array.isArray(body.memberships) && body.memberships.length) {
-      const items: { tenantId: string; role?: string; allowedTabs?: string[] | null }[] = [];
+      const items: {
+        tenantId: string;
+        role?: string;
+        allowedTabs?: string[] | null;
+        userType?: string;
+        slsmanCodes?: unknown;
+      }[] = [];
       for (let i = 0; i < body.memberships.length; i++) {
         const row = body.memberships[i] as {
           tenantId?: string;
@@ -99,7 +105,12 @@ export async function POST(request: Request) {
         });
       }
       if (items.length) {
-        await replaceMembershipsDetailed(user.id, items);
+        await replaceMembershipsDetailed(
+          user.id,
+          items.map(function (row) {
+            return { tenantId: row.tenantId, role: row.role, allowedTabs: row.allowedTabs };
+          })
+        );
         await saveMembershipSalesmanScopes(user.id, items);
       }
     }

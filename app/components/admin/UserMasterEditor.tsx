@@ -149,9 +149,8 @@ export default function UserMasterEditor(props: {
     const next: Record<string, string[]> = {};
     if (!user) return next;
     for (let i = 0; i < user.memberships.length; i++) {
-      next[user.memberships[i].tenantId] = Array.isArray(user.memberships[i].slsmanCodes)
-        ? user.memberships[i].slsmanCodes.slice()
-        : [];
+      const codes = user.memberships[i].slsmanCodes;
+      next[user.memberships[i].tenantId] = Array.isArray(codes) ? codes.slice() : [];
     }
     return next;
   });

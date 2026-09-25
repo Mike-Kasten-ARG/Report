@@ -128,7 +128,13 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
 
     if (Array.isArray(body.memberships)) {
-      const items: { tenantId: string; role?: string; allowedTabs?: string[] | null }[] = [];
+      const items: {
+        tenantId: string;
+        role?: string;
+        allowedTabs?: string[] | null;
+        userType?: string;
+        slsmanCodes?: unknown;
+      }[] = [];
       for (let i = 0; i < body.memberships.length; i++) {
         const row = body.memberships[i] as {
           tenantId?: string;
@@ -147,7 +153,12 @@ export async function PATCH(request: Request, context: { params: { id: string } 
           slsmanCodes: row.slsmanCodes,
         });
       }
-      await replaceMembershipsDetailed(userId, items);
+      await replaceMembershipsDetailed(
+        userId,
+        items.map(function (row) {
+          return { tenantId: row.tenantId, role: row.role, allowedTabs: row.allowedTabs };
+        })
+      );
       await saveMembershipSalesmanScopes(userId, items);
       const afterMemberships = await listMembershipTenants(userId);
       await writeAuditEvent({

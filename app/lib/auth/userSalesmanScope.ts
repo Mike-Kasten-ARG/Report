@@ -410,17 +410,18 @@ export async function resolveSessionSalesmanScope(opts: {
   username: string;
   membershipRole?: string | null;
 }): Promise<{ userType: TenantUserType; slsmanCodes: string[] }> {
-  if (opts.isMaster || opts.forceDemo || !str(opts.tenantId)) {
+  const tenantId = str(opts.tenantId);
+  if (opts.isMaster || opts.forceDemo || !tenantId) {
     return { userType: DEFAULT_TENANT_USER_TYPE, slsmanCodes: [] };
   }
-  const existing = await loadUserSalesmanScope(opts.userId, opts.tenantId);
+  const existing = await loadUserSalesmanScope(opts.userId, tenantId);
   if (existing) {
     return { userType: existing.userType, slsmanCodes: existing.slsmanCodes };
   }
-  const crm = await loadCrmHints(opts.userId, opts.tenantId);
+  const crm = await loadCrmHints(opts.userId, tenantId);
   const migrated = await migrateUserSalesmanScopeIfMissing({
     userId: opts.userId,
-    tenantId: opts.tenantId,
+    tenantId: tenantId,
     isMaster: opts.isMaster,
     forceDemo: opts.forceDemo,
     username: opts.username,

@@ -9,7 +9,6 @@
  * AR open uses nte_accounting_open_ar.slsmn).
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
 import { csvOrNull, parseCsvList, type CsvSearchParams } from "../dimensionFilters";
 import { SALESMAN_NONE_SENTINEL, type TenantUserType } from "./userTypes";
 
@@ -29,18 +28,17 @@ export const UNRESTRICTED_SALESMAN_SCOPE: SalesmanScope = {
   assignedCodes: [],
 };
 
-const scopeAls = new AsyncLocalStorage<SalesmanScope>();
+type ScopeReader = () => SalesmanScope;
 
-export function enterSalesmanScope(scope: SalesmanScope | null | undefined) {
-  scopeAls.enterWith(scope || UNRESTRICTED_SALESMAN_SCOPE);
+let activeScopeReader: ScopeReader | null = null;
+
+/** Server ALS module registers this. Client bundles stay unrestricted. */
+export function setActiveSalesmanScopeReader(reader: ScopeReader | null) {
+  activeScopeReader = reader;
 }
 
 export function getActiveSalesmanScope(): SalesmanScope {
-  return scopeAls.getStore() || UNRESTRICTED_SALESMAN_SCOPE;
-}
-
-export function runWithSalesmanScope<T>(scope: SalesmanScope, fn: () => T): T {
-  return scopeAls.run(scope, fn);
+  return activeScopeReader ? activeScopeReader() : UNRESTRICTED_SALESMAN_SCOPE;
 }
 
 function str(value: unknown) {

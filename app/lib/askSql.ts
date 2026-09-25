@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { getActiveSalesmanScope } from "./auth/salesmanFilter";
+import { getActiveSalesmanScope } from "./auth/salesmanScopeAls";
 import { SALESMAN_NONE_SENTINEL } from "./auth/userTypes";
 
 const ALLOWED_TABLES = new Set([

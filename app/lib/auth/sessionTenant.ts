@@ -3,7 +3,8 @@ import { auth } from "../../../auth";
 import { canAccessProduct, masterProductIds, type ProductAccessId } from "./productAccess";
 import { gatedProductIdForPath } from "../products";
 import { canAccessTab } from "../nav/tabs";
-import { enterSalesmanScope, salesmanScopeFromSession } from "./salesmanFilter";
+import { salesmanScopeFromSession } from "./salesmanFilter";
+import { enterSalesmanScope } from "./salesmanScopeAls";
 
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
