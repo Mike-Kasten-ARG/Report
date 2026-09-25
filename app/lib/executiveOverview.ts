@@ -117,7 +117,7 @@ async function loadOpsSignals(request: Request, companyTag: string | null) {
         AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${kpiStart}::date
       AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day')
-      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
       AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -161,7 +161,7 @@ async function loadOpenOrderSignals(salesman: string | null, branch: string | nu
       FROM public.nte_so_h h
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     ) x
   `;
@@ -213,7 +213,7 @@ async function loadExpiringQuotes(salesman: string | null, branch: string | null
       ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     ) x
     WHERE converted = false
@@ -291,7 +291,7 @@ async function loadCoreLedger(opts: {
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${opts.scanStart}::date
         AND h.inv_date::date < (${opts.scanEnd}::date + INTERVAL '1 day')
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
@@ -324,7 +324,7 @@ async function loadCoreLedger(opts: {
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `,
     sql`
@@ -436,7 +436,7 @@ export async function loadBriefMonthScoreWindows(opts: {
       AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${scanStart}::date
       AND h.inv_date::date < (${scanEnd}::date + INTERVAL '1 day')
-      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
         SELECT 1 FROM public.nte_invoice_d ddim

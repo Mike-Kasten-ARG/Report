@@ -88,7 +88,7 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
       AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${w.lytdStart}::date
       AND h.inv_date::date < (${priorScanEnd}::date + INTERVAL '1 day')
-      AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+      AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
       AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
         SELECT 1 FROM public.nte_invoice_d ddim
@@ -144,7 +144,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${salesScanStart}::date
         AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day')
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
@@ -164,7 +164,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `,
     sql`

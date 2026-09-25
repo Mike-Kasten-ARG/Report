@@ -22,6 +22,8 @@ type SidebarFiltersProps = {
   selectedYear: string;
   selectedMonth: string;
   selectedSalesman: string;
+  selectedSalesmen?: string[];
+  salesmanAllLabel?: string;
   selectedBranch: string;
   selectedProductLines: string[];
   selectedPriceGroups: string[];
@@ -49,6 +51,8 @@ export default function SidebarFilters({
   selectedYear,
   selectedMonth,
   selectedSalesman,
+  selectedSalesmen,
+  salesmanAllLabel,
   selectedBranch,
   selectedProductLines,
   selectedPriceGroups,
@@ -232,24 +236,20 @@ export default function SidebarFilters({
             <option value="11">November</option>
             <option value="12">December</option>
           </select>
-          <select
-            value={selectedSalesman}
-            onChange={(e) => updateFilter("salesman", e.target.value)}
-            className="ui-input mb-2"
-            title="Salesman"
-          >
-            <option value="all">All Salesmen</option>
-            {selectedSalesman !== "all" && !salesmen.includes(selectedSalesman) && (
-              <option value={selectedSalesman}>
-                {demoMode ? overlaySalesmanName(selectedSalesman) : selectedSalesman}
-              </option>
-            )}
-            {salesmen.map((name) => (
-              <option key={name} value={name}>
-                {demoMode ? overlaySalesmanName(name) : name}
-              </option>
-            ))}
-          </select>
+          <div className="mb-2">
+            <FilterMultiSelect
+              title="Salesman"
+              values={Array.isArray(selectedSalesmen) ? selectedSalesmen : selectedSalesman && selectedSalesman !== "all" ? selectedSalesman.split(",") : []}
+              options={salesmen}
+              allLabel={salesmanAllLabel || "All salespeople"}
+              countNoun="reps"
+              searchPlaceholder="Search salesman codes"
+              onChange={(v) => updateList("salesman", v)}
+              fullWidth
+              inline
+              deferApply
+            />
+          </div>
           <select
             value={selectedTenantId}
             onChange={(e) => onTenantChange(e.target.value)}

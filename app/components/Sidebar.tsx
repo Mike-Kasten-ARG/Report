@@ -10,7 +10,7 @@ import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
-import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
+import { parseCsvList, parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
 import {
   homeNavMatches,
   matchingNavSubtabs,
@@ -75,7 +75,8 @@ export default function Sidebar() {
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
-  const selectedSalesman = searchParams.get("salesman") || "all";
+  const selectedSalesmen = parseCsvList(searchParams, "salesman");
+  const selectedSalesman = selectedSalesmen.length ? selectedSalesmen.join(",") : "all";
   const selectedBranch = searchParams.get("branch") || "all";
   const dimFilters = parseDimensionFilters(searchParams);
   const selectedProductLines = dimFilters.productLines;
@@ -158,14 +159,14 @@ export default function Sidebar() {
       const params = new URLSearchParams();
       if (selectedYear !== "all") params.set("year", selectedYear);
       if (selectedMonth !== "all") params.set("month", selectedMonth);
-      if (selectedSalesman !== "all" && path !== "/mikes-360/salesman") params.set("salesman", selectedSalesman);
+      if (selectedSalesmen.length && path !== "/mikes-360/salesman") params.set("salesman", selectedSalesmen.join(","));
       if (selectedBranch !== "all") params.set("branch", selectedBranch);
       if (selectedProductLines.length) params.set("productLine", selectedProductLines.join(","));
       if (selectedPriceGroups.length) params.set("priceGroup", selectedPriceGroups.join(","));
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth, selectedSalesman, selectedBranch, selectedProductLines, selectedPriceGroups]
+    [selectedYear, selectedMonth, selectedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups]
   );
 
   useEffect(() => {
@@ -359,6 +360,10 @@ export default function Sidebar() {
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
         selectedSalesman={selectedSalesman}
+        selectedSalesmen={selectedSalesmen}
+        salesmanAllLabel={
+          session && session.user && session.user.userType === "salesman" ? "All mine" : "All salespeople"
+        }
         selectedBranch={selectedBranch}
         selectedProductLines={selectedProductLines}
         selectedPriceGroups={selectedPriceGroups}

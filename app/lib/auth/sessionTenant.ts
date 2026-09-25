@@ -3,6 +3,7 @@ import { auth } from "../../../auth";
 import { canAccessProduct, masterProductIds, type ProductAccessId } from "./productAccess";
 import { gatedProductIdForPath } from "../products";
 import { canAccessTab } from "../nav/tabs";
+import { enterSalesmanScope, salesmanScopeFromSession } from "./salesmanFilter";
 
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
@@ -22,7 +23,14 @@ export type SessionTenant = {
   allowedTenantIds: string[];
   allowedTabs: string[] | null;
   allowedProducts: string[] | null;
+  userType: string;
+  slsmanCodes: string[];
 };
+
+function sessionSlsmanCodes(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return allowedIds(value);
+}
 
 export class TenantAuthError extends Error {
   status: number;
@@ -110,7 +118,7 @@ export async function getSessionTenant(): Promise<SessionTenant> {
       throw new TenantAuthError(403, "Tenant is not in your memberships");
     }
   }
-  return {
+  const tenant: SessionTenant = {
     userId: user.userId,
     username: user.username,
     isMaster: !!user.isMaster,
@@ -121,7 +129,11 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     allowedTenantIds: allowedIds(user.allowedTenantIds),
     allowedTabs: sessionAllowedTabs(user.allowedTabs),
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
+    userType: String(user.userType || "tenant_admin"),
+    slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
   };
+  enterSalesmanScope(salesmanScopeFromSession(tenant));
+  return tenant;
 }
 
 export async function requireApiTenant(request: Request): Promise<
@@ -133,6 +145,7 @@ export async function requireApiTenant(request: Request): Promise<
     if (!companyTag) {
       return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
     }
+    enterSalesmanScope(salesmanScopeFromSession({ isMaster: true }));
     return { ok: true, tenant: null, companyTag: companyTag };
   }
   try {
@@ -264,6 +277,8 @@ export async function requireMasterAdmin(): Promise<
       allowedTenantIds: allowedIds(user && user.allowedTenantIds),
       allowedTabs: sessionAllowedTabs(user && user.allowedTabs),
       allowedProducts: masterProductIds(),
+      userType: "tenant_admin",
+      slsmanCodes: [],
     },
   };
 }

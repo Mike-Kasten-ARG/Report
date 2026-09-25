@@ -18,6 +18,8 @@ function copyAuthFields(
   if (source.allowedTenantIds != null) target.allowedTenantIds = source.allowedTenantIds;
   if (source.allowedTabs != null) target.allowedTabs = source.allowedTabs;
   if (source.allowedProducts != null) target.allowedProducts = source.allowedProducts;
+  if (source.userType != null) target.userType = source.userType;
+  if (source.slsmanCodes != null) target.slsmanCodes = source.slsmanCodes;
   if (Array.isArray(source.tenants)) target.tenants = sessionTenantOpts(source.tenants);
   return target;
 }
@@ -66,6 +68,15 @@ export const authConfig = {
           session.user.allowedProducts = productIds;
         }
         session.user.tenants = sessionTenantOpts(token.tenants);
+        session.user.userType = token.userType ? String(token.userType) : "tenant_admin";
+        const slsmanCodes: string[] = [];
+        if (Array.isArray(token.slsmanCodes)) {
+          for (let i = 0; i < token.slsmanCodes.length; i++) {
+            const code = String(token.slsmanCodes[i] || "").trim();
+            if (code) slsmanCodes.push(code);
+          }
+        }
+        session.user.slsmanCodes = slsmanCodes;
       }
       return session;
     },

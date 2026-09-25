@@ -1,7 +1,8 @@
 import { parseDimensionFilters } from "./dimensionFilters";
+import { applySalesmanScope, parseSalesmanParam, type SalesmanScope } from "./auth/salesmanFilter";
 import { capIsoToNyToday, nyCalendarIso, yoyYearWindow } from "./years";
 
-export function parseYearMonth(request: Request, now = new Date()) {
+export function parseYearMonth(request: Request, now = new Date(), scope?: SalesmanScope | null) {
   const { searchParams } = new URL(request.url);
   const yearRaw = searchParams.get("year");
   const monthRaw = searchParams.get("month");
@@ -28,16 +29,17 @@ export function parseYearMonth(request: Request, now = new Date()) {
     : yoy.endDate;
   const endDate = capIsoToNyToday(rawEnd || today, now);
 
-  const salesmanRaw = (searchParams.get("salesman") || "").trim();
+  const salesmanRaw = parseSalesmanParam(searchParams);
+  const scoped = applySalesmanScope(salesmanRaw, scope);
   const branchRaw = (searchParams.get("branch") || "").trim();
-  const salesman = salesmanRaw && salesmanRaw !== "all" ? salesmanRaw : null;
   const branch = branchRaw && branchRaw !== "all" ? branchRaw : null;
   const dims = parseDimensionFilters(searchParams);
 
   return {
     startDate,
     endDate,
-    salesman,
+    salesman: scoped.salesman,
+    salesmen: scoped.salesmen,
     branch,
     year: validYear,
     month: validMonth,

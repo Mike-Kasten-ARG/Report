@@ -16,7 +16,35 @@ import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/ses
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
+import { resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
 import { cookies } from "next/headers";
+
+function membershipRoleForTenant(memberships: MembershipTenant[], tenantId: string | null) {
+  const id = String(tenantId || "").trim();
+  if (!id) return null;
+  for (let i = 0; i < memberships.length; i++) {
+    if (memberships[i].tenantId === id) return memberships[i].role;
+  }
+  return null;
+}
+
+async function salesmanScopeForSession(opts: {
+  userId: string;
+  username: string;
+  isMaster: boolean;
+  forceDemo: boolean;
+  tenantId: string | null;
+  memberships: MembershipTenant[];
+}) {
+  return resolveSessionSalesmanScope({
+    userId: opts.userId,
+    tenantId: opts.tenantId,
+    isMaster: opts.isMaster,
+    forceDemo: opts.forceDemo,
+    username: opts.username,
+    membershipRole: membershipRoleForTenant(opts.memberships, opts.tenantId),
+  });
+}
 
 function demoModeFromCookie() {
   try {
@@ -140,6 +168,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const pickable = user.is_master
             ? await pickableTenantsForUser({ userId: user.id, isMaster: true })
             : membershipRows(memberships);
+          const salesmanScope = await salesmanScopeForSession({
+            userId: user.id,
+            username: user.username,
+            isMaster: user.is_master,
+            forceDemo: forceDemo,
+            tenantId: tenantId,
+            memberships: memberships,
+          });
           return {
             id: user.id,
             name: user.username,
@@ -162,6 +198,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               forceDemo: forceDemo,
               tenantId: tenantId,
             }),
+            userType: salesmanScope.userType,
+            slsmanCodes: salesmanScope.slsmanCodes,
             tenants: jwtTenantsFromRows(pickable),
           };
         } catch (err: unknown) {
@@ -194,6 +232,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedTenantIds = user.allowedTenantIds || [];
         token.allowedTabs = user.allowedTabs || [];
         token.allowedProducts = user.allowedProducts || [];
+        token.userType = user.userType || "tenant_admin";
+        token.slsmanCodes = Array.isArray(user.slsmanCodes) ? user.slsmanCodes : [];
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
       token.forceDemo = isForcedDemoUser({
@@ -238,6 +278,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           forceDemo: forceDemo,
           tenantId: tenant.id,
         });
+        const salesmanScope = await salesmanScopeForSession({
+          userId: userId,
+          username: String(token.username || ""),
+          isMaster: isMaster,
+          forceDemo: forceDemo,
+          tenantId: tenant.id,
+          memberships: memberships,
+        });
+        token.userType = salesmanScope.userType;
+        token.slsmanCodes = salesmanScope.slsmanCodes;
         const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });
         token.tenants = jwtTenantsFromRows(pickable);
       }

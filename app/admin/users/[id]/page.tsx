@@ -20,6 +20,8 @@ type DetailPayload = {
       tenantCompanyTag: string;
       role: string;
       allowedTabs: string[];
+      userType?: string;
+      slsmanCodes?: string[];
     }[];
   };
   tenants: { id: string; name: string; companyTag: string }[];

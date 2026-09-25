@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../../lib/auth/askMikeAdminGate";
 import { parseStringIds } from "../../../../lib/admin/userMaster";
 import {
+  attachUserSalesmanScopes,
   catalogPayload,
   loadUserCrmBooks,
+  saveMembershipSalesmanScopes,
   saveUserCrmBook,
   serializeListedUsers,
   serializeTenants,
@@ -30,7 +32,8 @@ function userIdFrom(params: { id?: string }) {
 }
 
 async function loadDetail(userId: string) {
-  const [allUsers, tenants] = await Promise.all([listUsersWithMemberships(), listActiveTenants()]);
+  const [listedUsers, tenants] = await Promise.all([listUsersWithMemberships(), listActiveTenants()]);
+  const allUsers = await attachUserSalesmanScopes(listedUsers);
   let listed = null as (typeof allUsers)[number] | null;
   for (let i = 0; i < allUsers.length; i++) {
     if (allUsers[i].id === userId) {
@@ -127,16 +130,25 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (Array.isArray(body.memberships)) {
       const items: { tenantId: string; role?: string; allowedTabs?: string[] | null }[] = [];
       for (let i = 0; i < body.memberships.length; i++) {
-        const row = body.memberships[i] as { tenantId?: string; role?: string; allowedTabs?: unknown };
+        const row = body.memberships[i] as {
+          tenantId?: string;
+          role?: string;
+          allowedTabs?: unknown;
+          userType?: string;
+          slsmanCodes?: unknown;
+        };
         const tenantId = String((row && row.tenantId) || "").trim();
         if (!tenantId) continue;
         items.push({
           tenantId: tenantId,
           role: row.role,
           allowedTabs: row.allowedTabs == null ? undefined : sanitizeGrantableTabIds(row.allowedTabs),
+          userType: row.userType,
+          slsmanCodes: row.slsmanCodes,
         });
       }
       await replaceMembershipsDetailed(userId, items);
+      await saveMembershipSalesmanScopes(userId, items);
       const afterMemberships = await listMembershipTenants(userId);
       await writeAuditEvent({
         request: request,

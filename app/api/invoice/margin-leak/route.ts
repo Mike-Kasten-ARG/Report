@@ -65,7 +65,7 @@ export async function GET(request: Request) {
           h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
           OR h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date
         )
-        AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
@@ -110,7 +110,7 @@ export async function GET(request: Request) {
             h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
             OR h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date
           )
-          AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+          AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
             SELECT 1 FROM public.nte_invoice_d ddim
@@ -156,7 +156,7 @@ export async function GET(request: Request) {
             AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
             AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
@@ -204,7 +204,7 @@ export async function GET(request: Request) {
             AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
             AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
