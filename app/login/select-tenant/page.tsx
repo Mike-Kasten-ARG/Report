@@ -11,6 +11,7 @@ import {
   tenantsFromSession,
   type FilterTenant,
 } from "../../lib/auth/tenantFilter";
+import { HOME_SCREEN_API_PATH, OVERVIEW_HREF, landingHrefFromHomeScreenPayload } from "../../lib/homeDashboard/landing";
 
 type TenantOpt = FilterTenant;
 
@@ -28,10 +29,19 @@ export default function SelectTenantPage() {
       router.replace("/login");
       return;
     }
-    if (status === "authenticated" && data && data.user && data.user.tenantId) {
+    // Masters may switch tenant mid-session here; onContinue lands on that tenant's home screen.
+    // Skip the bounce while Continue is in flight so update({tenantId}) cannot race to `/`.
+    if (
+      status === "authenticated" &&
+      data &&
+      data.user &&
+      data.user.tenantId &&
+      !pending &&
+      !data.user.isMaster
+    ) {
       router.replace("/");
     }
-  }, [status, data, router]);
+  }, [status, data, router, pending]);
 
   useEffect(() => {
     const fromSession = tenantsFromSession(data && data.user);
@@ -79,7 +89,17 @@ export default function SelectTenantPage() {
     setPending(true);
     try {
       await update({ tenantId: selected });
-      router.replace("/");
+      let href = OVERVIEW_HREF;
+      try {
+        const res = await fetch(HOME_SCREEN_API_PATH);
+        const data = await res.json().catch(function () {
+          return {};
+        });
+        if (res.ok) href = landingHrefFromHomeScreenPayload(data);
+      } catch {
+        href = OVERVIEW_HREF;
+      }
+      router.replace(href);
       router.refresh();
     } catch {
       setError("Could not activate that tenant.");

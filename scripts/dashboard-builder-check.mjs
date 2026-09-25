@@ -96,6 +96,30 @@ check("lastOpenedAt on list items", /lastOpenedAt: string \| null/.test(types));
 check("opens attached without ALTER mike_dashboards", /openedAtMapSafe/.test(schemaTs) && !/ALTER TABLE/.test(schemaTs) && !/ALTER TABLE/.test(schemaSql));
 check("GET marks last opened", /markOpenedSafe/.test(itemApi));
 check("builder opens prefix", /"\/api\/builder"/.test(tabs) && /"\/api\/dashboard-builder"/.test(tabs));
+check(
+  "home screen additive table",
+  /CREATE TABLE IF NOT EXISTS public\.user_home_dashboards/.test(read("app/lib/homeDashboard/schema.sql")) &&
+    /PRIMARY KEY \(tenant_id, user_id\)/.test(read("app/lib/homeDashboard/schema.sql")) &&
+    /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.user_home_dashboards TO <DATABASE_URL_ROLE>/.test(
+      read("app/lib/homeDashboard/schema.sql")
+    ) &&
+    /SELECT 1 FROM public\.user_home_dashboards LIMIT 0/.test(read("app/lib/homeDashboard/store.ts")) &&
+    !/CREATE TABLE IF NOT EXISTS/i.test(read("app/lib/homeDashboard/store.ts")) &&
+    !/sql`[\s\S]{0,120}CREATE TABLE/i.test(read("app/lib/homeDashboard/store.ts")) &&
+    !/ALTER TABLE/.test(read("app/lib/homeDashboard/schema.sql")) &&
+    !/ALTER TABLE/.test(read("app/lib/homeDashboard/store.ts")) &&
+    !/ALTER[\s\S]{0,40}nte_/i.test(read("app/lib/homeDashboard/schema.sql")) &&
+    !/ALTER[\s\S]{0,40}nte_/i.test(read("app/lib/homeDashboard/store.ts"))
+);
+check(
+  "home screen studio + post-login only",
+  /Set as Home Screen/.test(studioUi) &&
+    /Clear home screen/.test(studioUi) &&
+    /resolvePostLoginPath/.test(read("app/login/continue/page.tsx")) &&
+    /href="\/"/.test(read("app/components/Sidebar.tsx")) &&
+    />Home</.test(read("app/components/Sidebar.tsx")) &&
+    !/resolvePostLogin/.test(read("app/page.tsx"))
+);
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

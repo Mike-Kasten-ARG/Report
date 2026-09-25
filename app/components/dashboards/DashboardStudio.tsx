@@ -22,7 +22,9 @@ import type {
   DashboardWidget,
   SavedDashboard,
 } from "../../lib/dashboards/types";
+import { DASHBOARD_BUILDER_HOME_SCREEN_PATH } from "../../lib/dashboardBuilder/contract";
 import { BuilderEmpty, BuilderError, BuilderLoading, builderPrimaryBtn, builderSecondaryBtn, toolLabel } from "../builder/chrome";
+import Icon from "../icons/Icon";
 import DashboardWidgetCard from "./DashboardWidgetCard";
 
 const WIDGET_LABEL: Record<string, string> = {
@@ -69,6 +71,8 @@ export default function DashboardStudio({ id }: { id: string }) {
   const [askDraft, setAskDraft] = useState("");
   const [askDraftName, setAskDraftName] = useState("");
   const [askSaving, setAskSaving] = useState(false);
+  const [homeDashboardId, setHomeDashboardId] = useState<string | null>(null);
+  const [homeBusy, setHomeBusy] = useState(false);
 
   const load = useCallback(
     async function () {
@@ -97,6 +101,30 @@ export default function DashboardStudio({ id }: { id: string }) {
       load();
     },
     [load]
+  );
+
+  useEffect(
+    function () {
+      let cancelled = false;
+      fetch(DASHBOARD_BUILDER_HOME_SCREEN_PATH)
+        .then(function (res) {
+          return res.json().then(function (data) {
+            return { ok: res.ok, data: data };
+          });
+        })
+        .then(function (payload) {
+          if (cancelled || !payload.ok || !payload.data) return;
+          const next = payload.data.dashboardId ? String(payload.data.dashboardId) : "";
+          setHomeDashboardId(next || null);
+        })
+        .catch(function () {
+          if (!cancelled) setHomeDashboardId(null);
+        });
+      return function () {
+        cancelled = true;
+      };
+    },
+    [id]
   );
 
   const refreshPreview = useCallback(
@@ -138,6 +166,50 @@ export default function DashboardStudio({ id }: { id: string }) {
   const canEdit = !!(dashboard && dashboard.canWrite);
   const draftPreview = layout ? isDraftLayout(layout) : true;
   const emptyLeave = !!(dashboard && dashboard.mine && draftPreview);
+  const isHomeScreen = !!(dashboard && homeDashboardId === dashboard.id);
+  const archivedDashboard = !!(layout && layout.archived);
+
+  async function setAsHomeScreen() {
+    if (!dashboard || archivedDashboard || homeBusy) return;
+    setHomeBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(DASHBOARD_BUILDER_HOME_SCREEN_PATH, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dashboardId: dashboard.id }),
+      });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Could not set home screen");
+      setHomeDashboardId(dashboard.id);
+      setStatus("This dashboard is your home screen after login");
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Could not set home screen");
+    } finally {
+      setHomeBusy(false);
+    }
+  }
+
+  async function clearHomeScreen() {
+    if (!dashboard || homeBusy) return;
+    setHomeBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(DASHBOARD_BUILDER_HOME_SCREEN_PATH, { method: "DELETE" });
+      const data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok || (data && data.error)) throw new Error((data && data.error) || "Could not clear home screen");
+      setHomeDashboardId(null);
+      setStatus("Home screen cleared · login opens overview");
+    } catch (e: any) {
+      setError(e && e.message ? e.message : "Could not clear home screen");
+    } finally {
+      setHomeBusy(false);
+    }
+  }
 
   useEffect(
     function () {
@@ -363,6 +435,29 @@ export default function DashboardStudio({ id }: { id: string }) {
               Summarize with Ask Mike
             </button>
           ) : null}
+          {isHomeScreen ? (
+            <>
+              <span
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-m-accent px-2 py-1.5 min-h-9"
+                title="This dashboard opens after you sign in"
+              >
+                <Icon name="circle-check" size={16} />
+                Home Screen
+              </span>
+              <button
+                type="button"
+                onClick={clearHomeScreen}
+                disabled={homeBusy}
+                className={builderSecondaryBtn}
+              >
+                {homeBusy ? "Clearing…" : "Clear home screen"}
+              </button>
+            </>
+          ) : archivedDashboard ? null : (
+            <button type="button" onClick={setAsHomeScreen} disabled={homeBusy} className={builderSecondaryBtn}>
+              {homeBusy ? "Saving…" : "Set as Home Screen"}
+            </button>
+          )}
           {canEdit ? (
             <>
               <label className="text-xs text-m-text-muted flex items-center gap-1">

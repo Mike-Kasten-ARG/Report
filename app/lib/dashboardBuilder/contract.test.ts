@@ -4,6 +4,7 @@ import { parseLastOpenedPayload } from "../dashboards/lastOpenedRead";
 import {
   CONTRACT_LAST_OPENED_TABLE,
   CONTRACT_SAVED_VIEWS_TABLE,
+  DASHBOARD_BUILDER_HOME_SCREEN_PATH,
   DASHBOARD_BUILDER_LAST_OPENED_PATH,
   DASHBOARD_BUILDER_SAVED_VIEWS_PATH,
   FOUND_OPENED_STORAGE_KEYS,
@@ -22,6 +23,7 @@ test("contract names map to existing stores, not a second table system", functio
   assert.equal(CONTRACT_SAVED_VIEWS_TABLE, "dashboard_saved_views");
   assert.equal(DASHBOARD_BUILDER_LAST_OPENED_PATH, "/api/dashboard-builder/last-opened");
   assert.equal(DASHBOARD_BUILDER_SAVED_VIEWS_PATH, "/api/dashboard-builder/saved-views");
+  assert.equal(DASHBOARD_BUILDER_HOME_SCREEN_PATH, "/api/dashboard-builder/home-screen");
   assert.deepEqual(FOUND_OPENED_STORAGE_KEYS.slice(), ["mcubed.dashboard-opened.v1"]);
   assert.equal(FOUND_SAVED_VIEW_STORAGE_PREFIX, "mcubed.table-views.v1.");
   assert.ok(LEGACY_DASHBOARD_OPENED_KEYS.indexOf("askmike.dashboard.lastOpened") >= 0);
