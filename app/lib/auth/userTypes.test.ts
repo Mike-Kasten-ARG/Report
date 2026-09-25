@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DEFAULT_TENANT_USER_TYPE,
   TENANT_USER_TYPES,
@@ -9,9 +12,11 @@ import {
 } from "./userTypes";
 import {
   applySalesmanScope,
+  filterSalesmanOptions,
   parseSalesmanParam,
   parseSalesmanValue,
   salesmanScopeFromSession,
+  scopedSalesmanFilterValue,
   uniqueSlsmanCodes,
 } from "./salesmanFilter";
 import { SALESMAN_NONE_SENTINEL } from "./userTypes";
@@ -145,6 +150,35 @@ test("Ask Mike tenant wrapper adds salesman codes for forced scope and keeps UC1
   );
   assert.match(sql, /TRIM\("PROD"\) IS DISTINCT FROM 'SP'/);
   assert.match(sql, /LOWER\(NULLIF\(TRIM\(slsman\), ''\)\) IN \('ct','h'\)/);
+});
+
+test("scoped filter value and option list stay inside assigned codes", function () {
+  const scope = salesmanScopeFromSession({ userType: "salesman", slsmanCodes: ["CT", "H"] });
+  assert.equal(scopedSalesmanFilterValue("all", scope), "CT,H");
+  assert.equal(scopedSalesmanFilterValue("CT", scope), "CT");
+  assert.equal(scopedSalesmanFilterValue("76", scope), SALESMAN_NONE_SENTINEL);
+  assert.deepEqual(
+    filterSalesmanOptions(
+      [
+        { value: "CT", label: "Chris" },
+        { value: "76", label: "Other" },
+        { value: "H", label: "Hank" },
+      ],
+      scope
+    ).map(function (opt) {
+      return opt.value;
+    }),
+    ["CT", "H"]
+  );
+});
+
+test("salesperson-scorecard SQL intersects the scoped salesman CSV", function () {
+  const src = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../api/salesperson-scorecard/route.ts"),
+    "utf8"
+  );
+  assert.match(src, /string_to_array\(\$\{salesman\}::text, ','\)/);
+  assert.match(src, /parseYearMonth/);
 });
 
 test("salesman scope intersects and blocks foreign codes", function () {

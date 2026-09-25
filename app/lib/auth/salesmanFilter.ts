@@ -89,6 +89,12 @@ export type ScopedSalesmanFilter = {
   forced: boolean;
 };
 
+/** Query/body salesman after ALS intersection. Empty / all → `"all"` for unrestricted. */
+export function scopedSalesmanFilterValue(value: unknown, scope?: SalesmanScope | null): string {
+  const scoped = applySalesmanScope(parseSalesmanValue(value), scope);
+  return scoped.salesman || "all";
+}
+
 /**
  * Intersect requested codes with the signed-in scope.
  * Unrestricted (admin / master / demo): requested list as-is; empty = all reps.

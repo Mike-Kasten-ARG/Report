@@ -8,6 +8,7 @@ import { GET as getQuotes } from "../../api/quotes/route";
 import { GET as getArOpen } from "../../api/ar/open/route";
 import { GET as getFilters } from "../../api/filters/route";
 import { dashHref } from "../dashHref";
+import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 import { isDemoSalesmanDisplayName, resolveInformSalesman } from "../demo/overlay";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "../loadOpenOrderDrilldown";
@@ -59,6 +60,7 @@ async function polishBrief(request: Request, snap: Salesman360Snap, brief: Sales
 
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
   let selected = text(opts.salesman);
+  if (selected === SALESMAN_NONE_SENTINEL) selected = "";
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const listFilters: Mikes360Filters = {
     year: opts.year,

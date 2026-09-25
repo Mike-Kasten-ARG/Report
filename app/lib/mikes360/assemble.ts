@@ -3,6 +3,12 @@
  * Customer / Salesman / Vendor loaders call existing tenant APIs through these.
  */
 
+import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
+
+export function scoped360Salesman(value: unknown) {
+  return scopedSalesmanFilterValue(value);
+}
+
 export type Mikes360Filters = {
   year: string;
   month: string;

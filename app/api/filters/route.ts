@@ -74,7 +74,10 @@ export async function GET(request: Request) {
     );
 
     return demoJson({
-      salesmen: salesmanOptions,
+      salesmen: salesmanOptions.map(function (opt: { value: string }) {
+        return opt.value;
+      }),
+      salesmanOptions: salesmanOptions,
       branches: labels(branches, "branch"),
       productLines: labels(productLines, "label"),
       priceGroups: labels(priceGroups, "label"),

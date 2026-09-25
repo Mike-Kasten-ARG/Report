@@ -246,7 +246,7 @@ export default function Sidebar() {
         .then((r) => r.json())
         .then((d) => {
           if (cancelled || d?.error) return;
-          setSalesmen(Array.isArray(d.salesmen) ? d.salesmen : []);
+          setSalesmen(Array.isArray(d.salesmanOptions) && d.salesmanOptions.length ? d.salesmanOptions : Array.isArray(d.salesmen) ? d.salesmen : []);
           setBranches(Array.isArray(d.branches) ? d.branches : []);
           setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
           setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);

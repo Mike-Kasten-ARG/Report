@@ -1,7 +1,7 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
-import { applySalesmanScope, parseSalesmanValue } from "../auth/salesmanFilter";
+import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
 import { demoPayload } from "../demo/session";
 import { fallbackMorningBrief } from "../executiveExceptions";
 import type { ReportDoc, ReportFilters, ResolvedBlock, ResolvedMap } from "./types";
@@ -12,8 +12,7 @@ function filterValue(value: unknown) {
 }
 
 function scopedSalesmanValue(value: unknown) {
-  const scoped = applySalesmanScope(parseSalesmanValue(value));
-  return scoped.salesman || "all";
+  return scopedSalesmanFilterValue(value);
 }
 
 export function askContextFromRequest(request: Request, companyTag: string | null, filters: ReportFilters): AskContext {
