@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseYearMonth } from "../parseYearMonth";
-import { scoped360Salesman } from "../mikes360/assemble";
+import { resolveSalesman360Selection, scoped360Salesman, scoped360SalesmanFromParams } from "../mikes360/assemble";
 import { whyDownLoadInputFromContext } from "../bi/whyDown";
 import {
   applySalesmanScope,
@@ -79,13 +79,13 @@ const QUERY_ROUTES: RouteParser[] = [
   {
     name: "/api/mikes-360/salesman",
     parse: function (request) {
-      return scoped360Salesman(new URL(request.url).searchParams.get("salesman"));
+      return scoped360SalesmanFromParams(new URL(request.url).searchParams);
     },
   },
   {
     name: "/api/mikes-360/customer",
     parse: function (request) {
-      return scoped360Salesman(new URL(request.url).searchParams.get("salesman"));
+      return scoped360SalesmanFromParams(new URL(request.url).searchParams);
     },
   },
 ];
@@ -124,12 +124,6 @@ test("salesman session: own+foreign mix keeps only assigned codes", function () 
     forEachQueryRoute(function (route) {
       assert.equal(route.parse(req(route.name, "salesman=CT,76")), "CT", route.name + " csv mix");
       assert.equal(route.parse(req(route.name, "salesman=CT,H,76")), "CT,H", route.name + " both own");
-      if (is360(route)) {
-        // 360 uses searchParams.get (first value only). Foreign first → sentinel, not H.
-        assert.equal(route.parse(req(route.name, "salesman=76&salesman=H")), SALESMAN_NONE_SENTINEL, route.name + " first foreign");
-        assert.equal(route.parse(req(route.name, "salesman=H&salesman=76")), "H", route.name + " first own");
-        return;
-      }
       assert.equal(route.parse(req(route.name, "salesman=76&salesman=H")), "H", route.name + " repeated mix");
     });
     assert.equal(scopedSalesmanFilterValue("CT,76"), "CT");
@@ -151,15 +145,13 @@ test("salesman session: repeated vs CSV, whitespace, case, empty chunks", functi
       { qs: "salesman=", want: "CT,H" },
     ];
     forEachQueryRoute(function (route) {
-      if (is360(route)) return;
       for (let i = 0; i < cases.length; i++) {
         assert.equal(route.parse(req(route.name, cases[i].qs)), cases[i].want, route.name + " " + cases[i].qs);
       }
     });
-    // 360 routes read searchParams.get("salesman") (first value only), then scope it.
     assert.equal(
-      scoped360Salesman(new URL(req("/api/mikes-360/salesman", "salesman=CT&salesman=H").url).searchParams.get("salesman")),
-      "CT"
+      scoped360SalesmanFromParams(new URL(req("/api/mikes-360/salesman", "salesman=CT&salesman=H").url).searchParams),
+      "CT,H"
     );
     assert.equal(scoped360Salesman(" CT , 76 "), "CT");
     assert.equal(scoped360Salesman("ct"), "ct");
@@ -171,9 +163,7 @@ test("salesman session: omitting salesman (or all/empty) is All mine, not every 
     forEachQueryRoute(function (route) {
       assert.equal(route.parse(req(route.name)), "CT,H", route.name + " omit");
       assert.equal(route.parse(req(route.name, "salesman=all")), "CT,H", route.name + " all");
-      if (!is360(route)) {
-        assert.equal(route.parse(req(route.name, "salesman=")), "CT,H", route.name + " empty");
-      }
+      assert.equal(route.parse(req(route.name, "salesman=")), "CT,H", route.name + " empty");
     });
     assert.equal(scopedSalesmanFilterValue(undefined), "CT,H");
     assert.equal(scopedSalesmanFilterValue("all"), "CT,H");
@@ -185,7 +175,6 @@ test("salesman session: slsman/salesperson/id aliases do not replace the salesma
   enterFromJwt(SALESMAN_JWT, function () {
     const aliases = ["slsman=76", "slsmn=76", "salesperson=76", "id=76", "entity=76", "salesmanCode=76"];
     forEachQueryRoute(function (route) {
-      if (is360(route)) return;
       for (let i = 0; i < aliases.length; i++) {
         assert.equal(
           route.parse(req(route.name, aliases[i])),
@@ -386,4 +375,35 @@ test("invoice variance breakdown by=salesman id must resolve like a scoped sales
     return applySalesmanScope(["CT", "76"]);
   });
   assert.equal(mix.salesman, "CT");
+});
+
+test("__none__ stays empty through re-parse, 360 selection, and filter value", function () {
+  enterFromJwt(SALESMAN_JWT, function () {
+    assert.deepEqual(applySalesmanScope([SALESMAN_NONE_SENTINEL]), {
+      salesmen: [SALESMAN_NONE_SENTINEL],
+      salesman: SALESMAN_NONE_SENTINEL,
+      forced: true,
+    });
+    assert.equal(scopedSalesmanFilterValue(SALESMAN_NONE_SENTINEL), SALESMAN_NONE_SENTINEL);
+    assert.equal(scoped360Salesman(SALESMAN_NONE_SENTINEL), SALESMAN_NONE_SENTINEL);
+    assert.equal(parseRouteYearMonth(req("/api/kpis", "salesman=" + SALESMAN_NONE_SENTINEL)), SALESMAN_NONE_SENTINEL);
+    assert.equal(
+      scoped360SalesmanFromParams(new URL(req("/api/mikes-360/salesman", "salesman=" + SALESMAN_NONE_SENTINEL).url).searchParams),
+      SALESMAN_NONE_SENTINEL
+    );
+    assert.deepEqual(resolveSalesman360Selection(SALESMAN_NONE_SENTINEL), {
+      kind: "none",
+      salesman: SALESMAN_NONE_SENTINEL,
+    });
+    assert.deepEqual(resolveSalesman360Selection("76"), { kind: "none", salesman: SALESMAN_NONE_SENTINEL });
+    assert.deepEqual(resolveSalesman360Selection("CT,H,76"), { kind: "codes", salesman: "CT,H" });
+    assert.deepEqual(resolveSalesman360Selection("all"), { kind: "codes", salesman: "CT,H" });
+    assert.deepEqual(resolveSalesman360Selection("CT"), { kind: "codes", salesman: "CT" });
+  });
+  enterFromJwt(ADMIN_JWT, function () {
+    assert.deepEqual(resolveSalesman360Selection("all"), { kind: "chooser", salesman: "" });
+    assert.deepEqual(resolveSalesman360Selection(null), { kind: "chooser", salesman: "" });
+    assert.deepEqual(resolveSalesman360Selection("CT,H"), { kind: "codes", salesman: "CT,H" });
+    assert.equal(scopedSalesmanFilterValue(SALESMAN_NONE_SENTINEL), SALESMAN_NONE_SENTINEL);
+  });
 });

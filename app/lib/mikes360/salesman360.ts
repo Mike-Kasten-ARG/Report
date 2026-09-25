@@ -18,6 +18,7 @@ import {
   firstText,
   num,
   polish360Headline,
+  resolveSalesman360Selection,
   scopedRequest,
   sliceOf,
   text,
@@ -58,9 +59,35 @@ async function polishBrief(request: Request, snap: Salesman360Snap, brief: Sales
   return { brief: polishSalesman360Brief(brief, polished.text), source: polished.source };
 }
 
+function emptySalesman360None() {
+  return {
+    salesmen: [],
+    selectedSalesman: SALESMAN_NONE_SENTINEL,
+    identity: null,
+    sales: null,
+    scorecard: null,
+    customerScorecard: null,
+    topCustomers: null,
+    margin: null,
+    ar: null,
+    orders: null,
+    invoices: null,
+    quotes: null,
+    hrefs: {},
+    sources: [],
+    mikeBrief: null,
+    mikeSource: "rules",
+    errors: [],
+    error: undefined,
+  };
+}
+
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
-  let selected = text(opts.salesman);
-  if (selected === SALESMAN_NONE_SENTINEL) selected = "";
+  const selection = resolveSalesman360Selection(opts.salesman);
+  if (selection.kind === "none") {
+    return emptySalesman360None();
+  }
+  let selected = selection.salesman;
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const listFilters: Mikes360Filters = {
     year: opts.year,

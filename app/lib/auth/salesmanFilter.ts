@@ -49,6 +49,24 @@ export function normalizeSlsmanCode(value: unknown): string {
   return str(value);
 }
 
+function isNoneSentinel(value: unknown): boolean {
+  return normalizeSlsmanCode(value).toLowerCase() === SALESMAN_NONE_SENTINEL;
+}
+
+/** True when the only meaningful token is `__none__` (empty after intersection). */
+export function listHasLoneNoneSentinel(values: unknown): boolean {
+  const raw = Array.isArray(values) ? values : values == null || values === "" ? [] : [values];
+  let sawNone = false;
+  let sawCode = false;
+  for (let i = 0; i < raw.length; i++) {
+    const code = normalizeSlsmanCode(raw[i]);
+    if (!code || code.toLowerCase() === "all") continue;
+    if (isNoneSentinel(code)) sawNone = true;
+    else sawCode = true;
+  }
+  return sawNone && !sawCode;
+}
+
 export function uniqueSlsmanCodes(values: unknown): string[] {
   const raw = Array.isArray(values) ? values : values == null || values === "" ? [] : [values];
   const out: string[] = [];
@@ -73,12 +91,13 @@ export function codeInList(value: unknown, codes: string[]): boolean {
 }
 
 export function parseSalesmanParam(searchParams: CsvSearchParams): string[] {
-  return uniqueSlsmanCodes(parseCsvList(searchParams, SALESMAN_FILTER_PARAM));
+  return parseSalesmanValue(parseCsvList(searchParams, SALESMAN_FILTER_PARAM));
 }
 
 export function parseSalesmanValue(value: unknown): string[] {
-  if (Array.isArray(value)) return uniqueSlsmanCodes(value);
-  return uniqueSlsmanCodes(String(value == null ? "" : value).split(","));
+  const raw = Array.isArray(value) ? value : String(value == null ? "" : value).split(",");
+  if (listHasLoneNoneSentinel(raw)) return [SALESMAN_NONE_SENTINEL];
+  return uniqueSlsmanCodes(raw);
 }
 
 export type ScopedSalesmanFilter = {
@@ -101,6 +120,13 @@ export function scopedSalesmanFilterValue(value: unknown, scope?: SalesmanScope 
  */
 export function applySalesmanScope(requested: string[], scope?: SalesmanScope | null): ScopedSalesmanFilter {
   const active = scope || getActiveSalesmanScope();
+  if (listHasLoneNoneSentinel(requested)) {
+    return {
+      salesmen: [SALESMAN_NONE_SENTINEL],
+      salesman: SALESMAN_NONE_SENTINEL,
+      forced: active.mode === "forced",
+    };
+  }
   const wanted = uniqueSlsmanCodes(requested);
   if (active.mode !== "forced") {
     return {

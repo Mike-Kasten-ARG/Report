@@ -28,7 +28,7 @@ const SKIP =
   /(?:^|\/)(?:.*\.test\.ts)$/;
 
 const SCOPED_PATH =
-  /parseYearMonth|scoped360Salesman|scopedSalesmanFilterValue|applySalesmanScope|filterSalesmanOptions|parseArQuery|parseOpenOrderQuery|parseReturnsQuery|parseOpsQuery|runAskQuestion|askContextFromRequest/;
+  /parseYearMonth|scoped360SalesmanFromParams|scoped360Salesman|scopedSalesmanFilterValue|applySalesmanScope|filterSalesmanOptions|parseArQuery|parseOpenOrderQuery|parseReturnsQuery|parseOpsQuery|runAskQuestion|askContextFromRequest/;
 
 function readsSalesmanFilter(src: string) {
   if (src.indexOf("${salesman}") >= 0) return true;
@@ -100,12 +100,27 @@ test("BUG salesman leak: invoice variance breakdown by=salesman uses raw id/enti
   );
 });
 
+test("loadSalesman360 keeps __none__ empty and does not coerce it to the assigned-rep chooser", function () {
+  const src = readFileSync(join(ROOT, "app/lib/mikes360/salesman360.ts"), "utf8");
+  assert.match(src, /resolveSalesman360Selection/);
+  assert.match(src, /selection\.kind === ["']none["']/);
+  assert.equal(
+    /if\s*\(\s*selected\s*===\s*SALESMAN_NONE_SENTINEL\s*\)\s*selected\s*=\s*["']["']/.test(src),
+    false,
+    "do not coerce __none__ to \"\"; that falls back to the assigned-rep chooser"
+  );
+  const assemble = readFileSync(join(ROOT, "app/lib/mikes360/assemble.ts"), "utf8");
+  assert.match(assemble, /kind:\s*["']none["']/);
+  assert.match(assemble, /getAll\(["']salesman["']\)/);
+});
+
 test("Ask Mike POST and 360 GET read salesman through the scoped helpers", function () {
   const ask = readFileSync(join(ROOT, "app/api/ask/route.ts"), "utf8");
   assert.match(ask, /requireApiTenantTab/);
   assert.match(ask, /body && body\.salesman/);
   const run = readFileSync(join(ROOT, "app/lib/ask/run.ts"), "utf8");
   assert.match(run, /scopedSalesmanFilterValue\(input\.salesman\)/);
+  assert.match(run, /scopedSalesmanFilterValue\(why\.entityId\)/);
 
   const tools = readFileSync(join(ROOT, "app/lib/askTools.ts"), "utf8");
   assert.match(tools, /scopedSalesmanFilterValue\(overrideFilter\(ctx\.salesman, args\.salesman\)\)/);
@@ -119,7 +134,7 @@ test("Ask Mike POST and 360 GET read salesman through the scoped helpers", funct
   ];
   for (let i = 0; i < threeSixty.length; i++) {
     const src = readFileSync(join(ROOT, threeSixty[i]), "utf8");
-    assert.match(src, /scoped360Salesman\(searchParams\.get\(["']salesman["']\)\)/, threeSixty[i]);
+    assert.match(src, /scoped360SalesmanFromParams\(searchParams\)/, threeSixty[i]);
     assert.match(src, /requireApiTenantTab/, threeSixty[i]);
   }
 

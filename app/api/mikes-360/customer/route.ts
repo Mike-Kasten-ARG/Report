@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
-import { mikes360LoadMode, scoped360Salesman } from "../../../lib/mikes360/assemble";
+import { mikes360LoadMode, scoped360SalesmanFromParams } from "../../../lib/mikes360/assemble";
 import { loadCustomer360 } from "../../../lib/mikes360/customer360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
 import { demoJson } from "../../../lib/demo/session";
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       companyTag: scoped.companyTag,
       year: filterText(searchParams.get("year")),
       month: filterText(searchParams.get("month")),
-      salesman: scoped360Salesman(searchParams.get("salesman")),
+      salesman: scoped360SalesmanFromParams(searchParams),
       branch: filterText(searchParams.get("branch")),
       customer: String(searchParams.get("customer") || "").trim(),
       skipNarrative: searchParams.get("skipNarrative") !== "0",

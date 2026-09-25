@@ -217,8 +217,8 @@ function fallbackArgs(
     if (why.compare) args.compare = why.compare;
     if (why.entityKind === "customer" && why.entityId) args.customer = why.entityId;
     else if (why.customer) args.customer = why.customer;
-    if (why.entityKind === "salesman" && why.entityId) args.salesman = why.entityId;
-    else if (why.salesman) args.salesman = why.salesman;
+    if (why.entityKind === "salesman" && why.entityId) args.salesman = scopedSalesmanFilterValue(why.entityId);
+    else if (why.salesman) args.salesman = scopedSalesmanFilterValue(why.salesman);
   }
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }

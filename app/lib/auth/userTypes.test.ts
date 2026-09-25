@@ -213,4 +213,8 @@ test("salesman scope intersects and blocks foreign codes", function () {
   assert.deepEqual(blocked.salesmen, [SALESMAN_NONE_SENTINEL]);
   assert.equal(blocked.salesman, SALESMAN_NONE_SENTINEL);
   assert.equal(blocked.forced, true);
+  const none = applySalesmanScope([SALESMAN_NONE_SENTINEL], scope);
+  assert.deepEqual(none.salesmen, [SALESMAN_NONE_SENTINEL]);
+  assert.equal(none.salesman, SALESMAN_NONE_SENTINEL);
+  assert.equal(scopedSalesmanFilterValue(SALESMAN_NONE_SENTINEL, scope), SALESMAN_NONE_SENTINEL);
 });
