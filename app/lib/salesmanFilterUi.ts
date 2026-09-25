@@ -127,7 +127,11 @@ export function displaySalesmanSelection(
   if (!values.length) return allLabel;
   if (values.length === 1) {
     const match = salesmanOptionByValue(options, values[0]);
-    return formatSalesmanOptionLabel(match || values[0]);
+    const label = match ? str(match.label) : "";
+    // Trigger / summary chip: use the option label as-is (already includes the
+    // visible code, or a Demo-masked code). Never append the raw Inform value.
+    // Unknown URL codes fall back to the code alone, not "label (code)".
+    return label || str(values[0]);
   }
   return values.length + " reps";
 }

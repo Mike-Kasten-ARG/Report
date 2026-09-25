@@ -110,14 +110,33 @@ test("salesmen with exactly one code are read-only; admins stay multi-select", f
   );
 });
 
-test("displaySalesmanSelection uses All / All mine or formatted chips", function () {
+test("displaySalesmanSelection uses All / All mine or option labels", function () {
   const options = [
     { value: "CT", label: "Chris" },
     { value: "H", label: "Hank" },
   ];
   assert.equal(displaySalesmanSelection([], options, "All mine"), "All mine");
-  assert.equal(displaySalesmanSelection(["CT"], options, "All"), "Chris (CT)");
+  assert.equal(displaySalesmanSelection(["CT"], options, "All"), "Chris");
   assert.equal(displaySalesmanSelection(["CT", "H"], options, "All"), "2 reps");
+});
+
+test("salesman trigger label uses option label only (never label + raw code)", function () {
+  const options = [
+    { value: "CT", label: "Chaim Tabak (CT)" },
+    { value: "H", label: "Hank (H)" },
+  ];
+  assert.equal(displaySalesmanSelection(["CT"], options, "All"), "Chaim Tabak (CT)");
+  assert.equal(displaySalesmanSelection(["H"], options, "All"), "Hank (H)");
+
+  const demoLabel = "Reese Dalton (MSHRG)";
+  const demoOptions = [{ value: "CT", label: demoLabel }];
+  assert.equal(displaySalesmanSelection(["CT"], demoOptions, "All"), demoLabel);
+  assert.doesNotMatch(displaySalesmanSelection(["CT"], demoOptions, "All"), /\bCT\b/);
+
+  assert.equal(displaySalesmanSelection(["ZZ"], options, "All"), "ZZ");
+  assert.equal(displaySalesmanSelection(["CT", "H"], options, "All"), "2 reps");
+  assert.equal(displaySalesmanSelection([], options, "All"), "All");
+  assert.equal(displaySalesmanSelection([], options, "All mine"), "All mine");
 });
 
 test("sidebar salesman filter uses the shared SalesmanFilter component", function () {
