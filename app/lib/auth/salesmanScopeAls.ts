@@ -13,6 +13,7 @@ import {
 
 const scopeAls = new AsyncLocalStorage<SalesmanScope>();
 
+/** No ALS store → unrestricted. Same default as salesmanFilter; do not change for cron/jobs. */
 export function getActiveSalesmanScope(): SalesmanScope {
   return scopeAls.getStore() || UNRESTRICTED_SALESMAN_SCOPE;
 }

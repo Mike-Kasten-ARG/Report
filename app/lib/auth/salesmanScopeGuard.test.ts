@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
+import { getActiveSalesmanScope, UNRESTRICTED_SALESMAN_SCOPE } from "./salesmanFilter";
 
 const ROOT = process.cwd();
 
@@ -37,6 +38,13 @@ function readsSalesmanFilter(src: string) {
   if (/filters\.salesman/.test(src) && /askContextFromRequest|scopedSalesmanFilterValue/.test(src)) return true;
   return false;
 }
+
+test("getActiveSalesmanScope stays unrestricted outside a session (background jobs)", function () {
+  const filter = readFileSync(join(ROOT, "app/lib/auth/salesmanFilter.ts"), "utf8");
+  assert.match(filter, /Background jobs \(cron \/ briefing\) rely on that default/);
+  assert.equal(getActiveSalesmanScope().mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+  assert.equal(getActiveSalesmanScope().userType, "tenant_admin");
+});
 
 test("every BI API route that reads a salesman filter goes through the scoped path", function () {
   const files: string[] = [];

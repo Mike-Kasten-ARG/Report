@@ -16,6 +16,29 @@ import { uniqueSlsmanCodes, validateAssignedSalesmanCodes } from "./salesmanFilt
 export const USER_SALESMAN_SCOPE_SETUP_ERROR =
   "TODO(backend): create public.user_salesman_scope as the database owner (see app/lib/auth/userSalesmanScope.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
 
+/** Thrown / returned at login when the scope table cannot be read. Never fail-open to tenant_admin. */
+export const SALESMAN_SCOPE_UNAVAILABLE = "AUTH_SALESMAN_SCOPE";
+
+export const ENSURE_RETRY_MS = 3000;
+
+export class SalesmanScopeUnavailableError extends Error {
+  reason: "scope_table" | "crm_hints";
+  constructor(reason: "scope_table" | "crm_hints" = "scope_table", cause?: unknown) {
+    super(SALESMAN_SCOPE_UNAVAILABLE);
+    this.name = "SalesmanScopeUnavailableError";
+    this.reason = reason;
+    if (cause !== undefined && typeof cause === "object") {
+      (this as Error & { cause?: unknown }).cause = cause;
+    }
+  }
+}
+
+export function isSalesmanScopeUnavailableError(e: unknown): e is SalesmanScopeUnavailableError {
+  if (e instanceof SalesmanScopeUnavailableError) return true;
+  const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
+  return msg.indexOf(SALESMAN_SCOPE_UNAVAILABLE) >= 0;
+}
+
 export type UserSalesmanScopeRow = {
   userId: string;
   tenantId: string;
@@ -31,6 +54,39 @@ export type InformCodeOpt = {
 type EnsureState = "unknown" | "ok" | "missing";
 
 let ensureState: EnsureState = "unknown";
+let ensureFailedAt = 0;
+
+type ScopeSql = ReturnType<typeof getSql>;
+let sqlForTests: ScopeSql | null = null;
+
+export function setUserSalesmanScopeSqlForTests(sql: ScopeSql | null) {
+  sqlForTests = sql;
+}
+
+export function resetUserSalesmanScopeEnsureForTests() {
+  ensureState = "unknown";
+  ensureFailedAt = 0;
+}
+
+function scopeSql() {
+  return sqlForTests || getSql();
+}
+
+export function shouldRetryEnsure(
+  state: EnsureState,
+  failedAt: number,
+  now: number,
+  retryMs = ENSURE_RETRY_MS
+) {
+  if (state === "ok") return false;
+  if (state === "unknown") return true;
+  return now - failedAt >= retryMs;
+}
+
+function markEnsureFailed() {
+  ensureState = "missing";
+  ensureFailedAt = Date.now();
+}
 
 function isPermissionError(e: unknown) {
   const msg = String(e && typeof e === "object" && "message" in e ? (e as { message?: string }).message : e || "").toLowerCase();
@@ -73,15 +129,17 @@ export function userSalesmanScopeSetupError(e?: unknown) {
 
 export async function ensureUserSalesmanScopeSchema(): Promise<boolean> {
   if (ensureState === "ok") return true;
-  if (ensureState === "missing") return false;
-  const sql = getSql();
+  if (ensureState === "missing" && !shouldRetryEnsure(ensureState, ensureFailedAt, Date.now())) {
+    return false;
+  }
+  const sql = scopeSql();
   try {
     await sql`SELECT 1 FROM public.user_salesman_scope LIMIT 0`;
     ensureState = "ok";
     return true;
   } catch (probeErr: unknown) {
     if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
-      ensureState = "missing";
+      markEnsureFailed();
       return false;
     }
     if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
@@ -103,7 +161,7 @@ export async function ensureUserSalesmanScopeSchema(): Promise<boolean> {
     return true;
   } catch (createErr: unknown) {
     if (isPermissionError(createErr) || isMissingRelation(createErr)) {
-      ensureState = "missing";
+      markEnsureFailed();
       return false;
     }
     throw createErr;
@@ -129,7 +187,7 @@ function collectDistinctCodes(rows: unknown): InformCodeOpt[] {
 export async function loadAvailableSalesmanCodes(companyTag: string): Promise<InformCodeOpt[]> {
   const tag = textKey(companyTag).toLowerCase();
   if (!tag) return [];
-  const sql = getSql();
+  const sql = scopeSql();
   let fromInv: InformCodeOpt[] = [];
   try {
     const invRows = await sql`
@@ -197,7 +255,7 @@ export async function loadUserSalesmanScope(
   if (!uid || !tid) return null;
   const ok = await ensureUserSalesmanScopeSchema();
   if (!ok) return null;
-  const sql = getSql();
+  const sql = scopeSql();
   try {
     const rows = await sql`
       SELECT user_id, tenant_id, user_type, slsman_codes
@@ -207,7 +265,10 @@ export async function loadUserSalesmanScope(
     `;
     return mapScopeRow((rows && rows[0]) as Record<string, unknown>);
   } catch (e: unknown) {
-    if (isMissingRelation(e) || isPermissionError(e)) return null;
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      markEnsureFailed();
+      throw new SalesmanScopeUnavailableError("scope_table", e);
+    }
     throw e;
   }
 }
@@ -217,7 +278,7 @@ export async function loadUserSalesmanScopes(userId: string): Promise<UserSalesm
   if (!uid) return [];
   const ok = await ensureUserSalesmanScopeSchema();
   if (!ok) return [];
-  const sql = getSql();
+  const sql = scopeSql();
   try {
     const rows = await sql`
       SELECT user_id, tenant_id, user_type, slsman_codes
@@ -240,7 +301,7 @@ export async function loadUserSalesmanScopes(userId: string): Promise<UserSalesm
 export async function loadAllUserSalesmanScopes(): Promise<UserSalesmanScopeRow[]> {
   const ok = await ensureUserSalesmanScopeSchema();
   if (!ok) return [];
-  const sql = getSql();
+  const sql = scopeSql();
   try {
     const rows = await sql`
       SELECT user_id, tenant_id, user_type, slsman_codes
@@ -282,7 +343,7 @@ export async function saveUserSalesmanScope(opts: {
   }
   const ok = await ensureUserSalesmanScopeSchema();
   if (!ok) throw new Error(USER_SALESMAN_SCOPE_SETUP_ERROR);
-  const sql = getSql();
+  const sql = scopeSql();
   await sql`
     INSERT INTO public.user_salesman_scope (user_id, tenant_id, user_type, slsman_codes, updated_at)
     VALUES (${uid}::uuid, ${tid}::uuid, ${userType}, ${codes}, now())
@@ -302,7 +363,7 @@ export async function deleteUserSalesmanScopesNotIn(userId: string, tenantIds: s
   if (!uid) return;
   const ok = await ensureUserSalesmanScopeSchema();
   if (!ok) return;
-  const sql = getSql();
+  const sql = scopeSql();
   const keep = tenantIds.filter(Boolean);
   if (!keep.length) {
     await sql`DELETE FROM public.user_salesman_scope WHERE user_id = ${uid}::uuid`;
@@ -327,6 +388,10 @@ export async function migrateUserSalesmanScopeIfMissing(opts: {
 }): Promise<UserSalesmanScopeRow> {
   const existing = await loadUserSalesmanScope(opts.userId, opts.tenantId);
   if (existing) return existing;
+  const ok = await ensureUserSalesmanScopeSchema();
+  if (!ok) {
+    throw new SalesmanScopeUnavailableError("scope_table");
+  }
   const mapped = mapLegacyToUserType({
     isMaster: opts.isMaster,
     forceDemo: opts.forceDemo,
@@ -335,15 +400,6 @@ export async function migrateUserSalesmanScopeIfMissing(opts: {
     crmRole: opts.crmRole,
     crmSlsmanCodes: opts.crmSlsmanCodes,
   });
-  const ok = await ensureUserSalesmanScopeSchema();
-  if (!ok) {
-    return {
-      userId: str(opts.userId),
-      tenantId: str(opts.tenantId),
-      userType: mapped.userType,
-      slsmanCodes: mapped.slsmanCodes,
-    };
-  }
   try {
     return await saveUserSalesmanScope({
       userId: opts.userId,
@@ -352,13 +408,13 @@ export async function migrateUserSalesmanScopeIfMissing(opts: {
       slsmanCodes: mapped.slsmanCodes,
       availableCodes: mapped.slsmanCodes,
     });
-  } catch {
-    return {
-      userId: str(opts.userId),
-      tenantId: str(opts.tenantId),
-      userType: mapped.userType,
-      slsmanCodes: mapped.userType === "salesman" ? mapped.slsmanCodes : [],
-    };
+  } catch (e: unknown) {
+    if (isSalesmanScopeUnavailableError(e)) throw e;
+    if (isPermissionError(e) || isMissingRelation(e)) {
+      markEnsureFailed();
+      throw new SalesmanScopeUnavailableError("scope_table", e);
+    }
+    throw e;
   }
 }
 
@@ -371,15 +427,60 @@ export function defaultScopeRow(userId: string, tenantId: string): UserSalesmanS
   };
 }
 
-async function loadCrmHints(
-  userId: string,
-  tenantId: string
-): Promise<{ crmRole: string | null; crmSlsmanCodes: string[] }> {
+export type CrmHintsLoad =
+  | { ok: true; crmRole: string | null; crmSlsmanCodes: string[] }
+  | { ok: false; error: string };
+
+export type SessionScopeDecision =
+  | { action: "unrestricted"; userType: "tenant_admin"; slsmanCodes: [] }
+  | { action: "use_row"; userType: TenantUserType; slsmanCodes: string[] }
+  | { action: "migrate"; crmRole: string | null; crmSlsmanCodes: string[] }
+  | { action: "deny"; reason: "scope_table" | "crm_hints"; error: string };
+
+/**
+ * Session policy: unreadable scope table or failed CRM hints never become tenant_admin.
+ * Legacy CRM mapping only seeds when the table is readable and the user has no row.
+ */
+export function decideSessionSalesmanScope(input: {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  tenantId?: string | null;
+  tableReadable: boolean;
+  existing: UserSalesmanScopeRow | null;
+  hints: CrmHintsLoad;
+}): SessionScopeDecision {
+  if (input.isMaster || input.forceDemo) {
+    return { action: "unrestricted", userType: "tenant_admin", slsmanCodes: [] };
+  }
+  if (!input.tableReadable) {
+    return { action: "deny", reason: "scope_table", error: SALESMAN_SCOPE_UNAVAILABLE };
+  }
+  if (!str(input.tenantId)) {
+    return { action: "unrestricted", userType: "tenant_admin", slsmanCodes: [] };
+  }
+  if (input.existing) {
+    return {
+      action: "use_row",
+      userType: input.existing.userType,
+      slsmanCodes: input.existing.slsmanCodes,
+    };
+  }
+  if (!input.hints.ok) {
+    return { action: "deny", reason: "crm_hints", error: SALESMAN_SCOPE_UNAVAILABLE };
+  }
+  return {
+    action: "migrate",
+    crmRole: input.hints.crmRole,
+    crmSlsmanCodes: input.hints.crmSlsmanCodes,
+  };
+}
+
+export async function loadCrmHints(userId: string, tenantId: string): Promise<CrmHintsLoad> {
   const uid = str(userId);
   const tid = str(tenantId);
-  if (!uid || !tid) return { crmRole: null, crmSlsmanCodes: [] };
+  if (!uid || !tid) return { ok: true, crmRole: null, crmSlsmanCodes: [] };
   try {
-    const sql = getSql();
+    const sql = scopeSql();
     const rows = await sql`
       SELECT slsman, role
       FROM public.crm_user_salesman
@@ -395,10 +496,16 @@ async function loadCrmHints(
         if (!role) role = textKey(row.role) || null;
       }
     }
-    return { crmRole: role, crmSlsmanCodes: uniqueSlsmanCodes(codes) };
-  } catch {
-    return { crmRole: null, crmSlsmanCodes: [] };
+    return { ok: true, crmRole: role, crmSlsmanCodes: uniqueSlsmanCodes(codes) };
+  } catch (e: unknown) {
+    const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : String(e || "");
+    return { ok: false, error: msg || "crm_user_salesman unread" };
   }
+}
+
+function denySession(reason: "scope_table" | "crm_hints", cause?: unknown): never {
+  console.error("[auth] salesman scope unavailable; refusing session", reason, cause || "");
+  throw new SalesmanScopeUnavailableError(reason, cause);
 }
 
 /** JWT / session snapshot for the active tenant. Master + Demo stay unrestricted. */
@@ -410,15 +517,46 @@ export async function resolveSessionSalesmanScope(opts: {
   username: string;
   membershipRole?: string | null;
 }): Promise<{ userType: TenantUserType; slsmanCodes: string[] }> {
-  const tenantId = str(opts.tenantId);
-  if (opts.isMaster || opts.forceDemo || !tenantId) {
+  if (opts.isMaster || opts.forceDemo) {
     return { userType: DEFAULT_TENANT_USER_TYPE, slsmanCodes: [] };
   }
-  const existing = await loadUserSalesmanScope(opts.userId, tenantId);
-  if (existing) {
-    return { userType: existing.userType, slsmanCodes: existing.slsmanCodes };
+  const tenantId = str(opts.tenantId);
+  const tableReadable = await ensureUserSalesmanScopeSchema();
+  let existing: UserSalesmanScopeRow | null = null;
+  let hints: CrmHintsLoad = { ok: true, crmRole: null, crmSlsmanCodes: [] };
+  if (tableReadable && tenantId) {
+    try {
+      existing = await loadUserSalesmanScope(opts.userId, tenantId);
+    } catch (e: unknown) {
+      if (isSalesmanScopeUnavailableError(e) || isPermissionError(e) || isMissingRelation(e)) {
+        denySession("scope_table", e);
+      }
+      throw e;
+    }
+    if (!existing) {
+      hints = await loadCrmHints(opts.userId, tenantId);
+    }
   }
-  const crm = await loadCrmHints(opts.userId, tenantId);
+  const decided = decideSessionSalesmanScope({
+    isMaster: opts.isMaster,
+    forceDemo: opts.forceDemo,
+    tenantId: tenantId,
+    tableReadable: tableReadable,
+    existing: existing,
+    hints: hints,
+  });
+  if (decided.action === "unrestricted") {
+    return { userType: "tenant_admin", slsmanCodes: [] };
+  }
+  if (decided.action === "use_row") {
+    return { userType: decided.userType, slsmanCodes: decided.slsmanCodes };
+  }
+  if (decided.action === "deny") {
+    denySession(decided.reason, decided.error);
+  }
+  if (decided.action !== "migrate") {
+    denySession("scope_table");
+  }
   const migrated = await migrateUserSalesmanScopeIfMissing({
     userId: opts.userId,
     tenantId: tenantId,
@@ -426,8 +564,8 @@ export async function resolveSessionSalesmanScope(opts: {
     forceDemo: opts.forceDemo,
     username: opts.username,
     membershipRole: opts.membershipRole,
-    crmRole: crm.crmRole,
-    crmSlsmanCodes: crm.crmSlsmanCodes,
+    crmRole: decided.crmRole,
+    crmSlsmanCodes: decided.crmSlsmanCodes,
   });
   return { userType: migrated.userType, slsmanCodes: migrated.slsmanCodes };
 }

@@ -37,6 +37,11 @@ export function setActiveSalesmanScopeReader(reader: ScopeReader | null) {
   activeScopeReader = reader;
 }
 
+/**
+ * Outside a request ALS this stays unrestricted.
+ * Background jobs (cron / briefing) rely on that default — do not change it.
+ * Session routes must enterSalesmanScope so BI reads cannot widen.
+ */
 export function getActiveSalesmanScope(): SalesmanScope {
   return activeScopeReader ? activeScopeReader() : UNRESTRICTED_SALESMAN_SCOPE;
 }
