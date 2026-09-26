@@ -33,6 +33,11 @@ import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
 import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
 import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "../lib/nav/tabs";
+import {
+  GROUP_DEFAULT_REPORT_API_PATH,
+  GROUP_DEFAULT_REPORT_CHANGED_EVENT,
+  hrefMapFromDefaults,
+} from "../lib/groupDefaultReport/catalog";
 import Icon from "./icons/Icon";
 
 const dashboards = NAV_SECTIONS;
@@ -73,6 +78,7 @@ export default function Sidebar() {
   const [tenants, setTenants] = useState<FilterTenant[]>([]);
   const [tenantsLoaded, setTenantsLoaded] = useState(false);
   const [tenantPending, setTenantPending] = useState(false);
+  const [groupDefaultHrefs, setGroupDefaultHrefs] = useState<Record<string, string>>({});
 
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
@@ -219,6 +225,38 @@ export default function Sidebar() {
     window.addEventListener("mcubed:ask-mike", onAsk);
     return () => window.removeEventListener("mcubed:ask-mike", onAsk);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(GROUP_DEFAULT_REPORT_API_PATH, { cache: "no-store" })
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (cancelled) return;
+        setGroupDefaultHrefs(hrefMapFromDefaults(Array.isArray(d && d.defaults) ? d.defaults : []));
+      })
+      .catch(function () {
+        if (!cancelled) setGroupDefaultHrefs({});
+      });
+    function onDefault(event: Event) {
+      const detail = (event as CustomEvent).detail || {};
+      const groupKey = String(detail.groupKey || "").trim();
+      const href = String(detail.href || "").trim();
+      if (!groupKey) return;
+      setGroupDefaultHrefs(function (prev) {
+        const next = Object.assign({}, prev);
+        if (href) next[groupKey] = href;
+        else delete next[groupKey];
+        return next;
+      });
+    }
+    window.addEventListener(GROUP_DEFAULT_REPORT_CHANGED_EVENT, onDefault);
+    return function () {
+      cancelled = true;
+      window.removeEventListener(GROUP_DEFAULT_REPORT_CHANGED_EVENT, onDefault);
+    };
+  }, [currentTenantId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -464,8 +502,11 @@ export default function Sidebar() {
                         )}
                       </Link>
                     ) : (
-                    <button
-                      onClick={() => !dash.disabled && setExpanded(expanded === dash.name ? null : dash.name)}
+                    <Link
+                      href={dash.disabled ? pathname : buildHref(groupDefaultHrefs[dash.id] || dash.href)}
+                      onClick={function () {
+                        if (!dash.disabled) setExpanded(dash.name);
+                      }}
                       className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
                         dash.disabled
                           ? "text-m-text cursor-not-allowed opacity-50"
@@ -486,7 +527,7 @@ export default function Sidebar() {
                           )}
                         </>
                       )}
-                    </button>
+                    </Link>
                     )}
                     {showLabels && sectionOpen && subtabs.length > 0 && (
                       <div className="mt-0.5 mb-1 space-y-0.5">
