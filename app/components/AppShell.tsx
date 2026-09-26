@@ -4,6 +4,7 @@ import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import CollectionsShell from "./CollectionsShell";
+import GroupDefaultReportControl from "./GroupDefaultReportControl";
 import Sidebar from "./Sidebar";
 import { ThemeProvider } from "./ThemeProvider";
 import { DemoModeHintProvider } from "../lib/demo/DemoModeHint";
@@ -32,6 +33,9 @@ export default function AppShell({
           <div className="flex min-h-dvh">
             <Suspense fallback={null}>{isCollections ? <CollectionsShell /> : <Sidebar />}</Suspense>
             <main className="app-main flex-1 min-w-0 w-full lg:ml-64 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 bg-m-dark overflow-x-hidden overflow-y-auto">
+              <Suspense fallback={null}>
+                <GroupDefaultReportControl />
+              </Suspense>
               <Suspense fallback={null}>{children}</Suspense>
             </main>
           </div>
