@@ -1,6 +1,8 @@
 /**
  * Ask Mike BI sidebar groups. Product switcher stays BI / CRM / Collections.
  * Groups wrap existing NAV_SECTIONS — ids, hrefs, and grants do not change.
+ * Mike's 360 is a first-class group so later 360 views can join Customer 360
+ * without a one-off header. groupNavSections drops the group when empty.
  */
 
 import {
@@ -14,6 +16,7 @@ import {
 
 export type NavGroupId =
   | "overview"
+  | "mikes-360"
   | "sales"
   | "finance"
   | "inventory-ops"
@@ -29,6 +32,7 @@ export type NavGroup = {
 
 export const NAV_GROUP_NAMES = [
   "Overview",
+  "Mike's 360",
   "Sales",
   "Finance",
   "Inventory & Operations",
@@ -41,7 +45,12 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     id: "overview",
     name: "Overview",
-    sectionIds: ["executive-overview", "executive-scorecards", MIKES_360_TAB_ID],
+    sectionIds: ["executive-overview", "executive-scorecards"],
+  },
+  {
+    id: MIKES_360_TAB_ID,
+    name: "Mike's 360",
+    sectionIds: [MIKES_360_TAB_ID],
   },
   {
     id: "sales",
