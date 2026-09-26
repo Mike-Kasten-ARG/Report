@@ -2,7 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { NAV_SECTIONS, tabIdForPagePath } from "./tabs";
+import { navSubtabActive } from "../sidebarRail";
+import {
+  GRANTABLE_TABS,
+  MIKES_360_TAB_ID,
+  NAV_SECTIONS,
+  canAccessTab,
+  expandedSectionName,
+  tabIdForPagePath,
+  type TabAccess,
+} from "./tabs";
 import {
   NAV_GROUP_NAMES,
   NAV_GROUPS,
@@ -14,15 +23,60 @@ import {
   navSectionSearchName,
 } from "./groups";
 
-test("BI sidebar groups are the seven Ask Mike buckets", function () {
+function visibleNavGroups(access: TabAccess) {
+  return groupNavSections(
+    NAV_SECTIONS.filter(function (section) {
+      return canAccessTab(access, section.id);
+    })
+  );
+}
+
+function groupNames(access: TabAccess) {
+  return visibleNavGroups(access).map(function (bucket) {
+    return bucket.group.name;
+  });
+}
+
+function groupByName(access: TabAccess, name: string) {
+  const buckets = visibleNavGroups(access);
+  for (let i = 0; i < buckets.length; i++) {
+    if (buckets[i].group.name === name) return buckets[i];
+  }
+  return null;
+}
+
+test("BI sidebar groups are the eight Ask Mike buckets", function () {
   assert.deepEqual(
     NAV_GROUPS.map(function (group) {
       return group.name;
     }),
     NAV_GROUP_NAMES.slice()
   );
-  assert.equal(NAV_GROUPS.length, 7);
+  assert.equal(NAV_GROUPS.length, 8);
   assert.equal(everyNavSectionIsGrouped(), true);
+});
+
+test("Mike's 360 is a real group with Customer 360 as the selectable section", function () {
+  const group = NAV_GROUPS.filter(function (row) {
+    return row.name === "Mike's 360";
+  })[0];
+  assert.ok(group);
+  assert.equal(group.id, MIKES_360_TAB_ID);
+  assert.deepEqual(group.sectionIds, [MIKES_360_TAB_ID]);
+  const section = navSectionById(MIKES_360_TAB_ID);
+  assert.ok(section);
+  assert.equal(section && section.name, "Customer 360");
+  assert.equal(section && section.href, "/mikes-360/customer");
+  assert.equal(navGroupForSectionId(MIKES_360_TAB_ID)?.name, "Mike's 360");
+  assert.equal(navGroupForSectionId("executive-overview")?.name, "Overview");
+  const overview = NAV_GROUPS.filter(function (row) {
+    return row.id === "overview";
+  })[0];
+  assert.equal(overview.sectionIds.indexOf(MIKES_360_TAB_ID), -1);
+  const grant = GRANTABLE_TABS.filter(function (tab) {
+    return tab.id === MIKES_360_TAB_ID;
+  })[0];
+  assert.equal(grant && grant.name, "Customer 360");
 });
 
 test("existing BI routes stay on the same hrefs after regroup", function () {
@@ -78,8 +132,9 @@ test("jump-to matches group names without renaming sections", function () {
   assert.equal(navGroupMatches({ name: "Finance" }, "warehouse"), false);
   assert.equal(navSectionSearchName({ id: "gl-dash", name: "GL Dash" }), "GL Dash Finance");
   assert.equal(navGroupForSectionId("invoice-dash")?.name, "Sales");
-  assert.equal(navGroupForSectionId("mikes-360")?.name, "Overview");
+  assert.equal(navGroupForSectionId("mikes-360")?.name, "Mike's 360");
   assert.equal(navGroupForSectionId("master-settings")?.name, "Administration");
+  assert.equal(navSectionSearchName({ id: "mikes-360", name: "Customer 360" }), "Customer 360 Mike's 360");
 });
 
 test("every live NAV_SECTIONS id is mapped exactly once", function () {
@@ -95,10 +150,65 @@ test("every live NAV_SECTIONS id is mapped exactly once", function () {
   }
 });
 
-test("Sidebar renders the seven group labels and keeps ProductSwitcher", function () {
+test("Sidebar renders group labels from NAV_GROUPS and keeps ProductSwitcher", function () {
   const sidebar = readFileSync(join(process.cwd(), "app/components/Sidebar.tsx"), "utf8");
   assert.match(sidebar, /groupNavSections/);
   assert.match(sidebar, /data-testid="bi-nav-group"/);
+  assert.match(sidebar, /data-nav-group=\{bucket\.group\.id\}/);
   assert.match(sidebar, /ProductSwitcher/);
+  assert.match(sidebar, /openGroups/);
+  assert.match(sidebar, /navGroupForSectionId/);
   assert.doesNotMatch(sidebar, /commission/i);
+});
+
+test("Customer 360 route stays active under the Mike's 360 group", function () {
+  assert.equal(tabIdForPagePath("/mikes-360/customer"), MIKES_360_TAB_ID);
+  assert.equal(tabIdForPagePath("/mikes-360/customer?customer=1001"), MIKES_360_TAB_ID);
+  assert.equal(tabIdForPagePath("/mikes-360/vendor"), MIKES_360_TAB_ID);
+  assert.equal(expandedSectionName("/mikes-360/customer"), "Customer 360");
+  assert.equal(expandedSectionName("/mikes-360/salesman"), "Customer 360");
+  const group = navGroupForSectionId(tabIdForPagePath("/mikes-360/customer") || "");
+  assert.equal(group && group.name, "Mike's 360");
+  const section = navSectionById(MIKES_360_TAB_ID);
+  assert.ok(section);
+  const paths = (section && section.subtabs ? section.subtabs : []).map(function (tab) {
+    return tab.path;
+  });
+  assert.ok(paths.indexOf("/mikes-360/customer") >= 0);
+  assert.equal(navSubtabActive("/mikes-360/customer", "/mikes-360/customer", paths), true);
+  assert.equal(navSubtabActive("/mikes-360/vendor", "/mikes-360/customer", paths), false);
+});
+
+test("Mike's 360 group follows the existing mikes-360 grant and drops when empty", function () {
+  const master = groupByName({ isMaster: true, allowedTabs: [] }, "Mike's 360");
+  assert.ok(master);
+  assert.deepEqual(
+    master &&
+      master.sections.map(function (row) {
+        return row.id;
+      }),
+    [MIKES_360_TAB_ID]
+  );
+  assert.equal(master && master.sections[0].name, "Customer 360");
+
+  const granted = groupByName({ isMaster: false, allowedTabs: [MIKES_360_TAB_ID] }, "Mike's 360");
+  assert.ok(granted);
+  assert.equal(granted && granted.sections.length, 1);
+  assert.equal(granted && granted.sections[0].name, "Customer 360");
+
+  const demoAll = groupByName({ isMaster: false, allowedTabs: null }, "Mike's 360");
+  assert.ok(demoAll);
+
+  const noGrant = groupNames({ isMaster: false, allowedTabs: ["invoice-dash"] });
+  assert.equal(noGrant.indexOf("Mike's 360"), -1);
+  assert.ok(noGrant.indexOf("Sales") >= 0);
+
+  const emptyGrants = groupNames({ isMaster: false, allowedTabs: [] });
+  assert.equal(emptyGrants.indexOf("Mike's 360"), -1);
+  assert.ok(emptyGrants.indexOf("Settings") >= 0);
+
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: [MIKES_360_TAB_ID] }, MIKES_360_TAB_ID), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["invoice-dash"] }, MIKES_360_TAB_ID), false);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: null }, MIKES_360_TAB_ID), true);
+  assert.equal(canAccessTab({ isMaster: true, allowedTabs: [] }, MIKES_360_TAB_ID), true);
 });
