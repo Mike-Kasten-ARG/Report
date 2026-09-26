@@ -1,6 +1,7 @@
 import type { IconName } from "../icons";
 import {
   ASK_MIKE_TAB_ID,
+  MIKES_360_TAB_ID,
   NAV_SECTIONS,
   canAccessTab,
   type TabAccess,
@@ -38,6 +39,11 @@ function blurbFor(id: string): string {
   return HOME_BLURBS[id] || "Open this workspace.";
 }
 
+/** Home-only heading overrides. NAV_SECTIONS.name still feeds grants and expandedSectionName(). */
+const HOME_TILE_NAMES: Record<string, string> = {
+  [MIKES_360_TAB_ID]: "Mike's 360",
+};
+
 /**
  * Homepage command-center tiles: same catalog and order as the left sidebar.
  * Visibility matches Sidebar — skip any section canAccessTab would hide.
@@ -50,7 +56,7 @@ export function homeTiles(opts: TabAccess): HomeTile[] {
     if (!canAccessTab(opts, section.id)) continue;
     tiles.push({
       id: section.id,
-      name: section.name,
+      name: HOME_TILE_NAMES[section.id] || section.name,
       icon: section.icon,
       href: section.href,
       blurb: blurbFor(section.id),

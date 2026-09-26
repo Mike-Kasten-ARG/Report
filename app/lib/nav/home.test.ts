@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canShowAskMike, homeTiles } from "./home";
 import {
+  GRANTABLE_TABS,
   MASTER_SETTINGS_TAB_ID,
+  MIKES_360_TAB_ID,
   NAV_SECTIONS,
   SETTINGS_TAB_ID,
   canAccessTab,
@@ -28,6 +30,10 @@ const EXPECTED_NAV_NAMES = [
   "Briefing Settings",
   "Master Settings",
 ];
+
+const EXPECTED_HOME_TILE_NAMES = EXPECTED_NAV_NAMES.map(function (name) {
+  return name === "Customer 360" ? "Mike's 360" : name;
+});
 
 function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   return homeTiles(access).map(function (tile) {
@@ -66,7 +72,7 @@ test("master launchpad tiles match sidebar order and include User Master", funct
     homeTiles({ isMaster: true, allowedTabs: [] }).map(function (tile) {
       return tile.name;
     }),
-    EXPECTED_NAV_NAMES
+    EXPECTED_HOME_TILE_NAMES
   );
   assert.ok(found.indexOf(MASTER_SETTINGS_TAB_ID) >= 0);
   assert.equal(canShowAskMike({ isMaster: true, allowedTabs: [] }), true);
@@ -86,6 +92,32 @@ test("master launchpad tiles match sidebar order and include User Master", funct
       "/admin",
     ]
   );
+});
+
+test("Home tile for mikes-360 reads Mike's 360 without changing the grantable tab label", function () {
+  const section = NAV_SECTIONS.filter(function (row) {
+    return row.id === MIKES_360_TAB_ID;
+  })[0];
+  assert.ok(section);
+  assert.equal(section.id, "mikes-360");
+  assert.equal(section.name, "Customer 360");
+  assert.equal(section.href, "/mikes-360/customer");
+  assert.equal(expandedSectionName("/mikes-360/customer"), "Customer 360");
+
+  const grant = GRANTABLE_TABS.filter(function (tab) {
+    return tab.id === MIKES_360_TAB_ID;
+  })[0];
+  assert.ok(grant);
+  assert.equal(grant.name, "Customer 360");
+
+  const tile = homeTiles({ isMaster: true, allowedTabs: [] }).filter(function (row) {
+    return row.id === MIKES_360_TAB_ID;
+  })[0];
+  assert.ok(tile);
+  assert.equal(tile.id, "mikes-360");
+  assert.equal(tile.name, "Mike's 360");
+  assert.equal(tile.href, section.href);
+  assert.equal(tile.href, "/mikes-360/customer");
 });
 
 test("restricted user homepage tiles follow canAccessTab in catalog order", function () {
