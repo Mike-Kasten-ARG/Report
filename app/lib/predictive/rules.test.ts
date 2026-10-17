@@ -111,9 +111,13 @@ test("location split and imbalance skip single-warehouse stock", function () {
   );
 });
 
-test("churn score needs a 45-day gap and prior activity", function () {
+test("churn score needs a meaningful baseline and a recent drop", function () {
   assert.equal(
-    churnScore({ daysSinceLast: 20, prior90Sales: 8000, last90Sales: 0, ytd: 0, lytd: 9000 }),
+    churnScore({ daysSinceLast: 20, prior90Sales: 8000, last90Sales: 8000, ytd: 9000, lytd: 9000 }),
+    0
+  );
+  assert.equal(
+    churnScore({ daysSinceLast: 100, prior90Sales: 0, last90Sales: 0, ytd: 0, lytd: 0 }),
     0
   );
   const quiet = churnScore({

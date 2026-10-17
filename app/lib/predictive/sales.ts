@@ -3,8 +3,14 @@ import { dashHref } from "../dashHref";
 import { ytdLytdWindow } from "../years";
 import { makePrediction } from "./format";
 import {
+  CHURN_CANDIDATE_LIMIT,
+  churnHighlightCopy,
+  rankChurnAccounts,
+  tenantContextFromRows,
+  type ChurnAccountInput,
+} from "./churn";
+import {
   buyGapThreshold,
-  churnScore,
   dateLabel,
   isBuyGap,
   limitPredictions,
@@ -52,7 +58,9 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
       x.last90,
       x.prior90,
       x.ytd,
-      x.lytd
+      x.lytd,
+      SUM(x.lytd) OVER () as tenant_lytd,
+      SUM(x.prior90) OVER () as tenant_prior90
     FROM (
       SELECT
         COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -79,58 +87,69 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
         ))
       GROUP BY 1
     ) x
-    WHERE GREATEST(0, CURRENT_DATE - x.last_invoice) >= 45
-      AND (x.prior90 > 0 OR x.lytd > 0)
-    ORDER BY GREATEST(0, CURRENT_DATE - x.last_invoice) DESC, x.lytd DESC
-    LIMIT 40
+    WHERE x.prior90 > 0 OR x.lytd > 0 OR x.last90 > 0
+    ORDER BY GREATEST(x.prior90, x.lytd) DESC, GREATEST(0, CURRENT_DATE - x.last_invoice) DESC
+    LIMIT ${CHURN_CANDIDATE_LIMIT}
   `;
 
-  const out: Prediction[] = [];
+  const accounts: ChurnAccountInput[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const daysSince = Number(row.days_since) || 0;
-    const score = churnScore({
-      daysSinceLast: daysSince,
+    accounts.push({
+      cust: String(row.cust || "").trim(),
+      name: String(row.name || row.cust || "Customer").trim(),
+      lastInvoice: row.last_invoice,
+      daysSinceLast: Number(row.days_since) || 0,
       prior90Sales: Number(row.prior90) || 0,
       last90Sales: Number(row.last90) || 0,
       ytd: Number(row.ytd) || 0,
       lytd: Number(row.lytd) || 0,
     });
-    if (score < 50) continue;
+  }
+  const ranked = rankChurnAccounts(accounts, tenantContextFromRows(rows));
+  const out: Prediction[] = [];
+  for (let i = 0; i < ranked.length; i++) {
+    const classified = ranked[i];
+    const row = classified.input;
+    const daysSince = Number(row.daysSinceLast) || 0;
     const name = String(row.name || row.cust || "Customer").trim();
     const cust = String(row.cust || "").trim();
+    const copy = churnHighlightCopy(classified, name);
     out.push(
       makePrediction({
         type: "churn",
-        typeLabel: "Churn / at-risk customers",
+        typeLabel: copy.typeLabel,
         subjectKey: cust || name,
-        title: "Forecast churn risk · " + name,
-        forecast:
-          name +
-          " looks at risk of going quiet if the " +
-          String(daysSince) +
-          "-day invoice gap continues.",
-        confidencePct: score,
+        title: copy.title,
+        forecast: copy.forecast,
+        confidencePct: classified.score,
         drivers: [
-          "Last invoice " + dateLabel(row.last_invoice) + " · " + String(daysSince) + " days ago",
-          "Last 90 days " + moneyLabel(Number(row.last90) || 0) + " vs prior 90 " + moneyLabel(Number(row.prior90) || 0),
+          "Last invoice " + dateLabel(row.lastInvoice) + " · " + String(daysSince) + " days ago",
+          "Last 90 days " + moneyLabel(Number(row.last90Sales) || 0) + " vs prior 90 " + moneyLabel(Number(row.prior90Sales) || 0),
           "YTD " + moneyLabel(Number(row.ytd) || 0) + " vs LYTD " + moneyLabel(Number(row.lytd) || 0),
+          classified.bucket === "emerging"
+            ? "Emerging exposure " + moneyLabel(classified.exposure)
+            : "Win-back baseline " + moneyLabel(classified.baseline),
         ],
-        action: "Open Customer 360 and call before the gap hardens.",
+        action: copy.action,
         href: href(ctx, "/mikes-360/customer", { customer: cust }),
         subject: { kind: "customer", key: cust, name: name },
-        minSample: { required: 1, actual: Number(row.prior90) > 0 || Number(row.lytd) > 0 ? 1 : 0, unit: "prior-activity windows" },
+        minSample: { required: 1, actual: Number(row.prior90Sales) > 0 || Number(row.lytd) > 0 ? 1 : 0, unit: "prior-activity windows" },
         metrics: {
           daysSinceLast: daysSince,
-          last90: Number(row.last90) || 0,
-          prior90: Number(row.prior90) || 0,
+          last90: Number(row.last90Sales) || 0,
+          prior90: Number(row.prior90Sales) || 0,
           ytd: Number(row.ytd) || 0,
           lytd: Number(row.lytd) || 0,
+          exposure: classified.exposure,
+          baseline: classified.baseline,
+          materiality: classified.materiality,
+          bucket: classified.bucket,
         },
       })
     );
   }
-  return limitPredictions(out);
+  return out;
 }
 
 export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]> {
