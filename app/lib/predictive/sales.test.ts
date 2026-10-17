@@ -47,6 +47,20 @@ test("predictive sales SQL templates that use alias d also FROM/JOIN nte_invoice
   assert.deepEqual(dangling, []);
 });
 
+test("predictChurn SQL keeps salesman scope and ranks candidates by baseline", function () {
+  const source = readFileSync("app/lib/predictive/sales.ts", "utf8");
+  const templates = sqlTemplatesFromSource(source);
+  const churn = templates.find((sql) => sql.indexOf("as tenant_lytd") >= 0);
+  if (!churn) throw new Error("expected churn query with tenant_lytd");
+  assert.match(
+    churn,
+    /\$\{salesman\}::text IS NULL OR LOWER\(NULLIF\(TRIM\(h\.slsman\), ''\)\) IN \(SELECT LOWER\(TRIM\(x\)\) FROM unnest\(string_to_array\(\$\{salesman\}::text, ','\)\) AS x\)/
+  );
+  assert.match(churn, /SUM\(x\.lytd\) OVER \(\) as tenant_lytd/);
+  assert.match(churn, /ORDER BY GREATEST\(x\.prior90, x\.lytd\) DESC/);
+  assert.equal(/ALTER\s+TABLE/i.test(churn), false);
+});
+
 test("predictBuyGaps last-any subquery is header-only with ddim EXISTS, not alias d", function () {
   const source = readFileSync("app/lib/predictive/sales.ts", "utf8");
   const buyGaps = sqlTemplatesFromSource(source).find((sql) => sql.indexOf("as last_any") >= 0);
