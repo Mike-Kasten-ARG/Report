@@ -1,8 +1,9 @@
 // @ts-nocheck
 import { getSql, parseYearMonth } from "./db";
 import { dashHref } from "./dashHref";
-import { buildExecutiveExceptions, buildMorningBrief, isSyncGapZero } from "./executiveExceptions";
-import { shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
+import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
+import { markPartialBriefSections } from "./briefReadiness";
+import { briefArFromPosition, loadOpenArPosition, sidebarArFilters } from "./openArOverdue";
 import { briefSalesScanStart, executiveWindows } from "./years";
 
 /** Cheap parse for money text columns. Nested REPLACE is far cheaper than a regex on every row. */
@@ -109,7 +110,8 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
 
 /**
  * First-paint Morning Brief payload: this-year sales windows + AR/AP/inventory totals.
- * No COUNT DISTINCT, no overdue date parse, no invoice_h⋈AR unless salesman is set,
+ * Open AR overdue uses loadOpenArPosition (same due-date rule as AR Open).
+ * No COUNT DISTINCT, no invoice_h⋈AR unless salesman is set,
  * no inventory bundle / purchasing / predictions / LLM.
  */
 export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreOpts) {
@@ -130,11 +132,10 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     priceGroup: priceGroup,
   };
   const hrefs = briefDashHrefs(filters);
-  const joinArHeader = shouldJoinInvoiceHForAr(salesman);
   const sql = getSql();
   const salesScanStart = briefSalesScanStart(w);
 
-  const [salesRows, arRows, apRows, invRows] = await Promise.all([
+  const [salesRows, arPosition, apRows, invRows] = await Promise.all([
     sql`
       SELECT
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.yesterday}::date AND h.inv_date::date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as yesterday,
@@ -160,18 +161,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
     `,
-    sql`
-      SELECT
-        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ar.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ar
-      FROM public.nte_accounting_open_ar ar
-      LEFT JOIN public.nte_invoice_h h ON (${joinArHeader}::boolean)
-        AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
-        AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
-        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-    `,
+    loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
     sql`
       SELECT
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ap
@@ -205,11 +195,13 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const ytd = num(sales.ytd);
   const ytdGp = num(sales.ytd_gp);
   const thisWeekVsLastWeekPct = lastWeek ? (thisWeek - lastWeek) / Math.abs(lastWeek) : thisWeek ? 1 : 0;
-  const ar = num(arRows[0] && arRows[0].ar);
+  const arFields = briefArFromPosition(arPosition);
+  const ar = arFields.ar;
   const ap = num(apRows[0] && apRows[0].ap);
   const inventoryValue = num(invRows[0] && invRows[0].inv_value);
   const syncGapYesterday = isSyncGapZero(yesterday, ytd);
   const syncGapMonth = isSyncGapZero(mtd, ytd);
+  const workingCapital = ar != null ? ar + inventoryValue - ap : null;
 
   const snap = {
     asOf: w.asOf,
@@ -218,24 +210,26 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     gradeLabel: "",
     momDelta: null,
     ytd: ytd,
-    lytd: 0,
+    lytd: null,
     ytdVsLytdPct: null,
     ar: ar,
-    arOverdue: 0,
-    arOverduePct: 0,
+    arOverdue: arFields.arOverdue,
+    arOverduePct: arFields.arOverduePct,
+    arOverdueReady: arFields.arOverdueReady,
+    exceptionsReady: false,
     ap: ap,
     inventoryValue: inventoryValue,
-    workingCapital: ar + inventoryValue - ap,
+    workingCapital: workingCapital,
     fillRate: null,
     backorderRate: null,
-    shortValue: 0,
-    atRiskSkus: 0,
-    openOrders: 0,
-    openOrderSales: 0,
-    agedOpenOrders: 0,
-    agedOpenSales: 0,
-    expiringQuotes: 0,
-    expiringQuoteDollars: 0,
+    shortValue: null,
+    atRiskSkus: null,
+    openOrders: null,
+    openOrderSales: null,
+    agedOpenOrders: null,
+    agedOpenSales: null,
+    expiringQuotes: null,
+    expiringQuoteDollars: null,
     overdueOpenPos: null,
     openPoCount: null,
     openPoValue: null,
@@ -243,18 +237,23 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     syncGapMonth: syncGapMonth,
     hrefs: hrefs,
   };
-  const exceptions = buildExecutiveExceptions(snap);
-  const brief = buildMorningBrief(snap, exceptions);
+  const exceptions = arFields.arOverdueReady
+    ? buildExecutiveExceptions(snap).filter(function (row) {
+        return row.id === "ar-overdue";
+      })
+    : [];
 
-  return {
+  const payload = {
     windows: w,
     ar: ar,
-    arOverdue: 0,
-    arOverduePct: 0,
+    arOverdue: arFields.arOverdue,
+    arOverduePct: arFields.arOverduePct,
+    arOverdueReady: arFields.arOverdueReady,
+    arOverdueError: arFields.arOverdueError,
     ap: ap,
-    apOverdue: 0,
+    apOverdue: null,
     inventoryValue: inventoryValue,
-    workingCapital: ar + inventoryValue - ap,
+    workingCapital: workingCapital,
     yesterday: yesterday,
     thisWeek: thisWeek,
     lastWeek: lastWeek,
@@ -268,14 +267,14 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     momDelta: null,
     fillRate: null,
     backorderRate: null,
-    shortValue: 0,
-    atRiskSkus: 0,
-    openOrders: 0,
-    openOrderSales: 0,
-    agedOpenOrders: 0,
-    agedOpenSales: 0,
-    expiringQuotes: 0,
-    expiringQuoteDollars: 0,
+    shortValue: null,
+    atRiskSkus: null,
+    openOrders: null,
+    openOrderSales: null,
+    agedOpenOrders: null,
+    agedOpenSales: null,
+    expiringQuotes: null,
+    expiringQuoteDollars: null,
     overdueOpenPos: null,
     openPoCount: null,
     openPoValue: null,
@@ -283,15 +282,17 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     syncGapMonth: syncGapMonth,
     hrefs: hrefs,
     exceptions: exceptions,
+    exceptionsReady: false,
     predictions: [],
-    predictionGroups: [],
+    predictionGroups: null,
     predictDisclaimer: "",
     question: "How healthy is my company?",
-    health: brief.health,
-    mikeBrief: brief,
-    mikeSays: brief.text,
+    health: "",
+    mikeBrief: { health: "", headline: "", drivers: [], actions: [], text: "" },
+    mikeSays: "",
     mikeSource: "skipped",
     partial: "core",
   };
+  return markPartialBriefSections(payload, "core", arFields.arOverdueReady);
 }
 

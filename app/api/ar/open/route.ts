@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
+import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
@@ -49,7 +50,19 @@ export async function GET(request: Request) {
     const overdueFilter = q.overdue;
     const joinHeader = shouldJoinInvoiceHForAr(salesman);
 
-    const [factRows, customerRows] = await Promise.all([
+    const positionP = loadOpenArPosition({
+      companyTag: companyTag,
+      salesman: salesman,
+      branch: branch,
+      customer: customer,
+      startDate: startDate,
+      endDate: endDate,
+      age: ageFilter,
+      dueBucket: dueFilter,
+      terms: termsFilter,
+      overdueOnly: overdueFilter,
+    });
+    const [factRows, customerRows, position] = await Promise.all([
       sql`
         WITH parsed AS (
           SELECT
@@ -171,6 +184,7 @@ export async function GET(request: Request) {
       ORDER BY label
         LIMIT 400
       `,
+      positionP,
     ]);
 
     const kpi = {
@@ -203,6 +217,14 @@ export async function GET(request: Request) {
       }
     }
 
+    const shared = openArKpisFromPosition(position);
+    if (shared.ready) {
+      kpi.balance = shared.balance;
+      kpi.overdueAmt = shared.overdueAmt;
+      kpi.overdueInvoices = shared.overdueInvoices;
+      if (!kpi.invoices) kpi.invoices = shared.invoices;
+    }
+
     terms.sort((a, b) => b.value - a.value);
     overdueCust.sort((a, b) => b.total - a.total);
     const overdueTop = overdueCust.slice(0, 12);
@@ -211,7 +233,7 @@ export async function GET(request: Request) {
     return demoJson({
       kpis: {
         ...kpi,
-        overduePct: kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
+        overduePct: shared.ready ? shared.overduePct : kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
       },
       terms: terms,
       overdue: overdueTop.map((row) => ({

@@ -133,10 +133,12 @@ export async function runPredictions(
   if (!needCash) {
     groups.push(groupOf("collections", [], "Tab not granted: AR/AP Dash"));
   } else {
-    const collections = await predictCollections(ctx).catch(function () {
-      return [] as PredictorGroup["items"];
-    });
-    groups.push(groupOf("collections", collections, null));
+    try {
+      const collections = await predictCollections(ctx);
+      groups.push(groupOf("collections", collections, null));
+    } catch (_e) {
+      groups.push(groupOf("collections", [], "Collections overdue data unavailable"));
+    }
   }
 
   for (let i = 0; i < groups.length; i++) byId[groups[i].type] = groups[i];

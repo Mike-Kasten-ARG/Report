@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import "./openArOverdue.test.ts";
 import { BRIEF_CORE_MONEY_SQL, BRIEF_CORE_QUERY_CONTRACT } from "./executiveOverviewCore";
 import {
   executiveOverviewLoadMode,
@@ -113,4 +114,12 @@ test("core SQL contract stays slim: REPLACE money, no COUNT DISTINCT, no DDL", f
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.weekScanMayStraddleYear, true);
   assert.equal(BRIEF_CORE_QUERY_CONTRACT.invDatePredicate, "h.inv_date::date");
   assert.equal(BRIEF_CORE_MONEY_SQL.indexOf("REPLACE(REPLACE(TRIM") >= 0, true);
+});
+
+test("Morning Brief page gates exceptions, overdue, and forecasts on readiness", function () {
+  const src = readFileSync(fileURLToPath(new URL("../executive-overview/page.tsx", import.meta.url)), "utf8");
+  assert.equal(src.indexOf("subtitlePending") >= 0, true);
+  assert.equal(src.indexOf("unavailableExceptions") >= 0, true);
+  assert.equal(src.indexOf("briefSectionReady") >= 0, true);
+  assert.equal(src.indexOf("slicesFailed") >= 0, true);
 });
