@@ -568,11 +568,13 @@ test("why-down salesmen driver objects overlay; filter string arrays stay real",
 test("invoice variance by-salesman rows overlay display names", function () {
   const payload = applyDemoOverlay({
     by: "salesman",
-    rows: [{ id: "NATHAN WEISS", name: "NATHAN WEISS", current: 80, prior: 100, delta: -20 }],
+    rows: [{ id: "NATHAN WEISS", name: "NATHAN WEISS", slsmanCodes: ["CT", "H"], current: 80, prior: 100, delta: -20 }],
   });
   assert.equal(payload.rows[0].id, "NATHAN WEISS");
   assert.equal(payload.rows[0].name, overlaySalesmanName("NATHAN WEISS"));
   assert.notEqual(payload.rows[0].name, "NATHAN WEISS");
+  assert.deepEqual(payload.rows[0].slsmanCodes, [overlaySalesmanCode("CT"), overlaySalesmanCode("H")]);
+  assert.equal(payload.rows[0].slsmanCodes.indexOf("CT"), -1);
   assert.equal(payload.rows[0].delta, -20);
   const customers = applyDemoOverlay({
     by: "customer",

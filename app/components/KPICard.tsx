@@ -14,6 +14,8 @@ interface KPICardProps {
   exactValue?: string;
   trend?: string;
   trendUp?: boolean;
+  /** Hover text for the trend line (compared dates). */
+  trendTitle?: string;
   subtitle?: string;
   drilldown?: DrilldownQuery;
   valueClassName?: string;
@@ -28,6 +30,7 @@ export default function KPICard({
   exactValue,
   trend,
   trendUp,
+  trendTitle,
   subtitle,
   drilldown,
   valueClassName,
@@ -57,7 +60,10 @@ export default function KPICard({
         {hoverExact ? <span className="sr-only"> Exact {hoverExact}</span> : null}
       </p>
       {trend && (
-        <p className={`text-sm mt-1.5 ${trendUp ? "text-green-400" : "text-alert-critical"}`}>
+        <p
+          className={`text-sm mt-1.5 ${trendUp ? "text-green-400" : "text-alert-critical"}`}
+          title={trendTitle || undefined}
+        >
           {trend}
         </p>
       )}

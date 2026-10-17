@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { getSql, parseYearMonth } from "../../../lib/db";
-import { demoJson } from "../../../lib/demo/session";
+import { getSql } from "../../../lib/db";
+import { demoJson, sessionDemoEnabled } from "../../../lib/demo/session";
+import { parseInvoiceYearMonth } from "../../../lib/invoiceSalesmanResolve";
 import {
   invoiceDashWindows,
   invoiceVarianceLimit,
@@ -24,7 +25,12 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
-    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const demoMode = await sessionDemoEnabled();
+    const parsed = await parseInvoiceYearMonth(request, undefined, scoped.salesmanScope, {
+      sql: getSql() as any,
+      companyTag: scoped.companyTag,
+      demoMode: demoMode,
+    });
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
     const qLike = varianceSearchLike(searchParams.get("q") || searchParams.get("customer"));
@@ -92,6 +98,7 @@ export async function GET(request: Request) {
             SELECT
               x.id,
               x.name,
+              x.slsman_codes,
               x.current,
               x.prior,
               x.invoices,
@@ -100,6 +107,7 @@ export async function GET(request: Request) {
               SELECT
                 COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as id,
                 COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as name,
+                STRING_AGG(DISTINCT NULLIF(TRIM(h.slsman), ''), ',' ORDER BY NULLIF(TRIM(h.slsman), '')) as slsman_codes,
                 COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as current,
                 COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as prior,
                 COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date) as invoices,

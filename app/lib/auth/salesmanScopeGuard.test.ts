@@ -30,7 +30,7 @@ const SKIP =
   /(?:^|\/)(?:.*\.test\.ts)$/;
 
 const SCOPED_PATH =
-  /parseYearMonth|scoped360SalesmanFromParams|scoped360Salesman|scopedSalesmanFilterValue|applySalesmanScope|filterSalesmanOptions|parseArQuery|parseOpenOrderQuery|parseReturnsQuery|parseOpsQuery|runAskQuestion|askContextFromRequest/;
+  /parseYearMonth|parseInvoiceYearMonth|scopedResolvedInvoiceSalesman|scoped360SalesmanFromParams|scoped360Salesman|scopedSalesmanFilterValue|applySalesmanScope|filterSalesmanOptions|parseArQuery|parseOpenOrderQuery|parseReturnsQuery|parseOpsQuery|runAskQuestion|askContextFromRequest/;
 
 function readsSalesmanFilter(src: string) {
   if (src.indexOf("${salesman}") >= 0) return true;

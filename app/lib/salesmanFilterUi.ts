@@ -91,6 +91,21 @@ export function serializeSalesmanParam(values: unknown): string | null {
   return codes.length ? codes.join(",") : null;
 }
 
+/** Overview / variance / trends drill: codes when present, else the visible label. */
+export function invoiceSalesmanDrillValue(row: {
+  slsmanCodes?: unknown;
+  slsman_codes?: unknown;
+  salesman?: unknown;
+  label?: unknown;
+  name?: unknown;
+  id?: unknown;
+}): string {
+  const rawCodes = row.slsmanCodes != null ? row.slsmanCodes : row.slsman_codes;
+  const codes = uniqueSlsmanCodes(Array.isArray(rawCodes) ? rawCodes : String(rawCodes == null ? "" : rawCodes).split(","));
+  if (codes.length) return codes.join(",");
+  return str(row.salesman != null ? row.salesman : row.label != null ? row.label : row.name != null ? row.name : row.id);
+}
+
 export function writeSalesmanSearchParam(params: URLSearchParams, values: unknown) {
   setCsvParam(params, SALESMAN_FILTER_PARAM, uniqueSlsmanCodes(parseSalesmanValue(values)));
 }
