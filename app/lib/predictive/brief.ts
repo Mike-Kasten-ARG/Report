@@ -76,11 +76,9 @@ export function predictionBriefLines(groups: PredictorGroup[], limit = 8) {
     lines.push(
       "PREDICTION · " +
         group.typeLabel +
+        " · Rule-based " +
+        (item.confidence === "High" ? "High" : item.confidence === "Low" ? "Low" : "Medium") +
         " · " +
-        item.confidence +
-        " (" +
-        String(item.confidencePct) +
-        "%) · " +
         (item.method || "rules") +
         ": " +
         item.forecast

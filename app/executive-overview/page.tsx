@@ -429,7 +429,6 @@ export default function ExecutiveOverviewPage() {
                     {item && !item.insufficientData ? (
                       <span className="text-[11px] text-commentary">
                         {formatForecastConfidence(item.confidence)}
-                        {item.confidencePct != null ? " · " + String(item.confidencePct) + "%" : ""}
                       </span>
                     ) : null}
                   </div>

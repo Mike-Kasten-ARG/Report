@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { resolveSessionCrmScope } from "../../lib/crm/accountsAuth";
+import { demoJson } from "../../lib/demo/session";
 import { canAccessTab } from "../../lib/nav/tabs";
 import { parseYearMonth } from "../../lib/db";
 import { runCrmPredictions } from "../../lib/predictive/crm";
+import { toPublicPredictResult } from "../../lib/predictive/public";
 import { runPredictions } from "../../lib/predictive/run";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +43,7 @@ export async function GET(request: Request) {
         surface: "crm",
         scope: crmScope,
       });
-      return NextResponse.json(result);
+      return demoJson(toPublicPredictResult(result));
     }
     const result = await runPredictions({
       request: request,
@@ -55,7 +57,7 @@ export async function GET(request: Request) {
       allowedTabs: tenant ? tenant.allowedTabs : null,
       isMaster: tenant ? tenant.isMaster : true,
     });
-    return NextResponse.json(result);
+    return demoJson(toPublicPredictResult(result));
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Predict failed" }, { status: 500 });
   }

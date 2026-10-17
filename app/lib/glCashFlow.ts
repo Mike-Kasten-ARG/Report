@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { formatMoneyCompact } from "./format/display";
+import { latestActualsMonthKey } from "./glAsOf";
 import {
   cashFlowRoleSection,
   isCashFlowMapped,
@@ -1587,6 +1588,10 @@ export function buildCashFlowStatement(
     const bound = year + "-" + (month < 10 ? "0" + month : String(month));
     const inYear = lastKeyOnOrBefore(snaps.keys, bound);
     if (inYear && yearOfKey(inYear) === year) throughKey = inYear;
+  } else {
+    const asOf = latestActualsMonthKey(periods);
+    const capped = asOf ? lastKeyOnOrBefore(snaps.keys, asOf) : "";
+    if (capped && yearOfKey(capped) === year) throughKey = capped;
   }
   if (!throughKey) throughKey = snaps.keys[snaps.keys.length - 1];
   const resolvedYear = yearOfKey(throughKey) || year;

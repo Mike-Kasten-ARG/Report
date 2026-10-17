@@ -571,11 +571,7 @@ export default function AskMike({
                                   </span>
                                   {item.insufficientData ? (
                                     <span className="text-[10px] text-yellow-200">Insufficient data</span>
-                                  ) : (
-                                    <span className="text-[10px] text-m-text-muted">
-                                      {item.confidence} · {item.confidencePct}%
-                                    </span>
-                                  )}
+                                  ) : null}
                                 </div>
                                 <p className="text-xs text-white mt-1">{item.forecast}</p>
                                 <PredictionCredibility item={item} />
