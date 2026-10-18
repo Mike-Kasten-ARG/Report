@@ -209,7 +209,9 @@ export default function Customer360Page() {
                 trendUp={!sales || sales.growthPct == null || sales.growthPct >= 0}
                 subtitle={
                   salesView.status === "error"
-                    ? "Couldn't load — Retry"
+                    ? error && String(error).indexOf("Pick one tenant") >= 0
+                      ? "Pick one tenant"
+                      : "Couldn't load — Retry"
                     : salesView.status === "loading"
                       ? "Loading YTD"
                     : sales && sales.invoices != null

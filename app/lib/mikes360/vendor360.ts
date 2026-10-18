@@ -19,7 +19,7 @@ import {
   type Vendor360Source,
 } from "./vendorBrief";
 import type { SalesmanScope } from "../auth/salesmanFilter";
-import { polish360Headline, type Mikes360LoadMode } from "./assemble";
+import { polish360Headline, text, type Mikes360LoadMode } from "./assemble";
 import { displayFilterLabel, incomingRequestLabel } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
 
@@ -28,6 +28,7 @@ export type Vendor360Filters = {
   month: string;
   salesman: string;
   branch: string;
+  tenant?: string;
 };
 
 export type Vendor360LoadOpts = Vendor360Filters & {
@@ -142,6 +143,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     month: opts.month,
     salesman: opts.salesman,
     branch: opts.branch,
+    tenant: text(opts.companyTag),
   };
   const vendor = text(opts.vendor);
   const incomingVendor = incomingRequestLabel(opts.request, "vendor");

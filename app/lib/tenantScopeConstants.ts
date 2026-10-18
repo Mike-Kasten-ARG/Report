@@ -2,6 +2,10 @@
 
 export const PICK_ONE_TENANT = "Pick one tenant";
 export const PICK_ONE_TENANT_STATUS = 400;
+
+export function isPickOneTenantError(error: unknown): boolean {
+  return String(error == null ? "" : error).indexOf(PICK_ONE_TENANT) >= 0;
+}
 export const FORBIDDEN_TENANT = "Forbidden tenant";
 export const TENANT_NOT_IN_MEMBERSHIPS = "Tenant is not in your memberships";
 export const ALL_TENANTS_SELECTION = "all";

@@ -531,6 +531,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     branch: branch,
     productLine: productLine,
     priceGroup: priceGroup,
+    tenant: tenantScope.mode === "single" ? companyTag : null,
   };
   if (mode === "core") {
     return loadExecutiveOverviewCore({

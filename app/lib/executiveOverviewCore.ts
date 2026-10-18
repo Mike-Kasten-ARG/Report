@@ -37,6 +37,7 @@ export function briefDashHrefs(filters: {
   branch: string | null;
   productLine: string | null;
   priceGroup: string | null;
+  tenant?: string | null;
 }) {
   return {
     salesScorecard: dashHref("/executive-scorecards/sales", filters),
@@ -141,6 +142,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     branch: branch,
     productLine: productLine,
     priceGroup: priceGroup,
+    tenant: tenantScope.mode === "single" ? companyTag : null,
   };
   const hrefs = briefDashHrefs(filters);
   const sql = scopedSql(getSql() as any);
