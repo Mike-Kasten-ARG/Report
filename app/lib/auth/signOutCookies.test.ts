@@ -6,17 +6,20 @@ import { DEMO_COOKIE } from "../demo/persist";
 import {
   AUTHJS_COOKIE_BASES,
   authCookieNamesToClear,
-  authSessionShouldReturnEmpty,
   cookieHostsFor,
+  expireSignedOutMarkerInStore,
   formatSetCookie,
-  hasSignedOutMarker,
-  hasSignedOutMarkerFromCookieHeader,
+  jwtMayWriteDemoCookie,
   loginGateRedirect,
   SIGN_OUT_PATH,
   SIGN_OUT_REDIRECT,
   SIGNED_OUT_COOKIE,
+  SIGNED_OUT_MAX_AGE,
+  sessionExpireCookieSpecs,
   signOutCookieSpecs,
-  signOutSetCookieHeaders,
+  signedOutMarkerClearSpecs,
+  signedOutMarkerSetSpecs,
+  successfulLoginSetCookieHeaders,
 } from "./signOutCookies";
 
 const root = process.cwd();
@@ -25,17 +28,46 @@ function read(rel: string) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-function specFor(name: string, opts?: { secure?: boolean; httpOnly?: boolean; domain?: string }) {
-  const specs = signOutCookieSpecs({ host: "www.askmike.tools", setMarker: true });
-  for (let i = 0; i < specs.length; i++) {
-    const spec = specs[i];
-    if (spec.name !== name) continue;
-    if (opts && "secure" in opts && !!spec.secure !== !!opts.secure) continue;
-    if (opts && "httpOnly" in opts && !!spec.httpOnly !== !!opts.httpOnly) continue;
-    if (opts && "domain" in opts && spec.domain !== opts.domain) continue;
-    return spec;
+function headerHas(lines: string[], pattern: RegExp) {
+  for (let i = 0; i < lines.length; i++) {
+    if (pattern.test(lines[i])) return true;
   }
-  return null;
+  return false;
+}
+
+function collectSetCookies(store: { lines: string[] }): {
+  set: (
+    name: string,
+    value: string,
+    options: {
+      path?: string;
+      maxAge?: number;
+      sameSite?: string;
+      secure?: boolean;
+      httpOnly?: boolean;
+      domain?: string;
+      expires?: Date;
+    }
+  ) => void;
+  lines: string[];
+} {
+  const lines: string[] = [];
+  return {
+    lines: lines,
+    set: function (name, value, options) {
+      const spec = {
+        name: name,
+        value: value,
+        path: options.path || "/",
+        maxAge: options.maxAge == null ? 0 : options.maxAge,
+        sameSite: "Lax" as const,
+        secure: options.secure,
+        httpOnly: options.httpOnly,
+        domain: options.domain,
+      };
+      lines.push(formatSetCookie(spec));
+    },
+  };
 }
 
 test("sign-out expires every cookie login and Demo Mode set, with matching Path/SameSite/Secure", function () {
@@ -46,184 +78,248 @@ test("sign-out expires every cookie login and Demo Mode set, with matching Path/
   assert.ok(names.indexOf("__Host-authjs.csrf-token") >= 0);
   assert.ok(names.indexOf("authjs.callback-url") >= 0);
   assert.ok(names.indexOf(DEMO_COOKIE) >= 0);
-  assert.equal(DEMO_COOKIE, "mcubed-demo-mode");
   for (let i = 0; i < AUTHJS_COOKIE_BASES.length; i++) {
     assert.ok(names.indexOf(AUTHJS_COOKIE_BASES[i]) >= 0, AUTHJS_COOKIE_BASES[i]);
   }
 
-  const sessionSecure = specFor("__Secure-authjs.session-token", { secure: true, httpOnly: true });
+  const specs = sessionExpireCookieSpecs("www.askmike.tools");
+  function find(name: string, opts: { secure?: boolean; httpOnly?: boolean; domain?: string }) {
+    for (let i = 0; i < specs.length; i++) {
+      const spec = specs[i];
+      if (spec.name !== name) continue;
+      if ("secure" in opts && !!spec.secure !== !!opts.secure) continue;
+      if ("httpOnly" in opts && !!spec.httpOnly !== !!opts.httpOnly) continue;
+      if ("domain" in opts && spec.domain !== opts.domain) continue;
+      return spec;
+    }
+    return null;
+  }
+
+  const sessionSecure = find("__Secure-authjs.session-token", { secure: true, httpOnly: true });
   assert.ok(sessionSecure);
   assert.equal(sessionSecure.path, "/");
   assert.equal(sessionSecure.maxAge, 0);
   assert.equal(sessionSecure.sameSite, "Lax");
-  assert.equal(sessionSecure.secure, true);
-  assert.equal(sessionSecure.httpOnly, true);
-  assert.match(formatSetCookie(sessionSecure), /Path=\//);
-  assert.match(formatSetCookie(sessionSecure), /Max-Age=0/);
-  assert.match(formatSetCookie(sessionSecure), /SameSite=Lax/);
   assert.match(formatSetCookie(sessionSecure), /Secure/);
   assert.match(formatSetCookie(sessionSecure), /HttpOnly/);
 
-  const sessionDev = specFor("authjs.session-token", { httpOnly: true, secure: false });
+  const sessionDev = find("authjs.session-token", { httpOnly: true, secure: false });
   assert.ok(sessionDev);
-  assert.equal(sessionDev.path, "/");
   assert.equal(sessionDev.maxAge, 0);
-  assert.equal(sessionDev.httpOnly, true);
   assert.equal(!!sessionDev.secure, false);
 
-  const demo = specFor(DEMO_COOKIE, { secure: false, httpOnly: false });
+  const demo = find(DEMO_COOKIE, { secure: false, httpOnly: false });
   assert.ok(demo);
   assert.equal(demo.path, "/");
   assert.equal(demo.maxAge, 0);
-  assert.equal(demo.sameSite, "Lax");
-  assert.equal(!!demo.httpOnly, false);
-  const demoLine = formatSetCookie(demo);
-  assert.match(demoLine, /mcubed-demo-mode=;/);
-  assert.match(demoLine, /Path=\//);
-  assert.match(demoLine, /Max-Age=0/);
-  assert.match(demoLine, /SameSite=Lax/);
-  assert.doesNotMatch(demoLine, /HttpOnly/);
+  assert.doesNotMatch(formatSetCookie(demo), /HttpOnly/);
 });
 
-test("www vs apex host-only cookies are both expired and the signed-out marker is stamped", function () {
+test("(iii) logout response expires every session cookie variant and sets a host-only short marker", function () {
   const hosts = cookieHostsFor("www.askmike.tools");
   assert.ok(hosts.indexOf(undefined) >= 0);
   assert.ok(hosts.indexOf("www.askmike.tools") >= 0);
   assert.ok(hosts.indexOf("askmike.tools") >= 0);
   assert.ok(hosts.indexOf(".askmike.tools") >= 0);
 
-  const apex = specFor("__Secure-authjs.session-token", {
-    secure: true,
-    httpOnly: true,
-    domain: "askmike.tools",
-  });
-  const www = specFor("__Secure-authjs.session-token", {
-    secure: true,
-    httpOnly: true,
-    domain: "www.askmike.tools",
-  });
-  const dotted = specFor("__Secure-authjs.session-token", {
-    secure: true,
-    httpOnly: true,
-    domain: ".askmike.tools",
-  });
-  const hostOnly = specFor("__Secure-authjs.session-token", { secure: true, httpOnly: true, domain: undefined });
-  assert.ok(apex);
-  assert.ok(www);
-  assert.ok(dotted);
-  assert.ok(hostOnly);
-
-  const headers = signOutSetCookieHeaders({ host: "www.askmike.tools", setMarker: true });
-  const joined = headers.join("\n");
-  assert.match(joined, new RegExp(SIGNED_OUT_COOKIE + "=1"));
+  const specs = signOutCookieSpecs({ host: "www.askmike.tools", setMarker: true });
+  const joined = specs.map(formatSetCookie).join("\n");
   assert.match(joined, /__Secure-authjs\.session-token=; Path=\/; Max-Age=0/);
+  assert.match(joined, /authjs\.session-token=; Path=\/; Max-Age=0/);
   assert.match(joined, /mcubed-demo-mode=; Path=\/; Max-Age=0/);
-});
+  assert.match(joined, /Domain=askmike\.tools/);
+  assert.match(joined, /Domain=www\.askmike\.tools/);
+  assert.match(joined, /Domain=\.askmike\.tools/);
 
-test("old /login bounce: leftover session + signed-out marker must stay on /login", function () {
-  const oldBounce =
-    loginGateRedirect({ path: "/login", loggedIn: true, tenantId: "yb", signedOut: false }) === "/" &&
-    loginGateRedirect({ path: "/login", loggedIn: true, tenantId: "yb", signedOut: true }) === "/";
-  assert.equal(oldBounce, false, "signed-out Demo must not bounce /login → /");
+  const markers = specs.filter(function (spec) {
+    return spec.name === SIGNED_OUT_COOKIE && spec.value === "1";
+  });
+  assert.ok(markers.length >= 1);
+  for (let i = 0; i < markers.length; i++) {
+    assert.equal(markers[i].domain, undefined, "marker must be host-only");
+    assert.ok(markers[i].maxAge >= 60 && markers[i].maxAge <= 300);
+  }
+  assert.ok(SIGNED_OUT_MAX_AGE >= 60 && SIGNED_OUT_MAX_AGE <= 300);
 
-  assert.equal(
-    loginGateRedirect({ path: "/login", loggedIn: true, tenantId: "t1", signedOut: false }),
-    "/"
-  );
-  assert.equal(
-    loginGateRedirect({ path: "/login", loggedIn: true, tenantId: "t1", signedOut: true }),
-    null
-  );
-  assert.equal(
-    loginGateRedirect({ path: "/login", loggedIn: false, tenantId: "", signedOut: true }),
-    null
-  );
-  assert.equal(
-    loginGateRedirect({ path: "/login", loggedIn: false, signedOut: false }),
-    null
-  );
-  assert.equal(
-    loginGateRedirect({ path: "/login", loggedIn: true, tenantId: "", signedOut: false }),
-    "/login/select-tenant"
-  );
-  assert.equal(
-    loginGateRedirect({
-      path: "/login/continue",
-      loggedIn: false,
-      tenantId: "t1",
-      signedOut: true,
-    }),
-    "/login"
-  );
-
-  const mw = read("middleware.ts");
-  assert.match(mw, /function signedOutResponse/);
-  assert.match(mw, /hasSignedOutMarker/);
-  assert.doesNotMatch(mw, /export default auth\(/);
-  assert.match(read("app/lib/format/useDashCacheSession.ts"), /window\.location\.replace\(SIGN_OUT_PATH\)/);
-});
-
-test("demo marker alone does not authenticate; session GET is empty after sign-out", function () {
-  assert.equal(hasSignedOutMarker("1"), true);
-  assert.equal(hasSignedOutMarker("0"), false);
-  assert.equal(hasSignedOutMarker(""), false);
-  assert.equal(hasSignedOutMarker(undefined), false);
-  assert.equal(
-    hasSignedOutMarkerFromCookieHeader("mcubed-demo-mode=1; authjs.session-token=abc"),
-    false
-  );
-  assert.equal(
-    hasSignedOutMarkerFromCookieHeader("mcubed-demo-mode=1; askmike-signed-out=1"),
-    true
-  );
-  assert.equal(authSessionShouldReturnEmpty({ signedOut: false }), false);
-  assert.equal(authSessionShouldReturnEmpty({ signedOut: true, pathname: "/api/auth/session" }), true);
-  assert.equal(authSessionShouldReturnEmpty({ signedOut: true, pathname: "/api/auth/signin" }), false);
-});
-
-test("logout route clears cookies then 303s to /login; client hard-navigates; jwt skips demo write after sign-out", function () {
   const logout = read("app/api/auth/logout/route.ts");
   assert.match(logout, /applySignOutCookiesToHeaders/);
   assert.match(logout, /setMarker:\s*true/);
-  assert.match(logout, /NextResponse\.redirect/);
   assert.match(logout, /303/);
-  assert.match(logout, /SIGN_OUT_REDIRECT/);
-  assert.match(logout, /export function GET/);
-  assert.match(logout, /export function POST/);
+  assert.equal(SIGN_OUT_PATH, "/api/auth/logout");
+  assert.equal(SIGN_OUT_REDIRECT, "/login");
+});
+
+test("(i) Domain=askmike.tools marker is expired on login/continue and continue is not sent back to /login", function () {
+  const host = "askmike.tools";
+  const specs = signedOutMarkerClearSpecs(host);
+  const domains: (string | undefined)[] = [];
+  for (let i = 0; i < specs.length; i++) {
+    assert.equal(specs[i].name, SIGNED_OUT_COOKIE);
+    assert.equal(specs[i].value, "");
+    assert.equal(specs[i].maxAge, 0);
+    assert.equal(specs[i].path, "/");
+    if (domains.indexOf(specs[i].domain) < 0) domains.push(specs[i].domain);
+  }
+  assert.ok(domains.indexOf(undefined) >= 0, "host-only expire");
+  assert.ok(domains.indexOf("askmike.tools") >= 0, "Domain=askmike.tools expire");
+  assert.ok(domains.indexOf(".askmike.tools") >= 0, "Domain=.askmike.tools expire");
+  assert.ok(domains.indexOf("www.askmike.tools") >= 0, "Domain=www.askmike.tools expire");
+
+  const lines = successfulLoginSetCookieHeaders(host);
+  assert.ok(headerHas(lines, /askmike-signed-out=; Path=\/; Max-Age=0/));
+  assert.ok(headerHas(lines, /Domain=askmike\.tools/));
+  assert.ok(headerHas(lines, /Domain=\.askmike\.tools/));
+  assert.ok(headerHas(lines, /Domain=www\.askmike\.tools/));
+  assert.equal(
+    headerHas(lines, /askmike-signed-out=1/),
+    false,
+    "login must expire the marker, not re-set it"
+  );
+
+  const store = collectSetCookies({ lines: [] });
+  expireSignedOutMarkerInStore(store, host);
+  const stored = store.lines.join("\n");
+  assert.match(stored, /askmike-signed-out=; Path=\/; Max-Age=0/);
+  assert.match(stored, /Domain=askmike\.tools/);
+  assert.match(stored, /Domain=\.askmike\.tools/);
+  assert.match(stored, /Domain=www\.askmike\.tools/);
+  assert.doesNotMatch(stored, /askmike-signed-out=1/);
+
+  // d5f0df7 loginAction called signedOutMarkerClearSpecs() with no host, which
+  // only expired the host-only copy. Domain=askmike.tools leftovers survived.
+  const noHost = signedOutMarkerClearSpecs();
+  const noHostDomains = noHost.map(function (spec) {
+    return spec.domain;
+  });
+  assert.ok(
+    noHostDomains.indexOf("askmike.tools") >= 0,
+    "even a missing Host still expires Domain=askmike.tools leftovers"
+  );
+
+  assert.equal(
+    loginGateRedirect({
+      path: "/login/continue",
+      method: "GET",
+      loggedIn: true,
+      tenantId: "yb",
+      signedOut: true,
+    }),
+    null,
+    "valid session + leftover marker must not redirect continue → /login"
+  );
+  assert.equal(
+    loginGateRedirect({
+      path: "/login",
+      method: "POST",
+      loggedIn: false,
+      signedOut: true,
+    }),
+    null,
+    "POST /login must ignore the marker"
+  );
+
+  const loginAction = read("app/login/actions.ts");
+  assert.match(loginAction, /headers\(\)\.get\(\s*["']host["']\s*\)/);
+  assert.match(loginAction, /expireSignedOutMarkerInStore\(\s*cookies\(\),\s*host\s*\)/);
+  assert.doesNotMatch(loginAction, /signedOutMarkerClearSpecs\(\s*\)/);
+  assert.doesNotMatch(loginAction, /restoreSignedOutMarker/);
+  assert.doesNotMatch(loginAction, /SIGNED_OUT_COOKIE,\s*"1"/);
+
+  const continuePage = read("app/login/continue/page.tsx");
+  assert.match(continuePage, /expireSignedOutMarkerInStore\(\s*cookies\(\),\s*host\s*\)/);
+  assert.match(continuePage, /headers\(\)\.get\(\s*["']host["']\s*\)/);
+});
+
+test("(ii) middleware with a stale marker plus a valid session lets /login/continue and / through", function () {
+  assert.equal(
+    loginGateRedirect({
+      path: "/login/continue",
+      method: "GET",
+      loggedIn: true,
+      tenantId: "yb",
+      signedOut: true,
+    }),
+    null,
+    "stale marker must not bounce a valid session off /login/continue"
+  );
+  assert.equal(
+    loginGateRedirect({
+      path: "/login",
+      method: "GET",
+      loggedIn: true,
+      tenantId: "yb",
+      signedOut: true,
+    }),
+    null,
+    "GET /login with a marker stays on the form (does not bounce to /)"
+  );
+  assert.equal(
+    loginGateRedirect({
+      path: "/login",
+      method: "GET",
+      loggedIn: true,
+      tenantId: "yb",
+      signedOut: false,
+    }),
+    "/"
+  );
+
+  const mw = read("middleware.ts");
+  assert.doesNotMatch(mw, /function signedOutResponse/);
+  assert.doesNotMatch(mw, /setMarker:\s*true/);
+  assert.doesNotMatch(mw, /return signedOutResponse\(req\)/);
+  assert.doesNotMatch(mw, /if \(hasSignedOutMarker[\s\S]{0,200}return signedOutResponse/);
+  assert.match(mw, /loginGateRedirect/);
+  assert.match(mw, /method:\s*req\.method/);
+  assert.match(mw, /authMiddleware\(req,\s*event\)/);
+  assert.match(mw, /applySignedOutMarkerExpireToHeaders/);
+});
+
+test("(iv) nothing other than logout sets the signed-out marker", function () {
+  const setMarker = /setMarker:\s*true/;
+  assert.match(read("app/api/auth/logout/route.ts"), setMarker);
+
+  const others = [
+    "middleware.ts",
+    "app/api/auth/[...nextauth]/route.ts",
+    "app/login/actions.ts",
+    "auth.ts",
+    "app/login/continue/page.tsx",
+    "app/lib/format/useDashCacheSession.ts",
+  ];
+  for (let i = 0; i < others.length; i++) {
+    const src = read(others[i]);
+    assert.doesNotMatch(src, setMarker, others[i] + " must not set the marker");
+  }
+
+  const sets = signedOutMarkerSetSpecs();
+  for (let i = 0; i < sets.length; i++) {
+    assert.equal(sets[i].domain, undefined);
+    assert.equal(sets[i].value, "1");
+    assert.ok(sets[i].maxAge >= 60 && sets[i].maxAge <= 300);
+  }
+});
+
+test("jwt demo cookie writes only on login/update with a valid token", function () {
+  assert.equal(jwtMayWriteDemoCookie({ hasUser: true, userId: "u1", username: "Demo" }), true);
+  assert.equal(jwtMayWriteDemoCookie({ hasUser: false, trigger: "update", userId: "u1" }), true);
+  assert.equal(jwtMayWriteDemoCookie({ hasUser: false, trigger: undefined, userId: "u1", username: "Demo" }), false);
+  assert.equal(jwtMayWriteDemoCookie({ hasUser: false, userId: "", username: "" }), false);
+
+  const auth = read("auth.ts");
+  assert.match(auth, /jwtMayWriteDemoCookie/);
+  assert.match(auth, /expireSignedOutMarkerInStore\(\s*cookies\(\),\s*requestHost\(\)\s*\)/);
 
   const client = read("app/lib/format/useDashCacheSession.ts");
   assert.match(client, /window\.location\.replace\(SIGN_OUT_PATH\)/);
-  assert.match(client, /clearStoredDemoMode/);
   assert.doesNotMatch(client, /signOut\s*\(/);
-  assert.equal(SIGN_OUT_PATH, "/api/auth/logout");
-  assert.equal(SIGN_OUT_REDIRECT, "/login");
-
-  const auth = read("auth.ts");
-  assert.match(auth, /signedOutFromCookieStore\(\)/);
-  assert.match(auth, /if \(signedOutFromCookieStore\(\)\) return;/);
-  assert.match(auth, /clearSignedOutMarkerCookie\(\)/);
-
-  const mw = read("middleware.ts");
-  assert.match(mw, /loginGateRedirect/);
-  assert.match(mw, /SIGNED_OUT_COOKIE/);
-  assert.match(mw, /function signedOutResponse/);
-  assert.match(mw, /hasSignedOutMarker\(req\.cookies\.get\(SIGNED_OUT_COOKIE\)\?\.value\)/);
-  assert.match(mw, /return authMiddleware\(req, event\)/);
-  assert.doesNotMatch(mw, /export default auth\(/);
 
   const handlers = read("app/api/auth/[...nextauth]/route.ts");
-  assert.match(handlers, /authSessionShouldReturnEmpty/);
-  assert.match(handlers, /NextResponse\.json\(\{\}\)/);
+  assert.doesNotMatch(handlers, /setMarker:\s*true/);
+  assert.doesNotMatch(handlers, /authSessionShouldReturnEmpty/);
 
   const loginPage = read("app/login/page.tsx");
   assert.doesNotMatch(loginPage, /searchParams/);
   assert.doesNotMatch(loginPage, /useEffect/);
-  assert.doesNotMatch(loginPage, /signIn\(/);
-  assert.doesNotMatch(loginPage, /demo=/);
   assert.match(loginPage, /loginAction/);
-
-  const loginAction = read("app/login/actions.ts");
-  assert.match(loginAction, /clearSignedOutMarker/);
-  assert.match(loginAction, /restoreSignedOutMarker/);
-  assert.match(loginAction, /redirectTo: "\/login\/continue"/);
 });

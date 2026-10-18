@@ -1,14 +1,12 @@
 /**
  * Sign-out cookie contract.
  *
- * Auth.js JWT sessions are host-only cookies (`authjs.session-token` in HTTP
- * and `__Secure-authjs.session-token` on HTTPS). Demo Mode also writes
- * `mcubed-demo-mode` from the JWT callback and from `document.cookie`.
- * A leftover session cookie after Sign out bounces `/login` → `/`.
- *
- * Expire every name/path/domain/secure/sameSite variant that login and Demo
- * Mode actually set, then stamp a signed-out marker so a racing
- * `GET /api/auth/session` cannot revive the JWT.
+ * Root fix: expire every Auth.js / Demo Mode cookie variant, hard-navigate to
+ * /login, and never `cookies().set()` the demo flag during sign-out or without
+ * a session token. A short host-only signed-out marker is set ONLY by
+ * `/api/auth/logout` so a racing leftover JWT cannot bounce GET /login → `/`.
+ * Successful login expires every marker variant (including leftover Domain=
+ * copies from older builds).
  */
 
 import { DEMO_COOKIE } from "../demo/persist";
@@ -17,7 +15,8 @@ import { LEGAL_PUBLIC_SITE } from "../legal/publicPaths";
 export const SIGN_OUT_PATH = "/api/auth/logout";
 export const SIGN_OUT_REDIRECT = "/login";
 export const SIGNED_OUT_COOKIE = "askmike-signed-out";
-export const SIGNED_OUT_MAX_AGE = 60 * 60 * 24 * 7;
+/** Host-only race window after logout. Not long-lived. */
+export const SIGNED_OUT_MAX_AGE = 120;
 
 /** Auth.js v5 (+ v4 legacy) cookies the credentials login path can set. */
 export const AUTHJS_COOKIE_BASES = [
@@ -45,6 +44,22 @@ export type SignOutCookieSpec = {
   domain?: string;
 };
 
+export type CookieStoreLike = {
+  set: (
+    name: string,
+    value: string,
+    options: {
+      path?: string;
+      maxAge?: number;
+      sameSite?: "lax" | "strict" | "none";
+      secure?: boolean;
+      httpOnly?: boolean;
+      domain?: string;
+      expires?: Date;
+    }
+  ) => unknown;
+};
+
 export function hasSignedOutMarker(value: string | null | undefined): boolean {
   return String(value == null ? "" : value).trim() === "1";
 }
@@ -59,51 +74,41 @@ export function hasSignedOutMarkerFromCookieHeader(header: string | null | undef
   return false;
 }
 
-/** `/login` must stay on the form after an explicit sign-out, even with a leftover JWT. */
+/**
+ * Login-gate redirects. The signed-out marker only suppresses the GET /login
+ * leftover-JWT bounce. POST /login and /login/continue ignore it.
+ */
 export function loginGateRedirect(opts: {
   path: string;
+  method?: string;
   loggedIn: boolean;
   tenantId?: string | null;
   signedOut: boolean;
 }): string | null {
   const path = String(opts.path || "");
+  const method = String(opts.method || "GET").toUpperCase();
   if (!path.startsWith("/login")) return null;
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
-    return opts.loggedIn && !opts.signedOut ? null : "/login";
+    return opts.loggedIn ? null : "/login";
   }
+  if (method !== "GET") return null;
   if (opts.signedOut) return null;
   if (opts.loggedIn && String(opts.tenantId || "").trim()) return "/";
   if (opts.loggedIn) return "/login/select-tenant";
   return null;
 }
 
-export function authSessionShouldReturnEmpty(opts: { signedOut: boolean; pathname?: string }): boolean {
-  if (!opts.signedOut) return false;
-  const path = String(opts.pathname || "/api/auth/session");
-  if (isAuthjsSignInPath(path)) return false;
-  return isAuthjsSessionPath(path) || isAuthjsSignOutPath(path);
-}
-
-export function isAuthjsSessionPath(pathname: string): boolean {
-  return pathname === "/api/auth/session" || pathname.indexOf("/api/auth/session") === 0;
-}
-
-export function isAuthjsSignOutPath(pathname: string): boolean {
-  return pathname === "/api/auth/signout" || pathname.indexOf("/api/auth/signout") === 0;
-}
-
-export function isAuthjsSignInPath(pathname: string): boolean {
-  return (
-    pathname === "/api/auth/signin" ||
-    pathname.indexOf("/api/auth/signin") === 0 ||
-    pathname.indexOf("/api/auth/callback") === 0
-  );
-}
-
 export function cookieHostsFor(hostHeader: string | null | undefined): (string | undefined)[] {
   const host = String(hostHeader || "").split(":")[0].trim().toLowerCase();
   const out: (string | undefined)[] = [undefined];
-  if (!host || host === "localhost" || host.indexOf(".") < 0) return out;
+  if (!host || host === "localhost" || host.indexOf(".") < 0) {
+    if (LEGAL_PUBLIC_SITE && LEGAL_PUBLIC_SITE.indexOf(".") > 0) {
+      pushUnique(out, LEGAL_PUBLIC_SITE);
+      pushUnique(out, "." + LEGAL_PUBLIC_SITE);
+      pushUnique(out, "www." + LEGAL_PUBLIC_SITE);
+    }
+    return out;
+  }
   pushUnique(out, host);
   const parts = host.split(".");
   const apex = parts.length >= 2 ? parts.slice(-2).join(".") : host;
@@ -163,13 +168,10 @@ function expireAttrs(name: string): { secure?: boolean; httpOnly?: boolean }[] {
   return [{}, { secure: true }];
 }
 
-export function signOutCookieSpecs(opts?: {
-  host?: string | null;
-  setMarker?: boolean;
-}): SignOutCookieSpec[] {
+export function sessionExpireCookieSpecs(host?: string | null): SignOutCookieSpec[] {
   const specs: SignOutCookieSpec[] = [];
   const names = authCookieNamesToClear();
-  const hosts = cookieHostsFor(opts && opts.host);
+  const hosts = cookieHostsFor(host);
   for (let i = 0; i < names.length; i++) {
     const name = names[i];
     const attrs = expireAttrs(name);
@@ -190,31 +192,31 @@ export function signOutCookieSpecs(opts?: {
       }
     }
   }
-  if (opts && opts.setMarker) {
-    const markerHosts = cookieHostsFor(opts.host);
-    for (let h = 0; h < markerHosts.length; h++) {
-      specs.push({
-        name: SIGNED_OUT_COOKIE,
-        value: "1",
-        path: "/",
-        maxAge: SIGNED_OUT_MAX_AGE,
-        sameSite: "Lax",
-        domain: markerHosts[h],
-      });
-      specs.push({
-        name: SIGNED_OUT_COOKIE,
-        value: "1",
-        path: "/",
-        maxAge: SIGNED_OUT_MAX_AGE,
-        sameSite: "Lax",
-        secure: true,
-        domain: markerHosts[h],
-      });
-    }
-  }
   return specs;
 }
 
+/** Host-only marker. Logout is the only writer. */
+export function signedOutMarkerSetSpecs(): SignOutCookieSpec[] {
+  return [
+    {
+      name: SIGNED_OUT_COOKIE,
+      value: "1",
+      path: "/",
+      maxAge: SIGNED_OUT_MAX_AGE,
+      sameSite: "Lax",
+    },
+    {
+      name: SIGNED_OUT_COOKIE,
+      value: "1",
+      path: "/",
+      maxAge: SIGNED_OUT_MAX_AGE,
+      sameSite: "Lax",
+      secure: true,
+    },
+  ];
+}
+
+/** Expire host-only and every Domain= leftover from older builds. */
 export function signedOutMarkerClearSpecs(host?: string | null): SignOutCookieSpec[] {
   const specs: SignOutCookieSpec[] = [];
   const hosts = cookieHostsFor(host);
@@ -240,6 +242,22 @@ export function signedOutMarkerClearSpecs(host?: string | null): SignOutCookieSp
   return specs;
 }
 
+export function signOutCookieSpecs(opts?: {
+  host?: string | null;
+  setMarker?: boolean;
+}): SignOutCookieSpec[] {
+  const specs = sessionExpireCookieSpecs(opts && opts.host);
+  if (opts && opts.setMarker) {
+    const marker = signedOutMarkerSetSpecs();
+    for (let i = 0; i < marker.length; i++) specs.push(marker[i]);
+  }
+  return specs;
+}
+
+export function successfulLoginSetCookieHeaders(host?: string | null): string[] {
+  return signedOutMarkerClearSpecs(host).map(formatSetCookie);
+}
+
 export function formatSetCookie(spec: SignOutCookieSpec): string {
   let line = spec.name + "=" + spec.value + "; Path=" + spec.path;
   line += "; Max-Age=" + spec.maxAge;
@@ -258,16 +276,70 @@ export function signOutSetCookieHeaders(opts?: { host?: string | null; setMarker
   return lines;
 }
 
+export function applySetCookieSpecsToHeaders(
+  headers: { append(name: string, value: string): void },
+  specs: SignOutCookieSpec[]
+) {
+  for (let i = 0; i < specs.length; i++) headers.append("Set-Cookie", formatSetCookie(specs[i]));
+}
+
 export function applySignOutCookiesToHeaders(
   headers: { append(name: string, value: string): void },
   opts?: { host?: string | null; setMarker?: boolean }
 ) {
-  const lines = signOutSetCookieHeaders(opts);
-  for (let i = 0; i < lines.length; i++) headers.append("Set-Cookie", lines[i]);
+  applySetCookieSpecsToHeaders(headers, signOutCookieSpecs(opts));
+}
+
+export function applySignedOutMarkerExpireToHeaders(
+  headers: { append(name: string, value: string): void },
+  host?: string | null
+) {
+  applySetCookieSpecsToHeaders(headers, signedOutMarkerClearSpecs(host));
+}
+
+export function applyCookieSpecsToStore(store: CookieStoreLike, specs: SignOutCookieSpec[]) {
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i];
+    const options: {
+      path: string;
+      maxAge: number;
+      sameSite: "lax";
+      secure?: boolean;
+      httpOnly?: boolean;
+      domain?: string;
+      expires?: Date;
+    } = {
+      path: spec.path,
+      maxAge: spec.maxAge,
+      sameSite: "lax",
+    };
+    if (spec.maxAge === 0) options.expires = new Date(0);
+    if (spec.secure) options.secure = true;
+    if (spec.httpOnly) options.httpOnly = true;
+    if (spec.domain) options.domain = spec.domain;
+    store.set(spec.name, spec.value, options);
+  }
+}
+
+/** Login / continue / jwt-on-user must expire every leftover Domain= marker. */
+export function expireSignedOutMarkerInStore(store: CookieStoreLike, host?: string | null) {
+  applyCookieSpecsToStore(store, signedOutMarkerClearSpecs(host));
 }
 
 export function safeSignOutRedirect(raw: string | null | undefined): string {
   const value = String(raw || "").trim();
   if (value === SIGN_OUT_REDIRECT || value.indexOf(SIGN_OUT_REDIRECT + "?") === 0) return value;
   return SIGN_OUT_REDIRECT;
+}
+
+export function jwtMayWriteDemoCookie(opts: {
+  hasUser?: boolean;
+  trigger?: string;
+  userId?: unknown;
+  username?: unknown;
+}): boolean {
+  const id = String(opts.userId == null ? "" : opts.userId).trim();
+  const name = String(opts.username == null ? "" : opts.username).trim();
+  if (!opts.hasUser && !id && !name) return false;
+  return !!opts.hasUser || opts.trigger === "update";
 }

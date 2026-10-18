@@ -13,14 +13,14 @@ import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, parseDemoFlag } from "./app/lib/demo/persist";
 import { isForcedDemoUser } from "./app/lib/demo/forceFlag";
 import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/sessionFlag";
-import { hasSignedOutMarker, SIGNED_OUT_COOKIE, signedOutMarkerClearSpecs } from "./app/lib/auth/signOutCookies";
+import { expireSignedOutMarkerInStore, jwtMayWriteDemoCookie } from "./app/lib/auth/signOutCookies";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
 import { resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
 import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
 import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 function membershipRoleForTenant(memberships: MembershipTenant[], tenantId: string | null) {
   const id = String(tenantId || "").trim();
@@ -66,35 +66,23 @@ function readDemoCookieRaw(): string | undefined {
   }
 }
 
-function signedOutFromCookieStore() {
+function requestHost() {
   try {
-    return hasSignedOutMarker(cookies().get(SIGNED_OUT_COOKIE)?.value);
+    return headers().get("host");
   } catch {
-    return false;
+    return null;
   }
 }
 
 function clearSignedOutMarkerCookie() {
   try {
-    const store = cookies();
-    const specs = signedOutMarkerClearSpecs();
-    for (let i = 0; i < specs.length; i++) {
-      const spec = specs[i];
-      store.set(spec.name, "", {
-        path: spec.path,
-        maxAge: 0,
-        sameSite: "lax",
-        secure: spec.secure,
-        domain: spec.domain,
-      });
-    }
+    expireSignedOutMarkerInStore(cookies(), requestHost());
   } catch {
     /* GET / pages cannot always mutate cookies */
   }
 }
 
 function writeDemoCookie(enabled: boolean) {
-  if (signedOutFromCookieStore()) return;
   try {
     cookies().set(DEMO_COOKIE, demoCookieStoreValue(enabled), {
       path: "/",
@@ -305,7 +293,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         cookieValue: readDemoCookieRaw(),
       });
       token.demoMode = resolved.demoMode;
-      if (resolved.shouldWriteCookie) writeDemoCookie(resolved.demoMode);
+      if (
+        resolved.shouldWriteCookie &&
+        jwtMayWriteDemoCookie({
+          hasUser: !!user,
+          trigger: trigger,
+          userId: token.userId,
+          username: token.username,
+        })
+      ) {
+        writeDemoCookie(resolved.demoMode);
+      }
       if (trigger === "update" && session && typeof session === "object") {
         if (!("tenantId" in session)) return token;
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();

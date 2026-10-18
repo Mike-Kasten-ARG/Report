@@ -10,7 +10,7 @@ import {
 } from "./app/lib/nav/tabs";
 import { canAccessProduct } from "./app/lib/auth/productAccess";
 import {
-  applySignOutCookiesToHeaders,
+  applySignedOutMarkerExpireToHeaders,
   hasSignedOutMarker,
   loginGateRedirect,
   SIGNED_OUT_COOKIE,
@@ -47,28 +47,6 @@ function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathna
   return NextResponse.redirect(url);
 }
 
-function signedOutResponse(req: NextRequest) {
-  const path = req.nextUrl.pathname;
-  const host = req.headers.get("host");
-  function withClears(res: NextResponse) {
-    applySignOutCookiesToHeaders(res.headers, { host: host, setMarker: true });
-    return res;
-  }
-  if (PUBLIC_BRAND_ASSETS.has(path) || path.startsWith("/brand/") || isPublicLegalPath(path)) {
-    return withClears(NextResponse.next());
-  }
-  if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
-    return withClears(redirectTo(req, "/login"));
-  }
-  if (path.startsWith("/login")) {
-    return withClears(NextResponse.next());
-  }
-  if (path.startsWith("/api/")) {
-    return withClears(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
-  }
-  return withClears(redirectTo(req, "/login"));
-}
-
 function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } | undefined) {
   return {
     isMaster: !!(user && user.isMaster),
@@ -93,7 +71,7 @@ function productAccess(user: {
 type AppMiddleware = (
   req: NextRequest,
   event: NextFetchEvent
-) => ReturnType<typeof signedOutResponse> | void | Promise<unknown>;
+) => NextResponse | void | Promise<unknown>;
 
 const authMiddleware = auth((req) => {
   const path = req.nextUrl.pathname;
@@ -106,15 +84,28 @@ const authMiddleware = auth((req) => {
   const loggedIn = !!(user && (user.userId || user.username));
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
   const isMaster = !!(user && user.isMaster);
+  const signedOut = hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value);
 
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
-    const gate = loginGateRedirect({ path: path, loggedIn: loggedIn, tenantId: tenantId, signedOut: false });
+    const gate = loginGateRedirect({
+      path: path,
+      method: req.method,
+      loggedIn: loggedIn,
+      tenantId: tenantId,
+      signedOut: signedOut,
+    });
     if (gate) return redirectTo(req, gate);
     return;
   }
 
   if (path.startsWith("/login")) {
-    const gate = loginGateRedirect({ path: path, loggedIn: loggedIn, tenantId: tenantId, signedOut: false });
+    const gate = loginGateRedirect({
+      path: path,
+      method: req.method,
+      loggedIn: loggedIn,
+      tenantId: tenantId,
+      signedOut: signedOut,
+    });
     if (gate) return redirectTo(req, gate);
     return;
   }
@@ -192,11 +183,14 @@ const authMiddleware = auth((req) => {
   }
 }) as AppMiddleware;
 
-export default function middleware(req: NextRequest, event: NextFetchEvent) {
-  if (hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value)) {
-    return signedOutResponse(req);
+export default async function middleware(req: NextRequest, event: NextFetchEvent) {
+  const result = await Promise.resolve(authMiddleware(req, event));
+  if (req.nextUrl.pathname.startsWith("/login/continue")) {
+    const res = result instanceof NextResponse ? result : NextResponse.next();
+    applySignedOutMarkerExpireToHeaders(res.headers, req.headers.get("host"));
+    return res;
   }
-  return authMiddleware(req, event);
+  return result;
 }
 
 export const config = {
