@@ -44,16 +44,78 @@ export function companyCollectionsFromPosition(position: OpenArPosition, href: s
   });
 }
 
-export async function predictCollections(ctx: PredictContext): Promise<Prediction[]> {
-  const sql = getSql();
+export function customerCollectionsFromRows(
+  rows: Array<Record<string, unknown>>,
+  hrefFor: (cust: string) => string
+): Prediction[] {
+  const out: Prediction[] = [];
+  const list = Array.isArray(rows) ? rows : [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i] || {};
+    const input = {
+      openAr: Number(row.open_ar) || 0,
+      overdue: Number(row.overdue) || 0,
+      currentAge: Number(row.current_age) || 0,
+      aged61: Number(row.aged_61) || 0,
+      aged91: Number(row.aged_91) || 0,
+    };
+    const score = collectionsAcceleration(input);
+    if (score < 50) continue;
+    const name = String(row.name || row.cust || "Customer").trim();
+    const cust = String(row.cust || "").trim();
+    const overduePct = input.openAr > 0 ? input.overdue / input.openAr : 0;
+    out.push(
+      makePrediction({
+        type: "collections",
+        typeLabel: "Collections risk",
+        subjectKey: cust || name,
+        title: "Forecast collections risk · " + name,
+        forecast:
+          name +
+          " looks like aging is accelerating — new invoices are still landing while older balances sit past due.",
+        confidencePct: score,
+        drivers: [
+          "Open AR " + moneyLabel(input.openAr) + " · overdue " + moneyLabel(input.overdue) + " (" + pctLabel(overduePct, 0) + ")",
+          "0–30 invoice-age " + moneyLabel(input.currentAge) + " still open",
+          "61+ " + moneyLabel(input.aged61) + " · 91+ " + moneyLabel(input.aged91),
+        ],
+        action: "Work AR Open overdue for this account before the next invoice ages.",
+        href: hrefFor(cust),
+        subject: { kind: "customer", key: cust, name: name },
+        metrics: {
+          openAr: input.openAr,
+          overdue: input.overdue,
+          currentAge: input.currentAge,
+          aged61: input.aged61,
+          aged91: input.aged91,
+        },
+      })
+    );
+  }
+  return out;
+}
+
+export async function predictCollections(
+  ctx: PredictContext,
+  preloaded?: { position?: OpenArPosition | null }
+): Promise<Prediction[]> {
   const companyTag = ctx.companyTag;
   const salesman = ctx.salesman && ctx.salesman !== "all" ? ctx.salesman : null;
   const branch = ctx.branch && ctx.branch !== "all" ? ctx.branch : null;
-  const position = await loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }));
+  const openHref = href(ctx, "/ar-ap-dash/open", { overdue: "1" });
+  let position = preloaded && preloaded.position ? preloaded.position : null;
+  if (!position || !position.ready) {
+    position = await loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }));
+  }
   if (!position.ready) {
     throw new Error(position.error || "Collections overdue data unavailable");
   }
-  const rows = await sql`
+  const out: Prediction[] = [];
+  const company = companyCollectionsFromPosition(position, openHref);
+  if (company) out.push(company);
+  try {
+    const sql = getSql();
+    const rows = await sql`
     SELECT
       x.cust,
       x.name,
@@ -129,51 +191,14 @@ export async function predictCollections(ctx: PredictContext): Promise<Predictio
     ORDER BY x.aged_61 DESC, x.overdue DESC
     LIMIT 40
   `;
-
-  const out: Prediction[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const input = {
-      openAr: Number(row.open_ar) || 0,
-      overdue: Number(row.overdue) || 0,
-      currentAge: Number(row.current_age) || 0,
-      aged61: Number(row.aged_61) || 0,
-      aged91: Number(row.aged_91) || 0,
-    };
-    const score = collectionsAcceleration(input);
-    if (score < 50) continue;
-    const name = String(row.name || row.cust || "Customer").trim();
-    const cust = String(row.cust || "").trim();
-    const overduePct = input.openAr > 0 ? input.overdue / input.openAr : 0;
-    out.push(
-      makePrediction({
-        type: "collections",
-        typeLabel: "Collections risk",
-        subjectKey: cust || name,
-        title: "Forecast collections risk · " + name,
-        forecast:
-          name +
-          " looks like aging is accelerating — new invoices are still landing while older balances sit past due.",
-        confidencePct: score,
-        drivers: [
-          "Open AR " + moneyLabel(input.openAr) + " · overdue " + moneyLabel(input.overdue) + " (" + pctLabel(overduePct, 0) + ")",
-          "0–30 invoice-age " + moneyLabel(input.currentAge) + " still open",
-          "61+ " + moneyLabel(input.aged61) + " · 91+ " + moneyLabel(input.aged91),
-        ],
-        action: "Work AR Open overdue for this account before the next invoice ages.",
-        href: href(ctx, "/ar-ap-dash/open", { customer: cust, overdue: "1" }),
-        subject: { kind: "customer", key: cust, name: name },
-        metrics: {
-          openAr: input.openAr,
-          overdue: input.overdue,
-          currentAge: input.currentAge,
-          aged61: input.aged61,
-          aged91: input.aged91,
-        },
+    out.push.apply(
+      out,
+      customerCollectionsFromRows(rows as Array<Record<string, unknown>>, function (cust: string) {
+        return href(ctx, "/ar-ap-dash/open", { customer: cust, overdue: "1" });
       })
     );
+  } catch (_e) {
+    // Company warning from the shared overdue source still stands.
   }
-  const company = companyCollectionsFromPosition(position, href(ctx, "/ar-ap-dash/open", { overdue: "1" }));
-  if (company) out.unshift(company);
   return limitPredictions(out);
 }

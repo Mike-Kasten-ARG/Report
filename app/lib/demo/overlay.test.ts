@@ -795,6 +795,49 @@ test("shared overdue collections and brief AR fields overlay without leaking cus
   assert.equal(payload.overdue[0].total, 40000);
 });
 
+test("margin card and brief prose do not keep M.R. ELECTRIC beside the disguised name", function () {
+  const realName = "M.R. ELECTRIC";
+  const cust = "0002381";
+  const disguised = overlayCustomerName(cust);
+  assert.notEqual(disguised, realName);
+
+  const payload = applyDemoOverlay({
+    mikeBrief: {
+      drivers: ["Forecast (not a fact): Prediction: " + realName + " is on track to keep giving back GP$."],
+      text: realName + " is on track to keep giving back GP$ versus last year.",
+      headline: "Watch " + realName + " and Vale Wholesale Co.",
+    },
+    predictionGroups: [
+      {
+        type: "margin_erosion",
+        typeLabel: "Margin-erosion accounts & SKUs",
+        items: [
+          {
+            title: "Forecast margin erosion · " + realName,
+            forecast: "Prediction: " + realName + " is on track to keep giving back GP$ versus last year if the YTD drop continues.",
+            action: "Open the Margin Report and price-review this account.",
+            dataUsed: ["YTD GP$ $8,800 · " + realName],
+            subject: { kind: "customer", key: cust, name: realName },
+            metrics: { sales: 12000, drop: -2200 },
+          },
+        ],
+      },
+    ],
+    topCustomers: [{ cust: cust, name: realName, label: realName, margin: 8800, sales: 12000 }],
+  });
+
+  const blob = JSON.stringify(payload);
+  assert.equal(blob.indexOf(realName), -1);
+  assert.equal(payload.topCustomers[0].name, disguised);
+  assert.equal(payload.topCustomers[0].label, disguised);
+  assert.equal(payload.topCustomers[0].margin, 8800);
+  const escaped = disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert.match(payload.predictionGroups[0].items[0].forecast, new RegExp(escaped));
+  assert.match(payload.mikeBrief.drivers[0], new RegExp(escaped));
+  assert.equal(payload.mikeBrief.drivers[0].indexOf(realName), -1);
+  assert.equal(payload.mikeBrief.text.indexOf(realName), -1);
+});
+
 test("demo overlay never ALTERs warehouse tables", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);

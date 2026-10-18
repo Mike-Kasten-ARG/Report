@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import "./openArOverdue.test.ts";
+import "./predictive/cash.test.ts";
 import { BRIEF_CORE_MONEY_SQL, BRIEF_CORE_QUERY_CONTRACT } from "./executiveOverviewCore";
 import {
   executiveOverviewLoadMode,
