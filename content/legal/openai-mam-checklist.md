@@ -17,7 +17,3 @@ Customer materials currently assume **OpenAI API** with **default** abuse-monito
 - **No-training** is described only as **OpenAI’s stated API policy**, not as an MCubed warranty.  
 - **Abuse-monitoring logs** may exist under vendor defaults.  
 - **MAM / ZDR** are **not claimed**.
-
----
-
-**Owner:** Mike · legal/security contact: info@mcubedbi.net
