@@ -39,7 +39,8 @@ export async function loadOpenOrderDrilldown(
   const sm = salesmanByTenantUnnest(scope);
   const companyTag = scope.primary.tag;
   const sql = getSql();
-  const incomingQ = Object.assign({}, parseOpenOrderQuery(request, null), {
+  const sessionSalesmanScope = scope.mode === "combined" ? null : options && options.salesmanScope;
+  const incomingQ = Object.assign({}, parseOpenOrderQuery(request, sessionSalesmanScope), {
     companyTag: companyTag,
   });
   const incomingCustomer = incomingQ.customer;

@@ -21,9 +21,14 @@ export async function GET(request: Request) {
     const scope = scoped.scope;
     const tenantTags = scope.tenantTags;
     const sm = salesmanByTenantUnnest(scope);
+    const salesmanScope = scope.mode === "combined" ? null : scoped.salesmanScope;
     const format = parseExportFormat(request);
     if (format) {
-      const data: any = await loadArDrilldown(request, "ar-open", { allRows: true });
+      const data: any = await loadArDrilldown(request, "ar-open", {
+        allRows: true,
+        scope: scope,
+        salesmanScope: salesmanScope,
+      });
       const rows = Array.isArray(data.rows) ? data.rows : [];
       const truncated = Number(data.totalRows || 0) > rows.length;
       return respondTableExport({
@@ -31,6 +36,8 @@ export async function GET(request: Request) {
         tenant: scoped.tenant
           ? scoped.tenant
           : {
+              userId: "",
+              username: "",
               tenantId: scope.primary.id,
               tenantCompanyTag: scope.primary.tag,
               tenantName: scope.primary.name,
@@ -50,7 +57,7 @@ export async function GET(request: Request) {
     const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoArQuery(
-      Object.assign({}, parseArQuery(request, "open", null), { companyTag: companyTag })
+      Object.assign({}, parseArQuery(request, "open", salesmanScope), { companyTag: companyTag })
     );
     const startDate = q.startDate;
     const endDate = q.endDate;

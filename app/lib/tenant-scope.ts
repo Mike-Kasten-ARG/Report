@@ -21,6 +21,10 @@ import {
   type SessionTenant,
 } from "./auth/sessionTenant";
 import {
+  salesmanScopeFromSession,
+  type SalesmanScope,
+} from "./auth/salesmanFilter";
+import {
   SalesmanScopeUnavailableError,
   ensureUserSalesmanScopeSchema,
   loadUserSalesmanScopes,
@@ -568,7 +572,10 @@ export async function resolveTenantScope(
 
 export async function requireApiTenantScope(
   req: Request
-): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
+): Promise<
+  | { ok: true; scope: TenantScope; tenant: SessionTenant | null; salesmanScope: SalesmanScope }
+  | { ok: false; response: NextResponse }
+> {
   if (isInternalBriefRequest(req)) {
     const companyTag = str(req.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER));
     if (!companyTag) {
@@ -581,7 +588,12 @@ export async function requireApiTenantScope(
       demo: false,
       mode: "single",
     });
-    return { ok: true, scope: scope, tenant: null };
+    return {
+      ok: true,
+      scope: scope,
+      tenant: null,
+      salesmanScope: salesmanScopeFromSession({ isMaster: true }),
+    };
   }
 
   try {
@@ -611,7 +623,7 @@ export async function requireApiTenantScope(
     ) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
     }
-    return { ok: true, scope: scope, tenant: tenant };
+    return { ok: true, scope: scope, tenant: tenant, salesmanScope: tenant.salesmanScope };
   } catch (e) {
     if (e instanceof TenantAuthError) {
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };

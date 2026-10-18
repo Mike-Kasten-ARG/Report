@@ -44,10 +44,12 @@ export async function loadInvoiceDrilldown(
   const sql = getSql();
   const { searchParams } = new URL(request.url);
   const demoMode = await sessionDemoEnabled();
-  const parsed = await parseInvoiceYearMonth(request, undefined, null, {
+  const sessionSalesmanScope = scope.mode === "combined" ? null : options && options.salesmanScope;
+  const parsed = await parseInvoiceYearMonth(request, undefined, sessionSalesmanScope, {
     sql: sql,
     companyTag: companyTag,
     demoMode: demoMode,
+    scope: scope,
   });
   const { startDate, endDate, salesman, branch, productLine, priceGroup } = parsed;
   const metric = emptyToNull(searchParams.get("metric")) || "invoices";

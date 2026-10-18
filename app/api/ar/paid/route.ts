@@ -16,10 +16,11 @@ export async function GET(request: Request) {
     const scope = scoped.scope;
     const tenantTags = scope.tenantTags;
     const sm = salesmanByTenantUnnest(scope);
+    const salesmanScope = scope.mode === "combined" ? null : scoped.salesmanScope;
     const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoArQuery(
-      Object.assign({}, parseArQuery(request, "paid", null), { companyTag: companyTag })
+      Object.assign({}, parseArQuery(request, "paid", salesmanScope), { companyTag: companyTag })
     );
     const startDate = q.startDate;
     const endDate = q.endDate;

@@ -31,7 +31,11 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const data: any = await loadDrilldown(request, { allRows: true, scope: scoped.scope });
+    const data: any = await loadDrilldown(request, {
+      allRows: true,
+      scope: scoped.scope,
+      salesmanScope: scoped.salesmanScope,
+    });
     const columns = Array.isArray(data.columns) ? data.columns : [];
     const rows = Array.isArray(data.rows) ? data.rows : [];
     const truncated = Number(data.totalRows || 0) > rows.length;

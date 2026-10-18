@@ -30,7 +30,8 @@ export async function loadArDrilldown(
   const companyTag = scope.primary.tag;
   const sql = getSql();
   const kind = dash === "ar-paid" ? "paid" : "open";
-  const parsed = Object.assign({}, parseArQuery(request, kind, null), {
+  const sessionSalesmanScope = scope.mode === "combined" ? null : options && options.salesmanScope;
+  const parsed = Object.assign({}, parseArQuery(request, kind, sessionSalesmanScope), {
     companyTag: companyTag,
   });
   const incomingCustomer = parsed.customer;
