@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../../../lib/auth/sessionTenant";
+import { scoped360SalesmanFromParams } from "../../../../../lib/mikes360/assemble";
 import { customer360Id } from "../../../../../lib/mikes360/customerHref";
 import { loadCustomerVariance } from "../../../../../lib/mikes360/loadCustomerVariance";
 import { MIKES_360_TAB_ID } from "../../../../../lib/nav/tabs";
@@ -27,11 +28,15 @@ export async function GET(request: Request, context: { params: { id: string } })
     if (!customer) {
       return NextResponse.json({ error: "Customer is required" }, { status: 400 });
     }
+    const salesman = scoped360SalesmanFromParams(searchParams, scoped.salesmanScope);
     const data = await loadCustomerVariance({
       request: request,
       companyTag: scoped.companyTag,
       customer: customer,
+      salesmanScope: scoped.salesmanScope,
+      failClosed: true,
     });
+    void salesman;
     return demoJson(data);
   } catch (e: any) {
     return NextResponse.json(

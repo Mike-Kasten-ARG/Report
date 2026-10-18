@@ -274,6 +274,77 @@ test("filter customer string arrays stay real; overdue display names overlay", f
   assert.equal(payload.overdue[0].total, 88.5);
 });
 
+test("invoice drilldown camelCase name keys overlay; dollars and ids stay real", function () {
+  const realCustomer = "M.R. ELECTRIC";
+  const realSalesman = "SHLOMO BRAVER";
+  const realVendor = "EATONCORPORATION";
+  const payload = applyDemoOverlay({
+    grain: "invoices",
+    rows: [
+      {
+        invoiceNum: "INV-1001",
+        custNum: "0000189",
+        custNm: realCustomer,
+        custName: realCustomer,
+        salesman: realSalesman,
+        slmnName: realSalesman,
+        slmnNameFull: realSalesman,
+        slmn_name: realSalesman,
+        vendor: realVendor,
+        vendorNm: realVendor,
+        shipToName: realCustomer,
+        ship_to_name: realCustomer,
+        shiptoName: realCustomer,
+        lineExt: 880.25,
+        mdseAmt: 880.25,
+      },
+    ],
+  });
+  const row = payload.rows[0];
+  assert.equal(row.custNum, "0000189");
+  assert.equal(row.invoiceNum, "INV-1001");
+  assert.equal(row.lineExt, 880.25);
+  assert.equal(row.mdseAmt, 880.25);
+  assert.equal(row.custNm, overlayCustomerName(realCustomer));
+  assert.notEqual(row.custNm, realCustomer);
+  assert.equal(row.custName, overlayCustomerName(realCustomer));
+  assert.notEqual(row.custName, realCustomer);
+  assert.equal(row.salesman, overlaySalesmanName(realSalesman));
+  assert.equal(row.slmnName, overlaySalesmanName(realSalesman));
+  assert.equal(row.slmnNameFull, overlaySalesmanName(realSalesman));
+  assert.equal(row.slmn_name, overlaySalesmanName(realSalesman));
+  assert.equal(row.vendor, overlayVendorName(realVendor));
+  assert.equal(row.vendorNm, overlayVendorName(realVendor));
+  assert.equal(row.shipToName, overlayCustomerName(realCustomer));
+  assert.equal(row.ship_to_name, overlayCustomerName(realCustomer));
+  assert.equal(row.shiptoName, overlayCustomerName(realCustomer));
+  assert.equal(JSON.stringify(payload).indexOf(realCustomer), -1);
+  assert.equal(JSON.stringify(payload).indexOf(realSalesman), -1);
+  assert.equal(JSON.stringify(payload).indexOf(realVendor), -1);
+});
+
+test("Customer 360 variance and scorecard name fields overlay", function () {
+  const real = "M.R. ELECTRIC";
+  const variance = applyDemoOverlay({
+    customer: "0000189",
+    customerName: real,
+    customerTotal: { ytd: 672000, invoices: 479, products: 400 },
+  });
+  assert.equal(variance.customer, "0000189");
+  assert.equal(variance.customerName, overlayCustomerName(real));
+  assert.notEqual(variance.customerName, real);
+  assert.equal(variance.customerTotal.ytd, 672000);
+  const scorecard = applyDemoOverlay({
+    selected: { cust: "0000189", name: real, ytd: 672000, letter: "A" },
+    identity: { cust: "0000189", name: real, salesman: "Hank", letter: "A" },
+    mikeBrief: { headline: "YTD for " + real, text: real + " is soft.", health: "Strained" },
+  });
+  assert.equal(scorecard.selected.name, overlayCustomerName("0000189"));
+  assert.equal(scorecard.identity.name, overlayCustomerName("0000189"));
+  assert.equal(scorecard.mikeBrief.headline.indexOf(real), -1);
+  assert.equal(scorecard.mikeBrief.text.indexOf(real), -1);
+});
+
 test("360 identity overlays customer vs salesman without touching grades", function () {
   const customer = applyDemoOverlay({
     identity: { cust: "1001", name: "Real Co", salesman: "Dana Miles", branch: "ATL", letter: "A", letterLabel: "Strong" },

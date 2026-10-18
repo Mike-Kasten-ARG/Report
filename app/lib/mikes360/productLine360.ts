@@ -7,7 +7,7 @@ import { GET as getInventoryGmroi } from "../../api/inventory/gmroi/route";
 import { GET as getInventoryLacking } from "../../api/inventory/lacking/route";
 import { dashHref } from "../dashHref";
 import { getSql, parseYearMonth } from "../db";
-import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
+import type { SalesmanScope } from "../auth/salesmanFilter";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadReturnsOverview } from "../returnsLib";
 import { parseReturnsQuery } from "../returnsQuery";
@@ -16,6 +16,7 @@ import {
   callGet,
   num,
   polish360Headline,
+  resolve360SalesmanScope,
   scopedRequest,
   sliceOf,
   text,
@@ -41,6 +42,7 @@ export type ProductLine360LoadOpts = Mikes360Filters & {
   priceGroup?: string;
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
+  salesmanScope?: SalesmanScope | null;
 };
 
 function singleLine(value: string) {
@@ -71,12 +73,13 @@ async function loadLineCore(
   filters: Mikes360Filters,
   companyTag: string | null,
   line: string,
-  priceGroup?: string
+  priceGroup?: string,
+  salesmanScope?: SalesmanScope | null
 ) {
   const extra = dimExtra(line, priceGroup);
   const scoped = scopedRequest(request, "/api/mikes-360/product-line", filters, extra);
   const sql = getSql();
-  const parsed = parseYearMonth(scoped, undefined, peekRequestSalesmanScope());
+  const parsed = parseYearMonth(scoped, undefined, resolve360SalesmanScope(salesmanScope));
   const ytd = ytdLytdWindow(parsed.year, parsed.month);
   const salesman = parsed.salesman;
   const branch = parsed.branch;
@@ -199,7 +202,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     let productLines: { id: string; name: string }[] = [];
     let listError = "";
     try {
-      productLines = await listProductLinesLite(opts.request, opts.companyTag);
+      productLines = await listProductLinesLite(opts.request, opts.companyTag, opts.salesmanScope);
     } catch (e: any) {
       listError = e && e.message ? String(e.message) : "Product line list failed";
     }
@@ -251,7 +254,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
   };
 
   const coreCall = function () {
-    return loadLineCore(opts.request, filters, opts.companyTag, selected, opts.priceGroup);
+    return loadLineCore(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope);
   };
   const sliceCalls = function () {
     return Promise.all([
@@ -261,7 +264,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
       callGet(getInventoryOverview, opts.request, "/api/inventory/overview", filters, extra),
       callGet(getInventoryGmroi, opts.request, "/api/inventory/gmroi", filters, extra),
       callGet(getInventoryLacking, opts.request, "/api/inventory/lacking", filters, extra),
-      loadInvoiceDrilldown(invoiceReq).catch(function (e: any) {
+      loadInvoiceDrilldown(invoiceReq, { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
         return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
       }),
       (async function () {

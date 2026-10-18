@@ -11,12 +11,14 @@ import { loadReturnsOverview } from "../returnsLib";
 import { parseReturnsQuery } from "../returnsQuery";
 import { customer360ScorecardSelected } from "../customerScorecard";
 import { buildCustomerDigIn } from "../scorecardDigIn";
+import type { SalesmanScope } from "../auth/salesmanFilter";
 import {
   bucketSums,
   callGet,
   firstText,
   num,
   polish360Headline,
+  resolve360SalesmanScope,
   scopedRequest,
   sliceOf,
   text,
@@ -49,6 +51,7 @@ export type Customer360LoadOpts = Customer360Filters & {
   customer: string;
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
+  salesmanScope?: SalesmanScope | null;
 };
 
 async function polishBrief(request: Request, snap: Customer360Snap, brief: Customer360Brief) {
@@ -147,16 +150,16 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       callGet(getArOpen, opts.request, "/api/ar/open", filters, { customer: customer }),
       callGet(getOpenOrders, opts.request, "/api/open-orders", filters, { customer: customer }),
       callGet(getQuotes, opts.request, "/api/quotes", filters, { customer: customer }),
-      loadInvoiceDrilldown(invoiceReq).catch(function (e: any) {
+      loadInvoiceDrilldown(invoiceReq, { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
         return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
       }),
-      loadArDrilldown(arRowsReq, "ar-open").catch(function (e: any) {
+      loadArDrilldown(arRowsReq, "ar-open", { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
         return { error: e && e.message ? String(e.message) : "AR drilldown failed" };
       }),
-      loadOpenOrderDrilldown(orderRowsReq, "orders").catch(function (e: any) {
+      loadOpenOrderDrilldown(orderRowsReq, "orders", { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
         return { error: e && e.message ? String(e.message) : "Open order drilldown failed" };
       }),
-      loadOpenOrderDrilldown(quoteRowsReq, "quotes").catch(function (e: any) {
+      loadOpenOrderDrilldown(quoteRowsReq, "quotes", { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
         return { error: e && e.message ? String(e.message) : "Quote drilldown failed" };
       }),
       (async function () {

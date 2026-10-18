@@ -553,6 +553,8 @@ function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = [])
     }
   }
   if (typeof obj.customer === "string") rememberCustomerName(out, obj.customer, id);
+  if (typeof obj.custNm === "string") rememberCustomerName(out, obj.custNm, id || str(obj.custNum) || str(obj.cust_num));
+  if (typeof obj.custName === "string") rememberCustomerName(out, obj.custName, id || str(obj.custNum) || str(obj.cust_num));
   if (typeof obj.name === "string" && (isCustomerish(obj) || str(obj.kind) === "customer" || str(obj.kind) === "account")) {
     rememberCustomerName(out, obj.name, id || str(obj.key));
   }
@@ -917,7 +919,9 @@ function overlayProductLineList(value: unknown[]): unknown[] {
 const CUSTOMER_NAME_KEYS: Record<string, true> = {
   customerName: true,
   customer_name: true,
+  custName: true,
   cust_name: true,
+  custNm: true,
   cust_nm: true,
   accountName: true,
   account_name: true,
@@ -934,6 +938,9 @@ const CONTACT_NAME_KEYS: Record<string, true> = {
 const SALESMAN_NAME_KEYS: Record<string, true> = {
   salesman: true,
   salesmanName: true,
+  slmnName: true,
+  slmn_name: true,
+  slmnNameFull: true,
   slmn_name_full: true,
   slsmanName: true,
 };
@@ -1202,8 +1209,16 @@ function overlayRecord(
       out[key] = overlayProductLine(value);
       continue;
     }
-    if ((key === "vendorName" || key === "vendor_name") && typeof value === "string" && value.trim()) {
+    if (
+      (key === "vendorName" || key === "vendor_name" || key === "vendorNm") &&
+      typeof value === "string" &&
+      value.trim()
+    ) {
       out[key] = overlayVendorName(str(obj.vendor) || str(obj.vendor_num) || value);
+      continue;
+    }
+    if ((key === "shipToName" || key === "ship_to_name" || key === "shiptoName") && typeof value === "string" && value.trim()) {
+      out[key] = overlayCustomerName(custId || value);
       continue;
     }
     if (key === "vendor" && typeof value === "string" && value.trim() && !isVendorish(obj)) {
@@ -1215,6 +1230,8 @@ function overlayRecord(
         obj.buyer != null ||
         obj.poNum != null ||
         obj.prod != null ||
+        obj.lineExt != null ||
+        obj.invoiceNum != null ||
         obj.oh != null ||
         obj.value != null ||
         obj.sales != null

@@ -20,11 +20,17 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const mode = String(searchParams.get("mode") || "").trim().toLowerCase();
     if (mode === "top") {
-      const customers = await listTopCustomersLite(request, scoped.companyTag);
+      const customers = await listTopCustomersLite(request, scoped.companyTag, scoped.salesmanScope);
       return demoJson({ customers: customers, mode: "top" });
     }
     const q = String(searchParams.get("q") || "").trim();
-    const customers = await searchCustomersLite(request, scoped.companyTag, q, searchParams.get("limit"));
+    const customers = await searchCustomersLite(
+      request,
+      scoped.companyTag,
+      q,
+      searchParams.get("limit"),
+      scoped.salesmanScope
+    );
     return demoJson({ customers: customers, mode: "search", q: q });
   } catch (e: any) {
     return NextResponse.json(

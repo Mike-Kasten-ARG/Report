@@ -3,8 +3,24 @@
  * Customer / Salesman / Vendor loaders call existing tenant APIs through these.
  */
 
-import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
+import {
+  FAIL_CLOSED_SALESMAN_SCOPE,
+  scopedSalesmanFilterValue,
+  type SalesmanScope,
+} from "../auth/salesmanFilter";
+import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
+
+/**
+ * Mike's 360 loaders must not fall open when peek/ALS is unbound.
+ * Prefer the session scope from requireApiTenantTab; otherwise peek; else empty book.
+ */
+export function resolve360SalesmanScope(explicit?: SalesmanScope | null): SalesmanScope {
+  if (explicit) return explicit;
+  const peeked = peekRequestSalesmanScope();
+  if (peeked) return peeked;
+  return FAIL_CLOSED_SALESMAN_SCOPE;
+}
 
 export function scoped360Salesman(value: unknown, scope?: SalesmanScope | null) {
   return scopedSalesmanFilterValue(value, scope);
