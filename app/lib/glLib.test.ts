@@ -281,11 +281,21 @@ test("prod-like IS=BS hides the extra copy; IS=income keeps both unpacked rows u
       .sort(),
     ["BS", "IS"]
   );
-  const prodPl = buildStatement({ kind: "pl", periods: unpackGlBalanceRows([rev, isBs]).unfiltered, year: 2026, month: 9 });
+  const prodPl = buildStatement({
+    kind: "pl",
+    periods: unpackGlBalanceRows([rev, isBs]).unfiltered,
+    year: 2026,
+    month: 9,
+    skipAutoExclude: true,
+  });
   const prodSales = prodPl.lines.find(function (row) {
     return row.id === "sales-product";
   });
-  assert.equal(round2((prodSales && prodSales.money.current) || 0), 100);
+  const prodOther = prodPl.lines.find(function (row) {
+    return row.id === "other-pl";
+  });
+  assert.equal(round2((prodSales && prodSales.money.current) || 0), 0);
+  assert.equal(round2((prodOther && prodOther.money.current) || 0), 100);
   assert.equal(
     prodPl.accounts.filter(function (row) {
       return row.glNum === "41000000";
@@ -323,7 +333,7 @@ test("prod misplaces IS copies onto BS; CPG P&L Net sales stays 0 because REV is
   const prod = unpackGlBalanceRows([rev, lab, isBs]).unfiltered;
   const after = periodsFromGlBalanceRows([rev, lab, isBs], 2026, 2).periods;
   function pl(periods: typeof prod) {
-    return buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9 });
+    return buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9, skipAutoExclude: true });
   }
   const before = pl(prod);
   const next = pl(after);
