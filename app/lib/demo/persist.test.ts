@@ -18,11 +18,13 @@ test("demo preference cookie name is app-owned, not NTE", function () {
 
 test("persistDemoMode writes 0 on off and never deletes the cookie", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/demo/persist.ts"), "utf8");
-  assert.match(src, /enabled \? "1" : "0"/);
-  assert.match(src, /Max-Age=/);
-  assert.doesNotMatch(src, /Max-Age=0/);
-  assert.doesNotMatch(src, /document\.cookie\s*=\s*DEMO_COOKIE\s*\+\s*"=;"/);
+  const persistFn = src.slice(src.indexOf("export function persistDemoMode"), src.indexOf("export function readStoredDemoMode"));
+  assert.match(persistFn, /enabled \? "1" : "0"/);
+  assert.match(persistFn, /Max-Age=/);
+  assert.doesNotMatch(persistFn, /Max-Age=0/);
+  assert.doesNotMatch(persistFn, /document\.cookie\s*=\s*DEMO_COOKIE\s*\+\s*"=;"/);
   assert.match(src, /readCookieDemoMode/);
   assert.match(src, /readClientDemoMode/);
   assert.match(src, /readRawClientDemoValue/);
+  assert.match(src, /export function clearStoredDemoMode/);
 });

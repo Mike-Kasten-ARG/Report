@@ -1,7 +1,18 @@
 "use server";
 
+import { cookies, headers } from "next/headers";
 import { signIn } from "../../auth";
+import { expireSignedOutMarkerInStore } from "../lib/auth/signOutCookies";
 import { probeLogin } from "../lib/auth/users";
+
+function clearSignedOutMarker() {
+  try {
+    const host = headers().get("host");
+    expireSignedOutMarkerInStore(cookies(), host);
+  } catch {
+    /* ignore */
+  }
+}
 
 function errMessage(err: unknown) {
   if (err && typeof err === "object" && "message" in err) {
@@ -35,6 +46,7 @@ export async function loginAction(username: string, password: string) {
       }
       return { ok: false as const, error: probe.error, detail: "" };
     }
+    clearSignedOutMarker();
     await signIn("credentials", {
       username: user,
       password: pass,
