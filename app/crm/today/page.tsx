@@ -6,6 +6,7 @@ import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { crmRouteHref } from "../../lib/crm/fieldSales";
 import { localIsoDate, parseIsoDateParam } from "../../lib/crm/fieldPath";
 import { loadCrmInactivityExceptionsSafe } from "../../lib/crm/inactivityExceptions";
+import { demoPayload } from "../../lib/demo/session";
 import Link from "next/link";
 import CrmFieldClient from "./CrmFieldClient";
 
@@ -50,7 +51,7 @@ export default async function CrmTodayPage({
   let exceptionsError = "";
   if (showManagerExceptions) {
     const loaded = await loadCrmInactivityExceptionsSafe(ctx.tenantId);
-    exceptions = loaded.data;
+    exceptions = await demoPayload(loaded.data);
     exceptionsError = loaded.error;
   }
   return (

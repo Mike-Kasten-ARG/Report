@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import {
   Bar,
@@ -19,6 +20,8 @@ import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AsOfStamp } from "../../components/LocalTimestamp";
 import { UiError } from "../../components/UiStates";
+import { applyDemoOverlay } from "../../lib/demo/overlay";
+import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
@@ -42,9 +45,17 @@ function kpiCount(value: any) {
 
 export default function ReturnsOverviewPage() {
   const query = useReturnsQuery();
+  const demo = useDemoMode();
   const { go } = useDrillMenu();
   const urls = progressiveDashUrls("/api/returns/overview/core", "/api/returns/overview", query.suffix);
   const { data, loading, error } = useCoreThenSlices(urls.core, urls.slices);
+  const view = useMemo(
+    function () {
+      if (!data) return data;
+      return demo.enabled ? applyDemoOverlay(data) : data;
+    },
+    [data, demo.enabled]
+  );
 
   if (loading && !data) {
     return <DashPageSkeleton title="Returns Overview" kpis={4} charts={1} tables={1} />;
@@ -59,13 +70,13 @@ export default function ReturnsOverviewPage() {
     );
   }
 
-  const kpis = data?.kpis || {};
-  const catalogs = data?.catalogs || {};
-  const windows = data?.windows || {};
-  const attention = data?.needsAttention || [];
-  const topCustomers = data?.topCustomers || [];
-  const topProducts = data?.topProducts || [];
-  const monthly = data?.monthly || [];
+  const kpis = view?.kpis || {};
+  const catalogs = view?.catalogs || {};
+  const windows = view?.windows || {};
+  const attention = view?.needsAttention || [];
+  const topCustomers = view?.topCustomers || [];
+  const topProducts = view?.topProducts || [];
+  const monthly = view?.monthly || [];
   const attentionItems = [];
   for (let i = 0; i < attention.length; i++) {
     const row = attention[i];
@@ -158,7 +169,7 @@ export default function ReturnsOverviewPage() {
       </BarChart>
     </ResponsiveContainer>
   );
-  const ruleNote = data?.ruleNote ? <p className="text-[11px] text-m-text-muted mb-6">{data.ruleNote}</p> : null;
+  const ruleNote = view?.ruleNote ? <p className="text-[11px] text-m-text-muted mb-6">{view.ruleNote}</p> : null;
 
   return (
     <div>

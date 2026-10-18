@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { getSql } from "./db";
+import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
 import { clampRate, isoDay, num, trendLabel } from "./returnsQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */
@@ -121,7 +122,7 @@ export async function loadReturnsOverviewCore(q) {
   const yoy = trendLabel(num(yoyRows[0]?.current_sales), num(yoyRows[0]?.prev_sales), q.vsLabel);
   const asOf = isoDay(asOfRows[0]?.as_of) || q.kpiEnd;
 
-  return {
+  return presentReturnsOverviewForSession({
     partial: "core",
     windows: {
       asOf,
@@ -151,5 +152,5 @@ export async function loadReturnsOverviewCore(q) {
     topCustomers: [],
     topProducts: [],
     needsAttention: [],
-  };
+  });
 }
