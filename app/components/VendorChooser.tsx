@@ -2,6 +2,7 @@
 // @ts-nocheck
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { identityMatchesSearch } from "../lib/demo/nameSearch";
 import { overlayVendorName } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 
@@ -35,10 +36,13 @@ export default function VendorChooser({
       const row = vendors[i];
       const name = demoMode ? overlayVendorName(row.vendor || row.name) : row.name;
       if (
-        !needle ||
-        row.name.toLowerCase().indexOf(needle) >= 0 ||
-        row.vendor.toLowerCase().indexOf(needle) >= 0 ||
-        name.toLowerCase().indexOf(needle) >= 0
+        identityMatchesSearch({
+          needle: needle,
+          demo: demoMode,
+          displayName: name,
+          rawId: row.vendor,
+          rawName: row.name,
+        })
       ) {
         out.push(row);
         if (out.length >= 80) break;

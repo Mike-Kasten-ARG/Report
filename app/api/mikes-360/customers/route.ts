@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { listTopCustomersLite, searchCustomersLite } from "../../../lib/mikes360/lists";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
-import { demoJson } from "../../../lib/demo/session";
+import { demoJson, sessionDemoEnabled } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -24,12 +24,14 @@ export async function GET(request: Request) {
       return demoJson({ customers: customers, mode: "top" });
     }
     const q = String(searchParams.get("q") || "").trim();
+    const demoMode = await sessionDemoEnabled();
     const customers = await searchCustomersLite(
       request,
       scoped.companyTag,
       q,
       searchParams.get("limit"),
-      scoped.salesmanScope
+      scoped.salesmanScope,
+      demoMode
     );
     return demoJson({ customers: customers, mode: "search", q: q });
   } catch (e: any) {

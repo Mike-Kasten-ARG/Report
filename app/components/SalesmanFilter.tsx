@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { identityMatchesSearch } from "../lib/demo/nameSearch";
 import { overlaySalesmanCode, overlaySalesmanName } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import {
@@ -16,14 +17,14 @@ import {
 const SELECT_CLASS =
   "min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text normal-case tracking-normal focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25";
 
-function optionMatches(opt: SalesmanFilterOption, display: string, needle: string) {
-  if (!needle) return true;
-  const lower = needle.toLowerCase();
-  return (
-    opt.value.toLowerCase().indexOf(lower) >= 0 ||
-    opt.label.toLowerCase().indexOf(lower) >= 0 ||
-    display.toLowerCase().indexOf(lower) >= 0
-  );
+function optionMatches(opt: SalesmanFilterOption, display: string, needle: string, demo: boolean) {
+  return identityMatchesSearch({
+    needle: needle,
+    demo: demo,
+    displayName: display,
+    rawId: opt.value,
+    rawName: opt.label,
+  });
 }
 
 export default function SalesmanFilter({
@@ -75,7 +76,7 @@ export default function SalesmanFilter({
   const needle = q.trim().toLowerCase();
   for (let i = 0; i < resolved.length; i++) {
     const opt = resolved[i];
-    if (optionMatches(opt, displayFor(opt), needle)) shown.push(opt);
+    if (optionMatches(opt, displayFor(opt), needle, demoMode)) shown.push(opt);
   }
   for (let i = 0; i < selected.length; i++) {
     if (!salesmanOptionByValue(resolved, selected[i]) && !salesmanOptionByValue(shown, selected[i])) {

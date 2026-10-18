@@ -2,6 +2,7 @@
 // @ts-nocheck
 
 import { useEffect, useRef, useState } from "react";
+import { identityMatchesSearch } from "../lib/demo/nameSearch";
 import { overlayFilterOption } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { formatCount, formatMoney, formatNumber } from "../lib/format/display";
@@ -42,9 +43,14 @@ function useFilterOptionLabel(title: string) {
   };
 }
 
-function optionMatchesNeedle(name: string, display: string, needle: string) {
-  if (!needle) return true;
-  return name.toLowerCase().indexOf(needle) >= 0 || String(display || "").toLowerCase().indexOf(needle) >= 0;
+function optionMatchesNeedle(name: string, display: string, needle: string, demo?: boolean) {
+  return identityMatchesSearch({
+    needle: needle,
+    demo: !!demo,
+    displayName: display,
+    rawId: name,
+    rawName: name,
+  });
 }
 
 const SELECT_CLASS =
@@ -105,6 +111,7 @@ export function FilterSearchSelect({
   const [hi, setHi] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { enabled: demoMode } = useDemoMode();
   const optionLabel = useFilterOptionLabel(title);
   const isAll = !value || value === "all";
   const label = isAll ? allLabel : optionLabel(value);
@@ -112,11 +119,11 @@ export function FilterSearchSelect({
   const needle = q.trim().toLowerCase();
   if (!needle || allLabel.toLowerCase().indexOf(needle) >= 0) shown.push("all");
   if (value && value !== "all" && optionIndex(options, value) === -1) {
-    if (optionMatchesNeedle(value, optionLabel(value), needle)) shown.push(value);
+    if (optionMatchesNeedle(value, optionLabel(value), needle, demoMode)) shown.push(value);
   }
   for (let i = 0; i < options.length; i++) {
     const name = optionValue(options[i]);
-    if (optionMatchesNeedle(name, optionLabel(options[i]), needle)) shown.push(name);
+    if (optionMatchesNeedle(name, optionLabel(options[i]), needle, demoMode)) shown.push(name);
   }
   const active = shown.length ? (hi < shown.length ? hi : 0) : -1;
 
@@ -270,6 +277,7 @@ export function FilterMultiSelect({
   const [q, setQ] = useState("");
   const [draft, setDraft] = useState<string[]>(values);
   const rootRef = useRef<HTMLDivElement>(null);
+  const { enabled: demoMode } = useDemoMode();
   const optionLabel = useFilterOptionLabel(title);
   const selected = deferApply && open ? draft : values;
   const isAll = selected.length === 0;
@@ -277,7 +285,7 @@ export function FilterMultiSelect({
   const needle = q.trim().toLowerCase();
   for (let i = 0; i < options.length; i++) {
     const name = optionValue(options[i]);
-    if (optionMatchesNeedle(name, optionLabel(options[i]), needle)) shown.push(name);
+    if (optionMatchesNeedle(name, optionLabel(options[i]), needle, demoMode)) shown.push(name);
   }
   for (let i = 0; i < selected.length; i++) {
     if (optionIndex(options, selected[i]) < 0 && shown.indexOf(selected[i]) < 0) shown.push(selected[i]);
