@@ -153,18 +153,31 @@ test("KPI comparison period matches the displayed range and is labeled vs prior 
 
   const kpis = readFileSync(join(process.cwd(), "app/api/kpis/route.ts"), "utf8");
   assert.match(kpis, /invoiceKpiCompare/);
+  assert.match(kpis, /invoiceKpiCompareWithCoverage/);
+  assert.match(kpis, /invoiceKpiTrend/);
+  assert.match(kpis, /MIN\(h\.inv_date::date\)/);
+  assert.match(kpis, /firstDataDate/);
+  assert.match(kpis, /priorIncomplete/);
   assert.match(kpis, /prior_period_mdse/);
   assert.match(kpis, /revenueTrendTitle/);
   assert.equal(kpis.indexOf("trendLabel(currentRevenue, previousRevenue, ytd.vsLabel)"), -1);
-  assert.match(kpis, /trendLabel\(totalRev, priorPeriodRevenue, compare\.vsLabel\)/);
+  assert.equal(kpis.indexOf("trendLabel(totalRev, priorPeriodRevenue, compare.vsLabel)"), -1);
+  assert.match(kpis, /invoiceKpiTrend\(totalRev, priorPeriodRevenue, compare\)/);
+  assert.equal(kpis.indexOf("ALTER "), -1);
+  assert.equal(kpis.indexOf("INSERT "), -1);
+  assert.equal(kpis.indexOf("UPDATE "), -1);
+  assert.equal(kpis.indexOf("DELETE "), -1);
 
   const card = readFileSync(join(process.cwd(), "app/components/KPICard.tsx"), "utf8");
   assert.match(card, /trendTitle/);
+  assert.match(card, /trendUp === true/);
+  assert.match(card, /text-commentary/);
 
   const help = readFileSync(join(process.cwd(), "app/lib/help/bi/invoiceDash.ts"), "utf8");
   assert.match(help, /vs prior period/);
   assert.match(help, /YTD vs LYTD/);
   assert.match(help, /equal length/);
+  assert.match(help, /No prior-period data/);
   assert.equal(help.indexOf("same dates one year earlier"), -1);
   assert.equal(help.indexOf("same calendar dates shifted back one year"), -1);
 });

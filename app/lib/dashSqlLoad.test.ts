@@ -68,7 +68,8 @@ test("Invoice Dash KPIs scan once in parallel and skip REGEXP_REPLACE", function
   assert.equal(src.indexOf("maxDuration") >= 0, true);
   assert.equal(src.indexOf("REPLACE(REPLACE(TRIM(h.mdse_amt)") >= 0, true);
   const templates = sqlTemplatesFromSource(src);
-  assert.equal(templates.length, 2);
+  assert.equal(templates.length, 3);
+  assert.equal(templates[2].indexOf("MIN(h.inv_date::date)") >= 0, true);
 });
 
 test("AR Open skips invoice_h join unless salesman is set and catalogs from open AR only", function () {

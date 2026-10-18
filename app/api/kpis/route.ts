@@ -1,23 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { pickAsOfStamp } from "../../lib/format/display";
-import { invoiceKpiCompare, ytdLytdWindow } from "../../lib/years";
+import { calendarIsoDay, invoiceKpiCompare, invoiceKpiCompareWithCoverage, invoiceKpiTrend, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { sessionDemoEnabled } from "../../lib/demo/session";
 import { parseInvoiceYearMonth } from "../../lib/invoiceSalesmanResolve";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-function trendLabel(current: number, previous: number, vsLabel: string) {
-  if (previous <= 0) return { text: undefined as string | undefined, up: undefined as boolean | undefined };
-  const pct = ((current - previous) / previous) * 100;
-  const rounded = Math.round(pct * 10) / 10;
-  return {
-    text: `${rounded >= 0 ? "+" : ""}${rounded}% vs ${vsLabel}`,
-    up: rounded >= 0,
-  };
-}
 
 export async function GET(request: Request) {
   try {
@@ -33,19 +23,19 @@ export async function GET(request: Request) {
       { sql: sql, companyTag: companyTag, demoMode: demoMode }
     );
     const ytd = ytdLytdWindow(year, month);
-    const compare = invoiceKpiCompare(startDate, endDate);
     const compareYear = ytd.compareYear;
     const yoyStart = ytd.ytdStart;
     const yoyEnd = ytd.ytdEnd;
     const prevStart = ytd.lytdStart;
     const prevEnd = ytd.lytdEnd;
-    const priorStart = compare.priorStart;
-    const priorEnd = compare.priorEnd;
+    const window = invoiceKpiCompare(startDate, endDate);
+    const priorStart = window.priorStart;
+    const priorEnd = window.priorEnd;
     const scanDates = [startDate, endDate, yoyStart, yoyEnd, prevStart, prevEnd, priorStart, priorEnd].filter(Boolean).sort();
     const scanStart = scanDates[0] || priorStart;
     const scanEnd = scanDates[scanDates.length - 1] || yoyEnd;
 
-    const [totals, m] = await Promise.all([
+    const [totals, m, firstInvoice] = await Promise.all([
       sql`
       SELECT
         COUNT(*) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) as invoice_count,
@@ -97,10 +87,29 @@ export async function GET(request: Request) {
       GROUP BY TO_CHAR(h.inv_date::date, 'YYYY-MM')
       ORDER BY month ASC
       `,
+      sql`
+      SELECT MIN(h.inv_date::date) as first_inv_date
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+          SELECT 1 FROM public.nte_invoice_d ddim
+          WHERE ddim."INVOICE#" = h.invoice_num
+          AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
+            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+            AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+        ))
+      `,
     ]);
     const kpi = totals;
     const gp = totals;
     const yoy = totals;
+    const firstDataDate = calendarIsoDay(firstInvoice[0]?.first_inv_date);
+    const compare = invoiceKpiCompareWithCoverage(startDate, endDate, firstDataDate);
 
     const totalRev = Number(kpi[0]?.mdse_amt) || 0;
     const invCount = Number(kpi[0]?.invoice_count) || 0;
@@ -111,8 +120,8 @@ export async function GET(request: Request) {
     const previousInvoices = Number(yoy[0]?.prev_count) || 0;
     const priorPeriodRevenue = Number(yoy[0]?.prior_period_mdse) || 0;
     const priorPeriodInvoices = Number(yoy[0]?.prior_period_count) || 0;
-    const revTrend = trendLabel(totalRev, priorPeriodRevenue, compare.vsLabel);
-    const invTrend = trendLabel(invCount, priorPeriodInvoices, compare.vsLabel);
+    const revTrend = invoiceKpiTrend(totalRev, priorPeriodRevenue, compare);
+    const invTrend = invoiceKpiTrend(invCount, priorPeriodInvoices, compare);
     const periodSuffix = year && month ? `-${String(month).padStart(2, "0")}` : "";
     return NextResponse.json({
       totalRevenue: totalRev,
@@ -122,11 +131,13 @@ export async function GET(request: Request) {
       grossProfitPct: totalRev > 0 ? Math.round((totalGp / totalRev) * 10000) / 100 : 0,
       revenueTrend: revTrend.text,
       revenueTrendUp: revTrend.up,
-      revenueTrendTitle: revTrend.text ? compare.tooltip : undefined,
+      revenueTrendTitle: revTrend.title,
       invoiceTrend: invTrend.text,
       invoiceTrendUp: invTrend.up,
-      invoiceTrendTitle: invTrend.text ? compare.tooltip : undefined,
+      invoiceTrendTitle: invTrend.title,
       compareLabel: compare.vsLabel,
+      firstDataDate: compare.firstDataDate,
+      priorIncomplete: compare.priorIncomplete,
       compareStart: startDate,
       compareEnd: endDate,
       priorPeriodStart: compare.priorStart,
