@@ -10,6 +10,7 @@ import { compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { mapPoDetailLines } from "../../lib/poLineMap";
 
 function moneyOrDash(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -174,7 +175,7 @@ export default function PurchasingOpenPosPage() {
                 { key: "ext", label: "Ext $", format: (v) => moneyOrDash(v) },
                 { key: "complete", label: "Complete" },
               ]}
-              data={detail.lines || []}
+              data={mapPoDetailLines(detail.lines || [], { whse: detail.header.whse })}
             />
           </ChartContainer>
           <div className="mt-4">
