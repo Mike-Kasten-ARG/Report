@@ -1,4 +1,6 @@
 import { getSql } from "../db";
+import { resolveNteTags, type ScopeTagOpts } from "../tenantScopeQuery";
+import type { TenantScope } from "../tenant-scope";
 
 export type LetterInvoice = {
   invoiceId: string;
@@ -74,10 +76,12 @@ function rowToInvoice(raw: Record<string, unknown>): LetterInvoice {
 
 /** Load open AR rows for the selected invoice numbers. Missing IDs still print as stubs. */
 export async function loadLetterInvoices(opts: {
-  companyTag: string;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
   invoiceIds: string[];
   customerId?: string | null;
-}): Promise<LetterInvoice[]> {
+} & ScopeTagOpts): Promise<LetterInvoice[]> {
   const ids = Array.isArray(opts.invoiceIds) ? opts.invoiceIds : [];
   const customerId = String(opts.customerId || "").trim() || null;
   const stubs: LetterInvoice[] = [];
@@ -87,7 +91,7 @@ export async function loadLetterInvoices(opts: {
   if (!ids.length) return stubs;
   try {
     const sql = getSql();
-    const companyTag = String(opts.companyTag || "").trim() || null;
+    const tenantTags = resolveNteTags(opts);
     const invoiceJson = JSON.stringify(ids);
     const rows = await sql`
       SELECT
@@ -124,8 +128,9 @@ export async function loadLetterInvoices(opts: {
       FROM public.nte_accounting_open_ar ar
       LEFT JOIN public.nte_invoice_h h
         ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      WHERE TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         AND LOWER(NULLIF(TRIM(ar.invoice_num), '')) IN (
           SELECT LOWER(TRIM(value)) FROM jsonb_array_elements_text(${invoiceJson}::jsonb) AS value
         )

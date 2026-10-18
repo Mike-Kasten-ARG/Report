@@ -36,6 +36,7 @@ export type CollectionTask = {
 export type ArAgingCustomerRow = {
   customerKey: string;
   customerName: string;
+  tenantTag?: string;
   balance: number;
   overdueBalance: number;
   invoiceCount: number;

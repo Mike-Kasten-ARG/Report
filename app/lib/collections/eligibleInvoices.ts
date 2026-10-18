@@ -137,6 +137,9 @@ export function letterInvoiceFromEligible(invoice: CollectionsAgingInvoice): Let
     bucket: invoice.bucketId,
     daysPastDue: invoice.daysPastDue,
     status: invoice.overdue ? "Overdue" : "Open",
+    tenantTag: invoice.tenantTag,
+    tenantId: invoice.tenantId,
+    tenantLabel: invoice.tenantLabel,
   };
 }
 
@@ -176,12 +179,13 @@ export function arAgingRowsFromEligibleInvoices(invoices: CollectionsAgingInvoic
   const scoped = eligibleInvoicesOnly(invoices);
   for (let i = 0; i < scoped.length; i++) {
     const invoice = scoped[i];
-    const key = invoice.customerKey;
+    const key = invoice.tenantTag ? invoice.tenantTag + "|" + invoice.customerKey : invoice.customerKey;
     let row = byKey[key];
     if (!row) {
       row = {
-        customerKey: key,
+        customerKey: invoice.customerKey,
         customerName: invoice.customerName,
+        tenantTag: invoice.tenantTag,
         balance: 0,
         overdueBalance: 0,
         invoiceCount: 0,

@@ -16,6 +16,9 @@ export type LetterInvoice = {
   bucket: string;
   daysPastDue: number | null;
   status: string;
+  tenantTag?: string;
+  tenantId?: string;
+  tenantLabel?: string;
 };
 
 export type LetterCustomer = {
@@ -24,6 +27,9 @@ export type LetterCustomer = {
   invoiceCount: number;
   balance: number;
   invoices: LetterInvoice[];
+  tenantTag?: string;
+  tenantId?: string;
+  tenantLabel?: string;
 };
 
 export type LetterInvoicesPayload = {
@@ -72,6 +78,9 @@ function invoiceFromRow(value: unknown): LetterInvoice | null {
     bucket: textField(row.bucket || row.ageBucket || row.age_bucket || row.dueBucket) || "",
     daysPastDue: row.daysPastDue == null && row.days_past_due == null ? null : num(row.daysPastDue || row.days_past_due),
     status: textField(row.status) || "Open",
+    tenantTag: textField(row.tenantTag || row.tenant_tag || row.tenant) || undefined,
+    tenantId: textField(row.tenantId || row.tenant_id) || undefined,
+    tenantLabel: textField(row.tenantLabel || row.tenant_label) || undefined,
   };
 }
 
@@ -96,13 +105,23 @@ function customerFromRow(value: unknown): LetterCustomer | null {
   let balance = 0;
   for (let k = 0; k < invoices.length; k++) balance += invoices[k].balance;
   if (!invoices.length && row.balance != null) balance = num(row.balance);
+  const tenantTag = textField(row.tenantTag || row.tenant_tag || row.tenant) || (invoices[0] && invoices[0].tenantTag);
   return {
     id: customerId,
     name: customerName,
     invoiceCount: invoices.length || num(row.invoiceCount || row.invoice_count),
     balance: balance,
     invoices: invoices,
+    tenantTag: tenantTag || undefined,
+    tenantId: textField(row.tenantId || row.tenant_id) || (invoices[0] && invoices[0].tenantId) || undefined,
+    tenantLabel: textField(row.tenantLabel || row.tenant_label) || (invoices[0] && invoices[0].tenantLabel) || undefined,
   };
+}
+
+function letterCustomerIdentityKey(invoice: { customerId?: string; customerName?: string; tenantTag?: string }): string {
+  const cust = textField(invoice.customerId || invoice.customerName) || "Unknown";
+  const tag = textField(invoice.tenantTag);
+  return tag ? tag + "|" + cust : cust;
 }
 
 export function groupInvoicesByCustomer(invoices: LetterInvoice[]): LetterCustomer[] {
@@ -110,15 +129,18 @@ export function groupInvoicesByCustomer(invoices: LetterInvoice[]): LetterCustom
   const order: string[] = [];
   for (let i = 0; i < invoices.length; i++) {
     const invoice = invoices[i];
-    const key = invoice.customerId || invoice.customerName || "Unknown";
+    const key = letterCustomerIdentityKey(invoice);
     let customer = byId[key];
     if (!customer) {
       customer = {
-        id: invoice.customerId || key,
-        name: invoice.customerName || key,
+        id: invoice.customerId || invoice.customerName || "Unknown",
+        name: invoice.customerName || invoice.customerId || key,
         invoiceCount: 0,
         balance: 0,
         invoices: [],
+        tenantTag: invoice.tenantTag,
+        tenantId: invoice.tenantId,
+        tenantLabel: invoice.tenantLabel,
       };
       byId[key] = customer;
       order.push(key);

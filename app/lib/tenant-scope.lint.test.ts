@@ -8,7 +8,51 @@ import { join, relative } from "node:path";
  * Everything else is report-only so Waves 2/3 do not break CI. Unconverted files
  * are protected by the legacy fail-closed (400 Pick one tenant).
  */
-export const CONVERTED_TENANT_SCOPE_FILES: string[] = [];
+export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
+  "app/api/ap/open/route.ts",
+  "app/api/ap/paid/route.ts",
+  "app/api/ar/open/route.ts",
+  "app/api/ar/paid/route.ts",
+  "app/api/collections/aging/[bucket]/route.ts",
+  "app/api/collections/aging/buckets/[id]/customers/route.ts",
+  "app/api/collections/aging/buckets/route.ts",
+  "app/api/collections/aging/customers/route.ts",
+  "app/api/collections/aging/invoices/route.ts",
+  "app/api/collections/aging/route.ts",
+  "app/api/collections/context/customers/route.ts",
+  "app/api/collections/letters/invoices/route.ts",
+  "app/api/collections/notes/route.ts",
+  "app/api/collections/over-promise/route.ts",
+  "app/api/collections/promises/route.ts",
+  "app/api/collections/tasks/route.ts",
+  "app/api/drilldown/export/route.ts",
+  "app/api/drilldown/route.ts",
+  "app/lib/collections/aging.ts",
+  "app/lib/collections/agingApi.ts",
+  "app/lib/collections/askTools.ts",
+  "app/lib/collections/contextCustomers.ts",
+  "app/lib/collections/eligibleInvoices.ts",
+  "app/lib/collections/invoiceShape.ts",
+  "app/lib/collections/invoices.ts",
+  "app/lib/collections/letterAuth.ts",
+  "app/lib/collections/loadAging.ts",
+  "app/lib/collections/loadCollectors.ts",
+  "app/lib/collections/loadEligibleInvoices.ts",
+  "app/lib/collections/loadLetterInvoices.ts",
+  "app/lib/collections/loadManagerStrip.ts",
+  "app/lib/collections/loadOverPromise.ts",
+  "app/lib/collections/loadTasks.ts",
+  "app/lib/collections/overPromise.ts",
+  "app/lib/collections/store.ts",
+  "app/lib/collections/tasks.ts",
+  "app/lib/loadApDrilldown.ts",
+  "app/lib/loadArDrilldown.ts",
+  "app/lib/loadDrilldown.ts",
+  "app/lib/loadInvoiceDrilldown.ts",
+  "app/lib/loadOpenOrderDrilldown.ts",
+  "app/lib/openArOverdue.ts",
+  "app/lib/tenantScopeQuery.ts",
+];
 
 const ROOTS = ["app", "lib"];
 const SKIP = new Set(["node_modules", ".next"]);

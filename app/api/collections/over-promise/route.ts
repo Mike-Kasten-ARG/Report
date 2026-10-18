@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
-import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
+import { requireCollectionsTenantScope } from "../../../lib/collections/letterAuth";
 import { loadOverPromiseWorklist } from "../../../lib/collections/loadOverPromise";
 import {
   filterExceedingPromiseCustomers,
@@ -21,12 +21,14 @@ export const maxDuration = 30;
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireCollectionsTenant(request);
+    const scoped = await requireCollectionsTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
     const data = await loadOverPromiseWorklist({
-      tenantId: scoped.tenant.tenantId,
-      companyTag: scoped.companyTag,
+      tenantId: scoped.scope.tenantIds,
+      companyTag: scoped.scope.primary.tag,
+      tenantTags: scoped.scope.tenantTags,
+      scope: scoped.scope,
     });
     const q = String(searchParams.get("q") || searchParams.get("customer") || "").trim();
     const customers = q ? filterExceedingPromiseCustomers(data.customers, q) : data.customers;

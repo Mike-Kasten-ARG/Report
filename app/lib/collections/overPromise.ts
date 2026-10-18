@@ -34,6 +34,7 @@ export type OverPromiseInvoiceInput = {
   bucket?: string | null;
   daysPastDue?: number | null;
   found?: boolean;
+  tenantTag?: string;
 };
 
 export type OverPromisePromiseInput = {
@@ -55,6 +56,7 @@ export type OverPromiseRow = {
   invoiceNum: string;
   customerId: string;
   customerName: string;
+  tenantTag?: string;
   promisedAmount: number;
   openAmount: number;
   delta: number;
@@ -341,9 +343,11 @@ export function buildOverPromiseRows(opts: {
     const invoice = invoices[i];
     const invoiceNum = text(invoice.invoiceNum || invoice.invoiceId);
     const invoiceId = text(invoice.invoiceId) || invoiceNum;
-    const key = invoiceIdKey(invoiceId) || invoiceIdKey(invoiceNum);
-    if (!key || seen[key]) continue;
-    const cover = covers[key];
+    const invKey = invoiceIdKey(invoiceId) || invoiceIdKey(invoiceNum);
+    const tag = text(invoice.tenantTag);
+    const key = tag ? tag + "|" + invKey : invKey;
+    if (!invKey || seen[key]) continue;
+    const cover = covers[invKey];
     if (!cover) continue;
     const openAmount = money(invoice.openAmount);
     if (openAmount <= 0) continue;
@@ -361,6 +365,7 @@ export function buildOverPromiseRows(opts: {
       invoiceNum: invoiceNum || invoiceId,
       customerId: customerId,
       customerName: customerName || customerId,
+      tenantTag: tag || undefined,
       promisedAmount: promisedAmount,
       openAmount: openAmount,
       delta: excess,
@@ -396,7 +401,10 @@ export function summarizeOverPromise(rows: OverPromiseRow[]): OverPromiseSummary
   let overPromiseCount = 0;
   for (let i = 0; i < list.length; i++) {
     const row = list[i];
-    customers[row.customerId || row.customerName] = true;
+    const custKey = row.tenantTag
+      ? String(row.tenantTag).trim() + "|" + (row.customerId || row.customerName || "")
+      : row.customerId || row.customerName;
+    customers[custKey] = true;
     openAmount += row.openAmount;
     promisedAmount += row.promisedAmount;
     deltaAmount += row.delta;

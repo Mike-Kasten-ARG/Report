@@ -1,4 +1,6 @@
 import { getSql } from "../db";
+import { resolveNteTags, type ScopeTagOpts } from "../tenantScopeQuery";
+import type { TenantScope } from "../tenant-scope";
 import { loadLetterInvoices } from "./loadLetterInvoices";
 import {
   buildExceedingPromiseCustomers,
@@ -87,19 +89,22 @@ function dateText(value: unknown) {
  * aging source as Collections homepage / letters. Read-only; no NTE DDL.
  */
 export async function loadOpenArForCustomers(opts: {
-  companyTag: string;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
   customerIds: string[];
-}): Promise<OverPromiseInvoiceInput[]> {
+} & ScopeTagOpts): Promise<OverPromiseInvoiceInput[]> {
   const ids = Array.isArray(opts.customerIds) ? opts.customerIds.slice(0, CUSTOMER_ID_MAX) : [];
   if (!ids.length) return [];
   try {
     const sql = getSql();
-    const companyTag = String(opts.companyTag || "").trim() || null;
+    const tenantTags = resolveNteTags(opts);
     const customerJson = JSON.stringify(ids);
     const limit = CUSTOMER_AR_INVOICE_MAX;
     const rows = await sql`
       SELECT
         NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
+        TRIM(ar.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name,
         COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
@@ -125,8 +130,9 @@ export async function loadOpenArForCustomers(opts: {
       FROM public.nte_accounting_open_ar ar
       LEFT JOIN public.nte_invoice_h h
         ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      WHERE TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         AND LOWER(NULLIF(TRIM(ar.cust_num), '')) IN (
           SELECT LOWER(TRIM(value)) FROM jsonb_array_elements_text(${customerJson}::jsonb) AS value
         )
@@ -151,6 +157,7 @@ export async function loadOpenArForCustomers(opts: {
         daysPastDue: daysPastDue,
         found: true,
         status: daysPastDue > 0 ? "Overdue" : "Open",
+        tenantTag: text(rec.tenant_tag) || undefined,
       });
     }
     return out;
@@ -163,9 +170,13 @@ function mergeInvoices(primary: OverPromiseInvoiceInput[], extra: OverPromiseInv
   const out: OverPromiseInvoiceInput[] = [];
   const seen: Record<string, boolean> = {};
   function add(row: OverPromiseInvoiceInput) {
-    const key = String(row.invoiceId || row.invoiceNum || "")
+    const tag = String(row.tenantTag || "")
       .trim()
       .toLowerCase();
+    const inv = String(row.invoiceId || row.invoiceNum || "")
+      .trim()
+      .toLowerCase();
+    const key = tag ? tag + "|" + inv : inv;
     if (!key || seen[key]) return;
     seen[key] = true;
     out.push(row);
@@ -182,8 +193,10 @@ function mergeInvoices(primary: OverPromiseInvoiceInput[], extra: OverPromiseInv
  * Uses listPromises (same store as GET /api/collections/promises).
  */
 export async function loadOverPromiseWorklist(opts: {
-  tenantId: string;
-  companyTag: string;
+  tenantId: string | string[];
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
 }): Promise<OverPromisePayload> {
   const promises: CollectionPromise[] = await listPromises(opts.tenantId, { limit: 5000 });
   const customerIds = uniqueCustomerIdsFromPromises(promises).slice(0, CUSTOMER_ID_MAX);
@@ -199,9 +212,19 @@ export async function loadOverPromiseWorklist(opts: {
   }
 
   const [customerAr, tagged] = await Promise.all([
-    loadOpenArForCustomers({ companyTag: opts.companyTag, customerIds: customerIds }),
+    loadOpenArForCustomers({
+      companyTag: opts.companyTag,
+      tenantTags: opts.tenantTags,
+      scope: opts.scope,
+      customerIds: customerIds,
+    }),
     invoiceIds.length
-      ? loadLetterInvoices({ companyTag: opts.companyTag, invoiceIds: invoiceIds })
+      ? loadLetterInvoices({
+          companyTag: opts.companyTag,
+          tenantTags: opts.tenantTags,
+          scope: opts.scope,
+          invoiceIds: invoiceIds,
+        })
       : Promise.resolve([]),
   ]);
 

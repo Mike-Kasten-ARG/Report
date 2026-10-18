@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
 
@@ -10,12 +11,15 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
+    const scope = scoped.scope;
+    const tenantTags = scope.tenantTags;
+    const sm = salesmanByTenantUnnest(scope);
+    const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoArQuery(
-      Object.assign({}, parseArQuery(request, "paid", scoped.salesmanScope), { companyTag: companyTag })
+      Object.assign({}, parseArQuery(request, "paid", null), { companyTag: companyTag })
     );
     const startDate = q.startDate;
     const endDate = q.endDate;
@@ -34,6 +38,7 @@ export async function GET(request: Request) {
             NULLIF(TRIM(p.invoice_num), '') as invoice_num,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+            TRIM(p.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.amount), ',', ''), ' ', ''), '')::numeric, 0) as amount,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.ap_cash), ',', ''), ' ', ''), '')::numeric, 0) as ap_cash,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
@@ -64,9 +69,9 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(p.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
@@ -78,6 +83,11 @@ export async function GET(request: Request) {
               ELSE NULL
             END
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(p.tenant_id::text) = s.tag
+                AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            )
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -94,14 +104,14 @@ export async function GET(request: Request) {
           FROM parsed
         ),
         disc_cust AS (
-          SELECT cust_num, CASE WHEN COALESCE(SUM(disc_taken), 0) > 0 THEN 'Discounted Customer' ELSE 'Non-Discounted Customer' END as disc_flag
+          SELECT tenant_tag, cust_num, CASE WHEN COALESCE(SUM(disc_taken), 0) > 0 THEN 'Discounted Customer' ELSE 'Non-Discounted Customer' END as disc_flag
           FROM computed
-          GROUP BY cust_num
+          GROUP BY tenant_tag, cust_num
         ),
         tagged AS (
           SELECT c.*, d.disc_flag
           FROM computed c
-          LEFT JOIN disc_cust d ON d.cust_num = c.cust_num
+          LEFT JOIN disc_cust d ON d.cust_num = c.cust_num AND d.tenant_tag = c.tenant_tag
         ),
         filtered AS (
           SELECT *
@@ -126,6 +136,7 @@ export async function GET(request: Request) {
         WITH parsed AS (
           SELECT
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+            TRIM(p.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
@@ -143,9 +154,9 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(p.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
@@ -157,6 +168,11 @@ export async function GET(request: Request) {
               ELSE NULL
             END
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(p.tenant_id::text) = s.tag
+                AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            )
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -173,9 +189,9 @@ export async function GET(request: Request) {
           WHERE paid_date IS NOT NULL
         ),
         disc_cust AS (
-          SELECT cust_num, CASE WHEN COALESCE(SUM(disc_taken), 0) > 0 THEN 'Discounted Customer' ELSE 'Non-Discounted Customer' END as disc_flag
+          SELECT tenant_tag, cust_num, CASE WHEN COALESCE(SUM(disc_taken), 0) > 0 THEN 'Discounted Customer' ELSE 'Non-Discounted Customer' END as disc_flag
           FROM computed
-          GROUP BY cust_num
+          GROUP BY tenant_tag, cust_num
         )
         SELECT
           TO_CHAR(c.paid_date, 'YYYY-MM') as month,
@@ -183,7 +199,7 @@ export async function GET(request: Request) {
           COUNT(*)::numeric as invoices,
           COALESCE(SUM(c.on_time), 0) as on_time
         FROM computed c
-        LEFT JOIN disc_cust d ON d.cust_num = c.cust_num
+        LEFT JOIN disc_cust d ON d.cust_num = c.cust_num AND d.tenant_tag = c.tenant_tag
         WHERE (${discounted}::text IS NULL OR d.disc_flag = ${discounted})
         GROUP BY 1, 2
         ORDER BY 1
@@ -202,9 +218,9 @@ export async function GET(request: Request) {
               ELSE NULL
             END as paid_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(p.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -225,9 +241,9 @@ export async function GET(request: Request) {
           COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') as label,
           COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0) as value
         FROM public.nte_accounting_payments_ar pay
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '') AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
         AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           AND (${startDate}::date IS NULL OR (
             CASE
@@ -255,6 +271,7 @@ export async function GET(request: Request) {
       sql`
         WITH parsed AS (
           SELECT
+            TRIM(p.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name,
             CASE
@@ -273,9 +290,9 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(p.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
@@ -287,6 +304,11 @@ export async function GET(request: Request) {
               ELSE NULL
             END
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(p.tenant_id::text) = s.tag
+                AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            )
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -296,12 +318,13 @@ export async function GET(request: Request) {
             )
         )
         SELECT
+          tenant_tag,
           cust,
           name,
           COUNT(*)::numeric as invoices,
           CASE WHEN COUNT(*) > 0 THEN ROUND((SUM(CASE WHEN paid_date IS NOT NULL AND due_date IS NOT NULL AND paid_date <= due_date THEN 1 ELSE 0 END)::numeric / COUNT(*)) * 100, 2) ELSE 0 END as pct
         FROM parsed
-        GROUP BY cust, name
+        GROUP BY tenant_tag, cust, name
         HAVING COUNT(*) >= 3
         ORDER BY pct DESC, invoices DESC
         LIMIT 200
@@ -309,9 +332,9 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_accounting_invoice_paid p
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(p.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
       ORDER BY label
         LIMIT 400
       `,
@@ -348,12 +371,18 @@ export async function GET(request: Request) {
       .map((row: any) => ({ label: String(row.label || "Unknown"), value: Math.abs(num(row.value)) }))
       .filter((row: any) => row.value > 0);
 
-    const ranked = rankRows.map((row: any) => ({
-      cust: String(row.cust || "Unknown"),
-      name: String(row.name || row.cust || "Unknown"),
-      invoices: num(row.invoices),
-      pct: num(row.pct),
-    }));
+    const ranked = rankRows.map((row: any) => {
+      const base = {
+        cust: String(row.cust || "Unknown"),
+        name: String(row.name || row.cust || "Unknown"),
+        invoices: num(row.invoices),
+        pct: num(row.pct),
+      };
+      if (scope.mode === "combined") {
+        return Object.assign(base, { tenant: String(row.tenant_tag || "") });
+      }
+      return base;
+    });
     const byPct = ranked.slice().sort((a, b) => b.pct - a.pct);
 
     return demoJson({

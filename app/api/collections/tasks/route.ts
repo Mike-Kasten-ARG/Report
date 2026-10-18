@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
 import { customerKeyFromTaskId, parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "../../../lib/collections/followUp";
@@ -14,12 +14,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const scoped = await requireApiTenant(request);
+  const scoped = await requireApiTenantScope(request);
   if (!scoped.ok) return scoped.response;
   const { searchParams } = new URL(request.url);
   const data = await loadCollectionTasks({
-    companyTag: String(scoped.companyTag || ""),
-    tenantId: scoped.tenant ? scoped.tenant.tenantId : "",
+    companyTag: scoped.scope.primary.tag,
+    tenantTags: scoped.scope.tenantTags,
+    scope: scoped.scope,
+    tenantId: scoped.scope.tenantIds,
     filters: {
       q: searchParams.get("q") || "",
       agingBucket: searchParams.get("aging") || "",
@@ -39,8 +41,10 @@ export async function GET(request: Request) {
  * Optional `owner` assigns the customer to a collector without writing PTP.
  */
 export async function PATCH(request: Request) {
-  const scoped = await requireApiTenant(request);
+  const scoped = await requireApiTenantScope(request);
   if (!scoped.ok) return scoped.response;
+  const single = requireSingleTenantScope(scoped.scope);
+  if (!single.ok) return single.response;
   if (!scoped.tenant) {
     return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
   }
@@ -125,8 +129,10 @@ export async function PATCH(request: Request) {
  * Writes followUpAt on collection_task_follow_ups (same field PTP uses).
  */
 export async function POST(request: Request) {
-  const scoped = await requireApiTenant(request);
+  const scoped = await requireApiTenantScope(request);
   if (!scoped.ok) return scoped.response;
+  const single = requireSingleTenantScope(scoped.scope);
+  if (!single.ok) return single.response;
   if (!scoped.tenant) {
     return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
   }

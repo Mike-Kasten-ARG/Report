@@ -1,10 +1,16 @@
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseOpenOrderQuery } from "./openOrderQuery";
-import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { DEMO_UNKNOWN_CUSTOMER, isDemoCustomerFilterAlias } from "./demo/customerFilterAlias";
 import { resolveDemoOpenOrderQuery } from "./demo/resolveIdentityFilter";
+import type { TenantScope } from "./tenant-scope";
+import {
+  attachDrillTenant,
+  requireScopeForRequest,
+  salesmanByTenantUnnest,
+  withTenantColumn,
+} from "./tenantScopeQuery";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
@@ -22,11 +28,18 @@ function firstPresent(have: string[], candidates: string[]) {
 export async function loadOpenOrderDrilldown(
   request: Request,
   dash: "orders" | "quotes",
-  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
+  options?: {
+    allRows?: boolean;
+    salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
+    scope?: TenantScope;
+  }
 ) {
-  const companyTag = await resolveCompanyTag(request);
+  const scope = await requireScopeForRequest(request, options && options.scope);
+  const tenantTags = scope.tenantTags;
+  const sm = salesmanByTenantUnnest(scope);
+  const companyTag = scope.primary.tag;
   const sql = getSql();
-  const incomingQ = Object.assign({}, parseOpenOrderQuery(request, options && options.salesmanScope), {
+  const incomingQ = Object.assign({}, parseOpenOrderQuery(request, null), {
     companyTag: companyTag,
   });
   const incomingCustomer = incomingQ.customer;
@@ -92,12 +105,13 @@ export async function loadOpenOrderDrilldown(
             NULLIF(TRIM(d."ORDER#"), '') as order_num,
             COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
           FROM public.nte_so_d d
-          WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           GROUP BY 1
         ),
         parsed AS (
           SELECT
             NULLIF(TRIM(h.order_num), '') as order_num,
+            TRIM(h.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
             COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
             COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
@@ -119,7 +133,12 @@ export async function loadOpenOrderDrilldown(
           FROM public.nte_so_h h
           LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(h.tenant_id::text) = s.tag
+            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+        )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
@@ -156,6 +175,7 @@ export async function loadOpenOrderDrilldown(
         )
         SELECT
           NULLIF(TRIM(d."ORDER#"), '') as order_num,
+          f.tenant_tag,
           f.ord_date,
           f.customer,
           f.salesman,
@@ -192,7 +212,7 @@ export async function loadOpenOrderDrilldown(
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_so_d d
         INNER JOIN filtered f ON f.order_num = NULLIF(TRIM(d."ORDER#"), '')
-        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY f.ord_date DESC NULLS LAST, f.order_num DESC, d."PROD"
         LIMIT ${pageSize} OFFSET ${offset}
       `;
@@ -210,7 +230,7 @@ export async function loadOpenOrderDrilldown(
           revenue: num(first.total_sales),
           gp: num(first.total_gp),
         },
-        columns: [
+        columns: withTenantColumn(scope, [
           { key: "orderNum", label: "Order #" },
           { key: "ordDate", label: "Order Date", format: "date" },
           { key: "customer", label: "Customer" },
@@ -223,21 +243,27 @@ export async function loadOpenOrderDrilldown(
           { key: "gp", label: "GP $", format: "money" },
           { key: "status", label: "Status" },
           { key: "lineWhse", label: "Line Whse" },
-        ],
-        rows: rows.map((r: any) => ({
-          orderNum: r.order_num,
-          ordDate: r.ord_date,
-          customer: r.customer,
-          prod: r.prod,
-          qtyOrd: num(r.qty_ord),
-          qtyOpen: num(r.qty_open),
-          qtyBo: num(r.qty_bo),
-          netPrice: num(r.net_price),
-          openMdse: num(r.open_mdse),
-          gp: num(r.gp),
-          status: r.status,
-          lineWhse: r.line_whse,
-        })),
+        ]),
+        rows: rows.map((r: any) =>
+          attachDrillTenant(
+            scope,
+            {
+              orderNum: r.order_num,
+              ordDate: r.ord_date,
+              customer: r.customer,
+              prod: r.prod,
+              qtyOrd: num(r.qty_ord),
+              qtyOpen: num(r.qty_open),
+              qtyBo: num(r.qty_bo),
+              netPrice: num(r.net_price),
+              openMdse: num(r.open_mdse),
+              gp: num(r.gp),
+              status: r.status,
+              lineWhse: r.line_whse,
+            },
+            String(r.tenant_tag || "")
+          )
+        ),
         page,
         pageSize,
         totalRows: num(first.total_rows),
@@ -258,12 +284,13 @@ export async function loadOpenOrderDrilldown(
               )
           ), 0) as open_mdse
         FROM public.nte_so_d d
-        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         GROUP BY 1
       ),
       parsed AS (
         SELECT
           NULLIF(TRIM(h.order_num), '') as order_num,
+          TRIM(h.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
           NULLIF(TRIM(h.cust_num), '') as cust_num,
           COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
@@ -297,7 +324,12 @@ export async function loadOpenOrderDrilldown(
         FROM public.nte_so_h h
         LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
         WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(h.tenant_id::text) = s.tag
+            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+        )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
@@ -333,6 +365,7 @@ export async function loadOpenOrderDrilldown(
       )
       SELECT
         order_num,
+        tenant_tag,
         ord_date,
         customer,
         cust_num,
@@ -368,7 +401,7 @@ export async function loadOpenOrderDrilldown(
         revenue: num(first.total_sales),
         gp: num(first.total_gp),
       },
-      columns: [
+      columns: withTenantColumn(scope, [
         { key: "orderNum", label: "Order #" },
         { key: "ordDate", label: "Order Date", format: "date" },
         { key: "custNum", label: "Customer #" },
@@ -384,24 +417,30 @@ export async function loadOpenOrderDrilldown(
         { key: "openMdse", label: "Open Merchandise $", format: "money" },
         { key: "orderAmt", label: "Open Order $", format: "money" },
         { key: "gp", label: "Open GP $", format: "money" },
-      ],
-      rows: rows.map((r: any) => ({
-        orderNum: r.order_num,
-        ordDate: r.ord_date,
-        custNum: r.cust_num,
-        customer: r.customer,
-        salesman: r.salesman,
-        branch: r.branch,
-        warehouse: r.warehouse,
-        writer: r.writer,
-        shpvia: r.shpvia,
-        state: r.state,
-        status: r.status,
-        age: r.age_bucket,
-        openMdse: num(r.sales),
-        orderAmt: num(r.order_amt),
-        gp: num(r.gp),
-      })),
+      ]),
+      rows: rows.map((r: any) =>
+        attachDrillTenant(
+          scope,
+          {
+            orderNum: r.order_num,
+            ordDate: r.ord_date,
+            custNum: r.cust_num,
+            customer: r.customer,
+            salesman: r.salesman,
+            branch: r.branch,
+            warehouse: r.warehouse,
+            writer: r.writer,
+            shpvia: r.shpvia,
+            state: r.state,
+            status: r.status,
+            age: r.age_bucket,
+            openMdse: num(r.sales),
+            orderAmt: num(r.order_amt),
+            gp: num(r.gp),
+          },
+          String(r.tenant_tag || "")
+        )
+      ),
       page,
       pageSize,
       totalRows: num(first.total_rows),
@@ -429,6 +468,7 @@ export async function loadOpenOrderDrilldown(
         WITH parsed AS (
           SELECT
             NULLIF(TRIM(h.order_num), '') as quote_num,
+            TRIM(h.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
             COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
             COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
@@ -455,10 +495,15 @@ export async function loadOpenOrderDrilldown(
           LEFT JOIN (
             SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
-            WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
+            WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
           ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(h.tenant_id::text) = s.tag
+            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+        )
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
@@ -512,6 +557,7 @@ export async function loadOpenOrderDrilldown(
         )
         SELECT
           NULLIF(TRIM(d."ORDER#"), '') as quote_num,
+          f.tenant_tag,
           f.quote_date,
           f.customer,
           f.salesman,
@@ -539,7 +585,7 @@ export async function loadOpenOrderDrilldown(
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_quotes_d d
         INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d."ORDER#"), '')
-        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY f.quote_date DESC NULLS LAST, f.quote_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
       `
@@ -547,6 +593,7 @@ export async function loadOpenOrderDrilldown(
         WITH parsed AS (
           SELECT
             NULLIF(TRIM(h.order_num), '') as quote_num,
+            TRIM(h.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
             COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
             COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
@@ -573,10 +620,15 @@ export async function loadOpenOrderDrilldown(
           LEFT JOIN (
             SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
-            WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
+            WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
           ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(h.tenant_id::text) = s.tag
+            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+        )
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
@@ -630,6 +682,7 @@ export async function loadOpenOrderDrilldown(
         )
         SELECT
           NULLIF(TRIM(d.order_num), '') as quote_num,
+          f.tenant_tag,
           f.quote_date,
           f.customer,
           f.salesman,
@@ -646,7 +699,7 @@ export async function loadOpenOrderDrilldown(
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d.gp::text), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_quotes_d d
         INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d.order_num), '')
-        WHERE (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY f.quote_date DESC NULLS LAST, f.quote_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
       `;
@@ -664,7 +717,7 @@ export async function loadOpenOrderDrilldown(
         revenue: num(first.total_sales),
         gp: num(first.total_gp),
       },
-      columns: [
+      columns: withTenantColumn(scope, [
         { key: "quoteNum", label: "Quote #" },
         { key: "quoteDate", label: "Quote Date", format: "date" },
         { key: "customer", label: "Customer" },
@@ -675,19 +728,25 @@ export async function loadOpenOrderDrilldown(
         { key: "price", label: "Price", format: "money" },
         { key: "gp", label: "GP $", format: "money" },
         { key: "status", label: "Status" },
-      ],
-      rows: rows.map((r: any) => ({
-        quoteNum: r.quote_num,
-        quoteDate: r.quote_date,
-        customer: r.customer,
-        prod: r.prod,
-        prodDesc: r.prod_desc,
-        qty: num(r.qty),
-        qtyOpen: num(r.qty_open),
-        price: num(r.price),
-        gp: num(r.gp),
-        status: r.status,
-      })),
+      ]),
+      rows: rows.map((r: any) =>
+        attachDrillTenant(
+          scope,
+          {
+            quoteNum: r.quote_num,
+            quoteDate: r.quote_date,
+            customer: r.customer,
+            prod: r.prod,
+            prodDesc: r.prod_desc,
+            qty: num(r.qty),
+            qtyOpen: num(r.qty_open),
+            price: num(r.price),
+            gp: num(r.gp),
+            status: r.status,
+          },
+          String(r.tenant_tag || "")
+        )
+      ),
       page,
       pageSize,
       totalRows: num(first.total_rows),
@@ -698,6 +757,7 @@ export async function loadOpenOrderDrilldown(
     WITH parsed AS (
       SELECT
         NULLIF(TRIM(h.order_num), '') as quote_num,
+        TRIM(h.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
         COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
         COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
@@ -730,10 +790,15 @@ export async function loadOpenOrderDrilldown(
       LEFT JOIN (
         SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
         FROM public.nte_quotes_converted
-        WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
+        WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
       ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(h.tenant_id::text) = s.tag
+            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+        )
         AND (${startDate}::date IS NULL OR (
         CASE
           WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
@@ -786,6 +851,7 @@ export async function loadOpenOrderDrilldown(
     )
     SELECT
       quote_num,
+      tenant_tag,
       quote_date,
       exp_date,
       customer,
@@ -820,7 +886,7 @@ export async function loadOpenOrderDrilldown(
       revenue: num(first.total_sales),
       gp: num(first.total_gp),
     },
-    columns: [
+    columns: withTenantColumn(scope, [
       { key: "quoteNum", label: "Quote #" },
       { key: "quoteDate", label: "Quote Date", format: "date" },
       { key: "expDate", label: "Expire Date", format: "date" },
@@ -835,23 +901,29 @@ export async function loadOpenOrderDrilldown(
       { key: "daysLeft", label: "Days Left", format: "number" },
       { key: "quoted", label: "Quoted $", format: "money" },
       { key: "gp", label: "GP $", format: "money" },
-    ],
-    rows: rows.map((r: any) => ({
-      quoteNum: r.quote_num,
-      quoteDate: r.quote_date,
-      expDate: r.exp_date,
-      custNum: r.cust_num,
-      customer: r.customer,
-      salesman: r.salesman,
-      branch: r.branch,
-      warehouse: r.warehouse,
-      writer: r.writer,
-      shpvia: r.shpvia,
-      status: r.status,
-      daysLeft: r.days_left == null ? null : num(r.days_left),
-      quoted: num(r.sales),
-      gp: num(r.gp),
-    })),
+    ]),
+    rows: rows.map((r: any) =>
+      attachDrillTenant(
+        scope,
+        {
+          quoteNum: r.quote_num,
+          quoteDate: r.quote_date,
+          expDate: r.exp_date,
+          custNum: r.cust_num,
+          customer: r.customer,
+          salesman: r.salesman,
+          branch: r.branch,
+          warehouse: r.warehouse,
+          writer: r.writer,
+          shpvia: r.shpvia,
+          status: r.status,
+          daysLeft: r.days_left == null ? null : num(r.days_left),
+          quoted: num(r.sales),
+          gp: num(r.gp),
+        },
+        String(r.tenant_tag || "")
+      )
+    ),
     page,
     pageSize,
     totalRows: num(first.total_rows),

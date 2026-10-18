@@ -1,7 +1,9 @@
 import type { NextResponse } from "next/server";
 import { getSql } from "../db";
-import { requireCollectionsTenant } from "./letterAuth";
+import { requireCollectionsTenantScope } from "./letterAuth";
 import { loadCollectionsAgingSummary } from "./loadAging";
+import { resolveNteTags } from "../tenantScopeQuery";
+import type { TenantScope } from "../tenant-scope";
 import { loadOverPromiseWorklist } from "./loadOverPromise";
 import { exceedingPromiseMetric } from "./overPromise";
 import {
@@ -25,9 +27,12 @@ function asRecord(row: unknown): Record<string, unknown> {
 }
 
 /** Same loader as GET /api/collections/aging (Coder 1 / Big Dog). */
-export async function loadAgingFromCollectionsApi(companyTag: string): Promise<StripAging | null> {
+export async function loadAgingFromCollectionsApi(
+  companyTag: string,
+  scope?: TenantScope
+): Promise<StripAging | null> {
   try {
-    const summary = await loadCollectionsAgingSummary({ companyTag: companyTag });
+    const summary = await loadCollectionsAgingSummary({ companyTag: companyTag, scope: scope });
     const parsed = agingBucketsFromApiPayload(summary);
     if (parsed) return markAgingSource(parsed, "aging-api");
     return null;
@@ -37,8 +42,8 @@ export async function loadAgingFromCollectionsApi(companyTag: string): Promise<S
 }
 
 /** Same five Coder 1 buckets, invoice grain, when the aging routes are not live yet. */
-export async function loadAgingFromOpenAr(companyTag: string): Promise<StripAging> {
-  const tag = String(companyTag || "").trim() || null;
+export async function loadAgingFromOpenAr(companyTag: string, scope?: TenantScope): Promise<StripAging> {
+  const tenantTags = resolveNteTags({ companyTag: companyTag, scope: scope });
   try {
     const sql = getSql();
     const rows = await sql`
@@ -47,10 +52,11 @@ export async function loadAgingFromOpenAr(companyTag: string): Promise<StripAgin
         x.bucket_id,
         COALESCE(SUM(x.balance), 0) as balance,
         COUNT(*)::int as invoice_count,
-        COUNT(DISTINCT x.customer_key)::int as customer_count
+        COUNT(DISTINCT (x.tenant_tag, x.customer_key))::int as customer_count
       FROM (
         SELECT
           CURRENT_DATE::text as as_of,
+          TRIM(ar.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_key,
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
           CASE
@@ -63,6 +69,7 @@ export async function loadAgingFromOpenAr(companyTag: string): Promise<StripAgin
           END as bucket_id
         FROM (
           SELECT
+            ar.tenant_id,
             ar.cust_num,
             ar.balance,
             CASE
@@ -74,7 +81,7 @@ export async function loadAgingFromOpenAr(companyTag: string): Promise<StripAgin
             END as due_date
           FROM public.nte_accounting_open_ar ar
           WHERE 1=1
-            AND (${tag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${tag})
+            AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         ) ar
       ) x
       WHERE x.balance > 0
@@ -180,14 +187,19 @@ export async function loadOverdueFollowUpsFromStore(tenantId: string): Promise<S
 }
 
 export async function loadExceedingPromiseKpi(opts: {
-  companyTag: string;
-  tenantId: string;
+  companyTag?: string;
+  tenantId: string | string[];
+  scope?: TenantScope;
 }): Promise<StripCountMetric> {
-  const tenantId = String(opts.tenantId || "").trim();
-  const companyTag = String(opts.companyTag || "").trim();
-  if (!tenantId) return emptyCountMetric("Exceeding-promise is not available yet.");
+  const tenantId = opts.tenantId;
+  const ids = Array.isArray(tenantId) ? tenantId : [String(tenantId || "").trim()];
+  if (!ids.length || !ids[0]) return emptyCountMetric("Exceeding-promise is not available yet.");
   try {
-    const data = await loadOverPromiseWorklist({ tenantId: tenantId, companyTag: companyTag });
+    const data = await loadOverPromiseWorklist({
+      tenantId: tenantId,
+      companyTag: opts.companyTag,
+      scope: opts.scope,
+    });
     return exceedingPromiseMetric(data.summary);
   } catch (e) {
     if (dbUnavailable(e)) return emptyCountMetric("Exceeding-promise is not available yet.");
@@ -196,22 +208,24 @@ export async function loadExceedingPromiseKpi(opts: {
 }
 
 export async function loadCollectionsManagerStrip(opts: {
-  companyTag: string;
-  tenantId: string;
+  companyTag?: string;
+  tenantId: string | string[];
+  scope?: TenantScope;
 }): Promise<CollectionsManagerStripPayload> {
   const companyTag = String(opts.companyTag || "");
-  const tenantId = String(opts.tenantId || "");
+  const tenantId = opts.tenantId;
+  const firstId = Array.isArray(tenantId) ? String(tenantId[0] || "") : String(tenantId || "");
 
   const [agingApi, openPtp, lettersSent, overdueFollowUps, exceedingPromise] = await Promise.all([
-    loadAgingFromCollectionsApi(companyTag),
-    loadOpenPtp(tenantId),
-    loadLettersSent(tenantId),
-    loadOverdueFollowUpsFromStore(tenantId),
-    loadExceedingPromiseKpi({ companyTag: companyTag, tenantId: tenantId }),
+    loadAgingFromCollectionsApi(companyTag, opts.scope),
+    loadOpenPtp(firstId),
+    loadLettersSent(firstId),
+    loadOverdueFollowUpsFromStore(firstId),
+    loadExceedingPromiseKpi({ companyTag: companyTag, tenantId: tenantId, scope: opts.scope }),
   ]);
 
   return {
-    aging: agingApi || (await loadAgingFromOpenAr(companyTag)),
+    aging: agingApi || (await loadAgingFromOpenAr(companyTag, opts.scope)),
     openPtp: openPtp,
     lettersSent: lettersSent,
     overdueFollowUps: overdueFollowUps,
@@ -222,11 +236,12 @@ export async function loadCollectionsManagerStrip(opts: {
 export async function managerStripResponse(
   request: Request
 ): Promise<{ ok: true; data: CollectionsManagerStripPayload } | { ok: false; response: NextResponse }> {
-  const scoped = await requireCollectionsTenant(request);
+  const scoped = await requireCollectionsTenantScope(request);
   if (!scoped.ok) return scoped;
   const data = await loadCollectionsManagerStrip({
-    companyTag: scoped.companyTag,
-    tenantId: scoped.tenant.tenantId,
+    companyTag: scoped.scope.primary.tag,
+    tenantId: scoped.scope.tenantIds,
+    scope: scoped.scope,
   });
   return { ok: true, data: data };
 }

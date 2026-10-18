@@ -18,6 +18,7 @@ import {
   type CollectionTaskFilters,
   type CollectionTaskSummary,
 } from "./tasks";
+import type { TenantScope } from "../tenant-scope";
 
 export type CollectionTaskListResult = {
   tasks: CollectionTask[];
@@ -56,8 +57,10 @@ async function stampAndMergeFollowUps(agingTasks: CollectionTask[], tenantId?: s
 }
 
 export async function loadCollectionTasks(opts: {
-  companyTag: string;
-  tenantId?: string;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
+  tenantId?: string | string[];
   filters?: CollectionTaskFilters;
 }): Promise<CollectionTaskListResult> {
   const empty: CollectionTaskListResult = {
@@ -78,7 +81,10 @@ export async function loadCollectionTasks(opts: {
       population?: CollectionTaskListResult["population"];
     }
   ): Promise<CollectionTaskListResult> {
-    const merged = await stampAndMergeFollowUps(agingTasks, opts.tenantId);
+    const merged = await stampAndMergeFollowUps(
+      agingTasks,
+      Array.isArray(opts.tenantId) ? opts.tenantId[0] : opts.tenantId
+    );
     const tasks = filterCollectionTasks(merged, opts.filters || {});
     const agingCount = agingTasks.length;
     const populationCount = extras && extras.population ? Number(extras.population.invoiceCount) || 0 : 0;
@@ -111,7 +117,9 @@ export async function loadCollectionTasks(opts: {
   try {
     // Coder 1 contract — import from eligibleInvoices.ts only. No second open-AR query.
     const book: EligibleInvoiceLoadResult = await loadEligibleInvoicePopulation({
-      companyTag: String(opts.companyTag || ""),
+      companyTag: opts.companyTag,
+      tenantTags: opts.tenantTags,
+      scope: opts.scope,
     });
     if (book.error) {
       return await withFollowUps([], { agingUnavailable: true, error: book.error });
@@ -124,7 +132,10 @@ export async function loadCollectionTasks(opts: {
   } catch (e) {
     const message = e instanceof Error && e.message ? e.message : "Failed to load eligible open AR invoices.";
     try {
-      const merged = await stampAndMergeFollowUps([], opts.tenantId);
+      const merged = await stampAndMergeFollowUps(
+        [],
+        Array.isArray(opts.tenantId) ? opts.tenantId[0] : opts.tenantId
+      );
       const tasks = filterCollectionTasks(merged, opts.filters || {});
       return {
         tasks: tasks,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
 import { COLLECTIONS_AGING_BUCKETS } from "../../../lib/collections/aging";
 import { loadCollectionsAgingSummary } from "../../../lib/collections/loadAging";
 import { demoJson } from "../../../lib/demo/session";
@@ -9,11 +9,13 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
     const data = await loadCollectionsAgingSummary({
-      companyTag: String(scoped.companyTag || ""),
+      companyTag: scoped.scope.primary.tag,
+      tenantTags: scoped.scope.tenantTags,
+      scope: scoped.scope,
       filters: {
         q: searchParams.get("q") || "",
         customer: searchParams.get("customer") || "",

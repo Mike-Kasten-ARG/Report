@@ -1,6 +1,8 @@
 import { getSql } from "../db";
 import { num } from "../arQuery";
 import { parseCollectionsBucket, type CollectionsBucket } from "./buckets";
+import { resolveNteTags, tenantCustKey, type ScopeTagOpts } from "../tenantScopeQuery";
+import type { TenantScope } from "../tenant-scope";
 
 export { COLLECTIONS_BUCKETS } from "./buckets";
 export type { CollectionsBucket };
@@ -20,6 +22,7 @@ export type ContextCustomer = {
   invoiceCount: number;
   balance: number;
   invoices: ContextInvoice[];
+  tenantTag?: string;
 };
 
 function textField(value: unknown): string {
@@ -34,10 +37,12 @@ function dateField(value: unknown): string | null {
 }
 
 export async function loadContextCustomers(opts: {
-  companyTag: string | null;
+  companyTag?: string | null;
+  tenantTags?: string[];
+  scope?: TenantScope;
   bucket: CollectionsBucket | null;
   q?: string | null;
-}): Promise<{
+} & ScopeTagOpts): Promise<{
   bucket: CollectionsBucket | null;
   customers: ContextCustomer[];
   invoiceCount: number;
@@ -45,7 +50,7 @@ export async function loadContextCustomers(opts: {
   source: string;
 }> {
   const sql = getSql();
-  const companyTag = opts.companyTag;
+  const tenantTags = resolveNteTags(opts);
   const bucket = opts.bucket;
   const q = String(opts.q || "").trim().toLowerCase() || null;
   const rows = await sql`
@@ -54,6 +59,7 @@ export async function loadContextCustomers(opts: {
         NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
         COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+        TRIM(ar.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
         CASE
           WHEN NULLIF(TRIM(ar.invoice_date), '') IS NULL THEN NULL
@@ -76,9 +82,10 @@ export async function loadContextCustomers(opts: {
       FROM public.nte_accounting_open_ar ar
       LEFT JOIN public.nte_invoice_h h
         ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         AND NULLIF(TRIM(ar.invoice_num), '') IS NOT NULL
         AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
     ),
@@ -109,6 +116,7 @@ export async function loadContextCustomers(opts: {
       invoice_num,
       customer,
       cust_num,
+      tenant_tag,
       due_date,
       inv_date,
       balance,
@@ -133,8 +141,10 @@ export async function loadContextCustomers(opts: {
     const invoiceNum = textField(row.invoice_num);
     if (!invoiceNum) continue;
     const customerId = textField(row.cust_num) || textField(row.customer) || "Unknown";
+    const tenantTag = textField(row.tenant_tag);
+    const mapKey = tenantTag ? tenantCustKey(tenantTag, customerId) : customerId;
     const customerName = textField(row.customer) || customerId;
-    let customer = byId[customerId];
+    let customer = byId[mapKey];
     if (!customer) {
       customer = {
         id: customerId,
@@ -142,8 +152,9 @@ export async function loadContextCustomers(opts: {
         invoiceCount: 0,
         balance: 0,
         invoices: [],
+        tenantTag: tenantTag || undefined,
       };
-      byId[customerId] = customer;
+      byId[mapKey] = customer;
       customers.push(customer);
     }
     const balance = num(row.balance);

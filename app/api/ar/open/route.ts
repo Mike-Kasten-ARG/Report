@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
@@ -15,8 +16,11 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const scope = scoped.scope;
+    const tenantTags = scope.tenantTags;
+    const sm = salesmanByTenantUnnest(scope);
     const format = parseExportFormat(request);
     if (format) {
       const data: any = await loadArDrilldown(request, "ar-open", { allRows: true });
@@ -24,7 +28,13 @@ export async function GET(request: Request) {
       const truncated = Number(data.totalRows || 0) > rows.length;
       return respondTableExport({
         request: request,
-        tenant: scoped.tenant,
+        tenant: scoped.tenant
+          ? scoped.tenant
+          : {
+              tenantId: scope.primary.id,
+              tenantCompanyTag: scope.primary.tag,
+              tenantName: scope.primary.name,
+            },
         format: format,
         action: AUDIT_ACTIONS.EXPORT_AR_OPEN,
         entityId: "ar-open",
@@ -37,10 +47,10 @@ export async function GET(request: Request) {
         totalRows: Number(data.totalRows || rows.length),
       });
     }
-    const companyTag = scoped.companyTag;
+    const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoArQuery(
-      Object.assign({}, parseArQuery(request, "open", scoped.salesmanScope), { companyTag: companyTag })
+      Object.assign({}, parseArQuery(request, "open", null), { companyTag: companyTag })
     );
     const startDate = q.startDate;
     const endDate = q.endDate;
@@ -55,6 +65,7 @@ export async function GET(request: Request) {
 
     const positionP = loadOpenArPosition({
       companyTag: companyTag,
+      tenantTags: tenantTags,
       salesman: salesman,
       branch: branch,
       customer: customer,
@@ -69,6 +80,7 @@ export async function GET(request: Request) {
       sql`
         WITH parsed AS (
           SELECT
+            TRIM(ar.tenant_id::text) as tenant_tag,
             NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
             COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
@@ -107,9 +119,15 @@ export async function GET(request: Request) {
           FROM public.nte_accounting_open_ar ar
           LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
             AND h.invoice_num = ar.invoice_num
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+            AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(ar.tenant_id::text) = s.tag
+            AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+        )
         AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -151,14 +169,15 @@ export async function GET(request: Request) {
             AND (${termsFilter}::text IS NULL OR terms = ${termsFilter})
             AND (${overdueFilter}::text IS NULL OR is_overdue = 1)
         )
-        SELECT kind, label, n, balance, disc
+        SELECT kind, label, n, balance, disc, tenant_tag
         FROM (
           SELECT
             'kpi' as kind,
             'all' as label,
             COUNT(*)::numeric as n,
             COALESCE(SUM(balance), 0) as balance,
-            COALESCE(SUM(potential_disc), 0) as disc
+            COALESCE(SUM(potential_disc), 0) as disc,
+            NULL::text as tenant_tag
           FROM filtered
           UNION ALL
           SELECT
@@ -166,24 +185,25 @@ export async function GET(request: Request) {
             'all',
             COALESCE(SUM(is_overdue), 0),
             COALESCE(SUM(CASE WHEN is_overdue = 1 THEN balance ELSE 0 END), 0),
-            0
+            0,
+            NULL::text
           FROM filtered
           UNION ALL
-          SELECT 'terms', terms, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0
+          SELECT 'terms', terms, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0, NULL::text
           FROM filtered
           GROUP BY terms
           UNION ALL
-          SELECT 'overdue_cust', customer, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0
+          SELECT 'overdue_cust', customer, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0, tenant_tag
           FROM filtered
           WHERE is_overdue = 1
-          GROUP BY customer
+          GROUP BY tenant_tag, customer, cust_num
         ) x
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
         FROM public.nte_accounting_open_ar ar
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
       ORDER BY label
         LIMIT 400
       `,
@@ -198,7 +218,7 @@ export async function GET(request: Request) {
       overdueAmt: 0,
     };
     const terms: { label: string; value: number }[] = [];
-    const overdueCust: { name: string; total: number; count: number }[] = [];
+    const overdueCust: { name: string; total: number; count: number; tenant?: string }[] = [];
 
     for (let i = 0; i < factRows.length; i++) {
       const row = factRows[i];
@@ -216,7 +236,15 @@ export async function GET(request: Request) {
       } else if (kind === "terms") {
         terms.push({ label: label, value: count });
       } else if (kind === "overdue_cust") {
-        overdueCust.push({ name: label, total: balance, count: count });
+        const item: { name: string; total: number; count: number; tenant?: string } = {
+          name: label,
+          total: balance,
+          count: count,
+        };
+        if (scope.mode === "combined") {
+          item.tenant = String(row.tenant_tag || "");
+        }
+        overdueCust.push(item);
       }
     }
 
