@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { SIGN_OUT_PATH } from "../auth/signOutCookies";
+import { clearStoredDemoMode } from "../demo/persist";
 import { bindDashCacheSession, clearAllDashCache, dashCacheSessionStamp } from "./dashCache";
 
 /** Bind Brief/CRM/360 session cache to the signed-in user + tenant + tabs. */
@@ -23,7 +25,11 @@ export function useDashCacheSession() {
   );
 }
 
-export function signOutAndClearDash(callbackUrl = "/login") {
+/** Hard-navigate to the logout route so SessionProvider cannot refetch a rolling JWT. */
+export function signOutAndClearDash(_callbackUrl = "/login") {
   clearAllDashCache();
-  return signOut({ callbackUrl: callbackUrl });
+  clearStoredDemoMode();
+  if (typeof window !== "undefined") {
+    window.location.replace(SIGN_OUT_PATH);
+  }
 }
