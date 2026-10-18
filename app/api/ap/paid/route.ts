@@ -67,13 +67,14 @@ export async function GET(request: Request) {
           FROM public.nte_accounting_payments_ap pay
           LEFT JOIN (
             SELECT
+              TRIM(ip.tenant_id::text) as tenant_tag,
               NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
               MAX(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ip.disc_taken), ',', ''), ' ', ''), '')::numeric, 0)) as disc_taken,
               MAX(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ip.ap_cash), ',', ''), ' ', ''), '')::numeric, 0)) as ap_cash
             FROM public.nte_accounting_invoice_paid ip
             WHERE TRIM(ip.tenant_id::text) = ANY(${tenantTags}::text[])
-            GROUP BY 1
-          ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
+            GROUP BY 1, 2
+          ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '') AND ip.tenant_tag = TRIM(pay.tenant_id::text)
           WHERE 1=1
         AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (
@@ -126,6 +127,7 @@ export async function GET(request: Request) {
       sql`
         WITH parsed AS (
           SELECT
+            TRIM(pay.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.payment_amount), ',', ''), ' ', ''), '')::numeric,
               NULLIF(REPLACE(REPLACE(TRIM(pay.net_amt), ',', ''), ' ', ''), '')::numeric,
@@ -179,10 +181,10 @@ export async function GET(request: Request) {
             END as pay_status
           FROM parsed
         )
-        SELECT vendor, COALESCE(SUM(paid), 0) as paid, COUNT(*)::numeric as n
+        SELECT tenant_tag, vendor, COALESCE(SUM(paid), 0) as paid, COUNT(*)::numeric as n
         FROM computed
         WHERE (${payStatus}::text IS NULL OR pay_status = ${payStatus})
-        GROUP BY vendor
+        GROUP BY tenant_tag, vendor
         ORDER BY paid DESC
         LIMIT 12
       `,
@@ -213,12 +215,13 @@ export async function GET(request: Request) {
           FROM public.nte_accounting_payments_ap pay
           LEFT JOIN (
             SELECT
+              TRIM(ip.tenant_id::text) as tenant_tag,
               NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
               MAX(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ip.disc_taken), ',', ''), ' ', ''), '')::numeric, 0)) as disc_taken
             FROM public.nte_accounting_invoice_paid ip
             WHERE TRIM(ip.tenant_id::text) = ANY(${tenantTags}::text[])
-            GROUP BY 1
-          ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
+            GROUP BY 1, 2
+          ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '') AND ip.tenant_tag = TRIM(pay.tenant_id::text)
           WHERE 1=1
         AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (
@@ -370,11 +373,15 @@ export async function GET(request: Request) {
     ]);
 
     const k = kpiRows[0] || {};
-    const vendors = vendorRows.map((row: any) => ({
-      name: String(row.vendor || "Unknown"),
-      total: num(row.paid),
-      count: num(row.n),
-    }));
+    const vendors = vendorRows.map((row: any) => {
+      const item: { name: string; total: number; count: number; tenant?: string } = {
+        name: String(row.vendor || "Unknown"),
+        total: num(row.paid),
+        count: num(row.n),
+      };
+      if (scope.mode === "combined") item.tenant = String(row.tenant_tag || "");
+      return item;
+    });
     const paidTotal = vendors.reduce((sum: number, row: any) => sum + row.total, 0);
 
     const monthMap: Record<string, { late: number; onTime: number; total: number }> = {};

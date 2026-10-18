@@ -3,6 +3,7 @@
  * Real handlers. SQL is mocked; memberships + salesman scope are injected.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, afterEach, before, mock, test } from "node:test";
 import { setSessionAuthForTests } from "../lib/auth/sessionTenant";
 import { parseYearMonth } from "../lib/parseYearMonth";
@@ -11,7 +12,9 @@ import {
   TENANT_NOT_IN_MEMBERSHIPS,
   setTenantScopeReadersForTests,
 } from "../lib/tenant-scope";
+import { CONVERTED_TENANT_SCOPE_FILES } from "../lib/tenant-scope.lint.test.ts";
 import { groupAgingCustomers, normalizeAgingInvoice } from "../lib/collections/aging";
+import { uniqueCustomerTenantKeys } from "../lib/collections/overPromise";
 import {
   readHandlerResponse,
   routeRequest,
@@ -495,4 +498,190 @@ test("groupAgingCustomers keeps CPG and BF cust# 1001 as two labelled rows", fun
     return row.tenantTag;
   }).sort();
   assert.deepEqual(tags, ["bf", "cpg"]);
+});
+
+const W2_SQL_FILES = [
+  "app/api/ar/open/route.ts",
+  "app/api/ar/paid/route.ts",
+  "app/api/ap/open/route.ts",
+  "app/api/ap/paid/route.ts",
+  "app/lib/loadApDrilldown.ts",
+  "app/lib/loadArDrilldown.ts",
+  "app/lib/loadOpenOrderDrilldown.ts",
+  "app/lib/loadInvoiceDrilldown.ts",
+  "app/lib/openArOverdue.ts",
+  "app/lib/collections/loadAging.ts",
+  "app/lib/collections/loadOverPromise.ts",
+  "app/lib/collections/loadLetterInvoices.ts",
+  "app/lib/collections/contextCustomers.ts",
+];
+
+function repoSrc(rel: string): string {
+  return readFileSync(new URL("../../" + rel, import.meta.url), "utf8");
+}
+
+function nteJoinOnClauses(src: string): string[] {
+  const text = src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+  const out: string[] = [];
+  const re = /\b(?:LEFT|INNER|RIGHT|FULL)?\s*JOIN\s+(?:public\.)?nte_[a-z0-9_]+(?:\s+\w+)?\s+ON\s+/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const start = m.index + m[0].length;
+    const rest = text.slice(start);
+    const end = rest.search(/\b(?:LEFT|INNER|RIGHT|FULL)?\s*JOIN\b|\bWHERE\b|\bGROUP\s+BY\b|\bORDER\s+BY\b|\bLIMIT\b/);
+    out.push((end < 0 ? rest : rest.slice(0, end)).replace(/\s+/g, " ").trim());
+  }
+  return out;
+}
+
+test("Wave 2 files never invent scopeFromCompanyTag and stay on requireApiTenantScope", function () {
+  const files = CONVERTED_TENANT_SCOPE_FILES.filter(function (p) {
+    return (
+      p.indexOf("app/api/ar/") === 0 ||
+      p.indexOf("app/api/ap/") === 0 ||
+      p.indexOf("app/api/collections/") === 0 ||
+      p.indexOf("app/api/drilldown/") === 0 ||
+      p.indexOf("app/lib/collections/") === 0 ||
+      p.indexOf("app/lib/loadAp") === 0 ||
+      p.indexOf("app/lib/loadAr") === 0 ||
+      p.indexOf("app/lib/loadOpenOrder") === 0 ||
+      p.indexOf("app/lib/loadInvoice") === 0 ||
+      p.indexOf("app/lib/openArOverdue") === 0 ||
+      p === "app/lib/tenantScopeQuery.ts"
+    );
+  });
+  assert.ok(files.length > 10, "expected Wave 2 converted files");
+  for (let i = 0; i < files.length; i++) {
+    const src = repoSrc(files[i]);
+    assert.equal(src.indexOf("scopeFromCompanyTag"), -1, files[i]);
+  }
+});
+
+test("every Wave 2 NTE-to-NTE JOIN matches tenant on the ON clause", function () {
+  for (let i = 0; i < W2_SQL_FILES.length; i++) {
+    const file = W2_SQL_FILES[i];
+    const clauses = nteJoinOnClauses(repoSrc(file));
+    for (let j = 0; j < clauses.length; j++) {
+      assert.match(
+        clauses[j],
+        /tenant_id|tenant_tag/,
+        file + " join ON missing tenant: " + clauses[j].slice(0, 160)
+      );
+    }
+  }
+});
+
+test("overdue_cust groups by tenant_tag + customer", function () {
+  const src = repoSrc("app/api/ar/open/route.ts");
+  assert.match(src, /SELECT 'overdue_cust', customer[\s\S]*GROUP BY tenant_tag, customer/);
+  assert.doesNotMatch(src, /GROUP BY customer, cust_num/);
+});
+
+test("AP paid discount and vendor rows are tenant-keyed", function () {
+  const paid = repoSrc("app/api/ap/paid/route.ts");
+  const drill = repoSrc("app/lib/loadApDrilldown.ts");
+  assert.match(paid, /GROUP BY 1, 2/);
+  assert.match(paid, /ip\.tenant_tag = TRIM\(pay\.tenant_id::text\)/);
+  assert.match(paid, /GROUP BY tenant_tag, vendor/);
+  assert.match(drill, /GROUP BY 1, 2/);
+  assert.match(drill, /ip\.tenant_tag = TRIM\(pay\.tenant_id::text\)/);
+});
+
+test("quote and open-order NTE joins key converted/lines/backorders by tenant and use gp_dollars", function () {
+  const src = repoSrc("app/lib/loadOpenOrderDrilldown.ts");
+  assert.match(src, /c\.tenant_tag = TRIM\(h\.tenant_id::text\)/);
+  assert.match(src, /f\.tenant_tag = TRIM\(d\.tenant_id::text\)/);
+  assert.match(src, /bo\.tenant_tag = TRIM\(h\.tenant_id::text\)/);
+  assert.match(src, /d\.gp_dollars::text/);
+  assert.doesNotMatch(src, /d\.gp::text/);
+});
+
+test("contextCustomers caps 2000 rows per tenant_tag", function () {
+  const src = repoSrc("app/lib/collections/contextCustomers.ts");
+  assert.match(src, /ROW_NUMBER\(\) OVER \(\s*PARTITION BY tenant_tag/);
+  assert.match(src, /WHERE rn <= 2000/);
+});
+
+test("over-promise filters (tenant, cust) and keeps shared cust# as two keys", function () {
+  const load = repoSrc("app/lib/collections/loadOverPromise.ts");
+  const letters = repoSrc("app/lib/collections/loadLetterInvoices.ts");
+  assert.match(load, /jsonb_to_recordset\(\$\{customerJson\}::jsonb\) AS k\(tag text, cust text\)/);
+  assert.match(load, /TRIM\(ar\.tenant_id::text\) = TRIM\(k\.tag\)/);
+  assert.doesNotMatch(load, /IS NULL OR[\s\S]{0,80}k\.tag/);
+  assert.match(letters, /jsonb_to_recordset\(\$\{invoiceKeyJson\}::jsonb\) AS k\(tag text, invoice text\)/);
+  const keys = uniqueCustomerTenantKeys(
+    [
+      {
+        customerId: "1001",
+        tenantTag: "cpg",
+        amount: 10,
+        status: "open",
+        followUpAt: "2026-10-20",
+      },
+      {
+        customerId: "1001",
+        tenantTag: "bf",
+        amount: 12,
+        status: "open",
+        followUpAt: "2026-10-20",
+      },
+    ],
+    { tenants: [CPG, BF], tenantTags: ["bf", "cpg"] }
+  );
+  assert.equal(keys.length, 2);
+  const tags = keys
+    .map(function (row) {
+      return row.tag;
+    })
+    .sort();
+  assert.deepEqual(tags, ["bf", "cpg"]);
+  assert.equal(keys[0].cust, "1001");
+  assert.equal(keys[1].cust, "1001");
+});
+
+test("salesman-restricted combined AR KPIs bind unnest on every open_ar / invoice_paid / payments_ar query", async function () {
+  salesmanRows = [
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
+    { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
+  ];
+  useSession(combinedUser({ userType: "salesman", slsmanCodes: ["CT"] }));
+  const arTables = /nte_accounting_open_ar|nte_accounting_invoice_paid|nte_accounting_payments_ar/;
+  const open = await invoke("arOpen", routeRequest("/api/ar/open"));
+  assert.equal(open.status, 200, JSON.stringify(open.body));
+  let openHits = 0;
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (!arTables.test(text)) continue;
+    openHits += 1;
+    assert.match(text, /unnest\(/, "ar/open missing unnest: " + text.slice(0, 120));
+  }
+  assert.ok(openHits > 0, "expected open_ar SQL on ar/open");
+
+  const paid = await invoke("arPaid", routeRequest("/api/ar/paid"));
+  assert.ok(paid.status < 500, "ar/paid " + paid.status);
+  let paidHits = 0;
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (!arTables.test(text)) continue;
+    paidHits += 1;
+    assert.match(text, /unnest\(/, "ar/paid missing unnest: " + text.slice(0, 120));
+  }
+  assert.ok(paidHits > 0, "expected invoice_paid/payments_ar SQL on ar/paid");
+
+  const staticFiles = ["app/api/ar/open/route.ts", "app/api/ar/paid/route.ts", "app/lib/openArOverdue.ts"];
+  for (let i = 0; i < staticFiles.length; i++) {
+    const src = repoSrc(staticFiles[i]);
+    if (src.indexOf("nte_accounting_invoice_paid") >= 0) {
+      assert.match(src, /nte_accounting_invoice_paid[\s\S]{0,2500}unnest\(/, staticFiles[i] + " invoice_paid");
+    }
+    if (src.indexOf("nte_accounting_payments_ar") >= 0) {
+      assert.match(src, /nte_accounting_payments_ar[\s\S]{0,2500}unnest\(/, staticFiles[i] + " payments_ar");
+    }
+    if (src.indexOf("nte_accounting_open_ar") >= 0) {
+      assert.match(src, /nte_accounting_open_ar[\s\S]{0,2500}unnest\(/, staticFiles[i] + " open_ar");
+    }
+  }
+  const drill = repoSrc("app/lib/loadArDrilldown.ts");
+  assert.match(drill, /nte_accounting_open_ar[\s\S]{0,2500}unnest\(/);
+  assert.match(drill, /nte_accounting_invoice_paid[\s\S]{0,2500}unnest\(/);
 });

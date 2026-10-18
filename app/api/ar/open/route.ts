@@ -65,6 +65,7 @@ export async function GET(request: Request) {
     const positionP = loadOpenArPosition({
       companyTag: companyTag,
       tenantTags: tenantTags,
+      scope: scope,
       salesman: salesman,
       branch: branch,
       customer: customer,
@@ -195,14 +196,22 @@ export async function GET(request: Request) {
           SELECT 'overdue_cust', customer, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0, tenant_tag
           FROM filtered
           WHERE is_overdue = 1
-          GROUP BY tenant_tag, customer, cust_num
+          GROUP BY tenant_tag, customer
         ) x
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
         FROM public.nte_accounting_open_ar ar
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
         AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(ar.tenant_id::text) = s.tag
+            AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+        )
       ORDER BY label
         LIMIT 400
       `,

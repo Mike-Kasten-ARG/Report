@@ -222,6 +222,11 @@ export async function GET(request: Request) {
           LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(p.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(p.tenant_id::text) = s.tag
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
+        )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -242,9 +247,14 @@ export async function GET(request: Request) {
           COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') as label,
           COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0) as value
         FROM public.nte_accounting_payments_ar pay
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '') AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(pay.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
         AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(pay.tenant_id::text) = s.tag
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
+        )
         AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           AND (${startDate}::date IS NULL OR (
             CASE
@@ -336,6 +346,11 @@ export async function GET(request: Request) {
         LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND TRIM(h.tenant_id::text) = TRIM(p.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(p.tenant_id::text) = s.tag
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
+        )
       ORDER BY label
         LIMIT 400
       `,

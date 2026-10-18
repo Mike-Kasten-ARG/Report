@@ -49,6 +49,8 @@ export type OverPromisePromiseInput = {
   followUpAt: string;
   promisedAt?: string;
   broken?: boolean;
+  tenantId?: string | null;
+  tenantTag?: string | null;
 };
 
 export type OverPromiseRow = {
@@ -174,6 +176,31 @@ export function uniqueInvoiceIdsFromPromises(promises: OverPromisePromiseInput[]
   return out;
 }
 
+export function uniqueInvoiceTenantKeys(
+  promises: OverPromisePromiseInput[],
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[] } | null,
+  today?: string
+): Array<{ tag: string; invoice: string }> {
+  const list = Array.isArray(promises) ? promises : [];
+  const out: Array<{ tag: string; invoice: string }> = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < list.length; i++) {
+    if (!isNonKeptPromise(list[i], today)) continue;
+    const tag = promiseTenantTag(list[i], scope);
+    if (!tag) continue;
+    const ids = promiseInvoiceIds(list[i]);
+    for (let j = 0; j < ids.length; j++) {
+      const id = text(ids[j]);
+      if (!id) continue;
+      const key = tag + "|" + invoiceIdKey(id);
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push({ tag: tag, invoice: id });
+    }
+  }
+  return out;
+}
+
 export function customerIdKey(value: unknown): string {
   return text(value).toLowerCase();
 }
@@ -190,6 +217,53 @@ export function uniqueCustomerIdsFromPromises(promises: OverPromisePromiseInput[
     if (!id || seen[key]) continue;
     seen[key] = true;
     out.push(id);
+  }
+  return out;
+}
+
+export type TenantCustKey = { tag: string; cust: string };
+
+export function promiseTenantTag(
+  row: { tenantTag?: string | null; tenantId?: string | null },
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[] } | null
+): string {
+  const tagged = text(row && row.tenantTag);
+  if (tagged) return tagged;
+  const id = text(row && row.tenantId);
+  if (id && scope && Array.isArray(scope.tenants)) {
+    for (let i = 0; i < scope.tenants.length; i++) {
+      if (scope.tenants[i].id === id) return scope.tenants[i].tag;
+    }
+  }
+  if (scope && Array.isArray(scope.tenantTags) && scope.tenantTags.length === 1) return scope.tenantTags[0];
+  return "";
+}
+
+export function customerTenantKey(tag: string, cust: string): string {
+  const c = customerIdKey(cust);
+  const t = text(tag);
+  return t ? t + "|" + c : c;
+}
+
+/** Customers with an open/broken PTP, keyed (tenant, cust#) when a tag is known. */
+export function uniqueCustomerTenantKeys(
+  promises: OverPromisePromiseInput[],
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[] } | null,
+  today?: string
+): TenantCustKey[] {
+  const list = Array.isArray(promises) ? promises : [];
+  const out: TenantCustKey[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < list.length; i++) {
+    if (!isNonKeptPromise(list[i], today)) continue;
+    const cust = text(list[i].customerId);
+    if (!cust) continue;
+    const tag = promiseTenantTag(list[i], scope);
+    if (!tag) continue;
+    const key = customerTenantKey(tag, cust);
+    if (seen[key]) continue;
+    seen[key] = true;
+    out.push({ tag: tag, cust: cust });
   }
   return out;
 }
@@ -270,7 +344,7 @@ export function promisedCoverByCustomer(
     const row = list[i];
     if (!isNonKeptPromise(row, today)) continue;
     const customerId = text(row.customerId);
-    const key = customerIdKey(customerId);
+    const key = customerTenantKey(text(row.tenantTag), customerId);
     if (!key) continue;
     let cover = byKey[key];
     if (!cover) {
@@ -492,7 +566,7 @@ export function buildExceedingPromiseCustomers(opts: {
     const invoiceId = text(invoice.invoiceId) || invoiceNum;
     if (!invoiceId) continue;
     const customerId = text(invoice.customerId);
-    const key = customerIdKey(customerId);
+    const key = customerTenantKey(text(invoice.tenantTag), customerId);
     if (!key || !covers[key]) continue;
     let bucket = byCustomer[key];
     if (!bucket) {

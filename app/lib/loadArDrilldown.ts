@@ -334,6 +334,7 @@ export async function loadArDrilldown(
           SELECT 1
           FROM public.nte_accounting_payments_ar pay
           WHERE NULLIF(TRIM(pay.invoice_num), '') = c.invoice_num
+            AND TRIM(pay.tenant_id::text) = c.tenant_tag
             AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
             AND COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') = ${gl}
         ))

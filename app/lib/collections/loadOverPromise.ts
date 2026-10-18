@@ -6,9 +6,11 @@ import {
   buildExceedingPromiseCustomers,
   buildOverPromiseRows,
   emptyOverPromiseSummary,
+  promiseTenantTag,
   summarizeExceedingPromise,
-  uniqueCustomerIdsFromPromises,
+  uniqueCustomerTenantKeys,
   uniqueInvoiceIdsFromPromises,
+  uniqueInvoiceTenantKeys,
   type ExceedingPromiseCustomer,
   type OverPromiseInvoiceInput,
   type OverPromiseRow,
@@ -38,6 +40,7 @@ function invoicesFromLetterLoad(
     daysPastDue: number;
     balance: number;
     found: boolean;
+    tenantTag?: string;
   }>
 ): OverPromiseInvoiceInput[] {
   const out: OverPromiseInvoiceInput[] = [];
@@ -54,6 +57,7 @@ function invoicesFromLetterLoad(
       daysPastDue: row.daysPastDue,
       found: row.found,
       status: row.daysPastDue > 0 ? "Overdue" : "Open",
+      tenantTag: row.tenantTag || undefined,
     });
   }
   return out;
@@ -92,14 +96,19 @@ export async function loadOpenArForCustomers(opts: {
   companyTag?: string;
   tenantTags?: string[];
   scope?: TenantScope;
-  customerIds: string[];
+  customerIds?: string[];
+  customerKeys?: Array<{ tag: string; cust: string }>;
 } & ScopeTagOpts): Promise<OverPromiseInvoiceInput[]> {
-  const ids = Array.isArray(opts.customerIds) ? opts.customerIds.slice(0, CUSTOMER_ID_MAX) : [];
-  if (!ids.length) return [];
+  const keys = Array.isArray(opts.customerKeys)
+    ? opts.customerKeys.slice(0, CUSTOMER_ID_MAX)
+    : (Array.isArray(opts.customerIds) ? opts.customerIds : []).slice(0, CUSTOMER_ID_MAX).map(function (id) {
+        return { tag: "", cust: id };
+      });
+  if (!keys.length) return [];
   try {
     const sql = getSql();
     const tenantTags = resolveNteTags(opts);
-    const customerJson = JSON.stringify(ids);
+    const customerJson = JSON.stringify(keys);
     const limit = CUSTOMER_AR_INVOICE_MAX;
     const rows = await sql`
       SELECT
@@ -133,8 +142,10 @@ export async function loadOpenArForCustomers(opts: {
         AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND LOWER(NULLIF(TRIM(ar.cust_num), '')) IN (
-          SELECT LOWER(TRIM(value)) FROM jsonb_array_elements_text(${customerJson}::jsonb) AS value
+        AND EXISTS (
+          SELECT 1 FROM jsonb_to_recordset(${customerJson}::jsonb) AS k(tag text, cust text)
+          WHERE TRIM(ar.tenant_id::text) = TRIM(k.tag)
+            AND LOWER(NULLIF(TRIM(ar.cust_num), '')) = LOWER(TRIM(k.cust))
         )
       ORDER BY COALESCE(NULLIF(TRIM(ar.invoice_num), ''), '')
       LIMIT ${limit}
@@ -199,9 +210,14 @@ export async function loadOverPromiseWorklist(opts: {
   scope?: TenantScope;
 }): Promise<OverPromisePayload> {
   const promises: CollectionPromise[] = await listPromises(opts.tenantId, { limit: 5000 });
-  const customerIds = uniqueCustomerIdsFromPromises(promises).slice(0, CUSTOMER_ID_MAX);
+  for (let i = 0; i < promises.length; i++) {
+    const tag = promiseTenantTag(promises[i], opts.scope);
+    if (tag) (promises[i] as CollectionPromise & { tenantTag?: string }).tenantTag = tag;
+  }
+  const customerKeys = uniqueCustomerTenantKeys(promises, opts.scope).slice(0, CUSTOMER_ID_MAX);
   const invoiceIds = uniqueInvoiceIdsFromPromises(promises).slice(0, INVOICE_ID_MAX);
-  if (!customerIds.length && !invoiceIds.length) {
+  const invoiceKeys = uniqueInvoiceTenantKeys(promises, opts.scope).slice(0, INVOICE_ID_MAX);
+  if (!customerKeys.length && !invoiceIds.length) {
     return {
       customers: [],
       rows: [],
@@ -216,7 +232,7 @@ export async function loadOverPromiseWorklist(opts: {
       companyTag: opts.companyTag,
       tenantTags: opts.tenantTags,
       scope: opts.scope,
-      customerIds: customerIds,
+      customerKeys: customerKeys,
     }),
     invoiceIds.length
       ? loadLetterInvoices({
@@ -224,6 +240,7 @@ export async function loadOverPromiseWorklist(opts: {
           tenantTags: opts.tenantTags,
           scope: opts.scope,
           invoiceIds: invoiceIds,
+          invoiceKeys: invoiceKeys,
         })
       : Promise.resolve([]),
   ]);

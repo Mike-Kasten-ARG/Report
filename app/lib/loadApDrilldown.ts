@@ -274,13 +274,14 @@ export async function loadApDrilldown(
       FROM public.nte_accounting_payments_ap pay
       LEFT JOIN (
         SELECT
+          TRIM(ip.tenant_id::text) as tenant_tag,
           NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
           MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken,
           MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.ap_cash), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as ap_cash
         FROM public.nte_accounting_invoice_paid ip
         WHERE TRIM(ip.tenant_id::text) = ANY(${tenantTags}::text[])
-        GROUP BY 1
-      ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
+        GROUP BY 1, 2
+      ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '') AND ip.tenant_tag = TRIM(pay.tenant_id::text)
       WHERE 1=1
         AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (

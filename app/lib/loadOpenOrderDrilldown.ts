@@ -103,11 +103,12 @@ export async function loadOpenOrderDrilldown(
       const rows = await sql`
         WITH bo AS (
           SELECT
+            TRIM(d.tenant_id::text) as tenant_tag,
             NULLIF(TRIM(d."ORDER#"), '') as order_num,
             COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
           FROM public.nte_so_d d
           WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-          GROUP BY 1
+          GROUP BY 1, 2
         ),
         parsed AS (
           SELECT
@@ -132,7 +133,7 @@ export async function loadOpenOrderDrilldown(
               ELSE NULL
             END as ord_date
           FROM public.nte_so_h h
-          LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
+          LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '') AND bo.tenant_tag = TRIM(h.tenant_id::text)
           WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND EXISTS (
@@ -212,7 +213,7 @@ export async function loadOpenOrderDrilldown(
           ) OVER(), 0) as total_sales,
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_so_d d
-        INNER JOIN filtered f ON f.order_num = NULLIF(TRIM(d."ORDER#"), '')
+        INNER JOIN filtered f ON f.order_num = NULLIF(TRIM(d."ORDER#"), '') AND f.tenant_tag = TRIM(d.tenant_id::text)
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY f.ord_date DESC NULLS LAST, f.order_num DESC, d."PROD"
         LIMIT ${pageSize} OFFSET ${offset}
@@ -274,6 +275,7 @@ export async function loadOpenOrderDrilldown(
     const rows = await sql`
       WITH bo AS (
         SELECT
+          TRIM(d.tenant_id::text) as tenant_tag,
           NULLIF(TRIM(d."ORDER#"), '') as order_num,
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty,
           COALESCE(SUM(
@@ -286,7 +288,7 @@ export async function loadOpenOrderDrilldown(
           ), 0) as open_mdse
         FROM public.nte_so_d d
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-        GROUP BY 1
+        GROUP BY 1, 2
       ),
       parsed AS (
         SELECT
@@ -323,7 +325,7 @@ export async function loadOpenOrderDrilldown(
             ELSE NULL
           END as ord_date
         FROM public.nte_so_h h
-        LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '')
+        LEFT JOIN bo ON bo.order_num = NULLIF(TRIM(h.order_num), '') AND bo.tenant_tag = TRIM(h.tenant_id::text)
         WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND EXISTS (
@@ -494,10 +496,10 @@ export async function loadOpenOrderDrilldown(
             END as exp_date
           FROM public.nte_quotes_h h
           LEFT JOIN (
-            SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
+            SELECT DISTINCT TRIM(tenant_id::text) as tenant_tag, NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
             WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
-          ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
+          ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '') AND c.tenant_tag = TRIM(h.tenant_id::text)
           WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND EXISTS (
@@ -585,7 +587,7 @@ export async function loadOpenOrderDrilldown(
           ) OVER(), 0) as total_sales,
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_quotes_d d
-        INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d."ORDER#"), '')
+        INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d."ORDER#"), '') AND f.tenant_tag = TRIM(d.tenant_id::text)
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY f.quote_date DESC NULLS LAST, f.quote_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
@@ -619,10 +621,10 @@ export async function loadOpenOrderDrilldown(
             END as exp_date
           FROM public.nte_quotes_h h
           LEFT JOIN (
-            SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
+            SELECT DISTINCT TRIM(tenant_id::text) as tenant_tag, NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
             WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
-          ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
+          ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '') AND c.tenant_tag = TRIM(h.tenant_id::text)
           WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND EXISTS (
@@ -694,12 +696,12 @@ export async function loadOpenOrderDrilldown(
           0 as qty,
           0 as qty_open,
           0 as price,
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d.gp::text), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
+          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d.gp_dollars::text), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
           COUNT(*) OVER() as total_rows,
           0 as total_sales,
-          COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d.gp::text), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
+          COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d.gp_dollars::text), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_quotes_d d
-        INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d.order_num), '')
+        INNER JOIN filtered f ON f.quote_num = NULLIF(TRIM(d.order_num), '') AND f.tenant_tag = TRIM(d.tenant_id::text)
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY f.quote_date DESC NULLS LAST, f.quote_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
@@ -789,10 +791,10 @@ export async function loadOpenOrderDrilldown(
         END as exp_date
       FROM public.nte_quotes_h h
       LEFT JOIN (
-        SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
+        SELECT DISTINCT TRIM(tenant_id::text) as tenant_tag, NULLIF(TRIM(quote_num), '') as quote_num
         FROM public.nte_quotes_converted
         WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
-      ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
+      ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '') AND c.tenant_tag = TRIM(h.tenant_id::text)
       WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND EXISTS (

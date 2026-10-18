@@ -122,16 +122,32 @@ export async function loadContextCustomers(opts: {
       balance,
       age_bucket,
       days_past_due
-    FROM bucketed
-    WHERE (${bucket}::text IS NULL OR age_bucket = ${bucket})
-      AND (
-        ${q}::text IS NULL
-        OR LOWER(customer) LIKE '%' || ${q} || '%'
-        OR LOWER(cust_num) LIKE '%' || ${q} || '%'
-        OR LOWER(invoice_num) LIKE '%' || ${q} || '%'
-      )
+    FROM (
+      SELECT
+        invoice_num,
+        customer,
+        cust_num,
+        tenant_tag,
+        due_date,
+        inv_date,
+        balance,
+        age_bucket,
+        days_past_due,
+        ROW_NUMBER() OVER (
+          PARTITION BY tenant_tag
+          ORDER BY balance DESC NULLS LAST, customer, invoice_num
+        ) as rn
+      FROM bucketed
+      WHERE (${bucket}::text IS NULL OR age_bucket = ${bucket})
+        AND (
+          ${q}::text IS NULL
+          OR LOWER(customer) LIKE '%' || ${q} || '%'
+          OR LOWER(cust_num) LIKE '%' || ${q} || '%'
+          OR LOWER(invoice_num) LIKE '%' || ${q} || '%'
+        )
+    ) ranked
+    WHERE rn <= 2000
     ORDER BY balance DESC NULLS LAST, customer, invoice_num
-    LIMIT 2000
   `;
 
   const byId: Record<string, ContextCustomer> = {};
