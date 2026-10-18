@@ -41,6 +41,10 @@ function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string;
 test("Inform groups map onto formatted P&L and balance-sheet lines", function () {
   assert.equal(parseStatementKind("Balance Sheet"), "bs");
   assert.equal(defaultLineIdForGroup("pl", "PSI"), "sales-product");
+  assert.equal(defaultLineIdForGroup("pl", "REV"), "sales-product");
+  assert.equal(defaultLineIdForGroup("pl", "SALES"), "sales-product");
+  assert.equal(defaultLineIdForGroup("pl", "LABEXP"), "payroll");
+  assert.equal(defaultLineIdForGroup("pl", "PERS"), "payroll");
   assert.equal(defaultLineIdForGroup("pl", "COS"), "cogs");
   assert.equal(defaultLineIdForGroup("bs", "B CASH"), "cash");
   assert.equal(defaultLineIdForGroup("bs", "IS"), "income-summary");
@@ -247,7 +251,7 @@ test("shared statement columns cover current, YTD, prior year, budget, and both 
 
 test("balance sheet recon badge is RECONCILED when the as-of trial balance ties", function () {
   const periods = [
-    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 12, endBal: 80, amount: 5 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 12, endBal: 130, amount: 5 }),
     period({ glNum: "2000", groupCode: "B AP", statement: "BS", period: 12, endBal: 80, amount: 2 }),
     period({ glNum: "3000", groupCode: "B RE", statement: "BS", period: 12, endBal: 0, amount: 0 }),
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 50, endBal: 50 }),
@@ -259,8 +263,12 @@ test("balance sheet recon badge is RECONCILED when the as-of trial balance ties"
   const ap = built.lines.find(function (row) {
     return row.id === "ap";
   });
-  assert.equal(cash && cash.money.ytd, 80);
+  assert.equal(cash && cash.money.ytd, 130);
   assert.equal(ap && ap.money.ytd, 80);
+  const cyNi = built.lines.find(function (row) {
+    return row.id === "current-year-ni";
+  });
+  assert.equal(cyNi && cyNi.money.ytd, 50);
   assert.equal(built.recon.status, "reconciled");
   assert.match(built.recon.label, /RECONCILED/i);
   const catalog = mappingCatalog(periods, "bs", { groups: {}, accounts: {} });
@@ -403,4 +411,16 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(periodAdapter.indexOf("parseReportingPeriodQuery") >= 0, true);
   assert.equal(periodAdapter.indexOf("catalogReportingPeriods") >= 0, true);
   assert.equal(periodAdapter.indexOf("resolveReportingPeriod") >= 0, true);
+});
+
+test("P&L check is n/a when Income Summary rows are gone after IS-row dedupe", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
+    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
+  ];
+  const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.recon.netIncome, 60);
+  assert.equal(built.recon.incomeSummary, 0);
+  assert.equal(built.recon.status, "incomplete");
+  assert.equal(built.recon.label, "n/a");
 });

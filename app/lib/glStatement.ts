@@ -25,6 +25,7 @@ import {
 import { latestActualsFiscalPeriod } from "./glAsOf";
 import {
   fiscalYearNum,
+  isGlCatchAllGroup,
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
@@ -369,7 +370,7 @@ export function defaultPlLayout(): StatementLayout {
     ],
     lines: [
       header("rev-h", "Revenue", "revenue"),
-      line({ id: "sales-product", label: "Product sales", sectionId: "revenue", groupCodes: ["PSI", "REV"] }),
+      line({ id: "sales-product", label: "Product sales", sectionId: "revenue", groupCodes: ["PSI", "REV", "SALES"] }),
       line({ id: "sales-other", label: "Other sales", sectionId: "revenue", groupCodes: ["SHI", "SFI"] }),
       line({ id: "discounts", label: "Discounts", sectionId: "revenue", groupCodes: ["DISC"] }),
       line({ id: "other-income", label: "Other income", sectionId: "revenue", groupCodes: ["OI", "OIE", "INC"] }),
@@ -389,7 +390,7 @@ export function defaultPlLayout(): StatementLayout {
       subtotal("total-cos", "Total cost of sales", "cos", ["cogs", "freight-in", "freight-out", "shrink"]),
       subtotal("gross-profit", "Gross profit", "cos", ["net-sales", "neg-cos"]),
       header("opex-h", "Operating expenses", "opex"),
-      line({ id: "payroll", label: "Payroll", sectionId: "opex", groupCodes: ["PAYROLL", "LABEXP"] }),
+      line({ id: "payroll", label: "Payroll", sectionId: "opex", groupCodes: ["PAYROLL", "LABEXP", "PERS"] }),
       line({
         id: "occupancy",
         label: "Occupancy",
@@ -409,10 +410,10 @@ export function defaultPlLayout(): StatementLayout {
         groupCodes: [
           "OFFICE", "INS", "INSUR", "TECH", "TELE", "TAXES", "TAXES", "PROP TAX", "BANKCCFEE",
           "CHARITY", "DONAT", "DUES", "LIC", "GAE", "OTHER OPE", "WCC", "WHEXP", "BAD DEBT",
-          "PROF", "BANKCCFEE", "TAX", "OPE",
+          "PROF", "BANKCCFEE", "TAX", "OPE", "OE",
         ],
       }),
-      line({ id: "other-opex", label: "Other operating", sectionId: "opex", groupCodes: ["OE"] }),
+      line({ id: "other-opex", label: "Other operating", sectionId: "opex", groupCodes: [] }),
       subtotal("total-opex", "Total operating expenses", "opex", ["payroll", "occupancy", "selling", "ga", "other-opex"]),
       line({ id: "other-pl", label: "Other P&L", sectionId: "other", groupCodes: [] }),
       line({
@@ -461,7 +462,7 @@ export function defaultBsLayout(): StatementLayout {
       line({ id: "ccp", label: "Credit cards", sectionId: "cl", groupCodes: ["B CCP", "CCP"] }),
       line({ id: "custdep", label: "Customer deposits", sectionId: "cl", groupCodes: ["B CUSTDEP", "CUSTDEP"] }),
       line({ id: "prliab", label: "Payroll liabilities", sectionId: "cl", groupCodes: ["B PRLIAB", "PRLIAB"] }),
-      line({ id: "taxpay", label: "Taxes payable", sectionId: "cl", groupCodes: ["B TAXPAY", "TAXPAY"] }),
+      line({ id: "taxpay", label: "Taxes payable", sectionId: "cl", groupCodes: ["B TAXPAY", "TAXPAY", "SALES TAX"] }),
       line({ id: "accrexp", label: "Accrued expenses", sectionId: "cl", groupCodes: ["B ACCREXP", "ACCREXP"] }),
       line({ id: "rentpay", label: "Rent payable", sectionId: "cl", groupCodes: ["B RENTPAY", "RENTPAY"] }),
       line({ id: "othliab", label: "Other current liabilities", sectionId: "cl", groupCodes: ["B OTHCURLI", "OTHCURLI", "OTHCURLIA", "CURLIA"] }),
@@ -474,9 +475,10 @@ export function defaultBsLayout(): StatementLayout {
       subtotal("total-ncl", "Total long-term liabilities", "ncl", ["np", "other-liab"]),
       total("total-liab", "Total liabilities", "tie", ["total-cl", "total-ncl"]),
       header("eq-h", "Equity", "eq"),
-      line({ id: "opbaleq", label: "Opening / paid-in equity", sectionId: "eq", groupCodes: ["B OPBALEQ", "OPBALEQ", "B ADDPIC", "ADDPIC", "EQUITY"] }),
-      line({ id: "re", label: "Retained earnings", sectionId: "eq", groupCodes: ["B RE", "RE", "SE"] }),
+      line({ id: "opbaleq", label: "Opening / paid-in equity", sectionId: "eq", groupCodes: ["B OPBALEQ", "OPBALEQ", "B ADDPIC", "ADDPIC", "EQUITY", "SE"] }),
+      line({ id: "re", label: "Retained earnings", sectionId: "eq", groupCodes: ["B RE", "RE"] }),
       line({ id: "income-summary", label: "Income summary", sectionId: "eq", groupCodes: ["IS"] }),
+      line({ id: "current-year-ni", label: "Current-year net income", sectionId: "eq", groupCodes: [] }),
       line({
         id: "draws",
         label: "Owner draws / distributions",
@@ -485,7 +487,7 @@ export function defaultBsLayout(): StatementLayout {
         sign: -1,
       }),
       line({ id: "other-eq", label: "Other equity", sectionId: "eq", groupCodes: [] }),
-      subtotal("total-eq", "Total equity", "eq", ["opbaleq", "re", "income-summary", "draws", "other-eq"]),
+      subtotal("total-eq", "Total equity", "eq", ["opbaleq", "re", "income-summary", "current-year-ni", "draws", "other-eq"]),
       total("total-l-and-e", "Total liabilities & equity", "tie", ["total-liab", "total-eq"]),
     ],
   };
@@ -746,9 +748,10 @@ export function buildStatement(opts: {
 
   const acc: Record<AccKey, StatementAcc> = {};
   const unmapped: string[] = [];
-  let debit = 0;
-  let credit = 0;
-  let incomeSummaryYtd = 0;
+  let leftoverIncomeSummaryYtd = 0;
+  let tbPlCurrent = 0;
+  let tbPlYtd = 0;
+  let tbPlPrior = 0;
 
   for (let i = 0; i < opts.periods.length; i++) {
     const row = opts.periods[i];
@@ -757,13 +760,17 @@ export function buildStatement(opts: {
     const isPrior = y === priorYear;
     if (!isCurrentYear && !isPrior) continue;
 
-    if (kind === "bs" && isCurrentYear && row.period === asOf.period && row.statement === "BS") {
-      const stored = storedEndBal(row);
-      if (stored > 0) debit += stored;
-      else credit += stored;
+    const catchAll = isGlCatchAllGroup(row.groupCode);
+    if (catchAll && isCurrentYear && row.period === asOf.period) {
+      leftoverIncomeSummaryYtd += row.endBal;
     }
-    if (kind === "pl" && isCurrentYear && row.period === asOf.period && normGroup(row.groupCode) === "IS") {
-      incomeSummaryYtd += row.endBal;
+    if (catchAll) continue;
+
+    const niSign = plLineNiSign(resolveLineId("pl", row.groupCode, row.glNum, row.statement, mapping));
+    if (row.statement !== "BS" && niSign) {
+      if (isCurrentYear && row.period === asOf.period) tbPlCurrent += row.amount * niSign;
+      if (isCurrentYear && row.period <= asOf.period) tbPlYtd += row.amount * niSign;
+      if (isPrior && row.period <= asOf.period) tbPlPrior += row.amount * niSign;
     }
 
     const lineId = resolveLineId(kind, row.groupCode, row.glNum, row.statement, mapping);
@@ -828,7 +835,9 @@ export function buildStatement(opts: {
   for (let i = 0; i < layout.lines.length; i++) {
     const def = layout.lines[i];
     let money = emptyMoney();
-    if (def.kind === "line") {
+    if (def.id === "current-year-ni") {
+      money = finishMoney(tbPlCurrent, tbPlYtd, tbPlPrior, null);
+    } else if (def.kind === "line") {
       money = byLine[def.id] || emptyMoney();
       if (def.sign === -1) {
         money = finishMoney(-money.current, -money.ytd, -money.priorYear, money.budget == null ? null : -money.budget);
@@ -861,10 +870,13 @@ export function buildStatement(opts: {
     });
   }
 
-  const recon = kind === "bs" ? bsRecon(debit, credit) : plRecon(computed["net-income"], incomeSummaryYtd);
+  const recon =
+    kind === "bs"
+      ? bsRecon(computed["total-assets"], computed["total-l-and-e"], computed["current-year-ni"])
+      : plRecon(computed["net-income"], leftoverIncomeSummaryYtd);
   const reconcilingGroups = (opts.reconcilingGroups || []).slice();
 
-  if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude && incomeSummaryYtd) {
+  if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude && leftoverIncomeSummaryYtd) {
     const residual = recon.difference;
     const contrib: Record<string, number> = {};
     for (let i = 0; i < accounts.length; i++) {
@@ -931,18 +943,28 @@ function emptyRecon(status: DollarReconStatus, note: string): StatementRecon {
   };
 }
 
-function bsRecon(debit: number, credit: number): StatementRecon {
-  const books = glBooksVariance(debit, credit);
+function bsRecon(
+  assets: StatementMoney | undefined,
+  landE: StatementMoney | undefined,
+  currentYearNi: StatementMoney | undefined
+): StatementRecon {
+  const a = assets ? assets.ytd : 0;
+  const le = landE ? landE.ytd : 0;
+  const ni = currentYearNi ? currentYearNi.ytd : 0;
+  if (!a && !le && !ni) {
+    return emptyRecon("incomplete", "No balance-sheet activity for this period.");
+  }
+  const books = glBooksVariance(a, le);
   const status = classifyGlBooksVariance(books);
   return {
     status: status,
     label: glBooksStatusLabel(status),
     note:
       status === "reconciled"
-        ? "Balance sheet trial balance is RECONCILED within 0.1%."
-        : "Balance sheet debit vs credit is over the 0.1% Inform tolerance.",
-    netIncome: 0,
-    incomeSummary: 0,
+        ? "Assets equal liabilities + equity + current-year net income within 0.1%."
+        : "Assets do not equal liabilities + equity + current-year net income within 0.1%.",
+    netIncome: ni,
+    incomeSummary: le,
     difference: books.variance,
     differencePct: books.percent,
   };
@@ -950,8 +972,16 @@ function bsRecon(debit: number, credit: number): StatementRecon {
 
 function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): StatementRecon {
   const ni = net ? net.ytd : 0;
-  if (!incomeSummaryYtd && !ni) {
-    return emptyRecon("incomplete", "No P&L activity or income-summary balance for this period.");
+  if (!incomeSummaryYtd) {
+    return {
+      status: "incomplete",
+      label: "n/a",
+      note: "No Income Summary rows remain after IS catch-all dedupe. P&L check is n/a.",
+      netIncome: ni,
+      incomeSummary: 0,
+      difference: 0,
+      differencePct: 0,
+    };
   }
   const books = glBooksVariance(ni, incomeSummaryYtd);
   const status = classifyGlBooksVariance(books);

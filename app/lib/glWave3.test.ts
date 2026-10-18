@@ -223,7 +223,7 @@ test("per-tenant CPG/BF group codes classify without mapping accounts", function
   assert.equal(classifyGroup("CURASTS"), "curasts");
   assert.equal(classifyGroup("CURLIA"), "curlia");
   assert.equal(classifyGroup("LTLIA"), "ltlia");
-  assert.equal(classifyGroup("SE"), "re");
+  assert.equal(classifyGroup("SE"), "opbaleq");
   assert.equal(classifyGroup("LABEXP"), "opex");
   assert.equal(classifyGroup("VEHEXP"), "opex");
   assert.equal(classifyGroup("MARKET"), "opex");
@@ -335,10 +335,15 @@ test("requireGlRead 403s a tampered tenant param; requireGlWrite 400s combined",
   assert.equal(single.ok, true);
 });
 
-test("Wave 3 does not touch nte_glb IS-row dedup or nte_gl_group tenant filter", function () {
+test("Wave 3 owns nte_glb IS-row dedupe and the tenant-scoped group join", function () {
   const glLib = read("app/lib/glLib.ts");
   const store = read("app/lib/glBudget/store.ts");
+  assert.match(glLib, /dedupeGlBalanceRows/);
   assert.match(glLib, /SELECT DISTINCT ON \(LOWER\(TRIM\(group_code\)\)\)/);
   assert.match(store, /SELECT DISTINCT ON \(LOWER\(TRIM\(group_code\)\)\)/);
+  assert.match(glLib, /ANY\(\$\{tags\}::text\[\]\)/);
+  assert.match(store, /ANY\(\$\{tags\}::text\[\]\)/);
+  assert.match(glLib, /ILIKE '%trial balance%'/);
+  assert.match(store, /ILIKE '%trial balance%'/);
   assert.doesNotMatch(glLib, /DISTINCT ON \(TRIM\(b\.tenant_id/);
 });

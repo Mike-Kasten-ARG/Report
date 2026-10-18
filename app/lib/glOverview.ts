@@ -27,7 +27,7 @@ import {
   currentCalendarMonthKey,
   glMonthKind,
   includeInActualYearTotals,
-  latestActualsMonthKey,
+  resolveGlAsOfMonthKey,
   splitGlMonthKeys,
   type GlMonthKind,
 } from "./glAsOf";
@@ -96,6 +96,8 @@ export function ytdBucketsThrough(
         field === "ccp" ||
         field === "custdep" ||
         field === "prliab" ||
+        field === "taxpay" ||
+        field === "othcurli" ||
         field === "rentpay" ||
         field === "accrexp" ||
         field === "curasts" ||
@@ -142,7 +144,7 @@ export function buildGlOverviewModel(
     addBucket(allMonth[key], row.groupCode, row.amount, row.endBal, row.statement, seen);
   }
 
-  const asOfKey = latestActualsMonthKey(loaded.periods, now);
+  const asOfKey = resolveGlAsOfMonthKey(loaded.periods, q.year, q.month, now);
   const capKey = currentCalendarMonthKey(now);
   const lastBsMonth: Record<string, string> = {};
 
@@ -269,6 +271,7 @@ export function buildGlOverviewModel(
 
 export function buildGlRatiosModel(
   loaded: { periods: GlPeriod[]; pair: { latest: number; prior: number } },
+  q?: { year?: number | null; month?: number | null } | null,
   now?: Date
 ) {
   const byMonth: Record<string, BucketSums> = {};
@@ -285,7 +288,7 @@ export function buildGlRatiosModel(
     addBucket(byMonth[key], row.groupCode, row.amount, row.endBal, row.statement, seen);
   }
 
-  const asOfKey = latestActualsMonthKey(loaded.periods, now);
+  const asOfKey = resolveGlAsOfMonthKey(loaded.periods, q && q.year, q && q.month, now);
   const capKey = currentCalendarMonthKey(now);
   const split = splitGlMonthKeys(monthSet, asOfKey, capKey);
   const actualMonths = lastNMonths(split.actual, 24);

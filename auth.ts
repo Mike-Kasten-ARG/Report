@@ -316,7 +316,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.tenantSelection = sanitizeJwtTenantSelection(
             rec.tenantSelection,
             membershipIds,
-            previous
+            previous,
+            { isMaster: isMaster, forceDemo: forceDemo }
           );
         }
         if (!("tenantId" in rec)) return token;

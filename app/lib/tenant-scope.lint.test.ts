@@ -9,6 +9,22 @@ import { join, relative } from "node:path";
  * are protected by the legacy fail-closed (400 Pick one tenant).
  */
 export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
+  "app/api/ask/route.ts",
+  "app/api/executive-overview/core/route.ts",
+  "app/api/executive-overview/route.ts",
+  "app/api/invoice/freight/route.ts",
+  "app/api/invoice/margin-leak/route.ts",
+  "app/api/invoice/margin/route.ts",
+  "app/api/invoice/variance/breakdown/route.ts",
+  "app/api/invoice/variance/route.ts",
+  "app/api/kpis/route.ts",
+  "app/api/monthly-revenue/route.ts",
+  "app/api/sales/route.ts",
+  "app/api/top-customers/route.ts",
+  "app/api/top-products/route.ts",
+  "app/lib/executiveOverview.ts",
+  "app/lib/executiveOverviewCore.ts",
+  "app/lib/scope-sql.ts",
   "app/lib/glCopy.ts",
   "app/lib/glScope.ts",
   "app/lib/glCoaAlign.ts",

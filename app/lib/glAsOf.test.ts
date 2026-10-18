@@ -11,6 +11,7 @@ import {
   latestActualsFiscalPeriod,
   latestActualsMonthKey,
   periodIsActual,
+  resolveGlAsOfMonthKey,
   splitGlMonthKeys,
 } from "./glAsOf";
 import { emptyReportingPeriodQuery, catalogReportingPeriods, resolveReportingPeriod } from "./financial-reporting";
@@ -160,7 +161,7 @@ test("GL Overview actual totals exclude future periods and label them separately
 
 test("GL Ratios as-of and trend stay on actuals", function () {
   const rows = booksThroughSepWithFutureBudget();
-  const model = buildGlRatiosModel({ periods: rows, pair: { latest: 2026, prior: 2025 } }, OCT_17);
+  const model = buildGlRatiosModel({ periods: rows, pair: { latest: 2026, prior: 2025 } }, null, OCT_17);
   assert.equal(model.asOf, "2026-09");
   assert.equal(
     model.trend.some(function (row) {
@@ -246,7 +247,7 @@ test("as-of 2026-09 with today 2026-10 treats Oct–Dec as Budget / Future and k
   assert.ok(acPsi);
   assert.equal(acPsi.ac, 945);
 
-  const ratios = buildGlRatiosModel({ periods: rows, pair: { latest: 2026, prior: 2025 } }, OCT_17);
+  const ratios = buildGlRatiosModel({ periods: rows, pair: { latest: 2026, prior: 2025 } }, null, OCT_17);
   assert.deepEqual(
     ratios.futureTrend.map(function (row) {
       return row.key;
@@ -279,3 +280,44 @@ test("as-of 2026-09 with today 2026-10 treats Oct–Dec as Budget / Future and k
   assert.deepEqual(asOfEqualsCurrent.future, ["2026-11", "2026-12"]);
   assert.equal(glMonthKind("2026-10", "2026-10", "2026-10"), "actual");
 });
+
+test("overview and ratios honor the selected period instead of always using latest actuals", function () {
+  const rows = [
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      period: 9,
+      endDate: "2026-09-30",
+      amount: 100,
+      endBal: 900,
+    }),
+    period({
+      glNum: "4000",
+      groupCode: "PSI",
+      statement: "IS",
+      period: 10,
+      endDate: "2026-10-31",
+      amount: 40,
+      endBal: 940,
+    }),
+  ];
+  const nov = new Date("2026-11-17T16:00:00Z");
+  assert.equal(resolveGlAsOfMonthKey(rows, 2026, 9, nov), "2026-09");
+  assert.equal(resolveGlAsOfMonthKey(rows, 2026, 10, nov), "2026-10");
+  assert.equal(resolveGlAsOfMonthKey(rows, null, null, nov), "2026-10");
+  const overview = buildGlOverviewModel(
+    { periods: rows, pair: { latest: 2026, prior: 2025 } },
+    { year: 2026, month: 9, report: "all", groups: [], item: null },
+    nov
+  );
+  assert.equal(overview.kpis.asOf, "2026-09");
+  assert.equal(overview.kpis.netSales, 100);
+  const ratios = buildGlRatiosModel(
+    { periods: rows, pair: { latest: 2026, prior: 2025 } },
+    { year: 2026, month: 9 },
+    nov
+  );
+  assert.equal(ratios.asOf, "2026-09");
+});
+

@@ -22,7 +22,14 @@ function hasMoney(n: number | null | undefined) {
 
 export function statementHasDeliverableData(built: BuiltStatement | null | undefined): boolean {
   if (!built || !built.accounts || !built.accounts.length) return false;
-  if (built.kind === "pl" && built.recon && built.recon.status === "incomplete") return false;
+  if (
+    built.kind === "pl" &&
+    built.recon &&
+    built.recon.status === "incomplete" &&
+    built.recon.label !== "n/a"
+  ) {
+    return false;
+  }
   for (let i = 0; i < built.accounts.length; i++) {
     const money = built.accounts[i].money;
     if (hasMoney(money.current) || hasMoney(money.ytd) || hasMoney(money.priorYear)) return true;

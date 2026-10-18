@@ -14,7 +14,9 @@ export async function GET(request: Request) {
     const q = parseGlQuery(request);
     const loaded = await loadGlPeriods(q.year, 2, scoped.load);
     const aligned = await loadCoaAlignment(scoped.scope, q.year);
-    return NextResponse.json(withGlAlign(buildGlRatiosModel(loaded), aligned.aligned));
+    return NextResponse.json(
+      withGlAlign(buildGlRatiosModel(loaded, { year: q.year, month: q.month }), aligned.aligned)
+    );
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }
