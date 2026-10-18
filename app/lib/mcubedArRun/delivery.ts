@@ -1,6 +1,5 @@
 import { fetchResendLastEvent, type FetchLike } from "./mail";
-import { terminalDeliveryStatus } from "./prA";
-import { DELIVERY_REFRESH_BATCH, isTerminalDelivery, type ArEmailLog } from "./types";
+import { DELIVERY_REFRESH_BATCH, isTerminalDelivery, terminalDeliveryStatus, type ArEmailLog } from "./types";
 import type { ArStore } from "./store";
 
 export async function captureDeliveryStatus(opts: {

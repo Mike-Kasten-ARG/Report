@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireMcubedArAdmin } from "../../../../../../lib/mcubedArRun/requireMcubedArAdmin";
+import { requireMcubedArAdmin } from "../../../../../../lib/mcubedAr";
 import { sendEndpointBody, sendInvoiceExplicit } from "../../../../../../lib/mcubedArRun/send";
 import { createPostgresStore } from "../../../../../../lib/mcubedArRun/store";
 

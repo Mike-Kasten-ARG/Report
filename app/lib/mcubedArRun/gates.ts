@@ -1,10 +1,5 @@
-import { sendGateForEmail, type SendGate } from "./prA";
-import {
-  HELD_CPO_LABEL,
-  MCUBED_AR_AUTOSEND_ENV,
-  type ArInvoice,
-  type ArTemplate,
-} from "./types";
+import { sendGateForEmail, type SendGate } from "../mcubedAr";
+import { HELD_CPO_LABEL, MCUBED_AR_AUTOSEND_ENV } from "./types";
 
 export type GateEnv = NodeJS.Dict<string> | Record<string, string | undefined>;
 
@@ -38,18 +33,20 @@ function templateAutoSend(template?: { auto_send?: boolean; autoSend?: boolean }
 }
 
 /**
- * Cron / auto path: allowlist (A) + AUTOSEND + template.auto_send (B).
- * Explicit manual send: allowlist only. Manual-source invoices never auto-email.
+ * Cron / auto path: allowlist (A) + AUTOSEND + template.auto_send (B, claim-time).
+ * Explicit send: allowlist only. Manual-source invoices never auto-email.
  */
 export function evaluateSendGates(opts: {
   env?: GateEnv;
-  template?: (Pick<ArTemplate, "auto_send" | "recipient_email"> & { autoSend?: boolean }) | null;
-  invoice?: Pick<ArInvoice, "source"> | null;
+  template?: { auto_send?: boolean; autoSend?: boolean; recipient_email?: string; recipientEmail?: string } | null;
+  invoice?: { source?: string } | null;
   recipientEmail: string;
   explicit?: boolean;
 }): SendGateResult {
   const env = opts.env || process.env;
-  const email = text(opts.recipientEmail) || text(opts.template && opts.template.recipient_email);
+  const email =
+    text(opts.recipientEmail) ||
+    text(opts.template && (opts.template.recipientEmail || opts.template.recipient_email));
   const allow: SendGate = sendGateForEmail(email, env);
   if (allow === "held") {
     return { send: false, held: true, reason: HELD_CPO_LABEL };
@@ -69,4 +66,4 @@ export function evaluateSendGates(opts: {
   return { send: true, held: false, reason: null };
 }
 
-export { parseAllowlist, sendGateForEmail } from "./prA";
+export { parseAllowlist, sendGateForEmail } from "../mcubedAr";

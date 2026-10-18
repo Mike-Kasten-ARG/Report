@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireMcubedArAdmin } from "../../../../lib/mcubedArRun/requireMcubedArAdmin";
+import { requireMcubedArAdmin } from "../../../../lib/mcubedAr";
 import { dryRunPayload, runMcubedAr } from "../../../../lib/mcubedArRun/run";
 
 export const dynamic = "force-dynamic";

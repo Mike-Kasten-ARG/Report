@@ -1,45 +1,18 @@
 import { randomUUID } from "crypto";
-import { Pool } from "@neondatabase/serverless";
+import { getInvoice, getTemplate, mapInvoice, type InvoiceRow, type TemplateRow } from "../mcubedAr";
 import { getSql } from "../db";
-import { nextInvoiceNumber, type ArSql } from "./prA";
+import type { MemoryArStore } from "../mcubedAr/testHarness";
 import {
-  customerKeyFor,
-  emailIdempotencyKey,
   HELD_CPO_LABEL,
+  emailIdempotencyKey,
   isTerminalDelivery,
   type ArEmailLog,
   type ArEmailStatus,
-  type ArInvoice,
-  type ArInvoiceStatus,
-  type ArTemplate,
-  type ArTx,
 } from "./types";
 
-function queryToArSql(query: ArTx["query"]): ArSql {
-  return async function (strings: TemplateStringsArray, ...values: unknown[]) {
-    let textSql = strings[0] || "";
-    const params: unknown[] = [];
-    for (let i = 0; i < values.length; i++) {
-      params.push(values[i]);
-      textSql += "$" + (i + 1) + (strings[i + 1] || "");
-    }
-    return query(textSql, params);
-  };
-}
-
-export type NewInvoiceDraft = {
-  template: ArTemplate;
-  period_start: string;
-  period_end: string;
-  invoice_date: string;
-};
-
 export type ArStore = {
-  listActiveTemplates(): Promise<ArTemplate[]>;
-  findTemplate(id: string): Promise<ArTemplate | null>;
-  findInvoice(id: string): Promise<ArInvoice | null>;
-  findInvoiceByPeriod(templateId: string, periodStart: string): Promise<ArInvoice | null>;
-  insertInvoiceOnConflictDoNothing(draft: NewInvoiceDraft): Promise<ArInvoice | null>;
+  findTemplate(id: string): Promise<TemplateRow | null>;
+  findInvoice(id: string): Promise<InvoiceRow | null>;
   insertEmailLog(input: {
     invoice_id: string;
     to_email: string;
@@ -57,54 +30,6 @@ export type ArStore = {
 
 function text(value: unknown) {
   return String(value == null ? "" : value).trim();
-}
-
-function boolish(value: unknown) {
-  if (value === true || value === 1) return true;
-  const s = text(value).toLowerCase();
-  return s === "t" || s === "true" || s === "1" || s === "yes" || s === "y";
-}
-
-function isoDay(value: unknown) {
-  const raw = text(value);
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-  return raw;
-}
-
-function mapTemplate(row: Record<string, unknown>): ArTemplate {
-  return {
-    id: text(row.id),
-    tenant_id: text(row.tenant_id),
-    customer_name: text(row.customer_name),
-    cycle: text(row.cycle) === "quarterly" ? "quarterly" : "monthly",
-    amount_cents: Number(row.amount_cents) || 0,
-    recipient_email: text(row.recipient_email),
-    start_date: isoDay(row.start_date),
-    anchor_day: Number(row.anchor_day) || 1,
-    auto_send: boolish(row.auto_send),
-    active: boolish(row.active),
-    paused_at: row.paused_at == null || row.paused_at === "" ? null : text(row.paused_at),
-  };
-}
-
-function mapInvoice(row: Record<string, unknown>): ArInvoice {
-  return {
-    id: text(row.id),
-    source: text(row.source) === "manual" ? "manual" : "template",
-    tenant_id: text(row.tenant_id),
-    customer_name: text(row.customer_name),
-    customer_key: text(row.customer_key),
-    mcbi_number: text(row.mcbi_number),
-    external_inv_no: row.external_inv_no == null ? null : text(row.external_inv_no),
-    amount_cents: Number(row.amount_cents) || 0,
-    invoice_date: isoDay(row.invoice_date),
-    period_start: isoDay(row.period_start),
-    period_end: isoDay(row.period_end),
-    template_id: row.template_id == null || row.template_id === "" ? null : text(row.template_id),
-    status: (text(row.status) as ArInvoiceStatus) || "open",
-    paid_date: row.paid_date == null || row.paid_date === "" ? null : isoDay(row.paid_date),
-    paid_ledger_id: row.paid_ledger_id == null ? null : text(row.paid_ledger_id),
-  };
 }
 
 function mapEmail(row: Record<string, unknown>): ArEmailLog {
@@ -140,88 +65,14 @@ async function sqlQuery<T = Record<string, unknown>>(textSql: string, params: un
   return neonRows(await sql.query(textSql, params)) as T[];
 }
 
-async function withPgTx<T>(fn: (tx: ArTx) => Promise<T>): Promise<T> {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
-  const pool = new Pool({ connectionString: url });
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const tx: ArTx = {
-      async query<R = Record<string, unknown>>(textSql: string, params?: unknown[]) {
-        const res = await client.query(textSql, params || []);
-        return (res.rows || []) as R[];
-      },
-    };
-    const out = await fn(tx);
-    await client.query("COMMIT");
-    return out;
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // keep original error
-    }
-    throw err;
-  } finally {
-    client.release();
-    await pool.end();
-  }
-}
-
 export function createPostgresStore(): ArStore {
   let writes = 0;
   return {
-    async listActiveTemplates() {
-      const rows = await sqlQuery(
-        "SELECT id, tenant_id, customer_name, cycle, amount_cents, recipient_email, start_date, anchor_day, auto_send, active, paused_at FROM mcubed_ar_templates WHERE active = true AND paused_at IS NULL"
-      );
-      return rows.map(mapTemplate);
-    },
     async findTemplate(id: string) {
-      const rows = await sqlQuery(
-        "SELECT id, tenant_id, customer_name, cycle, amount_cents, recipient_email, start_date, anchor_day, auto_send, active, paused_at FROM mcubed_ar_templates WHERE id = $1",
-        [id]
-      );
-      return rows[0] ? mapTemplate(rows[0]) : null;
+      return getTemplate(id);
     },
     async findInvoice(id: string) {
-      const rows = await sqlQuery("SELECT * FROM mcubed_ar_invoices WHERE id = $1", [id]);
-      return rows[0] ? mapInvoice(rows[0]) : null;
-    },
-    async findInvoiceByPeriod(templateId: string, periodStart: string) {
-      const rows = await sqlQuery(
-        "SELECT * FROM mcubed_ar_invoices WHERE template_id = $1 AND period_start = $2",
-        [templateId, periodStart]
-      );
-      return rows[0] ? mapInvoice(rows[0]) : null;
-    },
-    async insertInvoiceOnConflictDoNothing(draft: NewInvoiceDraft) {
-      const template = draft.template;
-      return withPgTx(async function (tx) {
-        const mcbi = await nextInvoiceNumber(queryToArSql(tx.query));
-        const id = randomUUID();
-        const rows = await tx.query(
-          "INSERT INTO mcubed_ar_invoices (id, source, tenant_id, customer_name, customer_key, mcbi_number, external_inv_no, amount_cents, invoice_date, period_start, period_end, template_id, status, paid_date, paid_ledger_id) VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $9, $10, $11, $12, NULL, NULL) ON CONFLICT (template_id, period_start) DO NOTHING RETURNING *",
-          [
-            id,
-            "template",
-            template.tenant_id,
-            template.customer_name,
-            customerKeyFor(template),
-            mcbi,
-            template.amount_cents,
-            draft.invoice_date,
-            draft.period_start,
-            draft.period_end,
-            template.id,
-            "open",
-          ]
-        );
-        if (!rows[0]) return null;
-        writes += 1;
-        return mapInvoice(rows[0]);
-      });
+      return getInvoice(id);
     },
     async insertEmailLog(input) {
       const existing = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [input.invoice_id]);
@@ -242,10 +93,7 @@ export function createPostgresStore(): ArStore {
       return mapEmail(rows[0]);
     },
     async findEmailByInvoice(invoiceId: string) {
-      const rows = await sqlQuery(
-        "SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 ORDER BY sent_at DESC NULLS LAST",
-        [invoiceId]
-      );
+      const rows = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [invoiceId]);
       return rows[0] ? mapEmail(rows[0]) : null;
     },
     async findEmailById(id: string) {
@@ -280,9 +128,7 @@ export function createPostgresStore(): ArStore {
       return rows[0] ? mapEmail(rows[0]) : row;
     },
     async listSendableEmails() {
-      const rows = await sqlQuery(
-        "SELECT * FROM mcubed_ar_email_log WHERE status IN ('pending', 'failed') ORDER BY id"
-      );
+      const rows = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE status IN ('pending', 'failed') ORDER BY id");
       return rows.map(mapEmail);
     },
     async listDeliveryRefreshBatch(limit: number) {
@@ -298,108 +144,37 @@ export function createPostgresStore(): ArStore {
   };
 }
 
-type MemoryState = {
-  templates: ArTemplate[];
-  invoices: ArInvoice[];
-  emails: ArEmailLog[];
-  nextNo: number;
-  writes: number;
-};
-
 function cloneEmail(row: ArEmailLog): ArEmailLog {
   return { ...row };
 }
 
-export function createMemoryStore(seed?: {
-  templates?: ArTemplate[];
-  invoices?: ArInvoice[];
-  emails?: ArEmailLog[];
-  nextNo?: number;
-}): ArStore & { state: MemoryState } {
-  const state: MemoryState = {
-    templates: seed && seed.templates ? seed.templates.slice() : [],
-    invoices: seed && seed.invoices ? seed.invoices.slice() : [],
-    emails: seed && seed.emails ? seed.emails.slice() : [],
-    nextNo: seed && seed.nextNo != null ? seed.nextNo : 1,
-    writes: 0,
-  };
+function memoryInvoice(row: Record<string, unknown>): InvoiceRow {
+  return mapInvoice(row);
+}
 
-  const memoryTx: ArTx = {
-    async query<T = Record<string, unknown>>(textSql: string) {
-      if (/mcubed_ar_invoice_counter/i.test(textSql)) {
-        const claimed = state.nextNo;
-        state.nextNo += 1;
-        state.writes += 1;
-        return [{ claimed: claimed, next_no: state.nextNo }] as T[];
-      }
-      return [] as T[];
-    },
-  };
-
-  const store: ArStore & { state: MemoryState } = {
-    state: state,
-    async listActiveTemplates() {
-      return state.templates.filter(function (row) {
-        return row.active && !row.paused_at;
-      });
-    },
+export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: MemoryArStore } {
+  let writes = 0;
+  const store: ArStore & { memory: MemoryArStore } = {
+    memory: memory,
     async findTemplate(id: string) {
-      for (let i = 0; i < state.templates.length; i++) {
-        if (state.templates[i].id === id) return state.templates[i];
-      }
-      return null;
+      return getTemplate(id);
     },
     async findInvoice(id: string) {
-      for (let i = 0; i < state.invoices.length; i++) {
-        if (state.invoices[i].id === id) return state.invoices[i];
+      for (let i = 0; i < memory.invoices.length; i++) {
+        if (String(memory.invoices[i].id) === id) return memoryInvoice(memory.invoices[i]);
       }
       return null;
-    },
-    async findInvoiceByPeriod(templateId: string, periodStart: string) {
-      for (let i = 0; i < state.invoices.length; i++) {
-        const row = state.invoices[i];
-        if (row.template_id === templateId && row.period_start === periodStart) return row;
-      }
-      return null;
-    },
-    async insertInvoiceOnConflictDoNothing(draft: NewInvoiceDraft) {
-      const existing = await store.findInvoiceByPeriod(draft.template.id, draft.period_start);
-      if (existing) return null;
-      const mcbi = await nextInvoiceNumber(queryToArSql(memoryTx.query));
-      const row: ArInvoice = {
-        id: randomUUID(),
-        source: "template",
-        tenant_id: draft.template.tenant_id,
-        customer_name: draft.template.customer_name,
-        customer_key: customerKeyFor(draft.template),
-        mcbi_number: mcbi,
-        external_inv_no: null,
-        amount_cents: draft.template.amount_cents,
-        invoice_date: draft.invoice_date,
-        period_start: draft.period_start,
-        period_end: draft.period_end,
-        template_id: draft.template.id,
-        status: "open",
-        paid_date: null,
-        paid_ledger_id: null,
-      };
-      state.invoices.push(row);
-      state.writes += 1;
-      return row;
     },
     async insertEmailLog(input) {
-      for (let i = 0; i < state.emails.length; i++) {
-        if (state.emails[i].invoice_id !== input.invoice_id) continue;
-        state.emails[i] = {
-          ...state.emails[i],
-          to_email: input.to_email,
-          status: input.status,
-          error: input.error || (input.status === "held" ? HELD_CPO_LABEL : null),
-        };
-        state.writes += 1;
-        return cloneEmail(state.emails[i]);
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        if (String(memory.emailLog[i].invoice_id) !== input.invoice_id) continue;
+        memory.emailLog[i].to_email = input.to_email;
+        memory.emailLog[i].status = input.status;
+        memory.emailLog[i].error = input.error || (input.status === "held" ? HELD_CPO_LABEL : null);
+        writes += 1;
+        return mapEmail(memory.emailLog[i]);
       }
-      const row: ArEmailLog = {
+      const row = {
         id: randomUUID(),
         invoice_id: input.invoice_id,
         to_email: input.to_email,
@@ -412,68 +187,77 @@ export function createMemoryStore(seed?: {
         delivery_status: null,
         delivery_checked_at: null,
       };
-      state.emails.push(row);
-      state.writes += 1;
-      return cloneEmail(row);
+      memory.emailLog.push(row);
+      writes += 1;
+      return mapEmail(row);
     },
     async findEmailByInvoice(invoiceId: string) {
-      for (let i = state.emails.length - 1; i >= 0; i--) {
-        if (state.emails[i].invoice_id === invoiceId) return cloneEmail(state.emails[i]);
+      for (let i = memory.emailLog.length - 1; i >= 0; i--) {
+        if (String(memory.emailLog[i].invoice_id) === invoiceId) return mapEmail(memory.emailLog[i]);
       }
       return null;
     },
     async findEmailById(id: string) {
-      for (let i = 0; i < state.emails.length; i++) {
-        if (state.emails[i].id === id) return cloneEmail(state.emails[i]);
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        if (String(memory.emailLog[i].id) === id) return mapEmail(memory.emailLog[i]);
       }
       return null;
     },
     async claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]) {
       const allowed = fromStatuses && fromStatuses.length ? fromStatuses : (["pending", "failed"] as ArEmailStatus[]);
-      for (let i = 0; i < state.emails.length; i++) {
-        const row = state.emails[i];
-        if (row.id !== id) continue;
-        if (allowed.indexOf(row.status) < 0) return null;
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        const row = memory.emailLog[i];
+        if (String(row.id) !== id) continue;
+        if (allowed.indexOf(text(row.status) as ArEmailStatus) < 0) return null;
         row.status = "sending";
-        row.attempts += 1;
-        state.writes += 1;
-        return cloneEmail(row);
+        row.attempts = (Number(row.attempts) || 0) + 1;
+        writes += 1;
+        return mapEmail(row);
       }
       return null;
     },
     async saveEmailLog(row: ArEmailLog) {
-      for (let i = 0; i < state.emails.length; i++) {
-        if (state.emails[i].id !== row.id) continue;
-        state.emails[i] = { ...row };
-        state.writes += 1;
-        return cloneEmail(state.emails[i]);
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        if (String(memory.emailLog[i].id) !== row.id) continue;
+        memory.emailLog[i] = {
+          ...memory.emailLog[i],
+          status: row.status,
+          resend_id: row.resend_id,
+          error: row.error,
+          attempts: row.attempts,
+          sent_at: row.sent_at,
+          delivery_status: row.delivery_status,
+          delivery_checked_at: row.delivery_checked_at,
+          to_email: row.to_email,
+        };
+        writes += 1;
+        return cloneEmail(row);
       }
-      state.emails.push({ ...row });
-      state.writes += 1;
+      memory.emailLog.push({ ...row });
+      writes += 1;
       return cloneEmail(row);
     },
     async listSendableEmails() {
       const out: ArEmailLog[] = [];
-      for (let i = 0; i < state.emails.length; i++) {
-        if (state.emails[i].status === "pending" || state.emails[i].status === "failed") {
-          out.push(cloneEmail(state.emails[i]));
-        }
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        const status = text(memory.emailLog[i].status);
+        if (status === "pending" || status === "failed") out.push(mapEmail(memory.emailLog[i]));
       }
       return out;
     },
     async listDeliveryRefreshBatch(limit: number) {
       const out: ArEmailLog[] = [];
-      for (let i = 0; i < state.emails.length; i++) {
-        const row = state.emails[i];
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        const row = mapEmail(memory.emailLog[i]);
         if (!row.resend_id) continue;
         if (isTerminalDelivery(row.delivery_status)) continue;
-        out.push(cloneEmail(row));
+        out.push(row);
         if (out.length >= limit) break;
       }
       return out;
     },
     writeCount() {
-      return state.writes;
+      return writes;
     },
   };
   return store;

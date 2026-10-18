@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
+import { getInvoice, requireMcubedArAdmin } from "../../../../../../lib/mcubedAr";
 import { buildInvoicePdf, invoicePdfFilename } from "../../../../../../lib/mcubedArRun/document";
-import { requireMcubedArAdmin } from "../../../../../../lib/mcubedArRun/requireMcubedArAdmin";
-import { createPostgresStore } from "../../../../../../lib/mcubedArRun/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,8 +15,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
   const invoiceId = invoiceIdFrom(context.params);
   if (!invoiceId) return NextResponse.json({ error: "Invoice id is required" }, { status: 400 });
   try {
-    const store = createPostgresStore();
-    const invoice = await store.findInvoice(invoiceId);
+    const invoice = await getInvoice(invoiceId);
     if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     const pdf = buildInvoicePdf(invoice);
     return new NextResponse(new Uint8Array(pdf), {

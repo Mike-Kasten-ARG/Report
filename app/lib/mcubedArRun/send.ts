@@ -1,14 +1,10 @@
+import { sendGateForEmail, type InvoiceRow } from "../mcubedAr";
 import { captureDeliveryStatus } from "./delivery";
 import { buildInvoicePdf } from "./document";
-import { sendGateForEmail, type GateEnv } from "./gates";
 import { resendConfigured, sendInvoiceEmail, type FetchLike } from "./mail";
 import type { ArStore } from "./store";
-import {
-  HELD_CPO_LABEL,
-  serializeArEmail,
-  type ArEmailLog,
-  type ArInvoice,
-} from "./types";
+import { HELD_CPO_LABEL, serializeArEmail, type ArEmailLog } from "./types";
+import type { GateEnv } from "./gates";
 
 export type SendResult =
   | { ok: true; email: ArEmailLog; created?: boolean }
@@ -16,7 +12,7 @@ export type SendResult =
 
 export async function sendClaimedEmail(opts: {
   store: ArStore;
-  invoice: ArInvoice;
+  invoice: InvoiceRow;
   email: ArEmailLog;
   env?: GateEnv;
   fetchImpl?: FetchLike;
@@ -76,9 +72,9 @@ export async function sendInvoiceExplicit(opts: {
   if (!invoiceId) return { ok: false, status: 400, error: "Invoice id is required" };
   const invoice = await opts.store.findInvoice(invoiceId);
   if (!invoice) return { ok: false, status: 404, error: "Invoice not found" };
-  const template = invoice.template_id ? await opts.store.findTemplate(invoice.template_id) : null;
+  const template = invoice.templateId ? await opts.store.findTemplate(invoice.templateId) : null;
   let email = await opts.store.findEmailByInvoice(invoice.id);
-  const toEmail = (email && email.to_email) || (template && template.recipient_email) || "";
+  const toEmail = (email && email.to_email) || (template && template.recipientEmail) || "";
   if (!toEmail) return { ok: false, status: 400, error: "Recipient email is required" };
   const allow = sendGateForEmail(toEmail, opts.env || process.env);
   const gate = {

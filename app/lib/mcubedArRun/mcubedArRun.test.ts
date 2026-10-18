@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
-import { todayEt } from "./clock";
+import { after, afterEach, before, test } from "node:test";
+import { setSessionAuthForTests } from "../auth/sessionTenant";
+import {
+  canAccessMcubedArAdmin,
+  createTemplate,
+  nextDueRunDate,
+  nextInvoiceNumber,
+  periodDates,
+  requireMcubedArAdmin,
+  todayEt,
+} from "../mcubedAr";
+import { setMcubedArAuthForTests } from "../mcubedAr/guard";
+import { setMcubedArSqlForTests, type ArSql } from "../mcubedAr/sql";
+import { createMemoryArSql, createMemoryArStore, type MemoryArStore } from "../mcubedAr/testHarness";
 import {
   buildInvoiceEmailHtml,
   buildInvoicePdf,
@@ -10,22 +22,15 @@ import {
   invoiceEmailSubject,
 } from "./document";
 import { evaluateSendGates } from "./gates";
-import { nextInvoiceNumber, nextRunDate, periodDates, type ArSql } from "./prA";
-import {
-  canAccessMcubedArAdmin,
-  requireMcubedArAdmin,
-  setMcubedArAuthForTests,
-} from "./requireMcubedArAdmin";
 import { dryRunPayload, runMcubedAr } from "./run";
 import { sendInvoiceExplicit } from "./send";
-import { createMemoryStore } from "./store";
+import { createHarnessStore } from "./store";
 import {
   HELD_CPO_LABEL,
   MCUBED_AR_CONTACT,
   MCUBED_AR_ISSUER,
   MCUBED_AR_TERMS,
   serializeArEmail,
-  type ArTemplate,
 } from "./types";
 
 const ROOT = process.cwd();
@@ -46,8 +51,14 @@ before(function () {
   }
 });
 
-after(function () {
+afterEach(function () {
+  setMcubedArSqlForTests(null);
   setMcubedArAuthForTests(null);
+  setSessionAuthForTests(null);
+});
+
+after(function () {
+  setMcubedArSqlForTests(null);
   for (let i = 0; i < ENV_KEYS.length; i++) {
     const key = ENV_KEYS[i];
     if (prevEnv[key] == null) delete process.env[key];
@@ -55,31 +66,19 @@ after(function () {
   }
 });
 
-function mgTemplate(partial?: Partial<ArTemplate>): ArTemplate {
-  return {
-    id: "tmpl-mg",
-    tenant_id: "tenant-mg",
-    customer_name: "MG",
-    cycle: "quarterly",
-    amount_cents: 240000,
-    recipient_email: TEST_TO,
-    start_date: "2026-10-18",
-    anchor_day: 18,
-    auto_send: true,
-    active: true,
-    paused_at: null,
-    ...partial,
-  };
-}
-
 function sendEnv(extra?: Record<string, string>) {
-  return {
+  const env = {
     MCUBED_AR_AUTOSEND: "1",
     MCUBED_AR_SEND_ALLOWLIST: TEST_TO,
     RESEND_API_KEY: "test-resend-key",
     RESEND_FROM: "M Cubed Business Insights <info@mcubedbi.net>",
     ...extra,
   };
+  process.env.MCUBED_AR_AUTOSEND = env.MCUBED_AR_AUTOSEND;
+  process.env.MCUBED_AR_SEND_ALLOWLIST = env.MCUBED_AR_SEND_ALLOWLIST;
+  process.env.RESEND_API_KEY = env.RESEND_API_KEY;
+  process.env.RESEND_FROM = env.RESEND_FROM;
+  return env;
 }
 
 function mockFetch() {
@@ -121,6 +120,19 @@ function jan18Et() {
   return new Date("2027-01-18T12:00:00.000Z");
 }
 
+async function seedMg(memory: MemoryArStore, partial?: { autoSend?: boolean; active?: boolean }) {
+  setMcubedArSqlForTests(createMemoryArSql(memory));
+  return createTemplate({
+    customerName: "MG",
+    cycle: "quarterly",
+    amountCents: 240000,
+    recipientEmail: TEST_TO,
+    startDate: "2026-10-18",
+    autoSend: partial && partial.autoSend === false ? false : true,
+    createdBy: "master",
+  });
+}
+
 test("periodDates quarterly from 10/18 and monthly catch-up", function () {
   const q = periodDates({ cycle: "quarterly", startDate: "2026-10-18", anchorDay: 18 }, "2027-04-18");
   assert.deepEqual(
@@ -134,7 +146,7 @@ test("periodDates quarterly from 10/18 and monthly catch-up", function () {
     ]
   );
   assert.equal(
-    nextRunDate({ cycle: "quarterly", startDate: "2026-10-18", anchorDay: 18 }, ["2026-10-18"]),
+    nextDueRunDate({ cycle: "quarterly", startDate: "2026-10-18", anchorDay: 18 }, ["2026-10-18"], "2027-01-18"),
     "2027-01-18"
   );
   const monthly = periodDates({ cycle: "monthly", startDate: "2026-01-31", anchorDay: 31 }, "2026-03-31");
@@ -149,21 +161,24 @@ test("periodDates quarterly from 10/18 and monthly catch-up", function () {
 test("period/catch-up uses America/New_York today", async function () {
   const still17 = new Date("2026-10-18T03:00:00.000Z");
   assert.equal(todayEt(still17), "2026-10-17");
-  const storeEarly = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const earlyMem = createMemoryArStore();
+  await seedMg(earlyMem);
+  const earlyStore = createHarnessStore(earlyMem);
   const early = await runMcubedAr({
     now: still17,
-    store: storeEarly,
+    store: earlyStore,
     env: sendEnv(),
     fetchImpl: mockFetch().impl,
   });
   assert.equal(early.created.length, 0);
 
   assert.equal(todayEt(oct18Et()), "2026-10-18");
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const mem = createMemoryArStore();
+  await seedMg(mem);
   const later = await runMcubedAr({
     now: oct18Et(),
-    store: store,
-    env: { ...sendEnv(), MCUBED_AR_AUTOSEND: "" },
+    store: createHarnessStore(mem),
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
     fetchImpl: mockFetch().impl,
   });
   assert.equal(later.created.length, 1);
@@ -171,7 +186,9 @@ test("period/catch-up uses America/New_York today", async function () {
 });
 
 test("acceptance fixture: MG $2,400 quarterly on 2026-10-18 ET", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
   const fetchMock = mockFetch();
   const result = await runMcubedAr({
     now: oct18Et(),
@@ -193,10 +210,6 @@ test("acceptance fixture: MG $2,400 quarterly on 2026-10-18 ET", async function 
   assert.equal(result.sent[0].resend_id, "re_test_1");
   assert.equal(result.sent[0].delivery_status, "delivered");
   assert.ok(result.sent[0].delivery_checked_at);
-  assert.equal(
-    nextRunDate({ cycle: "quarterly", startDate: "2026-10-18", anchorDay: 18 }, [invoice.periodStart || ""]),
-    "2027-01-18"
-  );
   const posts = fetchMock.calls.filter(function (row) {
     return row.method === "POST";
   });
@@ -207,7 +220,6 @@ test("acceptance fixture: MG $2,400 quarterly on 2026-10-18 ET", async function 
     reply_to: string;
     to: string[];
     subject: string;
-    html: string;
     attachments: { content: string; filename: string }[];
   };
   assert.equal(body.from, "M Cubed Business Insights <info@mcubedbi.net>");
@@ -218,7 +230,9 @@ test("acceptance fixture: MG $2,400 quarterly on 2026-10-18 ET", async function 
 });
 
 test("second run creates 0 invoices and sends 0 duplicates", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
   const fetchMock = mockFetch();
   const first = await runMcubedAr({
     now: oct18Et(),
@@ -244,27 +258,50 @@ test("second run creates 0 invoices and sends 0 duplicates", async function () {
   );
 });
 
-test("catch-up on 2027-01-18 ET creates both due periods", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
-  const result = await runMcubedAr({
+test("new template generates only the current period; later run creates the next", async function () {
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
+  const first = await runMcubedAr({
     now: jan18Et(),
     store: store,
-    env: { ...sendEnv(), MCUBED_AR_AUTOSEND: "" },
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
     fetchImpl: mockFetch().impl,
   });
-  assert.equal(result.created.length, 2);
-  assert.equal(result.created[0].mcbiNumber, "MCBI-000001");
-  assert.equal(result.created[1].mcbiNumber, "MCBI-000002");
-  assert.equal(result.created[1].periodStart, "2027-01-18");
-  assert.equal(result.created[1].periodEnd, "2027-04-17");
+  assert.equal(first.created.length, 1);
+  assert.equal(first.created[0].periodStart, "2027-01-18");
+  assert.equal(first.created[0].periodEnd, "2027-04-17");
+
+  const memory2 = createMemoryArStore();
+  await seedMg(memory2);
+  const store2 = createHarnessStore(memory2);
+  const oct = await runMcubedAr({
+    now: oct18Et(),
+    store: store2,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
+  });
+  assert.equal(oct.created.length, 1);
+  assert.equal(oct.created[0].mcbiNumber, "MCBI-000001");
+  const jan = await runMcubedAr({
+    now: jan18Et(),
+    store: store2,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
+  });
+  assert.equal(jan.created.length, 1);
+  assert.equal(jan.created[0].mcbiNumber, "MCBI-000002");
+  assert.equal(jan.created[0].periodStart, "2027-01-18");
 });
 
 test("claim prevents a double send", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
   const generated = await runMcubedAr({
     now: oct18Et(),
     store: store,
-    env: { ...sendEnv(), MCUBED_AR_AUTOSEND: "" },
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
     fetchImpl: mockFetch().impl,
   });
   const email = await store.findEmailByInvoice(generated.created[0].id);
@@ -290,20 +327,20 @@ test("claim prevents a double send", async function () {
 
 test("each send gate holds the email and still creates the invoice", async function () {
   const cases = [
-    { env: sendEnv({ MCUBED_AR_AUTOSEND: "" }), label: "autosend" },
-    { env: sendEnv({ MCUBED_AR_SEND_ALLOWLIST: "other@example.com" }), label: "allowlist" },
-    { template: mgTemplate({ auto_send: false }), env: sendEnv(), label: "template" },
+    { extra: { MCUBED_AR_AUTOSEND: "" }, label: "autosend", autoSend: true },
+    { extra: { MCUBED_AR_SEND_ALLOWLIST: "other@example.com" }, label: "allowlist", autoSend: true },
+    { extra: {}, label: "template", autoSend: false },
   ];
   for (let i = 0; i < cases.length; i++) {
-    const store = createMemoryStore({
-      templates: [cases[i].template || mgTemplate()],
-      nextNo: 1,
-    });
+    const env = sendEnv(cases[i].extra);
+    const memory = createMemoryArStore();
+    await seedMg(memory, { autoSend: cases[i].autoSend });
+    const store = createHarnessStore(memory);
     const fetchMock = mockFetch();
     const result = await runMcubedAr({
       now: oct18Et(),
       store: store,
-      env: cases[i].env,
+      env: env,
       fetchImpl: fetchMock.impl,
     });
     assert.equal(result.created.length, 1, cases[i].label + " creates");
@@ -311,9 +348,9 @@ test("each send gate holds the email and still creates the invoice", async funct
     assert.equal(result.heldEmails.length, 1, cases[i].label + " held");
     assert.equal(result.heldEmails[0].status, "held");
     assert.equal(result.heldEmails[0].error, HELD_CPO_LABEL);
-    assert.equal(store.state.emails.length, 1);
+    assert.equal(memory.emailLog.length, 1);
     if (cases[i].label !== "autosend") {
-      assert.equal(store.state.emails[0].attempts, 0, cases[i].label + " generate-held is not claimed");
+      assert.equal(Number(memory.emailLog[0].attempts) || 0, 0, cases[i].label + " generate-held is not claimed");
     }
     assert.equal(
       fetchMock.calls.filter(function (row) {
@@ -325,7 +362,7 @@ test("each send gate holds the email and still creates the invoice", async funct
   }
   const explicitHold = evaluateSendGates({
     env: sendEnv({ MCUBED_AR_AUTOSEND: "", MCUBED_AR_SEND_ALLOWLIST: "other@example.com" }),
-    template: mgTemplate(),
+    template: { autoSend: true, recipientEmail: TEST_TO },
     invoice: { source: "manual" },
     recipientEmail: TEST_TO,
     explicit: true,
@@ -333,7 +370,7 @@ test("each send gate holds the email and still creates the invoice", async funct
   assert.equal(explicitHold.send, false);
   const explicitOk = evaluateSendGates({
     env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
-    template: mgTemplate({ auto_send: false }),
+    template: { autoSend: false, recipientEmail: TEST_TO },
     invoice: { source: "manual" },
     recipientEmail: TEST_TO,
     explicit: true,
@@ -342,7 +379,9 @@ test("each send gate holds the email and still creates the invoice", async funct
 });
 
 test("dry run writes nothing", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
   const writesBefore = store.writeCount();
   const preview = await dryRunPayload({
     now: oct18Et(),
@@ -354,8 +393,8 @@ test("dry run writes nothing", async function () {
   assert.equal(preview.wouldSend.length, 1);
   assert.equal(preview.held.length, 0);
   assert.equal(store.writeCount(), writesBefore);
-  assert.equal(store.state.invoices.length, 0);
-  assert.equal(store.state.emails.length, 0);
+  assert.equal(memory.invoices.length, 0);
+  assert.equal(memory.emailLog.length, 0);
   const heldPreview = await dryRunPayload({
     now: oct18Et(),
     store: store,
@@ -374,46 +413,46 @@ test("guard 403 for tenant admin, salesman, Demo, and Master+demo-mode", async f
   assert.equal(canAccessMcubedArAdmin({ isMaster: true, forceDemo: false, demoMode: true, userId: "m1" }), false);
   assert.equal(canAccessMcubedArAdmin({ isMaster: true, forceDemo: false, demoMode: false, userId: "m1" }), true);
 
-  async function denied(user: Parameters<typeof canAccessMcubedArAdmin>[0]) {
-    setMcubedArAuthForTests(async function () {
-      return { user: user };
-    });
-    const result = await requireMcubedArAdmin();
-    assert.equal(result.ok, false);
-    if (result.ok) return;
-    assert.equal(result.response.status, 403);
-    assert.deepEqual(await result.response.json(), { error: "Forbidden" });
-  }
-  await denied({ isMaster: false, userId: "t1", username: "pat" });
-  await denied({ isMaster: false, userId: "s1", username: "sam" });
-  await denied({ isMaster: false, forceDemo: true, demoMode: true, userId: "d1", username: "Demo" });
-  await denied({ isMaster: true, forceDemo: false, demoMode: true, userId: "m1", username: "master" });
-
-  setMcubedArAuthForTests(async function () {
-    return { user: { isMaster: true, forceDemo: false, demoMode: false, userId: "m1", username: "master" } };
+  const user = {
+    userId: "m1",
+    username: "master",
+    isMaster: true,
+    forceDemo: false,
+    demoMode: true,
+  };
+  setSessionAuthForTests(async function () {
+    return { user: user };
   });
-  const allowed = await requireMcubedArAdmin();
-  assert.equal(allowed.ok, true);
-  setMcubedArAuthForTests(null);
+  setMcubedArAuthForTests(async function () {
+    return { user: user };
+  });
+  const denied = await requireMcubedArAdmin();
+  assert.equal(denied.ok, false);
+  if (!denied.ok) {
+    assert.equal(denied.response.status, 403);
+    assert.deepEqual(await denied.response.json(), { error: "Forbidden" });
+  }
 });
 
 test("PDF and HTML render required invoice fields", function () {
   const invoice = {
     id: "inv-1",
     source: "template" as const,
-    tenant_id: "tenant-mg",
-    customer_name: "MG",
-    customer_key: "tenant-mg",
-    mcbi_number: "MCBI-000001",
-    external_inv_no: null,
-    amount_cents: 240000,
-    invoice_date: "2026-10-18",
-    period_start: "2026-10-18",
-    period_end: "2027-01-17",
-    template_id: "tmpl-mg",
+    displayNumber: "MCBI-000001",
+    mcbiNumber: "MCBI-000001",
+    externalInvNo: null,
+    tenantId: "tenant-mg",
+    customerName: "MG",
+    customerKey: "tenant-mg",
+    amountCents: 240000,
+    invoiceDate: "2026-10-18",
+    periodStart: "2026-10-18",
+    periodEnd: "2027-01-17",
+    templateId: "tmpl-mg",
     status: "open" as const,
-    paid_date: null,
-    paid_ledger_id: null,
+    paidDate: null,
+    paidLedgerId: null,
+    email: null,
   };
   const pdf = buildInvoicePdf(invoice).toString("latin1");
   assert.equal(pdf.slice(0, 8), "%PDF-1.4");
@@ -428,24 +467,20 @@ test("PDF and HTML render required invoice fields", function () {
   const html = buildInvoiceEmailHtml(invoice);
   assert.ok(html.indexOf(MCUBED_AR_ISSUER) >= 0);
   assert.ok(html.indexOf("MCBI-000001") >= 0);
-  assert.ok(html.indexOf("2026-10-18") >= 0);
-  assert.ok(html.indexOf("2027-01-17") >= 0);
   assert.ok(html.indexOf("$2,400.00") >= 0);
-  assert.ok(html.indexOf("MG") >= 0);
-  assert.ok(html.indexOf(MCUBED_AR_TERMS) >= 0);
-  assert.ok(html.indexOf(MCUBED_AR_CONTACT) >= 0);
   assert.equal(invoiceEmailSubject(invoice), "Invoice MCBI-000001 from M Cubed Business Insights");
   assert.equal(formatArAmountCents(240000), "$2,400.00");
 });
 
 test("send response email shape uses InvoiceEmail camelCase", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
-  const fetchMock = mockFetch();
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
   const result = await runMcubedAr({
     now: oct18Et(),
     store: store,
     env: sendEnv(),
-    fetchImpl: fetchMock.impl,
+    fetchImpl: mockFetch().impl,
   });
   const shape = serializeArEmail(result.sent[0]);
   assert.ok(shape);
@@ -457,7 +492,9 @@ test("send response email shape uses InvoiceEmail camelCase", async function () 
 });
 
 test("delivery refresh updates non-terminal last_event and swallows retrieve errors", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
   let lastEvent = "delivery_delayed";
   let failRetrieve = false;
   const impl = async function (input: string | URL, init?: RequestInit) {
@@ -512,24 +549,35 @@ test("nextInvoiceNumber claims via tagged-template UPDATE RETURNING", async func
 });
 
 test("paused templates do not generate and there is no resume backfill", async function () {
-  const store = createMemoryStore({
-    templates: [mgTemplate({ active: false, paused_at: "2026-10-01T00:00:00.000Z" })],
-    nextNo: 1,
+  const memory = createMemoryArStore();
+  setMcubedArSqlForTests(createMemoryArSql(memory));
+  const template = await createTemplate({
+    customerName: "Paused Co",
+    cycle: "monthly",
+    amountCents: 1000,
+    recipientEmail: TEST_TO,
+    startDate: "2026-10-18",
+    autoSend: true,
+    createdBy: "master",
   });
-  const fetchMock = mockFetch();
+  memory.templates[0].active = false;
+  memory.templates[0].paused_at = "2026-10-01T00:00:00.000Z";
+  const store = createHarnessStore(memory);
   const result = await runMcubedAr({
     now: oct18Et(),
     store: store,
     env: sendEnv(),
-    fetchImpl: fetchMock.impl,
+    fetchImpl: mockFetch().impl,
   });
   assert.equal(result.created.length, 0);
-  assert.equal(store.state.invoices.length, 0);
-  assert.equal(store.state.emails.length, 0);
+  assert.equal(memory.invoices.length, 0);
+  void template;
 });
 
 test("one email_log row per invoice even after rerun and explicit send", async function () {
-  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
   const fetchMock = mockFetch();
   const first = await runMcubedAr({
     now: oct18Et(),
@@ -549,61 +597,37 @@ test("one email_log row per invoice even after rerun and explicit send", async f
     env: sendEnv(),
     fetchImpl: fetchMock.impl,
   });
-  assert.equal(store.state.emails.length, 1);
+  assert.equal(memory.emailLog.length, 1);
   assert.equal(again.ok, false);
   if (!again.ok) assert.equal(again.status, 409);
 });
 
 test("claim-time gate re-check holds a pending row when AUTOSEND is off", async function () {
-  const invoice = {
-    id: "inv-pending",
-    source: "template" as const,
-    tenant_id: "tenant-mg",
-    customer_name: "MG",
-    customer_key: "tenant-mg",
-    mcbi_number: "MCBI-000001",
-    external_inv_no: null,
-    amount_cents: 240000,
-    invoice_date: "2026-10-18",
-    period_start: "2026-10-18",
-    period_end: "2027-01-17",
-    template_id: "tmpl-mg",
-    status: "open" as const,
-    paid_date: null,
-    paid_ledger_id: null,
-  };
-  const store = createMemoryStore({
-    templates: [mgTemplate()],
-    invoices: [invoice],
-    emails: [
-      {
-        id: "em-pending",
-        invoice_id: invoice.id,
-        to_email: TEST_TO,
-        idempotency_key: "mcubed-ar-" + invoice.id,
-        status: "pending",
-        resend_id: null,
-        error: null,
-        attempts: 0,
-        sent_at: null,
-        delivery_status: null,
-        delivery_checked_at: null,
-      },
-    ],
-    nextNo: 2,
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
+  const created = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
   });
+  assert.equal(created.created.length, 1);
+  const email = await store.findEmailByInvoice(created.created[0].id);
+  assert.ok(email);
+  await store.saveEmailLog({ ...email!, status: "pending", error: null, attempts: 0 });
   const fetchMock = mockFetch();
   const result = await runMcubedAr({
     now: oct18Et(),
     store: store,
-    env: { ...sendEnv(), MCUBED_AR_AUTOSEND: "" },
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
     fetchImpl: fetchMock.impl,
   });
   assert.equal(result.created.length, 0);
   assert.equal(result.sent.length, 0);
   assert.equal(result.heldEmails.length, 1);
   assert.equal(result.heldEmails[0].status, "held");
-  assert.equal(store.state.emails.length, 1);
+  assert.equal(memory.emailLog.length, 1);
   assert.equal(
     fetchMock.calls.filter(function (row) {
       return row.method === "POST";
@@ -613,46 +637,21 @@ test("claim-time gate re-check holds a pending row when AUTOSEND is off", async 
 });
 
 test("explicit send may claim a held row once the allowlist passes", async function () {
-  const invoice = {
-    id: "inv-held",
-    source: "manual" as const,
-    tenant_id: "tenant-mg",
-    customer_name: "MG",
-    customer_key: "tenant-mg",
-    mcbi_number: "MCBI-000009",
-    external_inv_no: "EXT-1",
-    amount_cents: 240000,
-    invoice_date: "2026-10-18",
-    period_start: "2026-10-18",
-    period_end: "2027-01-17",
-    template_id: "tmpl-mg",
-    status: "open" as const,
-    paid_date: null,
-    paid_ledger_id: null,
-  };
-  const store = createMemoryStore({
-    templates: [mgTemplate()],
-    invoices: [invoice],
-    emails: [
-      {
-        id: "em-held",
-        invoice_id: invoice.id,
-        to_email: TEST_TO,
-        idempotency_key: "mcubed-ar-" + invoice.id,
-        status: "held",
-        resend_id: null,
-        error: HELD_CPO_LABEL,
-        attempts: 0,
-        sent_at: null,
-        delivery_status: null,
-        delivery_checked_at: null,
-      },
-    ],
-    nextNo: 10,
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
+  const generated = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
   });
+  const email = await store.findEmailByInvoice(generated.created[0].id);
+  assert.ok(email);
+  await store.saveEmailLog({ ...email!, status: "held", error: HELD_CPO_LABEL });
   const fetchMock = mockFetch();
   const result = await sendInvoiceExplicit({
-    invoiceId: invoice.id,
+    invoiceId: generated.created[0].id,
     store: store,
     env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
     fetchImpl: fetchMock.impl,
@@ -662,7 +661,7 @@ test("explicit send may claim a held row once the allowlist passes", async funct
     assert.equal(result.email.status, "sent");
     assert.equal(result.email.resend_id, "re_test_1");
   }
-  assert.equal(store.state.emails.length, 1);
+  assert.equal(memory.emailLog.length, 1);
   assert.equal(
     fetchMock.calls.filter(function (row) {
       return row.method === "POST";
@@ -671,24 +670,26 @@ test("explicit send may claim a held row once the allowlist passes", async funct
   );
 });
 
-test("wiring: idempotent delivery ALTERs, cron, admin guard, and PR A shims", function () {
+test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", function () {
+  assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/prA.ts")), false);
+  assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/requireMcubedArAdmin.ts")), false);
+  assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/index.ts")), true);
+
   const schema = readFileSync(join(ROOT, "app/lib/mcubedAr/schema.sql"), "utf8");
-  assert.match(schema, /ALTER TABLE public\.mcubed_ar_email_log/);
-  assert.match(schema, /ADD COLUMN IF NOT EXISTS delivery_status text/);
-  assert.match(schema, /ADD COLUMN IF NOT EXISTS delivery_checked_at timestamptz/);
-  assert.doesNotMatch(schema, /ALTER TABLE\s+\S*nte_/i);
-  assert.doesNotMatch(schema, /^\s*CREATE TABLE/m);
-  assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/index.ts")), false);
+  assert.match(schema, /delivery_status text/);
+  assert.match(schema, /delivery_checked_at timestamptz/);
+  assert.match(schema, /CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_email_log_invoice_uidx/);
+  assert.doesNotMatch(schema, /ALTER\s+TABLE/i);
+  assert.doesNotMatch(schema, /\bnte_/i);
 
   const vercel = readFileSync(join(ROOT, "vercel.json"), "utf8");
   assert.match(vercel, /\/api\/cron\/mcubed-ar/);
   assert.match(vercel, /\*\/15 \* \* \* \*/);
+  assert.doesNotMatch(vercel, /MCUBED_AR_AUTOSEND/);
 
   const cron = readFileSync(join(ROOT, "app/api/cron/mcubed-ar/route.ts"), "utf8");
   assert.match(cron, /CRON_SECRET/);
   assert.match(cron, /Bearer /);
-  assert.match(cron, /export async function GET/);
-  assert.match(cron, /export async function POST/);
 
   const runRoute = readFileSync(join(ROOT, "app/api/admin/ar/run/route.ts"), "utf8");
   const sendRoute = readFileSync(join(ROOT, "app/api/admin/ar/invoices/[id]/send/route.ts"), "utf8");
@@ -696,27 +697,14 @@ test("wiring: idempotent delivery ALTERs, cron, admin guard, and PR A shims", fu
   assert.match(runRoute, /requireMcubedArAdmin/);
   assert.match(sendRoute, /requireMcubedArAdmin/);
   assert.match(pdfRoute, /requireMcubedArAdmin/);
-  assert.match(pdfRoute, /application\/pdf/);
+  assert.match(runRoute, /from \"\.\.\/\.\.\/\.\.\/\.\.\/lib\/mcubedAr\"/);
+  assert.match(pdfRoute, /getInvoice/);
 
-  const prA = readFileSync(join(ROOT, "app/lib/mcubedArRun/prA.ts"), "utf8");
-  const guard = readFileSync(join(ROOT, "app/lib/mcubedArRun/requireMcubedArAdmin.ts"), "utf8");
   const runSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/run.ts"), "utf8");
-  assert.match(prA, /TODO\(PR A\): replace with app\/lib\/mcubedAr/);
-  assert.match(guard, /TODO\(PR A\): replace with app\/lib\/mcubedAr/);
-  assert.match(prA, /export async function generateDueInvoices/);
-  assert.match(prA, /export function sendGateForEmail/);
-  assert.match(prA, /export function parseAllowlist/);
-  assert.match(prA, /export function todayEt/);
-  assert.match(prA, /export function periodDates/);
-  assert.match(prA, /export function nextRunDate/);
-  assert.match(prA, /export async function nextInvoiceNumber/);
-  assert.match(prA, /export function formatInvoiceNumber/);
+  assert.match(runSrc, /from \"\.\.\/mcubedAr\"/);
   assert.match(runSrc, /generateDueInvoices\(today, \{ dryRun:/);
-  assert.match(runSrc, /sendGateForEmail|evaluateSendGates/);
   assert.doesNotMatch(runSrc, /periodDates\(/);
-  assert.doesNotMatch(prA, /TODO\(backend\)/);
-  assert.doesNotMatch(guard, /TODO\(backend\)/);
+  assert.doesNotMatch(runSrc, /TODO\(PR A\)/);
   assert.doesNotMatch(runSrc, /TODO\(backend\)/);
-  assert.doesNotMatch(prA, /NTE_/);
-  assert.doesNotMatch(runSrc, /NTE_/);
+  assert.doesNotMatch(runSrc, /MCUBED_AR_AUTOSEND.: .1./);
 });

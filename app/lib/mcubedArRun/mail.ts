@@ -5,7 +5,7 @@ import {
   invoiceEmailSubject,
   invoicePdfFilename,
 } from "./document";
-import { MCUBED_AR_FROM, MCUBED_AR_REPLY_TO, emailIdempotencyKey, type ArInvoice } from "./types";
+import { MCUBED_AR_FROM, MCUBED_AR_REPLY_TO, emailIdempotencyKey, type InvoiceDoc } from "./types";
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -20,7 +20,7 @@ async function readJson(res: Response) {
 }
 
 export async function sendInvoiceEmail(opts: {
-  invoice: ArInvoice;
+  invoice: InvoiceDoc;
   toEmail: string;
   env?: NodeJS.Dict<string>;
   fetchImpl?: FetchLike;

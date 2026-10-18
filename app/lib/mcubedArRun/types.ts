@@ -1,4 +1,5 @@
-import { customerKey, formatInvoiceNumber } from "./prA";
+import type { EmailDeliveryStatus, EmailSendStatus, InvoiceRow } from "../mcubedAr";
+import { formatInvoiceNumber } from "../mcubedAr";
 
 export const MCUBED_AR_ISSUER = "M Cubed Business Insights LLC";
 export const MCUBED_AR_FROM = "M Cubed Business Insights <info@mcubedbi.net>";
@@ -6,53 +7,15 @@ export const MCUBED_AR_REPLY_TO = "info@mcubedbi.net";
 export const MCUBED_AR_CONTACT = "info@mcubedbi.net";
 export const MCUBED_AR_TERMS = "Due on receipt";
 export const HELD_CPO_LABEL = "Held: needs CPO approval";
-export const MCUBED_AR_TZ = "America/New_York";
 export const MCUBED_AR_AUTOSEND_ENV = "MCUBED_AR_AUTOSEND";
 export const MCUBED_AR_ALLOWLIST_ENV = "MCUBED_AR_SEND_ALLOWLIST";
 export const TERMINAL_DELIVERY_STATUSES = ["delivered", "bounced", "failed", "complained"] as const;
 export const DELIVERY_REFRESH_BATCH = 25;
 
-export type ArCycle = "monthly" | "quarterly";
-export type ArInvoiceSource = "manual" | "template";
-export type ArInvoiceStatus = "open" | "paid" | "void";
-export type ArEmailStatus = "pending" | "sending" | "sent" | "held" | "failed";
+export type { EmailDeliveryStatus, InvoiceEmail, InvoiceRow } from "../mcubedAr";
+export { formatInvoiceNumber as formatMcbiNumber };
 
-export type ArTemplate = {
-  id: string;
-  tenant_id: string;
-  customer_name: string;
-  cycle: ArCycle;
-  amount_cents: number;
-  recipient_email: string;
-  start_date: string;
-  anchor_day: number;
-  auto_send: boolean;
-  active: boolean;
-  paused_at: string | null;
-};
-
-export type ArPeriod = {
-  period_start: string;
-  period_end: string;
-};
-
-export type ArInvoice = {
-  id: string;
-  source: ArInvoiceSource;
-  tenant_id: string;
-  customer_name: string;
-  customer_key: string;
-  mcbi_number: string;
-  external_inv_no: string | null;
-  amount_cents: number;
-  invoice_date: string;
-  period_start: string;
-  period_end: string;
-  template_id: string | null;
-  status: ArInvoiceStatus;
-  paid_date: string | null;
-  paid_ledger_id: string | null;
-};
+export type ArEmailStatus = EmailSendStatus;
 
 export type ArEmailLog = {
   id: string;
@@ -68,43 +31,16 @@ export type ArEmailLog = {
   delivery_checked_at: string | null;
 };
 
-export type { EmailDeliveryStatus, InvoiceEmail } from "./prA";
-export type ArEmailShape = {
-  status: ArEmailStatus;
-  deliveryStatus: string | null;
-  resendId: string | null;
-  toEmail: string;
-  sentAt: string | null;
-};
-
-export type PlannedInvoice = {
-  template_id: string;
-  tenant_id: string;
-  customer_name: string;
-  customer_key: string;
-  amount_cents: number;
-  invoice_date: string;
-  period_start: string;
-  period_end: string;
-  recipient_email: string;
-  auto_send: boolean;
-};
-
-export type ArTx = {
-  query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
-};
-
-export { formatInvoiceNumber as formatMcbiNumber };
+export type InvoiceDoc = Pick<
+  InvoiceRow,
+  "id" | "customerName" | "mcbiNumber" | "displayNumber" | "amountCents" | "invoiceDate" | "periodStart" | "periodEnd"
+>;
 
 export function emailIdempotencyKey(invoiceId: string) {
   return "mcubed-ar-" + String(invoiceId || "").trim();
 }
 
-export function customerKeyFor(template: Pick<ArTemplate, "tenant_id" | "customer_name">) {
-  return customerKey(template.tenant_id, template.customer_name);
-}
-
-export function serializeArEmail(row: ArEmailLog | null | undefined): ArEmailShape | null {
+export function serializeArEmail(row: ArEmailLog | null | undefined) {
   if (!row) return null;
   return {
     status: row.status,
@@ -121,4 +57,10 @@ export function isTerminalDelivery(status: string | null | undefined) {
     if (TERMINAL_DELIVERY_STATUSES[i] === key) return true;
   }
   return false;
+}
+
+export function terminalDeliveryStatus(raw: string | null | undefined): EmailDeliveryStatus | null {
+  const key = String(raw || "").trim().toLowerCase();
+  if (key === "delivered" || key === "bounced" || key === "complained" || key === "failed") return key;
+  return null;
 }

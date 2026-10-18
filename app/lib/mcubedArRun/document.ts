@@ -3,8 +3,12 @@ import {
   MCUBED_AR_CONTACT,
   MCUBED_AR_ISSUER,
   MCUBED_AR_TERMS,
-  type ArInvoice,
+  type InvoiceDoc,
 } from "./types";
+
+function invoiceNumber(invoice: InvoiceDoc) {
+  return invoice.mcbiNumber || invoice.displayNumber || invoice.id;
+}
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -120,16 +124,16 @@ export function formatArAmountCents(cents: number) {
   return formatMoneyExact((Number(cents) || 0) / 100, "signed", "$0.00");
 }
 
-export function invoiceEmailSubject(invoice: Pick<ArInvoice, "mcbi_number">) {
-  return "Invoice " + invoice.mcbi_number + " from M Cubed Business Insights";
+export function invoiceEmailSubject(invoice: InvoiceDoc) {
+  return "Invoice " + invoiceNumber(invoice) + " from M Cubed Business Insights";
 }
 
-export function invoicePdfFilename(invoice: Pick<ArInvoice, "mcbi_number">) {
-  return "Invoice-" + invoice.mcbi_number + ".pdf";
+export function invoicePdfFilename(invoice: InvoiceDoc) {
+  return "Invoice-" + invoiceNumber(invoice) + ".pdf";
 }
 
-export function servicePeriodLabel(invoice: Pick<ArInvoice, "period_start" | "period_end">) {
-  return invoice.period_start + " – " + invoice.period_end;
+export function servicePeriodLabel(invoice: InvoiceDoc) {
+  return (invoice.periodStart || invoice.invoiceDate) + " – " + (invoice.periodEnd || invoice.invoiceDate);
 }
 
 function esc(value: unknown) {
@@ -140,8 +144,8 @@ function esc(value: unknown) {
     .replace(/"/g, "&quot;");
 }
 
-export function buildInvoiceEmailHtml(invoice: ArInvoice) {
-  const amount = formatArAmountCents(invoice.amount_cents);
+export function buildInvoiceEmailHtml(invoice: InvoiceDoc) {
+  const amount = formatArAmountCents(invoice.amountCents);
   const period = servicePeriodLabel(invoice);
   return (
     "<!doctype html><html><body style=\"margin:0;background:#f4f1ea;color:#1b1b1b;font-family:Georgia,Times,serif;\">" +
@@ -154,15 +158,15 @@ export function buildInvoiceEmailHtml(invoice: ArInvoice) {
     esc(MCUBED_AR_ISSUER) +
     "</div>" +
     "<div style=\"padding-top:6px;font-size:13px;color:#5c564c;\">" +
-    esc(invoice.mcbi_number) +
+    esc(invoiceNumber(invoice)) +
     " · " +
-    esc(invoice.invoice_date) +
+    esc(invoice.invoiceDate) +
     "</div>" +
     "</td></tr>" +
     "<tr><td style=\"padding:8px 32px 0 32px;\"><div style=\"border-top:2px solid #1b1b1b;\"></div></td></tr>" +
     "<tr><td style=\"padding:20px 32px 8px 32px;font-size:12px;color:#6b6256;text-transform:uppercase;letter-spacing:0.08em;\">Bill to</td></tr>" +
     "<tr><td style=\"padding:0 32px;font-size:16px;font-weight:700;\">" +
-    esc(invoice.customer_name) +
+    esc(invoice.customerName) +
     "</td></tr>" +
     "<tr><td style=\"padding:20px 32px 0 32px;\">" +
     "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-size:14px;color:#1b1b1b;\">" +
@@ -187,19 +191,19 @@ export function buildInvoiceEmailHtml(invoice: ArInvoice) {
   );
 }
 
-export function buildInvoiceEmailText(invoice: ArInvoice) {
+export function buildInvoiceEmailText(invoice: InvoiceDoc) {
   return (
     MCUBED_AR_ISSUER +
     "\nInvoice " +
-    invoice.mcbi_number +
+    invoiceNumber(invoice) +
     "\nInvoice date: " +
-    invoice.invoice_date +
+    invoice.invoiceDate +
     "\nBill to: " +
-    invoice.customer_name +
+    invoice.customerName +
     "\nService period: " +
     servicePeriodLabel(invoice) +
     "\nAmount: " +
-    formatArAmountCents(invoice.amount_cents) +
+    formatArAmountCents(invoice.amountCents) +
     "\nTerms: " +
     MCUBED_AR_TERMS +
     "\nContact: " +
@@ -208,10 +212,10 @@ export function buildInvoiceEmailText(invoice: ArInvoice) {
   );
 }
 
-export function buildInvoicePdf(invoice: ArInvoice): Buffer {
-  const amount = formatArAmountCents(invoice.amount_cents);
+export function buildInvoicePdf(invoice: InvoiceDoc): Buffer {
+  const amount = formatArAmountCents(invoice.amountCents);
   const period = servicePeriodLabel(invoice);
-  const invoiceDate = invoice.invoice_date;
+  const invoiceDate = invoice.invoiceDate;
   const ops: DrawOp[] = [];
   let y = MARGIN_TOP;
   ops.push({ t: "text", x: MARGIN_X, y: pdfY(y + 16), text: MCUBED_AR_ISSUER, size: 16, bold: true });
@@ -221,7 +225,7 @@ export function buildInvoicePdf(invoice: ArInvoice): Buffer {
     t: "text",
     x: PAGE_W - MARGIN_X,
     y: pdfY(y + 10),
-    text: invoice.mcbi_number,
+    text: invoiceNumber(invoice),
     size: 12,
     bold: true,
     align: "right",
@@ -231,10 +235,10 @@ export function buildInvoicePdf(invoice: ArInvoice): Buffer {
   y += 22;
   ops.push({ t: "text", x: MARGIN_X, y: pdfY(y + 10), text: "Bill to", size: 8, bold: true, gray: 0.3 });
   y += 16;
-  ops.push({ t: "text", x: MARGIN_X, y: pdfY(y + 12), text: invoice.customer_name, size: 13, bold: true });
+  ops.push({ t: "text", x: MARGIN_X, y: pdfY(y + 12), text: invoice.customerName, size: 13, bold: true });
   y += 28;
   const rows = [
-    ["Invoice number", invoice.mcbi_number],
+    ["Invoice number", invoiceNumber(invoice)],
     ["Invoice date", invoiceDate],
     ["Service period", period],
     ["Amount", amount],
