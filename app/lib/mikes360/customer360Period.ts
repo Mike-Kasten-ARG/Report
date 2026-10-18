@@ -192,7 +192,14 @@ export function periodTotalsOf(drill: unknown): Customer360DrillTotals | null {
  */
 export function salesCardsFrom360Sources(opts: {
   period: Customer360Period;
-  selected?: { ytd?: unknown; lytd?: unknown; growth?: unknown; growthPct?: unknown } | null;
+  selected?: {
+    ytd?: unknown;
+    lytd?: unknown;
+    growth?: unknown;
+    growthPct?: unknown;
+    gp?: unknown;
+    invoices?: unknown;
+  } | null;
   ytdTotals?: Customer360DrillTotals | null;
   lytdTotals?: Customer360DrillTotals | null;
 }) {
