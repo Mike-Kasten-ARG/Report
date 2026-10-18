@@ -1,0 +1,572 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
+import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
+import AskMikeAdminLoading from "./AskMikeAdminLoading";
+import {
+  ArCell,
+  ArEmailStatusLabel,
+  ArField,
+  ArMoney,
+  ArRow,
+  ArStatusBadge,
+  ArTable,
+  arInputClass,
+} from "./McubedArFields";
+import McubedArModal, { McubedArFormModal } from "./McubedArModal";
+import {
+  arInvoicePdfUrl,
+  catchArError,
+  createArManualInvoice,
+  loadArInvoices,
+  markArInvoicePaid,
+  sendArInvoice,
+  undoArInvoicePaid,
+  voidArInvoice,
+} from "../../lib/mcubedAr/client";
+import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/dates";
+import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
+import type { ArInvoice, ArInvoiceSource, ArInvoiceStatus, ArTenantOption } from "../../lib/mcubedAr/types";
+
+export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOption[] }) {
+  const [rows, setRows] = useState<ArInvoice[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [pending, setPending] = useState("");
+  const [status, setStatus] = useState<ArInvoiceStatus | "">("");
+  const [source, setSource] = useState<ArInvoiceSource | "">("");
+  const [customerQ, setCustomerQ] = useState("");
+
+  const [tenantId, setTenantId] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [externalInvNo, setExternalInvNo] = useState("");
+  const [amount, setAmount] = useState("");
+  const [invoiceDate, setInvoiceDate] = useState(defaultEtDateInput);
+
+  const [paidId, setPaidId] = useState("");
+  const [paidDate, setPaidDate] = useState(defaultEtDateInput);
+  const [voidId, setVoidId] = useState("");
+  const [voidReason, setVoidReason] = useState("");
+  const [sendId, setSendId] = useState("");
+
+  const reload = useCallback(
+    async function () {
+      setError("");
+      const data = await loadArInvoices({
+        status: status,
+        source: source,
+        customer: customerQ.trim(),
+      });
+      setRows(data.rows || []);
+    },
+    [status, source, customerQ]
+  );
+
+  useEffect(
+    function () {
+      setLoading(true);
+      reload()
+        .catch(function (err: unknown) {
+          setError(catchArError(err, "Failed to load invoices"));
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    },
+    [reload]
+  );
+
+  function tenantNameById(id: string): string {
+    for (let i = 0; i < tenants.length; i++) {
+      if (tenants[i].id === id) return tenants[i].name;
+    }
+    return "";
+  }
+
+  function onTenantChange(id: string) {
+    setTenantId(id);
+    if (id) {
+      const name = tenantNameById(id);
+      if (name) setCustomerName(name);
+    }
+  }
+
+  async function onAdd(e: FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    const parsed = parsePositiveUsdToCents(amount);
+    if (!parsed.ok) {
+      setFormError(parsed.error);
+      return;
+    }
+    const name = customerName.trim();
+    if (!name) {
+      setFormError("Choose a tenant or enter a customer name");
+      return;
+    }
+    if (!externalInvNo.trim()) {
+      setFormError("External invoice number is required");
+      return;
+    }
+    setPending("add");
+    setFormError("");
+    try {
+      await createArManualInvoice({
+        tenantId: tenantId || undefined,
+        customerName: name,
+        externalInvNo: externalInvNo.trim(),
+        amountCents: parsed.cents,
+        invoiceDate: invoiceDate,
+      });
+      setExternalInvNo("");
+      setAmount("");
+      setInvoiceDate(defaultEtDateInput());
+      await reload();
+    } catch (err) {
+      setFormError(catchArError(err, "Could not record invoice"));
+    }
+    setPending("");
+  }
+
+  const paidTarget = rows.filter(function (row) {
+    return row.id === paidId;
+  })[0];
+  const voidTarget = rows.filter(function (row) {
+    return row.id === voidId;
+  })[0];
+  const sendTarget = rows.filter(function (row) {
+    return row.id === sendId;
+  })[0];
+
+  async function onMarkPaid() {
+    if (!paidId || pending) return;
+    setPending("paid");
+    setFormError("");
+    try {
+      await markArInvoicePaid(paidId, paidDate);
+      setPaidId("");
+      await reload();
+    } catch (err) {
+      setFormError(catchArError(err, "Could not mark paid"));
+    }
+    setPending("");
+  }
+
+  async function onUndo(id: string) {
+    if (pending) return;
+    setPending("undo:" + id);
+    setError("");
+    try {
+      await undoArInvoicePaid(id);
+      await reload();
+    } catch (err) {
+      setError(catchArError(err, "Could not undo paid"));
+    }
+    setPending("");
+  }
+
+  async function onVoid() {
+    if (!voidId || pending) return;
+    if (!voidReason.trim()) {
+      setFormError("A void reason is required");
+      return;
+    }
+    setPending("void");
+    setFormError("");
+    try {
+      await voidArInvoice(voidId, voidReason.trim());
+      setVoidId("");
+      setVoidReason("");
+      await reload();
+    } catch (err) {
+      setFormError(catchArError(err, "Could not void invoice"));
+    }
+    setPending("");
+  }
+
+  async function onSend() {
+    if (!sendId || pending) return;
+    setPending("send");
+    setFormError("");
+    try {
+      await sendArInvoice(sendId);
+      setSendId("");
+      await reload();
+    } catch (err) {
+      setFormError(catchArError(err, "Could not send email"));
+    }
+    setPending("");
+  }
+
+  return (
+    <div>
+      {error ? (
+        <div className="mb-4">
+          <AskMikeAdminErrorState error={error} />
+        </div>
+      ) : null}
+
+      <form onSubmit={onAdd} className="mb-8 rounded-lg border border-m-border bg-m-card p-4">
+        <h2 className="mb-2 text-sm font-semibold text-white">Record a manual invoice</h2>
+        <div className="mb-4 rounded-lg border border-m-accent/40 bg-m-accent/10 p-3 text-sm text-white">
+          This records the invoice only. It does not send an email. Use <span className="font-semibold">Send email</span>{" "}
+          on a row when you are ready (allowlist-gated).
+        </div>
+        {formError && !paidId && !voidId && !sendId ? (
+          <div className="mb-4">
+            <AskMikeAdminErrorState title="Could not record invoice" error={formError} />
+          </div>
+        ) : null}
+        <div className="grid gap-3 md:grid-cols-2">
+          <ArField id="ar-inv-tenant" label="Tenant (optional)">
+            <select
+              id="ar-inv-tenant"
+              className={arInputClass}
+              value={tenantId}
+              disabled={!!pending}
+              onChange={function (e) {
+                onTenantChange(e.target.value);
+              }}
+            >
+              <option value="">Free-text customer</option>
+              {tenants.map(function (t) {
+                return (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                );
+              })}
+            </select>
+          </ArField>
+          <ArField id="ar-inv-customer" label="Customer">
+            <input
+              id="ar-inv-customer"
+              className={arInputClass}
+              value={customerName}
+              autoComplete="off"
+              placeholder="Required if no tenant"
+              disabled={!!pending}
+              onChange={function (e) {
+                setCustomerName(e.target.value);
+              }}
+            />
+          </ArField>
+          <ArField id="ar-inv-no" label="External Inv #">
+            <input
+              id="ar-inv-no"
+              className={arInputClass}
+              value={externalInvNo}
+              autoComplete="off"
+              required
+              disabled={!!pending}
+              onChange={function (e) {
+                setExternalInvNo(e.target.value);
+              }}
+            />
+          </ArField>
+          <ArField id="ar-inv-amount" label="Amount">
+            <input
+              id="ar-inv-amount"
+              className={arInputClass}
+              value={amount}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              required
+              disabled={!!pending}
+              onChange={function (e) {
+                setAmount(e.target.value);
+              }}
+            />
+          </ArField>
+          <ArField id="ar-inv-date" label="Invoice date">
+            <input
+              id="ar-inv-date"
+              type="date"
+              className={arInputClass}
+              value={invoiceDate}
+              required
+              disabled={!!pending}
+              onChange={function (e) {
+                setInvoiceDate(e.target.value);
+              }}
+            />
+          </ArField>
+        </div>
+        <button type="submit" className="ui-btn-primary mt-4" disabled={!!pending}>
+          {pending === "add" ? "Saving…" : "Record invoice"}
+        </button>
+      </form>
+
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <ArField id="ar-inv-filter-status" label="Status">
+          <select
+            id="ar-inv-filter-status"
+            className={arInputClass + " w-auto min-w-[9rem]"}
+            value={status}
+            disabled={!!pending}
+            onChange={function (e) {
+              setStatus(e.target.value as ArInvoiceStatus | "");
+            }}
+          >
+            <option value="">All</option>
+            <option value="open">Open</option>
+            <option value="paid">Paid</option>
+            <option value="void">Void</option>
+          </select>
+        </ArField>
+        <ArField id="ar-inv-filter-source" label="Source">
+          <select
+            id="ar-inv-filter-source"
+            className={arInputClass + " w-auto min-w-[9rem]"}
+            value={source}
+            disabled={!!pending}
+            onChange={function (e) {
+              setSource(e.target.value as ArInvoiceSource | "");
+            }}
+          >
+            <option value="">All</option>
+            <option value="manual">Manual</option>
+            <option value="template">Template</option>
+          </select>
+        </ArField>
+        <ArField id="ar-inv-filter-customer" label="Customer">
+          <input
+            id="ar-inv-filter-customer"
+            className={arInputClass + " min-w-[12rem]"}
+            value={customerQ}
+            autoComplete="off"
+            placeholder="Filter by name"
+            disabled={!!pending}
+            onChange={function (e) {
+              setCustomerQ(e.target.value);
+            }}
+          />
+        </ArField>
+      </div>
+
+      {loading ? <AskMikeAdminLoading label="Loading invoices" /> : null}
+      {!loading && !rows.length ? (
+        <AskMikeAdminEmptyState title="No invoices" body="Record a manual invoice, or wait for a template run to create an MCBI number." />
+      ) : null}
+      {!loading && rows.length ? (
+        <ArTable
+          columns={["Number", "Customer", "Amount", "Invoice date", "Period", "Paid", "Status", "Email", ""]}
+          minWidth="72rem"
+        >
+          {rows.map(function (row) {
+            const period =
+              row.periodStart && row.periodEnd
+                ? formatEtDate(row.periodStart) + " – " + formatEtDate(row.periodEnd)
+                : "—";
+            const busy = !!pending;
+            return (
+              <ArRow key={row.id}>
+                <ArCell>
+                  <span className="font-medium text-white">{row.displayNumber || "—"}</span>
+                  <span className="mt-0.5 block text-xs text-m-text-muted">
+                    {row.source === "template" ? "Template" : "Manual"}
+                  </span>
+                </ArCell>
+                <ArCell>{row.customerName}</ArCell>
+                <ArCell>
+                  <ArMoney cents={row.amountCents} />
+                </ArCell>
+                <ArCell nowrap>{formatEtDate(row.invoiceDate)}</ArCell>
+                <ArCell nowrap>{period}</ArCell>
+                <ArCell nowrap>{row.paidDate ? formatEtDate(row.paidDate) : "—"}</ArCell>
+                <ArCell>
+                  <ArStatusBadge status={row.status} />
+                </ArCell>
+                <ArCell>
+                  <ArEmailStatusLabel
+                    status={row.email ? row.email.status : null}
+                    sentAt={row.email ? row.email.sentAt : null}
+                    toEmail={row.email ? row.email.toEmail : null}
+                  />
+                </ArCell>
+                <ArCell nowrap>
+                  <div className="flex flex-wrap gap-1.5">
+                    {row.status === "open" ? (
+                      <button
+                        type="button"
+                        className="ui-btn px-3 text-xs"
+                        disabled={busy}
+                        onClick={function () {
+                          setFormError("");
+                          setPaidDate(defaultEtDateInput());
+                          setPaidId(row.id);
+                        }}
+                      >
+                        Mark paid
+                      </button>
+                    ) : null}
+                    {row.status === "paid" ? (
+                      <button
+                        type="button"
+                        className="ui-btn px-3 text-xs"
+                        disabled={busy}
+                        onClick={function () {
+                          onUndo(row.id);
+                        }}
+                      >
+                        {pending === "undo:" + row.id ? "Working…" : "Undo paid"}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ui-btn px-3 text-xs"
+                      disabled={busy || row.status === "paid" || row.status === "void"}
+                      title={row.status === "paid" ? "Un-pay first" : undefined}
+                      onClick={function () {
+                        setFormError("");
+                        setVoidReason("");
+                        setVoidId(row.id);
+                      }}
+                    >
+                      Void
+                    </button>
+                    {row.status !== "void" ? (
+                      <button
+                        type="button"
+                        className="ui-btn px-3 text-xs"
+                        disabled={busy}
+                        onClick={function () {
+                          setFormError("");
+                          setSendId(row.id);
+                        }}
+                      >
+                        Send email
+                      </button>
+                    ) : null}
+                    <a
+                      className="ui-btn px-3 text-xs"
+                      href={arInvoicePdfUrl(row.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      PDF
+                    </a>
+                  </div>
+                </ArCell>
+              </ArRow>
+            );
+          })}
+        </ArTable>
+      ) : null}
+
+      {paidTarget ? (
+        <McubedArFormModal
+          title={"Mark paid · " + paidTarget.displayNumber}
+          onClose={function () {
+            setPaidId("");
+            setFormError("");
+          }}
+          onSubmit={onMarkPaid}
+          submitLabel="Mark paid"
+          pending={pending === "paid"}
+        >
+          {formError ? (
+            <div className="mb-3">
+              <AskMikeAdminErrorState title="Could not mark paid" error={formError} />
+            </div>
+          ) : null}
+          <ArField id="ar-inv-paid-date" label="Paid date" hint="Defaults to today in America/New_York.">
+            <input
+              id="ar-inv-paid-date"
+              type="date"
+              className={arInputClass}
+              value={paidDate}
+              required
+              disabled={pending === "paid"}
+              onChange={function (e) {
+                setPaidDate(e.target.value);
+              }}
+            />
+          </ArField>
+        </McubedArFormModal>
+      ) : null}
+
+      {voidTarget ? (
+        <McubedArFormModal
+          title={"Void invoice · " + voidTarget.displayNumber}
+          onClose={function () {
+            setVoidId("");
+            setVoidReason("");
+            setFormError("");
+          }}
+          onSubmit={onVoid}
+          submitLabel="Void invoice"
+          pending={pending === "void"}
+          disabled={!voidReason.trim()}
+        >
+          {formError ? (
+            <div className="mb-3">
+              <AskMikeAdminErrorState title="Could not void" error={formError} />
+            </div>
+          ) : null}
+          <p className="mb-3 text-sm text-m-text-muted">Voiding an open invoice has no ledger impact. A reason is required.</p>
+          <ArField id="ar-inv-void-reason" label="Reason (required)">
+            <textarea
+              id="ar-inv-void-reason"
+              className={arInputClass + " min-h-[5.5rem] resize-y"}
+              value={voidReason}
+              required
+              disabled={pending === "void"}
+              onChange={function (e) {
+                setVoidReason(e.target.value);
+              }}
+            />
+          </ArField>
+        </McubedArFormModal>
+      ) : null}
+
+      {sendTarget ? (
+        <McubedArModal
+          title={"Send email · " + sendTarget.displayNumber}
+          onClose={function () {
+            if (pending !== "send") {
+              setSendId("");
+              setFormError("");
+            }
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={pending === "send"}
+                onClick={function () {
+                  setSendId("");
+                  setFormError("");
+                }}
+              >
+                Cancel
+              </button>
+              <button type="button" className="ui-btn-primary" disabled={pending === "send"} onClick={onSend}>
+                {pending === "send" ? "Sending…" : "Send email"}
+              </button>
+            </>
+          }
+        >
+          {formError ? (
+            <div className="mb-3">
+              <AskMikeAdminErrorState title="Could not send" error={formError} />
+            </div>
+          ) : null}
+          <p className="text-sm text-m-text-muted">
+            This calls POST /invoices/{sendTarget.id}/send. Recipients off the send allowlist stay{" "}
+            <span className="text-amber-200">Held: needs CPO approval</span> — the invoice is already recorded.
+          </p>
+          {sendTarget.email && sendTarget.email.toEmail ? (
+            <p className="mt-3 text-sm text-white">Recipient: {sendTarget.email.toEmail}</p>
+          ) : (
+            <p className="mt-3 text-sm text-white">No stored recipient on this invoice. The API will apply the send gate.</p>
+          )}
+        </McubedArModal>
+      ) : null}
+    </div>
+  );
+}

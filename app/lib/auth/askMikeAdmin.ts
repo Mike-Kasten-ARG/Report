@@ -35,6 +35,7 @@ export const ASK_MIKE_ADMIN_HREF = "/admin";
 export const ASK_MIKE_ADMIN_USERS_HREF = "/admin/users";
 export const ASK_MIKE_ADMIN_CRM_USERS_HREF = "/admin/crm-users";
 export const ASK_MIKE_ADMIN_USAGE_HREF = "/admin/usage";
+export const ASK_MIKE_ADMIN_AR_HREF = "/admin/ar";
 export const ASK_MIKE_ADMIN_DENIED_HREF = "/forbidden";
 export const ASK_MIKE_ADMIN_LOGIN_HREF = "/login";
 export const ASK_MIKE_ADMIN_API_PREFIX = "/api/admin";
@@ -77,6 +78,7 @@ export type AskMikeAdminOverviewTile = {
 const ASK_MIKE_ADMIN_BLURBS: Record<string, string> = {
   overview: "Operator home for Ask Mike Admin.",
   usage: "Usage by tenant for BI, CRM, and Collections.",
+  ar: "Internal M Cubed bank, payables, invoices, and billing templates.",
   tenants: "Tenant catalog, company tags, and product access.",
   users: "User master, memberships, and roles.",
   "crm-users": "CRM user master — tenant-scoped CRM access and book role.",
@@ -85,6 +87,7 @@ const ASK_MIKE_ADMIN_BLURBS: Record<string, string> = {
 const ASK_MIKE_ADMIN_ICONS: Record<string, IconName> = {
   overview: "shield",
   usage: "bar-chart-3",
+  ar: "banknote",
   tenants: "building-2",
   users: "user",
   "crm-users": "user",
@@ -103,6 +106,13 @@ export const ASK_MIKE_ADMIN_NAV: AskMikeAdminNavItem[] = [
     name: "Usage",
     path: ASK_MIKE_ADMIN_USAGE_HREF,
     owner: "coder-4",
+    ready: true,
+  },
+  {
+    id: "ar",
+    name: "AR",
+    path: ASK_MIKE_ADMIN_AR_HREF,
+    owner: "coder-2",
     ready: true,
   },
   {

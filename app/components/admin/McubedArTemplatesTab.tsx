@@ -1,0 +1,518 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
+import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
+import AskMikeAdminLoading from "./AskMikeAdminLoading";
+import {
+  ArCell,
+  ArField,
+  ArMoney,
+  ArRow,
+  ArSendGateBadge,
+  ArTable,
+  arInputClass,
+} from "./McubedArFields";
+import { McubedArFormModal } from "./McubedArModal";
+import { catchArError, createArTemplate, loadArTemplates, patchArTemplate } from "../../lib/mcubedAr/client";
+import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/dates";
+import { formatCentsInput, parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
+import type { ArTemplate, ArTemplateCycle, ArTenantOption } from "../../lib/mcubedAr/types";
+
+type TemplateForm = {
+  tenantId: string;
+  customerName: string;
+  cycle: ArTemplateCycle;
+  amount: string;
+  recipientEmail: string;
+  startDate: string;
+  autoSend: boolean;
+};
+
+function emptyForm(): TemplateForm {
+  return {
+    tenantId: "",
+    customerName: "",
+    cycle: "monthly",
+    amount: "",
+    recipientEmail: "",
+    startDate: defaultEtDateInput(),
+    autoSend: false,
+  };
+}
+
+function formFromTemplate(row: ArTemplate): TemplateForm {
+  return {
+    tenantId: row.tenantId || "",
+    customerName: row.customerName,
+    cycle: row.cycle,
+    amount: formatCentsInput(row.amountCents),
+    recipientEmail: row.recipientEmail,
+    startDate: row.startDate,
+    autoSend: row.autoSend,
+  };
+}
+
+export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOption[] }) {
+  const [rows, setRows] = useState<ArTemplate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [pending, setPending] = useState("");
+  const [form, setForm] = useState<TemplateForm>(emptyForm);
+  const [editId, setEditId] = useState("");
+  const [editForm, setEditForm] = useState<TemplateForm>(emptyForm);
+
+  const reload = useCallback(async function () {
+    setError("");
+    const data = await loadArTemplates();
+    setRows(data.rows || []);
+  }, []);
+
+  useEffect(
+    function () {
+      reload()
+        .catch(function (err: unknown) {
+          setError(catchArError(err, "Failed to load templates"));
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    },
+    [reload]
+  );
+
+  function tenantNameById(id: string): string {
+    for (let i = 0; i < tenants.length; i++) {
+      if (tenants[i].id === id) return tenants[i].name;
+    }
+    return "";
+  }
+
+  function setField<K extends keyof TemplateForm>(key: K, value: TemplateForm[K]) {
+    setForm(function (prev) {
+      const next = { ...prev };
+      next[key] = value;
+      return next;
+    });
+  }
+
+  function onTenantChange(id: string, current: TemplateForm, apply: (next: TemplateForm) => void) {
+    const next = { ...current, tenantId: id };
+    if (id) {
+      const name = tenantNameById(id);
+      if (name) next.customerName = name;
+    }
+    apply(next);
+  }
+
+  async function submitForm(current: TemplateForm, id?: string) {
+    const parsed = parsePositiveUsdToCents(current.amount);
+    if (!parsed.ok) {
+      setFormError(parsed.error);
+      return false;
+    }
+    if (!current.customerName.trim()) {
+      setFormError("Choose a tenant or enter a customer name");
+      return false;
+    }
+    if (!current.recipientEmail.trim()) {
+      setFormError("Recipient email is required");
+      return false;
+    }
+    const payload = {
+      tenantId: current.tenantId || undefined,
+      customerName: current.customerName.trim(),
+      cycle: current.cycle,
+      amountCents: parsed.cents,
+      recipientEmail: current.recipientEmail.trim(),
+      startDate: current.startDate,
+      autoSend: current.autoSend,
+    };
+    if (id) {
+      await patchArTemplate(id, payload);
+    } else {
+      await createArTemplate(payload);
+    }
+    return true;
+  }
+
+  async function onAdd(e: FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    setPending("add");
+    setFormError("");
+    try {
+      const ok = await submitForm(form);
+      if (ok) {
+        setForm(emptyForm());
+        await reload();
+      }
+    } catch (err) {
+      setFormError(catchArError(err, "Could not create template"));
+    }
+    setPending("");
+  }
+
+  async function onSaveEdit() {
+    if (!editId || pending) return;
+    setPending("edit");
+    setFormError("");
+    try {
+      const ok = await submitForm(editForm, editId);
+      if (ok) {
+        setEditId("");
+        await reload();
+      }
+    } catch (err) {
+      setFormError(catchArError(err, "Could not update template"));
+    }
+    setPending("");
+  }
+
+  function openEdit(row: ArTemplate) {
+    setFormError("");
+    setEditForm(formFromTemplate(row));
+    setEditId(row.id);
+  }
+
+  async function toggleActive(row: ArTemplate) {
+    if (pending) return;
+    setPending("pause:" + row.id);
+    setError("");
+    try {
+      await patchArTemplate(row.id, { active: !row.active });
+      await reload();
+    } catch (err) {
+      setError(catchArError(err, "Could not update template"));
+    }
+    setPending("");
+  }
+
+  if (loading) return <AskMikeAdminLoading label="Loading templates" />;
+
+  const editTarget = rows.filter(function (row) {
+    return row.id === editId;
+  })[0];
+
+  return (
+    <div>
+      {error ? (
+        <div className="mb-4">
+          <AskMikeAdminErrorState error={error} />
+        </div>
+      ) : null}
+      {formError && !editId ? (
+        <div className="mb-4">
+          <AskMikeAdminErrorState title="Could not save" error={formError} />
+        </div>
+      ) : null}
+
+      <form onSubmit={onAdd} className="mb-8 rounded-lg border border-m-border bg-m-card p-4">
+        <h2 className="mb-3 text-sm font-semibold text-white">Add template</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <ArField id="ar-tpl-tenant" label="Tenant (optional)">
+            <select
+              id="ar-tpl-tenant"
+              className={arInputClass}
+              value={form.tenantId}
+              disabled={!!pending}
+              onChange={function (e) {
+                onTenantChange(e.target.value, form, setForm);
+              }}
+            >
+              <option value="">Free-text customer</option>
+              {tenants.map(function (t) {
+                return (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                );
+              })}
+            </select>
+          </ArField>
+          <ArField id="ar-tpl-customer" label="Customer">
+            <input
+              id="ar-tpl-customer"
+              className={arInputClass}
+              value={form.customerName}
+              autoComplete="off"
+              disabled={!!pending}
+              onChange={function (e) {
+                setField("customerName", e.target.value);
+              }}
+            />
+          </ArField>
+          <ArField id="ar-tpl-cycle" label="Cycle">
+            <select
+              id="ar-tpl-cycle"
+              className={arInputClass}
+              value={form.cycle}
+              disabled={!!pending}
+              onChange={function (e) {
+                setField("cycle", e.target.value as ArTemplateCycle);
+              }}
+            >
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+            </select>
+          </ArField>
+          <ArField id="ar-tpl-amount" label="Amount">
+            <input
+              id="ar-tpl-amount"
+              className={arInputClass}
+              value={form.amount}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              required
+              disabled={!!pending}
+              onChange={function (e) {
+                setField("amount", e.target.value);
+              }}
+            />
+          </ArField>
+          <ArField id="ar-tpl-email" label="Recipient email">
+            <input
+              id="ar-tpl-email"
+              type="email"
+              className={arInputClass}
+              value={form.recipientEmail}
+              autoComplete="off"
+              required
+              disabled={!!pending}
+              onChange={function (e) {
+                setField("recipientEmail", e.target.value);
+              }}
+            />
+          </ArField>
+          <ArField id="ar-tpl-start" label="Start date">
+            <input
+              id="ar-tpl-start"
+              type="date"
+              className={arInputClass}
+              value={form.startDate}
+              required
+              disabled={!!pending}
+              onChange={function (e) {
+                setField("startDate", e.target.value);
+              }}
+            />
+          </ArField>
+        </div>
+        <label className="mt-3 flex items-center gap-2 text-sm text-white">
+          <input
+            type="checkbox"
+            checked={form.autoSend}
+            disabled={!!pending}
+            onChange={function (e) {
+              setField("autoSend", e.target.checked);
+            }}
+          />
+          Auto-send (allowlist-gated; only MG to mike@nipseytech.com is approved)
+        </label>
+        <button type="submit" className="ui-btn-primary mt-4" disabled={!!pending}>
+          {pending === "add" ? "Saving…" : "Add template"}
+        </button>
+      </form>
+
+      <h2 className="mb-3 text-sm font-semibold text-white">Templates</h2>
+      {!rows.length ? (
+        <AskMikeAdminEmptyState title="No templates" body="Add a cycle, amount, recipient, and start date. Next run is computed, not stored." />
+      ) : (
+        <ArTable
+          columns={["Customer", "Cycle", "Amount", "Recipient", "Start", "Next run", "Last invoice", "Send gate", ""]}
+          minWidth="72rem"
+        >
+          {rows.map(function (row) {
+            const busy = !!pending;
+            return (
+              <ArRow key={row.id}>
+                <ArCell>
+                  <span className="font-medium text-white">{row.customerName}</span>
+                  <span className="mt-0.5 block text-xs text-m-text-muted">{row.active ? "Active" : "Paused"}</span>
+                </ArCell>
+                <ArCell className="capitalize">{row.cycle}</ArCell>
+                <ArCell>
+                  <ArMoney cents={row.amountCents} />
+                </ArCell>
+                <ArCell>{row.recipientEmail}</ArCell>
+                <ArCell nowrap>{formatEtDate(row.startDate)}</ArCell>
+                <ArCell nowrap>{row.nextRunDate ? formatEtDate(row.nextRunDate) : "—"}</ArCell>
+                <ArCell>
+                  {row.lastInvoice ? (
+                    <span>
+                      {row.lastInvoice.displayNumber}
+                      <span className="mt-0.5 block text-xs text-m-text-muted">
+                        {formatEtDate(row.lastInvoice.invoiceDate)}
+                      </span>
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </ArCell>
+                <ArCell>
+                  <ArSendGateBadge gate={row.sendGate} />
+                  {row.autoSend ? (
+                    <span className="mt-1 block text-xs text-m-text-muted">Auto-send on</span>
+                  ) : (
+                    <span className="mt-1 block text-xs text-m-text-muted">Auto-send off</span>
+                  )}
+                </ArCell>
+                <ArCell nowrap>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      className="ui-btn px-3 text-xs"
+                      disabled={busy}
+                      onClick={function () {
+                        openEdit(row);
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn px-3 text-xs"
+                      disabled={busy}
+                      onClick={function () {
+                        toggleActive(row);
+                      }}
+                    >
+                      {pending === "pause:" + row.id ? "Working…" : row.active ? "Pause" : "Resume"}
+                    </button>
+                  </div>
+                </ArCell>
+              </ArRow>
+            );
+          })}
+        </ArTable>
+      )}
+
+      {editTarget ? (
+        <McubedArFormModal
+          title={"Edit template · " + editTarget.customerName}
+          onClose={function () {
+            setEditId("");
+            setFormError("");
+          }}
+          onSubmit={onSaveEdit}
+          submitLabel="Save template"
+          pending={pending === "edit"}
+        >
+          {formError ? (
+            <div className="mb-3">
+              <AskMikeAdminErrorState title="Could not save" error={formError} />
+            </div>
+          ) : null}
+          <div className="grid gap-3">
+            <ArField id="ar-tpl-edit-tenant" label="Tenant (optional)">
+              <select
+                id="ar-tpl-edit-tenant"
+                className={arInputClass}
+                value={editForm.tenantId}
+                disabled={pending === "edit"}
+                onChange={function (e) {
+                  onTenantChange(e.target.value, editForm, setEditForm);
+                }}
+              >
+                <option value="">Free-text customer</option>
+                {tenants.map(function (t) {
+                  return (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </ArField>
+            <ArField id="ar-tpl-edit-customer" label="Customer">
+              <input
+                id="ar-tpl-edit-customer"
+                className={arInputClass}
+                value={editForm.customerName}
+                disabled={pending === "edit"}
+                onChange={function (e) {
+                  setEditForm(function (prev) {
+                    return { ...prev, customerName: e.target.value };
+                  });
+                }}
+              />
+            </ArField>
+            <ArField id="ar-tpl-edit-cycle" label="Cycle">
+              <select
+                id="ar-tpl-edit-cycle"
+                className={arInputClass}
+                value={editForm.cycle}
+                disabled={pending === "edit"}
+                onChange={function (e) {
+                  setEditForm(function (prev) {
+                    return { ...prev, cycle: e.target.value as ArTemplateCycle };
+                  });
+                }}
+              >
+                <option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly</option>
+              </select>
+            </ArField>
+            <ArField id="ar-tpl-edit-amount" label="Amount">
+              <input
+                id="ar-tpl-edit-amount"
+                className={arInputClass}
+                value={editForm.amount}
+                inputMode="decimal"
+                disabled={pending === "edit"}
+                onChange={function (e) {
+                  setEditForm(function (prev) {
+                    return { ...prev, amount: e.target.value };
+                  });
+                }}
+              />
+            </ArField>
+            <ArField id="ar-tpl-edit-email" label="Recipient email">
+              <input
+                id="ar-tpl-edit-email"
+                type="email"
+                className={arInputClass}
+                value={editForm.recipientEmail}
+                disabled={pending === "edit"}
+                onChange={function (e) {
+                  setEditForm(function (prev) {
+                    return { ...prev, recipientEmail: e.target.value };
+                  });
+                }}
+              />
+            </ArField>
+            <ArField id="ar-tpl-edit-start" label="Start date">
+              <input
+                id="ar-tpl-edit-start"
+                type="date"
+                className={arInputClass}
+                value={editForm.startDate}
+                disabled={pending === "edit"}
+                onChange={function (e) {
+                  setEditForm(function (prev) {
+                    return { ...prev, startDate: e.target.value };
+                  });
+                }}
+              />
+            </ArField>
+            <label className="flex items-center gap-2 text-sm text-white">
+              <input
+                type="checkbox"
+                checked={editForm.autoSend}
+                disabled={pending === "edit"}
+                onChange={function (e) {
+                  setEditForm(function (prev) {
+                    return { ...prev, autoSend: e.target.checked };
+                  });
+                }}
+              />
+              Auto-send
+            </label>
+          </div>
+        </McubedArFormModal>
+      ) : null}
+    </div>
+  );
+}
