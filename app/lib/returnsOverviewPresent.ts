@@ -4,7 +4,7 @@
  */
 
 import { applyDemoOverlay } from "./demo/overlay";
-import { sessionDemoEnabled } from "./demo/session";
+import { sessionDemoCompanyTag, sessionDemoEnabled, warmDemoIdentityCandidates } from "./demo/session";
 
 export function presentReturnsOverview<T>(data: T, demoOn: boolean): T {
   if (!demoOn || data == null) return data;
@@ -12,5 +12,9 @@ export function presentReturnsOverview<T>(data: T, demoOn: boolean): T {
 }
 
 export async function presentReturnsOverviewForSession<T>(data: T): Promise<T> {
-  return presentReturnsOverview(data, await sessionDemoEnabled());
+  const demoOn = await sessionDemoEnabled();
+  if (!demoOn || data == null) return data;
+  const tag = await sessionDemoCompanyTag();
+  await warmDemoIdentityCandidates(tag);
+  return applyDemoOverlay(data, undefined, undefined, tag);
 }

@@ -6,11 +6,11 @@
 
 import { getSql } from "../db";
 import {
+  DEMO_UNKNOWN_CUSTOMER,
   resolveInformBuyer,
-  resolveInformCustomer,
+  resolveInformCustomerPair,
   resolveInformVendor,
   resolveInformWriter,
-  type CustomerCandidate,
 } from "./overlay";
 import { parseYearMonth } from "../parseYearMonth";
 import type { SalesmanScope } from "../auth/salesmanFilter";
@@ -22,18 +22,82 @@ import {
   tenantRememberKey,
 } from "./productLineAlias";
 import { collectSkuPrefixes, decodeSkuList, decodeSkuParam } from "./skuAlias";
+import {
+  bindVendorAliasMap,
+  rememberVendorCandidates,
+  resetVendorAliasMapForTests,
+  vendorAliasMapsForCandidates,
+} from "./vendorAlias";
+import {
+  rememberCustomerCandidates,
+  resetCustomerFilterAliasForTests,
+  type CustomerFilterCandidate,
+} from "./customerFilterAlias";
 import { sessionDemoEnabled } from "./session";
 
 const CANDIDATE_TTL_MS = 60_000;
 const candidateCache: Record<string, { at: number; rows: string[] }> = {};
 const skuPrefixCache: Record<string, { at: number; rows: string[] }> = {};
+const vendorCache: Record<string, { at: number; rows: string[] }> = {};
+const customerCache: Record<string, { at: number; rows: CustomerFilterCandidate[] }> = {};
+
+/**
+ * Real public.nte_accounting_payments_ar columns from information_schema
+ * (DATA WAREHOUSE / prod). Payments AR has cust_num and payment_amount;
+ * it does not have a customer display name or ship-to column.
+ */
+export const NTE_ACCOUNTING_PAYMENTS_AR_COLUMNS = [
+  "tenant_id",
+  "key",
+  "bank",
+  "branch",
+  "pay_method",
+  "crmon",
+  "date",
+  "entry_date",
+  "cust_num",
+  "check_num",
+  "payment_amount",
+  "invoice_num",
+  "invoice_date",
+  "invoice_amount",
+  "cash_appl",
+  "disc_amt",
+  "adj_amt",
+  "adj_gl",
+  "misc_desc",
+  "misc_gl",
+  "misc_amt",
+  "category",
+  "rank",
+  "loaded_at",
+] as const;
+
+export async function loadCandidatesOrEmpty<T>(
+  label: string,
+  fallback: T,
+  fn: () => Promise<T>
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error(label + " failed; Demo identity filters fail-closed", err);
+    return fallback;
+  }
+}
 
 export function resetProductLineCandidateCacheForTests() {
   const keys = Object.keys(candidateCache);
   for (let i = 0; i < keys.length; i++) delete candidateCache[keys[i]];
   const skuKeys = Object.keys(skuPrefixCache);
   for (let i = 0; i < skuKeys.length; i++) delete skuPrefixCache[skuKeys[i]];
+  const vendorKeys = Object.keys(vendorCache);
+  for (let i = 0; i < vendorKeys.length; i++) delete vendorCache[vendorKeys[i]];
+  const customerKeys = Object.keys(customerCache);
+  for (let i = 0; i < customerKeys.length; i++) delete customerCache[customerKeys[i]];
   resetRememberedProductLineCandidatesForTests();
+  resetVendorAliasMapForTests();
+  resetCustomerFilterAliasForTests();
 }
 
 export function peekProductLineCandidates(companyTag?: string | null): string[] | null {
@@ -111,25 +175,61 @@ async function loadWriterCandidates(companyTag: string | null): Promise<string[]
   return collectDistinctLabels([invoiceRows, soRows]);
 }
 
-async function loadCustomerCandidates(companyTag: string | null): Promise<CustomerCandidate[]> {
-  const sql = getSql();
-  const [invoiceRows, soRows] = await Promise.all([
-    sql`
-      SELECT DISTINCT TRIM(h.cust_num) as cust_num,
-        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
-      FROM public.nte_invoice_h h
-      WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      ORDER BY 1
-    `,
-    sql`
-      SELECT DISTINCT TRIM(h.cust_num) as cust_num,
-        COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
-      FROM public.nte_so_h h
-      WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      ORDER BY 1
-    `,
-  ]);
-  return collectDistinctCustomerPairs([invoiceRows, soRows]);
+export async function loadCustomerCandidates(companyTag?: string | null): Promise<CustomerFilterCandidate[]> {
+  const key = tenantRememberKey(companyTag);
+  const hit = customerCache[key];
+  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) {
+    rememberCustomerCandidates(key, hit.rows);
+    return hit.rows;
+  }
+  const tag = companyTag == null ? null : companyTag;
+  const rows = await loadCandidatesOrEmpty(
+    "loadCustomerCandidates",
+    [] as CustomerFilterCandidate[],
+    async function () {
+    const sql = getSql();
+    const [invoiceRows, soRows, arOpenRows, arPaidRows, quoteRows] = await Promise.all([
+      sql`
+        SELECT DISTINCT TRIM(h.cust_num) as cust_num,
+          COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
+        FROM public.nte_invoice_h h
+        WHERE (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+      sql`
+        SELECT DISTINCT TRIM(h.cust_num) as cust_num,
+          COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
+        FROM public.nte_so_h h
+        WHERE (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+      sql`
+        SELECT DISTINCT TRIM(ar.cust_num) as cust_num,
+          COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as name
+        FROM public.nte_accounting_open_ar ar
+        WHERE (${tag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+      sql`
+        SELECT DISTINCT TRIM(pay.cust_num) as cust_num,
+          COALESCE(NULLIF(TRIM(pay.cust_num), ''), 'Unknown') as name
+        FROM public.nte_accounting_payments_ar pay
+        WHERE (${tag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+      sql`
+        SELECT DISTINCT TRIM(h.cust_num) as cust_num,
+          COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
+        FROM public.nte_quotes_h h
+        WHERE (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+    ]);
+    return collectDistinctCustomerPairs([invoiceRows, soRows, arOpenRows, arPaidRows, quoteRows]);
+  });
+  customerCache[key] = { at: Date.now(), rows: rows };
+  rememberCustomerCandidates(key, rows);
+  return rows;
 }
 
 export async function loadProductLineCandidates(companyTag?: string | null): Promise<string[]> {
@@ -243,6 +343,81 @@ export async function applyDemoProductLineDecode<
   return next;
 }
 
+export async function loadVendorCandidates(companyTag?: string | null): Promise<string[]> {
+  const key = tenantRememberKey(companyTag);
+  const hit = vendorCache[key];
+  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) {
+    rememberVendorCandidates(key, hit.rows);
+    return hit.rows;
+  }
+  const tag = companyTag == null ? null : companyTag;
+  const labels = await loadCandidatesOrEmpty("loadVendorCandidates", [] as string[], async function () {
+    const sql = getSql();
+    const [invoiceRows, apOpenRows, apPaidRows] = await Promise.all([
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') as label
+        FROM public.nte_invoice_d d
+        WHERE 1=1
+          AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+          AND (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(ap.name), ''), NULLIF(TRIM(ap.vendor_num), ''), 'Unknown') as label
+        FROM public.nte_accounting_open_ap ap
+        WHERE 1=1
+          AND (${tag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+      sql`
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as label
+        FROM public.nte_accounting_payments_ap pay
+        WHERE 1=1
+          AND (${tag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${tag})
+        ORDER BY 1
+      `,
+    ]);
+    return collectDistinctLabels([invoiceRows, apOpenRows, apPaidRows]);
+  });
+  vendorCache[key] = { at: Date.now(), rows: labels };
+  rememberVendorCandidates(key, labels);
+  const maps = vendorAliasMapsForCandidates(labels, key);
+  bindVendorAliasMap(maps.toReal);
+  return labels;
+}
+
+export async function resolveDemoVendorFilter(
+  value: string | null | undefined,
+  companyTag?: string | null
+): Promise<string | null> {
+  const raw = String(value || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return value == null ? null : value;
+  if (!(await sessionDemoEnabled())) return value == null ? null : value;
+  return resolveInformVendor(raw, await loadVendorCandidates(companyTag == null ? null : companyTag));
+}
+
+export async function resolveDemoArQuery<
+  T extends { customer?: string | null; vendor?: string | null; companyTag?: string | null },
+>(q: T): Promise<T> {
+  const next = Object.assign({}, q);
+  let changed = false;
+  if (q.customer) {
+    const customer = await resolveDemoCustomerFilter(q.customer, q.companyTag || null);
+    if (customer !== q.customer) {
+      next.customer = customer;
+      changed = true;
+    }
+  }
+  if (q.vendor) {
+    const vendor = await resolveDemoVendorFilter(q.vendor, q.companyTag || null);
+    if (vendor !== q.vendor) {
+      next.vendor = vendor;
+      changed = true;
+    }
+  }
+  return changed ? next : q;
+}
+
 export async function resolveDemoSkuFilter(
   value: string | null | undefined,
   companyTag?: string | null
@@ -325,7 +500,10 @@ export async function resolveDemoCustomerFilter(
   const raw = String(customer || "").trim();
   if (!raw || raw.toLowerCase() === "all") return customer == null ? null : customer;
   if (!(await sessionDemoEnabled())) return customer == null ? null : customer;
-  return resolveInformCustomer(raw, await loadCustomerCandidates(companyTag == null ? null : companyTag));
+  const pair = resolveInformCustomerPair(raw, await loadCustomerCandidates(companyTag == null ? null : companyTag));
+  if (pair.name === DEMO_UNKNOWN_CUSTOMER) return DEMO_UNKNOWN_CUSTOMER;
+  if (pair.custNum) return pair.custNum;
+  return pair.name;
 }
 
 export async function resolveDemoOpsQuery<T extends { writer?: string | null; companyTag?: string | null }>(
