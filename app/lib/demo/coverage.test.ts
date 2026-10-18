@@ -129,6 +129,10 @@ const FILTER_OPTION_ROUTES = [
   "app/api/purchasing/vendors/route.ts",
   "app/api/purchasing/open-pos/route.ts",
   "app/api/inventory/overview/route.ts",
+  "app/api/top-products/route.ts",
+  "app/api/ap/open/route.ts",
+  "app/api/ap/paid/route.ts",
+  "app/api/vendor-scorecard/route.ts",
 ];
 
 test("option and filter APIs pass names through the demo overlay", function () {

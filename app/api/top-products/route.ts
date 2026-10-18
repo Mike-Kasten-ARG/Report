@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
-import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
+import { parseYearMonthForApi, resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson } from "../../lib/demo/session";
 
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     const byRaw = emptyToNull(searchParams.get("by")) || "sales";
     const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
     const dir = searchParams.get("dir") === "asc" ? "asc" : "desc";
-    const vendor = emptyToNull(searchParams.get("vendor"));
+    const vendor = await resolveDemoVendorFilter(emptyToNull(searchParams.get("vendor")), companyTag);
     const rawLimit = parseInt(searchParams.get("limit") || "25", 10);
     const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 25 : rawLimit, 50));
 

@@ -8,6 +8,7 @@ import {
   overlayVendorName,
   resolveInformCustomer,
   resolveInformWriter,
+  DEMO_UNKNOWN_VENDOR,
 } from "./overlay";
 import {
   collectDistinctCustomerPairs,
@@ -28,6 +29,8 @@ test("Demo reverse-map SQL is unbounded DISTINCT with ORDER BY and no NTE DDL", 
   assert.doesNotMatch(src, /CREATE\s+TABLE/i);
   assert.match(src, /sessionDemoEnabled/);
   assert.match(src, /collectDistinctCustomerPairs/);
+  assert.match(src, /loadVendorCandidates/);
+  assert.match(src, /MAIN\.VNAME/);
 });
 
 test("reverse-map finds a disguised writer/customer past the old 400/4000 caps", function () {
@@ -73,7 +76,7 @@ test("reverse-map finds a disguised writer/customer past the old 400/4000 caps",
   assert.equal(resolveInformCustomer(pairAlias, [pairName]), pairAlias);
 });
 
-test("purchasing reverse-map maps disguised vendor/buyer back; real keys stay real", function () {
+test("purchasing reverse-map maps disguised vendor/buyer back; real vendor is unknown", function () {
   const realVendor = "EATONCORPORATION";
   const realBuyer = "Gary Lemberg";
   const mapped = resolveDemoPurchasingFields(
@@ -82,10 +85,10 @@ test("purchasing reverse-map maps disguised vendor/buyer back; real keys stay re
   );
   assert.equal(mapped.vendor, realVendor);
   assert.equal(mapped.buyer, realBuyer);
-  const unchanged = resolveDemoPurchasingFields(
+  const realVendorIn = resolveDemoPurchasingFields(
     { vendor: realVendor, buyer: realBuyer },
     { vendors: [realVendor], buyers: [realBuyer] }
   );
-  assert.equal(unchanged.vendor, realVendor);
-  assert.equal(unchanged.buyer, realBuyer);
+  assert.equal(realVendorIn.vendor, DEMO_UNKNOWN_VENDOR);
+  assert.equal(realVendorIn.buyer, realBuyer);
 });

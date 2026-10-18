@@ -27,12 +27,15 @@ import { sessionDemoEnabled } from "./session";
 const CANDIDATE_TTL_MS = 60_000;
 const candidateCache: Record<string, { at: number; rows: string[] }> = {};
 const skuPrefixCache: Record<string, { at: number; rows: string[] }> = {};
+const vendorCache: Record<string, { at: number; rows: string[] }> = {};
 
 export function resetProductLineCandidateCacheForTests() {
   const keys = Object.keys(candidateCache);
   for (let i = 0; i < keys.length; i++) delete candidateCache[keys[i]];
   const skuKeys = Object.keys(skuPrefixCache);
   for (let i = 0; i < skuKeys.length; i++) delete skuPrefixCache[skuKeys[i]];
+  const vendorKeys = Object.keys(vendorCache);
+  for (let i = 0; i < vendorKeys.length; i++) delete vendorCache[vendorKeys[i]];
   resetRememberedProductLineCandidatesForTests();
 }
 
@@ -241,6 +244,35 @@ export async function applyDemoProductLineDecode<
     next.priceGroup = decodeProductLineParam(parsed.priceGroup, candidates);
   }
   return next;
+}
+
+export async function loadVendorCandidates(companyTag?: string | null): Promise<string[]> {
+  const key = tenantRememberKey(companyTag);
+  const hit = vendorCache[key];
+  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) return hit.rows;
+  const tag = companyTag == null ? null : companyTag;
+  const sql = getSql();
+  const rows = await sql`
+    SELECT DISTINCT COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') as label
+    FROM public.nte_invoice_d d
+    WHERE 1=1
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+      AND (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+    ORDER BY 1
+  `;
+  const labels = collectDistinctLabels([rows]);
+  vendorCache[key] = { at: Date.now(), rows: labels };
+  return labels;
+}
+
+export async function resolveDemoVendorFilter(
+  value: string | null | undefined,
+  companyTag?: string | null
+): Promise<string | null> {
+  const raw = String(value || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return value == null ? null : value;
+  if (!(await sessionDemoEnabled())) return value == null ? null : value;
+  return resolveInformVendor(raw, await loadVendorCandidates(companyTag == null ? null : companyTag));
 }
 
 export async function resolveDemoSkuFilter(
