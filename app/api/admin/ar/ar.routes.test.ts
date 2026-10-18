@@ -98,6 +98,19 @@ async function postBalance() {
   );
 }
 
+test("POST /balance is 403 for tenant admin, salesman, Demo, and Master-in-Demo", async function () {
+  authAs(TENANT_ADMIN);
+  assert.equal((await postBalance()).status, 403);
+  authAs(SALESMAN);
+  assert.equal((await postBalance()).status, 403);
+  authAs(DEMO);
+  assert.equal((await postBalance()).status, 403);
+  authAs(MASTER_DEMO);
+  assert.equal((await postBalance()).status, 403);
+  authAs(MASTER, "1");
+  assert.equal((await postBalance()).status, 403);
+});
+
 test("tenant admin, salesman, Demo user, and Master+demo-mode get 403; Master gets 200", async function () {
   authAs(TENANT_ADMIN);
   assert.equal((await getSummary()).status, 403);

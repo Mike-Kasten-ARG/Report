@@ -37,16 +37,7 @@ function num(value: unknown): number {
   return Number(value == null ? 0 : value);
 }
 
-function cmpTriple(
-  aDate: string,
-  aAt: string,
-  aId: string,
-  bDate: string,
-  bAt: string,
-  bId: string
-): number {
-  if (aDate < bDate) return -1;
-  if (aDate > bDate) return 1;
+function cmpPair(aAt: string, aId: string, bAt: string, bId: string): number {
   if (aAt < bAt) return -1;
   if (aAt > bAt) return 1;
   if (aId < bId) return -1;
@@ -117,7 +108,16 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
   function handle(query: string, values: unknown[]): Record<string, unknown>[] {
     const q = query.replace(/\s+/g, " ");
 
-    if (q.indexOf("ON CONFLICT (template_id, period_start)") >= 0 || q.indexOf("FOR UPDATE") >= 0) {
+    if (q.indexOf("pg_advisory_xact_lock") >= 0) {
+      return [{}];
+    }
+
+    if (q.indexOf("FOR UPDATE") >= 0) {
+      const row = findTemplate(text(values[0]));
+      return row ? [{ id: row.id }] : [];
+    }
+
+    if (q.indexOf("WITH existing AS") >= 0 || q.indexOf("ON CONFLICT (template_id, period_start)") >= 0) {
       const templateId = text(values[0]);
       const periodStart = isoDay(values[1]);
       let exists = false;
@@ -141,6 +141,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       const createdBy = values[12] == null ? null : text(values[12]);
       const emailId = text(values[13]);
       const toEmail = text(values[14]);
+      const emailStatus = text(values[15]) || "held";
       const inv = {
         id: invoiceId,
         source: "template",
@@ -166,7 +167,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
         invoice_id: invoiceId,
         to_email: toEmail,
         idempotency_key: invoiceId,
-        status: "pending",
+        status: emailStatus,
         resend_id: null,
         error: null,
         attempts: 0,
@@ -251,9 +252,9 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
     }
 
     if (q.indexOf("payable_void") >= 0) {
-      const payableId = text(values[0]);
-      const userId = text(values[1]);
-      const reason = text(values[2]);
+      const userId = text(values[0]);
+      const reason = text(values[1]);
+      const payableId = text(values[2]);
       const ledgerId = text(values[3]);
       const current = findPayable(payableId);
       if (!current || current.voided_at) return [];
@@ -274,11 +275,11 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       return [current];
     }
 
-    if (q.indexOf("invoice_paid") >= 0 && q.indexOf("WITH current AS") >= 0) {
-      const invoiceId = text(values[0]);
+    if (q.indexOf("invoice_paid") >= 0 && q.indexOf("WITH upd AS") >= 0) {
+      const paidDate = isoDay(values[0]);
       const ledgerId = text(values[1]);
-      const paidDate = isoDay(values[2]);
-      const userId = text(values[3]);
+      const invoiceId = text(values[2]);
+      const userId = text(values[5]);
       const current = findInvoice(invoiceId);
       if (!current || current.status !== "open") return [];
       current.status = "paid";
@@ -298,7 +299,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       return [current];
     }
 
-    if (q.indexOf("invoice_unpaid") >= 0 && q.indexOf("WITH current AS") >= 0) {
+    if (q.indexOf("invoice_unpaid") >= 0 && q.indexOf("WITH upd AS") >= 0) {
       const invoiceId = text(values[0]);
       const ledgerId = text(values[1]);
       const userId = text(values[2]);
@@ -384,6 +385,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
         auto_send: !!values[8],
         active: true,
         paused_at: null,
+        resumed_at: null,
         created_by: values[9] == null ? null : text(values[9]),
         created_at: nowIso(),
       };
@@ -405,6 +407,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       row.auto_send = !!values[7];
       row.active = !!values[8];
       row.paused_at = values[9];
+      row.resumed_at = values[10] == null ? null : isoDay(values[10]);
       return [row];
     }
 
@@ -427,6 +430,16 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       return [{ n }];
     }
 
+    if (q.indexOf("FROM public.tenants") >= 0 && q.indexOf("WHERE id =") >= 0) {
+      const id = text(values[0]);
+      for (let i = 0; i < store.tenants.length; i++) {
+        if (String(store.tenants[i].id) === id) {
+          return [{ id: store.tenants[i].id, name: store.tenants[i].name }];
+        }
+      }
+      return [];
+    }
+
     if (q.indexOf("FROM public.tenants") >= 0) {
       const out: Record<string, unknown>[] = [];
       for (let i = 0; i < store.tenants.length; i++) {
@@ -438,39 +451,24 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
 
     if (q.indexOf("WITH numbered AS") >= 0) {
       const chrono = store.ledger.slice().sort(function (a, b) {
-        return cmpTriple(
-          isoDay(a.effective_date),
-          String(a.created_at),
-          String(a.id),
-          isoDay(b.effective_date),
-          String(b.created_at),
-          String(b.id)
-        );
+        return cmpPair(String(a.created_at), String(a.id), String(b.created_at), String(b.id));
       });
       let run = 0;
       const numbered: Record<string, unknown>[] = chrono.map(function (row) {
         run += num(row.amount_cents);
-        return { ...row, running_balance_cents: run };
+        return { ...row, running_balance_cents: run, created_at_key: String(row.created_at) };
       });
       numbered.sort(function (a, b) {
-        return -cmpTriple(
-          isoDay(a.effective_date),
-          String(a.created_at),
-          String(a.id),
-          isoDay(b.effective_date),
-          String(b.created_at),
-          String(b.id)
-        );
+        return -cmpPair(String(a.created_at), String(a.id), String(b.created_at), String(b.id));
       });
       let filtered = numbered;
-      if (q.indexOf("(effective_date, created_at, id) <") >= 0) {
-        const cDate = isoDay(values[0]);
-        const cAt = String(values[1] || "");
-        const cId = text(values[2]);
+      if (q.indexOf("(created_at_key") >= 0 && q.indexOf(") <") >= 0) {
+        const cAt = String(values[0] || "");
+        const cId = text(values[1]);
         filtered = numbered.filter(function (row) {
-          return cmpTriple(isoDay(row.effective_date), String(row.created_at), String(row.id), cDate, cAt, cId) < 0;
+          return cmpPair(String(row.created_at_key || row.created_at), String(row.id), cAt, cId) < 0;
         });
-        const limit = num(values[3]);
+        const limit = num(values[2]);
         return filtered.slice(0, limit || filtered.length);
       }
       const limit = num(values[0]);
@@ -542,7 +540,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       return store.invoices.map(invoiceWithEmail);
     }
 
-    if (q.indexOf("FROM public.mcubed_ar_invoices") >= 0 && q.indexOf("template_id =") >= 0 && q.indexOf("period_start") >= 0) {
+    if (q.indexOf("FROM public.mcubed_ar_invoices") >= 0 && q.indexOf("template_id =") >= 0 && q.indexOf("period_start =") >= 0) {
       const tid = text(values[0]);
       const period = isoDay(values[1]);
       const out: Record<string, unknown>[] = [];
@@ -596,9 +594,13 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
     return Promise.resolve(handle(query, values));
   }
 
-  (sql as ArSql).transaction = function (queries) {
+  (sql as ArSql).transaction = async function (queries) {
     const list = typeof queries === "function" ? queries(sql as ArSql) : queries;
-    return Promise.all(list as Promise<unknown>[]);
+    const out: unknown[] = [];
+    for (let i = 0; i < (list as unknown[]).length; i++) {
+      out.push(await (list as Promise<unknown>[])[i]);
+    }
+    return out;
   };
 
   return sql as ArSql;

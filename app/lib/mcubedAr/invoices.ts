@@ -2,6 +2,7 @@ import { newId } from "../askSaved/ids";
 import { requireIsoOrToday } from "./ledger";
 import { ArHttpError, isUniqueViolation } from "./errors";
 import { asInt, asIsoDay, asIsoStamp, asNullableText, asText, getArSql } from "./sql";
+import { requirePositiveCents, requireExistingTenantId, requireUuid } from "./validate";
 import type {
   ArActor,
   EmailDeliveryStatus,
@@ -100,6 +101,7 @@ export async function listInvoices(filters?: {
 }
 
 export async function getInvoice(id: string): Promise<InvoiceRow | null> {
+  const invoiceId = requireUuid(id);
   const sql = getArSql();
   const rows = await sql`
     SELECT
@@ -109,7 +111,7 @@ export async function getInvoice(id: string): Promise<InvoiceRow | null> {
       e.status AS email_status, e.delivery_status, e.resend_id, e.to_email, e.sent_at
     FROM public.mcubed_ar_invoices i
     LEFT JOIN public.mcubed_ar_email_log e ON e.invoice_id = i.id
-    WHERE i.id = ${id}::uuid
+    WHERE i.id = ${invoiceId}::uuid
     LIMIT 1
   `;
   if (!rows || !rows[0]) return null;
@@ -130,11 +132,8 @@ export async function createManualInvoice(
   if (!customerName) throw new ArHttpError(400, "customerName is required");
   const externalInvNo = asText(input.externalInvNo);
   if (!externalInvNo) throw new ArHttpError(400, "externalInvNo is required");
-  const amountCents = asInt(input.amountCents);
-  if (!Number.isFinite(Number(input.amountCents)) || amountCents <= 0) {
-    throw new ArHttpError(400, "amountCents must be a positive integer");
-  }
-  const tenantId = asNullableText(input.tenantId);
+  const amountCents = requirePositiveCents(input.amountCents);
+  const tenantId = await requireExistingTenantId(input.tenantId);
   const key = customerKey(tenantId, customerName);
   const invoiceDate = requireIsoOrToday(input.invoiceDate, "invoiceDate");
   const id = newId();
@@ -178,18 +177,20 @@ export async function markInvoicePaid(
   input: { paidDate?: unknown },
   actor: ArActor
 ): Promise<{ invoice: InvoiceRow; balanceCents: number }> {
-  const invoiceId = asText(id);
-  if (!invoiceId) throw new ArHttpError(400, "id is required");
-  const existing = await getInvoice(invoiceId);
-  if (!existing) throw new ArHttpError(404, "Invoice not found");
-  if (existing.status !== "open") throw new ArHttpError(409, "Invoice is not open");
+  const invoiceId = requireUuid(id);
   const paidDate = requireIsoOrToday(input.paidDate, "paidDate");
   const ledgerId = newId();
   const sql = getArSql();
   const rows = await sql`
-    WITH current AS (
-      SELECT * FROM public.mcubed_ar_invoices
+    WITH upd AS (
+      UPDATE public.mcubed_ar_invoices
+      SET status = 'paid',
+          paid_date = ${paidDate}::date,
+          paid_ledger_id = ${ledgerId}::uuid
       WHERE id = ${invoiceId}::uuid AND status = 'open'
+      RETURNING id, source, tenant_id, customer_name, customer_key, mcbi_number,
+                external_inv_no, amount_cents, invoice_date, period_start, period_end,
+                template_id, status, paid_date, paid_ledger_id, created_by, created_at
     ),
     led AS (
       INSERT INTO public.mcubed_ar_ledger (
@@ -198,30 +199,23 @@ export async function markInvoicePaid(
       SELECT
         ${ledgerId}::uuid,
         'invoice_paid',
-        current.amount_cents,
+        upd.amount_cents,
         'mcubed_ar_invoices',
-        current.id,
+        upd.id,
         ${paidDate}::date,
-        'Invoice paid ' || COALESCE(current.mcbi_number, current.external_inv_no, current.id::text),
+        'Invoice paid ' || COALESCE(upd.mcbi_number, upd.external_inv_no, upd.id::text),
         ${actor.userId},
         now()
-      FROM current
+      FROM upd
       RETURNING id
-    ),
-    upd AS (
-      UPDATE public.mcubed_ar_invoices i
-      SET status = 'paid',
-          paid_date = ${paidDate}::date,
-          paid_ledger_id = led.id
-      FROM current, led
-      WHERE i.id = current.id
-      RETURNING i.id, i.source, i.tenant_id, i.customer_name, i.customer_key, i.mcbi_number,
-                i.external_inv_no, i.amount_cents, i.invoice_date, i.period_start, i.period_end,
-                i.template_id, i.status, i.paid_date, i.paid_ledger_id, i.created_by, i.created_at
     )
-    SELECT * FROM upd
+    SELECT upd.* FROM upd
   `;
-  if (!rows || !rows[0]) throw new ArHttpError(409, "Invoice is not open");
+  if (!rows || !rows[0]) {
+    const existing = await getInvoice(invoiceId);
+    if (!existing) throw new ArHttpError(404, "Invoice not found");
+    throw new ArHttpError(409, "Invoice is not open");
+  }
   const invoice = await getInvoice(invoiceId);
   return { invoice: invoice || mapInvoice(rows[0]), balanceCents: await currentBalance() };
 }
@@ -230,17 +224,17 @@ export async function undoInvoicePaid(
   id: string,
   actor: ArActor
 ): Promise<{ invoice: InvoiceRow; balanceCents: number }> {
-  const invoiceId = asText(id);
-  if (!invoiceId) throw new ArHttpError(400, "id is required");
-  const existing = await getInvoice(invoiceId);
-  if (!existing) throw new ArHttpError(404, "Invoice not found");
-  if (existing.status !== "paid") throw new ArHttpError(409, "Invoice is not paid");
+  const invoiceId = requireUuid(id);
   const ledgerId = newId();
   const sql = getArSql();
   const rows = await sql`
-    WITH current AS (
-      SELECT * FROM public.mcubed_ar_invoices
+    WITH upd AS (
+      UPDATE public.mcubed_ar_invoices
+      SET status = 'open',
+          paid_date = NULL,
+          paid_ledger_id = NULL
       WHERE id = ${invoiceId}::uuid AND status = 'paid'
+      RETURNING id, amount_cents, paid_date, invoice_date, mcbi_number, external_inv_no
     ),
     led AS (
       INSERT INTO public.mcubed_ar_ledger (
@@ -249,42 +243,32 @@ export async function undoInvoicePaid(
       SELECT
         ${ledgerId}::uuid,
         'invoice_unpaid',
-        -current.amount_cents,
+        -upd.amount_cents,
         'mcubed_ar_invoices',
-        current.id,
-        COALESCE(current.paid_date, current.invoice_date),
-        'Invoice unpaid ' || COALESCE(current.mcbi_number, current.external_inv_no, current.id::text),
+        upd.id,
+        COALESCE(upd.invoice_date),
+        'Invoice unpaid ' || COALESCE(upd.mcbi_number, upd.external_inv_no, upd.id::text),
         ${actor.userId},
         now()
-      FROM current
+      FROM upd
       RETURNING id
-    ),
-    upd AS (
-      UPDATE public.mcubed_ar_invoices i
-      SET status = 'open',
-          paid_date = NULL,
-          paid_ledger_id = NULL
-      FROM current, led
-      WHERE i.id = current.id
-      RETURNING i.id
     )
-    SELECT * FROM upd
+    SELECT upd.id FROM upd
   `;
-  if (!rows || !rows[0]) throw new ArHttpError(409, "Invoice is not paid");
+  if (!rows || !rows[0]) {
+    const existing = await getInvoice(invoiceId);
+    if (!existing) throw new ArHttpError(404, "Invoice not found");
+    throw new ArHttpError(409, "Invoice is not paid");
+  }
   const invoice = await getInvoice(invoiceId);
   if (!invoice) throw new ArHttpError(404, "Invoice not found");
   return { invoice, balanceCents: await currentBalance() };
 }
 
 export async function voidInvoice(id: string, input: { reason?: unknown }): Promise<InvoiceRow> {
-  const invoiceId = asText(id);
-  if (!invoiceId) throw new ArHttpError(400, "id is required");
+  const invoiceId = requireUuid(id);
   const reason = asText(input.reason);
   if (!reason) throw new ArHttpError(400, "reason is required");
-  const existing = await getInvoice(invoiceId);
-  if (!existing) throw new ArHttpError(404, "Invoice not found");
-  if (existing.status === "paid") throw new ArHttpError(409, "Unpay the invoice before voiding");
-  if (existing.status !== "open") throw new ArHttpError(409, "Invoice is not open");
   const sql = getArSql();
   const rows = await sql`
     UPDATE public.mcubed_ar_invoices
@@ -292,7 +276,12 @@ export async function voidInvoice(id: string, input: { reason?: unknown }): Prom
     WHERE id = ${invoiceId}::uuid AND status = 'open'
     RETURNING id
   `;
-  if (!rows || !rows[0]) throw new ArHttpError(409, "Invoice is not open");
+  if (!rows || !rows[0]) {
+    const existing = await getInvoice(invoiceId);
+    if (!existing) throw new ArHttpError(404, "Invoice not found");
+    if (existing.status === "paid") throw new ArHttpError(409, "Unpay the invoice before voiding");
+    throw new ArHttpError(409, "Invoice is not open");
+  }
   const invoice = await getInvoice(invoiceId);
   if (!invoice) throw new ArHttpError(404, "Invoice not found");
   return invoice;

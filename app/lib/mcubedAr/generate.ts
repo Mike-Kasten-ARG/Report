@@ -1,9 +1,9 @@
 import { newId } from "../askSaved/ids";
 import { todayEt } from "./dates";
 import { mapInvoice } from "./invoices";
-import { asInt, getArSql } from "./sql";
-import { periodDates } from "./period";
-import { listActiveTemplates } from "./templates";
+import { duePeriods } from "./period";
+import { asInt, arTransaction, getArSql } from "./sql";
+import { listActiveTemplates, sendGateForEmail } from "./templates";
 import { MCUBED_AR_COUNTER_ID, type GenerateDueResult, type GenerateWouldCreate, type InvoiceRow } from "./types";
 
 export type GenerateDueOptions = {
@@ -12,8 +12,9 @@ export type GenerateDueOptions = {
 
 /**
  * Insert one due template invoice. Idempotent on (template_id, period_start).
- * Claims an MCBI number only when the insert would succeed (template row locked).
- * Creates an email_log row in pending. Does not send email.
+ * Locks the template in its own statement, then claims an MCBI number only
+ * when that period is missing. Email log is pending only when auto_send and
+ * the recipient is allowlisted; otherwise held. Does not send email.
  */
 export async function insertDueTemplateInvoice(input: {
   templateId: string;
@@ -26,82 +27,93 @@ export async function insertDueTemplateInvoice(input: {
   periodStart: string;
   periodEnd: string;
   createdBy?: string | null;
+  autoSend?: boolean;
 }): Promise<InvoiceRow | null> {
   const invoiceId = newId();
   const emailId = newId();
+  const emailStatus =
+    input.autoSend && sendGateForEmail(input.recipientEmail) === "allowed" ? "pending" : "held";
   const sql = getArSql();
-  const rows = await sql`
-    WITH locked AS (
+  const results = await arTransaction([
+    sql`
       SELECT id FROM public.mcubed_ar_templates
       WHERE id = ${input.templateId}::uuid
       FOR UPDATE
-    ),
-    existing AS (
-      SELECT i.id
-      FROM public.mcubed_ar_invoices i
-      JOIN locked t ON t.id = i.template_id
-      WHERE i.period_start = ${input.periodStart}::date
-    ),
-    claim AS (
-      UPDATE public.mcubed_ar_invoice_counter
-      SET next_no = next_no + 1
-      WHERE id = ${MCUBED_AR_COUNTER_ID}::uuid
-        AND NOT EXISTS (SELECT 1 FROM existing)
-      RETURNING next_no - 1 AS claimed
-    ),
-    ins AS (
-      INSERT INTO public.mcubed_ar_invoices (
-        id, source, tenant_id, customer_name, customer_key, mcbi_number, external_inv_no,
-        amount_cents, invoice_date, period_start, period_end, template_id, status,
-        created_by, created_at
+    `,
+    sql`
+      WITH existing AS (
+        SELECT i.id
+        FROM public.mcubed_ar_invoices i
+        WHERE i.template_id = ${input.templateId}::uuid
+          AND i.period_start = ${input.periodStart}::date
+      ),
+      claim AS (
+        UPDATE public.mcubed_ar_invoice_counter
+        SET next_no = next_no + 1
+        WHERE id = ${MCUBED_AR_COUNTER_ID}::uuid
+          AND NOT EXISTS (SELECT 1 FROM existing)
+        RETURNING next_no - 1 AS claimed
+      ),
+      ins AS (
+        INSERT INTO public.mcubed_ar_invoices (
+          id, source, tenant_id, customer_name, customer_key, mcbi_number, external_inv_no,
+          amount_cents, invoice_date, period_start, period_end, template_id, status,
+          created_by, created_at
+        )
+        SELECT
+          ${invoiceId}::uuid,
+          'template',
+          ${input.tenantId}::uuid,
+          ${input.customerName},
+          ${input.customerKey},
+          'MCBI-' || lpad(claim.claimed::text, 6, '0'),
+          NULL,
+          ${input.amountCents}::bigint,
+          ${input.invoiceDate}::date,
+          ${input.periodStart}::date,
+          ${input.periodEnd}::date,
+          ${input.templateId}::uuid,
+          'open',
+          ${input.createdBy || null},
+          now()
+        FROM claim
+        ON CONFLICT (template_id, period_start) DO NOTHING
+        RETURNING id, source, tenant_id, customer_name, customer_key, mcbi_number, external_inv_no,
+                  amount_cents, invoice_date, period_start, period_end, template_id, status,
+                  paid_date, paid_ledger_id, created_by, created_at
+      ),
+      elog AS (
+        INSERT INTO public.mcubed_ar_email_log (
+          id, invoice_id, to_email, idempotency_key, status, attempts,
+          delivery_status, delivery_checked_at, created_at
+        )
+        SELECT
+          ${emailId}::uuid,
+          ins.id,
+          ${input.recipientEmail},
+          ins.id::text,
+          ${emailStatus},
+          0,
+          NULL,
+          NULL,
+          now()
+        FROM ins
+        RETURNING invoice_id, status, to_email
       )
       SELECT
-        ${invoiceId}::uuid,
-        'template',
-        ${input.tenantId}::uuid,
-        ${input.customerName},
-        ${input.customerKey},
-        'MCBI-' || lpad(claim.claimed::text, 6, '0'),
-        NULL,
-        ${input.amountCents}::bigint,
-        ${input.invoiceDate}::date,
-        ${input.periodStart}::date,
-        ${input.periodEnd}::date,
-        ${input.templateId}::uuid,
-        'open',
-        ${input.createdBy || null},
-        now()
-      FROM claim
-      ON CONFLICT (template_id, period_start) DO NOTHING
-      RETURNING id, source, tenant_id, customer_name, customer_key, mcbi_number, external_inv_no,
-                amount_cents, invoice_date, period_start, period_end, template_id, status,
-                paid_date, paid_ledger_id, created_by, created_at
-    ),
-    elog AS (
-      INSERT INTO public.mcubed_ar_email_log (
-        id, invoice_id, to_email, idempotency_key, status, attempts, created_at
-      )
-      SELECT
-        ${emailId}::uuid,
-        ins.id,
-        ${input.recipientEmail},
-        ins.id::text,
-        'pending',
-        0,
-        now()
+        ins.*,
+        elog.status AS email_status,
+        NULL::text AS delivery_status,
+        NULL::text AS resend_id,
+        elog.to_email,
+        NULL::timestamptz AS sent_at
       FROM ins
-      RETURNING invoice_id, status, to_email
-    )
-    SELECT
-      ins.*,
-      elog.status AS email_status,
-      NULL::text AS delivery_status,
-      NULL::text AS resend_id,
-      elog.to_email,
-      NULL::timestamptz AS sent_at
-    FROM ins
-    LEFT JOIN elog ON elog.invoice_id = ins.id
-  `;
+      LEFT JOIN elog ON elog.invoice_id = ins.id
+    `,
+  ]);
+  const locked = results[0] || [];
+  if (!locked[0]) return null;
+  const rows = results[1] || [];
   if (!rows || !rows[0]) return null;
   return mapInvoice(rows[0]);
 }
@@ -118,7 +130,12 @@ export async function generateDueInvoices(
 
   for (let t = 0; t < templates.length; t++) {
     const template = templates[t];
-    const periods = periodDates(template, today);
+    if (!template.active) continue;
+    const periods = duePeriods(template, today, {
+      hasInvoices: !!template.lastInvoice,
+      resumedAt: template.resumedAt,
+      sincePeriodStart: template.lastInvoice ? template.lastInvoice.invoiceDate : null,
+    });
     for (let p = 0; p < periods.length; p++) {
       const period = periods[p];
       const preview: GenerateWouldCreate = {
@@ -149,6 +166,7 @@ export async function generateDueInvoices(
         invoiceDate: period.periodStart,
         periodStart: period.periodStart,
         periodEnd: period.periodEnd,
+        autoSend: template.autoSend,
       });
       if (inserted) {
         created.push(inserted);
@@ -161,17 +179,19 @@ export async function generateDueInvoices(
     today,
     dryRun,
     created,
-    wouldCreate: dryRun ? wouldCreate : created.map(function (inv) {
-      return {
-        templateId: inv.templateId || "",
-        customerName: inv.customerName,
-        recipientEmail: "",
-        amountCents: inv.amountCents,
-        periodStart: inv.periodStart || inv.invoiceDate,
-        periodEnd: inv.periodEnd || inv.invoiceDate,
-        invoiceDate: inv.invoiceDate,
-      };
-    }),
+    wouldCreate: dryRun
+      ? wouldCreate
+      : created.map(function (inv) {
+          return {
+            templateId: inv.templateId || "",
+            customerName: inv.customerName,
+            recipientEmail: "",
+            amountCents: inv.amountCents,
+            periodStart: inv.periodStart || inv.invoiceDate,
+            periodEnd: inv.periodEnd || inv.invoiceDate,
+            invoiceDate: inv.invoiceDate,
+          };
+        }),
   };
 }
 

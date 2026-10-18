@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS public.mcubed_ar_ledger (
 CREATE INDEX IF NOT EXISTS mcubed_ar_ledger_effective_idx
   ON public.mcubed_ar_ledger (effective_date, created_at, id);
 
+CREATE INDEX IF NOT EXISTS mcubed_ar_ledger_created_idx
+  ON public.mcubed_ar_ledger (created_at DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS public.mcubed_ar_balance_audit (
   id uuid PRIMARY KEY,
   old_cents bigint NOT NULL,
@@ -66,6 +69,7 @@ CREATE TABLE IF NOT EXISTS public.mcubed_ar_templates (
   auto_send boolean NOT NULL DEFAULT false,
   active boolean NOT NULL DEFAULT true,
   paused_at timestamptz,
+  resumed_at date,
   created_by text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -94,14 +98,28 @@ CREATE TABLE IF NOT EXISTS public.mcubed_ar_invoices (
   template_id uuid REFERENCES public.mcubed_ar_templates(id),
   status text NOT NULL DEFAULT 'open',
   paid_date date,
-  paid_ledger_id uuid REFERENCES public.mcubed_ar_ledger(id),
+  paid_ledger_id uuid REFERENCES public.mcubed_ar_ledger(id) DEFERRABLE INITIALLY DEFERRED,
   created_by text,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT mcubed_ar_invoices_source_ck CHECK (source IN ('manual', 'template')),
   CONSTRAINT mcubed_ar_invoices_status_ck CHECK (status IN ('open', 'paid', 'void')),
   CONSTRAINT mcubed_ar_invoices_amount_ck CHECK (amount_cents > 0),
   CONSTRAINT mcubed_ar_invoices_name_ck CHECK (btrim(customer_name) <> ''),
-  CONSTRAINT mcubed_ar_invoices_customer_key_ck CHECK (btrim(customer_key) <> '')
+  CONSTRAINT mcubed_ar_invoices_customer_key_ck CHECK (btrim(customer_key) <> ''),
+  CONSTRAINT mcubed_ar_invoices_manual_ck CHECK (
+    source <> 'manual' OR (external_inv_no IS NOT NULL AND btrim(external_inv_no) <> '')
+  ),
+  CONSTRAINT mcubed_ar_invoices_template_ck CHECK (
+    source <> 'template' OR (
+      template_id IS NOT NULL
+      AND mcbi_number IS NOT NULL
+      AND period_start IS NOT NULL
+      AND period_end IS NOT NULL
+    )
+  ),
+  CONSTRAINT mcubed_ar_invoices_paid_ck CHECK (
+    status <> 'paid' OR (paid_date IS NOT NULL AND paid_ledger_id IS NOT NULL)
+  )
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_invoices_mcbi_number_uidx
@@ -152,11 +170,11 @@ CREATE TABLE IF NOT EXISTS public.mcubed_ar_email_log (
 CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_email_log_idempotency_uidx
   ON public.mcubed_ar_email_log (idempotency_key);
 
-CREATE INDEX IF NOT EXISTS mcubed_ar_email_log_invoice_idx
+CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_email_log_invoice_uidx
   ON public.mcubed_ar_email_log (invoice_id);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_ledger TO authenticator;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_balance_audit TO authenticator;
+GRANT SELECT, INSERT ON public.mcubed_ar_ledger TO authenticator;
+GRANT SELECT, INSERT ON public.mcubed_ar_balance_audit TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_payables TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_templates TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_invoices TO authenticator;

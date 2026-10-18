@@ -39,6 +39,42 @@ test("duplicate external invoice number per customer is 409", async function () 
   assert.equal(other.externalInvNo, "A-100");
 });
 
+test("amountCents must be a safe integer and tenantId must exist", async function () {
+  setMcubedArSqlForTests(createMemoryArSql(createMemoryArStore()));
+  await assert.rejects(
+    function () {
+      return createManualInvoice(
+        { customerName: "Acme", externalInvNo: "F-1", amountCents: 10.5, invoiceDate: "2026-10-01" },
+        actor
+      );
+    },
+    function (err: unknown) {
+      assert.ok(err instanceof ArHttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  await assert.rejects(
+    function () {
+      return createManualInvoice(
+        {
+          tenantId: "22222222-2222-2222-2222-222222222222",
+          customerName: "Acme",
+          externalInvNo: "F-2",
+          amountCents: 100,
+          invoiceDate: "2026-10-01",
+        },
+        actor
+      );
+    },
+    function (err: unknown) {
+      assert.ok(err instanceof ArHttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+});
+
 test("manual invoice never writes an email_log row", async function () {
   setMcubedArSqlForTests(createMemoryArSql(createMemoryArStore()));
   const invoice = await createManualInvoice(

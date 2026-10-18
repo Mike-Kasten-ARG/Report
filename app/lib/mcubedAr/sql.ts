@@ -3,10 +3,17 @@ import { getSql } from "../db";
 export type ArQueryResult = Record<string, unknown>[];
 
 export type ArSql = ((strings: TemplateStringsArray, ...values: unknown[]) => Promise<ArQueryResult>) & {
-  transaction?: (
-    queries: unknown[] | ((txn: ArSql) => unknown[])
-  ) => Promise<unknown>;
+  transaction?: (queries: unknown[] | ((txn: ArSql) => unknown[])) => Promise<unknown>;
 };
+
+export async function arTransaction(queries: unknown[]): Promise<ArQueryResult[]> {
+  const sql = getArSql();
+  if (typeof sql.transaction !== "function") {
+    throw new Error("sql.transaction is required");
+  }
+  const raw = await sql.transaction(queries);
+  return (Array.isArray(raw) ? raw : []) as ArQueryResult[];
+}
 
 let sqlForTests: ArSql | null = null;
 

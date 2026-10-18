@@ -23,14 +23,14 @@ export {
   sendGateForEmail,
   parseAllowlist,
 } from "./templates";
-export { periodDates, nextRunDate } from "./period";
+export { periodDates, nextRunDate, duePeriods, nextDueRunDate } from "./period";
 export { nextInvoiceNumber, formatInvoiceNumber } from "./numbering";
 export { generateDueInvoices, insertDueTemplateInvoice, readInvoiceCounter } from "./generate";
 export { getArSummary } from "./summary";
 export { listArTenants } from "./tenants";
 export { ArHttpError, isUniqueViolation } from "./errors";
 export { todayEt, requireIsoDate } from "./dates";
-export { MCUBED_AR_COUNTER_ID, MCUBED_AR_TZ, DEFAULT_AR_SEND_ALLOWLIST } from "./types";
+export { MCUBED_AR_COUNTER_ID, MCUBED_AR_TZ, DEFAULT_AR_SEND_ALLOWLIST, MCUBED_AR_BALANCE_LOCK } from "./types";
 export type {
   ArActor,
   ArSummary,

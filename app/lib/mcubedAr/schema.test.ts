@@ -30,8 +30,17 @@ test("schema.sql has CHECK constraints, unique indexes, counter seed, and GRANTs
   assert.match(schema, /\(template_id, period_start\)/);
   assert.match(schema, /00000000-0000-0000-0000-000000000001/);
   assert.match(schema, /INSERT INTO public\.mcubed_ar_invoice_counter/);
-  assert.match(schema, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.mcubed_ar_ledger TO authenticator/);
+  assert.match(schema, /GRANT SELECT, INSERT ON public\.mcubed_ar_ledger TO authenticator/);
+  assert.match(schema, /GRANT SELECT, INSERT ON public\.mcubed_ar_balance_audit TO authenticator/);
+  assert.doesNotMatch(schema, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.mcubed_ar_ledger/);
+  assert.doesNotMatch(schema, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.mcubed_ar_balance_audit/);
   assert.match(schema, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.mcubed_ar_email_log TO authenticator/);
+  assert.match(schema, /mcubed_ar_invoices_manual_ck/);
+  assert.match(schema, /mcubed_ar_invoices_template_ck/);
+  assert.match(schema, /mcubed_ar_invoices_paid_ck/);
+  assert.match(schema, /CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_email_log_invoice_uidx/);
+  assert.match(schema, /DEFERRABLE INITIALLY DEFERRED/);
+  assert.match(schema, /resumed_at date/);
 });
 
 test("email_log keeps send lifecycle status and separate delivery fields", function () {
@@ -45,6 +54,15 @@ test("README documents applying schema.sql as the owner role", function () {
   assert.match(readme, /neondb_owner/);
   assert.match(readme, /schema\.sql/);
   assert.match(readme, /authenticator/);
+});
+
+test("README documents send gating at generate time", function () {
+  assert.match(readme, /sendGateForEmail/);
+  assert.match(readme, /MCUBED_AR_SEND_ALLOWLIST/);
+  assert.match(readme, /MCUBED_AR_AUTOSEND/);
+  assert.match(readme, /pending/);
+  assert.match(readme, /held/);
+  assert.match(readme, /auto_send/);
 });
 
 test("every AR admin route calls requireMcubedArAdmin", function () {

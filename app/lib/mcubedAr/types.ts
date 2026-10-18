@@ -1,5 +1,6 @@
 export const MCUBED_AR_TZ = "America/New_York";
 export const MCUBED_AR_COUNTER_ID = "00000000-0000-0000-0000-000000000001";
+export const MCUBED_AR_BALANCE_LOCK = 394820176;
 export const DEFAULT_AR_SEND_ALLOWLIST = "mike@nipseytech.com";
 
 export type LedgerEntryType =
@@ -101,6 +102,7 @@ export type TemplateRow = {
   autoSend: boolean;
   active: boolean;
   pausedAt: string | null;
+  resumedAt: string | null;
   nextRunDate: string | null;
   lastInvoice: TemplateLastInvoice | null;
   sendGate: SendGate;

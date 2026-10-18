@@ -21,6 +21,16 @@ afterEach(function () {
   setMcubedArSqlForTests(null);
 });
 
+test("newBalanceCents must be a required safe integer", async function () {
+  useMemory();
+  await assert.rejects(function () {
+    return setBalance({ newBalanceCents: "10000", note: "string" }, actor);
+  }, ArHttpError);
+  await assert.rejects(function () {
+    return setBalance({ newBalanceCents: 10.5, note: "fraction" }, actor);
+  }, ArHttpError);
+});
+
 test("setBalance writes an adjustment plus a required-note audit row", async function () {
   useMemory();
   await assert.rejects(function () {

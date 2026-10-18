@@ -1,7 +1,7 @@
 import { newId } from "../askSaved/ids";
-import { parseIsoParts, requireIsoDate } from "./dates";
+import { parseIsoParts, requireIsoDate, todayEt } from "./dates";
 import { ArHttpError } from "./errors";
-import { nextRunDate } from "./period";
+import { nextDueRunDate } from "./period";
 import { asInt, asIsoDay, asIsoStamp, asNullableText, asText, getArSql } from "./sql";
 import {
   DEFAULT_AR_SEND_ALLOWLIST,
@@ -10,6 +10,7 @@ import {
   type TemplateLastInvoice,
   type TemplateRow,
 } from "./types";
+import { optionalBoolean, requireExistingTenantId, requirePositiveCents, requireUuid } from "./validate";
 
 export type { TemplatePeriodInput } from "./period";
 export { nextRunDate, periodDates } from "./period";
@@ -18,15 +19,6 @@ function requireCycle(raw: unknown): TemplateCycle {
   const cycle = asText(raw).toLowerCase();
   if (cycle === "monthly" || cycle === "quarterly") return cycle;
   throw new ArHttpError(400, "cycle must be monthly or quarterly");
-}
-
-function requireAmount(raw: unknown): number {
-  const n = asInt(raw);
-  if (!Number.isInteger(Number(raw)) && typeof raw !== "number" && typeof raw !== "bigint") {
-    if (raw == null || String(raw).trim() === "") throw new ArHttpError(400, "amountCents is required");
-  }
-  if (!Number.isFinite(n) || n <= 0) throw new ArHttpError(400, "amountCents must be a positive integer");
-  return n;
 }
 
 function requireEmail(raw: unknown): string {
@@ -68,10 +60,6 @@ export function sendGateForEmail(
   return allow.indexOf(asText(email).toLowerCase()) >= 0 ? "allowed" : "held";
 }
 
-/**
- * Period starts from startDate through throughDate inclusive.
- * day = min(anchor_day, last day of month). period_end = next date - 1.
- */
 function mapTemplate(
   row: Record<string, unknown>,
   extras?: { nextRunDate?: string | null; lastInvoice?: TemplateLastInvoice | null }
@@ -89,10 +77,16 @@ function mapTemplate(
     autoSend: !!(row.auto_send === true || row.auto_send === "t" || row.auto_send === "true"),
     active: row.active === false || row.active === "f" || row.active === "false" ? false : true,
     pausedAt: row.paused_at == null ? null : asIsoStamp(row.paused_at),
+    resumedAt: row.resumed_at == null ? null : asIsoDay(row.resumed_at),
     nextRunDate: extras && extras.nextRunDate != null ? extras.nextRunDate : null,
     lastInvoice: extras && extras.lastInvoice ? extras.lastInvoice : null,
     sendGate: sendGateForEmail(email),
   };
+}
+
+function attachSchedule(mapped: TemplateRow, periodStarts: string[], today: string = todayEt()): TemplateRow {
+  mapped.nextRunDate = nextDueRunDate(mapped, periodStarts, today, mapped.resumedAt);
+  return mapped;
 }
 
 export async function listTemplates(): Promise<TemplateRow[]> {
@@ -100,7 +94,7 @@ export async function listTemplates(): Promise<TemplateRow[]> {
   const [templates, invoices] = await Promise.all([
     sql`
       SELECT id, tenant_id, customer_name, cycle, amount_cents, recipient_email,
-             start_date, anchor_day, auto_send, active, paused_at, created_by, created_at
+             start_date, anchor_day, auto_send, active, paused_at, resumed_at, created_by, created_at
       FROM public.mcubed_ar_templates
       ORDER BY customer_name, created_at
     `,
@@ -128,23 +122,25 @@ export async function listTemplates(): Promise<TemplateRow[]> {
       };
     }
   }
+  const today = todayEt();
   const out: TemplateRow[] = [];
   for (let i = 0; i < templates.length; i++) {
     const mapped = mapTemplate(templates[i], {});
-    mapped.nextRunDate = nextRunDate(mapped, periodsByTemplate[mapped.id] || []);
     mapped.lastInvoice = lastByTemplate[mapped.id] || null;
+    attachSchedule(mapped, periodsByTemplate[mapped.id] || [], today);
     out.push(mapped);
   }
   return out;
 }
 
 export async function getTemplate(id: string): Promise<TemplateRow | null> {
+  const templateId = requireUuid(id);
   const sql = getArSql();
   const rows = await sql`
     SELECT id, tenant_id, customer_name, cycle, amount_cents, recipient_email,
-           start_date, anchor_day, auto_send, active, paused_at, created_by, created_at
+           start_date, anchor_day, auto_send, active, paused_at, resumed_at, created_by, created_at
     FROM public.mcubed_ar_templates
-    WHERE id = ${id}::uuid
+    WHERE id = ${templateId}::uuid
     LIMIT 1
   `;
   if (!rows || !rows[0]) return null;
@@ -152,18 +148,18 @@ export async function getTemplate(id: string): Promise<TemplateRow | null> {
   const periods = await sql`
     SELECT period_start, mcbi_number, external_inv_no, invoice_date
     FROM public.mcubed_ar_invoices
-    WHERE template_id = ${id}::uuid
+    WHERE template_id = ${templateId}::uuid
     ORDER BY period_start DESC
   `;
   const starts: string[] = [];
   for (let i = 0; i < periods.length; i++) starts.push(asIsoDay(periods[i].period_start));
-  mapped.nextRunDate = nextRunDate(mapped, starts);
   if (periods[0]) {
     mapped.lastInvoice = {
       displayNumber: asText(periods[0].mcbi_number) || asText(periods[0].external_inv_no),
       invoiceDate: asIsoDay(periods[0].invoice_date),
     };
   }
+  attachSchedule(mapped, starts);
   return mapped;
 }
 
@@ -180,24 +176,38 @@ export async function createTemplate(input: {
   const startDate = requireIsoDate(input.startDate, "startDate");
   const anchorDay = parseIsoParts(startDate).day;
   const id = newId();
-  const tenantId = asNullableText(input.tenantId);
+  const tenantId = await requireExistingTenantId(input.tenantId);
+  const autoSend = optionalBoolean(input.autoSend, "autoSend") ?? false;
   const sql = getArSql();
   const rows = await sql`
     INSERT INTO public.mcubed_ar_templates (
       id, tenant_id, customer_name, cycle, amount_cents, recipient_email,
-      start_date, anchor_day, auto_send, active, paused_at, created_by, created_at, updated_at
+      start_date, anchor_day, auto_send, active, paused_at, resumed_at, created_by, created_at, updated_at
     )
     VALUES (
       ${id}::uuid, ${tenantId}::uuid, ${requireName(input.customerName)}, ${requireCycle(input.cycle)},
-      ${requireAmount(input.amountCents)}::bigint, ${requireEmail(input.recipientEmail)},
-      ${startDate}::date, ${anchorDay}::integer, ${!!input.autoSend}, true, NULL,
+      ${requirePositiveCents(input.amountCents)}::bigint, ${requireEmail(input.recipientEmail)},
+      ${startDate}::date, ${anchorDay}::integer, ${autoSend}, true, NULL, NULL,
       ${asNullableText(input.createdBy)}, now(), now()
     )
     RETURNING id, tenant_id, customer_name, cycle, amount_cents, recipient_email,
-              start_date, anchor_day, auto_send, active, paused_at, created_by, created_at
+              start_date, anchor_day, auto_send, active, paused_at, resumed_at, created_by, created_at
   `;
-  const mapped = mapTemplate(rows[0] || { id, start_date: startDate, anchor_day: anchorDay, recipient_email: input.recipientEmail, customer_name: input.customerName, cycle: input.cycle, amount_cents: input.amountCents, auto_send: !!input.autoSend, active: true });
-  mapped.nextRunDate = nextRunDate(mapped, []);
+  const mapped = mapTemplate(
+    rows[0] || {
+      id,
+      start_date: startDate,
+      anchor_day: anchorDay,
+      recipient_email: input.recipientEmail,
+      customer_name: input.customerName,
+      cycle: input.cycle,
+      amount_cents: input.amountCents,
+      auto_send: autoSend,
+      active: true,
+      resumed_at: null,
+    }
+  );
+  attachSchedule(mapped, []);
   return mapped;
 }
 
@@ -214,21 +224,37 @@ export async function updateTemplate(
     active?: unknown;
   }
 ): Promise<TemplateRow> {
-  const existing = await getTemplate(id);
+  const templateId = requireUuid(id);
+  const existing = await getTemplate(templateId);
   if (!existing) throw new ArHttpError(404, "Template not found");
   const startDate =
     patch.startDate != null && String(patch.startDate).trim() !== ""
       ? requireIsoDate(patch.startDate, "startDate")
       : existing.startDate;
   const cycle = patch.cycle != null ? requireCycle(patch.cycle) : existing.cycle;
-  const amountCents = patch.amountCents != null ? requireAmount(patch.amountCents) : existing.amountCents;
+  const amountCents = patch.amountCents != null ? requirePositiveCents(patch.amountCents) : existing.amountCents;
   const customerName = patch.customerName != null ? requireName(patch.customerName) : existing.customerName;
   const recipientEmail = patch.recipientEmail != null ? requireEmail(patch.recipientEmail) : existing.recipientEmail;
-  const tenantId = patch.tenantId !== undefined ? asNullableText(patch.tenantId) : existing.tenantId;
-  const autoSend = patch.autoSend != null ? !!patch.autoSend : existing.autoSend;
-  const active = patch.active != null ? !!patch.active : existing.active;
+  const tenantId =
+    patch.tenantId !== undefined ? await requireExistingTenantId(patch.tenantId) : existing.tenantId;
+  const autoSend = optionalBoolean(patch.autoSend, "autoSend") ?? existing.autoSend;
+  const active = optionalBoolean(patch.active, "active") ?? existing.active;
   const anchorDay = parseIsoParts(startDate).day;
-  const pausedAt = active ? null : existing.pausedAt || new Date().toISOString();
+  if (existing.lastInvoice) {
+    if (startDate !== existing.startDate || cycle !== existing.cycle || anchorDay !== existing.anchorDay) {
+      throw new ArHttpError(409, "Cannot change start date, cycle, or anchor day after invoices exist");
+    }
+  }
+  let pausedAt: string | null = existing.pausedAt;
+  let resumedAt: string | null = existing.resumedAt;
+  if (existing.active && !active) {
+    pausedAt = new Date().toISOString();
+  } else if (!existing.active && active) {
+    pausedAt = null;
+    resumedAt = todayEt();
+  } else if (active) {
+    pausedAt = null;
+  }
   const sql = getArSql();
   await sql`
     UPDATE public.mcubed_ar_templates
@@ -242,10 +268,11 @@ export async function updateTemplate(
         auto_send = ${autoSend},
         active = ${active},
         paused_at = ${pausedAt}::timestamptz,
+        resumed_at = ${resumedAt}::date,
         updated_at = now()
-    WHERE id = ${id}::uuid
+    WHERE id = ${templateId}::uuid
   `;
-  const next = await getTemplate(id);
+  const next = await getTemplate(templateId);
   if (!next) throw new ArHttpError(404, "Template not found");
   return next;
 }
