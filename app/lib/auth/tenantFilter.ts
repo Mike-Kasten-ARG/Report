@@ -149,8 +149,8 @@ export function toFilterTenant(row: {
  * Normalize GET /api/.../tenants payloads or session.user.tenants[] into FilterTenant.
  * Accepts id|tenantId, name|tenantName, companyTag|company_tag|tenantCompanyTag.
  */
-export function uniqueTenantsById(tenants: FilterTenant[]): FilterTenant[] {
-  const out: FilterTenant[] = [];
+export function uniqueTenantsById<T extends { id: string }>(tenants: T[]): T[] {
+  const out: T[] = [];
   const seen: Record<string, boolean> = {};
   for (let i = 0; i < tenants.length; i++) {
     const id = str(tenants[i] && tenants[i].id);

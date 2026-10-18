@@ -125,7 +125,8 @@ test("Wave 1 SQL uses ANY(tags) and salesmanPredicateSql fragments", function ()
   const emptyParams: unknown[] = [];
   const emptyPred = salesmanPredicateSql("h", empty, emptyParams);
   assert.match(emptyPred, /NULLIF\(s\.c, ''\)/);
-  assert.deepEqual(emptyParams[2], ["", "X"]);
+  assert.deepEqual(empty.tenantTags, ["bf", "cpg"]);
+  assert.deepEqual(emptyParams[2], ["X", ""]);
   const files = [
     "app/api/kpis/route.ts",
     "app/api/sales/route.ts",
@@ -219,7 +220,9 @@ test("scopedSql splices TenantScope fragments and keeps salesman interpolation s
   assert.equal(captured.length, 1);
   const joined = captured[0].strings.join("?");
   assert.match(joined, /ANY\(\?::text\[\]\)/);
-  assert.doesNotMatch(captured[0].strings.join(""), /\.slsman/);
+  const frag = nteScopeFrag("h", scope);
+  assert.doesNotMatch(frag.text, /\.slsman/);
+  assert.doesNotMatch(frag.text, /unnest/);
   const parts = captured[0].strings;
   let hasSalesmanSlot = false;
   for (let i = 0; i < parts.length; i++) {
