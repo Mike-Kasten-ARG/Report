@@ -4,6 +4,7 @@ import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, parseInventoryQue
 import { skuInventoryRatios } from "./inventoryRatios";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
+import { resolveDemoInventoryQuery } from "./demo/resolveIdentityFilter";
 
 const PAGE_SIZE_MAX = 100;
 
@@ -249,7 +250,9 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   const zeroOhFlag = flagOn(searchParams.get("zeroOh")) || metric === "zeroOh";
   const belowCoverFlag = flagOn(searchParams.get("belowCover")) || metric === "belowCover";
   const grain = grainFor(metric, week);
-  const q = cloneQuery(parseInventoryQuery(request));
+  const q = cloneQuery(
+    await resolveDemoInventoryQuery(Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag }))
+  );
 
   if (metric === "aItemWeeksCover") {
     if (!q.ranks.length) q.ranks.push("A");

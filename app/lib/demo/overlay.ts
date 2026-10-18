@@ -1,5 +1,6 @@
 import { isForcedDemoUser } from "./forceFlag";
 import { isDemoProductLineAlias, overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
+import { overlaySkuAlias, rememberedProductLineCodes, skuBrandPrefix } from "./skuAlias";
 import {
   applyCustomerAliasMentions,
   collectCustomerAliasBindings,
@@ -31,7 +32,7 @@ export {
   isLedgerOrCompanyKey,
   normalizeAliasKey,
 } from "./aliases";
-export { overlayProductLinePickerLabel } from "./productLineAlias";
+export { overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
 
 /**
  * Demo Mode overlay (Master toggle or forced customer-demo login).
@@ -398,18 +399,9 @@ export function overlayProductLine(stableId: string): string {
   return demoAlias("productLine", id);
 }
 
-/** Display-only SKU. Filter/href keys stay real at the call site. */
+/** Display SKU: disguise the brand prefix via the product-line CODE (invertible). */
 export function overlaySku(sku: string): string {
-  const raw = str(sku);
-  if (!raw) return raw;
-  const h = demoHash("sku:" + normKey(raw));
-  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const prefix =
-    letters[h % letters.length] +
-    letters[Math.floor(h / letters.length) % letters.length] +
-    letters[Math.floor(h / (letters.length * letters.length)) % letters.length];
-  const digits = raw.match(/(\d{2,})[A-Za-z0-9]*$/);
-  return prefix + "-" + (digits ? digits[1] : String(100 + (h % 900)));
+  return overlaySkuAlias(sku);
 }
 
 export function overlayEmail(stableId: string): string {
@@ -469,13 +461,14 @@ function overlayCustomerMentions(text: string, custId: string, accountName: stri
 
 type IdentityDictEntry = { raw: string; fake: string };
 
-function rememberIdentityName(out: IdentityDictEntry[], raw: unknown, fake: string) {
+function rememberIdentityName(out: IdentityDictEntry[], raw: unknown, fake: string, minLen = 4) {
   const name = str(raw);
-  if (name.length < 4) return;
+  if (name.length < minLen) return;
   if (/^\d+$/.test(name)) return;
   const lower = name.toLowerCase();
   if (lower === "unknown" || lower === "all" || lower === "open ar") return;
   if (isDemoCompanyDisplayName(name) || isDemoSalesmanDisplayName(name)) return;
+  if (isDemoProductLineAlias(name)) return;
   const mapped = str(fake);
   if (!mapped || mapped === name) return;
   for (let i = 0; i < out.length; i++) {
@@ -485,6 +478,19 @@ function rememberIdentityName(out: IdentityDictEntry[], raw: unknown, fake: stri
     }
   }
   out.push({ raw: name, fake: mapped });
+}
+
+function rememberProductLineCode(out: IdentityDictEntry[], raw: unknown) {
+  const name = str(raw);
+  if (!name || isDemoProductLineAlias(name)) return;
+  rememberIdentityName(out, name, overlayProductLineAlias(name), 2);
+}
+
+function rememberSkuPrefixes(out: IdentityDictEntry[], raw: unknown) {
+  const sku = str(raw);
+  if (!sku) return;
+  const prefix = skuBrandPrefix(sku);
+  if (prefix) rememberProductLineCode(out, prefix);
 }
 
 function rememberCustomerName(out: IdentityDictEntry[], raw: unknown, stableId?: string) {
@@ -499,6 +505,10 @@ function rememberCustomerName(out: IdentityDictEntry[], raw: unknown, stableId?:
  */
 function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = []): IdentityDictEntry[] {
   if (data == null) return out;
+  if (out.length === 0) {
+    const remembered = rememberedProductLineCodes();
+    for (let r = 0; r < remembered.length; r++) rememberProductLineCode(out, remembered[r]);
+  }
   if (Array.isArray(data)) {
     for (let i = 0; i < data.length; i++) collectIdentityDictionary(data[i], out);
     return out;
@@ -539,6 +549,20 @@ function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = [])
   if (typeof obj.vendorName === "string") {
     rememberIdentityName(out, obj.vendorName, overlayVendorName(str(obj.vendor) || obj.vendorName));
   }
+  if (typeof obj.vendor === "string" && !looksLikeCustNum(obj.vendor)) {
+    rememberIdentityName(out, obj.vendor, overlayVendorName(obj.vendor), 2);
+  }
+  if (typeof obj.productLine === "string") rememberProductLineCode(out, obj.productLine);
+  if (typeof obj.prodLine === "string") rememberProductLineCode(out, obj.prodLine);
+  if (typeof obj.priceGroup === "string") rememberProductLineCode(out, obj.priceGroup);
+  if (typeof obj.selectedProductLine === "string") rememberProductLineCode(out, obj.selectedProductLine);
+  if (typeof obj.name === "string" && (isProductLineIdentity(obj) || obj.selectedProductLine != null || obj.productLine != null)) {
+    rememberProductLineCode(out, obj.name);
+  }
+  if (typeof obj.prod === "string") rememberSkuPrefixes(out, obj.prod);
+  if (typeof obj.product === "string") rememberSkuPrefixes(out, obj.product);
+  if (typeof obj.sku === "string") rememberSkuPrefixes(out, obj.sku);
+  if (typeof obj.prodDesc === "string") rememberSkuPrefixes(out, obj.prodDesc);
   if (isStringArray(obj.customers)) {
     for (let i = 0; i < obj.customers.length; i++) rememberCustomerName(out, obj.customers[i]);
   }
@@ -598,10 +622,20 @@ const DICT_SKIP_APPLY: Record<string, true> = {
   sku: true,
 };
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function replaceIdentityNames(text: string, dict: IdentityDictEntry[]): string {
   let next = text;
   for (let i = 0; i < dict.length; i++) {
-    if (next.indexOf(dict[i].raw) >= 0) next = next.split(dict[i].raw).join(dict[i].fake);
+    const raw = dict[i].raw;
+    if (!raw || next.indexOf(raw) < 0) continue;
+    if (raw.length < 4) {
+      next = next.replace(new RegExp("(^|[^A-Za-z0-9$])" + escapeRegExp(raw) + "(?![A-Za-z0-9])", "g"), "$1" + dict[i].fake);
+      continue;
+    }
+    next = next.split(raw).join(dict[i].fake);
   }
   return next;
 }
@@ -864,6 +898,22 @@ function overlayHrefIdentity(value: string): string {
     );
     changed = true;
   }
+  const skuKeys = ["product", "prod", "sku"];
+  for (let s = 0; s < skuKeys.length; s++) {
+    const skuVal = params.get(skuKeys[s]);
+    if (!skuVal) continue;
+    params.set(
+      skuKeys[s],
+      skuVal
+        .split(",")
+        .map(function (part) {
+          return overlaySkuAlias(part);
+        })
+        .filter(Boolean)
+        .join(",")
+    );
+    changed = true;
+  }
   if (!changed) return raw;
   const qs = params.toString();
   return qs ? path + "?" + qs : path;
@@ -1031,6 +1081,11 @@ const PROSE_KEYS: Record<string, true> = {
   why: true,
   subtitle: true,
   description: true,
+  prodDesc: true,
+  prod_desc: true,
+  question: true,
+  metric: true,
+  prompt: true,
 };
 
 const EMAIL_KEYS: Record<string, true> = {
@@ -1535,9 +1590,14 @@ function overlayRecord(
         continue;
       }
     }
-    if (key === "sku" && typeof value === "string" && value.trim()) {
-      if (str(obj.product) || (str(obj.key) && str(obj.key) !== value)) {
-        out[key] = overlaySku(value);
+    if ((key === "sku" || key === "prod") && typeof value === "string" && value.trim()) {
+      out[key] = overlaySku(value);
+      continue;
+    }
+    if (key === "product" && typeof value === "string" && value.trim()) {
+      const rawProduct = str(value);
+      if (rawProduct && rawProduct !== "bi" && rawProduct !== "crm" && rawProduct !== "collections") {
+        out[key] = overlaySku(rawProduct);
         continue;
       }
     }

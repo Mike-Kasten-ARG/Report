@@ -2,7 +2,14 @@
  * Ask Mike drawer subtitle — Demo/scope line without broken "salesman all".
  */
 
-import { DEMO_COMPANY_NAME, overlaySalesmanQueryValue } from "../demo/overlay";
+import {
+  DEMO_COMPANY_NAME,
+  overlayCustomerName,
+  overlayProductLineAlias,
+  overlaySalesmanQueryValue,
+  overlaySku,
+  overlayVendorName,
+} from "../demo/overlay";
 import { resolveClientDemoMode } from "../demo/sessionFlag";
 import { isWhyDownContext, type WhyDownContext } from "../bi/whyDown";
 
@@ -94,19 +101,21 @@ export function formatAskMikeScopeNote(input: {
   if (!isAll(branch)) bits.push(branch);
 
   const productLine = String(input.productLine || "").trim();
-  if (!isAll(productLine)) bits.push(productLine);
+  if (!isAll(productLine)) bits.push(input.demoMode ? overlayProductLineAlias(productLine) : productLine);
 
   const priceGroup = String(input.priceGroup || "").trim();
-  if (!isAll(priceGroup)) bits.push(priceGroup);
+  if (!isAll(priceGroup)) bits.push(input.demoMode ? overlayProductLineAlias(priceGroup) : priceGroup);
 
   const customer = String(input.customer || "").trim();
-  if (customer && !isAll(customer)) bits.push(customer);
+  if (customer && !isAll(customer)) {
+    bits.push(input.demoMode && !/^\d+$/.test(customer) ? overlayCustomerName(customer) : customer);
+  }
 
   const vendor = String(input.vendor || "").trim();
-  if (vendor && !isAll(vendor)) bits.push(vendor);
+  if (vendor && !isAll(vendor)) bits.push(input.demoMode ? overlayVendorName(vendor) : vendor);
 
   const product = String(input.product || "").trim();
-  if (product && !isAll(product)) bits.push(product);
+  if (product && !isAll(product)) bits.push(input.demoMode ? overlaySku(product) : product);
 
   if (why && why.entityKind === "customer") {
     const named = String(why.entityName || why.entityId || why.customer || "").trim();

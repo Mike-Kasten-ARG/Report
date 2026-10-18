@@ -2,6 +2,7 @@ import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 import { sessionDemoEnabled } from "./demo/session";
+import { resolveDemoSkuFilter } from "./demo/resolveIdentityFilter";
 import { parseInvoiceYearMonth } from "./invoiceSalesmanResolve";
 
 const PAGE_SIZE_MAX = 100;
@@ -22,7 +23,11 @@ function num(value: unknown) {
 
 export async function loadInvoiceDrilldown(
   request: Request,
-  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
+  options?: {
+    allRows?: boolean;
+    salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
+    skuAlreadyDecoded?: boolean;
+  }
 ) {
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
@@ -37,7 +42,11 @@ export async function loadInvoiceDrilldown(
   const metric = emptyToNull(searchParams.get("metric")) || "invoices";
   const state = emptyToNull(searchParams.get("state"));
   const shipVia = emptyToNull(searchParams.get("shipVia"));
-  const product = emptyToNull(searchParams.get("product"));
+  const productRaw = emptyToNull(searchParams.get("product"));
+  const product =
+    productRaw && !(options && options.skuAlreadyDecoded)
+      ? await resolveDemoSkuFilter(productRaw, companyTag)
+      : productRaw;
   const vendor = emptyToNull(searchParams.get("vendor"));
   const invoice = emptyToNull(searchParams.get("invoice"));
   const period = emptyToNull(searchParams.get("period"));

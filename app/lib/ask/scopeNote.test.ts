@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { overlaySalesmanName } from "../demo/overlay";
+import { overlayProductLineAlias, overlaySalesmanName, overlaySku } from "../demo/overlay";
 import { whyDownContextFromFilters } from "../bi/whyDown";
 import { askMikeDemoEnabled, formatAskMikeScopeNote } from "./scopeNote";
 
@@ -57,6 +57,18 @@ test("Ask Mike Demo scope note skips all-filters and overlays Why salesman", fun
   });
   assert.equal(sidebar, "Mike's Supply House · 2026 · Sep · " + overlaySalesmanName("NATHAN WEISS"));
   assert.equal(sidebar.indexOf("NATHAN"), -1);
+
+  const brands = formatAskMikeScopeNote({
+    demoMode: true,
+    year: "2026",
+    month: "9",
+    productLine: "AMAZON",
+    product: "3M-1700-3/4X60FT",
+  });
+  assert.equal(brands.indexOf("AMAZON"), -1);
+  assert.equal(brands.indexOf("3M"), -1);
+  assert.ok(brands.indexOf(overlayProductLineAlias("AMAZON")) >= 0);
+  assert.ok(brands.indexOf(overlaySku("3M-1700-3/4X60FT")) >= 0);
 });
 
 test("Ask Mike Demo subtitle gate prefers cookie over a stale session flag", function () {

@@ -222,6 +222,22 @@ export function resetProductLineAliasMapForTests() {
   current.map = {};
   current.toAlias = {};
   fallbackSlot = emptySlot();
+  rememberedCandidates = null;
+}
+
+/** Last warehouse candidate list from loadProductLineCandidates. Overlay/SKU prefix use only. */
+let rememberedCandidates: string[] | null = null;
+
+export function rememberProductLineCandidates(rows: string[] | null | undefined) {
+  rememberedCandidates = Array.isArray(rows) ? rows.slice() : null;
+}
+
+export function peekRememberedProductLineCandidates(): string[] | null {
+  return rememberedCandidates;
+}
+
+export function resetRememberedProductLineCandidatesForTests() {
+  rememberedCandidates = null;
 }
 
 export function peekDecodedProductLine(alias: string): string {
