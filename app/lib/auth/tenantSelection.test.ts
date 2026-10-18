@@ -108,6 +108,11 @@ test("jwt update ignores tenantSelection that is not all or a membership uuid", 
     "Master forged all keeps previous"
   );
   assert.equal(
+    sanitizeJwtTenantSelection(YB, [CPG, BF], CPG, { isMaster: true }),
+    YB,
+    "Master may select a uuid that is not in memberships"
+  );
+  assert.equal(
     sanitizeJwtTenantSelection("all", [CPG, BF], CPG, { forceDemo: true }),
     CPG,
     "Demo forged all keeps previous"

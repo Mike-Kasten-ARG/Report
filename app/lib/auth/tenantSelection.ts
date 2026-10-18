@@ -136,6 +136,7 @@ export function sanitizeJwtTenantSelection(
     return ALL_TENANTS_SELECTION;
   }
   if (!isUuid(raw)) return prev;
+  if (opts && opts.isMaster) return raw;
   for (let i = 0; i < ids.length; i++) {
     if (str(ids[i]) === raw) return raw;
   }

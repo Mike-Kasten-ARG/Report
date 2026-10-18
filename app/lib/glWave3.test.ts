@@ -15,15 +15,16 @@ import {
   type GlPeriod,
 } from "./glLib";
 import { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA } from "./glCopy";
-import { requireGlRead, requireGlWrite } from "./glScope";
+import { glScopeCustomer, requireGlRead, requireGlWrite } from "./glScope";
 import { defaultBsLayout, defaultPlLayout } from "./glStatement";
 import {
   packageBudgetEmptyLinesMessage,
   packageBudgetMissingMessage,
   packageBudgetNotFoundMessage,
 } from "./glStatementPackageBudget";
+import { ALL_TENANTS_LABEL } from "./tenantScopeConstants";
 import { budgetEmptyMessage } from "./glBudget/allocate";
-import { PICK_ONE_TENANT, TENANT_NOT_IN_MEMBERSHIPS, setTenantScopeReadersForTests } from "./tenant-scope";
+import { buildTenantScope, PICK_ONE_TENANT, TENANT_NOT_IN_MEMBERSHIPS, setTenantScopeReadersForTests } from "./tenant-scope";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
@@ -346,4 +347,18 @@ test("Wave 3 owns nte_glb IS-row dedupe and the tenant-scoped group join", funct
   assert.match(glLib, /ILIKE '%trial balance%'/);
   assert.match(store, /ILIKE '%trial balance%'/);
   assert.doesNotMatch(glLib, /DISTINCT ON \(TRIM\(b\.tenant_id/);
+});
+
+test("Saved-for / budgets customer uses the active tenant or combined label", function () {
+  const cpg = glScopeCustomer(buildTenantScope({ tenants: [CPG], mode: "single" }));
+  assert.equal(cpg.companyTag, "cpg");
+  assert.equal(cpg.displayLabel, "CPG");
+  const combined = glScopeCustomer(buildTenantScope({ tenants: [CPG, BF], mode: "combined" }));
+  assert.equal(combined.displayLabel, ALL_TENANTS_LABEL);
+  assert.equal(combined.companyTag, "");
+  const layout = read("app/api/gl/statements/layout/route.ts");
+  const budgets = read("app/api/gl/budgets/route.ts");
+  assert.match(layout, /glScopeCustomer\(scoped\.scope\)/);
+  assert.match(budgets, /glScopeCustomer\(scoped\.scope\)/);
+  assert.doesNotMatch(layout, /customerFrom\(scoped\.tenant\)/);
 });

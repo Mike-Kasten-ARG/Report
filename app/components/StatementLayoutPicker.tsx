@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import { querySuffix, tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import type { StatementLayoutKind } from "../lib/glStatementLayout";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 
@@ -33,7 +33,7 @@ export default function StatementLayoutPicker({
     function () {
       let cancelled = false;
       setCustomer("");
-      fetch("/api/gl/statements/layout?kind=" + kind)
+      fetch("/api/gl/statements/layout" + querySuffix(new URLSearchParams({ kind: kind }), tenantId))
         .then(function (res) {
           return res.json();
         })
@@ -58,7 +58,7 @@ export default function StatementLayoutPicker({
     if (!id || id === activeId) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/gl/statements/layout", {
+      const res = await fetch("/api/gl/statements/layout" + querySuffix(new URLSearchParams(), tenantId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: id }),

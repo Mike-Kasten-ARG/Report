@@ -36,7 +36,9 @@ export default function TenantSwitcher({
   const forceDemo = !!(user && user.forceDemo);
   const currentTenantId = (user && user.tenantId) || "";
   const showAll = !isMaster && !forceDemo && !demoMode && tenants.length > 1;
-  const selected = urlTenant || (showAll && (!user || user.tenantSelection === ALL_TENANTS_SELECTION) ? ALL_TENANTS_SELECTION : currentTenantId);
+  const selected = isMaster
+    ? currentTenantId
+    : urlTenant || (showAll && (!user || user.tenantSelection === ALL_TENANTS_SELECTION) ? ALL_TENANTS_SELECTION : currentTenantId);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -82,7 +84,7 @@ export default function TenantSwitcher({
         tenantId: payload.tenantId || next,
         tenantSelection: payload.tenantSelection || next,
       });
-      applyTenantToSearchParams(params, next);
+      applyTenantToSearchParams(params, isMaster ? "" : next);
     }
     const qs = params.toString();
     router.replace(pathname + (qs ? "?" + qs : ""));

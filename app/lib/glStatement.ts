@@ -17,7 +17,7 @@
  */
 
 import {
-  classifyGlBooksVariance,
+  classifyStatementBooksVariance,
   glBooksStatusLabel,
   glBooksVariance,
   moneyToCents,
@@ -384,7 +384,7 @@ export function defaultPlLayout(): StatementLayout {
         "rebates",
       ]),
       header("cos-h", "Cost of sales", "cos"),
-      line({ id: "cogs", label: "Cost of goods", sectionId: "cos", groupCodes: ["COS", "COGS", "CGS", "OTHCOGS"] }),
+      line({ id: "cogs", label: "Cost of goods", sectionId: "cos", groupCodes: ["COS", "COGS", "CGS"] }),
       line({ id: "freight-in", label: "Freight in", sectionId: "cos", groupCodes: ["FRTIN"] }),
       line({ id: "freight-out", label: "Freight out", sectionId: "cos", groupCodes: ["FRTOUT", "FREIGHT"] }),
       line({ id: "shrink", label: "Inventory shrink", sectionId: "cos", groupCodes: ["INV SHR", "INV-SHR"] }),
@@ -419,11 +419,11 @@ export function defaultPlLayout(): StatementLayout {
       line({ id: "other-pl", label: "Other P&L", sectionId: "other", groupCodes: [] }),
       line({
         id: "exclude-ni",
-        label: "Reconciling items (excluded from net income)",
+        label: "Reconciling items",
         sectionId: "other",
-        groupCodes: [],
+        groupCodes: ["OTHCOGS"],
       }),
-      total("net-income", "Net income", "net", ["gross-profit", "neg-opex", "other-pl"]),
+      total("net-income", "Net income", "net", ["gross-profit", "neg-opex", "other-pl", "exclude-ni"]),
     ],
   };
 }
@@ -573,7 +573,7 @@ function catchAllId(kind: StatementKind, statement: string, groupCode: string) {
 
 export function plLineNiSign(lineId: string): 1 | -1 | 0 {
   const id = String(lineId || "");
-  if (id === "exclude-ni") return 0;
+  if (id === "exclude-ni") return 1;
   const expense = [
     "cogs",
     "freight-in",
@@ -750,7 +750,6 @@ export function buildStatement(opts: {
   const acc: Record<AccKey, StatementAcc> = {};
   const unmapped: string[] = [];
   let leftoverIncomeSummaryYtd = 0;
-  let tbPlCurrent = 0;
   let tbPlYtd = 0;
   let tbPlPrior = 0;
 
@@ -769,7 +768,6 @@ export function buildStatement(opts: {
 
     const niSign = plLineNiSign(resolveLineId("pl", row.groupCode, row.glNum, row.statement, mapping));
     if (row.statement !== "BS" && niSign) {
-      if (isCurrentYear && row.period === asOf.period) tbPlCurrent += row.amount * niSign;
       if (isCurrentYear && row.period <= asOf.period) tbPlYtd += row.amount * niSign;
       if (isPrior && row.period <= asOf.period) tbPlPrior += row.amount * niSign;
     }
@@ -837,7 +835,7 @@ export function buildStatement(opts: {
     const def = layout.lines[i];
     let money = emptyMoney();
     if (def.id === "current-year-ni") {
-      money = finishMoney(tbPlCurrent, tbPlYtd, tbPlPrior, null);
+      money = finishMoney(tbPlYtd, tbPlYtd, tbPlPrior, null);
     } else if (def.kind === "line") {
       money = byLine[def.id] || emptyMoney();
       if (def.sign === -1) {
@@ -961,14 +959,14 @@ function bsRecon(
     return emptyRecon("incomplete", "No balance-sheet activity for this period.");
   }
   const books = glBooksVariance(a, le);
-  const status = classifyGlBooksVariance(books);
+  const status = classifyStatementBooksVariance(books);
   return {
     status: status,
     label: glBooksStatusLabel(status),
     note:
       status === "reconciled"
-        ? "Assets equal liabilities + equity + current-year net income within 0.1%."
-        : "Assets do not equal liabilities + equity + current-year net income within 0.1%.",
+        ? "Assets equal liabilities + equity + current-year net income within $1."
+        : "Assets do not equal liabilities + equity + current-year net income within $1.",
     netIncome: ni,
     incomeSummary: le,
     difference: centsMoney(books.variance),
@@ -990,14 +988,14 @@ function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): Sta
     };
   }
   const books = glBooksVariance(ni, incomeSummaryYtd);
-  const status = classifyGlBooksVariance(books);
+  const status = classifyStatementBooksVariance(books);
   return {
     status: status,
     label: glBooksStatusLabel(status),
     note:
       status === "reconciled"
-        ? "Net income ties to Income Summary within 0.1%."
-        : "Net income does not tie to Income Summary within 0.1%. Open Mapping to place unmapped or misclassified accounts.",
+        ? "Net income ties to Income Summary within $1."
+        : "Net income does not tie to Income Summary within $1. Open Mapping to place unmapped or misclassified accounts.",
     netIncome: ni,
     incomeSummary: incomeSummaryYtd,
     difference: centsMoney(ni - incomeSummaryYtd),

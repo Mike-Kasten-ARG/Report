@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { requireGlRead, requireGlWrite } from "../../../../lib/glScope";
-import { tenantDisplayLabel } from "../../../../lib/auth/tenantFilter";
+import { glScopeCustomer, requireGlRead, requireGlWrite } from "../../../../lib/glScope";
 import { emptyMapping } from "../../../../lib/glStatement";
 import { parseStatementLayoutKind } from "../../../../lib/glStatementLayout";
 import {
@@ -16,18 +15,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function customerFrom(tenant: { tenantId: string; tenantName?: string; tenantCompanyTag?: string } | null) {
-  if (!tenant || !tenant.tenantId) return null;
-  const companyTag = String(tenant.tenantCompanyTag || "").trim();
-  const name = String(tenant.tenantName || "").trim();
-  return {
-    tenantId: tenant.tenantId,
-    name: name,
-    companyTag: companyTag,
-    displayLabel: tenantDisplayLabel({ name: name, companyTag: companyTag }),
-  };
-}
-
 export async function GET(request: Request) {
   try {
     const scoped = await requireGlRead(request);
@@ -37,7 +24,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const kind = parseStatementLayoutKind(url.searchParams.get("kind"));
     const id = String(url.searchParams.get("id") || "").trim();
-    const customer = customerFrom(scoped.tenant);
+    const customer = glScopeCustomer(scoped.scope);
     if (id) {
       const saved = await loadStatementLayout(tenantId, id);
       if (!saved || saved.kind !== kind) {

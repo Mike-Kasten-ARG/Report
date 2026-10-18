@@ -11,8 +11,10 @@ import ExportButtons from "../../../components/ExportButtons";
 import KPICard from "../../../components/KPICard";
 import StatementChrome from "../../../components/StatementChrome";
 import { UiEmpty, UiError } from "../../../components/UiStates";
+import { querySuffix } from "../../../lib/auth/tenantFilter";
 import { formatBudgetCompareValue, type GlBudgetPackageRef, type GlBudgetScope, type GlBudgetVersionCompareRow, type GlBudgetVersionKind } from "../../../lib/glBudget/prefs";
 import { fmtAcct, fmtPct } from "../../../lib/glFormat";
+import { useSelectedTenantId } from "../../../lib/useTenantScope";
 
 type Budget = {
   id: string;
@@ -52,6 +54,7 @@ const emptyCatalog: BudgetScopeCatalog = {
 export default function GlBudgetDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const tenantId = useSelectedTenantId();
   const id = String((params && (params.id as string)) || "");
   const [budget, setBudget] = useState<Budget | null>(null);
   const [kpis, setKpis] = useState<any>(null);
@@ -71,8 +74,9 @@ export default function GlBudgetDetailPage() {
   const [insufficientData, setInsufficientData] = useState(false);
 
   async function loadDetail(budgetId: string, compare?: string) {
-    const qs = compare ? "?compare=" + encodeURIComponent(compare) : "";
-    const res = await fetch("/api/gl/budgets/" + budgetId + qs);
+    const params = new URLSearchParams();
+    if (compare) params.set("compare", compare);
+    const res = await fetch("/api/gl/budgets/" + budgetId + querySuffix(params, tenantId));
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Failed to load budget");
     setBudget(data.budget);
@@ -92,7 +96,7 @@ export default function GlBudgetDetailPage() {
       if (!id) return;
       setLoading(true);
       setError(null);
-      Promise.all([loadDetail(id, compareId), fetch("/api/gl/budgets").then(function (r) { return r.json(); })])
+      Promise.all([loadDetail(id, compareId), fetch("/api/gl/budgets" + querySuffix(new URLSearchParams(), tenantId)).then(function (r) { return r.json(); })])
         .then(function (res) {
           const list = res[1];
           if (list && list.catalog) {
@@ -110,7 +114,7 @@ export default function GlBudgetDetailPage() {
           setLoading(false);
         });
     },
-    [id, compareId]
+    [id, compareId, tenantId]
   );
 
   const groups = useMemo(

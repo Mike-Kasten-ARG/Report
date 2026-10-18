@@ -575,12 +575,20 @@ test("yb FY2026 P09 Inform IS catch-all is NI YTD 1,971,839.21 and stays off the
         groupCode: "COS",
         bals: balsAt({ p8: 16600969.19, p9: 19105905.28 }),
       })
-    )
+    ),
+    source({
+      tenantId: "yb",
+      glNum: "5099",
+      groupCode: "OTHCOGS",
+      bals: balsAt({ p9: 6229.47 }),
+    })
   );
   const loaded = periodsFromGlBalanceRows(rows, 2026, 2);
   const pl = buildStatement({ kind: "pl", periods: loaded.periods, year: 2026, month: 9 });
+  assert.equal(defaultLineIdForGroup("pl", "OTHCOGS"), "exclude-ni");
   assert.equal(lineMoney(pl, "sales-product", "current"), 3206074.18);
   assert.equal(lineMoney(pl, "cogs", "current"), 2504936.09);
+  assert.equal(lineMoney(pl, "exclude-ni", "ytd"), 6229.47);
   assert.equal(lineMoney(pl, "income-summary", "ytd"), 0);
 });
 

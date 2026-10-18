@@ -16,7 +16,9 @@ import {
   type TenantScope,
 } from "./tenant-scope";
 import { TenantAuthError, type SessionTenant } from "./auth/sessionTenant";
+import { tenantDisplayLabel } from "./auth/tenantFilter";
 import { GL_ALIGN_BANNER } from "./glCopy";
+import { ALL_TENANTS_LABEL } from "./tenantScopeConstants";
 
 export { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA } from "./glCopy";
 
@@ -104,6 +106,33 @@ export function glWriteIdentity(scoped: { load: GlLoadScope; tenant: SessionTena
     tenantId: scoped.load.primaryId,
     companyTag: scoped.load.primaryTag,
     tenantName: (scoped.tenant && scoped.tenant.tenantName) || scoped.load.primaryTag,
+  };
+}
+
+/** Saved-for / budgets company chip: active tenant, or the combined label — never an arbitrary member. */
+export function glScopeCustomer(scope: TenantScope): {
+  tenantId: string;
+  name: string;
+  companyTag: string;
+  displayLabel: string;
+} {
+  if (!scope || !scope.tenants || !scope.tenants.length) {
+    return { tenantId: "", name: "", companyTag: "", displayLabel: "" };
+  }
+  if (scope.mode === "combined" || scope.tenants.length > 1) {
+    return {
+      tenantId: "",
+      name: ALL_TENANTS_LABEL,
+      companyTag: "",
+      displayLabel: ALL_TENANTS_LABEL,
+    };
+  }
+  const primary = scope.primary;
+  return {
+    tenantId: primary.id,
+    name: primary.name,
+    companyTag: primary.tag,
+    displayLabel: tenantDisplayLabel({ name: primary.name, companyTag: primary.tag }),
   };
 }
 

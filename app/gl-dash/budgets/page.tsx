@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import BudgetScopeBar, { type BudgetScopeCatalog } from "../../components/BudgetScopeBar";
 import BudgetVersionBar from "../../components/BudgetVersionBar";
@@ -10,7 +10,7 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import StatementChrome from "../../components/StatementChrome";
 import { UiEmpty, UiError } from "../../components/UiStates";
 import { fmtAcct } from "../../lib/glFormat";
-import { tenantLabelFromSession } from "../../lib/auth/tenantFilter";
+import { querySuffix, tenantLabelFromSession } from "../../lib/auth/tenantFilter";
 import {
   budgetScopeLabel,
   budgetVersionLabel,
@@ -64,7 +64,7 @@ export default function GlBudgetsPage() {
   const [insufficientData, setInsufficientData] = useState(false);
 
   async function reload() {
-    const res = await fetch("/api/gl/budgets");
+    const res = await fetch("/api/gl/budgets" + querySuffix(new URLSearchParams(), tenantId));
     const data = await res.json();
     if (data && data.dbError) setError(String(data.dbError));
     if (!res.ok && !Array.isArray(data.budgets)) throw new Error(data.error || "Failed to load budgets");
@@ -79,10 +79,11 @@ export default function GlBudgetsPage() {
         depts: Array.isArray(data.catalog.depts) ? data.catalog.depts : [],
         accounts: Array.isArray(data.catalog.accounts) ? data.catalog.accounts : [],
       });
-      const company = data.catalog.companies && data.catalog.companies[0];
-      if (company && company.tag) {
+      const companies = Array.isArray(data.catalog.companies) ? data.catalog.companies : [];
+      if (companies.length === 1 && companies[0] && companies[0].tag) {
+        const tag = String(companies[0].tag);
         setScope(function (prev) {
-          return prev.company ? prev : Object.assign({}, prev, { company: company.tag });
+          return prev.company ? prev : Object.assign({}, prev, { company: tag });
         });
       }
     }
@@ -103,13 +104,7 @@ export default function GlBudgetsPage() {
   );
 
   const customerLabel = customer || tenantLabelFromSession(data && data.user);
-  const companyLabel = useMemo(
-    function () {
-      const row = catalog.companies[0];
-      return row ? row.label : customer;
-    },
-    [catalog.companies, customer]
-  );
+  const companyLabel = customerLabel;
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();

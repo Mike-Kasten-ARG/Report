@@ -40,11 +40,16 @@ test("Master tenant switch rewrites URL tenant keys and builder label follows sc
   assert.match(constants, /TENANT_REQUEST_PARAM_KEYS/);
   assert.match(switcher, /applyTenantToSearchParams/);
   assert.doesNotMatch(switcher, /params\.set\(TENANT_QUERY_PARAM/);
+  assert.match(switcher, /SELECT_TENANT_API_PATH/);
+  assert.match(switcher, /applyTenantToSearchParams\(params, isMaster \? "" : next\)/);
+  assert.match(switcher, /isMaster\s*\n\s*\? currentTenantId/);
   assert.match(picker, /useSelectedTenantId/);
   assert.match(picker, /tenantLabelFromSession/);
   assert.match(picker, /Saved for \{customerLabel\}/);
   assert.match(picker, /\[kind, tenantId\]/);
+  assert.match(picker, /querySuffix/);
   assert.match(builder, /useSelectedTenantId/);
   assert.match(builder, /tenantLabelFromSession/);
   assert.match(builder, /\[kind, tenantId\]/);
+  assert.match(builder, /querySuffix/);
 });

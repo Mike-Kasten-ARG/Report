@@ -311,12 +311,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!userId) return token;
         const memberships = await listMembershipTenants(userId);
         const membershipIds = allowedIdsFromMemberships(memberships);
+        const previousSelection = token.tenantSelection ? String(token.tenantSelection) : null;
         if ("tenantSelection" in rec) {
-          const previous = token.tenantSelection ? String(token.tenantSelection) : null;
           token.tenantSelection = sanitizeJwtTenantSelection(
             rec.tenantSelection,
             membershipIds,
-            previous,
+            previousSelection,
             { isMaster: isMaster, forceDemo: forceDemo }
           );
         }
@@ -328,7 +328,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           isMaster: isMaster,
           tenantId: nextId,
         });
-        if (!tenant) return token;
+        if (!tenant) {
+          token.tenantSelection = previousSelection;
+          return token;
+        }
         token.tenantId = tenant.id;
         token.tenantCompanyTag = tenant.company_tag;
         token.tenantName = tenant.name;

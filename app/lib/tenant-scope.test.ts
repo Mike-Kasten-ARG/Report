@@ -425,7 +425,7 @@ test("no ?tenant= falls back to jwt tenantSelection as single-tenant CPG", async
   assert.deepEqual(combined.tenantTags, ["bf", "cpg"]);
 });
 
-test("Master ?tenant= for a tenant other than the JWT tenant is 403", async function () {
+test("Master leftover ?tenant= is not membership-gated and stays on the session tenant", async function () {
   setTenantScopeReadersForTests({
     memberships: async function () {
       return [CPG, BF];
@@ -437,28 +437,55 @@ test("Master ?tenant= for a tenant other than the JWT tenant is 403", async func
       return true;
     },
   });
-  await assert.rejects(
-    function () {
-      return resolveTenantScope(session({ isMaster: true }), YB_ID);
-    },
-    function (e: unknown) {
-      assert.ok(e instanceof TenantAuthError);
-      assert.equal((e as TenantAuthError).status, 403);
-      assert.equal((e as TenantAuthError).message, TENANT_NOT_IN_MEMBERSHIPS);
-      return true;
-    }
-  );
-  await assert.rejects(
-    function () {
-      return resolveTenantScope(session({ isMaster: true }), BF_ID);
-    },
-    function (e: unknown) {
-      assert.ok(e instanceof TenantAuthError);
-      assert.equal((e as TenantAuthError).status, 403);
-      return true;
-    }
-  );
-  const same = await resolveTenantScope(session({ isMaster: true }), CPG_ID);
+  const master = session({ isMaster: true, tenantSelection: CPG_ID });
+  const leftover = await resolveTenantScope(master, YB_ID);
+  assert.equal(leftover.mode, "single");
+  assert.deepEqual(leftover.tenantTags, ["cpg"]);
+  const other = await resolveTenantScope(master, BF_ID);
+  assert.deepEqual(other.tenantTags, ["cpg"]);
+  const same = await resolveTenantScope(master, CPG_ID);
   assert.equal(same.mode, "single");
   assert.deepEqual(same.tenantTags, ["cpg"]);
+
+  setSessionAuthForTests(async function () {
+    return { user: master };
+  });
+  const api = await requireApiTenantScope(req("/api/gl/statements", "tenant=" + YB_ID));
+  assert.equal(api.ok, true);
+  if (api.ok) {
+    assert.equal(api.scope.mode, "single");
+    assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+  }
+});
+
+test("single-tenant user without ?tenant= stays on their own tenant", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const only = session({
+    isMaster: false,
+    tenantSelection: null,
+    tenantId: CPG_ID,
+    allowedTenantIds: [CPG_ID],
+  });
+  const scope = await resolveTenantScope(only, null);
+  assert.equal(scope.mode, "single");
+  assert.deepEqual(scope.tenantTags, ["cpg"]);
+  setSessionAuthForTests(async function () {
+    return { user: only };
+  });
+  const api = await requireApiTenantScope(req("/api/gl/statements/bs"));
+  assert.equal(api.ok, true);
+  if (api.ok) {
+    assert.equal(api.scope.mode, "single");
+    assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+  }
 });

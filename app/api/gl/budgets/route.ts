@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { tenantDisplayLabel } from "../../../lib/auth/tenantFilter";
 import { loadCoaAlignment } from "../../../lib/glCoaAlign";
-import { GL_INSUFFICIENT_DATA, glWriteIdentity, requireGlRead, requireGlWrite, withGlAlign } from "../../../lib/glScope";
+import { GL_INSUFFICIENT_DATA, glScopeCustomer, glWriteIdentity, requireGlRead, requireGlWrite, withGlAlign } from "../../../lib/glScope";
 import { glBudgetDbSetupError, glBudgetPrefsColumnsReady, isGlBudgetSetupError } from "../../../lib/glBudget/schema";
 import {
   GL_BUDGET_SCOPE_KINDS,
@@ -21,10 +21,11 @@ export async function GET(request: Request) {
   const scoped = await requireGlRead(request);
   if (!scoped.ok) return scoped.response;
   try {
-    const companyTag = scoped.load.primaryTag;
+    const customer = glScopeCustomer(scoped.scope);
+    const companyTag = customer.companyTag || scoped.load.primaryTag;
     const display = {
       companyTag: companyTag,
-      name: (scoped.tenant && scoped.tenant.tenantName) || companyTag,
+      name: customer.name || companyTag,
     };
     const [budgets, catalog, prefsReady] = await Promise.all([
       listGlBudgets(scoped.load.tenantIds),
@@ -59,14 +60,7 @@ export async function GET(request: Request) {
           scopeKinds: GL_BUDGET_SCOPE_KINDS,
           insufficientData: empty,
           insufficientDataLabel: empty ? GL_INSUFFICIENT_DATA : null,
-          customer: {
-            tenantId: scoped.load.primaryId,
-            companyTag: companyTag,
-            displayLabel: tenantDisplayLabel({
-              companyTag: companyTag,
-              name: (scoped.tenant && scoped.tenant.tenantName) || companyTag,
-            }),
-          },
+          customer: customer,
           catalog: {
             companies: scoped.scope.tenants.map(function (row) {
               return {
