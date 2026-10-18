@@ -94,6 +94,7 @@ export async function GET(request: Request) {
             AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
             AND ${nteScopeFrag("h", scope)}
           WHERE 1=1
+            AND TRIM(h.tenant_id::text) = COALESCE(${customerTenantTag}::text, TRIM(h.tenant_id::text))
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
             AND ${nteScopeFrag("d", scope)}
             AND h.inv_date IS NOT NULL
@@ -103,7 +104,6 @@ export async function GET(request: Request) {
             )
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${customer})
-            AND (${customerTenantTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${customerTenantTag})
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -138,6 +138,7 @@ export async function GET(request: Request) {
             AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
             AND ${nteScopeFrag("h", scope)}
           WHERE 1=1
+            AND TRIM(h.tenant_id::text) = COALESCE(${customerTenantTag}::text, TRIM(h.tenant_id::text))
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
             AND ${nteScopeFrag("d", scope)}
             AND h.inv_date IS NOT NULL
@@ -147,7 +148,6 @@ export async function GET(request: Request) {
             )
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${customer})
-            AND (${customerTenantTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${customerTenantTag})
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))

@@ -310,7 +310,7 @@ test("combined customer variance drill requires tenantTag and filters (tenant, c
   const breakdown = readRepo("app/api/invoice/variance/breakdown/route.ts");
   assert.match(breakdown, /resolveVarianceCustomerTenant/);
   assert.match(breakdown, /customerTenantTag/);
-  assert.match(breakdown, /TRIM\(h\.tenant_id::text\) = \$\{customerTenantTag\}/);
+  assert.match(breakdown, /TRIM\(h\.tenant_id::text\) = COALESCE\(\$\{customerTenantTag\}::text, TRIM\(h\.tenant_id::text\)\)/);
   const ui = readRepo("app/invoice-dash/variance/page.tsx");
   assert.match(ui, /tenantTag=/);
   assert.match(ui, /varianceRowKey/);
