@@ -1,12 +1,6 @@
 import { randomUUID } from "crypto";
 import { getSql } from "../db";
-import {
-  fiscalYearNum,
-  isGlCatchAllGroup,
-  loadGlPeriods,
-  monthLabel,
-  type GlPeriod,
-} from "../glLib";
+import { fiscalYearNum, loadGlPeriods, monthLabel, type GlPeriod } from "../glLib";
 import { emptyMapping, readLineMap } from "./csv";
 import {
   normalizeBudgetScope,
@@ -528,16 +522,13 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
         "desc",
         reports
       FROM public.nte_gl_group
-      -- Same companyTag equality as loadGlPeriods / nte_glb. Ship with IS-row
-      -- dedupe: an unscoped IS lookup can be another tenant's BS row.
-      WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
       ORDER BY LOWER(TRIM(group_code))
     ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
     WHERE (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
     LIMIT 8000
   `;
   const accounts: GlCatalog["accounts"] = [];
-  const accountAt: Record<string, number> = {};
+  const accountSeen: Record<string, boolean> = {};
   const groups: GlCatalog["groups"] = [];
   const groupSeen: Record<string, boolean> = {};
   const years: string[] = [];
@@ -546,15 +537,9 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
     const glNum = str(row.gl_num);
     const groupCode = str(row.group_code);
     const year = str(row.fiscal_year);
-    if (glNum) {
-      const key = glNum.toLowerCase();
-      const prev = accountAt[key];
-      if (prev == null) {
-        accountAt[key] = accounts.length;
-        accounts.push({ glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode });
-      } else if (isGlCatchAllGroup(accounts[prev].groupCode) && !isGlCatchAllGroup(groupCode)) {
-        accounts[prev] = { glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode };
-      }
+    if (glNum && !accountSeen[glNum.toLowerCase()]) {
+      accountSeen[glNum.toLowerCase()] = true;
+      accounts.push({ glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode });
     }
     if (groupCode && !groupSeen[groupCode.toLowerCase()]) {
       groupSeen[groupCode.toLowerCase()] = true;
@@ -620,20 +605,11 @@ export async function attachActuals(
     periods = [];
   }
 
-  const hasSpecificAccount: Record<string, boolean> = {};
-  for (let i = 0; i < periods.length; i++) {
-    const row = periods[i];
-    if (row.glNum && !isGlCatchAllGroup(row.groupCode)) {
-      hasSpecificAccount[row.glNum.toLowerCase() + "|" + row.period] = true;
-    }
-  }
-
   const byAccount: Record<string, { amount: number; label: string; desc: string; group: string }> = {};
   const byGroup: Record<string, { amount: number; label: string }> = {};
   for (let i = 0; i < periods.length; i++) {
     const row = periods[i];
     const aKey = row.glNum.toLowerCase() + "|" + row.period;
-    if (isGlCatchAllGroup(row.groupCode) && row.glNum && hasSpecificAccount[aKey]) continue;
     const gKey = row.groupCode.toLowerCase() + "|" + row.period;
     const label = row.endDate ? monthLabel(row.endDate) : "P" + row.period;
     if (row.glNum) {
