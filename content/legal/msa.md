@@ -1,17 +1,14 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Master Service Agreement (MSA)  
 **Product:** AskMike.AI (askmike.tools)  
 **Provider:** AskMike.AI, an MCubed company  
 **Contact:** info@mcubedbi.net  
-**Status:** Draft outline + full draft terms for counsel hardening  
-**Governing law:** TBD (United States jurisdiction to be selected)
+**Status:** Outline and terms for counsel hardening  
 
 ---
 
-## Purpose of this draft
+## Purpose
 
-This document is a working draft of a B2B SaaS Master Service Agreement for Ask Mike / AskMike.AI. It is intended for review and revision by qualified counsel before any customer execution. Placeholders, bracketed items, and TBD notes must be completed or removed before use.
+This document is a B2B SaaS Master Service Agreement for Ask Mike / AskMike.AI. It is intended for review and revision by qualified counsel before any customer execution.
 
 ---
 
@@ -33,15 +30,14 @@ This document is a working draft of a B2B SaaS Master Service Agreement for Ask 
 14. Suspension  
 15. Publicity  
 16. Export / Sanctions (placeholder)  
-17. Governing Law; Dispute Resolution (TBD)  
+17. Injunctive Relief  
 18. General Provisions  
 19. Order of Precedence  
 
 **Schedules / Attachments (referenced):**  
 - Order Form / Statement of Work  
 - Data Processing Addendum (DPA.md)  
-- Subprocessors list (SUBPROCESSORS.md)  
-- Acceptable Use / Product Terms (if separate — TBD)
+- Subprocessors list (SUBPROCESSORS.md)
 
 ---
 
@@ -79,7 +75,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 **“Software”** means software underlying the Services, including any client components Provider makes available.
 
-**“Usage Data”** means technical and operational data about use of the Services (e.g., logs, performance metrics, feature usage counts) that does not identify Customer’s end customers as such, and that Provider may use to operate, secure, and improve the Services. [Counsel: refine to align with privacy notice / DPA.]
+**“Usage Data”** means technical and operational data about use of the Services (e.g., logs, performance metrics, feature usage counts) that does not identify Customer’s end customers as such, and that Provider may use to operate, secure, and improve the Services.
 
 **“AI Features”** means optional or included features that send prompts or other inputs to third-party large language model APIs (currently assumed OpenAI API) to generate outputs for Authorized Users.
 
@@ -91,9 +87,9 @@ Each a “**Party**” and together the “**Parties**.”
 
 2.2 **Order Forms.** Each Order Form is incorporated into this Agreement. If Customer’s procurement forms conflict with this Agreement, this Agreement controls unless the Order Form expressly states otherwise and is signed by both Parties.
 
-2.3 **Changes.** Provider may modify the Services (including features, UI, and integrations) provided such modifications do not materially degrade core subscribed functionality during a paid term. Material adverse changes may be addressed via notice and, where required by the Order Form, Customer’s termination rights for convenience or for cause as drafted by counsel.
+2.3 **Changes.** Provider may modify the Services (including features, UI, and integrations) provided such modifications do not materially degrade core subscribed functionality during a paid term. Material adverse changes may be addressed via notice and, where required by the Order Form, Customer’s termination rights for convenience or for cause as specified by counsel.
 
-2.4 **Beta / Preview.** Features labeled alpha, beta, preview, or experimental are provided **AS IS**, may be withdrawn at any time, and may be excluded from uptime or support commitments. [Counsel: confirm product labeling.]
+2.4 **Beta / Preview.** Features labeled alpha, beta, preview, or experimental are provided **AS IS**, may be withdrawn at any time, and may be excluded from uptime or support commitments.
 
 ---
 
@@ -127,13 +123,13 @@ Each a “**Party**” and together the “**Parties**.”
 
 5.1 **Fees.** Customer will pay fees set forth in the Order Form. [PLACEHOLDER — pricing model: subscription / usage / seats — to be inserted.]
 
-5.2 **Invoicing.** Unless otherwise stated, fees are invoiced [annually / monthly] in advance and due within [Net 30] days of invoice date. Late amounts may accrue interest at [1.5% per month] or the maximum allowed by law, whichever is less. [Counsel: set commercial defaults.]
+5.2 **Invoicing.** Unless otherwise stated, fees are invoiced [annually / monthly] in advance and due within [Net 30] days of invoice date. Late amounts may accrue interest at [1.5% per month] or the maximum allowed by law, whichever is less.
 
 5.3 **Taxes.** Fees exclude taxes. Customer is responsible for applicable sales, use, VAT, and similar taxes (excluding taxes based on Provider’s net income).
 
-5.4 **No refunds.** Except as expressly stated (e.g., termination for Provider uncured material breach), fees are non-refundable. [Counsel: align with consumer law if any self-serve consumers exist — this MSA targets B2B.]
+5.4 **No refunds.** Except as expressly stated (e.g., termination for Provider uncured material breach), fees are non-refundable.
 
-5.5 **Fee changes.** Provider may change fees upon renewal with at least [30/60] days’ prior notice. [Counsel: set.]
+5.5 **Fee changes.** Provider may change fees upon renewal with at least [30/60] days’ prior notice.
 
 ---
 
@@ -145,7 +141,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 6.3 **Feedback.** Customer may provide suggestions. Provider may use feedback without restriction or obligation, provided Provider does not disclose Customer Confidential Information.
 
-6.4 **AI Outputs.** Subject to third-party model provider terms and Customer’s compliance with this Agreement, Provider does not claim ownership of outputs generated uniquely for Customer from Customer’s prompts solely by virtue of generation; however, outputs may not be unique and similar outputs may be provided to others. Customer is responsible for reviewing AI outputs before reliance. [Counsel: harden allocation of IP in AI outputs; align with OpenAI and other vendor ToS.]
+6.4 **AI Outputs.** Subject to third-party model provider terms and Customer’s compliance with this Agreement, Provider does not claim ownership of outputs generated uniquely for Customer from Customer’s prompts solely by virtue of generation; however, outputs may not be unique and similar outputs may be provided to others. Customer is responsible for reviewing AI outputs before reliance.
 
 6.5 **No training claim in this MSA.** Any statements about whether Customer Data is used to train third-party models are addressed in the AI data-processing one-pager and vendor policies, not as a warranty in this Agreement unless expressly added after verification. [Do not insert ZDR/MAM warranties until confirmed.]
 
@@ -187,7 +183,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 10.1 **Mutual.** Each Party warrants it has authority to enter this Agreement.
 
-10.2 **Provider.** Provider warrants that during the Subscription Term it will provide the Services in a professional manner substantially in accordance with the Documentation. Customer’s exclusive remedy for breach of this warranty is, at Provider’s option, re-performance or a pro-rata refund of prepaid fees for the non-conforming period. [Counsel: optional SLA attachment.]
+10.2 **Provider.** Provider warrants that during the Subscription Term it will provide the Services in a professional manner substantially in accordance with the Documentation. Customer’s exclusive remedy for breach of this warranty is, at Provider’s option, re-performance or a pro-rata refund of prepaid fees for the non-conforming period.
 
 10.3 **Disclaimer.** EXCEPT AS EXPRESSLY STATED, THE SERVICES AND AI FEATURES ARE PROVIDED “AS IS” AND “AS AVAILABLE.” PROVIDER DISCLAIMS ALL IMPLIED WARRANTIES, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT, TO THE MAXIMUM EXTENT PERMITTED BY LAW. PROVIDER DOES NOT WARRANT UNINTERRUPTED OR ERROR-FREE OPERATION, OR THAT AI OUTPUTS WILL MEET CUSTOMER’S REQUIREMENTS.
 
@@ -199,15 +195,13 @@ Each a “**Party**” and together the “**Parties**.”
 
 11.2 **By Customer.** Customer will defend and indemnify Provider against claims arising from: (a) Customer Data; (b) Customer’s unlawful use of the Services or AI Features; (c) Customer’s violation of Section 3; or (d) Customer’s failure to obtain required consents from its end customers.
 
-11.3 [Counsel: consider mutual IP carve-outs and caps interaction with Section 12.]
-
 ---
 
 ## 12. Limitation of Liability
 
 12.1 **Exclusion of damages.** TO THE MAXIMUM EXTENT PERMITTED BY LAW, NEITHER PARTY WILL BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, PUNITIVE, OR LOST PROFITS/REVENUE/GOODWILL/DATA DAMAGES, EVEN IF ADVISED OF THE POSSIBILITY.
 
-12.2 **Cap.** EXCEPT FOR [EXCLUDED CLAIMS — counsel to set: e.g., fees owed; confidentiality breach; IP indemnity; gross negligence/willful misconduct; data breach costs — TBD], EACH PARTY’S TOTAL AGGREGATE LIABILITY UNDER THIS AGREEMENT WILL NOT EXCEED THE AMOUNTS PAID OR PAYABLE BY CUSTOMER TO PROVIDER IN THE [TWELVE (12)] MONTHS PRECEDING THE CLAIM.
+12.2 **Cap.** EACH PARTY’S TOTAL AGGREGATE LIABILITY UNDER THIS AGREEMENT WILL NOT EXCEED THE AMOUNTS PAID OR PAYABLE BY CUSTOMER TO PROVIDER IN THE [TWELVE (12)] MONTHS PRECEDING THE CLAIM.
 
 12.3 **AI Features.** Without limiting the above, Provider’s liability arising from AI Feature outputs is subject to the same cap, and Customer remains responsible for decisions made using such outputs.
 
@@ -217,7 +211,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 ## 13. Term and Termination
 
-13.1 **Term.** This Agreement starts on the Effective Date and continues while any Order Form remains in effect. Each Order Form has a Subscription Term as stated therein and renews as stated (or year-to-year if silent — [counsel set auto-renew defaults]).
+13.1 **Term.** This Agreement starts on the Effective Date and continues while any Order Form remains in effect. Each Order Form has a Subscription Term as stated therein and renews as stated (or year-to-year if silent).
 
 13.2 **Termination for cause.** Either Party may terminate this Agreement or an Order Form for material breach if the breach remains uncured [thirty (30)] days after written notice (or immediately for incurable breach such as payment failure after [10] days’ notice, or violation of Section 3).
 
@@ -237,25 +231,19 @@ Provider may suspend access immediately if: (a) required by law; (b) Customer’
 
 ## 15. Publicity
 
-Neither Party will issue a press release using the other’s name without prior written consent, except Provider may identify Customer as a customer on websites and marketing materials using Customer’s name and logo unless Customer opts out by written notice to info@mcubedbi.net. [Counsel: confirm logo license.]
+Neither Party will issue a press release using the other’s name without prior written consent, except Provider may identify Customer as a customer on websites and marketing materials using Customer’s name and logo unless Customer opts out by written notice to info@mcubedbi.net.
 
 ---
 
 ## 16. Export / Sanctions (PLACEHOLDER)
 
-Customer represents it is not barred under U.S. export or sanctions laws from receiving the Services and will not use the Services in prohibited jurisdictions or for prohibited end uses. [Counsel: expand as needed.]
+Customer represents it is not barred under U.S. export or sanctions laws from receiving the Services and will not use the Services in prohibited jurisdictions or for prohibited end uses.
 
 ---
 
-## 17. Governing Law; Dispute Resolution (TBD — UNITED STATES)
+## 17. Injunctive Relief
 
-17.1 **Governing law.** This Agreement is governed by the laws of the State of [TBD — e.g., Delaware / New York / California], excluding conflict-of-laws rules.
-
-17.2 **Venue.** Exclusive venue for disputes lies in the state or federal courts located in [TBD City/County, State], and each Party consents to personal jurisdiction there.
-
-17.3 **Optional arbitration.** [TBD — counsel to elect litigation vs. AAA arbitration, class action waiver, etc.]
-
-17.4 **Injunctive relief.** Either Party may seek injunctive relief for IP or confidentiality breaches in any court of competent jurisdiction.
+Either Party may seek injunctive relief for IP or confidentiality breaches in any court of competent jurisdiction.
 
 ---
 
@@ -267,7 +255,7 @@ Customer represents it is not barred under U.S. export or sanctions laws from re
 
 18.3 **Assignment.** Neither Party may assign without prior written consent, except to an Affiliate or successor in connection with merger, acquisition, or sale of substantially all assets, provided the assignee assumes this Agreement and is not a direct competitor [optional]. This Agreement binds successors.
 
-18.4 **Notices.** Legal notices to Provider: info@mcubedbi.net (with copy by mail if counsel requires a physical address — **TBD physical address**). Notices to Customer: address/email on the Order Form.
+18.4 **Notices.** Legal notices to Provider: info@mcubedbi.net. Notices to Customer: address/email on the Order Form.
 
 18.5 **Force majeure.** Neither Party is liable for delays beyond reasonable control (excluding payment obligations).
 
@@ -282,7 +270,7 @@ In case of conflict: (1) Order Form (solely for commercial terms expressly state
 
 ---
 
-## Signature block (for executed version — DO NOT EXECUTE THIS DRAFT)
+## Signature block (for executed version — do not execute until completed)
 
 **AskMike.AI, an MCubed company**  
 Signature: _______________________  
@@ -297,4 +285,4 @@ Date: _______________________
 
 ---
 
-*End of MSA draft. Counsel should insert commercial fee schedules, select governing law/venue, align AI IP with vendor ToS, and remove placeholders before customer use.*
+*End of MSA. Counsel should insert commercial fee schedules, select governing law/venue, align AI IP with vendor ToS, and remove placeholders before customer use.*

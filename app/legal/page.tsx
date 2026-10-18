@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Legal · " + LEGAL_BRAND_NAME,
   description:
-    "Draft counsel pack for " +
+    "Legal documents for " +
     LEGAL_BRAND_NAME +
     " / " +
     LEGAL_PRODUCT_NAME +

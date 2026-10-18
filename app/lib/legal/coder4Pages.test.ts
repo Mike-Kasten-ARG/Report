@@ -37,11 +37,12 @@ test("Coder 4 routes exist as dedicated public pages", function () {
   }
 });
 
-test("Coder 4 pages render counsel markdown with the shared draft chrome", function () {
+test("Coder 4 pages render counsel markdown with the shared legal chrome", function () {
   const chrome = readFileSync(join(root, "app/components/LegalDocument.tsx"), "utf8");
   const page = readFileSync(join(root, "app/legal/CounselDocPage.tsx"), "utf8");
   const sources = readFileSync(join(root, "app/lib/legal/markdownSources.ts"), "utf8");
-  assert.match(chrome, /DRAFT FOR COUNSEL REVIEW/);
+  assert.doesNotMatch(chrome, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(chrome, /LEGAL_EFFECTIVE_DATE/);
   assert.match(chrome, /LEGAL_CONTACT_EMAIL/);
   assert.match(page, /LegalDocument title=/);
   assert.match(page, /stripCounselDraftHeading/);
@@ -51,7 +52,7 @@ test("Coder 4 pages render counsel markdown with the shared draft chrome", funct
     const item = CODER4[i];
     assert.match(sources, new RegExp("content/legal/" + item.file.replace(".", "\\.")));
     const src = draftFor(item);
-    assert.match(src, /DRAFT FOR COUNSEL REVIEW/);
+    assert.doesNotMatch(src, /DRAFT FOR COUNSEL REVIEW/);
     assert.match(src, /info@mcubedbi\.net/);
     assert.doesNotMatch(src, /mike@nipseytech\.com/);
     const html = renderLegalMarkdown(stripCounselDraftHeading(src));

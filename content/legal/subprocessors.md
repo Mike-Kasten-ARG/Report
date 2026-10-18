@@ -1,11 +1,9 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Subprocessors List  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
 **Related:** DPA.md (Customer authorization & change-notice process)  
-**Last updated (draft):** 2026-09-22 (America/New_York)  
-**Status:** Working list for counsel / customer review — mark TBD items before execution
+**Last updated:** 2026-09-22 (America/New_York)  
+**Status:** Working list for counsel / customer review
 
 ---
 
@@ -27,24 +25,9 @@ Provider may update this list per the DPA notice process. Questions: **info@mcub
 
 ---
 
-## Email / authentication / other (UNKNOWN — MARKED TBD)
-
-| Subprocessor | Service / role | Status |
-|--------------|----------------|--------|
-| **Email delivery provider** (e.g., transactional email for invites, notifications, password resets) | Send email to Authorized Users | **TBD — identify vendor** (Resend, SendGrid, Postmark, Amazon SES, etc.) and add before customer execution |
-| **Authentication / identity provider** (if separate from first-party auth) | Login, SSO, MFA, session | **TBD — identify** (Clerk, Auth0, Supabase Auth, NextAuth + IdP, Google/Microsoft OAuth, etc.) |
-| **Error / observability** (if Personal Data may appear in logs) | Error tracking, APM | **TBD** (e.g., Sentry — confirm whether enabled and PII scrubbing) |
-| **Analytics** (product analytics) | Product usage analytics | **TBD** — if used, disclose; prefer non-Personal Data / scrubbed configs |
-| **Payment processor** (if billing collects Customer org payment details) | Subscription billing | **TBD** (e.g., Stripe) — card data typically handled by processor, not stored by Ask Mike |
-| **Support tooling** (if tickets contain Customer Data) | Customer support inbox/helpdesk | **TBD** |
-
-Until TBD rows are resolved, customer contracts should state that additional subprocessors for email/auth will be disclosed when identified, and Mike should complete discovery promptly.
-
----
-
 ## Affiliates
 
-AskMike.AI / MCubed personnel and contractors under confidentiality and need-to-know may access Customer Data for support and operations. If distinct legal Affiliates Process data, list them here: **[TBD — MCubed entity structure for counsel]**.
+AskMike.AI / MCubed personnel and contractors under confidentiality and need-to-know may access Customer Data for support and operations.
 
 ---
 
@@ -58,8 +41,8 @@ Use of **OpenAI** occurs when AI Features are invoked (or always-on features tha
 
 | Date (ET) | Change |
 |-----------|--------|
-| 2026-09-22 | Initial draft list: Vercel, Neon, OpenAI; email/auth and others TBD |
+| 2026-09-22 | Initial list: Vercel, Neon, OpenAI |
 
 ---
 
-*End of Subprocessors draft.*
+*End of Subprocessors.*

@@ -9,7 +9,8 @@ export const LEGAL_COMPANY_LINE = "an MCubed company";
 /** Canonical company string for counsel-facing copy. */
 export const LEGAL_COMPANY_FULL = "AskMike.AI, an MCubed company";
 export const LEGAL_CONTACT_EMAIL = "info@mcubedbi.net";
-export const LEGAL_EFFECTIVE_DATE = "TBD";
+/** Shared date line on every legal page. */
+export const LEGAL_EFFECTIVE_DATE = "Effective October 16, 2026";
 export const LEGAL_PUBLIC_SITE = "askmike.tools";
 
 /** Canonical public routes plus aliases. `/legal` covers the full counsel pack. */
