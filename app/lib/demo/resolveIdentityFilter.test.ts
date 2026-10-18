@@ -7,6 +7,7 @@ import {
   overlaySalesmanName,
   overlayVendorName,
   resolveInformCustomer,
+  resolveInformVendor,
   resolveInformWriter,
   DEMO_UNKNOWN_VENDOR,
 } from "./overlay";
@@ -31,6 +32,9 @@ test("Demo reverse-map SQL is unbounded DISTINCT with ORDER BY and no NTE DDL", 
   assert.match(src, /collectDistinctCustomerPairs/);
   assert.match(src, /loadVendorCandidates/);
   assert.match(src, /MAIN\.VNAME/);
+  assert.match(src, /nte_accounting_open_ap/);
+  assert.match(src, /nte_accounting_payments_ap/);
+  assert.match(src, /resolveDemoArQuery/);
 });
 
 test("reverse-map finds a disguised writer/customer past the old 400/4000 caps", function () {
@@ -91,4 +95,15 @@ test("purchasing reverse-map maps disguised vendor/buyer back; real vendor is un
   );
   assert.equal(realVendorIn.vendor, DEMO_UNKNOWN_VENDOR);
   assert.equal(realVendorIn.buyer, realBuyer);
+  assert.equal(
+    resolveDemoPurchasingFields({ vendor: "02641" }, { vendors: [realVendor] }).vendor,
+    "02641"
+  );
+});
+
+test("AP-only vendor aliases invert against the AP name set", function () {
+  const apOnly = ["AETNA", "AFC WIRE/ AD", "ALL STAR LIGHTING"];
+  assert.equal(resolveInformVendor(overlayVendorName("AETNA"), apOnly), "AETNA");
+  assert.equal(resolveInformVendor("AETNA", apOnly), DEMO_UNKNOWN_VENDOR);
+  assert.equal(resolveInformVendor("02641", apOnly), "02641");
 });

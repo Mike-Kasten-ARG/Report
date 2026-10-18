@@ -158,6 +158,10 @@ test("AR Open and Morning Brief success JSON go through demoJson, not raw NextRe
   assert.doesNotMatch(brief, /return NextResponse\.json\(payload\)/);
   assert.doesNotMatch(briefCore, /return NextResponse\.json\(payload\)/);
   assert.doesNotMatch(predict, /return NextResponse\.json\(result\)/);
+  assert.match(arOpen, /resolveDemoArQuery/);
+  assert.match(read("app/api/ar/paid/route.ts"), /resolveDemoArQuery/);
+  assert.match(read("app/api/quotes/route.ts"), /resolveDemoOpenOrderQuery/);
+  assert.match(read("app/api/returns/overview/route.ts"), /resolveDemoReturnsQuery/);
 });
 
 test("BI Demo toggle is not on the wordmark row", function () {

@@ -359,9 +359,14 @@ export function resolveInformBuyer(query: string, candidates?: string[] | null):
 /** SQL sentinel: Demo real-vendor / unknown alias filters match zero warehouse rows. */
 export const DEMO_UNKNOWN_VENDOR = "__demo_unknown_vendor__";
 
+function looksLikeVendorCode(value: string): boolean {
+  return /^\d+$/.test(str(value));
+}
+
 export function resolveInformVendor(query: string, candidates?: string[] | null): string {
   const key = str(query);
   if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
+  if (looksLikeVendorCode(key)) return key;
   if (!Array.isArray(candidates)) return key;
   if (key === DEMO_UNKNOWN_VENDOR) return DEMO_UNKNOWN_VENDOR;
   for (let i = 0; i < candidates.length; i++) {
@@ -960,6 +965,11 @@ function overlayHrefIdentity(value: string): string {
     );
     changed = true;
   }
+  const vendor = params.get("vendor");
+  if (vendor && !looksLikeVendorCode(vendor)) {
+    params.set("vendor", overlayVendorName(vendor));
+    changed = true;
+  }
   if (!changed) return raw;
   const qs = params.toString();
   return qs ? path + "?" + qs : path;
@@ -1300,7 +1310,7 @@ function overlayRecord(
       continue;
     }
     if (key === "selectedVendor" && typeof value === "string" && value.trim()) {
-      out[key] = overlayVendorName(value);
+      out[key] = looksLikeVendorCode(value) ? value : overlayVendorName(value);
       continue;
     }
     if (key === "selectedCustomer" && typeof value === "string" && value.trim()) {
@@ -1632,7 +1642,8 @@ function overlayRecord(
         continue;
       }
       if (isVendorish(obj)) {
-        out[key] = overlayVendorName(str(obj.vendor) || value);
+        const vendorKey = str(obj.vendor);
+        out[key] = overlayVendorName(looksLikeVendorCode(vendorKey) ? value : vendorKey || value);
         continue;
       }
       if (isCustomerish(obj)) {

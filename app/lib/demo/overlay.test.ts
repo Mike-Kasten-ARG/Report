@@ -1218,7 +1218,24 @@ test("disguised Returns customer filter value maps back to the real name", funct
   assert.equal(resolveInformVendor(overlayVendorName("EATONCORPORATION"), ["EATONCORPORATION", "3M"]), "EATONCORPORATION");
   assert.equal(resolveInformVendor("EATONCORPORATION", ["EATONCORPORATION", "3M"]), DEMO_UNKNOWN_VENDOR);
   assert.equal(resolveInformVendor(overlayVendorName("EATONCORPORATION")), overlayVendorName("EATONCORPORATION"));
+  assert.equal(resolveInformVendor("02641", ["3M", "AETNA"]), "02641");
   assert.equal(resolveInformBuyer(overlaySalesmanName("Pat"), ["Pat", "Lee"]), "Pat");
+});
+
+test("Demo vendor codes stay on selectedVendor, scorecard, and AP hrefs", function () {
+  const payload = applyDemoOverlay({
+    selectedVendor: "02641",
+    selected: { vendor: "02641", name: "3M", score: 88 },
+    hrefs: { ap: "/ar-ap-dash/ap-open?vendor=02641" },
+    vendors: ["3M", "AETNA"],
+  });
+  assert.equal(payload.selectedVendor, "02641");
+  assert.equal(payload.selected.vendor, "02641");
+  assert.equal(payload.selected.name, overlayVendorName("3M"));
+  assert.equal(payload.hrefs.ap, "/ar-ap-dash/ap-open?vendor=02641");
+  assert.deepEqual(payload.vendors, [overlayVendorName("3M"), overlayVendorName("AETNA")]);
+  const named = applyDemoOverlay({ selectedVendor: "3M" });
+  assert.equal(named.selectedVendor, overlayVendorName("3M"));
 });
 
 function hrefCustomerParam(href: string): string {

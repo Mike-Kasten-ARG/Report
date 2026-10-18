@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { parseYearMonth } from "../lib/parseYearMonth";
-import { DEMO_UNKNOWN_VENDOR, overlaySalesmanName, overlayVendorName } from "../lib/demo/overlay";
+import { DEMO_UNKNOWN_VENDOR, overlayCustomerName, overlaySalesmanName, overlayVendorName } from "../lib/demo/overlay";
 import { overlayProductLineAlias } from "../lib/demo/productLineAlias";
 import { readHandlerResponse } from "../lib/auth/salesmanScopeRouteHarness";
 
@@ -17,8 +17,56 @@ async function resetCaches() {
 }
 
 const REAL_VENDORS = ["3M", "ABB", "KRALOY", "LITTELFUSE, INC / AD"];
+const AP_ONLY_VENDORS = ["AETNA", "AFC WIRE/ AD", "ALL STAR LIGHTING"];
+const VENDOR_CODE = "02641";
+const REAL_CUSTOMER = "PINNACLEELECTRIC";
+const REAL_CUST_NUM = "0000189";
 const PRODUCT_LINES = ["3M", "AMAZON", "ABB"];
 const PRICE_GROUPS = ["APELIO"];
+
+function scorecardPeer(vendor: string, name: string) {
+  return {
+    vendor: vendor,
+    name: name,
+    sales: 100,
+    gp: 20,
+    lines: 2,
+    ytd: 100,
+    lytd: 80,
+    orig_qty: 10,
+    bo_qty: 0,
+    return_sales: 0,
+    growth: 20,
+    growth_pct: 25,
+    gp_pct: 20,
+    fill_pct: 100,
+    return_pct: 0,
+    s0: 10,
+    g0: 2,
+    sly0: 8,
+    gly0: 1,
+    s1: 0,
+    g1: 0,
+    sly1: 0,
+    gly1: 0,
+    s2: 0,
+    g2: 0,
+    sly2: 0,
+    gly2: 0,
+    s3: 0,
+    g3: 0,
+    sly3: 0,
+    gly3: 0,
+    s4: 0,
+    g4: 0,
+    sly4: 0,
+    gly4: 0,
+    s5: 0,
+    g5: 0,
+    sly5: 0,
+    gly5: 0,
+  };
+}
 
 type SqlCall = { strings: string[]; values: unknown[] };
 const sqlCalls: SqlCall[] = [];
@@ -83,14 +131,55 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       return { label: label };
     });
   }
+  if (/cust_num/i.test(sqlText) && /as name/i.test(sqlText)) {
+    return [{ cust_num: REAL_CUST_NUM, name: REAL_CUSTOMER }];
+  }
+  if (/SELECT DISTINCT/i.test(sqlText) && /nte_accounting_open_ar/i.test(sqlText) && /as label/i.test(sqlText)) {
+    return [{ label: REAL_CUSTOMER }];
+  }
+  if (/SELECT DISTINCT/i.test(sqlText) && /nte_accounting_open_ap/i.test(sqlText) && /as label/i.test(sqlText)) {
+    return AP_ONLY_VENDORS.map(function (label) {
+      return { label: label };
+    });
+  }
+  if (/SELECT DISTINCT/i.test(sqlText) && /nte_accounting_payments_ap/i.test(sqlText) && /as label/i.test(sqlText)) {
+    return AP_ONLY_VENDORS.map(function (label) {
+      return { label: label };
+    });
+  }
   if (/PRIMARY\.VENDOR/i.test(sqlText) && /as label/i.test(sqlText)) {
     return REAL_VENDORS.map(function (label) {
       return { label: label };
     });
   }
-  const vendor = boundNeedle(values, REAL_VENDORS.concat([DEMO_UNKNOWN_VENDOR]));
+  if (/PRIMARY\.VENDOR/i.test(sqlText) && /as vendor/i.test(sqlText) && /GROUP BY line\.vendor/i.test(sqlText)) {
+    const vendor = boundNeedle(values, [VENDOR_CODE, DEMO_UNKNOWN_VENDOR].concat(REAL_VENDORS));
+    if (vendor === DEMO_UNKNOWN_VENDOR) return [];
+    if (!vendor || vendor === VENDOR_CODE) return [scorecardPeer(VENDOR_CODE, "3M")];
+    return [];
+  }
+  if (/nte_accounting_open_ap/i.test(sqlText)) {
+    const vendor = boundNeedle(values, AP_ONLY_VENDORS.concat([VENDOR_CODE, DEMO_UNKNOWN_VENDOR]));
+    if (vendor === DEMO_UNKNOWN_VENDOR) return [];
+    if (!vendor || vendor === "ALL STAR LIGHTING" || vendor === VENDOR_CODE) {
+      return [
+        { kind: "kpi", label: "all", n: 2, balance: 50, disc: 1 },
+        { kind: "overdue", label: "all", n: 1, balance: 20, disc: 0 },
+      ];
+    }
+    return [];
+  }
+  if (/nte_accounting_open_ar/i.test(sqlText)) {
+    const customer = boundNeedle(values, [REAL_CUSTOMER, REAL_CUST_NUM]);
+    if (customer && customer !== REAL_CUSTOMER && customer !== REAL_CUST_NUM) return [];
+    return [
+      { kind: "kpi", label: "all", n: 3, balance: 75, disc: 0 },
+      { kind: "overdue", label: "all", n: 1, balance: 25, disc: 0 },
+    ];
+  }
+  const vendor = boundNeedle(values, REAL_VENDORS.concat(AP_ONLY_VENDORS).concat([VENDOR_CODE, DEMO_UNKNOWN_VENDOR]));
   if (vendor === DEMO_UNKNOWN_VENDOR) return [];
-  if (vendor === "3M" || !vendor) {
+  if (vendor === "3M" || vendor === VENDOR_CODE || !vendor) {
     return [
       {
         product: "3M-1700-3/4X60FT",
@@ -144,13 +233,28 @@ mock.module(new URL("../lib/db.ts", import.meta.url).href, {
 process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://demo-filter-lists-route-test";
 
 type Handler = (request: Request) => Promise<Response>;
-const handlers: { topProducts?: Handler; filters?: Handler } = {};
+const handlers: {
+  topProducts?: Handler;
+  filters?: Handler;
+  vendor360?: Handler;
+  scorecard?: Handler;
+  apOpen?: Handler;
+  arOpen?: Handler;
+} = {};
 
 before(async function () {
   const topProducts = await import("./top-products/route.ts");
   const filters = await import("./filters/route.ts");
+  const vendor360 = await import("./mikes-360/vendor/route.ts");
+  const scorecard = await import("./vendor-scorecard/route.ts");
+  const apOpen = await import("./ap/open/route.ts");
+  const arOpen = await import("./ar/open/route.ts");
   handlers.topProducts = topProducts.GET as Handler;
   handlers.filters = filters.GET as Handler;
+  handlers.vendor360 = vendor360.GET as Handler;
+  handlers.scorecard = scorecard.GET as Handler;
+  handlers.apOpen = apOpen.GET as Handler;
+  handlers.arOpen = arOpen.GET as Handler;
 });
 
 afterEach(async function () {
@@ -267,4 +371,74 @@ test("non-Demo /api/top-products keeps raw vendor names", async function () {
   assert.equal(admin.status, 200, JSON.stringify(admin.body && admin.body.error));
   assert.deepEqual(admin.body.vendors, REAL_VENDORS);
   assert.equal(admin.body.products[0].vendor, "3M");
+});
+
+function hrefVendor(href: string) {
+  const raw = String(href || "");
+  const qAt = raw.indexOf("?");
+  if (qAt < 0) return "";
+  return decodeURIComponent(new URLSearchParams(raw.slice(qAt + 1).replace(/\+/g, " ")).get("vendor") || "");
+}
+
+test("Demo vendor 360 keeps a numeric vendor code and the AP href", async function () {
+  sessionBox.current = demoSession();
+  const demo = await readHandlerResponse(
+    await handlers.vendor360!(req("/api/mikes-360/vendor", "vendor=" + VENDOR_CODE + "&core=1&skipNarrative=1"))
+  );
+  assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
+  assert.equal(sqlHasValue(VENDOR_CODE), true);
+  assert.equal(sqlHasValue(DEMO_UNKNOWN_VENDOR), false);
+  assert.equal(demo.body.selectedVendor, VENDOR_CODE);
+  assert.equal(demo.body.identity && demo.body.identity.vendor, VENDOR_CODE);
+  assert.equal(hrefVendor(demo.body.hrefs && demo.body.hrefs.ap), VENDOR_CODE);
+});
+
+test("Demo vendor scorecard keeps a numeric vendor code on selected.vendor", async function () {
+  sessionBox.current = demoSession();
+  const demo = await readHandlerResponse(
+    await handlers.scorecard!(req("/api/vendor-scorecard", "vendor=" + VENDOR_CODE + "&single=1"))
+  );
+  assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
+  assert.equal(sqlHasValue(VENDOR_CODE), true);
+  assert.equal(sqlHasValue(DEMO_UNKNOWN_VENDOR), false);
+  assert.equal(demo.body.selected && demo.body.selected.vendor, VENDOR_CODE);
+  assert.equal(demo.body.selected && demo.body.selected.name, overlayVendorName("3M"));
+});
+
+test("Demo AP-only vendor alias returns the same rows as admin with the real name", async function () {
+  const real = "ALL STAR LIGHTING";
+  const alias = overlayVendorName(real);
+  sessionBox.current = adminSession();
+  const admin = await readHandlerResponse(
+    await handlers.apOpen!(req("/api/ap/open", "vendor=" + encodeURIComponent(real)))
+  );
+  assert.equal(admin.status, 200, JSON.stringify(admin.body && admin.body.error));
+  assert.equal(admin.body.kpis && admin.body.kpis.invoices, 2);
+  assert.equal(admin.body.kpis && admin.body.kpis.balance, 50);
+  assert.deepEqual(admin.body.vendors, AP_ONLY_VENDORS);
+
+  sqlCalls.length = 0;
+  await resetCaches();
+  sessionBox.current = demoSession();
+  const demo = await readHandlerResponse(
+    await handlers.apOpen!(req("/api/ap/open", "vendor=" + encodeURIComponent(alias)))
+  );
+  assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
+  assert.equal(sqlHasValue(real), true);
+  assert.equal(sqlHasValue(alias), false);
+  assert.equal(demo.body.kpis && demo.body.kpis.invoices, 2);
+  assert.equal(demo.body.kpis && demo.body.kpis.balance, 50);
+  assert.equal(demo.body.selectedVendor, alias);
+});
+
+test("Demo AR customer filter alias inverts against the disguised customers[] list", async function () {
+  const alias = overlayCustomerName(REAL_CUSTOMER);
+  sessionBox.current = demoSession();
+  const demo = await readHandlerResponse(
+    await handlers.arOpen!(req("/api/ar/open", "customer=" + encodeURIComponent(alias)))
+  );
+  assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
+  assert.equal(sqlHasValue(REAL_CUSTOMER), true);
+  assert.equal(sqlHasValue(alias), false);
+  assert.equal(demo.body.selectedCustomer, alias);
 });
