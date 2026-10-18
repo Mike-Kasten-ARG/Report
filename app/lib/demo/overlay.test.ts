@@ -21,6 +21,7 @@ import {
   overlayFilterOption,
   overlayPhone,
   overlayProductLine,
+  overlayProductLinePickerLabel,
   isDemoSalesmanDisplayName,
   overlaySalesmanCode,
   overlaySalesmanName,
@@ -413,7 +414,7 @@ test("Filters group summary overlays tenant name while Demo is on", function () 
   const filters = readFileSync(join(process.cwd(), "app/components/SidebarFilters.tsx"), "utf8");
   assert.match(filters, /tenantOptionLabel\(currentTenant, demoMode, selectedTenantId\)/);
   assert.match(filters, /demoMode\s*\?\s*DEMO_COMPANY_NAME/);
-  assert.match(filters, /dimensionChipLabels\(selectedProductLines, productLineOptions, demoMode, overlayProductLine\)/);
+  assert.match(filters, /dimensionChipLabels\(selectedProductLines, productLineOptions, demoMode, overlayProductLinePickerLabel\)/);
 });
 
 test("BI home destination subtitle overlays Mike's Supply House while Demo is on", function () {
@@ -448,8 +449,8 @@ test("emails, phones, vendors, SKU prefixes, and softness labels overlay", funct
   assert.notEqual(overlayProductLine("EATON"), "EATON");
   assert.notEqual(overlayProductLine("LITTELFUSE"), overlayProductLine("MCAL"));
   assert.equal(overlayFilterOption("Vendor", "3M"), overlayVendorName("3M"));
-  assert.equal(overlayFilterOption("Product Line", "EATON"), overlayProductLine("EATON"));
-  assert.equal(overlayFilterOption("Price Group", "APELIO"), overlayProductLine("APELIO"));
+  assert.equal(overlayFilterOption("Product Line", "EATON"), overlayProductLinePickerLabel("EATON"));
+  assert.equal(overlayFilterOption("Price Group", "APELIO"), overlayProductLinePickerLabel("APELIO"));
   assert.equal(overlayFilterOption("Customer", "A ELECTRICAL SUPPLY CORP"), overlayCustomerName("A ELECTRICAL SUPPLY CORP"));
   assert.equal(overlayFilterOption("Writer", "CHAIM KLEIN"), overlaySalesmanName("CHAIM KLEIN"));
   assert.equal(overlayFilterOption("Buyer", "Pat"), overlaySalesmanName("Pat"));
@@ -505,14 +506,16 @@ test("product-line filter lists alias values and overlay display labels", functi
   assert.equal(payload.productLines.length, 4);
   assert.equal(payload.productLines[0].value, overlayProductLineAlias("3M"));
   assert.notEqual(payload.productLines[0].value, "3M");
-  assert.equal(payload.productLines[0].label, overlayProductLine("3M"));
+  assert.equal(payload.productLines[0].label, overlayProductLinePickerLabel("3M"));
   assert.notEqual(payload.productLines[0].label, "3M");
+  assert.ok(payload.productLines[0].label.indexOf(overlayProductLine("3M")) >= 0);
+  assert.ok(payload.productLines[0].label.indexOf(overlayProductLineAlias("3M")) >= 0);
   assert.equal(payload.productLines[2].value, overlayProductLineAlias("EATON REBA"));
-  assert.equal(payload.productLines[2].label, overlayProductLine("EATON REBA"));
+  assert.equal(payload.productLines[2].label, overlayProductLinePickerLabel("EATON REBA"));
   assert.equal(payload.productLines[2].label.indexOf("EATON"), -1);
   assert.equal(payload.productLines[2].value.indexOf("EATON"), -1);
   assert.equal(payload.priceGroups[0].value, overlayProductLineAlias("APELIO"));
-  assert.equal(payload.priceGroups[0].label, overlayProductLine("APELIO"));
+  assert.equal(payload.priceGroups[0].label, overlayProductLinePickerLabel("APELIO"));
   assert.equal(payload.productLines[1].value, overlayProductLineAlias("ABB"));
   assert.notEqual(payload.productLines[1].value, "ABB");
   assert.notEqual(payload.productLines[1].label, "ABB");
@@ -554,10 +557,10 @@ test("product-line chooser and 360 identity overlay names and alias ids", functi
   assert.notEqual(payload.selectedProductLine, "SIEMENS");
   assert.equal(payload.productLines[0].id, overlayProductLineAlias("SIEMENS"));
   assert.notEqual(payload.productLines[0].id, "SIEMENS");
-  assert.equal(payload.productLines[0].name, overlayProductLine("SIEMENS"));
+  assert.equal(payload.productLines[0].name, overlayProductLinePickerLabel("SIEMENS"));
   assert.notEqual(payload.productLines[0].name, "SIEMENS");
   assert.equal(payload.productLines[1].id, overlayProductLineAlias("HUBBELL"));
-  assert.equal(payload.productLines[1].name, overlayProductLine("HUBBELL"));
+  assert.equal(payload.productLines[1].name, overlayProductLinePickerLabel("HUBBELL"));
   assert.equal(payload.identity.name, overlayProductLine("SIEMENS"));
   assert.equal(payload.identity.letter, "B");
   assert.equal(payload.identity.score, 72);

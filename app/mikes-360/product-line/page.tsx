@@ -35,7 +35,7 @@ import {
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
-import { overlayProductLine } from "../../lib/demo/overlay";
+import { overlayProductLinePickerLabel } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -107,7 +107,7 @@ export default function ProductLine360Page() {
     const rawName = row && typeof row === "object" ? row.name || row.label || id : String(row);
     return {
       id: id,
-      name: demoMode ? rawName || overlayProductLine(id) : rawName,
+      name: demoMode ? rawName || overlayProductLinePickerLabel(id) : rawName,
     };
   });
   const filterLine =

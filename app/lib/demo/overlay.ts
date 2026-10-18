@@ -1,5 +1,5 @@
 import { isForcedDemoUser } from "./forceFlag";
-import { overlayProductLineAlias } from "./productLineAlias";
+import { overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
 import {
   applyCustomerAliasMentions,
   collectCustomerAliasBindings,
@@ -31,6 +31,7 @@ export {
   isLedgerOrCompanyKey,
   normalizeAliasKey,
 } from "./aliases";
+export { overlayProductLinePickerLabel } from "./productLineAlias";
 
 /**
  * Demo Mode overlay (Master toggle or forced customer-demo login).
@@ -432,7 +433,7 @@ export function overlayFilterOption(title: string, value: string): string {
   if (!raw || raw.toLowerCase() === "all") return raw;
   const t = String(title || "").toLowerCase();
   if (t.indexOf("vendor") >= 0) return overlayVendorName(raw);
-  if (t.indexOf("product line") >= 0 || t.indexOf("price group") >= 0) return overlayProductLine(raw);
+  if (t.indexOf("product line") >= 0 || t.indexOf("price group") >= 0) return overlayProductLinePickerLabel(raw);
   if (t.indexOf("sku") >= 0 || t.indexOf("prefix") >= 0) return overlaySku(raw);
   if (t.indexOf("customer") >= 0) return overlayCustomerName(raw);
   if (
@@ -930,17 +931,17 @@ function overlayProductLineList(value: unknown[]): unknown[] {
     const item = value[i];
     if (typeof item === "string") {
       const raw = str(item);
-      out.push(raw ? { value: overlayProductLineAlias(raw), label: overlayProductLine(raw) } : item);
+      out.push(raw ? { value: overlayProductLineAlias(raw), label: overlayProductLinePickerLabel(raw) } : item);
       continue;
     }
     if (item && typeof item === "object") {
       const rec = walkDemoOverlay(item) as Record<string, unknown>;
       const prior = item as Record<string, unknown>;
       if (typeof rec.name === "string" && rec.name.trim() && rec.name === str(prior.name)) {
-        rec.name = overlayProductLine(str(prior.id) || rec.name);
+        rec.name = overlayProductLinePickerLabel(str(prior.id) || rec.name);
       }
       if (typeof rec.label === "string" && rec.label.trim() && rec.value != null && rec.label === str(prior.label)) {
-        rec.label = overlayProductLine(str(prior.value) || rec.label);
+        rec.label = overlayProductLinePickerLabel(str(prior.value) || rec.label);
       }
       if (typeof rec.id === "string" && rec.id.trim()) {
         rec.id = overlayProductLineAlias(str(prior.id) || rec.id);

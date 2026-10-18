@@ -13,7 +13,7 @@ import {
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
 import type { FilterTenant } from "../lib/auth/tenantFilter";
-import { DEMO_COMPANY_NAME, overlayProductLine, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
+import { DEMO_COMPANY_NAME, overlayProductLinePickerLabel, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import {
   displaySalesmanSelection,
@@ -154,8 +154,8 @@ export default function SidebarFilters({
     salesmanDisplay: displaySalesmanSelection(selectedCodes, labeledOptions, resolvedAllLabel),
     salesmanAllLabel: resolvedAllLabel,
     branch: selectedBranch,
-    productLines: dimensionChipLabels(selectedProductLines, productLineOptions, demoMode, overlayProductLine),
-    priceGroups: dimensionChipLabels(selectedPriceGroups, priceGroupOptions, demoMode, overlayProductLine),
+    productLines: dimensionChipLabels(selectedProductLines, productLineOptions, demoMode, overlayProductLinePickerLabel),
+    priceGroups: dimensionChipLabels(selectedPriceGroups, priceGroupOptions, demoMode, overlayProductLinePickerLabel),
   };
   const activeCount = countActiveSidebarFilters({
     tenantLabel: snapshot.tenantLabel,
