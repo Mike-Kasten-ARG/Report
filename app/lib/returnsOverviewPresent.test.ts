@@ -75,6 +75,44 @@ test("disguised Needs Attention href still reverse-maps for the lines drill-down
   assert.equal(resolveInformCustomer("A ELECTRICAL SUPPLY CORP", REAL_CUSTOMERS), "A ELECTRICAL SUPPLY CORP");
 });
 
+test("Returns presenter is idempotent including href names and salesman fields", function () {
+  const realCustomer = "A ELECTRICAL SUPPLY CORP";
+  const realWriter = "CHAIM KLEIN";
+  const realSalesman = "Gary Lemberg";
+  const input = {
+    catalogs: { customers: [realCustomer], writers: [realWriter] },
+    topCustomers: [{ label: "PINNACLEELECTRIC", salesman: realSalesman, value: 12 }],
+    needsAttention: [
+      {
+        id: "customer-" + realCustomer,
+        title: realCustomer,
+        salesman: realSalesman,
+        writer: realWriter,
+        href:
+          "/returns-dash/lines?customer=" +
+          encodeURIComponent(realCustomer) +
+          "&writer=" +
+          encodeURIComponent(realWriter),
+        value: 100,
+      },
+    ],
+  };
+  const once = presentReturnsOverview(input, true);
+  const twice = presentReturnsOverview(once, true);
+  assert.deepEqual(twice, once);
+  assert.equal(twice.needsAttention[0].href, once.needsAttention[0].href);
+  assert.equal(twice.needsAttention[0].salesman, once.needsAttention[0].salesman);
+  assert.equal(twice.needsAttention[0].writer, once.needsAttention[0].writer);
+  assert.equal(twice.topCustomers[0].salesman, once.topCustomers[0].salesman);
+  assert.equal(twice.catalogs.writers[0], once.catalogs.writers[0]);
+  assert.notEqual(once.needsAttention[0].salesman, realSalesman);
+  assert.notEqual(once.needsAttention[0].writer, realWriter);
+  assert.equal(String(once.needsAttention[0].href).indexOf(realCustomer), -1);
+  assert.equal(String(once.needsAttention[0].href).indexOf(realWriter), -1);
+  assert.equal(String(once.needsAttention[0].href).indexOf(encodeURIComponent(realCustomer)), -1);
+  assert.equal(String(once.needsAttention[0].href).indexOf(encodeURIComponent(realWriter)), -1);
+});
+
 test("Returns overview loaders present through the Demo session overlay", function () {
   const lib = readFileSync(join(process.cwd(), "app/lib/returnsLib.ts"), "utf8");
   const core = readFileSync(join(process.cwd(), "app/lib/returnsOverviewCore.ts"), "utf8");
