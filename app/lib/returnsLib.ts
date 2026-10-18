@@ -16,6 +16,7 @@ import {
   lineSortDir,
   lineSortKey,
   num,
+  numOrNull,
   pad2,
   text,
   trendLabel,
@@ -374,7 +375,14 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
   const limit = options && options.allRows ? 100000 : options && options.limit ? options.limit : LINE_ROW_MAX;
   const [countRows, rows] = await Promise.all([
     sql`
-      SELECT COUNT(*) as matching
+      SELECT
+        COUNT(*) as matching,
+        COALESCE(SUM(ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0))), 0) as return_sales,
+        COALESCE(SUM(ABS(COALESCE(
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
+          0
+        ))), 0) as return_gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
@@ -533,7 +541,12 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
     },
     customerPairs: linePairs,
     qtyColumn: "QTY.SHP",
-    totals: { matching: num(countRows[0]?.matching), loaded: sorted.length },
+    totals: {
+      matching: num(countRows[0]?.matching),
+      loaded: sorted.length,
+      returnSales: numOrNull(countRows[0]?.return_sales),
+      returnGp: numOrNull(countRows[0]?.return_gp),
+    },
     rows: sorted,
   };
 }

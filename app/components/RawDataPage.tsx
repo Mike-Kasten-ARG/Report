@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTable from "./DataTable";
-import { EXPORT_ROW_MAX, formatDate, formatMoney, type DrilldownQuery } from "../lib/drilldown";
+import { EXPORT_ROW_MAX, formatDate, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { humanizeFieldLabel } from "../lib/format/labels";
@@ -18,8 +18,7 @@ function formatCell(format: string | undefined, value: any) {
 }
 
 function formatTotal(format: string | undefined, value: any) {
-  if (format === "number") return Number(value || 0).toLocaleString("en-US");
-  return formatMoney(value);
+  return formatDrilldownTotal(format, value);
 }
 
 function safeBack(from: string, defaultBack: string) {
@@ -173,9 +172,13 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
           <p className="text-xs text-m-text-muted">{data?.dash === "purchasing" ? "Line count" : "Rows"}</p>
           <p className="text-xl font-bold text-white">
-            {Number(data?.dash === "purchasing" ? data?.totals?.lineCount ?? totalRows : totalRows).toLocaleString(
-              "en-US"
-            )}
+            {Number(
+              data?.dash === "purchasing"
+                ? data?.totals?.lineCount ?? totalRows
+                : data?.dash === "returns"
+                  ? data?.totals?.rows ?? totalRows
+                  : totalRows
+            ).toLocaleString("en-US")}
           </p>
         </div>
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
@@ -214,6 +217,11 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border">
         {data?.note ? <p className="text-xs text-m-text-muted mb-3">{data.note}</p> : null}
+        {data?.truncated ? (
+          <p className="text-xs text-m-text-muted mb-3">
+            Showing the most recent {totalRows} of {data?.totals?.rows}
+          </p>
+        ) : null}
         <p className="text-xs text-m-text-muted mb-4">Click a row to drill further when available. Right-click opens a new tab.</p>
         <DataTable
           columns={columns}
