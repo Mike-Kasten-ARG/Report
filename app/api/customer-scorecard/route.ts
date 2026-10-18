@@ -257,17 +257,17 @@ export async function GET(request: Request) {
               WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
               ELSE NULL
             END as due_date
-          FROM public.nte_invoice_h h
-          INNER JOIN public.nte_accounting_invoice_paid p
-            ON p.invoice_num = h.invoice_num
-            AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+          FROM public.nte_accounting_invoice_paid p
+          LEFT JOIN public.nte_invoice_h h
+            ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
+            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
+              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
               WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
               WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
               WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')

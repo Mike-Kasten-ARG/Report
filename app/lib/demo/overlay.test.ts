@@ -1624,6 +1624,71 @@ test("Demo overlay of the scorecard peer picker stays linear and aliases by cust
   assert.notEqual(payload.selected.name, "OAK HARDWARE INC");
 });
 
+test("identity dict keeps short names past 400 longest entries in comment/memo/notes", function () {
+  const short = "M.R. Electric";
+  const customers = [{ cust: "0000189", name: short }];
+  for (let i = 0; i < 420; i++) {
+    customers.push({
+      cust: String(i + 1).padStart(7, "0"),
+      name: "Longest Wholesale Group " + String(i).padStart(3, "0") + " Industrial Supply Partners LLC",
+    });
+  }
+  const payload = applyDemoOverlay({
+    customers: customers,
+    insights: [
+      { comment: "Biggest decliner was " + short + "." },
+      { memo: "Follow up with " + short },
+      { notes: short + " slipped vs LYTD" },
+      { reason: "Lost " + short },
+    ],
+  });
+  const alias = overlayCustomerName("0000189");
+  assert.notEqual(alias, short);
+  assert.equal(payload.insights[0].comment.indexOf(short), -1);
+  assert.equal(payload.insights[1].memo.indexOf(short), -1);
+  assert.equal(payload.insights[2].notes.indexOf(short), -1);
+  assert.equal(payload.insights[3].reason.indexOf(short), -1);
+  assert.ok(payload.insights[0].comment.indexOf(alias) >= 0);
+  assert.ok(payload.insights[1].memo.indexOf(alias) >= 0);
+  assert.ok(payload.insights[2].notes.indexOf(alias) >= 0);
+  assert.ok(payload.insights[3].reason.indexOf(alias) >= 0);
+});
+
+test("identity dict harvests customers arrays larger than 64 for sibling comments", function () {
+  const short = "M.R. Electric";
+  const customers = [];
+  for (let i = 0; i < 70; i++) {
+    customers.push({ cust: String(i + 1).padStart(7, "0"), name: "Peer Account " + i });
+  }
+  customers.push({ cust: "0000189", name: short });
+  const payload = applyDemoOverlay({
+    customers: customers,
+    insights: [{ comment: "See " + short + "." }],
+  });
+  const alias = overlayCustomerName("0000189");
+  assert.equal(payload.customers.length, 71);
+  assert.equal(payload.insights[0].comment.indexOf(short), -1);
+  assert.ok(payload.insights[0].comment.indexOf(alias) >= 0);
+  assert.equal(payload.insights[0].comment, "See " + alias + ".");
+});
+
+test("identity dict replace of 5000 names across 5000 strings finishes well under 1s", function () {
+  const customers = [];
+  const comments = [];
+  for (let i = 0; i < 5000; i++) {
+    const name = "Acme Customer " + String(i).padStart(4, "0");
+    customers.push({ cust: String(i).padStart(7, "0"), name: name });
+    comments.push("Note about " + name + " this period.");
+  }
+  const t0 = Date.now();
+  const payload = applyDemoOverlay({ customers: customers, comments: comments });
+  const ms = Date.now() - t0;
+  assert.ok(ms < 1000, "5000 names x 5000 strings took " + ms + "ms");
+  assert.equal(payload.comments[0].indexOf("Acme Customer 0000"), -1);
+  assert.equal(payload.comments[4999].indexOf("Acme Customer 4999"), -1);
+  assert.ok(payload.comments[0].indexOf(overlayCustomerName("0000000")) >= 0);
+});
+
 test("Returns overview alias from Needs Attention resolves on lines with the same CUSTOMER label", function () {
   const real = "OAK HARDWARE INC";
   const cust = "0004419";
