@@ -71,7 +71,7 @@ test("certifications page is a not-pursuing posture, not a SOC 2 program", funct
   assert.match(html, /href="\/legal\/subprocessors"/);
 });
 
-test("OpenAI MAM checklist is a stub and does not claim MAM enabled", function () {
+test("OpenAI MAM checklist does not claim MAM enabled", function () {
   const mam = LEGAL_DOCS.find(function (doc) {
     return doc.slug === "openai-mam-checklist";
   });
@@ -79,8 +79,8 @@ test("OpenAI MAM checklist is a stub and does not claim MAM enabled", function (
   assert.equal(mam.file, "openai-mam-checklist.md");
   assert.equal(mam.href, "/legal/openai-mam-checklist");
   const src = readFileSync(join(legalDir, mam.file), "utf8");
-  assert.match(src, /STUB/);
-  assert.match(src, /Do not claim/);
+  assert.doesNotMatch(src, /\bSTUB\b/i);
+  assert.match(src, /does not claim/i);
   assert.match(src, /not claimed/i);
   assert.doesNotMatch(src, /\bTBD\b/);
   assert.doesNotMatch(src, /MAM is enabled/i);

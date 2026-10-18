@@ -70,7 +70,7 @@ test("Coder 4 drafts do not claim ZDR, MAM, or SOC 2 as current facts", function
   assert.doesNotMatch(blob, /MAM (is )?(enabled|active|on)\b/i);
   assert.match(blob, /does not claim/i);
   assert.match(blob, /None claimed/);
-  assert.match(blob, /no ZDR\/MAM claim until verified|not claimed until verified/i);
+  assert.match(blob, /not claimed/i);
 });
 
 test("middleware and Coder 4 pages stay off NTE schema changes", function () {

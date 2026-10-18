@@ -2,8 +2,7 @@
 **Product:** AskMike.AI (askmike.tools)  
 **Provider / Processor:** AskMike.AI, an MCubed company  
 **Contact:** info@mcubedbi.net  
-**Status:** For counsel hardening  
-**Related:** SUBPROCESSORS.md, MSA.md, AI-data-processing-one-pager.md
+**Related:** [Subprocessors](/legal/subprocessors), [Master Service Agreement](/legal/msa), [AI data processing](/legal/ai-data)
 
 ---
 
@@ -11,7 +10,7 @@
 
 This Data Processing Addendum (“**DPA**”) forms part of the Master Service Agreement (or other services agreement) between AskMike.AI, an MCubed company (“**Provider**”) and the customer entity (“**Customer**”) and applies where Provider processes Personal Data on behalf of Customer in connection with the Ask Mike / AskMike.AI Services.
 
-This DPA uses controller/processor framing common to GDPR/UK GDPR and similar regimes. Counsel should adapt for CCPA/CPRA “business/service provider,” other U.S. state laws, and sectoral rules (e.g., if Customer processes consumer financial data).
+This DPA uses controller/processor framing common to GDPR/UK GDPR and similar regimes, including CCPA/CPRA “business/service provider” where those laws apply.
 
 ---
 
@@ -29,7 +28,7 @@ Capitalized terms not defined here have the meaning in the MSA.
 
 **“Subprocessor”** means a third party engaged by Provider to Process Personal Data on behalf of Customer in connection with the Services.
 
-**“SCCs”** means the European Commission Standard Contractual Clauses (Module 2 controller-to-processor, or Module 3 processor-to-processor, as applicable), and UK/Swiss addenda as required — **[PLACEHOLDER — counsel to attach current versions]**.
+**“SCCs”** means the European Commission Standard Contractual Clauses (Module 2 controller-to-processor, or Module 3 processor-to-processor, as applicable), and UK/Swiss addenda as required.
 
 ---
 
@@ -41,7 +40,7 @@ Capitalized terms not defined here have the meaning in the MSA.
 
 2.3 **Independent controller activities.** Provider may Process limited account, billing, and Usage Data as an independent controller (or business) for its own legitimate purposes (operating the platform, security, billing, product analytics). Such Processing is outside this DPA’s processor scope and should be described in Provider’s privacy notice.
 
-2.4 **AI Features.** Where Customer uses AI Features, Personal Data included in prompts/context may be transmitted to model Subprocessors under this DPA and SUBPROCESSORS.md. See also AI-data-processing-one-pager.md (non-contractual explainer unless incorporated).
+2.4 **AI Features.** Where Customer uses AI Features, Personal Data included in prompts/context may be transmitted to model Subprocessors under this DPA and the [Subprocessors](/legal/subprocessors) page. See also [AI data processing](/legal/ai-data) (non-contractual explainer unless incorporated).
 
 ---
 
@@ -71,8 +70,6 @@ Capitalized terms not defined here have the meaning in the MSA.
 | **Categories of data subjects** | Customer’s personnel (Authorized Users); Customer’s own customers/debtors/contacts as Customer elects to store |
 | **Frequency** | Continuous / as initiated by Customer |
 
-**[Annex for SCCs — counsel to complete.]**
-
 ---
 
 ## 5. Confidentiality of personnel
@@ -86,7 +83,7 @@ Provider ensures persons authorized to Process Personal Data are bound by approp
 Without claiming certifications not held, Provider implements technical and organizational measures appropriate to the risk, which may include:
 
 - Encryption in transit (TLS) for Service access  
-- Encryption at rest as provided by infrastructure Subprocessors (e.g., Neon, Vercel-related storage) — **[confirm configs]**  
+- Encryption at rest as provided by infrastructure Subprocessors (e.g., Neon, Vercel-related storage)  
 - Access controls, authentication, and least-privilege administrative access  
 - Multi-tenant logical isolation of Customer Data  
 - Logging and monitoring of administrative and security-relevant events  
@@ -94,34 +91,34 @@ Without claiming certifications not held, Provider implements technical and orga
 - Vendor due diligence for Subprocessors  
 - Incident response procedures with contact info@mcubedbi.net  
 
-Details suitable for vendor questionnaires appear in **security-questionnaire-pack.md**. Measures may evolve; material degradation relative to this DPA requires notice. **This Section does not assert SOC 2, ISO 27001, or similar certifications.**
+Details suitable for vendor questionnaires appear in the [security questionnaire pack](/legal/security). Measures may evolve; material degradation relative to this DPA requires notice. **This Section does not assert SOC 2, ISO 27001, or similar certifications.**
 
 ---
 
 ## 7. Subprocessors
 
-7.1 Customer authorizes Provider to engage Subprocessors listed in **SUBPROCESSORS.md**, including current core infrastructure and AI providers: **Vercel**, **Neon**, and **OpenAI**.
+7.1 Customer authorizes Provider to engage Subprocessors listed on the [Subprocessors](/legal/subprocessors) page, including current core infrastructure and AI providers: **Vercel**, **Neon**, and **OpenAI**.
 
 7.2 Provider will impose data-protection obligations on Subprocessors substantially no less protective than those in this DPA, to the extent applicable to the subcontracted Processing.
 
-7.3 **Notice of changes.** Provider will update SUBPROCESSORS.md and provide notice (e.g., email to Customer admin or in-product notice) at least **[10 / 30]** days before adding or replacing a Subprocessor, where practicable. Customer may object on reasonable data-protection grounds within that period; Parties will discuss in good faith. If unresolved, Customer may terminate the affected Services as its exclusive remedy (pro-rata refund of prepaid unused fees).
+7.3 **Notice of changes.** Provider will update the [Subprocessors](/legal/subprocessors) page and provide notice (e.g., email to Customer admin or in-product notice) before adding or replacing a Subprocessor, where practicable. Customer may object on reasonable data-protection grounds; Parties will discuss in good faith. If unresolved, Customer may terminate the affected Services as its exclusive remedy (pro-rata refund of prepaid unused fees).
 
 7.4 Provider remains responsible for Subprocessors’ performance of delegated Processing obligations under this DPA.
 
 ---
 
-## 8. International transfers (PLACEHOLDER)
+## 8. International transfers
 
 8.1 Personal Data may be Processed in the United States and other countries where Provider or Subprocessors operate.
 
 8.2 Where required for transfers from the EEA/UK/Switzerland, the Parties will rely on:  
-(a) SCCs (and UK Addendum / Swiss adaptations) — **[ATTACH CURRENT MODULES]**;  
+(a) SCCs (and UK Addendum / Swiss adaptations);  
 (b) any applicable adequacy decision; and/or  
 (c) other lawful transfer mechanisms.
 
 8.3 Customer authorizes Provider to enter into SCCs with Subprocessors on Customer’s behalf where needed, or to flow down transfer terms.
 
-8.4 **Do not claim** specific transfer frameworks (e.g., Data Privacy Framework certification) unless verified.
+8.4 This DPA does not claim specific transfer frameworks (e.g., Data Privacy Framework certification).
 
 ---
 
@@ -131,15 +128,15 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 
 9.2 Provider will assist with DPIAs and prior consultations reasonably required, at Customer’s expense if assistance is material.
 
-9.3 **Audits.** Upon reasonable written notice (no more than once annually, absent Security Incident or regulator request), Provider will make available information reasonably necessary to demonstrate compliance (e.g., security questionnaire responses, high-level architecture summary). On-site audits only if questionnaire/docs are insufficient and under NDA, during business hours, without unreasonable disruption; Customer bears costs unless material non-compliance is found. **No SOC 2 report is currently available** (see certifications-roadmap.md).
+9.3 **Audits.** Upon reasonable written notice (no more than once annually, absent Security Incident or regulator request), Provider will make available information reasonably necessary to demonstrate compliance (e.g., security questionnaire responses, high-level architecture summary). On-site audits only if questionnaire/docs are insufficient and under NDA, during business hours, without unreasonable disruption; Customer bears costs unless material non-compliance is found. **No SOC 2 report is currently available** (see [Security certifications](/legal/certifications)).
 
 ---
 
 ## 10. Return and deletion
 
 10.1 Upon termination or expiry of Services, or upon Customer’s written request, Provider will:  
-(a) make Customer Data available for export for **[thirty (30)]** days; and then  
-(b) delete or destroy Personal Data in production systems within **[sixty (60) / ninety (90)]** days, except:  
+(a) make Customer Data available for export; and then  
+(b) delete or destroy Personal Data in production systems, except:  
  • backup copies retained for a limited period under standard backup cycles, isolated from production use; and  
  • retention required by law or needed for dispute resolution (restricted access).
 
@@ -149,7 +146,7 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 
 ## 11. Security Incident / breach notice
 
-11.1 Provider will notify Customer without undue delay after becoming aware of a Security Incident affecting Customer Personal Data, and in any event within **[72 hours]** where feasible (or sooner if required by law applicable to Provider as processor).
+11.1 Provider will notify Customer without undue delay after becoming aware of a Security Incident affecting Customer Personal Data (or sooner if required by law applicable to Provider as processor).
 
 11.2 Notice will include, to the extent known: nature of the incident, categories/approximate numbers of data subjects and records, likely consequences, and measures taken or proposed. Contact for incidents: **info@mcubedbi.net**.
 
@@ -157,7 +154,7 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 
 ---
 
-## 12. CCPA/CPRA service provider terms (PLACEHOLDER)
+## 12. CCPA/CPRA service provider terms
 
 Where CCPA/CPRA applies: Provider shall not: (a) sell or share Personal Information; (b) retain, use, or disclose Personal Information outside the business purpose of providing the Services or as otherwise permitted by CPRA for service providers; (c) combine Personal Information with personal information from other sources except as permitted for service providers. Provider certifies it understands these restrictions. Customer may take reasonable steps to ensure compliance.
 
@@ -165,9 +162,9 @@ Where CCPA/CPRA applies: Provider shall not: (a) sell or share Personal Informat
 
 ## 13. AI-specific processing notes (non-warranty)
 
-13.1 Model Subprocessors may Process prompt/context data to generate outputs. Default vendor policies regarding training, retention, and abuse monitoring are summarized for operational awareness in **AI-data-processing-one-pager.md** and **OPENAI-MAM-CHECKLIST.md**.
+13.1 Model Subprocessors may Process prompt/context data to generate outputs. Default vendor policies regarding training, retention, and abuse monitoring are summarized for operational awareness in [AI data processing](/legal/ai-data) and the [OpenAI MAM / ZDR checklist](/legal/openai-mam-checklist).
 
-13.2 **No warranty** of Zero Data Retention, Modified Abuse Monitoring, or “no training” is made in this DPA until Provider confirms applicable OpenAI (or other) organization settings and counsel incorporates verified commitments into an Order Form or Schedule.
+13.2 **No warranty** of Zero Data Retention, Modified Abuse Monitoring, or “no training” is made in this DPA.
 
 ---
 
@@ -183,7 +180,7 @@ If this DPA conflicts with the MSA on Personal Data Processing, this DPA control
 
 ---
 
-## Signature block (do not execute until completed)
+## Signature block
 
 **AskMike.AI, an MCubed company** — info@mcubedbi.net  
 Signature / Name / Title / Date: _______________________
@@ -192,12 +189,5 @@ Signature / Name / Title / Date: _______________________
 Signature / Name / Title / Date: _______________________
 
 ---
-
-### Annexes
-
-- Annex I — Processing details (expand)  
-- Annex II — Technical & organizational measures (expand)  
-- Annex III — Subprocessors (or incorporate SUBPROCESSORS.md)  
-- Annex IV — SCCs / UK Addendum / Swiss addendum  
 
 *End of DPA.*

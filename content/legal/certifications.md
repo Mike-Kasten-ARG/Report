@@ -1,7 +1,7 @@
 **Document:** Security certifications posture  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
-**Status:** Leadership decision (2026-09-22) — **SOC 2 / ISO not pursued**
+**SOC 2 / ISO not pursued** (leadership decision 2026-09-22)
 
 ---
 
@@ -18,21 +18,21 @@ There is **no** SOC 2 readiness program, observation period, auditor engagement,
 
 ---
 
-## What we share with prospects / counsel instead
+## What we share with prospects
 
 1. Privacy Policy + Terms (askmike.tools)  
-2. MSA + DPA — [MSA.md](MSA.md), [DPA.md](DPA.md)  
-3. Subprocessors list — [SUBPROCESSORS.md](SUBPROCESSORS.md)  
-4. AI data-processing one-pager — [AI-data-processing-one-pager.md](AI-data-processing-one-pager.md)  
-5. Security questionnaire pack — [security-questionnaire-pack.md](security-questionnaire-pack.md)  
-6. OpenAI / model-vendor data controls as applicable (e.g. MAM when verified) — vendor facts only, not MCubed warranties. Checklist stub: [OPENAI-MAM-CHECKLIST.md](OPENAI-MAM-CHECKLIST.md).  
+2. MSA + DPA — [Master Service Agreement](/legal/msa), [Data Processing Addendum](/legal/dpa)  
+3. Subprocessors list — [Subprocessors](/legal/subprocessors)  
+4. AI data-processing one-pager — [AI data processing](/legal/ai-data)  
+5. Security questionnaire pack — [Security questionnaire pack](/legal/security)  
+6. OpenAI / model-vendor data controls as applicable — vendor facts only, not MCubed warranties. See [OpenAI MAM / ZDR checklist](/legal/openai-mam-checklist).  
 
 ---
 
-## Allowed sales language (counsel to harden)
+## Allowed sales language
 
 - “We provide our privacy/terms, DPA, subprocessors list, and security questionnaire under NDA / as part of diligence.”  
-- “We are not SOC 2 certified.” (if asked directly — prefer counsel-approved exact wording)
+- “We are not SOC 2 certified.” (if asked directly)
 
 ## Forbidden language
 
