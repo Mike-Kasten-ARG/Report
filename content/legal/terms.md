@@ -1,11 +1,8 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Terms of Service  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company  
 **Contact:** info@mcubedbi.net  
-**Effective date:** TBD  
-**Status:** Public draft for counsel hardening — not a binding contract  
+**Status:** Public terms — not a binding contract  
 **Related:** `MSA.md`, `DPA.md`, `SUBPROCESSORS.md`, `AI-data-processing-one-pager.md`
 
 ---
@@ -14,7 +11,7 @@
 
 These Terms of Service (“Terms”) describe a proposed agreement between **AskMike.AI, an MCubed company** (“Provider,” “we,” “us,” or “our”) and the customer organization (“Customer,” “you”) that uses Ask Mike and related products at askmike.tools (the “Services”).
 
-They are a working draft for counsel. They are not a final or binding contract until counsel completes this draft and the parties agree to the reviewed terms, including any Order Form, Master Service Agreement, or Data Processing Addendum. A longer MSA draft is at `MSA.md`. If an executed MSA and these public Terms conflict, the executed MSA controls.
+They are not a final or binding contract until counsel completes this document and the parties agree to the reviewed terms, including any Order Form, Master Service Agreement, or Data Processing Addendum. A longer MSA is at `MSA.md`. If an executed MSA and these public Terms conflict, the executed MSA controls.
 
 Questions: **info@mcubedbi.net**.
 
@@ -58,7 +55,7 @@ Customer retains its rights in the business data it connects to or stores in the
 
 Customer is responsible for having the rights, consents, and notices needed to provide Customer Data to us, for deciding which users may see it, and for not submitting prohibited or unnecessary sensitive categories of data.
 
-A draft Data Processing Addendum is at `DPA.md`. These public Terms do not by themselves create a DPA, business-associate agreement, or similar exhibit. Counsel should attach any required data terms before Customer execution.
+A Data Processing Addendum is at `DPA.md`. These public Terms do not by themselves create a DPA, business-associate agreement, or similar exhibit. Counsel should attach any required data terms before Customer execution.
 
 ---
 
@@ -78,7 +75,7 @@ Customer agrees not to, and not to allow others to:
 
 ## 8. Fees
 
-Fees, if any, will be set in an Order Form or other written commercial terms. This public draft does not create a payment obligation. Late fees, taxes, and suspension for non-payment are TBD for counsel.
+Fees, if any, will be set in an Order Form or other written commercial terms. These public Terms do not create a payment obligation.
 
 ---
 
@@ -106,13 +103,13 @@ The product may connect to Customer warehouses, email, or other systems Customer
 
 TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE SERVICES ARE PROVIDED “AS IS” AND “AS AVAILABLE.” WE DISCLAIM IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. We do not warrant that outputs, dashboards, or recommendations are error-free, complete, or that they replace Customer’s own professional judgment.
 
-This draft does not claim any certification, audit, or regulated-industry attestation. AI features are optional assistive tools, not a substitute for licensed advice.
+These Terms do not claim any certification, audit, or regulated-industry attestation. AI features are optional assistive tools, not a substitute for licensed advice.
 
 ---
 
 ## 13. Limitation of liability
 
-Counsel should replace this section with the negotiated cap, excluded damages, and any exceptions (for example, data-protection breaches, IP indemnity, or confidentiality). Until then, the parties should not rely on this draft to allocate risk.
+Counsel should replace this section with the negotiated cap, excluded damages, and any exceptions (for example, data-protection breaches, IP indemnity, or confidentiality). Until then, the parties should not rely on this document to allocate risk.
 
 A common B2B starting point, for counsel to accept or rewrite, is: (a) neither party is liable for indirect, incidental, special, consequential, or punitive damages, or lost profits, even if advised of the possibility; and (b) each party’s aggregate liability is capped at fees paid by Customer in the twelve months before the claim, except for uncapped or super-capped items counsel specifies. This paragraph is illustrative only and not agreed.
 
@@ -120,7 +117,7 @@ A common B2B starting point, for counsel to accept or rewrite, is: (a) neither p
 
 ## 14. Indemnity
 
-Counsel should specify any mutual or one-way indemnity. A typical structure, for markup only, is: Customer indemnifies Provider for claims arising from Customer Data or Customer’s misuse of the Services; Provider indemnifies Customer for third-party claims that the unmodified Services infringe a US intellectual-property right, with customary exclusions. This draft does not create an indemnity obligation.
+Counsel should specify any mutual or one-way indemnity. A typical structure, for markup only, is: Customer indemnifies Provider for claims arising from Customer Data or Customer’s misuse of the Services; Provider indemnifies Customer for third-party claims that the unmodified Services infringe a US intellectual-property right, with customary exclusions. These Terms do not create an indemnity obligation.
 
 ---
 
@@ -132,13 +129,7 @@ Upon termination, Customer should export Customer Data it needs. Our obligation 
 
 ---
 
-## 16. Governing law
-
-Governing law, venue, and dispute process are TBD. Counsel should insert the chosen jurisdiction before these Terms are treated as final. Until then, no exclusive forum is selected by this draft.
-
----
-
-## 17. General
+## 16. General
 
 - These Terms, plus any executed Order Form, MSA, or DPA, will be the entire agreement for the Services once counsel finishes them.
 - Neither party may assign these Terms without consent, except to an affiliate or successor in a corporate transaction, with notice.
@@ -148,19 +139,18 @@ Governing law, venue, and dispute process are TBD. Counsel should insert the cho
 
 ---
 
-## 18. Changes
+## 17. Changes
 
-We may post updated Terms at this URL. Counsel should describe when changes take effect and how Customers are notified. The effective date will replace TBD when a reviewed version is published.
+We may post updated Terms at this URL. Counsel should describe when changes take effect and how Customers are notified.
 
 ---
 
-## 19. Contact
+## 18. Contact
 
 **AskMike.AI, an MCubed company**  
 Email: info@mcubedbi.net  
 Public site: askmike.tools  
-Effective date: TBD  
 
-Related drafts: `privacy.md`, this Terms of Service, `MSA.md`, `DPA.md`.
+Related documents: `privacy.md`, this Terms of Service, `MSA.md`, `DPA.md`.
 
-*End of Terms of Service draft.*
+*End of Terms of Service.*

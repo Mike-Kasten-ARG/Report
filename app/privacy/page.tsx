@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Privacy Policy · " + LEGAL_BRAND_NAME,
   description:
-    "Draft privacy policy for " + LEGAL_COMPANY_FULL + ". For counsel review.",
+    "Privacy Policy for " + LEGAL_COMPANY_FULL + ".",
 };
 
 export default function PrivacyPage() {

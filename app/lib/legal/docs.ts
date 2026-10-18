@@ -14,14 +14,14 @@ export const LEGAL_DOCS: LegalDoc[] = [
     title: "Master Service Agreement",
     href: "/legal/msa",
     file: "msa.md",
-    summary: "Draft B2B SaaS MSA for AskMike.AI. Not executed.",
+    summary: "B2B SaaS MSA for AskMike.AI.",
   },
   {
     slug: "dpa",
     title: "Data Processing Addendum",
     href: "/legal/dpa",
     file: "dpa.md",
-    summary: "Draft DPA for Customer Data processed in the Services.",
+    summary: "DPA for Customer Data processed in the Services.",
   },
   {
     slug: "subprocessors",
@@ -42,7 +42,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
     title: "Security questionnaire pack",
     href: "/legal/security",
     file: "security-questionnaire-pack.md",
-    summary: "Draft vendor security Q&A. No fake certifications.",
+    summary: "Vendor security Q&A. No fake certifications.",
   },
   {
     slug: "certifications",
