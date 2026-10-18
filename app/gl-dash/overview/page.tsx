@@ -106,6 +106,11 @@ export default function GlOverviewPage() {
   const futureMonths = (data?.futureSeries || []).map(function (row: any) {
     return row.month || row.key;
   });
+  const futureNote =
+    data?.futureNote ||
+    (futureMonths.length
+      ? futureMonths.join(", ") + " labeled Budget / Future — not in actual KPIs, YTD, or variance."
+      : "");
 
   return (
     <div>
@@ -131,10 +136,8 @@ export default function GlOverviewPage() {
       <p className="text-lg text-m-text-muted mb-2">
         {query.groupLabel} · as of {kpis.asOf || "—"} (actuals)
       </p>
-      {futureMonths.length ? (
-        <p className="text-xs text-m-text-muted mb-6">
-          {futureMonths.join(", ")} labeled Budget / Future — not in actual KPIs, YTD, or variance.
-        </p>
+      {futureNote ? (
+        <p className="text-xs text-m-text-muted mb-6">{futureNote}</p>
       ) : (
         <div className="mb-6" />
       )}

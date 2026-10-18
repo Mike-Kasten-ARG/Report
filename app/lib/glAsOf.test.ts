@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import type { GlPeriod } from "./glLib";
 import {
   actualCalendarKeysFromPeriods,
+  budgetFutureNote,
   currentCalendarMonthKey,
   glMonthKind,
   includeInActualYearTotals,
@@ -14,6 +15,7 @@ import {
 } from "./glAsOf";
 import { emptyReportingPeriodQuery, catalogReportingPeriods, resolveReportingPeriod } from "./financial-reporting";
 import { latestActivePeriod, resolveStatementAsOf } from "./glStatement";
+import { buildCashFlowStatement } from "./glCashFlow";
 import { buildGlOverviewModel, buildGlRatiosModel } from "./glOverview";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
@@ -87,6 +89,7 @@ test("as-of is the latest actuals period when budget or future rows exist past i
   assert.equal(latestActualsMonthKey(rows, OCT_17), "2026-09");
   assert.deepEqual(actualCalendarKeysFromPeriods(rows).slice(-3), ["2026-09", "2026-11", "2026-12"]);
   assert.equal(glMonthKind("2026-09", "2026-09"), "actual");
+  assert.equal(glMonthKind("2026-10", "2026-09", "2026-10"), "future");
   assert.equal(glMonthKind("2026-12", "2026-09"), "future");
 });
 
@@ -130,8 +133,12 @@ test("GL Overview actual totals exclude future periods and label them separately
   const future = model.futureSeries.map(function (row) {
     return row.key;
   });
-  assert.deepEqual(future, ["2026-11", "2026-12"]);
+  assert.deepEqual(future, ["2026-10", "2026-11", "2026-12"]);
   assert.equal(model.futureSeries[0].kindLabel, "Budget / Future");
+  assert.equal(
+    model.futureNote,
+    "Oct 2026, Nov 2026, Dec 2026 labeled Budget / Future — not in actual KPIs, YTD, or variance."
+  );
   assert.equal(
     model.series.some(function (row) {
       return row.kind === "future" && row.key === "2026-12";
@@ -165,13 +172,18 @@ test("GL Ratios as-of and trend stay on actuals", function () {
     model.futureTrend.map(function (row) {
       return row.key;
     }),
-    ["2026-11", "2026-12"]
+    ["2026-10", "2026-11", "2026-12"]
   );
   assert.equal(model.futureTrend[0].kindLabel, "Budget / Future");
+  assert.equal(
+    model.futureNote,
+    "Oct 2026, Nov 2026, Dec 2026 labeled Budget / Future — not in actual KPIs, YTD, or variance."
+  );
 });
 
 test("YTD vs prior year does not mix future months into actuals", function () {
   assert.equal(includeInActualYearTotals("2026-09", "2026-09"), true);
+  assert.equal(includeInActualYearTotals("2026-10", "2026-09"), false);
   assert.equal(includeInActualYearTotals("2026-12", "2026-09"), false);
   assert.equal(includeInActualYearTotals("2025-09", "2026-09"), true);
   assert.equal(includeInActualYearTotals("2025-11", "2026-09"), false);
@@ -191,5 +203,79 @@ test("GL overview and ratios stay on the scoped tenant path and never ALTER NTE_
 test("splitGlMonthKeys separates actual trend from future", function () {
   const split = splitGlMonthKeys(["2026-08", "2026-12", "2026-09", "2026-10", "2026-11"], "2026-09", "2026-10");
   assert.deepEqual(split.actual, ["2026-08", "2026-09"]);
-  assert.deepEqual(split.future, ["2026-11", "2026-12"]);
+  assert.deepEqual(split.future, ["2026-10", "2026-11", "2026-12"]);
+});
+
+test("as-of 2026-09 with today 2026-10 treats Oct–Dec as Budget / Future and keeps them out of actuals and YTD", function () {
+  const rows = booksThroughSepWithFutureBudget();
+  assert.equal(currentCalendarMonthKey(OCT_17), "2026-10");
+  assert.equal(latestActualsMonthKey(rows, OCT_17), "2026-09");
+  assert.equal(glMonthKind("2026-09", "2026-09", "2026-10"), "actual");
+  assert.equal(glMonthKind("2026-10", "2026-09", "2026-10"), "future");
+  assert.equal(includeInActualYearTotals("2026-10", "2026-09"), false);
+
+  const split = splitGlMonthKeys(["2026-08", "2026-09", "2026-11", "2026-12"], "2026-09", "2026-10");
+  assert.deepEqual(split.actual, ["2026-08", "2026-09"]);
+  assert.deepEqual(split.future, ["2026-10", "2026-11", "2026-12"]);
+  assert.equal(
+    budgetFutureNote(split.future),
+    "Oct 2026, Nov 2026, Dec 2026 labeled Budget / Future — not in actual KPIs, YTD, or variance."
+  );
+
+  const overview = buildGlOverviewModel(
+    { periods: rows, pair: { latest: 2026, prior: 2025 } },
+    { year: 2026, month: null, report: "all", groups: [], item: null },
+    OCT_17
+  );
+  assert.deepEqual(
+    overview.futureSeries.map(function (row) {
+      return row.month;
+    }),
+    ["Oct 2026", "Nov 2026", "Dec 2026"]
+  );
+  assert.equal(
+    overview.actualSeries.some(function (row) {
+      return row.key === "2026-10" || row.key === "2026-11" || row.key === "2026-12";
+    }),
+    false
+  );
+  assert.equal(overview.kpis.netSales, 945);
+  const acPsi = overview.compare.filter(function (row) {
+    return row.group === "PSI";
+  })[0];
+  assert.ok(acPsi);
+  assert.equal(acPsi.ac, 945);
+
+  const ratios = buildGlRatiosModel({ periods: rows, pair: { latest: 2026, prior: 2025 } }, OCT_17);
+  assert.deepEqual(
+    ratios.futureTrend.map(function (row) {
+      return row.key;
+    }),
+    ["2026-10", "2026-11", "2026-12"]
+  );
+  assert.equal(
+    ratios.trend.some(function (row) {
+      return row.key === "2026-10";
+    }),
+    false
+  );
+
+  const cash = buildCashFlowStatement(rows, 2026, null);
+  assert.ok(cash);
+  assert.equal(cash.asOf, "2026-09");
+  assert.equal(
+    (cash.monthly || []).some(function (row: { key: string }) {
+      return row.key > "2026-09";
+    }),
+    false
+  );
+
+  const asOfEqualsCurrent = splitGlMonthKeys(
+    ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"],
+    "2026-10",
+    "2026-10"
+  );
+  assert.deepEqual(asOfEqualsCurrent.actual, ["2026-08", "2026-09", "2026-10"]);
+  assert.deepEqual(asOfEqualsCurrent.future, ["2026-11", "2026-12"]);
+  assert.equal(glMonthKind("2026-10", "2026-10", "2026-10"), "actual");
 });

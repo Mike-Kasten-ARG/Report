@@ -11,7 +11,7 @@
  */
 
 import { nyCalendarParts } from "./years";
-import { fiscalYearNum, monthKey, type GlPeriod } from "./glLib";
+import { fiscalYearNum, monthKey, monthLabel, type GlPeriod } from "./glLib";
 
 export const GL_ACTUALS_EPS = 0.005;
 
@@ -63,25 +63,91 @@ export function latestActualsMonthKey(periods: GlPeriod[], now?: Date) {
   return latest;
 }
 
+function laterMonthKey(a: string, b: string) {
+  if (!a) return b;
+  if (!b) return a;
+  return a > b ? a : b;
+}
+
+/** Next calendar YYYY-MM after `key`. */
+export function nextCalendarMonthKey(key: string) {
+  if (!key || key.length < 7) return "";
+  const year = parseInt(key.slice(0, 4), 10);
+  const month = parseInt(key.slice(5, 7), 10);
+  if (!year || month < 1 || month > 12) return "";
+  if (month === 12) return year + 1 + "-01";
+  return year + "-" + pad2(month + 1);
+}
+
+/** Calendar months strictly after as-of, through `throughKey` inclusive. */
+export function monthKeysAfter(asOfKey: string, throughKey: string) {
+  const out: string[] = [];
+  if (!asOfKey || !throughKey || throughKey <= asOfKey) return out;
+  let key = nextCalendarMonthKey(asOfKey);
+  while (key && key <= throughKey) {
+    out.push(key);
+    key = nextCalendarMonthKey(key);
+    if (out.length > 36) break;
+  }
+  return out;
+}
+
+/**
+ * Actual = through as-of. Future = every period strictly after as-of,
+ * including the current calendar month when books lag.
+ * `capKey` is ignored for classification (kept so existing callers compile).
+ */
 export function glMonthKind(month: string, asOfKey: string, capKey?: string): GlMonthKind {
-  const cap = capKey || asOfKey;
-  if (!asOfKey) return "future";
-  if (month > cap) return "future";
+  void capKey;
+  if (!asOfKey || month > asOfKey) return "future";
   return "actual";
 }
 
-/** Actual = through as-of. Future = after the current calendar cap. In-between empty months are dropped. */
+/**
+ * Actual = through as-of. Future = every period strictly after as-of.
+ * Months between as-of and the current calendar cap (or the last known key)
+ * are filled in so they stay labeled and charted as Budget / Future.
+ */
 export function splitGlMonthKeys(keys: string[], asOfKey: string, capKey?: string) {
-  const cap = capKey || asOfKey;
+  const seen: Record<string, boolean> = {};
+  const sorted: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (!key || seen[key]) continue;
+    seen[key] = true;
+    sorted.push(key);
+  }
+  sorted.sort();
+  const last = sorted.length ? sorted[sorted.length - 1] : "";
+  const through = laterMonthKey(last, capKey || "");
+  const filled = monthKeysAfter(asOfKey, through);
+  for (let i = 0; i < filled.length; i++) {
+    if (seen[filled[i]]) continue;
+    seen[filled[i]] = true;
+    sorted.push(filled[i]);
+  }
+  sorted.sort();
   const actual: string[] = [];
   const future: string[] = [];
-  const sorted = keys.slice().sort();
   for (let i = 0; i < sorted.length; i++) {
     const key = sorted[i];
-    if (key > cap) future.push(key);
-    else if (key <= asOfKey) actual.push(key);
+    if (!asOfKey || key > asOfKey) future.push(key);
+    else actual.push(key);
   }
   return { actual: actual, future: future };
+}
+
+export function budgetFutureMonthLabels(keys: string[]) {
+  return keys.map(function (key) {
+    return monthLabel(key + "-01");
+  });
+}
+
+/** Overview / Ask Mike note: lists every Budget / Future month after as-of. */
+export function budgetFutureNote(keys: string[]) {
+  const labels = budgetFutureMonthLabels(keys);
+  if (!labels.length) return "";
+  return labels.join(", ") + " labeled Budget / Future — not in actual KPIs, YTD, or variance.";
 }
 
 /** Fair YTD vs LYTD: current year through as-of, prior year through the same month. */
