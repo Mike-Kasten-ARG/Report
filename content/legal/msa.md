@@ -211,7 +211,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 ## 13. Term and Termination
 
-13.1 **Term.** This Agreement starts on the Effective Date and continues while any Order Form remains in effect. Each Order Form has a Subscription Term as stated therein and renews as stated (or year-to-year if silent — [counsel set auto-renew defaults]).
+13.1 **Term.** This Agreement starts on the Effective Date and continues while any Order Form remains in effect. Each Order Form has a Subscription Term as stated therein and renews as stated (or year-to-year if silent).
 
 13.2 **Termination for cause.** Either Party may terminate this Agreement or an Order Form for material breach if the breach remains uncured [thirty (30)] days after written notice (or immediately for incurable breach such as payment failure after [10] days’ notice, or violation of Section 3).
 
