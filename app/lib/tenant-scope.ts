@@ -21,6 +21,7 @@ import {
   type SessionTenant,
 } from "./auth/sessionTenant";
 import {
+  UNRESTRICTED_SALESMAN_SCOPE,
   salesmanScopeFromSession,
   type SalesmanScope,
 } from "./auth/salesmanFilter";
@@ -42,10 +43,6 @@ import {
   sessionAllowsMaster,
 } from "./auth/productAccess";
 import { loadAllowedProductIds } from "./auth/productAccessStore";
-import {
-  UNRESTRICTED_SALESMAN_SCOPE,
-  type SalesmanScope,
-} from "./auth/salesmanFilter";
 import {
   ALL_TENANTS_SELECTION,
   PICK_ONE_TENANT,

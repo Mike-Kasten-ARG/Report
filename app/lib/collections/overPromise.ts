@@ -178,7 +178,7 @@ export function uniqueInvoiceIdsFromPromises(promises: OverPromisePromiseInput[]
 
 export function uniqueInvoiceTenantKeys(
   promises: OverPromisePromiseInput[],
-  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[] } | null,
+  scope?: PromiseScope,
   today?: string
 ): Array<{ tag: string; invoice: string }> {
   const list = Array.isArray(promises) ? promises : [];
@@ -242,8 +242,14 @@ export function promiseTenantTag(
   return "";
 }
 
-function scopeIsCombined(scope?: { mode?: string } | null): boolean {
-  return !!(scope && scope.mode === "combined");
+type PromiseScope = {
+  tenants: Array<{ id: string; tag: string }>;
+  tenantTags?: string[];
+  mode?: string;
+} | null;
+
+function scopeIsCombined(scope?: PromiseScope | { mode?: string } | null): boolean {
+  return !!(scope && "mode" in scope && scope.mode === "combined");
 }
 
 export function customerTenantKey(tag: string, cust: string): string {
@@ -280,7 +286,7 @@ function lookupCover<T>(
 /** Customers with an open/broken PTP, keyed (tenant, cust#) when a tag is known. */
 export function uniqueCustomerTenantKeys(
   promises: OverPromisePromiseInput[],
-  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[] } | null,
+  scope?: PromiseScope,
   today?: string
 ): TenantCustKey[] {
   const list = Array.isArray(promises) ? promises : [];
