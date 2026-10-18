@@ -314,9 +314,7 @@ export function trendScanBounds(windows: ScoreTrendWindow[]) {
 
 /**
  * Shift a calendar ISO date back one year. Feb 29 clamps to Feb 28.
- * Used for Invoice Overview KPI "vs prior period" — same span, one year earlier
- * (not shifted by the full range length). A default Jan 2024–Oct 2026 window
- * compares to Jan 2023–Oct 2025; a single year/month matches LYTD/LMTD dates.
+ * Not used for Invoice Overview KPI "vs prior period" (see priorEquivalentPeriod).
  */
 export function shiftIsoOneYear(iso: string): string {
   const raw = String(iso || "").trim();
@@ -327,11 +325,43 @@ export function shiftIsoOneYear(iso: string): string {
   return isoDay(y - 1, m, d);
 }
 
+/** Inclusive calendar-day count between two YYYY-MM-DD dates (UTC Y-M-D math). */
+export function inclusiveIsoDays(startDate: string, endDate: string): number {
+  const start = String(startDate || "").trim();
+  const end = String(endDate || "").trim();
+  const sy = parseInt(start.slice(0, 4), 10);
+  const sm = parseInt(start.slice(5, 7), 10);
+  const sd = parseInt(start.slice(8, 10), 10);
+  const ey = parseInt(end.slice(0, 4), 10);
+  const em = parseInt(end.slice(5, 7), 10);
+  const ed = parseInt(end.slice(8, 10), 10);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return 0;
+  const ms = Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd);
+  return Math.round(ms / 86400000) + 1;
+}
+
+/**
+ * Invoice Overview KPI "vs prior period".
+ *
+ * Choice: exact inclusive day-count arithmetic. The prior window is the same
+ * number of calendar days ending the day before `startDate`. That is always
+ * non-overlapping and of equal length.
+ *
+ * Calendar-aligned shift-by-range-length (e.g. 2024-01-01..2026-10-17 →
+ * 2021-01-01..2023-10-17) is non-overlapping but not equal length when a leap
+ * day sits in only one window (1020 vs 1021 days here). Month-end and leap
+ * days are handled by UTC Y-M-D day arithmetic — no year/month clamp — so
+ * Feb 29 and Jan 31 stay exact day counts instead of mapping onto a missing
+ * calendar date.
+ */
 export function priorEquivalentPeriod(startDate: string, endDate: string) {
-  return {
-    start: shiftIsoOneYear(startDate),
-    end: shiftIsoOneYear(endDate),
-  };
+  const days = inclusiveIsoDays(startDate, endDate);
+  if (days <= 0) {
+    return { start: startDate, end: endDate };
+  }
+  const priorEnd = addIsoDaysUtc(startDate, -1);
+  const priorStart = addIsoDaysUtc(priorEnd, -(days - 1));
+  return { start: priorStart, end: priorEnd };
 }
 
 export const INVOICE_KPI_PRIOR_PERIOD_LABEL = "prior period";

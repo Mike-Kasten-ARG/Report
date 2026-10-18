@@ -143,12 +143,13 @@ test("shapeInvoiceSalesRows carries codes for the Overview drill", function () {
 test("KPI comparison period matches the displayed range and is labeled vs prior period", function () {
   const multi = invoiceKpiCompare("2024-01-01", "2026-10-17");
   assert.equal(multi.vsLabel, "prior period");
-  assert.equal(multi.priorStart, "2023-01-01");
-  assert.equal(multi.priorEnd, "2025-10-17");
-  assert.match(multi.tooltip, /2023-01-01/);
-  assert.match(multi.tooltip, /2025-10-17/);
+  assert.equal(multi.priorStart, "2021-03-16");
+  assert.equal(multi.priorEnd, "2023-12-31");
+  assert.equal(multi.tooltip, "Compared 2021-03-16 to 2023-12-31");
+  assert.ok(multi.priorEnd < "2024-01-01");
   assert.notEqual(multi.vsLabel, "LYTD");
   assert.notEqual(multi.priorStart, "2025-01-01");
+  assert.notEqual(multi.priorStart, "2023-01-01");
 
   const kpis = readFileSync(join(process.cwd(), "app/api/kpis/route.ts"), "utf8");
   assert.match(kpis, /invoiceKpiCompare/);
@@ -163,6 +164,9 @@ test("KPI comparison period matches the displayed range and is labeled vs prior 
   const help = readFileSync(join(process.cwd(), "app/lib/help/bi/invoiceDash.ts"), "utf8");
   assert.match(help, /vs prior period/);
   assert.match(help, /YTD vs LYTD/);
+  assert.match(help, /equal length/);
+  assert.equal(help.indexOf("same dates one year earlier"), -1);
+  assert.equal(help.indexOf("same calendar dates shifted back one year"), -1);
 });
 
 test("Overview, variance, and trends drill with codes and resolve names server-side", function () {
