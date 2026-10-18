@@ -144,7 +144,7 @@ export default function Salesman360Page() {
         loading={loading && !data}
         filling={filling}
       />
-      {error && !data ? <Mikes360Error title="Salesman 360" error={error} /> : null}
+      {error ? <Mikes360Error title="Salesman 360" error={error} /> : null}
       {loading && !data ? <Mikes360Loading /> : null}
       {!identity && !loading ? (
         <p className="text-m-text-muted">Choose a salesman to open the 360.</p>
