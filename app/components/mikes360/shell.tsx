@@ -136,7 +136,7 @@ export function Mikes360Trust({
     <>
       <DataTimestamp
         asOf={asOf}
-        calculatedAt={fetchedAt}
+        calculatedAt={fromCache ? null : fetchedAt}
         cachedAt={fromCache ? cachedAt : null}
         refreshing={!!(fromCache && (loading || filling))}
         extra="360 numbers come from the same tenant dashes — not invented."

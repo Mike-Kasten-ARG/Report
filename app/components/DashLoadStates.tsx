@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formatAsOf, formatRelativeTime, hasClockTime } from "../lib/format/display";
+import { formatAsOf, hasClockTime } from "../lib/format/display";
 import { LocalTimestamp } from "./LocalTimestamp";
 
 export function KpiSkeleton({ tall }: { tall?: boolean }) {
@@ -84,11 +84,6 @@ export function DataTimestamp({
 }) {
   const asOfHasClock = asOf ? hasClockTime(asOf) : false;
   const asOfLabel = asOf && !asOfHasClock ? formatAsOf(asOf, "") : "";
-  const cacheRel = cachedAt ? formatRelativeTime(cachedAt) : "";
-  const extras: string[] = [];
-  if (cachedAt && refreshing) extras.push("cached brief · refreshing");
-  else if (cachedAt && cacheRel) extras.push("cached " + cacheRel);
-  if (extra) extras.push(extra);
   const bits: ReactNode[] = [];
   if (asOf && asOfHasClock) {
     bits.push(
@@ -106,9 +101,15 @@ export function DataTimestamp({
       </span>
     );
   }
-  for (let i = 0; i < extras.length; i++) {
-    bits.push(<span key={"extra-" + i}>{extras[i]}</span>);
+  if (cachedAt) {
+    bits.push(
+      <span key="cache">
+        cached <LocalTimestamp value={cachedAt} />
+      </span>
+    );
+    if (refreshing) bits.push(<span key="refresh">refreshing</span>);
   }
+  if (extra) bits.push(<span key="extra">{extra}</span>);
   const out: ReactNode[] = [];
   for (let i = 0; i < bits.length; i++) {
     if (i) out.push(" · ");
