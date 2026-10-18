@@ -633,12 +633,17 @@ function applyIdentityDictionary(data: unknown, dict: IdentityDictEntry[]): unkn
 
 function customerStableId(obj: Record<string, unknown>): string {
   const kind = str(obj.kind);
-  if (kind && !isCustomerIdentityKind(kind)) return "";
   const nested =
     obj.subject && typeof obj.subject === "object" && !Array.isArray(obj.subject)
       ? str((obj.subject as Record<string, unknown>).kind)
       : "";
-  if (nested && !isCustomerIdentityKind(nested)) return "";
+  // Nested subject wins: a kind:"prediction" item with a customer subject still
+  // yields that cust_num. Ledger/vendor/etc. subjects stay non-identity.
+  if (nested) {
+    if (!isCustomerIdentityKind(nested)) return "";
+  } else if (kind && !isCustomerIdentityKind(kind)) {
+    return "";
+  }
   const explicit =
     str(obj.nteCustomerId) ||
     str(obj.nte_customer_id) ||

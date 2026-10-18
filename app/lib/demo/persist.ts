@@ -81,3 +81,18 @@ export function readRawClientDemoValue(): string | undefined {
 export function readClientDemoMode(): boolean {
   return parseDemoFlag(readRawClientDemoValue());
 }
+
+/** Sign-out only. persistDemoMode still writes "0" instead of deleting. */
+export function clearStoredDemoMode() {
+  try {
+    localStorage.removeItem(DEMO_STORAGE_KEY);
+  } catch {
+    /* ignore quota / private mode */
+  }
+  try {
+    document.cookie = DEMO_COOKIE + "=; Path=/; Max-Age=0; SameSite=Lax";
+    document.cookie = DEMO_COOKIE + "=; Path=/; Max-Age=0; SameSite=Lax; Secure";
+  } catch {
+    /* ignore */
+  }
+}

@@ -804,6 +804,245 @@ test("shared overdue collections and brief AR fields overlay without leaking cus
   assert.equal(payload.overdue[0].total, 40000);
 });
 
+test("ledger Open AR warning text is unchanged; per-customer prediction is still disguised", function () {
+  const forecast =
+    "Prediction: Open AR $7.90M has $5.67M past due (72%) — collections pressure is already on the books.";
+  const realName = "JW ELECTRIC CORP";
+  const cust = "0004419";
+  const disguised = overlayCustomerName(cust);
+  assert.equal(overlayCustomerName("collections:open-ar"), "collections:open-ar");
+  assert.notEqual(disguised, realName);
+
+  const payload = applyDemoOverlay({
+    mikeBrief: {
+      nteCustomerId: null,
+      accountName: null,
+      drivers: ["Forecast (not a fact): " + forecast],
+      text: forecast,
+    },
+    predictionGroups: [
+      {
+        type: "collections",
+        typeLabel: "Collections risk",
+        items: [
+          {
+            id: "collections:open-ar",
+            kind: "prediction",
+            title: "Forecast collections risk · open AR",
+            forecast: forecast,
+            nteCustomerId: null,
+            accountName: null,
+            subject: { kind: "ledger", key: "open-ar", name: "Open AR" },
+            metrics: { openAr: 7900000, overdue: 5670000 },
+          },
+          {
+            id: "collections:" + cust,
+            kind: "prediction",
+            title: "Forecast collections risk · " + realName,
+            forecast:
+              "Prediction: " +
+              realName +
+              " looks like aging is accelerating — new invoices are still landing while older balances sit past due.",
+            nteCustomerId: cust,
+            accountName: realName,
+            subject: { kind: "customer", key: cust, name: realName },
+            metrics: { openAr: 88500, overdue: 40000 },
+          },
+        ],
+      },
+    ],
+  });
+
+  const company = payload.predictionGroups[0].items[0];
+  assert.equal(company.forecast, forecast);
+  assert.equal(company.title, "Forecast collections risk · open AR");
+  assert.equal(company.subject.kind, "ledger");
+  assert.equal(company.subject.name, "Open AR");
+  assert.equal(company.id, "collections:open-ar");
+  assert.equal(JSON.stringify(company).indexOf("Juniper Lighting Co"), -1);
+  assert.equal(payload.mikeBrief.drivers[0], "Forecast (not a fact): " + forecast);
+  assert.equal(payload.mikeBrief.text, forecast);
+  assert.equal(payload.mikeBrief.nteCustomerId, null);
+  assert.equal(payload.mikeBrief.accountName, null);
+
+  const customer = payload.predictionGroups[0].items[1];
+  const escaped = disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert.equal(customer.subject.key, cust);
+  assert.equal(customer.subject.name, disguised);
+  assert.equal(customer.accountName, disguised);
+  assert.equal(customer.nteCustomerId, cust);
+  assert.equal(customer.title.indexOf(realName), -1);
+  assert.equal(customer.forecast.indexOf(realName), -1);
+  assert.match(customer.title, new RegExp(escaped));
+  assert.match(customer.forecast, new RegExp(escaped));
+});
+
+test("prediction item with a customer subject uses the same alias as that cust_num", function () {
+  const cust = "0000189";
+  const real = "M.R. ELECTRIC";
+  const alias = overlayCustomerName(cust);
+  const payload = applyDemoOverlay({
+    identity: { cust: cust, name: real },
+    predictionGroups: [
+      {
+        type: "churn",
+        items: [
+          {
+            id: "churn:" + cust,
+            kind: "prediction",
+            title: "Forecast churn · " + real,
+            forecast: real + " is at risk of slipping if the gap holds.",
+            nteCustomerId: cust,
+            accountName: real,
+            subject: { kind: "customer", key: cust, name: real },
+          },
+        ],
+      },
+    ],
+  });
+  const item = payload.predictionGroups[0].items[0];
+  assert.equal(payload.identity.name, alias);
+  assert.equal(item.subject.name, alias);
+  assert.equal(item.accountName, alias);
+  assert.equal(item.nteCustomerId, cust);
+  assert.equal(item.title.indexOf(real), -1);
+  assert.equal(item.forecast.indexOf(real), -1);
+  assert.equal(item.title.indexOf(alias) >= 0, true);
+  assert.equal(item.forecast.indexOf(alias) >= 0, true);
+});
+
+test("vendor, prospect, contact, and opportunity prediction names disguise; aggregate labels stay", function () {
+  const vendor = "EATON CORPORATION";
+  const prospect = "PINNACLE CONTRACTING LLC";
+  const contact = "CHAIM KLEIN";
+  const opportunity = "ANY BREAKERS";
+  const payload = applyDemoOverlay({
+    predictionGroups: [
+      {
+        type: "supplier_reliability",
+        items: [
+          {
+            id: "supplier_reliability:" + vendor,
+            kind: "prediction",
+            title: "Forecast supplier risk · " + vendor,
+            forecast: vendor + " looks unreliable on inbound timing/fill if recent PO and invoice fill patterns hold.",
+            subject: { kind: "vendor", key: vendor, name: vendor },
+          },
+          {
+            id: "supplier_reliability:insufficient",
+            kind: "prediction",
+            title: "Supplier reliability · insufficient data",
+            forecast: "Not enough open POs or completed lines to score supplier reliability.",
+            subject: { kind: "vendor-set", key: "insufficient", name: "Supplier reliability" },
+          },
+        ],
+      },
+      {
+        type: "crm_prospect_stall",
+        items: [
+          {
+            id: "crm_prospect_stall:p1",
+            kind: "prediction",
+            title: "Forecast prospect stall · " + prospect,
+            forecast: prospect + " has sat open 90 days and is forecast to stall without a convert-or-close next step.",
+            subject: { kind: "prospect", key: "p1", name: prospect },
+          },
+        ],
+      },
+      {
+        type: "crm_contact_gap",
+        items: [
+          {
+            id: "crm_contact_gap:contact:c1",
+            kind: "prediction",
+            title: "Forecast contact gap · " + contact,
+            forecast: contact + " has no email or phone — outreach is forecast to stall.",
+            subject: { kind: "contact", key: "c1", name: contact },
+          },
+        ],
+      },
+      {
+        type: "crm_pipeline_slip",
+        items: [
+          {
+            id: "crm_pipeline_slip:o1",
+            kind: "prediction",
+            title: "Forecast pipeline slip · " + opportunity,
+            forecast: opportunity + " looks likely to slip if it stays in Lead.",
+            subject: { kind: "opportunity", key: "o1", name: opportunity },
+          },
+        ],
+      },
+      {
+        type: "late_po",
+        items: [
+          {
+            id: "late_po:rollup",
+            kind: "prediction",
+            title: "Forecast inbound risk · Late inbound",
+            forecast: "Late inbound stays elevated if those dates do not move in.",
+            subject: { kind: "po-set", key: "late", name: "Late inbound" },
+          },
+        ],
+      },
+      {
+        type: "collections",
+        items: [
+          {
+            id: "collections:open-ar",
+            kind: "prediction",
+            title: "Forecast collections risk · open AR",
+            forecast: "Prediction: Open AR $7.90M has $5.67M past due (72%) — collections pressure is already on the books.",
+            subject: { kind: "ledger", key: "open-ar", name: "Open AR" },
+          },
+        ],
+      },
+    ],
+  });
+
+  function item(type: string, index: number) {
+    const groups = payload.predictionGroups;
+    for (let i = 0; i < groups.length; i++) {
+      if (groups[i].type === type) return groups[i].items[index];
+    }
+    return null;
+  }
+
+  const vendorRow = item("supplier_reliability", 0);
+  assert.equal(vendorRow.title.indexOf(vendor), -1);
+  assert.equal(vendorRow.forecast.indexOf(vendor), -1);
+  assert.notEqual(vendorRow.title, "Forecast supplier risk · " + vendor);
+
+  const prospectRow = item("crm_prospect_stall", 0);
+  assert.equal(prospectRow.title.indexOf(prospect), -1);
+  assert.equal(prospectRow.forecast.indexOf(prospect), -1);
+
+  const contactRow = item("crm_contact_gap", 0);
+  assert.equal(contactRow.title.indexOf(contact), -1);
+  assert.equal(contactRow.forecast.indexOf(contact), -1);
+
+  const oppRow = item("crm_pipeline_slip", 0);
+  assert.equal(oppRow.title.indexOf(opportunity), -1);
+  assert.equal(oppRow.forecast.indexOf(opportunity), -1);
+
+  const late = item("late_po", 0);
+  assert.equal(late.subject.name, "Late inbound");
+  assert.equal(late.title, "Forecast inbound risk · Late inbound");
+  assert.equal(late.forecast, "Late inbound stays elevated if those dates do not move in.");
+
+  const vendorSet = item("supplier_reliability", 1);
+  assert.equal(vendorSet.subject.name, "Supplier reliability");
+  assert.equal(vendorSet.title, "Supplier reliability · insufficient data");
+  assert.equal(vendorSet.forecast, "Not enough open POs or completed lines to score supplier reliability.");
+
+  const ledger = item("collections", 0);
+  assert.equal(ledger.subject.name, "Open AR");
+  assert.equal(
+    ledger.forecast,
+    "Prediction: Open AR $7.90M has $5.67M past due (72%) — collections pressure is already on the books."
+  );
+});
+
 test("demo overlay never ALTERs warehouse tables", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);

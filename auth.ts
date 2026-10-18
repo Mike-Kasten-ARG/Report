@@ -13,13 +13,14 @@ import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, parseDemoFlag } from "./app/lib/demo/persist";
 import { isForcedDemoUser } from "./app/lib/demo/forceFlag";
 import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/sessionFlag";
+import { expireSignedOutMarkerInStore, jwtMayWriteDemoCookie } from "./app/lib/auth/signOutCookies";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
 import { resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
 import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
 import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 function membershipRoleForTenant(memberships: MembershipTenant[], tenantId: string | null) {
   const id = String(tenantId || "").trim();
@@ -62,6 +63,22 @@ function readDemoCookieRaw(): string | undefined {
     return raw == null ? undefined : String(raw);
   } catch {
     return undefined;
+  }
+}
+
+function requestHost() {
+  try {
+    return headers().get("host");
+  } catch {
+    return null;
+  }
+}
+
+function clearSignedOutMarkerCookie() {
+  try {
+    expireSignedOutMarkerInStore(cookies(), requestHost());
+  } catch {
+    /* GET / pages cannot always mutate cookies */
   }
 }
 
@@ -246,6 +263,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     ...authConfig.callbacks,
     async jwt({ token, user, trigger, session }) {
       if (user) {
+        clearSignedOutMarkerCookie();
         token.userId = user.userId;
         token.username = user.username;
         token.isMaster = user.isMaster;
@@ -275,7 +293,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         cookieValue: readDemoCookieRaw(),
       });
       token.demoMode = resolved.demoMode;
-      if (resolved.shouldWriteCookie) writeDemoCookie(resolved.demoMode);
+      if (
+        resolved.shouldWriteCookie &&
+        jwtMayWriteDemoCookie({
+          hasUser: !!user,
+          trigger: trigger,
+          userId: token.userId,
+          username: token.username,
+        })
+      ) {
+        writeDemoCookie(resolved.demoMode);
+      }
       if (trigger === "update" && session && typeof session === "object") {
         if (!("tenantId" in session)) return token;
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
