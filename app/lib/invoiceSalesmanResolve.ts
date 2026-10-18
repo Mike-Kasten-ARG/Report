@@ -22,6 +22,7 @@ import {
   overlaySalesmanName,
   overlaySalesmanQueryValue,
 } from "./demo/overlay";
+import { applyDemoProductLineDecode } from "./demo/resolveIdentityFilter";
 import { parseYearMonth } from "./parseYearMonth";
 import { invoiceSalesmanDrillValue } from "./salesmanFilterUi";
 
@@ -165,7 +166,10 @@ export async function parseInvoiceYearMonth(
     demoMode?: boolean;
   }
 ) {
-  const parsed = parseYearMonth(request, now, UNRESTRICTED_SALESMAN_SCOPE);
+  const parsed = await applyDemoProductLineDecode(
+    parseYearMonth(request, now, UNRESTRICTED_SALESMAN_SCOPE),
+    opts.companyTag
+  );
   const raw = parseSalesmanParam(new URL(request.url).searchParams);
   let catalog: InvoiceSalesmanCatalogRow[] = [];
   if (raw.length && !listHasLoneNoneSentinel(raw)) {

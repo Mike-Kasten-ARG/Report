@@ -9,7 +9,6 @@
  * lives in resolveIdentityFilter.ts with the other Demo reverse-maps.
  */
 
-import * as React from "react";
 import { demoAlias, demoHash, normalizeAliasKey } from "./aliases";
 
 const PRODUCT_LINE_WORDS: Record<string, true> = {
@@ -105,30 +104,22 @@ function uniqueProductLineAlias(real: string, used: Record<string, true>): strin
   return alias;
 }
 
+/** SQL sentinel: Demo real-code / unknown alias filters must match zero warehouse rows. */
+export const DEMO_UNKNOWN_PRODUCT_LINE = "__demo_unknown_pline__";
+
+/**
+ * Invert a Demo CODE. When `candidates` is provided (Demo invert path), only
+ * case-insensitive aliases map to a real warehouse code. Real codes and
+ * unknown tokens become DEMO_UNKNOWN_PRODUCT_LINE so SQL returns empty.
+ * Without candidates (non-Demo), the token is passed through unchanged.
+ */
 export function resolveInformProductLine(query: string, candidates?: string[] | null): string {
   const key = String(query || "").trim();
   if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
-  const mapped = peekDecodedProductLine(key);
-  if (mapped) return mapped;
-  const list = Array.isArray(candidates) ? candidates : [];
-  for (let i = 0; i < list.length; i++) {
-    if (String(list[i]) === key) return list[i];
-  }
-  const lower = key.toLowerCase();
-  for (let i = 0; i < list.length; i++) {
-    if (String(list[i] || "").toLowerCase() === lower) return list[i];
-  }
-  if (list.length) {
-    const map = buildProductLineAliasMap(list);
-    const fromMap = map[key] || map[normalizeAliasKey(key)];
-    if (fromMap) return fromMap;
-  }
-  for (let i = 0; i < list.length; i++) {
-    const raw = String(list[i] || "").trim();
-    if (!raw) continue;
-    if (overlayProductLineAlias(raw) === key) return raw;
-  }
-  return key;
+  if (!Array.isArray(candidates)) return key;
+  if (!isDemoProductLineAlias(key)) return DEMO_UNKNOWN_PRODUCT_LINE;
+  const map = buildProductLineAliasMap(candidates);
+  return map[key] || map[normalizeAliasKey(key)] || DEMO_UNKNOWN_PRODUCT_LINE;
 }
 
 export function decodeProductLineParam(value: string, candidates?: string[] | null): string {
@@ -212,25 +203,9 @@ function emptySlot(): ProductLineAliasSlot {
   return { bound: false, map: {}, toAlias: {} };
 }
 
-type CacheFn = <T>(fn: () => T) => () => T;
-
-function reactCache(): CacheFn | null {
-  const fn = (React as { cache?: CacheFn }).cache;
-  return typeof fn === "function" ? fn : null;
-}
-
-const cacheImpl = reactCache();
-const cachedSlot = cacheImpl ? cacheImpl(emptySlot) : null;
 let fallbackSlot = emptySlot();
 
 function slot(): ProductLineAliasSlot {
-  if (cachedSlot) {
-    try {
-      return cachedSlot();
-    } catch {
-      return fallbackSlot;
-    }
-  }
   return fallbackSlot;
 }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSql, parseYearMonth } from "../../../lib/db";
+import { getSql } from "../../../lib/db";
+import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
 import { executiveWindows, ytdLytdWindow } from "../../../lib/years";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
@@ -75,7 +76,12 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
+      request,
+      undefined,
+      scoped.salesmanScope,
+      companyTag
+    );
     const ytd = ytdLytdWindow(year, month);
     const exec = executiveWindows(year, month);
     const ytdStart = ytd.ytdStart;
