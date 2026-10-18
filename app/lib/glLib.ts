@@ -136,15 +136,80 @@ export function fiscalYearNum(value: unknown) {
   return 0;
 }
 
-export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
-  const r = String(reports || "").toUpperCase();
-  const is =
+function reportText(reports: string) {
+  return String(reports || "").toUpperCase();
+}
+
+function isTrialBalanceLabel(reports: string) {
+  return reportText(reports).indexOf("TRIAL BALANCE") >= 0;
+}
+
+function isBudgetLabel(reports: string) {
+  return reportText(reports).indexOf("BUDGET") >= 0;
+}
+
+function isIncomeStatementLabel(reports: string) {
+  const r = reportText(reports);
+  return (
     r.indexOf("INCOME") >= 0 ||
-    r === "IS" ||
+    r.trim() === "IS" ||
     r.indexOf("P&L") >= 0 ||
     r.indexOf("P AND L") >= 0 ||
-    r.indexOf("PROFIT AND LOSS") >= 0;
-  const bs = r.indexOf("BALANCE") >= 0 || r === "BS" || r.indexOf("SHEET") >= 0;
+    r.indexOf("PROFIT AND LOSS") >= 0
+  );
+}
+
+function isBalanceSheetLabel(reports: string) {
+  if (isTrialBalanceLabel(reports)) return false;
+  const r = reportText(reports);
+  return r.indexOf("BALANCE") >= 0 || r.trim() === "BS" || r.indexOf("SHEET") >= 0;
+}
+
+/** IS/BS first (0), other labels (1), trial-balance and budget last (2). */
+export function reportLabelRank(reports: string): number {
+  const text = String(reports || "").trim();
+  if (isTrialBalanceLabel(text) || isBudgetLabel(text)) return 2;
+  if (isIncomeStatementLabel(text) || isBalanceSheetLabel(text)) return 0;
+  return 1;
+}
+
+/** Same pick as DISTINCT ON … ORDER BY rank, LENGTH(TRIM(reports)), TRIM(reports). */
+export function pickPreferredReport(labels: string[]): string {
+  let best = "";
+  let bestTrim = "";
+  let bestRank = 99;
+  let bestLen = 0;
+  let found = false;
+  for (let i = 0; i < labels.length; i++) {
+    const label = String(labels[i] == null ? "" : labels[i]);
+    const trimmed = label.trim();
+    if (!trimmed) continue;
+    const rank = reportLabelRank(trimmed);
+    const len = trimmed.length;
+    const better =
+      !found ||
+      rank < bestRank ||
+      (rank === bestRank && (len < bestLen || (len === bestLen && trimmed < bestTrim)));
+    if (better) {
+      found = true;
+      best = label;
+      bestTrim = trimmed;
+      bestRank = rank;
+      bestLen = len;
+    }
+  }
+  return best;
+}
+
+export function statementOfPreferred(labels: string[], groupCode?: string): "IS" | "BS" | "Other" {
+  const picked = pickPreferredReport(labels);
+  if (picked) return statementOf(picked, groupCode);
+  return statementOf("", groupCode);
+}
+
+export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
+  const is = isIncomeStatementLabel(reports);
+  const bs = isBalanceSheetLabel(reports);
   if (is && !bs) return "IS";
   if (bs && !is) return "BS";
   if (is) return "IS";
@@ -223,7 +288,24 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
         "desc",
         reports
       FROM public.nte_gl_group
-      ORDER BY LOWER(TRIM(group_code))
+      ORDER BY
+        LOWER(TRIM(group_code)),
+        CASE
+          WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2
+          WHEN reports ILIKE '%income%'
+            OR UPPER(TRIM(reports)) = 'IS'
+            OR reports ILIKE '%P&L%'
+            OR reports ILIKE '%P AND L%'
+            OR reports ILIKE '%profit and loss%'
+            OR (
+              (reports ILIKE '%balance%' OR UPPER(TRIM(reports)) = 'BS' OR reports ILIKE '%sheet%')
+              AND reports NOT ILIKE '%trial balance%'
+            )
+          THEN 0
+          ELSE 1
+        END,
+        LENGTH(TRIM(reports)),
+        TRIM(reports)
     ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
