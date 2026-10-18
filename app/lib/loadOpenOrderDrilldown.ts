@@ -3,6 +3,8 @@ import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseOpenOrderQuery } from "./openOrderQuery";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
+import { DEMO_UNKNOWN_CUSTOMER, isDemoCustomerFilterAlias } from "./demo/customerFilterAlias";
+import { resolveDemoOpenOrderQuery } from "./demo/resolveIdentityFilter";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
@@ -24,7 +26,11 @@ export async function loadOpenOrderDrilldown(
 ) {
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
-  const q = parseOpenOrderQuery(request, options && options.salesmanScope);
+  const incomingQ = Object.assign({}, parseOpenOrderQuery(request, options && options.salesmanScope), {
+    companyTag: companyTag,
+  });
+  const incomingCustomer = incomingQ.customer;
+  const q = await resolveDemoOpenOrderQuery(incomingQ);
   const { searchParams } = new URL(request.url);
   const metric = emptyToNull(searchParams.get("metric")) || (dash === "quotes" ? "quoted" : "openOrders");
   const orderNum = emptyToNull(searchParams.get("order") || searchParams.get("quote"));
@@ -49,7 +55,6 @@ export async function loadOpenOrderDrilldown(
   const branch = q.branch;
   const warehouse = q.warehouse;
   const writer = q.writer;
-  const incomingCustomer = q.customer;
   const customer = q.customer;
   const shpvia = q.shpvia;
   const state = q.state;
@@ -62,7 +67,15 @@ export async function loadOpenOrderDrilldown(
   if (branch) filters.push(`Branch: ${branch}`);
   if (warehouse) filters.push(`Warehouse: ${warehouse}`);
   if (writer) filters.push(`Writer: ${writer}`);
-  if (customer) filters.push(`Customer: ${displayFilterLabel(incomingCustomer, customer)}`);
+  if (customer) {
+    const customerLabel =
+      customer === DEMO_UNKNOWN_CUSTOMER
+        ? incomingCustomer && isDemoCustomerFilterAlias(incomingCustomer)
+          ? incomingCustomer
+          : null
+        : displayFilterLabel(incomingCustomer, customer);
+    if (customerLabel) filters.push(`Customer: ${customerLabel}`);
+  }
   if (shpvia) filters.push(`Ship via: ${shpvia}`);
   if (state) filters.push(`State: ${state}`);
   if (statusFilter) filters.push(`Status: ${statusFilter}`);

@@ -161,6 +161,8 @@ test("AR Open and Morning Brief success JSON go through demoJson, not raw NextRe
   assert.match(arOpen, /resolveDemoArQuery/);
   assert.match(read("app/api/ar/paid/route.ts"), /resolveDemoArQuery/);
   assert.match(read("app/api/quotes/route.ts"), /resolveDemoOpenOrderQuery/);
+  assert.match(read("app/lib/loadOpenOrderDrilldown.ts"), /resolveDemoOpenOrderQuery/);
+  assert.match(read("app/api/open-orders/route.ts"), /resolveDemoOpenOrderQuery/);
   assert.match(read("app/api/returns/overview/route.ts"), /resolveDemoReturnsQuery/);
 });
 
