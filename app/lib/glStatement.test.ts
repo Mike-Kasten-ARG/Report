@@ -41,7 +41,10 @@ function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string;
 test("Inform groups map onto formatted P&L and balance-sheet lines", function () {
   assert.equal(parseStatementKind("Balance Sheet"), "bs");
   assert.equal(defaultLineIdForGroup("pl", "PSI"), "sales-product");
+  assert.equal(defaultLineIdForGroup("pl", "REV"), "sales-product");
   assert.equal(defaultLineIdForGroup("pl", "COS"), "cogs");
+  assert.equal(defaultLineIdForGroup("pl", "LABEXP"), "payroll");
+  assert.equal(defaultLineIdForGroup("pl", "FREIGHT"), "freight-in");
   assert.equal(defaultLineIdForGroup("bs", "B CASH"), "cash");
   assert.equal(defaultLineIdForGroup("bs", "IS"), "income-summary");
   assert.equal(resolveLineId("pl", "PSI", "4000", "IS", { groups: { PSI: "sales-other" }, accounts: {} }), "sales-other");

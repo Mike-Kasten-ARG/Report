@@ -151,7 +151,13 @@ export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | 
   if (bs) return "BS";
   const g = String(groupCode || "").trim().toUpperCase();
   if (g.indexOf("B ") === 0) return "BS";
-  const isCodes = ["PSI","COS","COGS","DISC","FRTIN","FRTOUT","PAYROLL","SHI","INS","RENT","TAXES","TECH","OFFICE","MEALS","BAD DEBT","BANKCCFEE","CHARITY"];
+  const bsCodes = ["CURASTS", "CURLIA", "FIXASTS", "OTHASTS", "SE", "LTLIA"];
+  if (bsCodes.indexOf(g) >= 0) return "BS";
+  const isCodes = [
+    "PSI", "COS", "COGS", "DISC", "FRTIN", "FRTOUT", "PAYROLL", "SHI", "INS", "RENT", "TAXES",
+    "TECH", "OFFICE", "MEALS", "BAD DEBT", "BANKCCFEE", "CHARITY", "REV", "REVENUE", "LABEXP",
+    "GAE", "OPE", "MARKET", "OE", "OI", "OIE", "FREIGHT", "VEHEXP", "TAX",
+  ];
   if (isCodes.indexOf(g) >= 0) return "IS";
   return "Other";
 }
@@ -201,10 +207,175 @@ export function glYearPair(selectedYear: number | null, available: number[]) {
   return { latest: latest, prior: prior, years: [String(prior), String(latest)] };
 }
 
+/** One nte_glb account-year row before it is unpacked into 12 GlPeriod records. */
+export type GlBalanceSourceRow = {
+  tenantId: string;
+  glNum: string;
+  glDesc: string;
+  groupCode: string;
+  groupDesc: string;
+  reports: string;
+  fiscalYear: string;
+  fiscal01: string | null;
+  suf: string;
+  bals: number[];
+};
+
+/**
+ * Inform's IS group is a statement catch-all. The warehouse loads every P&L
+ * account twice: once with its real group (REV, COS, LABEXP, …) and once with
+ * group=IS, same tenant/account/suffix/year/amounts. Summing both doubles IS.
+ */
+export function isGlCatchAllGroup(code: string) {
+  const g = String(code || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
+  return g === "IS" || g === "INCOME SUMMARY";
+}
+
+export function glBalanceIdentityKey(row: {
+  tenantId?: string | null;
+  glNum?: string | null;
+  suf?: string | null;
+  fiscalYear?: string | null;
+}) {
+  return [
+    String(row.tenantId || "").trim().toLowerCase(),
+    String(row.glNum || "").trim(),
+    String(row.suf || "").trim(),
+    String(row.fiscalYear || "").trim(),
+  ].join("|");
+}
+
+/**
+ * Collapse warehouse duplicates of the same tenant + account + suffix + year.
+ * Drops the IS catch-all copy when a specific group exists. Exact same-group
+ * repeats keep one row. Different non-IS groups on that key are kept — they
+ * are not hidden just because the amounts happen to match.
+ */
+export function dedupeGlBalanceRows<T extends {
+  tenantId?: string | null;
+  glNum?: string | null;
+  groupCode?: string | null;
+  suf?: string | null;
+  fiscalYear?: string | null;
+}>(rows: T[]): T[] {
+  const buckets: Record<string, T[]> = {};
+  const order: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const key = glBalanceIdentityKey(rows[i]);
+    if (!buckets[key]) {
+      buckets[key] = [];
+      order.push(key);
+    }
+    buckets[key].push(rows[i]);
+  }
+  const out: T[] = [];
+  for (let i = 0; i < order.length; i++) {
+    const list = buckets[order[i]];
+    const specific: T[] = [];
+    for (let j = 0; j < list.length; j++) {
+      if (!isGlCatchAllGroup(String(list[j].groupCode || ""))) specific.push(list[j]);
+    }
+    const candidates = specific.length ? specific : list;
+    const seenGroup: Record<string, boolean> = {};
+    for (let j = 0; j < candidates.length; j++) {
+      const group = String(candidates[j].groupCode || "")
+        .trim()
+        .toUpperCase();
+      if (seenGroup[group]) continue;
+      seenGroup[group] = true;
+      out.push(candidates[j]);
+    }
+  }
+  return out;
+}
+
+function sourceFromSqlRow(row: Record<string, unknown>): GlBalanceSourceRow {
+  const bals: number[] = [];
+  for (let p = 0; p < PERIOD_COLS.length; p++) {
+    bals.push(parseGlMoney(row[PERIOD_COLS[p]]));
+  }
+  return {
+    tenantId: String(row.tenant_id || "").trim(),
+    glNum: String(row.gl_num || ""),
+    glDesc: String(row.gl_desc || ""),
+    groupCode: String(row.group_code || "Unknown"),
+    groupDesc: String(row.group_desc || "Unknown"),
+    reports: String(row.reports || ""),
+    fiscalYear: String(row.fiscal_year || ""),
+    fiscal01: row.fiscal01 == null ? null : String(row.fiscal01),
+    suf: String(row.suf || ""),
+    bals: bals,
+  };
+}
+
+export function unpackGlBalanceRows(rows: GlBalanceSourceRow[]): { unfiltered: GlPeriod[]; available: number[] } {
+  const available: number[] = [];
+  const unfiltered: GlPeriod[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const statement = statementOf(row.reports, row.groupCode);
+    const bals = row.bals;
+    const fiscalYear = row.fiscalYear;
+    const fiscal01 = row.fiscal01;
+    const yearNum = fiscalYearNum(fiscalYear);
+    if (yearNum && available.indexOf(yearNum) < 0) available.push(yearNum);
+    for (let p = 0; p < 12; p++) {
+      const endBal = bals[p] || 0;
+      const prev = p === 0 ? 0 : bals[p - 1];
+      const amount = statement === "BS" ? endBal : endBal - prev;
+      const endDate = periodEndDate(fiscal01, fiscalYear, p + 1);
+      const dateYear = endDate ? parseInt(endDate.slice(0, 4), 10) : 0;
+      if (dateYear && available.indexOf(dateYear) < 0) available.push(dateYear);
+      const groupCode = row.groupCode || "Unknown";
+      unfiltered.push({
+        glNum: row.glNum || "",
+        glDesc: row.glDesc || "",
+        groupCode: groupCode,
+        groupDesc: row.groupDesc || "Unknown",
+        reports: row.reports || "",
+        statement: statement,
+        fiscalYear: fiscalYear,
+        period: p + 1,
+        endDate: endDate,
+        endBal: presentAmount(endBal, groupCode, statement),
+        amount: presentAmount(amount, groupCode, statement),
+        branch: row.suf || "",
+      });
+    }
+  }
+  return { unfiltered: unfiltered, available: available };
+}
+
+export function periodsFromGlBalanceRows(
+  rows: GlBalanceSourceRow[],
+  year: number | null,
+  yearSpan = 2
+) {
+  const unpacked = unpackGlBalanceRows(dedupeGlBalanceRows(rows));
+  const pair = glYearPair(year, unpacked.available);
+  const span = yearSpan >= 2 ? yearSpan : 2;
+  const minYear = pair.latest - (span - 1);
+  const periods = unpacked.unfiltered.filter((row) => {
+    const y = fiscalYearNum(row.fiscalYear) || (row.endDate ? parseInt(row.endDate.slice(0, 4), 10) : 0);
+    if (!y) return true;
+    return y >= minYear && y <= pair.latest;
+  });
+  periods.sort((a, b) => {
+    if (a.endDate < b.endDate) return -1;
+    if (a.endDate > b.endDate) return 1;
+    return a.groupCode.localeCompare(b.groupCode);
+  });
+  return { periods: periods, pair: pair, available: unpacked.available };
+}
+
 export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTag: string | null = null) {
   const sql = getSql();
   const rows = await sql`
     SELECT
+      NULLIF(TRIM(b.tenant_id::text), '') as tenant_id,
       NULLIF(TRIM(b.gl_num), '') as gl_num,
       COALESCE(NULLIF(TRIM(b."desc"), ''), '') as gl_desc,
       COALESCE(NULLIF(TRIM(b."group"), ''), 'Unknown') as group_code,
@@ -218,72 +389,36 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
       b.per09_end_bal, b.per10_end_bal, b.per11_end_bal, b.per12_end_bal
     FROM public.nte_glb b
     LEFT JOIN (
-      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
+      SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))
+        TRIM(tenant_id::text) as tenant_id,
         group_code,
         "desc",
         reports
       FROM public.nte_gl_group
-      ORDER BY LOWER(TRIM(group_code))
-    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+      WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
+      ORDER BY TRIM(tenant_id::text), LOWER(TRIM(group_code)),
+        CASE
+          WHEN UPPER(COALESCE(reports, '')) LIKE '%INCOME%'
+            OR UPPER(COALESCE(reports, '')) LIKE '%P&L%'
+            OR UPPER(COALESCE(reports, '')) LIKE '%PROFIT%'
+          THEN 0
+          WHEN UPPER(COALESCE(reports, '')) LIKE '%BALANCE%'
+            OR UPPER(COALESCE(reports, '')) LIKE '%SHEET%'
+          THEN 1
+          ELSE 2
+        END
+    ) g ON TRIM(g.tenant_id) = TRIM(b.tenant_id::text)
+      AND LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
       LIMIT 25000
   `;
 
-  const available: number[] = [];
-  const unfiltered: GlPeriod[] = [];
+  const source: GlBalanceSourceRow[] = [];
   for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const statement = statementOf(String(row.reports || ""), String(row.group_code || ""));
-    const bals: number[] = [];
-    for (let p = 0; p < PERIOD_COLS.length; p++) {
-      bals.push(parseGlMoney(row[PERIOD_COLS[p]]));
-    }
-    const fiscalYear = String(row.fiscal_year || "");
-    const fiscal01 = row.fiscal01 == null ? null : String(row.fiscal01);
-    const yearNum = fiscalYearNum(fiscalYear);
-    if (yearNum && available.indexOf(yearNum) < 0) available.push(yearNum);
-    for (let p = 0; p < 12; p++) {
-      const endBal = bals[p];
-      const prev = p === 0 ? 0 : bals[p - 1];
-      const amount = statement === "BS" ? endBal : endBal - prev;
-      const endDate = periodEndDate(fiscal01, fiscalYear, p + 1);
-      const dateYear = endDate ? parseInt(endDate.slice(0, 4), 10) : 0;
-      if (dateYear && available.indexOf(dateYear) < 0) available.push(dateYear);
-      const groupCode = String(row.group_code || "Unknown");
-      unfiltered.push({
-        glNum: String(row.gl_num || ""),
-        glDesc: String(row.gl_desc || ""),
-        groupCode: groupCode,
-        groupDesc: String(row.group_desc || "Unknown"),
-        reports: String(row.reports || ""),
-        statement: statement,
-        fiscalYear: fiscalYear,
-        period: p + 1,
-        endDate: endDate,
-        endBal: presentAmount(endBal, groupCode, statement),
-        amount: presentAmount(amount, groupCode, statement),
-        branch: String(row.suf || ""),
-      });
-    }
+    source.push(sourceFromSqlRow(rows[i] as Record<string, unknown>));
   }
-
-  const pair = glYearPair(year, available);
-  const span = yearSpan >= 2 ? yearSpan : 2;
-  const minYear = pair.latest - (span - 1);
-  const periods = unfiltered.filter((row) => {
-    const y = fiscalYearNum(row.fiscalYear) || (row.endDate ? parseInt(row.endDate.slice(0, 4), 10) : 0);
-    if (!y) return true;
-    return y >= minYear && y <= pair.latest;
-  });
-
-  periods.sort((a, b) => {
-    if (a.endDate < b.endDate) return -1;
-    if (a.endDate > b.endDate) return 1;
-    return a.groupCode.localeCompare(b.groupCode);
-  });
-
-  return { periods: periods, pair: pair, available: available };
+  return periodsFromGlBalanceRows(source, year, yearSpan);
 }
 
 export function matchesReport(row: { statement: string }, report: GlReport) {
@@ -344,14 +479,14 @@ export function classifyGroup(code: string) {
   if (c === "B OPBALEQ" || c === "OPBALEQ") return "opbaleq";
   if (c === "B DISTRIB" || c === "DISTRIB") return "distrib";
   if (c === "B OWNDRW" || c === "OWNDRW") return "owndrw";
-  if (c === "PSI") return "sales";
+  if (c === "PSI" || c === "REV" || c === "REVENUE") return "sales";
   if (c === "SHI") return "sales_other";
   if (c === "COS" || c === "COGS" || c === "CGS") return "cos";
   if (c === "DISC") return "disc";
-  if (c === "FRTIN") return "frtin";
+  if (c === "FRTIN" || c === "FREIGHT") return "frtin";
   if (c === "FRTOUT") return "frtout";
   if (c === "INV-SHR" || c === "INV SHR") return "inv_shr";
-  if (c === "PAYROLL") return "opex";
+  if (c === "PAYROLL" || c === "LABEXP") return "opex";
   return "other";
 }
 

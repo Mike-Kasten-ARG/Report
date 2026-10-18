@@ -83,7 +83,9 @@ test("AR Open skips invoice_h join unless salesman is set and catalogs from open
 
 test("GL period load dedupes nte_gl_group so multi-tenant group rows cannot cartesian", function () {
   const src = read("app/lib/glLib.ts");
-  assert.equal(src.indexOf("SELECT DISTINCT ON (LOWER(TRIM(group_code)))") >= 0, true);
+  assert.equal(src.indexOf("SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))") >= 0, true);
+  assert.equal(src.indexOf("TRIM(g.tenant_id) = TRIM(b.tenant_id::text)") >= 0, true);
+  assert.equal(src.indexOf("dedupeGlBalanceRows") >= 0, true);
   assert.equal(src.indexOf("LIMIT 25000") >= 0, true);
   assert.equal(src.indexOf("REGEXP_REPLACE"), -1);
   assert.equal(src.indexOf("SELECT *"), -1);

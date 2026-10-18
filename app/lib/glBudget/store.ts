@@ -1,6 +1,12 @@
 import { randomUUID } from "crypto";
 import { getSql } from "../db";
-import { fiscalYearNum, loadGlPeriods, monthLabel, type GlPeriod } from "../glLib";
+import {
+  fiscalYearNum,
+  isGlCatchAllGroup,
+  loadGlPeriods,
+  monthLabel,
+  type GlPeriod,
+} from "../glLib";
 import { emptyMapping, readLineMap } from "./csv";
 import {
   normalizeBudgetScope,
@@ -517,18 +523,31 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
       NULLIF(TRIM(b.fiscal_year), '') as fiscal_year
     FROM public.nte_glb b
     LEFT JOIN (
-      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
+      SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))
+        TRIM(tenant_id::text) as tenant_id,
         group_code,
         "desc",
         reports
       FROM public.nte_gl_group
-      ORDER BY LOWER(TRIM(group_code))
-    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+      WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
+      ORDER BY TRIM(tenant_id::text), LOWER(TRIM(group_code)),
+        CASE
+          WHEN UPPER(COALESCE(reports, '')) LIKE '%INCOME%'
+            OR UPPER(COALESCE(reports, '')) LIKE '%P&L%'
+            OR UPPER(COALESCE(reports, '')) LIKE '%PROFIT%'
+          THEN 0
+          WHEN UPPER(COALESCE(reports, '')) LIKE '%BALANCE%'
+            OR UPPER(COALESCE(reports, '')) LIKE '%SHEET%'
+          THEN 1
+          ELSE 2
+        END
+    ) g ON TRIM(g.tenant_id) = TRIM(b.tenant_id::text)
+      AND LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
     WHERE (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
     LIMIT 8000
   `;
   const accounts: GlCatalog["accounts"] = [];
-  const accountSeen: Record<string, boolean> = {};
+  const accountAt: Record<string, number> = {};
   const groups: GlCatalog["groups"] = [];
   const groupSeen: Record<string, boolean> = {};
   const years: string[] = [];
@@ -537,9 +556,15 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
     const glNum = str(row.gl_num);
     const groupCode = str(row.group_code);
     const year = str(row.fiscal_year);
-    if (glNum && !accountSeen[glNum.toLowerCase()]) {
-      accountSeen[glNum.toLowerCase()] = true;
-      accounts.push({ glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode });
+    if (glNum) {
+      const key = glNum.toLowerCase();
+      const prev = accountAt[key];
+      if (prev == null) {
+        accountAt[key] = accounts.length;
+        accounts.push({ glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode });
+      } else if (isGlCatchAllGroup(accounts[prev].groupCode) && !isGlCatchAllGroup(groupCode)) {
+        accounts[prev] = { glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode };
+      }
     }
     if (groupCode && !groupSeen[groupCode.toLowerCase()]) {
       groupSeen[groupCode.toLowerCase()] = true;
