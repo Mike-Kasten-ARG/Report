@@ -18,12 +18,12 @@ import { McubedArFormModal } from "./McubedArModal";
 import { catchArError, createArTemplate, formatArHttpError, loadArTemplates, patchArTemplate } from "../../lib/mcubedAr/client";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/dates";
 import { formatCentsInput, parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
-import type { ArTemplate, ArTemplateCycle, ArTenantOption } from "../../lib/mcubedAr/types";
+import type { ArTenantRow, TemplateCycle, TemplateRow } from "../../lib/mcubedAr/types";
 
 type TemplateForm = {
   tenantId: string;
   customerName: string;
-  cycle: ArTemplateCycle;
+  cycle: TemplateCycle;
   amount: string;
   recipientEmail: string;
   startDate: string;
@@ -42,7 +42,7 @@ function emptyForm(): TemplateForm {
   };
 }
 
-function formFromTemplate(row: ArTemplate): TemplateForm {
+function formFromTemplate(row: TemplateRow): TemplateForm {
   return {
     tenantId: row.tenantId || "",
     customerName: row.customerName,
@@ -54,8 +54,8 @@ function formFromTemplate(row: ArTemplate): TemplateForm {
   };
 }
 
-export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOption[] }) {
-  const [rows, setRows] = useState<ArTemplate[]>([]);
+export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow[] }) {
+  const [rows, setRows] = useState<TemplateRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorTitle, setErrorTitle] = useState("");
@@ -176,13 +176,13 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
     setPending("");
   }
 
-  function openEdit(row: ArTemplate) {
+  function openEdit(row: TemplateRow) {
     setFormError("");
     setEditForm(formFromTemplate(row));
     setEditId(row.id);
   }
 
-  async function toggleActive(row: ArTemplate) {
+  async function toggleActive(row: TemplateRow) {
     if (pending) return;
     setPending("pause:" + row.id);
     setRowErrors(function (prev) {
@@ -265,7 +265,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
               value={form.cycle}
               disabled={!!pending}
               onChange={function (e) {
-                setField("cycle", e.target.value as ArTemplateCycle);
+                setField("cycle", e.target.value as TemplateCycle);
               }}
             >
               <option value="monthly">Monthly</option>
@@ -465,7 +465,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
                 disabled={pending === "edit"}
                 onChange={function (e) {
                   setEditForm(function (prev) {
-                    return { ...prev, cycle: e.target.value as ArTemplateCycle };
+                    return { ...prev, cycle: e.target.value as TemplateCycle };
                   });
                 }}
               >

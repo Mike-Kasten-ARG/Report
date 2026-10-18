@@ -9,10 +9,10 @@ import { McubedArFormModal } from "./McubedArModal";
 import { catchArError, createArPayable, formatArHttpError, loadArPayables, voidArPayable } from "../../lib/mcubedAr/client";
 import { defaultEtDateInput, formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/dates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
-import type { ArPayable } from "../../lib/mcubedAr/types";
+import type { PayableRow } from "../../lib/mcubedAr/types";
 
 export default function McubedArPayablesTab() {
-  const [rows, setRows] = useState<ArPayable[]>([]);
+  const [rows, setRows] = useState<PayableRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorTitle, setErrorTitle] = useState("");

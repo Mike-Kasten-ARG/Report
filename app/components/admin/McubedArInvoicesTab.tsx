@@ -29,18 +29,18 @@ import {
 } from "../../lib/mcubedAr/client";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/dates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
-import type { ArInvoice, ArInvoiceSource, ArInvoiceStatus, ArTenantOption } from "../../lib/mcubedAr/types";
+import type { ArTenantRow, InvoiceRow, InvoiceSource, InvoiceStatus } from "../../lib/mcubedAr/types";
 
-export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOption[] }) {
-  const [rows, setRows] = useState<ArInvoice[]>([]);
+export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[] }) {
+  const [rows, setRows] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorTitle, setErrorTitle] = useState("");
   const [formError, setFormError] = useState("");
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState("");
-  const [status, setStatus] = useState<ArInvoiceStatus | "">("");
-  const [source, setSource] = useState<ArInvoiceSource | "">("");
+  const [status, setStatus] = useState<InvoiceStatus | "">("");
+  const [source, setSource] = useState<InvoiceSource | "">("");
   const [customerQ, setCustomerQ] = useState("");
 
   const [tenantId, setTenantId] = useState("");
@@ -324,7 +324,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
             value={status}
             disabled={!!pending}
             onChange={function (e) {
-              setStatus(e.target.value as ArInvoiceStatus | "");
+              setStatus(e.target.value as InvoiceStatus | "");
             }}
           >
             <option value="">All</option>
@@ -340,7 +340,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
             value={source}
             disabled={!!pending}
             onChange={function (e) {
-              setSource(e.target.value as ArInvoiceSource | "");
+              setSource(e.target.value as InvoiceSource | "");
             }}
           >
             <option value="">All</option>

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { formatEtDateTime } from "../../lib/mcubedAr/dates";
 import { formatCentsUsd } from "../../lib/mcubedAr/money";
-import type { ArEmailStatus, ArInvoiceStatus, ArSendGate } from "../../lib/mcubedAr/types";
+import type { EmailSendStatus, InvoiceStatus, SendGate } from "../../lib/mcubedAr/types";
 
 export function ArField({
   id,
@@ -40,7 +40,7 @@ export function ArInlineError({ message }: { message: string }) {
   );
 }
 
-export function ArStatusBadge({ status }: { status: ArInvoiceStatus | string }) {
+export function ArStatusBadge({ status }: { status: InvoiceStatus | string }) {
   if (status === "paid") {
     return <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">Paid</span>;
   }
@@ -58,7 +58,7 @@ export function ArEmailStatusLabel({
   sentAt,
   toEmail,
 }: {
-  status?: ArEmailStatus | null;
+  status?: EmailSendStatus | null;
   sentAt?: string | null;
   toEmail?: string | null;
 }) {
@@ -78,7 +78,7 @@ export function ArEmailStatusLabel({
   );
 }
 
-export function ArSendGateBadge({ gate }: { gate: ArSendGate }) {
+export function ArSendGateBadge({ gate }: { gate: SendGate }) {
   if (gate === "held") {
     return (
       <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-200">

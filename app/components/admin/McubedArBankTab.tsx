@@ -16,7 +16,7 @@ import {
 } from "../../lib/mcubedAr/client";
 import { formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/dates";
 import { formatCentsInput, formatCentsUsd, parseUsdToCents } from "../../lib/mcubedAr/money";
-import type { ArBalanceAuditRow, ArLedgerRow, ArSummary } from "../../lib/mcubedAr/types";
+import type { ArSummary, BalanceAuditRow, LedgerRow } from "../../lib/mcubedAr/types";
 
 const LEDGER_LABEL: Record<string, string> = {
   opening: "Opening",
@@ -29,8 +29,8 @@ const LEDGER_LABEL: Record<string, string> = {
 
 export default function McubedArBankTab() {
   const [summary, setSummary] = useState<ArSummary | null>(null);
-  const [audit, setAudit] = useState<ArBalanceAuditRow[]>([]);
-  const [ledger, setLedger] = useState<ArLedgerRow[]>([]);
+  const [audit, setAudit] = useState<BalanceAuditRow[]>([]);
+  const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -187,11 +187,12 @@ export default function McubedArBankTab() {
       {!ledger.length ? (
         <AskMikeAdminEmptyState title="No ledger rows" body="Opening, adjustments, payables, and invoice paid/undo rows appear here with a running balance." />
       ) : (
-        <ArTable columns={["Date", "Type", "Memo", "Amount", "Running balance"]} minWidth="48rem">
+        <ArTable columns={["Date", "Created", "Type", "Memo", "Amount", "Running balance"]} minWidth="56rem">
           {ledger.map(function (row) {
             return (
               <ArRow key={row.id}>
                 <ArCell nowrap>{formatEtDate(row.effectiveDate)}</ArCell>
+                <ArCell nowrap>{formatEtDateTime(row.createdAt)}</ArCell>
                 <ArCell>{LEDGER_LABEL[row.entryType] || row.entryType}</ArCell>
                 <ArCell>{row.memo || "—"}</ArCell>
                 <ArCell>
