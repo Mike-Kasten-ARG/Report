@@ -18,6 +18,8 @@ import {
   type Mikes360LoadMode,
 } from "./assemble";
 import { listProductsLite } from "./lists";
+import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
+import { sessionDemoEnabled } from "../demo/session";
 import {
   buildProduct360Brief,
   defaultProduct360Sources,
@@ -200,6 +202,9 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     priceGroup: opts.priceGroup || parsed.priceGroup || "",
   };
   const product = text(opts.product);
+  const incomingProduct = incomingRequestLabels(opts.request, ["product", "prod"]);
+  const demoMode = await sessionDemoEnabled();
+  const displayProduct = demoMode ? displayFilterLabel(incomingProduct, product) : null;
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
 
   if (!product) {
@@ -452,8 +457,8 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const orderKpis = (orders && orders.data && orders.data.kpis) || {};
 
   const snap: Product360Snap = {
-    name: name,
-    product: product,
+    name: displayProduct || name,
+    product: displayProduct || product,
     productLine: line,
     priceGroup: group,
     vendor: vendor,
@@ -509,10 +514,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
 
   const payload: any = {
     products: [],
-    selectedProduct: product,
+    selectedProduct: displayProduct || product,
     identity: {
-      product: product,
-      name: name,
+      product: displayProduct || product,
+      name: displayProduct || name,
       productLine: line,
       priceGroup: group,
       vendor: vendor,

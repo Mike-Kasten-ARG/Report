@@ -43,6 +43,8 @@ import {
   type Customer360Source,
 } from "./customerBrief";
 import { presentCustomerScorecard, presentCustomerSales } from "./scorecardLoadState";
+import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
+import { sessionDemoEnabled } from "../demo/session";
 
 export type Customer360Filters = Mikes360Filters;
 
@@ -73,6 +75,9 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     branch: opts.branch,
   };
   const customer = text(opts.customer);
+  const incomingCustomer = incomingRequestLabels(opts.request, ["customer", "cust"]);
+  const demoMode = await sessionDemoEnabled();
+  const displayCustomer = demoMode ? displayFilterLabel(incomingCustomer, customer) : null;
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const period = customer360Period(opts.year, opts.month);
   const windowAsOf = period.ytdEnd;
@@ -323,8 +328,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       ? { letter: presented.letter, label: presented.label }
       : { letter: "", label: "" };
   const snap: Customer360Snap = {
-    name: name || cust,
-    cust: cust,
+    name: displayCustomer || name || cust,
+    cust: displayCustomer || cust,
     score: selected && selected.score != null ? Number(selected.score) : null,
     rank: selected && selected.rank != null ? Number(selected.rank) : null,
     peers: num(scorecardData && scorecardData.peers),
@@ -373,12 +378,12 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
 
   const payload: any = {
     customers: customers,
-    selectedCustomer: cust,
+    selectedCustomer: displayCustomer || cust,
     asOf: asOf,
     windows: { asOf: asOf },
     identity: {
-      cust: cust,
-      name: name || cust,
+      cust: displayCustomer || cust,
+      name: displayCustomer || name || cust,
       salesman: salesman,
       branch: branch,
       letter: letter.letter,
