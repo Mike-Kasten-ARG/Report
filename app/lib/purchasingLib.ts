@@ -723,84 +723,6 @@ export async function loadOpenPos(q) {
   };
 }
 
-export async function loadOrderedPos(q) {
-  const schema = await loadPoSchema();
-  const todos = schema.todos.slice();
-  const scope = purchasingOrderedScope(q);
-  if (!schema.hasHeader) {
-    return {
-      todos,
-      catalogs: emptyCatalogs(),
-      rows: [],
-      totals: { matching: 0, loaded: 0, totalValue: null, poCount: 0 },
-      ruleNote: todoNote(todos),
-      scope,
-    };
-  }
-  const bits = headerSelectList(schema);
-  const filt = headerFilters(schema, q, 1);
-  const params = filt.params.slice();
-  let dateFilter = "";
-  if (bits.dateCol) {
-    dateFilter = " AND " + sqlBetweenDates(sqlDate(bits.dateCol), params.length + 1);
-    params.push(scope.start, scope.end);
-  } else {
-    todos.push("TODO(backend): nte_po_h has no PO date; ordered drill-through is empty.");
-  }
-  const sortKey = openSortKey(q.sort);
-  const sortDir = openSortDir(q.sort);
-  const listSql =
-    "SELECT " +
-    bits.select +
-    ", COUNT(*) OVER() as total_rows, " +
-    (schema.h.totalValue ? "COALESCE(SUM(" + sqlMoney(hIdent(schema, "totalValue")) + ") OVER(), 0)" : "NULL") +
-    " as ordered_sum, " +
-    (bits.poCol ? "COUNT(DISTINCT TRIM((" + bits.poCol + ")::text)) OVER()" : "COUNT(*) OVER()") +
-    " as po_count FROM public.nte_po_h h WHERE 1=1" +
-    filt.sql +
-    dateFilter +
-    " ORDER BY " +
-    sortSql(sortKey) +
-    " " +
-    sortDir +
-    " NULLS LAST LIMIT " +
-    OPEN_ROW_MAX;
-  const rows = bits.dateCol ? await runSql(listSql, params) : [];
-  const matching = rows[0] ? num(rows[0].total_rows) : 0;
-  const orderedSum = rows[0] ? numOrNull(rows[0].ordered_sum) : null;
-  const poCount = rows[0] ? num(rows[0].po_count) : 0;
-  const out: any[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    out.push({
-      poNum: text(rows[i].po_num),
-      vendor: text(rows[i].vendor, "Unknown"),
-      buyer: text(rows[i].buyer),
-      branch: text(rows[i].branch, "Unknown"),
-      whse: text(rows[i].whse, "Unknown"),
-      poDate: isoDay(rows[i].po_date),
-      dueDate: isoDay(rows[i].due_date),
-      totalValue: numOrNull(rows[i].total_value),
-      openValue: numOrNull(rows[i].open_value),
-      status: text(rows[i].status),
-      ageDays: numOrNull(rows[i].age_days),
-    });
-  }
-
-  return {
-    todos,
-    catalogs: emptyCatalogs(),
-    rows: out,
-    totals: {
-      matching,
-      loaded: out.length,
-      totalValue: schema.h.totalValue ? orderedSum : null,
-      poCount,
-    },
-    scope,
-    ruleNote: "Ordered $ uses purchase-order date in the same MTD/YTD window as the overview card. " + todoNote(todos),
-  };
-}
-
 async function loadPoDetail(schema, po: string, q) {
   const todos: string[] = [];
   const poCol = hIdent(schema, "poNum");
@@ -1470,6 +1392,84 @@ export async function loadLateInbound(q) {
       AGED_OPEN_DAYS +
       " days. " +
       todoNote(todos),
+  };
+}
+
+export async function loadOrderedPos(q) {
+  const schema = await loadPoSchema();
+  const todos = schema.todos.slice();
+  const scope = purchasingOrderedScope(q);
+  if (!schema.hasHeader) {
+    return {
+      todos,
+      catalogs: emptyCatalogs(),
+      rows: [],
+      totals: { matching: 0, loaded: 0, totalValue: null, poCount: 0 },
+      ruleNote: todoNote(todos),
+      scope,
+    };
+  }
+  const bits = headerSelectList(schema);
+  const filt = headerFilters(schema, q, 1);
+  const params = filt.params.slice();
+  let dateFilter = "";
+  if (bits.dateCol) {
+    dateFilter = " AND " + sqlBetweenDates(sqlDate(bits.dateCol), params.length + 1);
+    params.push(scope.start, scope.end);
+  } else {
+    todos.push("TODO(backend): nte_po_h has no PO date; ordered drill-through is empty.");
+  }
+  const sortKey = openSortKey(q.sort);
+  const sortDir = openSortDir(q.sort);
+  const listSql =
+    "SELECT " +
+    bits.select +
+    ", COUNT(*) OVER() as total_rows, " +
+    (schema.h.totalValue ? "COALESCE(SUM(" + sqlMoney(hIdent(schema, "totalValue")) + ") OVER(), 0)" : "NULL") +
+    " as ordered_sum, " +
+    (bits.poCol ? "COUNT(DISTINCT TRIM((" + bits.poCol + ")::text)) OVER()" : "COUNT(*) OVER()") +
+    " as po_count FROM public.nte_po_h h WHERE 1=1" +
+    filt.sql +
+    dateFilter +
+    " ORDER BY " +
+    sortSql(sortKey) +
+    " " +
+    sortDir +
+    " NULLS LAST LIMIT " +
+    OPEN_ROW_MAX;
+  const rows = bits.dateCol ? await runSql(listSql, params) : [];
+  const matching = rows[0] ? num(rows[0].total_rows) : 0;
+  const orderedSum = rows[0] ? numOrNull(rows[0].ordered_sum) : null;
+  const poCount = rows[0] ? num(rows[0].po_count) : 0;
+  const out: any[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    out.push({
+      poNum: text(rows[i].po_num),
+      vendor: text(rows[i].vendor, "Unknown"),
+      buyer: text(rows[i].buyer),
+      branch: text(rows[i].branch, "Unknown"),
+      whse: text(rows[i].whse, "Unknown"),
+      poDate: isoDay(rows[i].po_date),
+      dueDate: isoDay(rows[i].due_date),
+      totalValue: numOrNull(rows[i].total_value),
+      openValue: numOrNull(rows[i].open_value),
+      status: text(rows[i].status),
+      ageDays: numOrNull(rows[i].age_days),
+    });
+  }
+
+  return {
+    todos,
+    catalogs: emptyCatalogs(),
+    rows: out,
+    totals: {
+      matching,
+      loaded: out.length,
+      totalValue: schema.h.totalValue ? orderedSum : null,
+      poCount,
+    },
+    scope,
+    ruleNote: "Ordered $ uses purchase-order date in the same MTD/YTD window as the overview card. " + todoNote(todos),
   };
 }
 

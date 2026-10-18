@@ -74,10 +74,13 @@ test("drilldown GET stays on the explicit salesmanScope path and demoJson", func
 
 test("ordered drill-through does not touch PO line-detail loading", function () {
   const lib = read("app/lib/purchasingLib.ts");
-  const start = lib.indexOf("export async function loadOrderedPos");
-  const end = lib.indexOf("async function loadPoDetail");
-  assert.ok(start >= 0 && end > start, "loadOrderedPos should sit next to loadPoDetail without rewriting it");
-  const added = lib.slice(start, end);
+  const orderedStart = lib.indexOf("export async function loadOrderedPos");
+  const detailStart = lib.indexOf("async function loadPoDetail");
+  const lateStart = lib.indexOf("export async function loadLateInbound");
+  assert.ok(orderedStart >= 0, "loadOrderedPos is present");
+  assert.ok(detailStart >= 0, "loadPoDetail stays in place");
+  assert.ok(lateStart >= 0 && orderedStart > lateStart, "loadOrderedPos stays after late inbound, away from loadPoDetail");
+  const added = lib.slice(orderedStart);
   assert.equal(added.indexOf("nte_po_d"), -1);
   assert.equal(added.indexOf("loadPoDetail"), -1);
 });
