@@ -78,6 +78,21 @@ test("identity list/detail paths apply demo overlay", function () {
   }
 });
 
+test("AR Open and Morning Brief success JSON go through demoJson, not raw NextResponse.json", function () {
+  const arOpen = read("app/api/ar/open/route.ts");
+  const brief = read("app/api/executive-overview/route.ts");
+  const briefCore = read("app/api/executive-overview/core/route.ts");
+  const predict = read("app/api/predict/route.ts");
+  assert.match(arOpen, /return demoJson\(\{/);
+  assert.match(arOpen, /overdue:\s*overdueTop/);
+  assert.match(brief, /return demoJson\(payload\)/);
+  assert.match(briefCore, /return demoJson\(payload\)/);
+  assert.match(predict, /return demoJson\(result\)/);
+  assert.doesNotMatch(arOpen, /return NextResponse\.json\(\{[\s\S]*overdue/);
+  assert.doesNotMatch(brief, /return NextResponse\.json\(payload\)/);
+  assert.doesNotMatch(briefCore, /return NextResponse\.json\(payload\)/);
+});
+
 test("BI Demo toggle is not on the wordmark row", function () {
   const sidebar = read("app/components/Sidebar.tsx");
   const collections = read("app/components/CollectionsShell.tsx");
