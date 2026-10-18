@@ -1,4 +1,5 @@
 import { isForcedDemoUser } from "./forceFlag";
+import { overlayProductLineAlias } from "./productLineAlias";
 
 /**
  * Demo Mode overlay (Master toggle or forced customer-demo login).
@@ -828,6 +829,33 @@ function overlayHrefIdentity(value: string): string {
     params.set("buyer", overlaySalesmanName(buyer));
     changed = true;
   }
+  const productLine = params.get("productLine") || params.get("line");
+  if (productLine) {
+    const aliased = productLine
+      .split(",")
+      .map(function (part) {
+        return overlayProductLineAlias(part);
+      })
+      .filter(Boolean)
+      .join(",");
+    if (params.get("productLine")) params.set("productLine", aliased);
+    if (params.get("line")) params.set("line", aliased);
+    changed = true;
+  }
+  const priceGroup = params.get("priceGroup");
+  if (priceGroup) {
+    params.set(
+      "priceGroup",
+      priceGroup
+        .split(",")
+        .map(function (part) {
+          return overlayProductLineAlias(part);
+        })
+        .filter(Boolean)
+        .join(",")
+    );
+    changed = true;
+  }
   if (!changed) return raw;
   const qs = params.toString();
   return qs ? path + "?" + qs : path;
@@ -896,17 +924,23 @@ function overlayProductLineList(value: unknown[]): unknown[] {
     const item = value[i];
     if (typeof item === "string") {
       const raw = str(item);
-      out.push(raw ? { value: raw, label: overlayProductLine(raw) } : item);
+      out.push(raw ? { value: overlayProductLineAlias(raw), label: overlayProductLine(raw) } : item);
       continue;
     }
     if (item && typeof item === "object") {
       const rec = walkDemoOverlay(item) as Record<string, unknown>;
       const prior = item as Record<string, unknown>;
       if (typeof rec.name === "string" && rec.name.trim() && rec.name === str(prior.name)) {
-        rec.name = overlayProductLine(str(rec.id) || rec.name);
+        rec.name = overlayProductLine(str(prior.id) || rec.name);
       }
       if (typeof rec.label === "string" && rec.label.trim() && rec.value != null && rec.label === str(prior.label)) {
-        rec.label = overlayProductLine(str(rec.value) || rec.label);
+        rec.label = overlayProductLine(str(prior.value) || rec.label);
+      }
+      if (typeof rec.id === "string" && rec.id.trim()) {
+        rec.id = overlayProductLineAlias(str(prior.id) || rec.id);
+      }
+      if (typeof rec.value === "string" && rec.value.trim()) {
+        rec.value = overlayProductLineAlias(str(prior.value) || rec.value);
       }
       out.push(rec);
       continue;
@@ -1008,18 +1042,19 @@ const PHONE_KEYS: Record<string, true> = {
 const PRODUCT_LINE_KEYS: Record<string, true> = {
   productLine: true,
   product_line: true,
+  prodLine: true,
+  prod_line: true,
   priceGroup: true,
   price_group: true,
 };
 
-/** Filter / selection keys must stay real so URL params and SQL still match.
+/** Filter / selection keys that must stay real (SQL / book-scope).
+ *  Product-line codes are aliased separately; inbound invert maps them back.
  *  `salesmen` string arrays stay real; object arrays (Why-down drivers) overlay. */
 const SKIP_KEYS: Record<string, true> = {
   selectedSalesman: true,
   selectedCustomer: true,
   selectedVendor: true,
-  selectedProductLine: true,
-  selectedProductLines: true,
   allowedTabs: true,
   allowedProducts: true,
   allowedTenantIds: true,
@@ -1094,6 +1129,19 @@ function overlayRecord(
     const value = obj[key];
     if (SKIP_KEYS[key]) {
       out[key] = value;
+      continue;
+    }
+    if (key === "selectedProductLine" && typeof value === "string" && value.trim()) {
+      out[key] = overlayProductLineAlias(value);
+      continue;
+    }
+    if (key === "selectedProductLines" && Array.isArray(value)) {
+      const next: unknown[] = [];
+      for (let s = 0; s < value.length; s++) {
+        const item = value[s];
+        next.push(typeof item === "string" ? overlayProductLineAlias(item) : item);
+      }
+      out[key] = next;
       continue;
     }
     if (key === "salesmen") {
@@ -1206,7 +1254,7 @@ function overlayRecord(
       continue;
     }
     if (PRODUCT_LINE_KEYS[key] && typeof value === "string" && value.trim()) {
-      out[key] = overlayProductLine(value);
+      out[key] = overlayProductLineAlias(value);
       continue;
     }
     if (
@@ -1255,6 +1303,10 @@ function overlayRecord(
     }
     if (key === "id" && typeof value === "string" && value.indexOf("customer-") === 0) {
       out[key] = "customer-" + overlayCustomerName(value.slice("customer-".length));
+      continue;
+    }
+    if (key === "id" && isProductLineIdentity(obj) && typeof value === "string" && value.trim()) {
+      out[key] = overlayProductLineAlias(value);
       continue;
     }
     if (key === "title" && typeof value === "string" && value.trim() && str(obj.href).indexOf("customer=") >= 0) {
