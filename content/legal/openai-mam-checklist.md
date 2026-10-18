@@ -1,5 +1,3 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** OpenAI org settings checklist (MAM / ZDR / data controls)  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
@@ -10,7 +8,7 @@
 
 ## Why this exists
 
-Customer and counsel drafts currently assume **OpenAI API** with **default** abuse-monitoring / retention behavior. Enterprise options (names and eligibility change over time) such as **Modified Abuse Monitoring (MAM)**, **Zero Data Retention (ZDR)**, or successors may reduce vendor-side retention. This checklist is for **Mike** to confirm against the live OpenAI organization account.
+Customer and counsel materials currently assume **OpenAI API** with **default** abuse-monitoring / retention behavior. Enterprise options (names and eligibility change over time) such as **Modified Abuse Monitoring (MAM)**, **Zero Data Retention (ZDR)**, or successors may reduce vendor-side retention. This checklist is for **Mike** to confirm against the live OpenAI organization account.
 
 ---
 

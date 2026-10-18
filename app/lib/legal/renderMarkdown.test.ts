@@ -15,7 +15,7 @@ test("counsel markdown files exist for every pack doc", function () {
     assert.ok(files.indexOf(doc.file) >= 0, doc.file);
     assert.match(sources, new RegExp("content/legal/" + doc.file.replace(".", "\\.")));
     const src = readFileSync(join(legalDir, doc.file), "utf8");
-    assert.match(src, /DRAFT FOR COUNSEL REVIEW/);
+    assert.doesNotMatch(src, /DRAFT FOR COUNSEL REVIEW/);
     assert.match(src, /info@mcubedbi\.net/);
     assert.doesNotMatch(src, /mike@nipseytech\.com/);
     assert.match(src, /AskMike\.AI/);
@@ -37,17 +37,14 @@ test("rewrites counsel .md filenames to public /legal routes", function () {
   assert.match(next, /\]\(\/terms\)/);
 });
 
-test("privacy and terms pages render counsel markdown", function () {
+test("privacy and terms pages render published markdown", function () {
   const privacy = readFileSync(join(legalDir, "privacy.md"), "utf8");
   const terms = readFileSync(join(legalDir, "terms.md"), "utf8");
   const privacyHtml = renderLegalMarkdown(privacy);
   const termsHtml = renderLegalMarkdown(terms);
-  assert.match(privacyHtml, /<h1[^>]*>DRAFT FOR COUNSEL REVIEW/);
-  assert.match(termsHtml, /<h1[^>]*>DRAFT FOR COUNSEL REVIEW/);
-  assert.match(privacyHtml, /AskMike\.AI, an MCubed company/);
+  assert.match(privacyHtml, /<h1[^>]*>M Cubed Business Insights LLC Privacy Policy/);
+  assert.match(privacyHtml, /info@mcubedbi\.net/);
   assert.match(termsHtml, /AskMike\.AI, an MCubed company/);
-  assert.match(privacyHtml, /href="\/legal\/dpa"/);
-  assert.match(privacyHtml, /href="\/legal\/subprocessors"/);
   assert.match(termsHtml, /href="\/legal\/msa"/);
   assert.doesNotMatch(privacy + terms, /SOC ?2|HIPAA|in progress/i);
 });
@@ -90,18 +87,18 @@ test("OpenAI MAM checklist is a stub and does not claim MAM enabled", function (
   assert.doesNotMatch(src, /currently enabled/i);
 });
 
-test("MSA and DPA drafts stay marked for counsel and are not a SOC 2 roadmap", function () {
+test("MSA and DPA are not a SOC 2 roadmap", function () {
   const msa = readFileSync(join(legalDir, "msa.md"), "utf8");
   const dpa = readFileSync(join(legalDir, "dpa.md"), "utf8");
-  assert.match(msa, /DRAFT FOR COUNSEL REVIEW/);
-  assert.match(dpa, /DRAFT FOR COUNSEL REVIEW/);
+  assert.doesNotMatch(msa, /DRAFT FOR COUNSEL REVIEW/);
+  assert.doesNotMatch(dpa, /DRAFT FOR COUNSEL REVIEW/);
   assert.doesNotMatch(msa + dpa, /working toward|aspirational program|Phase 1 — SOC 2/i);
 });
 
-test("renders GFM tables and draft heading to HTML", function () {
+test("renders GFM tables to HTML", function () {
   const src = readFileSync(join(legalDir, "subprocessors.md"), "utf8");
   const html = renderLegalMarkdown(src);
-  assert.match(html, /<h1[^>]*>DRAFT FOR COUNSEL REVIEW/);
+  assert.doesNotMatch(html, /<h1[^>]*>DRAFT FOR COUNSEL REVIEW/);
   assert.match(html, /<table>/);
   assert.match(html, /Vercel/);
   assert.match(html, /Neon/);

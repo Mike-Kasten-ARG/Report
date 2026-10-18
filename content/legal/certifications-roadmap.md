@@ -1,5 +1,3 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Security certifications posture  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
@@ -23,7 +21,7 @@ There is **no** SOC 2 readiness program, observation period, auditor engagement,
 ## What we share with prospects / counsel instead
 
 1. Privacy Policy + Terms (askmike.tools)  
-2. MSA + DPA (drafts for counsel) — [MSA.md](MSA.md), [DPA.md](DPA.md)  
+2. MSA + DPA — [MSA.md](MSA.md), [DPA.md](DPA.md)  
 3. Subprocessors list — [SUBPROCESSORS.md](SUBPROCESSORS.md)  
 4. AI data-processing one-pager — [AI-data-processing-one-pager.md](AI-data-processing-one-pager.md)  
 5. Security questionnaire pack — [security-questionnaire-pack.md](security-questionnaire-pack.md)  

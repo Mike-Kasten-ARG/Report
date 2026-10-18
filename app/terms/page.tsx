@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Terms of Service · " + LEGAL_BRAND_NAME,
   description:
-    "Draft terms of service for " + LEGAL_COMPANY_FULL + ". For counsel review.",
+    "Terms of Service for " + LEGAL_COMPANY_FULL + ".",
 };
 
 export default function TermsPage() {

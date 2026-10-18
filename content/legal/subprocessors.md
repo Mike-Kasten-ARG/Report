@@ -1,10 +1,8 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Subprocessors List  
 **Product:** AskMike.AI (askmike.tools)  
 **Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
 **Related:** DPA.md (Customer authorization & change-notice process)  
-**Last updated (draft):** 2026-09-22 (America/New_York)  
+**Last updated:** 2026-09-22 (America/New_York)  
 **Status:** Working list for counsel / customer review — mark TBD items before execution
 
 ---
@@ -58,8 +56,8 @@ Use of **OpenAI** occurs when AI Features are invoked (or always-on features tha
 
 | Date (ET) | Change |
 |-----------|--------|
-| 2026-09-22 | Initial draft list: Vercel, Neon, OpenAI; email/auth and others TBD |
+| 2026-09-22 | Initial list: Vercel, Neon, OpenAI; email/auth and others TBD |
 
 ---
 
-*End of Subprocessors draft.*
+*End of Subprocessors.*

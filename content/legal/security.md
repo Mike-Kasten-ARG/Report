@@ -1,11 +1,9 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Vendor Security Questionnaire Pack (common Q&A)  
 **Product:** AskMike.AI (askmike.tools) — multi-tenant B2B analytics / CRM / collections with AI assist  
 **Company:** AskMike.AI, an MCubed company  
 **Security / incident contact:** info@mcubedbi.net  
 **Stack (stated):** Vercel + Neon Postgres + OpenAI API (assumed for AI Features)  
-**Status:** Draft answers for counsel and engineering validation — **no fake certifications**
+**Status:** Answers for counsel and engineering validation — **no fake certifications**
 
 ---
 
@@ -17,7 +15,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 1. Company & product
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Legal / trading name | AskMike.AI, an MCubed company |
 | Product URL | askmike.tools |
@@ -29,7 +27,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 2. Encryption
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Data in transit | TLS for HTTPS access to the Services (as terminated/managed by hosting/CDN edge — Vercel). |
 | Data at rest | Application data stored in **Neon Postgres**; encryption at rest relies on Neon’s platform capabilities — **[confirm Neon project settings / region]**. Other assets (e.g., object storage, if any) — **[TBD if used]**. |
@@ -40,7 +38,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 3. Access control & authentication
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | User authentication | **[TBD — email/password, magic link, SSO/SAML, OAuth provider]** — mark auth vendor in SUBPROCESSORS.md when known. |
 | MFA | **[TBD — available / required for admins / not yet]** |
@@ -52,7 +50,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 4. Tenant isolation
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Isolation model | **Logical multi-tenant isolation** in a shared application and shared database platform (Neon), with tenant scoping enforced in application queries/authorization — **[engineering: confirm tenant_id enforcement patterns, testing]**. |
 | Cross-tenant access | Not permitted by design; treated as a critical defect if discovered. |
@@ -62,7 +60,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 5. Application security & SDLC
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Secure development | Reasonable secure coding practices for company stage; dependency updates — **[formalize]**. |
 | Code review | **[TBD — PR review required Y/N]** |
@@ -75,7 +73,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 6. Infrastructure & subprocessors
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Primary hosting | **Vercel** (application hosting / edge) |
 | Primary database | **Neon** (Postgres) |
@@ -88,7 +86,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 7. Backups & availability
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Backups | Database backups per **Neon** backup/PITR capabilities as configured — **[confirm retention window]**. |
 | Restore testing | **[TBD — frequency]** |
@@ -100,7 +98,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 8. Logging, monitoring & audit
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Application / access logs | Security- and operations-relevant logging as implemented — **[tools TBD]**. |
 | Admin / support access logging | **[TBD]** |
@@ -112,19 +110,19 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 9. Incident response
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | IR contact | **info@mcubedbi.net** |
 | Process | Provider investigates suspected Security Incidents, contains, remediates, and notifies affected Customers per DPA (target notice without undue delay / within **[72 hours]** where feasible). |
 | Customer notification | Via account admin email and/or info@mcubedbi.net coordination |
 | Tabletop / IR plan | **[TBD — informal vs. documented plan]** |
-| Breach history | Answer truthfully per counsel; do not invent. Default draft: “No reportable Security Incidents involving Customer Personal Data to disclose as of draft date — **confirm before sending**.” |
+| Breach history | Answer truthfully per counsel; do not invent. Default answer: “No reportable Security Incidents involving Customer Personal Data to disclose as of this date — **confirm before sending**.” |
 
 ---
 
 ### 10. Employees, contractors & training
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Background checks | **[TBD — performed Y/N / jurisdiction limits]** |
 | Confidentiality | Personnel with access bound by confidentiality obligations (employment/contractor agreements). |
@@ -136,7 +134,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 11. Privacy & AI
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Roles | Customer typically controller/business; Provider processor/service provider for Customer Data in the Services (see DPA). |
 | Training of foundation models by Provider | Ask Mike does **not** claim to train foundation models on Customer Data. Third-party **OpenAI API** training/retention governed by OpenAI’s then-current API policies and org settings — **see AI-data-processing-one-pager.md; no ZDR/MAM claim until verified**. |
@@ -147,19 +145,19 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ### 12. Compliance & certifications
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | SOC 2 | **None claimed.** Roadmap only — see certifications-roadmap.md |
 | ISO 27001 | **None claimed.** Roadmap only |
 | HIPAA / BAA | **Not claimed** unless separately executed — default product not marketed as HIPAA |
 | PCI DSS | **Not claimed** (do not store cardholder data unless product explicitly supports and is assessed) |
-| GDPR readiness | DPA + Subprocessor/transfers draft available for counsel; no certification implied |
+| GDPR readiness | DPA + Subprocessor/transfers available for counsel; no certification implied |
 
 ---
 
 ### 13. Insurance
 
-| Q | Draft A |
+| Q | Answer |
 |---|---------|
 | Cyber / E&O insurance | **[TBD — carriers, limits; provide COI under NDA when available]** |
 
@@ -175,6 +173,6 @@ Customer should: manage user access; use strong authentication; avoid submitting
 
 | Date | Author | Notes |
 |------|--------|-------|
-| Draft pack creation | Ask Mike counsel pack | Initial draft — engineering/counsel validation required |
+| Pack creation | Ask Mike counsel pack | Initial version — engineering/counsel validation required |
 
-*End of security questionnaire pack draft.*
+*End of security questionnaire pack.*

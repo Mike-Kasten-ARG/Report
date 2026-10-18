@@ -1,5 +1,3 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** AI Data Processing — One-Pager (customer / counsel explainer)  
 **Product:** AskMike.AI (askmike.tools) — Ask Mike  
 **Company:** AskMike.AI, an MCubed company | Contact: info@mcubedbi.net  
@@ -56,10 +54,10 @@ These records are **not** automatically the same as what OpenAI retains under it
 
 ## 5. Abuse monitoring / logging: default vs. MAM goal
 
-| Topic | Current drafting posture |
+| Topic | Current posture |
 |-------|---------------------------|
 | **OpenAI default** | API providers commonly retain limited data for **abuse monitoring / trust & safety** for a period defined by the vendor, unless an enterprise configuration (e.g., **Modified Abuse Monitoring / MAM**, Zero Data Retention, or successor programs) applies. |
-| **Ask Mike goal** | Pursue enterprise configurations (MAM / ZDR or successor) **if/when** eligible and enabled on the Provider OpenAI org — **TBD pending Mike confirmation**. |
+| **Ask Mike goal** | Pursue enterprise configurations (MAM / ZDR or successor) **if/when** eligible and enabled on the Provider OpenAI org — **TBD until Mike confirmation**. |
 | **Until confirmed** | Customer materials should describe **abuse-log default** as the conservative assumption and mark MAM/ZDR as **aspirational / checklist items**, not live commitments. |
 
 Internal checklist stub: **OPENAI-MAM-CHECKLIST.md**.
@@ -81,7 +79,7 @@ Counsel should replace TBD periods with measured product facts before execution.
 
 ## 7. What we do NOT claim
 
-AskMike.AI / MCubed **does not claim** in this one-pager (and customer drafts should not claim unless verified and counsel-approved):
+AskMike.AI / MCubed **does not claim** in this one-pager (and customer materials should not claim unless verified and counsel-approved):
 
 1. **SOC 2, ISO 27001, HIPAA, FedRAMP, PCI DSS**, or similar certifications (none claimed; see certifications-roadmap.md)  
 2. **Zero Data Retention** or **Modified Abuse Monitoring** as currently enabled  
@@ -102,4 +100,4 @@ AskMike.AI / MCubed **does not claim** in this one-pager (and customer drafts sh
 
 ---
 
-*One page intended; expand only with verified engineering facts. End of draft.*
+*One page intended; expand only with verified engineering facts.*

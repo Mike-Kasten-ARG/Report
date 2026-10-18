@@ -1,17 +1,15 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Master Service Agreement (MSA)  
 **Product:** AskMike.AI (askmike.tools)  
 **Provider:** AskMike.AI, an MCubed company  
 **Contact:** info@mcubedbi.net  
-**Status:** Draft outline + full draft terms for counsel hardening  
+**Status:** Outline and terms for counsel hardening  
 **Governing law:** TBD (United States jurisdiction to be selected)
 
 ---
 
-## Purpose of this draft
+## Purpose
 
-This document is a working draft of a B2B SaaS Master Service Agreement for Ask Mike / AskMike.AI. It is intended for review and revision by qualified counsel before any customer execution. Placeholders, bracketed items, and TBD notes must be completed or removed before use.
+This document is a B2B SaaS Master Service Agreement for Ask Mike / AskMike.AI. It is intended for review and revision by qualified counsel before any customer execution. Placeholders, bracketed items, and TBD notes must be completed or removed before use.
 
 ---
 
@@ -91,7 +89,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 2.2 **Order Forms.** Each Order Form is incorporated into this Agreement. If Customer’s procurement forms conflict with this Agreement, this Agreement controls unless the Order Form expressly states otherwise and is signed by both Parties.
 
-2.3 **Changes.** Provider may modify the Services (including features, UI, and integrations) provided such modifications do not materially degrade core subscribed functionality during a paid term. Material adverse changes may be addressed via notice and, where required by the Order Form, Customer’s termination rights for convenience or for cause as drafted by counsel.
+2.3 **Changes.** Provider may modify the Services (including features, UI, and integrations) provided such modifications do not materially degrade core subscribed functionality during a paid term. Material adverse changes may be addressed via notice and, where required by the Order Form, Customer’s termination rights for convenience or for cause as specified by counsel.
 
 2.4 **Beta / Preview.** Features labeled alpha, beta, preview, or experimental are provided **AS IS**, may be withdrawn at any time, and may be excluded from uptime or support commitments. [Counsel: confirm product labeling.]
 
@@ -282,7 +280,7 @@ In case of conflict: (1) Order Form (solely for commercial terms expressly state
 
 ---
 
-## Signature block (for executed version — DO NOT EXECUTE THIS DRAFT)
+## Signature block (for executed version — do not execute until completed)
 
 **AskMike.AI, an MCubed company**  
 Signature: _______________________  
@@ -297,4 +295,4 @@ Date: _______________________
 
 ---
 
-*End of MSA draft. Counsel should insert commercial fee schedules, select governing law/venue, align AI IP with vendor ToS, and remove placeholders before customer use.*
+*End of MSA. Counsel should insert commercial fee schedules, select governing law/venue, align AI IP with vendor ToS, and remove placeholders before customer use.*

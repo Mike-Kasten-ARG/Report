@@ -1,10 +1,8 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
-
 **Document:** Data Processing Addendum (DPA)  
 **Product:** AskMike.AI (askmike.tools)  
 **Provider / Processor:** AskMike.AI, an MCubed company  
 **Contact:** info@mcubedbi.net  
-**Status:** Draft for counsel hardening  
+**Status:** For counsel hardening  
 **Related:** SUBPROCESSORS.md, MSA.md, AI-data-processing-one-pager.md
 
 ---
@@ -13,7 +11,7 @@
 
 This Data Processing Addendum (“**DPA**”) forms part of the Master Service Agreement (or other services agreement) between AskMike.AI, an MCubed company (“**Provider**”) and the customer entity (“**Customer**”) and applies where Provider processes Personal Data on behalf of Customer in connection with the Ask Mike / AskMike.AI Services.
 
-This draft uses controller/processor framing common to GDPR/UK GDPR and similar regimes. Counsel should adapt for CCPA/CPRA “business/service provider,” other U.S. state laws, and sectoral rules (e.g., if Customer processes consumer financial data).
+This DPA uses controller/processor framing common to GDPR/UK GDPR and similar regimes. Counsel should adapt for CCPA/CPRA “business/service provider,” other U.S. state laws, and sectoral rules (e.g., if Customer processes consumer financial data).
 
 ---
 
@@ -41,7 +39,7 @@ Capitalized terms not defined here have the meaning in the MSA.
 
 2.2 **Provider as Processor (or Service Provider).** Provider Processes Personal Data only on documented instructions from Customer as set out in this DPA, the MSA, Order Forms, and Customer’s configuration/use of the Services.
 
-2.3 **Independent controller activities.** Provider may Process limited account, billing, and Usage Data as an independent controller (or business) for its own legitimate purposes (operating the platform, security, billing, product analytics). Such Processing is outside this DPA’s processor scope and should be described in Provider’s privacy notice. **[Counsel: draft privacy notice alignment.]**
+2.3 **Independent controller activities.** Provider may Process limited account, billing, and Usage Data as an independent controller (or business) for its own legitimate purposes (operating the platform, security, billing, product analytics). Such Processing is outside this DPA’s processor scope and should be described in Provider’s privacy notice. **[Counsel: privacy notice alignment.]**
 
 2.4 **AI Features.** Where Customer uses AI Features, Personal Data included in prompts/context may be transmitted to model Subprocessors under this DPA and SUBPROCESSORS.md. See also AI-data-processing-one-pager.md (non-contractual explainer unless incorporated).
 
@@ -185,7 +183,7 @@ If this DPA conflicts with the MSA on Personal Data Processing, this DPA control
 
 ---
 
-## Signature block (DO NOT EXECUTE THIS DRAFT)
+## Signature block (do not execute until completed)
 
 **AskMike.AI, an MCubed company** — info@mcubedbi.net  
 Signature / Name / Title / Date: _______________________
@@ -202,4 +200,4 @@ Signature / Name / Title / Date: _______________________
 - Annex III — Subprocessors (or incorporate SUBPROCESSORS.md)  
 - Annex IV — SCCs / UK Addendum / Swiss addendum  
 
-*End of DPA draft.*
+*End of DPA.*

@@ -41,13 +41,13 @@ test("canonical legal paths and aliases are public", function () {
   assert.equal(isPublicLegalPath("/executive-overview"), false);
 });
 
-test("counsel placeholders stay draft-safe", function () {
+test("counsel placeholders stay company-safe", function () {
   assert.equal(LEGAL_BRAND_NAME, "AskMike.AI");
   assert.equal(LEGAL_PRODUCT_NAME, "Ask Mike");
   assert.equal(LEGAL_COMPANY_LINE, "an MCubed company");
   assert.equal(LEGAL_COMPANY_FULL, "AskMike.AI, an MCubed company");
   assert.equal(LEGAL_CONTACT_EMAIL, "info@mcubedbi.net");
-  assert.equal(LEGAL_EFFECTIVE_DATE, "TBD");
+  assert.equal(LEGAL_EFFECTIVE_DATE, "Effective October 16, 2026");
 });
 
 test("middleware allows public legal routes before the login bounce", function () {
@@ -81,7 +81,7 @@ test("sign-in chrome has discreet Privacy, Terms, and Legal links only", functio
   assert.doesNotMatch(auth, /SOC ?2|HIPAA/);
 });
 
-test("legal pages are draft placeholders for counsel, not certification claims", function () {
+test("legal pages are published policies, not certification claims", function () {
   const chrome = readFileSync(join(root, "app/components/LegalDocument.tsx"), "utf8");
   const privacy = readFileSync(join(root, "app/privacy/page.tsx"), "utf8");
   const terms = readFileSync(join(root, "app/terms/page.tsx"), "utf8");
@@ -90,7 +90,9 @@ test("legal pages are draft placeholders for counsel, not certification claims",
   const sources = readFileSync(join(root, "app/lib/legal/markdownSources.ts"), "utf8");
   const aliasPrivacy = readFileSync(join(root, "app/privacy-policy/page.tsx"), "utf8");
   const aliasTerms = readFileSync(join(root, "app/terms-of-service/page.tsx"), "utf8");
-  assert.match(chrome, /DRAFT FOR COUNSEL REVIEW/);
+  const aliasLegalPrivacy = readFileSync(join(root, "app/legal/privacy/page.tsx"), "utf8");
+  assert.doesNotMatch(chrome, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(chrome, /LEGAL_EFFECTIVE_DATE/);
   assert.match(chrome, /LEGAL_COMPANY_FULL/);
   assert.match(chrome, /LEGAL_CONTACT_EMAIL/);
   assert.match(privacy, /legalMarkdownForCanonical\("privacy"\)/);
@@ -103,20 +105,21 @@ test("legal pages are draft placeholders for counsel, not certification claims",
   assert.match(terms, /stripCounselDraftHeading/);
   assert.match(sources, /content\/legal\/privacy\.md/);
   assert.match(sources, /content\/legal\/terms\.md/);
-  assert.match(privacyMd, /DRAFT FOR COUNSEL REVIEW/);
-  assert.match(termsMd, /DRAFT FOR COUNSEL REVIEW/);
-  assert.match(privacyMd, /AskMike\.AI, an MCubed company/);
+  assert.doesNotMatch(privacyMd, /DRAFT FOR COUNSEL REVIEW/);
+  assert.doesNotMatch(termsMd, /DRAFT FOR COUNSEL REVIEW/);
+  assert.match(privacyMd, /M Cubed Business Insights LLC/);
   assert.match(termsMd, /AskMike\.AI, an MCubed company/);
   assert.match(privacyMd, /info@mcubedbi\.net/);
   assert.match(termsMd, /info@mcubedbi\.net/);
   assert.doesNotMatch(privacyMd, /mike@nipseytech\.com/);
   assert.doesNotMatch(termsMd, /mike@nipseytech\.com/);
-  assert.ok((privacyMd.match(/^## /gm) || []).length >= 14, "privacy.md should be a full counsel draft");
-  assert.ok((termsMd.match(/^## /gm) || []).length >= 16, "terms.md should be a full counsel draft");
+  assert.ok((privacyMd.match(/^## /gm) || []).length >= 14, "privacy.md should be the full published policy");
+  assert.ok((termsMd.match(/^## /gm) || []).length >= 16, "terms.md should be a full terms document");
   assert.doesNotMatch(privacy + terms + privacyMd + termsMd, /lorem ipsum/i);
   assert.doesNotMatch(chrome + privacy + terms + privacyMd + termsMd, /SOC ?2|HIPAA|in progress/i);
   assert.match(aliasPrivacy, /redirect\("\/privacy"\)/);
   assert.match(aliasTerms, /redirect\("\/terms"\)/);
+  assert.match(aliasLegalPrivacy, /redirect\("\/privacy"\)/);
   const index = readFileSync(join(root, "app/legal/page.tsx"), "utf8");
   const slugPage = readFileSync(join(root, "app/legal/[slug]/page.tsx"), "utf8");
   assert.match(index, /LEGAL_DOCS/);
