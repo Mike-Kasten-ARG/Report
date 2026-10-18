@@ -2,12 +2,21 @@ import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
 import { decodeProductLineParam } from "../demo/productLineAlias";
+import { peekProductLineCandidates } from "../demo/resolveIdentityFilter";
 import { demoPayload } from "../demo/session";
 import type { DashboardFilters, DashboardLayout, DashboardResolvedMap, ResolvedWidget } from "./types";
 
 function filterValue(value: unknown) {
   const text = String(value == null ? "" : value).trim();
   return text && text !== "all" ? text : "all";
+}
+
+function decodeDashboardProductLine(value: string, companyTag: string | null): string {
+  const raw = String(value || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return raw;
+  const cached = peekProductLineCandidates(companyTag);
+  if (!cached) return raw;
+  return decodeProductLineParam(raw, cached);
 }
 
 function scopedSalesmanValue(value: unknown, scope?: SalesmanScope | null) {
@@ -27,8 +36,8 @@ export function askContextFromRequest(
     month: filterValue(filters.month),
     salesman: scopedSalesmanValue(filters.salesman, scope),
     branch: filterValue(filters.branch),
-    productLine: decodeProductLineParam(filterValue(filters.productLine)),
-    priceGroup: decodeProductLineParam(filterValue(filters.priceGroup)),
+    productLine: decodeDashboardProductLine(filterValue(filters.productLine), companyTag),
+    priceGroup: decodeDashboardProductLine(filterValue(filters.priceGroup), companyTag),
     salesmanScope: scope,
   };
 }

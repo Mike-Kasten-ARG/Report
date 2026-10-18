@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSql, parseYearMonth } from "../../lib/db";
+import { getSql } from "../../lib/db";
+import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson } from "../../lib/demo/session";
@@ -34,7 +35,12 @@ export async function GET(request: Request) {
     const companyTag = scoped.companyTag;
     const sql = getSql();
     const { searchParams } = new URL(request.url);
-    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
+      request,
+      undefined,
+      scoped.salesmanScope,
+      companyTag
+    );
     const ytd = ytdLytdWindow(year, month);
     const ytdStart = ytd.ytdStart;
     const ytdEnd = ytd.ytdEnd;

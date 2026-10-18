@@ -1,5 +1,5 @@
 import { isForcedDemoUser } from "./forceFlag";
-import { overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
+import { isDemoProductLineAlias, overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
 import {
   applyCustomerAliasMentions,
   collectCustomerAliasBindings,
@@ -394,6 +394,7 @@ export function overlayVendorName(stableId: string): string {
 export function overlayProductLine(stableId: string): string {
   const id = str(stableId);
   if (!id || id.toLowerCase() === "all" || id.toLowerCase() === "unknown") return id;
+  if (isDemoProductLineAlias(id)) return id.split("-")[0];
   return demoAlias("productLine", id);
 }
 

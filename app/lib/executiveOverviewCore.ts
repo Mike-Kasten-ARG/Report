@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { getSql, parseYearMonth } from "./db";
+import { getSql } from "./db";
+import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import { dashHref } from "./dashHref";
 import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
 import { markPartialBriefSections } from "./briefReadiness";
@@ -117,10 +118,11 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
 export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreOpts) {
   const request = opts.request;
   const companyTag = opts.companyTag;
-  const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(
+  const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,
-    opts.salesmanScope
+    opts.salesmanScope,
+    companyTag
   );
   const w = executiveWindows(year, month);
   const filters = {

@@ -12,8 +12,25 @@ import {
   resolveInformWriter,
   type CustomerCandidate,
 } from "./overlay";
-import { decodeProductLineParam } from "./productLineAlias";
+import { parseYearMonth } from "../parseYearMonth";
+import type { SalesmanScope } from "../auth/salesmanFilter";
+import { decodeProductLineList, decodeProductLineParam } from "./productLineAlias";
 import { sessionDemoEnabled } from "./session";
+
+const CANDIDATE_TTL_MS = 60_000;
+const candidateCache: Record<string, { at: number; rows: string[] }> = {};
+
+export function resetProductLineCandidateCacheForTests() {
+  const keys = Object.keys(candidateCache);
+  for (let i = 0; i < keys.length; i++) delete candidateCache[keys[i]];
+}
+
+export function peekProductLineCandidates(companyTag?: string | null): string[] | null {
+  const key = companyTag == null ? "" : String(companyTag);
+  const hit = candidateCache[key];
+  if (!hit || Date.now() - hit.at >= CANDIDATE_TTL_MS) return null;
+  return hit.rows;
+}
 
 export function collectDistinctLabels(rowSets: unknown[], key = "label"): string[] {
   const out: string[] = [];
@@ -105,8 +122,16 @@ async function loadCustomerCandidates(companyTag: string | null): Promise<Custom
 }
 
 export async function loadProductLineCandidates(companyTag?: string | null): Promise<string[]> {
+  const key = companyTag == null ? "" : String(companyTag);
+  const hit = candidateCache[key];
+  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) return hit.rows;
+  const rows = await loadProductLineCandidatesFromDb(companyTag == null ? null : companyTag);
+  candidateCache[key] = { at: Date.now(), rows: rows };
+  return rows;
+}
+
+async function loadProductLineCandidatesFromDb(tag: string | null): Promise<string[]> {
   const sql = getSql();
-  const tag = companyTag == null ? null : companyTag;
   const [lineRows, groupRows] = await Promise.all([
     sql`
       SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
@@ -125,7 +150,8 @@ export async function loadProductLineCandidates(companyTag?: string | null): Pro
       ORDER BY 1
     `,
   ]);
-  return collectDistinctLabels([lineRows, groupRows]);
+  const rows = collectDistinctLabels([lineRows, groupRows]);
+  return rows;
 }
 
 export async function resolveDemoProductLineFilter(
@@ -136,6 +162,44 @@ export async function resolveDemoProductLineFilter(
   if (!raw || raw.toLowerCase() === "all") return value == null ? null : value;
   if (!(await sessionDemoEnabled())) return value == null ? null : value;
   return decodeProductLineParam(raw, await loadProductLineCandidates(companyTag == null ? null : companyTag));
+}
+
+export async function applyDemoProductLineDecode<
+  T extends {
+    productLine?: string | null;
+    priceGroup?: string | null;
+    productLines?: string[];
+    priceGroups?: string[];
+  },
+>(parsed: T, companyTag?: string | null): Promise<T> {
+  const hasLine = !!(parsed.productLine && parsed.productLine !== "all") || !!(parsed.productLines && parsed.productLines.length);
+  const hasGroup = !!(parsed.priceGroup && parsed.priceGroup !== "all") || !!(parsed.priceGroups && parsed.priceGroups.length);
+  if (!hasLine && !hasGroup) return parsed;
+  if (!(await sessionDemoEnabled())) return parsed;
+  const candidates = await loadProductLineCandidates(companyTag == null ? null : companyTag);
+  const next = Object.assign({}, parsed);
+  if (parsed.productLines && parsed.productLines.length) {
+    next.productLines = decodeProductLineList(parsed.productLines, candidates);
+    next.productLine = next.productLines.length ? next.productLines.join(",") : null;
+  } else if (parsed.productLine && parsed.productLine !== "all") {
+    next.productLine = decodeProductLineParam(parsed.productLine, candidates);
+  }
+  if (parsed.priceGroups && parsed.priceGroups.length) {
+    next.priceGroups = decodeProductLineList(parsed.priceGroups, candidates);
+    next.priceGroup = next.priceGroups.length ? next.priceGroups.join(",") : null;
+  } else if (parsed.priceGroup && parsed.priceGroup !== "all") {
+    next.priceGroup = decodeProductLineParam(parsed.priceGroup, candidates);
+  }
+  return next;
+}
+
+export async function parseYearMonthForApi(
+  request: Request,
+  now: Date | undefined,
+  scope: SalesmanScope | null | undefined,
+  companyTag: string | null
+) {
+  return applyDemoProductLineDecode(parseYearMonth(request, now, scope), companyTag);
 }
 
 export async function resolveDemoWriterFilter(

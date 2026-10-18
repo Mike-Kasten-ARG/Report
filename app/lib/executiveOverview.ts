@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { getSql, parseYearMonth } from "./db";
+import { getSql } from "./db";
+import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import {
   buildExecutiveExceptions,
   buildMorningBrief,
@@ -473,10 +474,11 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const companyTag = opts.companyTag;
   const mode: ExecutiveOverviewLoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const skipNarrative = !!opts.skipNarrative;
-  const { salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(
+  const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,
-    opts.salesmanScope
+    opts.salesmanScope,
+    companyTag
   );
   const w = executiveWindows(year, month);
   const monthWindows = trailingScoreWindows(year, month, new Date(), false);
