@@ -1,6 +1,7 @@
 /**
  * Map Demo overlay display names back to warehouse keys before SQL filters run.
- * SELECT only — never ALTER NTE_*.
+ * SELECT only — never ALTER NTE_*. Unbounded DISTINCT + ORDER BY so a disguised
+ * filter can match any tenant name, not an arbitrary LIMIT subset.
  */
 
 import { getSql } from "../db";
@@ -12,17 +13,19 @@ import {
 } from "./overlay";
 import { sessionDemoEnabled } from "./session";
 
-function labels(rows: unknown, key = "label"): string[] {
-  const list = Array.isArray(rows) ? rows : [];
+export function collectDistinctLabels(rowSets: unknown[], key = "label"): string[] {
   const out: string[] = [];
   const seen: Record<string, true> = {};
-  for (let i = 0; i < list.length; i++) {
-    const row = list[i] as Record<string, unknown> | null;
-    const label = String((row && (row[key] != null ? row[key] : row.label)) || "").trim();
-    const k = label.toLowerCase();
-    if (!label || seen[k]) continue;
-    seen[k] = true;
-    out.push(label);
+  for (let s = 0; s < rowSets.length; s++) {
+    const list = Array.isArray(rowSets[s]) ? rowSets[s] : [];
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i] as Record<string, unknown> | null;
+      const label = String((row && (row[key] != null ? row[key] : row.label)) || "").trim();
+      const k = label.toLowerCase();
+      if (!label || seen[k]) continue;
+      seen[k] = true;
+      out.push(label);
+    }
   }
   return out;
 }
@@ -34,16 +37,16 @@ async function loadWriterCandidates(companyTag: string | null): Promise<string[]
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as label
       FROM public.nte_invoice_h h
       WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      LIMIT 400
+      ORDER BY 1
     `,
     sql`
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label
       FROM public.nte_so_h h
       WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      LIMIT 400
+      ORDER BY 1
     `,
   ]);
-  return labels(invoiceRows).concat(labels(soRows));
+  return collectDistinctLabels([invoiceRows, soRows]);
 }
 
 async function loadCustomerCandidates(companyTag: string | null): Promise<string[]> {
@@ -53,16 +56,16 @@ async function loadCustomerCandidates(companyTag: string | null): Promise<string
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
       FROM public.nte_invoice_h h
       WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      LIMIT 4000
+      ORDER BY 1
     `,
     sql`
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
       FROM public.nte_so_h h
       WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      LIMIT 4000
+      ORDER BY 1
     `,
   ]);
-  return labels(invoiceRows).concat(labels(soRows));
+  return collectDistinctLabels([invoiceRows, soRows]);
 }
 
 export async function resolveDemoWriterFilter(
