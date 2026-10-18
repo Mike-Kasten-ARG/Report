@@ -21,6 +21,7 @@ import {
   isGlCatchAllGroup,
   periodsFromGlBalanceRows,
   pickGlGroupReports,
+  presentAmount,
   statementOf,
   unpackGlBalanceRows,
   type GlBalanceSourceRow,
@@ -553,6 +554,33 @@ test("aa FY2026 P09 Product sales is Sep current; NI YTD is the earlier 868,324.
   assert.equal(lineMoney(bs, "current-year-ni", "ytd"), 868324.99);
   assert.equal(round2(lineMoney(bs, "total-assets", "ytd")), 3898017.81);
   assert.equal(bs.recon.status, "reconciled");
+});
+
+test("yb FY2026 P09 Inform IS catch-all is NI YTD 1,971,839.21 and stays off the P&L", function () {
+  assert.equal(isGlCatchAllGroup("IS"), true);
+  assert.equal(presentAmount(-1971839.21, "IS", "IS"), 1971839.21);
+  const rows = withIsCopy(
+    source({
+      tenantId: "yb",
+      glNum: "40000000",
+      groupCode: "PSI",
+      bals: balsAt({ p8: -20963204.19, p9: -24169278.37 }),
+    })
+  ).concat(
+    withIsCopy(
+      source({
+        tenantId: "yb",
+        glNum: "50000000",
+        groupCode: "COS",
+        bals: balsAt({ p8: 16600969.19, p9: 19105905.28 }),
+      })
+    )
+  );
+  const loaded = periodsFromGlBalanceRows(rows, 2026, 2);
+  const pl = buildStatement({ kind: "pl", periods: loaded.periods, year: 2026, month: 9 });
+  assert.equal(lineMoney(pl, "sales-product", "current"), 3206074.18);
+  assert.equal(lineMoney(pl, "cogs", "current"), 2504936.09);
+  assert.equal(lineMoney(pl, "income-summary", "ytd"), 0);
 });
 
 test("yb native Inform codes stay on Product sales / Payroll and are unchanged", function () {

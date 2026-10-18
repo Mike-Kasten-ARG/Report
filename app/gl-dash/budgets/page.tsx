@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import BudgetScopeBar, { type BudgetScopeCatalog } from "../../components/BudgetScopeBar";
 import BudgetVersionBar from "../../components/BudgetVersionBar";
 import { CardShell } from "../../components/chrome";
@@ -9,6 +10,7 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import StatementChrome from "../../components/StatementChrome";
 import { UiEmpty, UiError } from "../../components/UiStates";
 import { fmtAcct } from "../../lib/glFormat";
+import { tenantLabelFromSession } from "../../lib/auth/tenantFilter";
 import {
   budgetScopeLabel,
   budgetVersionLabel,
@@ -16,6 +18,7 @@ import {
   type GlBudgetScope,
   type GlBudgetVersionKind,
 } from "../../lib/glBudget/prefs";
+import { useSelectedTenantId } from "../../lib/useTenantScope";
 
 type BudgetRow = {
   id: string;
@@ -43,6 +46,8 @@ const emptyCatalog: BudgetScopeCatalog = {
 };
 
 export default function GlBudgetsPage() {
+  const tenantId = useSelectedTenantId();
+  const { data } = useSession();
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [catalog, setCatalog] = useState<BudgetScopeCatalog>(emptyCatalog);
   const [customer, setCustomer] = useState("");
@@ -83,16 +88,21 @@ export default function GlBudgetsPage() {
     }
   }
 
-  useEffect(function () {
-    reload()
-      .catch(function (e) {
-        setError(e && e.message ? String(e.message) : "Failed to load budgets");
-      })
-      .finally(function () {
-        setLoading(false);
-      });
-  }, []);
+  useEffect(
+    function () {
+      setCustomer("");
+      reload()
+        .catch(function (e) {
+          setError(e && e.message ? String(e.message) : "Failed to load budgets");
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    },
+    [tenantId]
+  );
 
+  const customerLabel = customer || tenantLabelFromSession(data && data.user);
   const companyLabel = useMemo(
     function () {
       const row = catalog.companies[0];
@@ -138,7 +148,7 @@ export default function GlBudgetsPage() {
     <StatementChrome
       title="GL Budgets"
       subtitle={
-        (customer ? "Saved for " + customer : "Tenant-scoped budget headers and lines") +
+        (customerLabel ? "Saved for " + customerLabel : "Tenant-scoped budget headers and lines") +
         ". Company, branch, dept, and account are labels on the header — GL actuals stay company-level."
       }
       actions={

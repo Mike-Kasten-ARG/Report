@@ -20,6 +20,7 @@ import {
   parseAuthTenantsPayload,
   authTenantsPayload,
 } from "./tenantFilter";
+import { applyTenantToSearchParams } from "../tenantScopeConstants";
 
 test("YB slug maps to Y&B and never Hermes or raw YB", function () {
   assert.equal(TENANT_SLUG_YB, "yb");
@@ -119,6 +120,30 @@ test("querySuffix stamps _tenant so dashboard fetches refetch on tenant switch",
   assert.equal(querySuffix(params, "t-yb"), "?year=2024&month=3&tenant=t-yb&_tenant=t-yb");
   const withOld = new URLSearchParams("year=2024&_tenant=old");
   assert.equal(querySuffix(withOld, "t-new"), "?year=2024&tenant=t-new&_tenant=t-new");
+});
+
+test("Master tenant switch updates tenant and strips leftover sibling keys", function () {
+  const leftover = new URLSearchParams(
+    "year=2026&month=9&tenant=old-id&tenantId=old-id&companyTag=aa&_tenant=old-id"
+  );
+  applyTenantToSearchParams(leftover, "new-id");
+  assert.equal(leftover.get("tenant"), "new-id");
+  assert.equal(leftover.get("tenantId"), null);
+  assert.equal(leftover.get("companyTag"), null);
+  assert.equal(leftover.get("_tenant"), null);
+  assert.equal(leftover.get("year"), "2026");
+  assert.equal(leftover.get("month"), "9");
+  applyTenantToSearchParams(leftover, "all");
+  assert.equal(leftover.get("tenant"), null);
+  assert.equal(leftover.toString(), "year=2026&month=9");
+  const fromSiblings = new URLSearchParams("tenantId=alpha&companyTag=aa&_tenant=alpha");
+  applyTenantToSearchParams(fromSiblings, "beta");
+  assert.equal(fromSiblings.toString(), "tenant=beta");
+  const fetches = querySuffix(
+    new URLSearchParams("year=2026&tenantId=alpha&companyTag=aa"),
+    "beta"
+  );
+  assert.equal(fetches, "?year=2026&tenant=beta&_tenant=beta");
 });
 
 test("GET /api/auth/tenants 3-tenant membership payload is membership-only with Y&B", function () {

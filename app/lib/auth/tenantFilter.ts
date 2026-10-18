@@ -1,3 +1,5 @@
+import { ALL_TENANTS_SELECTION, applyTenantToSearchParams } from "../tenantScopeConstants";
+
 /**
  * Tenant left-rail filter contract (BI 1.1).
  *
@@ -257,11 +259,9 @@ export function tenantLabelFromSession(session: TenantSessionSlice | null | unde
  */
 export function querySuffix(params: URLSearchParams, tenantId?: string): string {
   const copy = new URLSearchParams(params.toString());
-  copy.delete("_tenant");
-  copy.delete("tenant");
+  applyTenantToSearchParams(copy, tenantId);
   const id = str(tenantId);
-  if (id && id.toLowerCase() !== "all") {
-    copy.set("tenant", id);
+  if (id && id.toLowerCase() !== ALL_TENANTS_SELECTION) {
     copy.set("_tenant", id);
   }
   const qs = copy.toString();

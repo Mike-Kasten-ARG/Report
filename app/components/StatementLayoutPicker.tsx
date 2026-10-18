@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
+import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import type { StatementLayoutKind } from "../lib/glStatementLayout";
+import { useSelectedTenantId } from "../lib/useTenantScope";
 
 type LayoutRow = {
   id: string;
@@ -17,14 +20,19 @@ export default function StatementLayoutPicker({
   kind: StatementLayoutKind;
   onActivated?: () => void;
 }) {
+  const tenantId = useSelectedTenantId();
+  const { data } = useSession();
   const [layouts, setLayouts] = useState<LayoutRow[]>([]);
   const [customer, setCustomer] = useState("");
   const [activeId, setActiveId] = useState("");
   const [busy, setBusy] = useState(false);
+  const scopeLabel = tenantLabelFromSession(data && data.user);
+  const customerLabel = customer || scopeLabel;
 
   useEffect(
     function () {
       let cancelled = false;
+      setCustomer("");
       fetch("/api/gl/statements/layout?kind=" + kind)
         .then(function (res) {
           return res.json();
@@ -43,7 +51,7 @@ export default function StatementLayoutPicker({
         cancelled = true;
       };
     },
-    [kind]
+    [kind, tenantId]
   );
 
   async function activate(id: string) {
@@ -95,7 +103,7 @@ export default function StatementLayoutPicker({
       <Link href={builderHref} className="ui-btn">
         Statement Builder
       </Link>
-      {customer ? <span className="text-[11px] text-commentary">Saved for {customer}</span> : null}
+      {customerLabel ? <span className="text-[11px] text-commentary">Saved for {customerLabel}</span> : null}
     </div>
   );
 }

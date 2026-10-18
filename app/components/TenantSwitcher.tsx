@@ -8,7 +8,11 @@ import { SELECT_TENANT_API_PATH } from "../lib/auth/tenantSelection";
 import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { clearAllDashCache } from "../lib/format/dashCache";
-import { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION, TENANT_QUERY_PARAM } from "../lib/tenantScopeConstants";
+import {
+  ALL_TENANTS_LABEL,
+  ALL_TENANTS_SELECTION,
+  applyTenantToSearchParams,
+} from "../lib/tenantScopeConstants";
 import { useTenantFilterValue } from "../lib/useTenantScope";
 
 type TenantOpt = { id: string; name: string; companyTag: string; displayLabel?: string };
@@ -63,8 +67,7 @@ export default function TenantSwitcher({
     clearAllDashCache();
     const params = new URLSearchParams(searchParams ? searchParams.toString() : "");
     if (next === ALL_TENANTS_SELECTION) {
-      params.delete(TENANT_QUERY_PARAM);
-      params.delete("_tenant");
+      applyTenantToSearchParams(params, "");
     } else {
       const res = await fetch(SELECT_TENANT_API_PATH, {
         method: "POST",
@@ -79,7 +82,7 @@ export default function TenantSwitcher({
         tenantId: payload.tenantId || next,
         tenantSelection: payload.tenantSelection || next,
       });
-      params.set(TENANT_QUERY_PARAM, next);
+      applyTenantToSearchParams(params, next);
     }
     const qs = params.toString();
     router.replace(pathname + (qs ? "?" + qs : ""));

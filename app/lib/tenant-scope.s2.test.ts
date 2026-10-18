@@ -30,3 +30,21 @@ test("S2 filter lists All my tenants and threads ?tenant=", function () {
   const suffix = querySuffix(new URLSearchParams("year=2026"), "cpg");
   assert.match(suffix, /tenant=cpg/);
 });
+
+test("Master tenant switch rewrites URL tenant keys and builder label follows scope", function () {
+  const switcher = read("app/components/TenantSwitcher.tsx");
+  const picker = read("app/components/StatementLayoutPicker.tsx");
+  const builder = read("app/components/StatementBuilder.tsx");
+  const constants = read("app/lib/tenantScopeConstants.ts");
+  assert.match(constants, /applyTenantToSearchParams/);
+  assert.match(constants, /TENANT_REQUEST_PARAM_KEYS/);
+  assert.match(switcher, /applyTenantToSearchParams/);
+  assert.doesNotMatch(switcher, /params\.set\(TENANT_QUERY_PARAM/);
+  assert.match(picker, /useSelectedTenantId/);
+  assert.match(picker, /tenantLabelFromSession/);
+  assert.match(picker, /Saved for \{customerLabel\}/);
+  assert.match(picker, /\[kind, tenantId\]/);
+  assert.match(builder, /useSelectedTenantId/);
+  assert.match(builder, /tenantLabelFromSession/);
+  assert.match(builder, /\[kind, tenantId\]/);
+});

@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { CardShell } from "./chrome";
 import StatementChrome from "./StatementChrome";
 import { UiError } from "./UiStates";
+import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { COPY } from "../lib/copy/format";
+import { useSelectedTenantId } from "../lib/useTenantScope";
 import type { StatementLayoutDefinition, StatementLayoutKind } from "../lib/glStatementLayout";
 import {
   defaultLayoutForKind,
@@ -31,6 +34,8 @@ type SavedRow = {
 const KINDS: StatementLayoutKind[] = ["pl", "bs", "cf"];
 
 export default function StatementBuilder({ initialKind }: { initialKind: StatementLayoutKind }) {
+  const tenantId = useSelectedTenantId();
+  const { data } = useSession();
   const [kind, setKind] = useState<StatementLayoutKind>(initialKind);
   const [layouts, setLayouts] = useState<SavedRow[]>([]);
   const [customer, setCustomer] = useState("");
@@ -41,12 +46,14 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const customerLabel = customer || tenantLabelFromSession(data && data.user);
 
   useEffect(
     function () {
       setLoading(true);
       setError("");
       setNote("");
+      setCustomer("");
       fetch("/api/gl/statements/layout?kind=" + kind)
         .then(function (res) {
           return res.json();
@@ -82,7 +89,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
           setLoading(false);
         });
     },
-    [kind]
+    [kind, tenantId]
   );
 
   const sectionMap = useMemo(
@@ -212,7 +219,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
     <StatementChrome
       title="Statement Builder"
       subtitle={
-        (customer ? "Layouts for " + customer + ". " : "") +
+        (customerLabel ? "Layouts for " + customerLabel + ". " : "") +
         "Arrange rows and sections for this customer. Hidden lines still count in totals. Branch and consolidated filters are owned elsewhere."
       }
       actions={
