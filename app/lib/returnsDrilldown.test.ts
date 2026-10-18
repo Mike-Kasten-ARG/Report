@@ -110,8 +110,9 @@ test("product line, salesman, and date filters ride on the unbounded totals quer
   assert.ok(templates.length >= 2, "expected count + rows SQL");
   const totalsSql = templates[0];
   assert.equal(/\bLIMIT\b/i.test(totalsSql), false, "full-set totals must not LIMIT");
-  assert.match(totalsSql, /COUNT\(\*\) as matching/);
-  assert.match(totalsSql, /SUM\(ABS\(COALESCE\(NULLIF\(REPLACE\(REPLACE\(TRIM\(d\."LINE\.EXT"\)/);
+  assert.match(totalsSql, /as matching/);
+  assert.match(totalsSql, /COALESCE\(SUM\(ABS\(ext\)\) FILTER \(WHERE qty < 0/);
+  assert.match(totalsSql, /COALESCE\(SUM\(ext\) FILTER \(WHERE qty > 0/);
   assert.match(totalsSql, /d\."LINE\.NET\.GP\$"/);
   assert.match(totalsSql, /d\."LINE\.GP\$"/);
   assert.match(totalsSql, /TRIM\(d\."PROD"\) IS DISTINCT FROM 'SP'/);
@@ -137,7 +138,7 @@ test("RawDataPage formats missing tile totals as unavailable", function () {
   const drill = read("app/lib/loadReturnsDrilldown.ts");
   assert.match(drill, /packReturnsDrilldown/);
   assert.match(drill, /dash:\s*["']returns["']/);
-  assert.match(drill, /amountLabel:\s*["']Return \$["']/);
+  assert.match(drill, /amountLabel:\s*spec\.amountLabel/);
   assert.match(drill, /totalRows:\s*rows\.length/);
   assert.match(drill, /truncated:\s*matching != null && matching > rows\.length/);
   assert.doesNotMatch(drill, /ALTER\s+TABLE/i);

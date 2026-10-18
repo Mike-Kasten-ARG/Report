@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { getSql } from "./db";
 import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
-import { clampRate, isoDay, num, trendLabel } from "./returnsQuery";
+import { kpisFromSqlRow } from "./returnsMeasures";
+import { isoDay, num, trendLabel } from "./returnsQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */
 export const RETURNS_QTY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -120,9 +121,9 @@ export async function loadReturnsOverviewCore(q) {
     }
   }
 
-  const k = windowRows[0] || {};
-  const returnSales = num(k.return_sales);
-  const grossSales = num(k.gross_sales);
+  const kpis = kpisFromSqlRow(windowRows[0] || {});
+  const returnSales = kpis.returnSales;
+  const grossSales = kpis.grossSales;
   const yoy = trendLabel(num(yoyRows[0]?.current_sales), num(yoyRows[0]?.prev_sales), q.vsLabel);
   const asOf = isoDay(asOfRows[0]?.as_of) || q.kpiEnd;
 
@@ -143,12 +144,12 @@ export async function loadReturnsOverviewCore(q) {
     qtyColumn: "QTY.SHP",
     hasReasons: false,
     kpis: {
-      returnLines: num(k.return_lines),
-      returnQty: num(k.return_qty),
+      returnLines: kpis.returnLines,
+      returnQty: kpis.returnQty,
       returnSales,
-      returnGp: num(k.return_gp),
+      returnGp: kpis.returnGp,
       grossSales,
-      pctOfSales: clampRate(returnSales, grossSales),
+      pctOfSales: kpis.pctOfSales,
       returnTrend: yoy.text,
       returnTrendUp: yoy.up === undefined ? undefined : !yoy.up,
     },

@@ -4,6 +4,7 @@
 // No reason / return-code column exists on nte_invoice_h or nte_invoice_d.
 import { getSql } from "./db";
 import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
+import { kpisFromSqlRow } from "./returnsMeasures";
 import { trailingScoreMonths } from "./years";
 import {
   CATALOG_MAX,
@@ -250,9 +251,9 @@ export async function loadReturnsOverview(q) {
     }
   }
 
-  const k = windowRows[0] || {};
-  const returnSales = num(k.return_sales);
-  const grossSales = num(k.gross_sales);
+  const kpis = kpisFromSqlRow(windowRows[0] || {});
+  const returnSales = kpis.returnSales;
+  const grossSales = kpis.grossSales;
   const yoy = trendLabel(num(yoyRows[0]?.current_sales), num(yoyRows[0]?.prev_sales), q.vsLabel);
   const currentMap: Record<string, number> = {};
   for (let i = 0; i < monthlyRows.length; i++) currentMap[String(monthlyRows[i].yearmonth)] = num(monthlyRows[i].return_sales);
@@ -356,12 +357,12 @@ export async function loadReturnsOverview(q) {
     qtyColumn: "QTY.SHP",
     hasReasons: false,
     kpis: {
-      returnLines: num(k.return_lines),
-      returnQty: num(k.return_qty),
+      returnLines: kpis.returnLines,
+      returnQty: kpis.returnQty,
       returnSales,
-      returnGp: num(k.return_gp),
+      returnGp: kpis.returnGp,
       grossSales,
-      pctOfSales: clampRate(returnSales, grossSales),
+      pctOfSales: kpis.pctOfSales,
       returnTrend: yoy.text,
       returnTrendUp: yoy.up === undefined ? undefined : !yoy.up,
     },
@@ -373,46 +374,73 @@ export async function loadReturnsOverview(q) {
   });
 }
 
-export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: number }) {
+export async function loadReturnLines(
+  q,
+  options?: {
+    allRows?: boolean;
+    limit?: number;
+    sign?: "return" | "gross";
+    skipCatalogs?: boolean;
+    matchCardTotals?: boolean;
+  }
+) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
   const limit = options && options.allRows ? 100000 : options && options.limit ? options.limit : LINE_ROW_MAX;
+  const signGross = options && options.sign === "gross";
+  const wantBothSigns = !!(options && options.matchCardTotals);
+  const includeSearch = !(options && options.matchCardTotals);
   const [countRows, rows] = await Promise.all([
     sql`
+      WITH lines AS (
+        SELECT
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) as qty,
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as ext,
+          COALESCE(
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
+            0
+          ) as gp
+        FROM public.nte_invoice_h h
+        INNER JOIN public.nte_invoice_d d
+          ON d."INVOICE#" = h.invoice_num
+          AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        WHERE 1=1
+          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND h.inv_date IS NOT NULL
+          AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
+          AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
+          AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
+          AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
+          AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
+          AND (
+            ${q.customer}::text IS NULL
+            OR LOWER(NULLIF(TRIM(h.cust_num), '')) = LOWER(${q.customer})
+            OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer})
+          )
+          AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
+          AND (
+            ${wantBothSigns}::boolean
+            OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
+          )
+          AND (
+            ${includeSearch}::boolean IS NOT TRUE
+            OR ${q.q}::text IS NULL
+            OR LOWER(COALESCE(TRIM(h.invoice_num), '')) LIKE LOWER('%' || ${q.q} || '%')
+            OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
+            OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
+            OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
+          )
+      )
       SELECT
-        COUNT(*) as matching,
-        COALESCE(SUM(ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0))), 0) as return_sales,
-        COALESCE(SUM(ABS(COALESCE(
-          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
-          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
-          0
-        ))), 0) as return_gp
-      FROM public.nte_invoice_h h
-      INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num
-        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
-        AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
-        AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
-        AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
-        AND (${q.priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.priceGroup}::text, ',')) AS x))
-        AND (
-          ${q.customer}::text IS NULL
-          OR LOWER(NULLIF(TRIM(h.cust_num), '')) = LOWER(${q.customer})
-          OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer})
-        )
-        AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-        AND (
-          ${q.q}::text IS NULL
-          OR LOWER(COALESCE(TRIM(h.invoice_num), '')) LIKE LOWER('%' || ${q.q} || '%')
-          OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
-          OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
-          OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
-        )
+        COUNT(*) FILTER (WHERE (${signGross}::boolean AND qty > 0) OR (NOT ${signGross}::boolean AND qty < 0)) as matching,
+        COUNT(*) FILTER (WHERE qty < 0)::numeric as return_lines,
+        COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0), 0) as return_sales,
+        COALESCE(SUM(ABS(gp)) FILTER (WHERE qty < 0), 0) as return_gp,
+        COALESCE(SUM(ABS(qty)) FILTER (WHERE qty < 0), 0) as return_qty,
+        COALESCE(SUM(ext) FILTER (WHERE qty > 0), 0) as gross_sales
+      FROM lines
     `,
     sql`
       SELECT
@@ -428,12 +456,22 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) as qty,
         ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)) as abs_qty,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as line_ext,
-        ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) as sales,
-        ABS(COALESCE(
-          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
-          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
-          0
-        )) as gp
+        CASE
+          WHEN ${signGross}::boolean THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)
+          ELSE ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0))
+        END as sales,
+        CASE
+          WHEN ${signGross}::boolean THEN COALESCE(
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
+            0
+          )
+          ELSE ABS(COALESCE(
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+            NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
+            0
+          ))
+        END as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
@@ -441,7 +479,11 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-        AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
+        AND h.inv_date IS NOT NULL
+        AND (
+          (${signGross}::boolean AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0)
+          OR (NOT ${signGross}::boolean AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0)
+        )
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
         AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -454,7 +496,8 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
         )
         AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
         AND (
-          ${q.q}::text IS NULL
+          ${includeSearch}::boolean IS NOT TRUE
+          OR ${q.q}::text IS NULL
           OR LOWER(COALESCE(TRIM(h.invoice_num), '')) LIKE LOWER('%' || ${q.q} || '%')
           OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
           OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
@@ -485,7 +528,10 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
     });
   }
   const sorted = sortRows(mapped, q.sort);
-  const [custCatalog, prodCatalog] = await Promise.all([
+  const skipCatalogs = !!(options && options.skipCatalogs);
+  const [custCatalog, prodCatalog] = skipCatalogs
+    ? [[], []]
+    : await Promise.all([
     sql`
       SELECT DISTINCT
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label,
@@ -558,6 +604,9 @@ export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: 
       loaded: sorted.length,
       returnSales: numOrNull(countRows[0]?.return_sales),
       returnGp: numOrNull(countRows[0]?.return_gp),
+      returnLines: numOrNull(countRows[0]?.return_lines),
+      returnQty: numOrNull(countRows[0]?.return_qty),
+      grossSales: numOrNull(countRows[0]?.gross_sales),
     },
     rows: sorted,
   };

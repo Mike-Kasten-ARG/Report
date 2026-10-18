@@ -193,14 +193,14 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           </p>
           <p className="text-xl font-bold text-white">{formatTotal(data?.amountFormat, data?.totals?.revenue)}</p>
         </div>
-        {data?.dash === "purchasing" || data?.hideGp ? (
+        {data?.dash === "purchasing" ? (
           <div className="bg-m-card rounded-lg p-4 border border-m-border">
             <p className="text-xs text-m-text-muted">POs</p>
             <p className="text-xl font-bold text-white">
               {Number(data?.totals?.poCount || 0).toLocaleString("en-US")}
             </p>
           </div>
-        ) : data?.grain !== "lines" ||
+        ) : data?.hideGp ? null : data?.grain !== "lines" ||
           data?.dash === "orders" ||
           data?.dash === "quotes" ||
           data?.dash === "ar-open" ||
