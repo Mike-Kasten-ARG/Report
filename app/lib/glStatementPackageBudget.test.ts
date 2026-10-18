@@ -146,7 +146,7 @@ test("budget comparison uses stored actual vs budget and does not invent missing
   assert.equal(empty.hasBudget, false);
   assert.equal(empty.periodRows.length, 0);
   assert.equal(empty.ytdRows.length, 0);
-  assert.match(empty.emptyReason || "", /not invented/);
+  assert.equal(empty.emptyReason, "insufficient data");
 });
 
 test("PDF package includes Actual vs Budget or a clear empty page", function () {
@@ -164,7 +164,7 @@ test("PDF package includes Actual vs Budget or a clear empty page", function () 
   const emptyText = emptyPdf.toString("latin1");
   assert.equal(emptyText.slice(0, 8), "%PDF-1.4");
   assert.ok(emptyText.indexOf("BUDGET COMPARISON") >= 0);
-  assert.ok(emptyText.indexOf("No stored budget") >= 0);
+  assert.ok(emptyText.indexOf("insufficient data") >= 0);
   assert.ok(emptyText.indexOf("not invented") >= 0);
   assert.ok(emptyText.indexOf("PROFIT") >= 0);
 
@@ -251,7 +251,7 @@ test("Excel package has statement sheets plus Actual vs Budget and versions", fu
     budget: emptyPackageBudgetComparison(2026, 12, packageBudgetMissingMessage(2026, 12)),
     tenantName: "Demo Co",
   });
-  assert.match(String(emptySheets[4].rows[0].glDesc), /not invented/);
+  assert.match(String(emptySheets[4].rows[0].glDesc), /insufficient data/);
   assert.equal(emptySheets[4].rows[0].actual, "");
   assert.equal(emptySheets[4].rows[0].budget, "");
 });

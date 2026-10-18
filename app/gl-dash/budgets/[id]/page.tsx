@@ -10,7 +10,7 @@ import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import ExportButtons from "../../../components/ExportButtons";
 import KPICard from "../../../components/KPICard";
 import StatementChrome from "../../../components/StatementChrome";
-import { UiError } from "../../../components/UiStates";
+import { UiEmpty, UiError } from "../../../components/UiStates";
 import { formatBudgetCompareValue, type GlBudgetPackageRef, type GlBudgetScope, type GlBudgetVersionCompareRow, type GlBudgetVersionKind } from "../../../lib/glBudget/prefs";
 import { fmtAcct, fmtPct } from "../../../lib/glFormat";
 
@@ -68,6 +68,7 @@ export default function GlBudgetDetailPage() {
   const [scope, setScope] = useState<GlBudgetScope | null>(null);
   const [saving, setSaving] = useState(false);
   const [groupFilter, setGroupFilter] = useState("all");
+  const [insufficientData, setInsufficientData] = useState(false);
 
   async function loadDetail(budgetId: string, compare?: string) {
     const qs = compare ? "?compare=" + encodeURIComponent(compare) : "";
@@ -83,6 +84,7 @@ export default function GlBudgetDetailPage() {
     setCompareRows(data.compare && Array.isArray(data.compare.rows) ? data.compare.rows : []);
     setCompareRef(data.compare && data.compare.packageRef ? data.compare.packageRef : null);
     if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
+    setInsufficientData(!!data.insufficientData);
   }
 
   useEffect(
@@ -272,6 +274,11 @@ export default function GlBudgetDetailPage() {
       }
     >
       {error ? <div className="mb-6"><UiError error={error} /></div> : null}
+      {insufficientData ? (
+        <div className="mb-6" data-testid="gl-budget-insufficient">
+          <UiEmpty>insufficient data</UiEmpty>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <KPICard title="Budget" value={fmtAcct(kpis?.totalBudget)} subtitle="Sum of imported lines" />

@@ -28,7 +28,8 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
-import { budgetEmptyMessage, periodizeBudgetLines } from "./glBudget/allocate";
+import { periodizeBudgetLines } from "./glBudget/allocate";
+import { GL_INSUFFICIENT_DATA } from "./glScope";
 import { defaultStatementScope, type StatementScope } from "./glStatementScope";
 
 export type StatementKind = "pl" | "bs";
@@ -368,7 +369,7 @@ export function defaultPlLayout(): StatementLayout {
     ],
     lines: [
       header("rev-h", "Revenue", "revenue"),
-      line({ id: "sales-product", label: "Product sales", sectionId: "revenue", groupCodes: ["PSI"] }),
+      line({ id: "sales-product", label: "Product sales", sectionId: "revenue", groupCodes: ["PSI", "REV"] }),
       line({ id: "sales-other", label: "Other sales", sectionId: "revenue", groupCodes: ["SHI", "SFI"] }),
       line({ id: "discounts", label: "Discounts", sectionId: "revenue", groupCodes: ["DISC"] }),
       line({ id: "other-income", label: "Other income", sectionId: "revenue", groupCodes: ["OI", "OIE", "INC"] }),
@@ -383,12 +384,12 @@ export function defaultPlLayout(): StatementLayout {
       header("cos-h", "Cost of sales", "cos"),
       line({ id: "cogs", label: "Cost of goods", sectionId: "cos", groupCodes: ["COS", "COGS", "CGS", "OTHCOGS"] }),
       line({ id: "freight-in", label: "Freight in", sectionId: "cos", groupCodes: ["FRTIN"] }),
-      line({ id: "freight-out", label: "Freight out", sectionId: "cos", groupCodes: ["FRTOUT"] }),
+      line({ id: "freight-out", label: "Freight out", sectionId: "cos", groupCodes: ["FRTOUT", "FREIGHT"] }),
       line({ id: "shrink", label: "Inventory shrink", sectionId: "cos", groupCodes: ["INV SHR", "INV-SHR"] }),
       subtotal("total-cos", "Total cost of sales", "cos", ["cogs", "freight-in", "freight-out", "shrink"]),
       subtotal("gross-profit", "Gross profit", "cos", ["net-sales", "neg-cos"]),
       header("opex-h", "Operating expenses", "opex"),
-      line({ id: "payroll", label: "Payroll", sectionId: "opex", groupCodes: ["PAYROLL"] }),
+      line({ id: "payroll", label: "Payroll", sectionId: "opex", groupCodes: ["PAYROLL", "LABEXP"] }),
       line({
         id: "occupancy",
         label: "Occupancy",
@@ -399,7 +400,7 @@ export function defaultPlLayout(): StatementLayout {
         id: "selling",
         label: "Selling",
         sectionId: "opex",
-        groupCodes: ["ADVEXP", "PROFEE", "TR/AU/FU", "TR & ENT", "MEALS", "AUTO", "TOOLS", "ENG FEE"],
+        groupCodes: ["ADVEXP", "PROFEE", "TR/AU/FU", "TR & ENT", "MEALS", "AUTO", "TOOLS", "ENG FEE", "VEHEXP", "MARKET"],
       }),
       line({
         id: "ga",
@@ -408,10 +409,10 @@ export function defaultPlLayout(): StatementLayout {
         groupCodes: [
           "OFFICE", "INS", "INSUR", "TECH", "TELE", "TAXES", "TAXES", "PROP TAX", "BANKCCFEE",
           "CHARITY", "DONAT", "DUES", "LIC", "GAE", "OTHER OPE", "WCC", "WHEXP", "BAD DEBT",
-          "PROF", "BANKCCFEE",
+          "PROF", "BANKCCFEE", "TAX", "OPE",
         ],
       }),
-      line({ id: "other-opex", label: "Other operating", sectionId: "opex", groupCodes: [] }),
+      line({ id: "other-opex", label: "Other operating", sectionId: "opex", groupCodes: ["OE"] }),
       subtotal("total-opex", "Total operating expenses", "opex", ["payroll", "occupancy", "selling", "ga", "other-opex"]),
       line({ id: "other-pl", label: "Other P&L", sectionId: "other", groupCodes: [] }),
       line({
@@ -447,12 +448,12 @@ export function defaultBsLayout(): StatementLayout {
         id: "oca",
         label: "Other current assets",
         sectionId: "ca",
-        groupCodes: ["B OCA", "OCA", "B MKT", "MKT", "B PPD EXP", "OTHCURRAST"],
+        groupCodes: ["B OCA", "OCA", "B MKT", "MKT", "B PPD EXP", "OTHCURRAST", "CURASTS"],
       }),
       subtotal("total-ca", "Total current assets", "ca", ["cash", "undep", "ar", "inv", "oca"]),
       header("nca-h", "Fixed and other assets", "nca"),
-      line({ id: "ppe", label: "Property & equipment", sectionId: "nca", groupCodes: ["B PPE", "PPE", "FIXAST"] }),
-      line({ id: "othast", label: "Other assets", sectionId: "nca", groupCodes: ["B OTHAST", "OTHAST", "OA"] }),
+      line({ id: "ppe", label: "Property & equipment", sectionId: "nca", groupCodes: ["B PPE", "PPE", "FIXAST", "FIXASTS"] }),
+      line({ id: "othast", label: "Other assets", sectionId: "nca", groupCodes: ["B OTHAST", "OTHAST", "OA", "OTHASTS"] }),
       subtotal("total-nca", "Total other assets", "nca", ["ppe", "othast"]),
       total("total-assets", "Total assets", "tie", ["total-ca", "total-nca"]),
       header("cl-h", "Current liabilities", "cl"),
@@ -463,18 +464,18 @@ export function defaultBsLayout(): StatementLayout {
       line({ id: "taxpay", label: "Taxes payable", sectionId: "cl", groupCodes: ["B TAXPAY", "TAXPAY"] }),
       line({ id: "accrexp", label: "Accrued expenses", sectionId: "cl", groupCodes: ["B ACCREXP", "ACCREXP"] }),
       line({ id: "rentpay", label: "Rent payable", sectionId: "cl", groupCodes: ["B RENTPAY", "RENTPAY"] }),
-      line({ id: "othliab", label: "Other current liabilities", sectionId: "cl", groupCodes: ["B OTHCURLI", "OTHCURLI", "OTHCURLIA"] }),
+      line({ id: "othliab", label: "Other current liabilities", sectionId: "cl", groupCodes: ["B OTHCURLI", "OTHCURLI", "OTHCURLIA", "CURLIA"] }),
       subtotal("total-cl", "Total current liabilities", "cl", [
         "ap", "ccp", "custdep", "prliab", "taxpay", "accrexp", "rentpay", "othliab",
       ]),
       header("ncl-h", "Long-term liabilities", "ncl"),
       line({ id: "np", label: "Notes / debt", sectionId: "ncl", groupCodes: ["B NP", "NP", "B STDEBT", "STDEBT"] }),
-      line({ id: "other-liab", label: "Other liabilities", sectionId: "ncl", groupCodes: [] }),
+      line({ id: "other-liab", label: "Other liabilities", sectionId: "ncl", groupCodes: ["LTLIA"] }),
       subtotal("total-ncl", "Total long-term liabilities", "ncl", ["np", "other-liab"]),
       total("total-liab", "Total liabilities", "tie", ["total-cl", "total-ncl"]),
       header("eq-h", "Equity", "eq"),
       line({ id: "opbaleq", label: "Opening / paid-in equity", sectionId: "eq", groupCodes: ["B OPBALEQ", "OPBALEQ", "B ADDPIC", "ADDPIC", "EQUITY"] }),
-      line({ id: "re", label: "Retained earnings", sectionId: "eq", groupCodes: ["B RE", "RE"] }),
+      line({ id: "re", label: "Retained earnings", sectionId: "eq", groupCodes: ["B RE", "RE", "SE"] }),
       line({ id: "income-summary", label: "Income summary", sectionId: "eq", groupCodes: ["IS"] }),
       line({
         id: "draws",
@@ -649,7 +650,7 @@ function emptyBudgetMeta(): StatementBudgetMeta {
     id: null,
     name: null,
     state: "empty",
-    message: budgetEmptyMessage("empty"),
+    message: GL_INSUFFICIENT_DATA,
     allocated: false,
   };
 }
@@ -677,7 +678,7 @@ function finishBudgetMeta(
       id: id,
       name: name,
       state: "insufficient",
-      message: named ? budgetEmptyMessage("insufficient", name) : periodized.reason || budgetEmptyMessage("insufficient"),
+      message: GL_INSUFFICIENT_DATA,
       allocated: false,
     };
   }

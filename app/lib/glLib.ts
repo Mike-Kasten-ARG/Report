@@ -1,5 +1,7 @@
 import { getSql } from "./db";
 import { yoyYearWindow } from "./years";
+import { requireGlTenantTags, type GlLoadScope } from "./glScope";
+import { runtimeCacheGetOrLoad, runtimeCacheKey } from "./runtimeCache";
 
 // Coder 2 (GL Budgets): after import / budget-settings writes, call
 // auditGlBudgetsImport / auditGlBudgetSettingsSave from app/lib/audit.
@@ -136,6 +138,22 @@ export function fiscalYearNum(value: unknown) {
   return 0;
 }
 
+const CPG_BF_IS_CODES = [
+  "REV",
+  "COS",
+  "OPE",
+  "GAE",
+  "VEHEXP",
+  "OI",
+  "OE",
+  "LABEXP",
+  "TAX",
+  "FREIGHT",
+  "INS",
+  "MARKET",
+];
+const CPG_BF_BS_CODES = ["CURASTS", "CURLIA", "LTLIA", "SE", "FIXASTS", "OTHASTS"];
+
 export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
   const r = String(reports || "").toUpperCase();
   const is =
@@ -149,9 +167,28 @@ export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | 
   if (bs && !is) return "BS";
   if (is) return "IS";
   if (bs) return "BS";
-  const g = String(groupCode || "").trim().toUpperCase();
+  const g = String(groupCode || "").trim().toUpperCase().replace(/\s+/g, " ");
   if (g.indexOf("B ") === 0) return "BS";
-  const isCodes = ["PSI","COS","COGS","DISC","FRTIN","FRTOUT","PAYROLL","SHI","INS","RENT","TAXES","TECH","OFFICE","MEALS","BAD DEBT","BANKCCFEE","CHARITY"];
+  if (CPG_BF_BS_CODES.indexOf(g) >= 0) return "BS";
+  const isCodes = [
+    "PSI",
+    "COS",
+    "COGS",
+    "DISC",
+    "FRTIN",
+    "FRTOUT",
+    "PAYROLL",
+    "SHI",
+    "INS",
+    "RENT",
+    "TAXES",
+    "TECH",
+    "OFFICE",
+    "MEALS",
+    "BAD DEBT",
+    "BANKCCFEE",
+    "CHARITY",
+  ].concat(CPG_BF_IS_CODES);
   if (isCodes.indexOf(g) >= 0) return "IS";
   return "Other";
 }
@@ -201,8 +238,20 @@ export function glYearPair(selectedYear: number | null, available: number[]) {
   return { latest: latest, prior: prior, years: [String(prior), String(latest)] };
 }
 
-export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTag: string | null = null) {
+export async function loadGlPeriods(year: number | null, yearSpan = 2, scope: GlLoadScope) {
+  const tags = requireGlTenantTags(scope);
+  const cacheKey = runtimeCacheKey(["gl-periods", scope.cacheKey, year == null ? "" : String(year), yearSpan]);
+  return runtimeCacheGetOrLoad(cacheKey, function () {
+    return loadGlPeriodsUncached(year, yearSpan, tags);
+  });
+}
+
+async function loadGlPeriodsUncached(year: number | null, yearSpan: number, tags: string[]) {
   const sql = getSql();
+  // Combined CPG+BF can exceed the historical 25,000-row cap. Per-tenant
+  // equivalent: 25,000 * |tags|. Do not DISTINCT here — another PR owns
+  // nte_glb IS-row dedup and the nte_gl_group tenant filter.
+  const rowLimit = 25000 * Math.max(1, tags.length);
   const rows = await sql`
     SELECT
       NULLIF(TRIM(b.gl_num), '') as gl_num,
@@ -226,8 +275,8 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
       ORDER BY LOWER(TRIM(group_code))
     ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
-      LIMIT 25000
+        AND TRIM(b.tenant_id::text) = ANY(${tags}::text[])
+      LIMIT ${rowLimit}
   `;
 
   const available: number[] = [];
@@ -352,6 +401,19 @@ export function classifyGroup(code: string) {
   if (c === "FRTOUT") return "frtout";
   if (c === "INV-SHR" || c === "INV SHR") return "inv_shr";
   if (c === "PAYROLL") return "opex";
+  // CPG / BF Inform codes — classify each tenant's own group, never map accounts.
+  if (c === "REV") return "sales";
+  if (c === "CURASTS") return "curasts";
+  if (c === "CURLIA") return "curlia";
+  if (c === "LTLIA") return "ltlia";
+  if (c === "SE") return "re";
+  if (c === "FIXASTS") return "ppe";
+  if (c === "OTHASTS") return "othast";
+  if (c === "OPE" || c === "GAE" || c === "VEHEXP" || c === "LABEXP" || c === "TAX" || c === "OE") return "opex";
+  if (c === "MARKET") return "opex";
+  if (c === "FREIGHT") return "frtout";
+  if (c === "INS") return "opex";
+  if (c === "OI") return "oi";
   return "other";
 }
 
@@ -361,13 +423,14 @@ export function naturalBalance(groupCode: string, statement?: string): NaturalSi
   const kind = classifyGroup(groupCode);
   const creditKinds = [
     "ap", "ccp", "custdep", "prliab", "rentpay", "accrexp", "np", "re", "opbaleq",
-    "sales", "sales_other", "disc",
+    "sales", "sales_other", "disc", "curlia", "ltlia", "oi",
   ];
   if (creditKinds.indexOf(kind) >= 0) return "credit";
   const c = String(groupCode || "").trim().toUpperCase().replace(/\s+/g, " ");
   const creditNames = [
     "B ADDPIC", "ADDPIC", "B STDEBT", "STDEBT", "B TAXPAY", "TAXPAY",
     "B OTHCURLI", "OTHCURLI", "SFI", "OI", "OIE", "IS", "VEREBATE", "PCGD",
+    "REV", "CURLIA", "LTLIA", "SE",
   ];
   if (creditNames.indexOf(c) >= 0) return "credit";
   if (c.indexOf("B ") === 0) {
@@ -404,17 +467,31 @@ export type BucketSums = {
   cos: number;
   frtin: number;
   opex: number;
+  curasts: number;
+  curlia: number;
+  ltlia: number;
 };
+
+export type BucketKindSeen = Set<string>;
 
 export function emptyBuckets(): BucketSums {
   return {
     cash: 0, ar: 0, inv: 0, oca: 0, mkt: 0, ap: 0, ccp: 0, custdep: 0, prliab: 0, rentpay: 0, accrexp: 0,
     sales: 0, salesOther: 0, disc: 0, cos: 0, frtin: 0, opex: 0,
+    curasts: 0, curlia: 0, ltlia: 0,
   };
 }
 
-export function addBucket(b: BucketSums, code: string, amount: number, endBal: number, statement: string) {
+export function addBucket(
+  b: BucketSums,
+  code: string,
+  amount: number,
+  endBal: number,
+  statement: string,
+  seen?: BucketKindSeen
+) {
   const kind = classifyGroup(code);
+  if (seen) seen.add(kind);
   const bsVal = statement === "BS" ? endBal : amount;
   const isVal = statement === "IS" ? amount : 0;
   if (kind === "cash") b.cash += bsVal;
@@ -434,14 +511,17 @@ export function addBucket(b: BucketSums, code: string, amount: number, endBal: n
   else if (kind === "cos") b.cos += isVal;
   else if (kind === "frtin") b.frtin += isVal;
   else if (kind === "opex") b.opex += isVal;
+  else if (kind === "curasts") b.curasts += bsVal;
+  else if (kind === "curlia") b.curlia += bsVal;
+  else if (kind === "ltlia") b.ltlia += bsVal;
 }
 
 export function currentAssets(b: BucketSums) {
-  return b.cash + b.ar + b.inv + b.oca + b.mkt;
+  return b.cash + b.ar + b.inv + b.oca + b.mkt + b.curasts;
 }
 
 export function currentLiabilities(b: BucketSums) {
-  return b.ap + b.ccp + b.custdep + b.prliab + b.rentpay + b.accrexp;
+  return b.ap + b.ccp + b.custdep + b.prliab + b.rentpay + b.accrexp + b.curlia;
 }
 
 export function netSales(b: BucketSums) {
@@ -461,7 +541,17 @@ export function ratioSafe(num: number, den: number) {
   return num / den;
 }
 
-export function computeWholesaleRatios(b: BucketSums, ytdMonths: number) {
+function seenHas(seen: BucketKindSeen | undefined, kind: string) {
+  if (!seen) return true;
+  return seen.has(kind);
+}
+
+/**
+ * Split-account ratios (quick, cash, turns, DIO/DSO/DPO/CCC, GMROI, inv/sales)
+ * need cash/AR/inventory/AP group codes. CPG/BF only have CURASTS/CURLIA/REV/COS
+ * — those ratios are null ('insufficient data'), never a fake 0.
+ */
+export function computeWholesaleRatios(b: BucketSums, ytdMonths: number, seen?: BucketKindSeen) {
   const months = ytdMonths > 0 ? ytdMonths : 12;
   const annualize = 12 / months;
   const ca = currentAssets(b);
@@ -471,36 +561,86 @@ export function computeWholesaleRatios(b: BucketSums, ytdMonths: number) {
   const gp = grossProfit(b);
   const salesAnn = sales * annualize;
   const cogsAnn = cogs * annualize;
-  const invTurn = ratioSafe(cogsAnn, b.inv);
+  const hasCash = seenHas(seen, "cash");
+  const hasAr = seenHas(seen, "ar");
+  const hasInv = seenHas(seen, "inv");
+  const hasAp = seenHas(seen, "ap");
+  const hasSales = seenHas(seen, "sales") || seenHas(seen, "sales_other") || seenHas(seen, "disc");
+  const hasCl = cl !== 0 || seenHas(seen, "ap") || seenHas(seen, "ccp") || seenHas(seen, "curlia") ||
+    seenHas(seen, "custdep") || seenHas(seen, "prliab") || seenHas(seen, "rentpay") || seenHas(seen, "accrexp");
+  const hasCa = ca !== 0 || seenHas(seen, "cash") || seenHas(seen, "ar") || seenHas(seen, "inv") ||
+    seenHas(seen, "oca") || seenHas(seen, "mkt") || seenHas(seen, "curasts");
+  const invTurn = hasInv ? ratioSafe(cogsAnn, b.inv) : null;
   const dio = invTurn ? 365 / invTurn : null;
-  const dso = salesAnn ? (b.ar / salesAnn) * 365 : null;
-  const dpo = cogsAnn ? (b.ap / cogsAnn) * 365 : null;
-  const gmPct = ratioSafe(gp, sales);
+  const dso = hasAr && hasSales && salesAnn ? (b.ar / salesAnn) * 365 : null;
+  const dpo = hasAp && cogsAnn ? (b.ap / cogsAnn) * 365 : null;
+  const gmPct = hasSales ? ratioSafe(gp, sales) : null;
+  const canQuick = hasCl && (hasCash || hasAr || seenHas(seen, "oca") || seenHas(seen, "mkt")) && hasInv;
   return {
-    cash: b.cash,
-    ar: b.ar,
-    inventory: b.inv,
-    ap: b.ap,
-    currentAssets: ca,
-    currentAssetsExInv: ca - b.inv,
-    currentLiabilities: cl,
-    workingCapital: ca - cl,
-    netSales: sales,
-    cos: cogs,
-    grossProfit: gp,
+    cash: hasCash ? b.cash : null,
+    ar: hasAr ? b.ar : null,
+    inventory: hasInv ? b.inv : null,
+    ap: hasAp ? b.ap : null,
+    currentAssets: hasCa ? ca : null,
+    currentAssetsExInv: hasCa && hasInv ? ca - b.inv : null,
+    currentLiabilities: hasCl ? cl : null,
+    workingCapital: hasCa && hasCl ? ca - cl : null,
+    netSales: hasSales ? sales : null,
+    cos: seenHas(seen, "cos") || seenHas(seen, "frtin") ? cogs : null,
+    grossProfit: hasSales ? gp : null,
     grossMarginPct: gmPct,
-    currentRatio: ratioSafe(ca, cl),
-    quickRatio: ratioSafe(ca - b.inv, cl),
-    cashRatio: ratioSafe(b.cash, cl),
+    currentRatio: hasCa && hasCl ? ratioSafe(ca, cl) : null,
+    quickRatio: canQuick ? ratioSafe(ca - b.inv, cl) : null,
+    cashRatio: hasCash && hasCl ? ratioSafe(b.cash, cl) : null,
     inventoryTurnover: invTurn,
     dio: dio,
     dso: dso,
     dpo: dpo,
     ccc: dio != null && dso != null && dpo != null ? dio + dso - dpo : null,
-    gmroi: ratioSafe(gp, b.inv),
-    inventoryToSales: ratioSafe(b.inv, salesAnn),
+    gmroi: hasInv && hasSales ? ratioSafe(gp, b.inv) : null,
+    inventoryToSales: hasInv && hasSales ? ratioSafe(b.inv, salesAnn) : null,
     ytdMonths: months,
   };
+}
+
+export function periodsForCombinedView(periods: GlPeriod[], mode: "combined" | "single" | undefined): GlPeriod[] {
+  if (mode !== "combined") return periods;
+  return sumGlPeriodsByAccount(periods);
+}
+
+export function sumGlPeriodsByAccount(periods: GlPeriod[]): GlPeriod[] {
+  const map: Record<string, GlPeriod> = {};
+  const order: string[] = [];
+  for (let i = 0; i < periods.length; i++) {
+    const row = periods[i];
+    const key = [row.glNum, row.fiscalYear, String(row.period), row.endDate || "", row.branch || ""].join("|");
+    const hit = map[key];
+    if (!hit) {
+      map[key] = {
+        glNum: row.glNum,
+        glDesc: row.glDesc,
+        groupCode: row.groupCode,
+        groupDesc: row.groupDesc,
+        reports: row.reports,
+        statement: row.statement,
+        fiscalYear: row.fiscalYear,
+        period: row.period,
+        endDate: row.endDate,
+        endBal: row.endBal,
+        amount: row.amount,
+        branch: row.branch,
+      };
+      order.push(key);
+      continue;
+    }
+    hit.amount += row.amount;
+    hit.endBal += row.endBal;
+    if (!hit.glDesc && row.glDesc) hit.glDesc = row.glDesc;
+    if (!hit.groupCode && row.groupCode) hit.groupCode = row.groupCode;
+  }
+  const out: GlPeriod[] = [];
+  for (let i = 0; i < order.length; i++) out.push(map[order[i]]);
+  return out;
 }
 
 export function lastNMonths(keys: string[], n: number) {

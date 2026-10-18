@@ -8,7 +8,39 @@ import { join, relative } from "node:path";
  * Everything else is report-only so Waves 2/3 do not break CI. Unconverted files
  * are protected by the legacy fail-closed (400 Pick one tenant).
  */
-export const CONVERTED_TENANT_SCOPE_FILES: string[] = [];
+export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
+  "app/lib/glScope.ts",
+  "app/lib/glCoaAlign.ts",
+  "app/lib/glLib.ts",
+  "app/lib/glOverview.ts",
+  "app/lib/glStatement.ts",
+  "app/lib/glStatementLoad.ts",
+  "app/lib/glStatement/periodAdapter.ts",
+  "app/lib/glStatementPackageBudget.ts",
+  "app/lib/glBudget/store.ts",
+  "app/lib/glBudget/allocate.ts",
+  "app/lib/financial-reporting/load.ts",
+  "app/lib/glCashFlow.ts",
+  "app/lib/glCashFlowMap.ts",
+  "app/api/gl/alignment/route.ts",
+  "app/api/gl/overview/route.ts",
+  "app/api/gl/ratios/route.ts",
+  "app/api/gl/raw/route.ts",
+  "app/api/gl/statements/route.ts",
+  "app/api/gl/statements/activity/route.ts",
+  "app/api/gl/statements/layout/route.ts",
+  "app/api/gl/statements/mapping/route.ts",
+  "app/api/gl/statements/variance/route.ts",
+  "app/api/gl/statements/package/route.ts",
+  "app/api/gl/cash-flow/route.ts",
+  "app/api/gl/financial-reporting/route.ts",
+  "app/api/gl/budgets/route.ts",
+  "app/api/gl/budgets/[id]/route.ts",
+  "app/api/gl/budgets/import/route.ts",
+  "app/api/gl/budgets/template/route.ts",
+  "app/components/GlAlignBanner.tsx",
+  "app/gl-dash/layout.tsx",
+];
 
 const ROOTS = ["app", "lib"];
 const SKIP = new Set(["node_modules", ".next"]);

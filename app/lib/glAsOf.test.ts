@@ -194,8 +194,8 @@ test("GL overview and ratios stay on the scoped tenant path and never ALTER NTE_
   const ratios = readFileSync("app/api/gl/ratios/route.ts", "utf8");
   const helper = readFileSync("app/lib/glAsOf.ts", "utf8");
   const model = readFileSync("app/lib/glOverview.ts", "utf8");
-  assert.match(overview, /requireApiTenant/);
-  assert.match(ratios, /requireApiTenant/);
+  assert.match(overview, /requireGlRead/);
+  assert.match(ratios, /requireGlRead/);
   assert.doesNotMatch(overview + ratios + helper + model, /ALTER\s+TABLE/i);
   assert.doesNotMatch(overview + ratios + helper + model, /ADD\s+COLUMN/i);
 });

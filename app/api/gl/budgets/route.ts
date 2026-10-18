@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 import { tenantDisplayLabel } from "../../../lib/auth/tenantFilter";
+import { loadCoaAlignment } from "../../../lib/glCoaAlign";
+import { GL_INSUFFICIENT_DATA, glWriteIdentity, requireGlRead, requireGlWrite, withGlAlign } from "../../../lib/glScope";
 import { glBudgetDbSetupError, glBudgetPrefsColumnsReady, isGlBudgetSetupError } from "../../../lib/glBudget/schema";
 import {
   GL_BUDGET_SCOPE_KINDS,
@@ -17,17 +18,17 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireGlRead(request);
   if (!scoped.ok) return scoped.response;
   try {
-    const companyTag = scoped.tenant.tenantCompanyTag;
+    const companyTag = scoped.load.primaryTag;
     const display = {
       companyTag: companyTag,
-      name: scoped.tenant.tenantName,
+      name: (scoped.tenant && scoped.tenant.tenantName) || companyTag,
     };
     const [budgets, catalog, prefsReady] = await Promise.all([
-      listGlBudgets(scoped.tenant.tenantId),
-      loadBudgetScopeCatalog(companyTag),
+      listGlBudgets(scoped.load.tenantIds),
+      loadBudgetScopeCatalog(scoped.load),
       glBudgetPrefsColumnsReady(),
     ]);
     const search = new URL(request.url).searchParams;
@@ -45,31 +46,43 @@ export async function GET(request: Request) {
     const refs = filtered.map(function (row) {
       return budgetPackageRef(row, display);
     });
-    return NextResponse.json({
-      budgets: filtered,
-      families: groupBudgetFamilies(filtered, display),
-      packageRefs: refs,
-      prefsReady: prefsReady,
-      versions: GL_BUDGET_VERSIONS,
-      scopeKinds: GL_BUDGET_SCOPE_KINDS,
-      customer: {
-        tenantId: scoped.tenant.tenantId,
-        companyTag: companyTag,
-        displayLabel: tenantDisplayLabel({ companyTag: companyTag, name: scoped.tenant.tenantName }),
-      },
-      catalog: {
-        companies: [
-          {
-            tag: companyTag,
-            label: tenantDisplayLabel({ companyTag: companyTag, name: scoped.tenant.tenantName }),
+    const aligned = await loadCoaAlignment(scoped.scope, Number(search.get("year") || "") || null);
+    const empty = filtered.length === 0;
+    return NextResponse.json(
+      withGlAlign(
+        {
+          budgets: filtered,
+          families: groupBudgetFamilies(filtered, display),
+          packageRefs: refs,
+          prefsReady: prefsReady,
+          versions: GL_BUDGET_VERSIONS,
+          scopeKinds: GL_BUDGET_SCOPE_KINDS,
+          insufficientData: empty,
+          insufficientDataLabel: empty ? GL_INSUFFICIENT_DATA : null,
+          customer: {
+            tenantId: scoped.load.primaryId,
+            companyTag: companyTag,
+            displayLabel: tenantDisplayLabel({
+              companyTag: companyTag,
+              name: (scoped.tenant && scoped.tenant.tenantName) || companyTag,
+            }),
           },
-        ],
-        branches: catalog.branches,
-        depts: catalog.groups,
-        accounts: catalog.accounts,
-        years: catalog.years,
-      },
-    });
+          catalog: {
+            companies: scoped.scope.tenants.map(function (row) {
+              return {
+                tag: row.tag,
+                label: tenantDisplayLabel({ companyTag: row.tag, name: row.name }),
+              };
+            }),
+            branches: catalog.branches,
+            depts: catalog.groups,
+            accounts: catalog.accounts,
+            years: catalog.years,
+          },
+        },
+        aligned.aligned
+      )
+    );
   } catch (e: any) {
     if (isGlBudgetSetupError(e)) {
       return NextResponse.json({ budgets: [], dbError: glBudgetDbSetupError(e) });
@@ -79,36 +92,37 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireGlWrite(request);
   if (!scoped.ok) return scoped.response;
   try {
     const body = await request.json().catch(function () {
       return {};
     });
+    const identity = glWriteIdentity(scoped);
     const statusRaw = String(body.status || "draft");
     let status: GlBudgetStatus = "draft";
     for (let i = 0; i < GL_BUDGET_STATUSES.length; i++) {
       if (GL_BUDGET_STATUSES[i] === statusRaw) status = GL_BUDGET_STATUSES[i];
     }
-    const prefs = parseBudgetPrefs(body, scoped.tenant.tenantCompanyTag);
+    const prefs = parseBudgetPrefs(body, identity.companyTag);
     if (prefs.scope.kind === "company" && !prefs.scope.company) {
-      prefs.scope.company = scoped.tenant.tenantCompanyTag;
+      prefs.scope.company = identity.companyTag;
     }
     const budget = await createGlBudget({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: identity.tenantId,
       name: String(body.name || ""),
       fiscalYear: String(body.fiscalYear || body.fiscal_year || ""),
       status: status,
       versionKind: prefs.versionKind,
       scope: prefs.scope,
-      companyTag: scoped.tenant.tenantCompanyTag,
+      companyTag: identity.companyTag,
     });
     return NextResponse.json({
       ok: true,
       budget: budget,
       packageRef: budgetPackageRef(budget, {
-        companyTag: scoped.tenant.tenantCompanyTag,
-        name: scoped.tenant.tenantName,
+        companyTag: identity.companyTag,
+        name: identity.tenantName,
       }),
     });
   } catch (e: any) {

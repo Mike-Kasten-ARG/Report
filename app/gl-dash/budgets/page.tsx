@@ -7,7 +7,7 @@ import BudgetVersionBar from "../../components/BudgetVersionBar";
 import { CardShell } from "../../components/chrome";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import StatementChrome from "../../components/StatementChrome";
-import { UiError } from "../../components/UiStates";
+import { UiEmpty, UiError } from "../../components/UiStates";
 import { fmtAcct } from "../../lib/glFormat";
 import {
   budgetScopeLabel,
@@ -56,6 +56,7 @@ export default function GlBudgetsPage() {
   const [versionKind, setVersionKind] = useState<GlBudgetVersionKind>("original");
   const [scope, setScope] = useState<GlBudgetScope>(defaultBudgetPrefs().scope);
   const [saving, setSaving] = useState(false);
+  const [insufficientData, setInsufficientData] = useState(false);
 
   async function reload() {
     const res = await fetch("/api/gl/budgets");
@@ -63,6 +64,7 @@ export default function GlBudgetsPage() {
     if (data && data.dbError) setError(String(data.dbError));
     if (!res.ok && !Array.isArray(data.budgets)) throw new Error(data.error || "Failed to load budgets");
     setBudgets(Array.isArray(data.budgets) ? data.budgets : []);
+    setInsufficientData(!!data.insufficientData);
     setPrefsReady(data.prefsReady !== false);
     if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
     if (data.catalog) {
@@ -151,6 +153,11 @@ export default function GlBudgetsPage() {
       }
     >
       {error ? <UiError error={error} /> : null}
+      {insufficientData ? (
+        <div className="mb-4" data-testid="gl-budget-insufficient">
+          <UiEmpty>insufficient data</UiEmpty>
+        </div>
+      ) : null}
       {notice ? (
         <div className="bg-green-900/20 border border-green-500/40 rounded-lg p-4 mb-6">
           <p className="text-green-300 text-sm">{notice}</p>

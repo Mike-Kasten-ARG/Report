@@ -564,7 +564,7 @@ function writeBudgetMoneyRow(
 
 function writeBudgetComparison(flow: Flow, cmp: PackageBudgetComparison) {
   if (!cmp.hasBudget) {
-    writeWrapped(flow, cmp.emptyReason || "No stored budget for this period.", 10, { bold: true, gap: 16 });
+    writeWrapped(flow, cmp.emptyReason || "insufficient data", 10, { bold: true, gap: 16 });
     writeWrapped(
       flow,
       "The P&L, Balance Sheet, and Cash Flow in this package are unchanged. Ask Mike will not invent a budget.",
@@ -590,7 +590,7 @@ function writeBudgetComparison(flow: Flow, cmp: PackageBudgetComparison) {
   };
   drawBudgetHeads(flow);
   if (!cmp.periodRows.length) {
-    addText(flow, "No budget lines in this period. Budget comparisons were not invented.", {
+    addText(flow, "insufficient data", {
       x: MARGIN,
       size: 8,
       gray: 0.35,
@@ -926,7 +926,7 @@ export function buildStatementPackagePdf(input: {
       meta:
         (input.budgetComparison.hasBudget
           ? input.budgetComparison.budgetName + "  ·  " + input.budgetComparison.periodLabel
-          : "No stored budget") +
+          : "insufficient data") +
         "  ·  Actual vs Budget",
       ctx: ctx,
     });
