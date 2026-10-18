@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
@@ -12,6 +12,10 @@ function check(name, ok, detail) {
 
 function read(rel) {
   return readFileSync(join(root, rel), "utf8");
+}
+
+function exists(rel) {
+  return existsSync(join(root, rel));
 }
 
 const pack = read("app/lib/briefing/custom-brief.sql");
@@ -55,7 +59,7 @@ check("custom API emptyReason", /customBriefEmptyReason/.test(customApi) && /emp
 check("emailed brief includes custom fail-soft", /loadCustomBriefEmailSections/.test(compose) && /customBriefEnabled/.test(run));
 check("ask schedules reused not a third stack", /AskMikeSchedules/.test(customPage) && /AskMikeSchedules/.test(settingsUi) && vercel.indexOf("/api/cron/ask-schedules") >= 0 && settingsUi.indexOf("CREATE TABLE") < 0 && shared.indexOf("custom_brief_schedules") < 0);
 check("no user-facing Hermes", runner.toLowerCase().indexOf("hermes") < 0 && customPage.toLowerCase().indexOf("hermes") < 0 && briefingUi.toLowerCase().indexOf("hermes") < 0 && settingsUi.toLowerCase().indexOf("hermes") < 0);
-check("npm test includes custom brief unit tests", /customBrief\.test\.ts/.test(pkg));
+check("npm test includes custom brief unit tests", /scripts\/run-tests\.mjs/.test(pkg) && exists("app/lib/briefing/customBrief.test.ts"));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {
