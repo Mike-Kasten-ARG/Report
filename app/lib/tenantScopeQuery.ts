@@ -14,10 +14,11 @@ import {
   EMPTY_TENANT_SCOPE,
   nteTenantInSql,
   requireApiTenantScope,
-  salesmanPredicateSql,
   uuidTenantInSql,
   type TenantScope,
 } from "./tenant-scope";
+
+export { salesmanByTenantUnnest, type SalesmanUnnest } from "./tenant-scope";
 
 export type ScopeTagOpts = {
   scope?: TenantScope | null;
@@ -87,42 +88,6 @@ export function tenantIdByTag(scope: TenantScope | null | undefined): Record<str
     out[scope.tenants[i].tag] = scope.tenants[i].id;
   }
   return out;
-}
-
-export type SalesmanUnnest = {
-  tags: string[];
-  restricted: boolean[];
-  codesCsv: string[];
-  needed: boolean;
-};
-
-/**
- * Neon-bindable form of salesmanPredicateSql.
- * EXISTS (SELECT 1 FROM unnest(tags, restricted, codesCsv) s(tag,r,c)
- *   WHERE TRIM(alias.tenant_id::text)=s.tag
- *     AND (NOT s.r OR TRIM(alias.slsman) = ANY(string_to_array(s.c, ','))))
- * needed=false when every tenant is unrestricted (skip the extra AND).
- */
-export function salesmanByTenantUnnest(scope: TenantScope): SalesmanUnnest {
-  salesmanPredicateSql("h", scope, []);
-  const tags = scope.tenantTags.slice();
-  const restricted: boolean[] = [];
-  const codesCsv: string[] = [];
-  let needed = false;
-  for (let i = 0; i < tags.length; i++) {
-    const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tags[i])
-      ? scope.salesmanByTenant[tags[i]]
-      : null;
-    if (codes === null || codes === undefined) {
-      restricted.push(false);
-      codesCsv.push("");
-    } else {
-      needed = true;
-      restricted.push(true);
-      codesCsv.push(codes.join(","));
-    }
-  }
-  return { tags: tags, restricted: restricted, codesCsv: codesCsv, needed: needed };
 }
 
 export const DRILL_TENANT_COLUMN = { key: "tenant", label: "Tenant" };
