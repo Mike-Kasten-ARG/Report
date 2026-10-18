@@ -1,5 +1,5 @@
 import NextAuth from "next-auth";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { authConfig } from "./auth.config";
 import {
   canAccessAnyTab,
@@ -9,6 +9,12 @@ import {
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
 import { canAccessProduct } from "./app/lib/auth/productAccess";
+import {
+  applySignOutCookiesToHeaders,
+  hasSignedOutMarker,
+  loginGateRedirect,
+  SIGNED_OUT_COOKIE,
+} from "./app/lib/auth/signOutCookies";
 import { firstAllowedProductHref, gatedProductIdForPath } from "./app/lib/products";
 import { isPublicLegalPath } from "./app/lib/legal/publicPaths";
 
@@ -41,6 +47,28 @@ function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathna
   return NextResponse.redirect(url);
 }
 
+function signedOutResponse(req: NextRequest) {
+  const path = req.nextUrl.pathname;
+  const host = req.headers.get("host");
+  function withClears(res: NextResponse) {
+    applySignOutCookiesToHeaders(res.headers, { host: host, setMarker: true });
+    return res;
+  }
+  if (PUBLIC_BRAND_ASSETS.has(path) || path.startsWith("/brand/") || isPublicLegalPath(path)) {
+    return withClears(NextResponse.next());
+  }
+  if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
+    return withClears(redirectTo(req, "/login"));
+  }
+  if (path.startsWith("/login")) {
+    return withClears(NextResponse.next());
+  }
+  if (path.startsWith("/api/")) {
+    return withClears(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+  }
+  return withClears(redirectTo(req, "/login"));
+}
+
 function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } | undefined) {
   return {
     isMaster: !!(user && user.isMaster),
@@ -62,7 +90,7 @@ function productAccess(user: {
   };
 }
 
-export default auth((req) => {
+const authMiddleware = auth((req) => {
   const path = req.nextUrl.pathname;
 
   if (PUBLIC_BRAND_ASSETS.has(path) || path.startsWith("/brand/") || isPublicLegalPath(path)) {
@@ -75,19 +103,14 @@ export default auth((req) => {
   const isMaster = !!(user && user.isMaster);
 
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
-    if (!loggedIn) {
-      return redirectTo(req, "/login");
-    }
+    const gate = loginGateRedirect({ path: path, loggedIn: loggedIn, tenantId: tenantId, signedOut: false });
+    if (gate) return redirectTo(req, gate);
     return;
   }
 
   if (path.startsWith("/login")) {
-    if (loggedIn && tenantId) {
-      return redirectTo(req, "/");
-    }
-    if (loggedIn && !tenantId) {
-      return redirectTo(req, "/login/select-tenant");
-    }
+    const gate = loginGateRedirect({ path: path, loggedIn: loggedIn, tenantId: tenantId, signedOut: false });
+    if (gate) return redirectTo(req, gate);
     return;
   }
 
@@ -163,6 +186,13 @@ export default auth((req) => {
     return redirectTo(req, next);
   }
 });
+
+export default function middleware(req: NextRequest) {
+  if (hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value)) {
+    return signedOutResponse(req);
+  }
+  return authMiddleware(req);
+}
 
 export const config = {
   matcher: [

@@ -13,6 +13,7 @@ import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, parseDemoFlag } from "./app/lib/demo/persist";
 import { isForcedDemoUser } from "./app/lib/demo/forceFlag";
 import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/sessionFlag";
+import { hasSignedOutMarker, SIGNED_OUT_COOKIE, signedOutMarkerClearSpecs } from "./app/lib/auth/signOutCookies";
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
@@ -65,7 +66,35 @@ function readDemoCookieRaw(): string | undefined {
   }
 }
 
+function signedOutFromCookieStore() {
+  try {
+    return hasSignedOutMarker(cookies().get(SIGNED_OUT_COOKIE)?.value);
+  } catch {
+    return false;
+  }
+}
+
+function clearSignedOutMarkerCookie() {
+  try {
+    const store = cookies();
+    const specs = signedOutMarkerClearSpecs();
+    for (let i = 0; i < specs.length; i++) {
+      const spec = specs[i];
+      store.set(spec.name, "", {
+        path: spec.path,
+        maxAge: 0,
+        sameSite: "lax",
+        secure: spec.secure,
+        domain: spec.domain,
+      });
+    }
+  } catch {
+    /* GET / pages cannot always mutate cookies */
+  }
+}
+
 function writeDemoCookie(enabled: boolean) {
+  if (signedOutFromCookieStore()) return;
   try {
     cookies().set(DEMO_COOKIE, demoCookieStoreValue(enabled), {
       path: "/",
@@ -246,6 +275,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     ...authConfig.callbacks,
     async jwt({ token, user, trigger, session }) {
       if (user) {
+        clearSignedOutMarkerCookie();
         token.userId = user.userId;
         token.username = user.username;
         token.isMaster = user.isMaster;

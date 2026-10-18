@@ -1,7 +1,44 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { signIn } from "../../auth";
+import {
+  SIGNED_OUT_COOKIE,
+  SIGNED_OUT_MAX_AGE,
+  signedOutMarkerClearSpecs,
+} from "../lib/auth/signOutCookies";
 import { probeLogin } from "../lib/auth/users";
+
+function clearSignedOutMarker() {
+  try {
+    const store = cookies();
+    const specs = signedOutMarkerClearSpecs();
+    for (let i = 0; i < specs.length; i++) {
+      const spec = specs[i];
+      store.set(spec.name, "", {
+        path: spec.path,
+        maxAge: 0,
+        sameSite: "lax",
+        secure: spec.secure,
+        domain: spec.domain,
+      });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function restoreSignedOutMarker() {
+  try {
+    cookies().set(SIGNED_OUT_COOKIE, "1", {
+      path: "/",
+      maxAge: SIGNED_OUT_MAX_AGE,
+      sameSite: "lax",
+    });
+  } catch {
+    /* ignore */
+  }
+}
 
 function errMessage(err: unknown) {
   if (err && typeof err === "object" && "message" in err) {
@@ -35,11 +72,18 @@ export async function loginAction(username: string, password: string) {
       }
       return { ok: false as const, error: probe.error, detail: "" };
     }
-    await signIn("credentials", {
-      username: user,
-      password: pass,
-      redirectTo: "/login/continue",
-    });
+    clearSignedOutMarker();
+    try {
+      await signIn("credentials", {
+        username: user,
+        password: pass,
+        redirectTo: "/login/continue",
+      });
+    } catch (err: unknown) {
+      if (isNextRedirect(err)) throw err;
+      restoreSignedOutMarker();
+      throw err;
+    }
     return { ok: true as const, error: "", detail: "" };
   } catch (err: unknown) {
     if (isNextRedirect(err)) throw err;
