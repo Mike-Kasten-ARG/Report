@@ -35,7 +35,6 @@ import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
-import { decodeProductLineParam } from "./demo/productLineAlias";
 import { sessionDemoEnabled } from "./demo/session";
 import {
   applyScorecardWhyDownHouse,
@@ -121,8 +120,8 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     month: overrideFilter(ctx.month, args.month),
     salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman), ctx.salesmanScope),
     branch: overrideFilter(ctx.branch, args.branch),
-    productLine: decodeProductLineParam(overrideFilter(ctx.productLine || "", args.productLine)),
-    priceGroup: decodeProductLineParam(overrideFilter(ctx.priceGroup || "", args.priceGroup)),
+    productLine: overrideFilter(ctx.productLine || "", args.productLine),
+    priceGroup: overrideFilter(ctx.priceGroup || "", args.priceGroup),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
     product: overrideFilter(ctx.product || "", args.product),
@@ -151,8 +150,8 @@ function scopedProductLine(ctx: AskContext, args: Record<string, unknown>) {
   const raw =
     argText(args, "productLine") || (ctx.productLine && ctx.productLine !== "all" ? String(ctx.productLine).trim() : "");
   if (!raw) return "";
-  const first = raw.indexOf(",") >= 0 ? raw.split(",")[0].trim() : raw;
-  return decodeProductLineParam(first);
+  if (raw.indexOf(",") >= 0) return raw.split(",")[0].trim();
+  return raw;
 }
 
 function argText(args: Record<string, unknown>, key: string) {

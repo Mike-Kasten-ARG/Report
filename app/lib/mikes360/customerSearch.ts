@@ -11,7 +11,6 @@ export type CustomerPickerRow = {
 };
 
 export function clampCustomerSearchLimit(value: unknown): number {
-  if (value == null || value === "") return 40;
   const n = Number(value);
   if (!Number.isFinite(n)) return 40;
   return Math.max(1, Math.min(Math.floor(n), CUSTOMER_SEARCH_LIMIT));

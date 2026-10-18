@@ -3,7 +3,6 @@ import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { mikes360LoadMode, scoped360SalesmanFromParams } from "../../../lib/mikes360/assemble";
 import { loadProduct360 } from "../../../lib/mikes360/product360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
-import { decodeProductLineParam } from "../../../lib/demo/productLineAlias";
 import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -27,8 +26,8 @@ export async function GET(request: Request) {
       salesman: scoped360SalesmanFromParams(searchParams, scoped.salesmanScope),
       salesmanScope: scoped.salesmanScope,
       branch: filterText(searchParams.get("branch")),
-      productLine: decodeProductLineParam(filterText(searchParams.get("productLine"))),
-      priceGroup: decodeProductLineParam(filterText(searchParams.get("priceGroup"))),
+      productLine: filterText(searchParams.get("productLine")),
+      priceGroup: filterText(searchParams.get("priceGroup")),
       product: String(searchParams.get("product") || searchParams.get("prod") || "").trim(),
       skipNarrative: searchParams.get("skipNarrative") !== "0",
       mode: mikes360LoadMode(searchParams),

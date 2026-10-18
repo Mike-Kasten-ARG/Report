@@ -1,7 +1,6 @@
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
-import { decodeProductLineParam } from "../demo/productLineAlias";
 import { demoPayload } from "../demo/session";
 import type { DashboardFilters, DashboardLayout, DashboardResolvedMap, ResolvedWidget } from "./types";
 
@@ -27,8 +26,8 @@ export function askContextFromRequest(
     month: filterValue(filters.month),
     salesman: scopedSalesmanValue(filters.salesman, scope),
     branch: filterValue(filters.branch),
-    productLine: decodeProductLineParam(filterValue(filters.productLine)),
-    priceGroup: decodeProductLineParam(filterValue(filters.priceGroup)),
+    productLine: filterValue(filters.productLine),
+    priceGroup: filterValue(filters.priceGroup),
     salesmanScope: scope,
   };
 }
