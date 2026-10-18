@@ -530,7 +530,9 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
             OR UPPER(TRIM(reports)) = 'IS'
             OR reports ILIKE '%P&L%'
             OR reports ILIKE '%P AND L%'
+            OR reports ILIKE '%P & L%'
             OR reports ILIKE '%profit and loss%'
+            OR reports ILIKE '%profit & loss%'
             OR (
               (reports ILIKE '%balance%' OR UPPER(TRIM(reports)) = 'BS' OR reports ILIKE '%sheet%')
               AND reports NOT ILIKE '%trial balance%'

@@ -155,7 +155,9 @@ function isIncomeStatementLabel(reports: string) {
     r.trim() === "IS" ||
     r.indexOf("P&L") >= 0 ||
     r.indexOf("P AND L") >= 0 ||
-    r.indexOf("PROFIT AND LOSS") >= 0
+    r.indexOf("P & L") >= 0 ||
+    r.indexOf("PROFIT AND LOSS") >= 0 ||
+    r.indexOf("PROFIT & LOSS") >= 0
   );
 }
 
@@ -296,7 +298,9 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
             OR UPPER(TRIM(reports)) = 'IS'
             OR reports ILIKE '%P&L%'
             OR reports ILIKE '%P AND L%'
+            OR reports ILIKE '%P & L%'
             OR reports ILIKE '%profit and loss%'
+            OR reports ILIKE '%profit & loss%'
             OR (
               (reports ILIKE '%balance%' OR UPPER(TRIM(reports)) = 'BS' OR reports ILIKE '%sheet%')
               AND reports NOT ILIKE '%trial balance%'

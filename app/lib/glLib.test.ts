@@ -98,6 +98,7 @@ test("statementOf never files a TRIAL BALANCE label as the balance sheet", funct
   assert.equal(statementOf("GL Trial Balance Sheet"), "Other");
   assert.equal(statementOf("Balance Sheet"), "BS");
   assert.equal(statementOf("P&L Statement"), "IS");
+  assert.equal(statementOf("Profit & Loss Statement"), "IS");
   assert.equal(statementOf("GL Trial Balance", "B CASH"), "BS");
   assert.equal(statementOf("GL Trial Balance", "PSI"), "IS");
 });
