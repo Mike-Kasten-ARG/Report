@@ -12,6 +12,17 @@ export function useOpsOverviewLoad(suffix: string) {
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [seenSuffix, setSeenSuffix] = useState(suffix);
+  if (seenSuffix !== suffix) {
+    setSeenSuffix(suffix);
+    setData(null);
+    setLoading(true);
+    setFilling(false);
+    setError(null);
+    setFromCache(false);
+    setCachedAt(null);
+    setFetchedAt(null);
+  }
 
   useEffect(
     function () {

@@ -32,6 +32,18 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const loadKey = coreUrl + "|" + slicesUrl;
+  const [seenKey, setSeenKey] = useState(loadKey);
+  if (seenKey !== loadKey) {
+    setSeenKey(loadKey);
+    setData(null);
+    setLoading(true);
+    setFilling(false);
+    setError(null);
+    setFromCache(false);
+    setCachedAt(null);
+    setFetchedAt(null);
+  }
 
   useEffect(
     function () {

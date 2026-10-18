@@ -124,6 +124,18 @@ export function useBriefLoad(suffix: string) {
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [slicesFailed, setSlicesFailed] = useState(false);
+  const [seenSuffix, setSeenSuffix] = useState(suffix);
+  if (seenSuffix !== suffix) {
+    setSeenSuffix(suffix);
+    setData(null);
+    setLoading(true);
+    setFilling(false);
+    setError(null);
+    setFromCache(false);
+    setCachedAt(null);
+    setFetchedAt(null);
+    setSlicesFailed(false);
+  }
 
   useEffect(
     function () {

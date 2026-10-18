@@ -184,12 +184,19 @@ export function dashCacheSessionStamp(user: {
   userId?: string | null;
   username?: string | null;
   tenantId?: string | null;
+  tenantSelection?: string | null;
   isMaster?: boolean;
   allowedTabs?: string[] | null;
 } | null): string {
   if (!user) return "";
   const tabs = Array.isArray(user.allowedTabs) ? user.allowedTabs.slice().sort().join(",") : "";
-  return [user.userId || user.username || "", user.tenantId || "", user.isMaster ? "1" : "0", tabs].join("|");
+  return [
+    user.userId || user.username || "",
+    user.tenantId || "",
+    user.tenantSelection || "",
+    user.isMaster ? "1" : "0",
+    tabs,
+  ].join("|");
 }
 
 /** If the signed-in user / tenant / tabs changed, drop the previous session cache. */

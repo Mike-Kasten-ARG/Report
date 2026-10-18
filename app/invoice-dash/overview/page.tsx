@@ -45,6 +45,7 @@ export default function InvoiceOverview() {
     const ac = new AbortController();
     setLoading(true);
     setError(null);
+    setKpis(null);
     setSales([]);
     fetch(`/api/kpis${suffix}`, { signal: ac.signal })
       .then((r) => r.json())
