@@ -398,7 +398,11 @@ export async function GET(request: Request) {
       });
     }
 
-    const picked = pickSelectedCustomerScorecard(book, customer);
+    const requested = pickSelectedCustomerScorecard(book, customer);
+    // Scorecard page still opens the top-sales row when the query has no
+    // customer or the key is not in this filter's book. Customer 360 ignores a
+    // mismatched selected.cust and will not show that fallback account.
+    const picked = requested || pickSelectedCustomerScorecard(book, null);
     const selectedKey = picked ? picked.selected.cust : null;
 
     const customers = scored.map(function (row) {

@@ -457,6 +457,26 @@ export function scoreCustomerPeerBook(
   };
 }
 
+/** Trim + lower-case, matching the old LOWER(cust_num)=LOWER(customer) SQL. */
+export function customerScorecardKey(value: unknown) {
+  return String(value == null ? "" : value).trim().toLowerCase();
+}
+
+/**
+ * Customer 360 may only use a scorecard `selected` row whose cust matches the
+ * opened account. A missing or mismatched row is null — never another customer.
+ */
+export function customer360ScorecardSelected<T extends { cust?: unknown }>(
+  selected: T | null | undefined,
+  requestedCustomer: string
+): T | null {
+  if (!selected) return null;
+  if (String(selected.cust).trim().toLowerCase() !== String(requestedCustomer || "").trim().toLowerCase()) {
+    return null;
+  }
+  return selected;
+}
+
 /** Selected customer's row in the already-ranked full book. Rank M is the peer count. */
 export function pickSelectedCustomerScorecard(
   book: CustomerPeerBook,
@@ -465,14 +485,15 @@ export function pickSelectedCustomerScorecard(
   const key = selectedKey ? String(selectedKey).trim() : "";
   let selected: ScoredCustomerPeer | null = null;
   if (key) {
+    const needle = key.toLowerCase();
     for (let i = 0; i < book.byScore.length; i++) {
-      if (book.byScore[i].cust === key) {
+      if (String(book.byScore[i].cust).trim().toLowerCase() === needle) {
         selected = book.byScore[i];
         break;
       }
     }
   }
-  if (!selected) selected = book.scored.length ? book.scored[0] : null;
+  if (!selected && !key) selected = book.scored[0] ?? null;
   if (!selected) return null;
   let rank = 0;
   for (let i = 0; i < book.byScore.length; i++) {
