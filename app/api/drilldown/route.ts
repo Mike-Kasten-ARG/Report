@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const data = await loadDrilldown(request);
+    const data = await loadDrilldown(request, { salesmanScope: scoped.salesmanScope });
     return demoJson(data);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

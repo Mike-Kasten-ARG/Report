@@ -171,10 +171,10 @@ export default function PurchasingReceiptsPage() {
       </form>
 
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
-        <KPICard title="MTD receipts" value={kpiCount(kpis.mtdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts" }} />
-        <KPICard title="MTD received $" value={kpiMoney(kpis.mtdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }} />
-        <KPICard title="YTD receipts" value={kpiCount(kpis.ytdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts" }} />
-        <KPICard title="YTD received $" value={kpiMoney(kpis.ytdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }} />
+        <KPICard title="MTD receipts" value={kpiCount(kpis.mtdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts", period: "mtd" }} />
+        <KPICard title="MTD received $" value={kpiMoney(kpis.mtdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd", period: "mtd" }} />
+        <KPICard title="YTD receipts" value={kpiCount(kpis.ytdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts", period: "ytd" }} />
+        <KPICard title="YTD received $" value={kpiMoney(kpis.ytdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd", period: "ytd" }} />
         <KPICard title="Distinct POs" value={kpiCount(kpis.distinctPos)} subtitle="YTD receipts" />
         <KPICard title="Avg PO → first receipt" value={kpiDays(kpis.avgLeadDays)} subtitle="When both dates exist" />
       </div>
