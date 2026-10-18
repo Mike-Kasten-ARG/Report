@@ -1,162 +1,137 @@
-# DRAFT FOR COUNSEL REVIEW — NOT LEGAL ADVICE — NOT EXECUTED
+# M Cubed Business Insights LLC Privacy Policy
 
-**Document:** Privacy Policy  
-**Product:** AskMike.AI (askmike.tools)  
-**Company:** AskMike.AI, an MCubed company  
-**Contact:** info@mcubedbi.net  
-**Effective date:** TBD  
-**Status:** Public draft for counsel hardening — not a final policy  
-**Related:** `DPA.md`, `SUBPROCESSORS.md`, `AI-data-processing-one-pager.md`, `MSA.md`
+Effective Date: October 16, 2026
 
----
+## 1. Introduction and Scope
 
-## 1. Who we are
+This Privacy Policy ("Privacy Policy") describes how M Cubed Business Insights LLC ("M Cubed," "we," "us," or "our") collects, uses, and discloses Personal Data. It applies to our websites, to our applications and the products available through them, and to our support channels and communications (together, the "Services").
 
-This Privacy Policy describes how **AskMike.AI, an MCubed company** (“we,” “us,” or “our”) collects, uses, discloses, and otherwise processes information in connection with Ask Mike and related products (including BI, CRM, and Collections) available at askmike.tools and associated applications, APIs, and support channels (the “Services”).
+Defined Terms:
 
-Counsel should confirm the contracting legal entity, registered address, and any DBA names before this policy is treated as final. Questions: **info@mcubedbi.net**.
+- **"Personal Data"** means any information relating to an identified or identifiable individual that we store or process as described in this Privacy Policy.
+- **"Customer"** means a business entity that has entered into an agreement with us to use the Services.
+- **"Customer Data"** means the data a Customer or its users upload to, connect to, pass through, or store in the Services.
+- **"Controller"** means the entity that decides why (purposes) and how (means) Personal Data is processed. We are the Controller of the Personal Data we collect from the visitors to our websites, from holders of user accounts for our Services, and from people who contact us. Each Customer is the Controller of its own Customer Data.
+- **"Processor"** (called a "service provider" under some state laws) means a party that processes Personal Data on a Controller's behalf and only processes said data in accordance with the Controller's instructions. We are the Processor of Customer Data in conjunction with our Services.
+- **"Service Providers"** means companies that process Personal Data on our behalf to perform services for us, which include hosting, database software, email delivery, authentication, support, security, AI model providers, and other tools or services that are used by us to perform our services. Service Providers may use Personal Data only to provide those services to us.
+- **"Cookies"** means bits of data which are sent to your browser or device and stored there. These bits of data are sent back to the server that sent them each time your browser connects to it. We use two types of Cookies: session Cookies are deleted when you close your browser; persistent Cookies remain until deleted.
 
----
+Capitalized terms not defined here have the meaning given to them in our Terms of Service.
 
-## 2. Scope and roles
+Unless stated otherwise, this Privacy Policy only covers the Personal Data for which we act as a Controller as defined herein. When a Customer uses the Services to collect or process Personal Data for its own business, including Customer Data, we act as that Customer's Processor. In such a case, the Customer's own privacy practices apply. This Privacy Policy does not govern Customer Data. If you have questions about how a Customer handles your Personal Data, or want to exercise rights in connection with Customer Data, please contact the Customer.
 
-The Services are business software used by customer organizations (“Customers”) and the individuals those Customers authorize (“Authorized Users”). This draft covers:
+Information about our employees, contractors, and job applicants is not governed by this Privacy Policy. If you do not agree with the practices described here, do not use the Services.
 
-- visitors to public pages on askmike.tools, including this policy;
-- people who sign in to the Services;
-- people who email or otherwise contact us about the Services; and
-- personal information that may appear in Customer-provided business data the Customer chooses to load, connect, or type into the Services.
+## 2. What We Collect
 
-For account, billing, and website-visitor information we decide how to process, we generally act as a business / controller. For Customer business data processed to provide the subscribed product, we generally act as a service provider / processor on the Customer’s instructions. Counsel should lock those roles in an executed DPA (see `DPA.md`).
+What we collect depends on how you interact with us. The majority of interactions fall into one of three groups.
 
----
+**Information you or your Customer give us.**
 
-## 3. Information we collect
+**Account Information.** When a user account is created, the Customer may provide us with the contact information and account credentials for each user account holder associated with the Customer's account.
 
-Depending on how the Services are used, we may process:
+**Communications.** If you contact us via email, open a support request, or otherwise reach out to us in any form, we may keep your contact details and the contents of the message/conversation.
 
-- **Account and profile information** that you or a Customer administrator provide, such as username, display name, email address, tenant membership, role, and product or tab access.
-- **Authentication and session data** needed to sign you in and keep the session secure, including credential verification results and session tokens or cookies.
-- **Usage, device, and diagnostic information** about how the application is used, such as pages opened, feature activity, approximate location derived from IP address, browser or device type, and technical logs used to operate and troubleshoot the Services.
-- **Customer business data** the Customer organization chooses to connect or store (for example, operational, financial, CRM, or collections records). That data is processed to provide the product the Customer subscribed to.
-- **AI feature inputs and outputs** when an Authorized User uses Ask Mike or other assist features, which may include prompts, selected context from Customer records, and generated responses. See Section 6 and `AI-data-processing-one-pager.md`.
-- **Communications** if you email us, including your address and the contents of the message.
+**AI Feature Inputs.** When you use an AI feature in the Services, we collect what you input into the AI feature and any account information used by the AI feature in conjunction with the interaction. Please refer to Section 6 for more detail on how we use your data obtained through AI features.
 
-We do not intentionally collect government ID numbers, payment-card primary account numbers, or special-category health data as a product feature. Customers and users should not submit that information unless a separate written agreement says otherwise.
+**Information collected automatically.**
 
----
+**Logs.** Our servers may record information your browser sends when you use the Services, including the web address that you originated from, information about your device, information about your operating system, browser type, IP address, approximate location derived from that IP address, and the date/time of your request.
 
-## 4. Sources of information
+**Cookies.** The Cookies we use may include the ones required to sign you in, keep your session active, and remember your settings. Please refer to Section 5 for more detail on Cookies.
 
-- Directly from you or your administrator when an account is created or updated.
-- Automatically from your browser or device when you visit or sign in.
-- From the Customer organization that grants you access, including data it loads or connects.
-- From you when you send a support or legal request to info@mcubedbi.net.
-- From infrastructure providers that host or deliver the Services, to the extent their logs or telemetry include personal information.
+**Usage Data.** We collect telemetry and data about how the Services are used so that we can monitor, analyze, and improve our Services. Usage Data usually does not include Customer Data; to the extent it does, that data is treated as Customer Data.
 
----
+**Customer Data.**
 
-## 5. How we use information
+Customers may use the Services to connect, upload, and analyze their own business information and to communicate with their own customers and contacts. They may also upload their customers' data. Whatever they upload into the Services is Customer Data. We store and process it as a Processor, on the Customer's instructions and under our agreement with each Customer. The Customer decides what is uploaded, remains responsible for it, and is responsible for any notice or consent the law requires before Personal Data is provided to us.
 
-We use information to:
+We do not intentionally collect government identification numbers, payment card numbers, or health information as a product feature, and we ask that you not submit them unless a separate written agreement with us governs this type of data.
 
-- Provide, maintain, host, and secure the Ask Mike products a Customer uses.
-- Authenticate users, apply tenant and role access, and prevent unauthorized use.
-- Operate AI-assist features the Customer enables, subject to Section 6.
-- Respond to support, security, and administrative requests.
-- Monitor reliability, diagnose errors, and understand product usage at an operational level.
-- Enforce acceptable-use rules and protect the Services, our users, and our rights.
-- Meet legal obligations that apply to us, if any, once counsel completes this draft.
+## 3. How We Use Personal Data
 
-We do not sell personal information, and we do not use personal information for cross-context behavioral advertising. This draft does not describe an advertising network.
+This section applies to Personal Data that we control. Customer Data is processed only on the Customer's instructions and as our agreement with the Customer governs.
 
----
+We use the Personal Data that we control to provide and maintain the Services for our Customers. This includes the following:
 
-## 6. AI features
+- creating and managing user accounts;
+- verifying your identity and your permission(s) to use the Services;
+- responding to inquiries;
+- handling service errors, security, and technical issues;
+- preventing fraud and abuse and investigating potential violations of our agreements with Customers or other policies;
+- operating the AI features a Customer has access to, as per Section 6; and
+- performing research and analysis about how the Services are used so that we can improve them and develop new features.
 
-Some Ask Mike features send prompts and selected context to a model provider so the feature can generate a response. Data that stays only in the application database is not automatically sent to a model. Users and Customer administrators should minimize personal information in free-text prompts.
+We also use the Personal Data that we control to communicate with you. That means service and administrative messages: notices about your account, changes to the Services, our agreements with Customers, or this Privacy Policy, and security or fraud alerts. Those messages are part of the Services, and you cannot opt out of them. We do not send promotional or marketing email.
 
-A working explainer of those flows is at `AI-data-processing-one-pager.md`. That page is also a draft. We do not claim any special model-vendor retention configuration, and we do not warrant model accuracy. AI outputs are assistive only and do not replace the Customer’s professional judgment.
+Finally, we use Personal Data that we control where needed in order to protect our own rights and interests and those of our Customers and others, to enforce this Privacy Policy and our agreements with Customers, and to meet our legal and regulatory obligations, including requests from law enforcement or other authorities and legal proceedings involving M Cubed.
 
----
+## 4. Who We Share Personal Data With
 
-## 7. Sharing and subprocessors
+We share Personal Data in the following circumstances and not otherwise.
 
-We may share information with service providers who host or operate the Services (for example, application hosting, database hosting, and model inference) under contracts that limit their use of the data to providing those services. A working subprocessor list is at `SUBPROCESSORS.md`.
+**Service Providers.** We share Personal Data that we control with companies that work for us (that provide hosting and content delivery, database hosting, AI model providers, email delivery, authentication, support tools, security monitoring, and other services). These companies may have access to Personal Data in order to do their jobs. We require them to protect it with reasonable security measures, and we do not authorize them to use or disclose it except to provide their services to us or as required by law. 
 
-We may also disclose information if required by law or legal process; to protect the Services, our users, or AskMike.AI, an MCubed company; or in connection with a merger, financing, or other corporate transaction involving the Services, subject to counsel’s final language.
+**Your Customer.** If your account was set up for you as part of a Customer's organization within our Services, we may share your account information and all data associated with your account with that Customer.
 
-Customer tenant data remains associated with the Customer that provided or connected it. Other Customers do not receive that data through the product.
+**Professional Advisors.** Our attorneys, accountants, insurers, and similar advisors, who are bound by duties of confidentiality, receive Personal Data in order to provide their services to us.
 
----
+**Legal Process and Protection.** We may disclose Personal Data where we believe disclosure is necessary to comply with a law, regulation, or governmental request; to respond to a subpoena, court order, warrant, or other legal process/demand; to enforce our agreements with Customers or this Privacy Policy, including investigating potential violations; to protect the safety, rights, or property of the public, any person or entity, or ourselves; to detect, prevent, or address security or technical issues or suspected illegal activity, including fraud; or as evidence in litigation in which we are involved as a party or otherwise.
 
-## 8. Retention
+**Reorganization Event.** Personal Data may be transferred to the parties involved, subject to this Privacy Policy, if we are involved in a merger, acquisition, financing, reorganization, bankruptcy, or sale of some or all of our assets.
 
-We retain account, log, and Customer data for as long as needed to provide the Services and for a reasonable period afterward for backups, security investigations, dispute resolution, and legal holds. Typical operational-log windows and backup cycles are still TBD and should be confirmed with engineering before this policy is finalized.
+Customer Data is associated with the Customer that provided or connected it; Customers do not receive other Customers' data through the Services. We do not sell Personal Data, and we do not share it for cross-context behavioral advertising, as those terms are defined under applicable state privacy laws.
 
-When a Customer account ends, we will delete or return Customer business data as the final DPA or MSA provides, except for copies we must keep for legal, security, or backup purposes. Counsel should specify export and deletion timelines in `DPA.md`.
+## 5. Cookies and Tracking
 
----
+We only use the Cookies that are necessary to sign you in, keep your session active, and remember your settings. We use both session Cookies and persistent Cookies. We do not use advertising Cookies. We do not track your activity across third-party websites. Our servers also keep the log records described in Section 2.
 
-## 9. Security
+Most browsers let you block or delete Cookies through their settings. Since we require some Cookies to sign you into our Services, blocking them may keep you from signing in.
 
-We use commercially reasonable administrative and technical measures to protect the Services, including access controls, encryption in transit to the public site, and infrastructure provided by our hosting and database vendors. A draft security questionnaire is at `security-questionnaire-pack.md`.
+## 6. AI Features
 
-This policy does not claim any certification, audit, attestation, or compliance framework. No method of transmission or storage is perfectly secure. Report suspected security issues to **info@mcubedbi.net**.
+Some of the Services, including the Ask Mike assistant, use artificial intelligence. When you use one of these features, the information and data that you enter, together with the information from your account that the feature uses to assist in answering (which may include Customer Data), is sent to a third-party AI model provider so that the feature can generate a response. Account information the feature does not use to assist in answering is not sent to a model provider through that feature.
 
----
+Our AI model providers are not permitted to use the information we send them to train their models. We do not use your Personal Data or Customer Data to train artificial intelligence models.
 
-## 10. Cookies and similar technologies
+AI output can contain errors or it can be incomplete. It is there to assist you, not to replace your own judgment and research, so review all outputs before you rely on it. The output is not itself a decision. Any decision about credit, collections, or anything else that affects a person shall be made by you or your organization. Do not enter sensitive or confidential information into AI features.
 
-The sign-in and application experience uses cookies or similar storage that are required for authentication, session continuity, and remembered UI preferences (for example, theme). Public legal pages do not require an account. We do not use advertising cookies on the login gate or these legal pages.
+Our own team also uses AI tools from vendors for software development and other internal work. These tools have access to our source code and not to Customer Data or the contents of our production database.
 
-If you block required cookies, you may not be able to sign in or keep a session. Counsel should add any cookie-banner or ePrivacy language that applies to the production deployment.
+## 7. Sensitive Information
 
----
+The only information we purposely collect for our own purposes that some laws treat as sensitive is your account log-in credentials. We do not request health information, government identification numbers, payment card numbers, precise location, or biometric information. We ask that you not send any of the aforementioned information to us. If sensitive information reaches us anyway and we become aware of it, we may delete it or ask you to remove it. Until it is removed or deleted, it will be handled like the other information you provide. We do not sell sensitive information.
 
-## 11. Your choices and requests
+## 8. Your Choices and Rights
 
-Authorized administrators at your organization control who has access to the tenant and can correct many account details in the product. Individuals who want to request a copy of information we hold about them, ask us to correct or delete it, or ask a privacy question can contact **info@mcubedbi.net**.
+If you hold a user account, you can keep your Personal Data accurate and updated by asking us to update it. To close an account, email us at info@mcubedbi.net; we will close it and delete or de-identify your Personal Data as described in Section 9, apart from anything we are required or permitted to keep. If your user account is tied to a Customer of ours, you should reach out to that Customer to delete your account, as we may reject your request in this scenario. You may block or reject Cookies in your browser settings, however, please note the sign-in consequence in Section 5.
 
-When we act as a service provider / processor, we will route end-user requests to the relevant Customer where appropriate and assist that Customer as the final DPA requires. We may need to verify the requester and may decline requests that are unlawful, overly repetitive, or that would break another user’s account security.
+Depending on where you live, you may also have additional rights with respect to your data. For example, you may have additional rights to access, correct, or delete your data. To exercise additional rights granted to you under local laws, email us at info@mcubedbi.net and we will respond as applicable law requires. Before we act on a request we may verify that it comes from you. This may include confirming it from the email address on your account or through the Customer that arranged your account. We will not fulfill a request we cannot reasonably verify. We will not treat you differently for exercising your rights.
 
----
+If your Personal Data sits in Customer Data, we will refer your request to the Customer and assist the Customer as our agreement with that Customer requires. Please note, our websites may link to third-party sites and applications, whose privacy policies govern your use of those sites and applications. This Privacy Policy only applies to our Services and not to third-party sites or applications.
 
-## 12. US state privacy rights
+## 9. Keeping Your Information
 
-Depending on your state of residence, you may have rights to know, access, correct, delete, or opt out of certain processing of personal information, and to appeal a denied request. We do not sell personal information or share it for cross-context behavioral advertising.
+We may keep Personal Data for as long as we need it for the purposes it was collected and to meet our contractual and legal obligations. We may keep the records needed to bring or defend a claim for the applicable limitations period. How long we keep Personal Data depends on the amount, nature, and sensitivity of the data, the risk of harm from unauthorized use or disclosure, the purposes we process it for, and what the law requires. When Personal Data is no longer needed, we delete it or de-identify it. Customer Data is retained and deleted as our agreement with the Customer governs.
 
-Counsel should insert any California, Colorado, Virginia, or other state-specific notices, categories, and lookback periods that apply after a data map is completed. Until then, send requests to **info@mcubedbi.net**. We will not discriminate against you for exercising a privacy right.
+## 10. Security
 
----
+We maintain systems, applications, and procedures designed to secure Personal Data and to reduce the risk of theft, damage, loss, or unauthorized access/use. We also use third party applications and services for the same. We take many measures to protect your data, including user accounts that have password requirements, requiring two-factor authentication for administrative access to our database, data that is encrypted in transit and at rest, and monitoring that alerts us to suspected attacks on our database and lets us suspend access. However, no system is perfectly secure, and we cannot guarantee that Personal Data will never be accessed, altered, or destroyed without authorization.
 
-## 13. International processing
+You play a role in this as well. Make sure you always choose a unique and complex password for each of your accounts, keep your log-in credentials private, and if you believe your account has been compromised, contact us at info@mcubedbi.net.
 
-The Services may be hosted or accessed from more than one location. Infrastructure is commonly operated in the United States by our subprocessors. If personal information is transferred from the EEA, UK, or Switzerland, counsel should describe the transfer mechanism (for example, standard contractual clauses) in the final DPA (`DPA.md`).
+## 11. Children
 
-This draft does not claim participation in any privacy framework or adequacy arrangement.
+The Services are intended solely for adults and for business use. Persons under 18 are not permitted to use our Services, and we do not knowingly or purposely collect Personal Data from anyone under 18. If we learn that we have collected Personal Data from a person under 18, we will close the account and delete the information as the law requires.
 
----
+## 12. Where We Process Information
 
-## 14. Children
+M Cubed is located in the United States of America. The information we collect is processed and stored in the United States of America, under privacy laws that may differ from those of other countries. If you use the Services from outside of the United States of America, your Personal Data will be transferred to the United States of America. If you are located outside the United States of America, including in the European Economic Area, the United Kingdom, or Canada, you may have additional rights under local law, and you can contact us at info@mcubedbi.net to exercise them.
 
-Ask Mike is a business tool. It is not directed to children, and we do not knowingly collect personal information from children under 16 (or under 13 where that is the applicable standard). If you believe a child has provided personal information, contact **info@mcubedbi.net** and we will delete it.
+## 13. Changes to This Privacy Policy
 
----
+This Privacy Policy is current as of the Effective Date above. We reserve the right to change this Privacy Policy at any time, with or without notifying anyone. When we make a change, we post the updated Privacy Policy at this location with a new Effective Date, so check back from time to time.
 
-## 15. Changes
+## 14. Contacting Us
 
-When this draft is replaced with a reviewed policy, we will post the updated text at this URL and update the effective date. Material changes may also be communicated to Customer administrators, as counsel directs. The version posted here is the current public draft.
-
----
-
-## 16. Contact
-
-**AskMike.AI, an MCubed company**  
-Email: info@mcubedbi.net  
-Public site: askmike.tools  
-Effective date: TBD  
-
-Related drafts: this Privacy Policy, `terms.md`, `MSA.md`, `DPA.md`.
-
-*End of Privacy Policy draft.*
+Questions, comments, or requests about this Privacy Policy can be sent to info@mcubedbi.net.

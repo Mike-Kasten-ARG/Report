@@ -14,7 +14,7 @@ const MD_HREF: Record<string, string> = {
   "OPENAI-MAM-CHECKLIST.md": "/legal/openai-mam-checklist",
 };
 
-/** Chrome already shows the DRAFT banner; drop the matching counsel H1. */
+/** Drop a leftover counsel-banner H1 if an older source still includes one. */
 export function stripCounselDraftHeading(source: string): string {
   return String(source || "").replace(/^#\s*DRAFT FOR COUNSEL REVIEW[^\n]*\n+/, "");
 }
