@@ -1,6 +1,8 @@
+import { dashHref } from "../dashHref";
 import { canAccessTab } from "../nav/tabs";
 import { loadInventoryBundle, type InventoryBundle } from "../inventoryLib";
-import { predictCollections } from "./cash";
+import { loadOpenArPosition, sidebarArFilters, type OpenArPosition } from "../openArOverdue";
+import { companyCollectionsFromPosition, predictCollections } from "./cash";
 import {
   predictLocationImbalance,
   predictOverstock,
@@ -47,7 +49,7 @@ async function safe<T>(label: string, run: () => Promise<T>, fallback: T): Promi
 
 export async function runPredictions(
   ctx: PredictContext,
-  preloaded?: { inventoryBundle?: InventoryBundle | null }
+  preloaded?: { inventoryBundle?: InventoryBundle | null; openArPosition?: OpenArPosition | null }
 ): Promise<PredictResult> {
   const groups: PredictorGroup[] = [];
   const byId: Record<string, PredictorGroup> = {};
@@ -70,8 +72,16 @@ export async function runPredictions(
         return null;
       })
     : Promise.resolve(null);
+  const openArP =
+    needCash && !(preloaded && preloaded.openArPosition && preloaded.openArPosition.ready)
+      ? loadOpenArPosition(
+          sidebarArFilters({ companyTag: ctx.companyTag, salesman: ctx.salesman, branch: ctx.branch })
+        ).catch(function () {
+          return null;
+        })
+      : Promise.resolve(preloaded && preloaded.openArPosition ? preloaded.openArPosition : null);
 
-  const [bundle, purchasing] = await Promise.all([inventoryP, purchasingP]);
+  const [bundle, purchasing, loadedPosition] = await Promise.all([inventoryP, purchasingP, openArP]);
   const leadByVendor = purchasing && purchasing.leadByVendor ? purchasing.leadByVendor : {};
 
   if (!needInventory) {
@@ -133,11 +143,22 @@ export async function runPredictions(
   if (!needCash) {
     groups.push(groupOf("collections", [], "Tab not granted: AR/AP Dash"));
   } else {
+    const position = loadedPosition && loadedPosition.ready ? loadedPosition : null;
     try {
-      const collections = await predictCollections(ctx);
+      const collections = await predictCollections(ctx, { position: position });
       groups.push(groupOf("collections", collections, null));
     } catch (_e) {
-      groups.push(groupOf("collections", [], "Collections overdue data unavailable"));
+      const fallbackHref = dashHref(
+        "/ar-ap-dash/open",
+        { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch },
+        { overdue: "1" }
+      );
+      const company = position ? companyCollectionsFromPosition(position, fallbackHref) : null;
+      if (company) {
+        groups.push(groupOf("collections", [company], null));
+      } else {
+        groups.push(groupOf("collections", [], "Collections overdue data unavailable"));
+      }
     }
   }
 

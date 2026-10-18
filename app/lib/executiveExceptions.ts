@@ -26,6 +26,9 @@ export type MorningBrief = {
   drivers: string[];
   actions: MorningBriefAction[];
   text: string;
+  /** Lets the existing Demo overlay rewrite forecast names in drivers/text. */
+  nteCustomerId?: string | null;
+  accountName?: string | null;
 };
 
 function compact(n: number) {
