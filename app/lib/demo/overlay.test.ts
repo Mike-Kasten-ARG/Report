@@ -561,18 +561,19 @@ test("Demo invoice lines and hrefs alias product-line codes", function () {
   const payload = applyDemoOverlay({
     rows: [{ prodLine: "3M", productLine: "ABB", qty: 4, ext: 120 }],
     hrefs: {
-      line: "/mikes-360/product-line?productLine=COPPERWELD&line=CEMENTEX&priceGroup=AMAZON",
+      invoices: "/invoice-dash/drilldown?productLine=COPPERWELD&line=CEMENTEX&priceGroup=AMAZON",
     },
   });
   assert.equal(payload.rows[0].prodLine, overlayProductLineAlias("3M"));
   assert.equal(payload.rows[0].productLine, overlayProductLineAlias("ABB"));
   assert.equal(payload.rows[0].qty, 4);
   assert.equal(payload.rows[0].ext, 120);
-  assert.equal(payload.hrefs.line.indexOf("COPPERWELD"), -1);
-  assert.equal(payload.hrefs.line.indexOf("CEMENTEX"), -1);
-  assert.equal(payload.hrefs.line.indexOf("AMAZON"), -1);
-  assert.equal(payload.hrefs.line.indexOf("productLine=" + overlayProductLineAlias("COPPERWELD")) >= 0, true);
-  assert.equal(payload.hrefs.line.indexOf("priceGroup=" + overlayProductLineAlias("AMAZON")) >= 0, true);
+  assert.equal(payload.hrefs.invoices.indexOf("COPPERWELD"), -1);
+  assert.equal(payload.hrefs.invoices.indexOf("CEMENTEX"), -1);
+  assert.equal(payload.hrefs.invoices.indexOf("AMAZON"), -1);
+  assert.equal(payload.hrefs.invoices.indexOf("productLine=" + overlayProductLineAlias("COPPERWELD")) >= 0, true);
+  assert.equal(payload.hrefs.invoices.indexOf("line=" + overlayProductLineAlias("CEMENTEX")) >= 0, true);
+  assert.equal(payload.hrefs.invoices.indexOf("priceGroup=" + overlayProductLineAlias("AMAZON")) >= 0, true);
 });
 
 test("meeting Brief payload overlays account name in headline and text", function () {

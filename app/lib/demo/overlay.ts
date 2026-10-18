@@ -806,6 +806,12 @@ function isAccountishQueryValue(value: string): boolean {
   return false;
 }
 
+function looksLikeQueryHref(value: string): boolean {
+  const raw = str(value);
+  if (!raw || raw.indexOf("?") < 0) return false;
+  return raw.charAt(0) === "/" || raw.indexOf("http") === 0;
+}
+
 function overlayHrefIdentity(value: string): string {
   const raw = str(value);
   if (!raw) return raw;
@@ -829,17 +835,32 @@ function overlayHrefIdentity(value: string): string {
     params.set("buyer", overlaySalesmanName(buyer));
     changed = true;
   }
-  const productLine = params.get("productLine") || params.get("line");
+  const productLine = params.get("productLine");
   if (productLine) {
-    const aliased = productLine
-      .split(",")
-      .map(function (part) {
-        return overlayProductLineAlias(part);
-      })
-      .filter(Boolean)
-      .join(",");
-    if (params.get("productLine")) params.set("productLine", aliased);
-    if (params.get("line")) params.set("line", aliased);
+    params.set(
+      "productLine",
+      productLine
+        .split(",")
+        .map(function (part) {
+          return overlayProductLineAlias(part);
+        })
+        .filter(Boolean)
+        .join(",")
+    );
+    changed = true;
+  }
+  const line = params.get("line");
+  if (line) {
+    params.set(
+      "line",
+      line
+        .split(",")
+        .map(function (part) {
+          return overlayProductLineAlias(part);
+        })
+        .filter(Boolean)
+        .join(",")
+    );
     changed = true;
   }
   const priceGroup = params.get("priceGroup");
@@ -1297,7 +1318,7 @@ function overlayRecord(
       out[key] = overlaySalesmanName(raw);
       continue;
     }
-    if (key === "href" && typeof value === "string" && value.indexOf("?") >= 0) {
+    if (typeof value === "string" && looksLikeQueryHref(value)) {
       out[key] = overlayHrefIdentity(value);
       continue;
     }

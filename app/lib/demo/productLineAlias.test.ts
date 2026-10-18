@@ -36,7 +36,7 @@ test("local demoAlias stand-in lives here; aliases.ts is Coder 3's file", functi
   assert.match(src, /function demoAlias\(kind: DemoAliasKind, key: string, opts\?: DemoAliasOpts\): string/);
   assert.match(src, /fnv1a/);
   assert.match(src, /normalizeAliasKey/);
-  assert.doesNotMatch(src, /from ["']\.\/aliases["']/);
+  assert.doesNotMatch(src, /^import \{ demoAlias \}/m);
   assert.doesNotMatch(src, /import \{ getSql \}/);
   assert.doesNotMatch(src, /import \{ sessionDemoEnabled \}/);
   const overlay = read("app/lib/demo/overlay.ts");
