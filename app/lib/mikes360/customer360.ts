@@ -35,13 +35,13 @@ import {
 import {
   buildCustomer360Brief,
   customer360Prompt,
-  customerLetterGrade,
   defaultCustomer360Sources,
   polishCustomer360Brief,
   type Customer360Brief,
   type Customer360Snap,
   type Customer360Source,
 } from "./customerBrief";
+import { presentCustomerScorecard, presentCustomerSales } from "./scorecardLoadState";
 
 export type Customer360Filters = Mikes360Filters;
 
@@ -289,7 +289,30 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     for (let i = 0; i < digIn.driversHelp.length; i++) help.push(digIn.driversHelp[i].name + " — " + digIn.driversHelp[i].detail);
   }
 
-  const letter = customerLetterGrade(selected && selected.score != null ? Number(selected.score) : null);
+  const scorecardLoad = !scorecard.ok ? "error" : "ready";
+  const ytdFailed = !!(ytdPeriodDrill && ytdPeriodDrill.error);
+  const ytdTotals = periodTotalsOf(ytdPeriodDrill);
+  const lytdTotals = periodTotalsOf(lytdPeriodDrill);
+  const hasSalesSource = !!(
+    ytdTotals ||
+    (selected && selected.ytd != null) ||
+    (scorecard.ok && selected)
+  );
+  const salesLoad = hasSalesSource ? "ready" : ytdFailed || scorecardLoad === "error" ? "error" : "ready";
+  const presented = presentCustomerScorecard({
+    status: scorecardLoad,
+    score: selected && selected.score != null ? Number(selected.score) : null,
+    error: scorecard.error,
+  });
+  const salesPresented = presentCustomerSales({
+    status: salesLoad,
+    ytd: salesCards.ytd,
+    lytd: salesCards.lytd,
+  });
+  const letter =
+    presented.status === "scored" || presented.status === "unscored"
+      ? { letter: presented.letter, label: presented.label }
+      : { letter: "", label: "" };
   const snap: Customer360Snap = {
     name: name || cust,
     cust: cust,
@@ -321,10 +344,13 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     hrefs: hrefs,
   };
 
-  const rulesBrief = buildCustomer360Brief(snap);
+  const rulesBrief: Customer360Brief =
+    scorecardLoad === "error"
+      ? { health: "", headline: "", drivers: [], risks: [], actions: [], followUps: [], text: "" }
+      : buildCustomer360Brief(snap);
   const mike =
-    mode === "slices" || opts.skipNarrative
-      ? { brief: rulesBrief, source: "skipped" as const }
+    mode === "slices" || opts.skipNarrative || scorecardLoad === "error"
+      ? { brief: rulesBrief, source: scorecardLoad === "error" ? ("rules" as const) : ("skipped" as const) }
       : await polishBrief(opts.request, snap, rulesBrief);
   const sources: Customer360Source[] = defaultCustomer360Sources(hrefs);
 
@@ -350,11 +376,11 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       letterLabel: letter.label,
     },
     sales: {
-      ytd: salesCards.ytd,
-      lytd: salesCards.lytd,
-      growth: salesCards.growth,
-      growthPct: salesCards.growthPct,
-      gp: salesCards.gp,
+      ytd: salesPresented.showZero ? salesCards.ytd : null,
+      lytd: salesPresented.showZero ? salesCards.lytd : null,
+      growth: salesPresented.showZero ? salesCards.growth : null,
+      growthPct: salesPresented.showZero ? salesCards.growthPct : null,
+      gp: salesPresented.showZero ? salesCards.gp : null,
       gpPct: salesCards.gpPct,
       invoices: salesCards.invoices,
       lytdInvoices: salesCards.lytdInvoices,
@@ -414,13 +440,17 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     ),
     returns: sliceOf(returns.ok ? { kpis: returns.data && returns.data.kpis } : null, returns.ok ? "" : String(returns.error || "")),
     scorecard: scorecardData,
+    scorecardLoad: scorecardLoad,
+    scorecardError: !scorecard.ok ? String(scorecard.error || "Scorecard failed") : "",
+    salesLoad: salesLoad,
+    salesError: salesLoad === "error" ? String((ytdPeriodDrill && ytdPeriodDrill.error) || scorecard.error || "Sales failed") : "",
     digIn: digIn,
     hrefs: hrefs,
     sources: sources,
     mikeBrief: mike.brief,
     mikeSource: mike.source,
     errors: errors,
-    error: !scorecard.ok && scorecard.error ? scorecard.error : undefined,
+    error: undefined,
   };
   if (mode === "slices") {
     return {

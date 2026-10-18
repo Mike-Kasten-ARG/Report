@@ -9,18 +9,25 @@ import {
   resolveInformCustomer,
   resolveInformWriter,
 } from "./overlay";
-import { collectDistinctLabels, resolveDemoPurchasingFields } from "./resolveIdentityFilter";
+import {
+  collectDistinctCustomerPairs,
+  collectDistinctLabels,
+  resolveDemoPurchasingFields,
+} from "./resolveIdentityFilter";
 
 const src = readFileSync(join(process.cwd(), "app/lib/demo/resolveIdentityFilter.ts"), "utf8");
 
 test("Demo reverse-map SQL is unbounded DISTINCT with ORDER BY and no NTE DDL", function () {
   assert.match(src, /SELECT DISTINCT/);
+  assert.match(src, /TRIM\(h\.cust_num\) as cust_num/);
+  assert.match(src, /as name/);
   assert.match(src, /ORDER BY 1/);
   assert.doesNotMatch(src, /LIMIT\s+\d+/i);
   assert.match(src, /\$\{companyTag\}/);
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);
   assert.doesNotMatch(src, /CREATE\s+TABLE/i);
   assert.match(src, /sessionDemoEnabled/);
+  assert.match(src, /collectDistinctCustomerPairs/);
 });
 
 test("reverse-map finds a disguised writer/customer past the old 400/4000 caps", function () {
@@ -50,6 +57,20 @@ test("reverse-map finds a disguised writer/customer past the old 400/4000 caps",
   assert.equal(customerLabels.length > 4000, true);
   assert.equal(resolveInformCustomer(customerFake, customerLabels), buriedCustomer);
   assert.equal(resolveInformCustomer(buriedCustomer, customerLabels), buriedCustomer);
+
+  const pairCust = "0000189";
+  const pairName = "M.R. ELECTRIC";
+  const pairAlias = overlayCustomerName(pairCust);
+  const pairRows = [
+    { cust_num: pairCust, name: pairName },
+    { cust_num: "0001002", name: "A2K ELECTRIC" },
+  ];
+  const pairs = collectDistinctCustomerPairs([pairRows]);
+  assert.equal(pairs[0].custNum, pairCust);
+  assert.equal(pairs[0].name, pairName);
+  assert.notEqual(pairAlias, overlayCustomerName(pairName));
+  assert.equal(resolveInformCustomer(pairAlias, pairs), pairName);
+  assert.equal(resolveInformCustomer(pairAlias, [pairName]), pairAlias);
 });
 
 test("purchasing reverse-map maps disguised vendor/buyer back; real keys stay real", function () {

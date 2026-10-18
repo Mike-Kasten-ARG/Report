@@ -182,6 +182,26 @@ export function Mikes360Error({ title, error }: { title: string; error: string }
   return <UiError title={title} error={error} />;
 }
 
+export function Mikes360Retry({
+  label,
+  error,
+  onRetry,
+}: {
+  label?: string;
+  error?: string | null;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="rounded-lg border border-red-400/40 bg-red-500/10 p-4" role="alert" data-testid="mikes360-retry">
+      <p className="text-sm font-medium text-red-200">Couldn&apos;t load{label ? " " + label : ""} — Retry</p>
+      {error ? <p className="text-xs text-m-text-muted mt-1">{error}</p> : null}
+      <button type="button" className="ui-btn mt-3 text-xs" onClick={onRetry}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
 export function Mikes360Header({
   title,
   blurb,

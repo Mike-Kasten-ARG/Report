@@ -38,7 +38,7 @@ function salesmanBinding(call: { strings: string[]; values: unknown[] }) {
 }
 
 function createSql() {
-  return function sql(strings: TemplateStringsArray | string, ...values: unknown[]) {
+  const sql: any = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
     if (typeof strings === "string") {
       sqlCalls.push({ strings: [strings], values: values });
       return Promise.resolve([]);
@@ -49,6 +49,12 @@ function createSql() {
     if (salesman == null || salesman === "") return Promise.resolve(leakedRows());
     return Promise.resolve([]);
   };
+  sql.transaction = async function (queries: Promise<unknown>[]) {
+    const out: unknown[] = [];
+    for (let i = 0; i < queries.length; i++) out.push(await queries[i]);
+    return out;
+  };
+  return sql;
 }
 
 mock.module(new URL("../db.ts", import.meta.url).href, {

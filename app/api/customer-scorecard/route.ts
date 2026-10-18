@@ -16,6 +16,12 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
+import {
+  SCORECARD_PEER_CACHE_TTL_MS,
+  customerScorecardPeerCacheKey,
+  runtimeCacheGet,
+  runtimeCacheSet,
+} from "../../lib/runtimeCache";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -125,7 +131,25 @@ export async function GET(request: Request) {
     const w5ls = windows[5].lyStart;
     const w5le = windows[5].lyEnd;
 
-    const [invoiceRows, paidRows, quoteRows] = await Promise.all([
+    const peerCacheKey = customerScorecardPeerCacheKey({
+      tenantId: companyTag,
+      year: year,
+      month: month,
+      salesman: salesman,
+      branch: branch,
+      weights: weights,
+    });
+    type PeerSourceRows = { invoiceRows: any; paidRows: any; quoteRows: any };
+    const cachedPeers = runtimeCacheGet<PeerSourceRows>(peerCacheKey);
+    let invoiceRows: any;
+    let paidRows: any;
+    let quoteRows: any;
+    if (cachedPeers) {
+      invoiceRows = cachedPeers.invoiceRows;
+      paidRows = cachedPeers.paidRows;
+      quoteRows = cachedPeers.quoteRows;
+    } else {
+    const loadedPeers = await Promise.all([
       sql`
         SELECT
           x.cust,
@@ -294,6 +318,15 @@ export async function GET(request: Request) {
         LIMIT 8000
       `,
     ]);
+      invoiceRows = loadedPeers[0];
+      paidRows = loadedPeers[1];
+      quoteRows = loadedPeers[2];
+      runtimeCacheSet(
+        peerCacheKey,
+        { invoiceRows: invoiceRows, paidRows: paidRows, quoteRows: quoteRows },
+        SCORECARD_PEER_CACHE_TTL_MS
+      );
+    }
 
     const peers: Record<string, PeerRow> = {};
     for (let i = 0; i < invoiceRows.length; i++) {

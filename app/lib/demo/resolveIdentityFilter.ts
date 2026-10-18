@@ -10,6 +10,7 @@ import {
   resolveInformCustomer,
   resolveInformVendor,
   resolveInformWriter,
+  type CustomerCandidate,
 } from "./overlay";
 import { sessionDemoEnabled } from "./session";
 
@@ -26,6 +27,37 @@ export function collectDistinctLabels(rowSets: unknown[], key = "label"): string
       if (!label || seen[k]) continue;
       seen[k] = true;
       out.push(label);
+    }
+  }
+  return out;
+}
+
+export function collectDistinctCustomerPairs(rowSets: unknown[]): Array<{ custNum: string; name: string }> {
+  const out: Array<{ custNum: string; name: string }> = [];
+  const seen: Record<string, true> = {};
+  for (let s = 0; s < rowSets.length; s++) {
+    const raw = rowSets[s];
+    const list: unknown[] = Array.isArray(raw) ? raw : [];
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i] as Record<string, unknown> | null;
+      if (!row) continue;
+      const custNum = String(row.cust_num != null ? row.cust_num : row.custNum != null ? row.custNum : "").trim();
+      const name = String(
+        row.name != null
+          ? row.name
+          : row.label != null
+            ? row.label
+            : row.cust_nm != null
+              ? row.cust_nm
+              : row.cname != null
+                ? row.cname
+                : ""
+      ).trim();
+      if (!custNum && !name) continue;
+      const k = custNum.toLowerCase() + "\0" + name.toLowerCase();
+      if (seen[k]) continue;
+      seen[k] = true;
+      out.push({ custNum: custNum, name: name });
     }
   }
   return out;
@@ -50,23 +82,25 @@ async function loadWriterCandidates(companyTag: string | null): Promise<string[]
   return collectDistinctLabels([invoiceRows, soRows]);
 }
 
-async function loadCustomerCandidates(companyTag: string | null): Promise<string[]> {
+async function loadCustomerCandidates(companyTag: string | null): Promise<CustomerCandidate[]> {
   const sql = getSql();
   const [invoiceRows, soRows] = await Promise.all([
     sql`
-      SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
+      SELECT DISTINCT TRIM(h.cust_num) as cust_num,
+        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
       FROM public.nte_invoice_h h
       WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       ORDER BY 1
     `,
     sql`
-      SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
+      SELECT DISTINCT TRIM(h.cust_num) as cust_num,
+        COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
       FROM public.nte_so_h h
       WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
       ORDER BY 1
     `,
   ]);
-  return collectDistinctLabels([invoiceRows, soRows]);
+  return collectDistinctCustomerPairs([invoiceRows, soRows]);
 }
 
 export async function resolveDemoWriterFilter(
