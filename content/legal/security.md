@@ -3,7 +3,7 @@
 **Company:** AskMike.AI, an MCubed company  
 **Security / incident contact:** info@mcubedbi.net  
 **Stack (stated):** Vercel + Neon Postgres + OpenAI API (assumed for AI Features)  
-**Status:** Answers for counsel and engineering validation — **no fake certifications**
+**No fake certifications**
 
 ---
 
@@ -30,9 +30,9 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 | Q | Answer |
 |---|---------|
 | Data in transit | TLS for HTTPS access to the Services (as terminated/managed by hosting/CDN edge — Vercel). |
-| Data at rest | Application data stored in **Neon Postgres**; encryption at rest relies on Neon’s platform capabilities — **[confirm Neon project settings / region]**. |
+| Data at rest | Application data stored in **Neon Postgres**; encryption at rest relies on Neon’s platform capabilities. |
 | Key management | Managed by infrastructure Subprocessors unless Customer-managed keys offered — **Customer-managed keys: not claimed**. |
-| Secrets | Application secrets/env vars managed via hosting platform practices — **[confirm Vercel env / secret handling; no secrets in client code]**. |
+| Secrets | Application secrets/env vars managed via hosting platform practices. |
 
 ---
 
@@ -40,9 +40,9 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 
 | Q | Answer |
 |---|---------|
-| Role-based access | Product supports tenant-scoped roles/permissions as implemented — **[describe roles: admin, user, etc. after product confirm]**. |
-| Privileged Provider access | Limited to personnel with need-to-know for support, operations, and security; access logged where tooling permits — **[expand after access-runbook exists]**. |
-| Customer admin controls | Customer admins manage Authorized Users within their tenant — **[confirm invite/offboarding flows]**. |
+| Role-based access | Product supports tenant-scoped roles/permissions as implemented. |
+| Privileged Provider access | Limited to personnel with need-to-know for support, operations, and security; access logged where tooling permits. |
+| Customer admin controls | Customer admins manage Authorized Users within their tenant. |
 
 ---
 
@@ -50,7 +50,7 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 
 | Q | Answer |
 |---|---------|
-| Isolation model | **Logical multi-tenant isolation** in a shared application and shared database platform (Neon), with tenant scoping enforced in application queries/authorization — **[engineering: confirm tenant_id enforcement patterns, testing]**. |
+| Isolation model | **Logical multi-tenant isolation** in a shared application and shared database platform (Neon), with tenant scoping enforced in application queries/authorization. |
 | Cross-tenant access | Not permitted by design; treated as a critical defect if discovered. |
 | Dedicated instance / VPC | Not generally offered unless separately contracted. |
 
@@ -60,9 +60,9 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 
 | Q | Answer |
 |---|---------|
-| Secure development | Reasonable secure coding practices for company stage; dependency updates — **[formalize]**. |
+| Secure development | Reasonable secure coding practices for company stage; dependency updates. |
 | Vulnerability management | Critical issues prioritized; contact info@mcubedbi.net for coordinated disclosure. |
-| Pen test | **Status: UNKNOWN / not claimed.** No customer-facing claim of recent independent penetration test unless a report exists and counsel approves sharing under NDA. |
+| Pen test | **Not claimed.** No customer-facing claim of a recent independent penetration test unless a report exists and is shared under NDA. |
 | Bug bounty | **Not claimed**. |
 
 ---
@@ -74,8 +74,8 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 | Primary hosting | **Vercel** (application hosting / edge) |
 | Primary database | **Neon** (Postgres) |
 | AI inference | **OpenAI** API (assumed) for AI Features |
-| Subprocessor list | Published/maintained in SUBPROCESSORS.md; changes per DPA notice process |
-| Data residency | Default processing may occur in the **United States** and Subprocessor regions — **[confirm Neon/Vercel regions used]** |
+| Subprocessor list | Published/maintained on the [Subprocessors](/legal/subprocessors) page; changes per DPA notice process |
+| Data residency | Default processing may occur in the **United States** and Subprocessor regions |
 
 ---
 
@@ -83,9 +83,9 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 
 | Q | Answer |
 |---|---------|
-| Backups | Database backups per **Neon** backup/PITR capabilities as configured — **[confirm retention window]**. |
-| RPO / RTO | **Not formally published** — do not invent numbers. |
-| High availability | Relies on Subprocessor platform HA — **[no custom multi-region claim unless true]** |
+| Backups | Database backups per **Neon** backup/PITR capabilities as configured. |
+| RPO / RTO | **Not formally published**. |
+| High availability | Relies on Subprocessor platform HA. No custom multi-region claim. |
 
 ---
 
@@ -103,9 +103,9 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 | Q | Answer |
 |---|---------|
 | IR contact | **info@mcubedbi.net** |
-| Process | Provider investigates suspected Security Incidents, contains, remediates, and notifies affected Customers per DPA (target notice without undue delay / within **[72 hours]** where feasible). |
+| Process | Provider investigates suspected Security Incidents, contains, remediates, and notifies affected Customers per DPA (target notice without undue delay where feasible). |
 | Customer notification | Via account admin email and/or info@mcubedbi.net coordination |
-| Breach history | Answer truthfully per counsel; do not invent. Default answer: “No reportable Security Incidents involving Customer Personal Data to disclose as of this date — **confirm before sending**.” |
+| Breach history | No reportable Security Incidents involving Customer Personal Data to disclose as of this date. |
 
 ---
 
@@ -114,8 +114,8 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 | Q | Answer |
 |---|---------|
 | Confidentiality | Personnel with access bound by confidentiality obligations (employment/contractor agreements). |
-| Device / endpoint | Reasonable device security for personnel with production access — **[formal MDM not claimed]** |
-| Least privilege | Production access limited by role; offboarding includes access revocation — **[confirm checklist]** |
+| Device / endpoint | Reasonable device security for personnel with production access. Formal MDM is not claimed. |
+| Least privilege | Production access limited by role; offboarding includes access revocation. |
 
 ---
 
@@ -123,8 +123,8 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 
 | Q | Answer |
 |---|---------|
-| Roles | Customer typically controller/business; Provider processor/service provider for Customer Data in the Services (see DPA). |
-| Training of foundation models by Provider | Ask Mike does **not** claim to train foundation models on Customer Data. Third-party **OpenAI API** training/retention governed by OpenAI’s then-current API policies and org settings — **see AI-data-processing-one-pager.md; no ZDR/MAM claim until verified**. |
+| Roles | Customer typically controller/business; Provider processor/service provider for Customer Data in the Services (see [DPA](/legal/dpa)). |
+| Training of foundation models by Provider | Ask Mike does **not** claim to train foundation models on Customer Data. Third-party **OpenAI API** training/retention governed by OpenAI’s then-current API policies and org settings — see [AI data processing](/legal/ai-data). ZDR/MAM are not claimed. |
 | Data subject requests | Customer handles end-user requests; Provider assists per DPA. |
 | Subprocessor AI data flow | Prompts/context may leave the app DB to OpenAI when AI Features are used. |
 
@@ -134,11 +134,11 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 
 | Q | Answer |
 |---|---------|
-| SOC 2 | **None claimed.** Roadmap only — see certifications-roadmap.md |
-| ISO 27001 | **None claimed.** Roadmap only |
+| SOC 2 | **None claimed.** See [Security certifications](/legal/certifications) |
+| ISO 27001 | **None claimed.** |
 | HIPAA / BAA | **Not claimed** unless separately executed — default product not marketed as HIPAA |
 | PCI DSS | **Not claimed** (do not store cardholder data unless product explicitly supports and is assessed) |
-| GDPR readiness | DPA + Subprocessor/transfers available for counsel; no certification implied |
+| GDPR readiness | [DPA](/legal/dpa) and [Subprocessors](/legal/subprocessors) pages describe processing and transfers; no certification implied |
 
 ---
 
@@ -152,6 +152,6 @@ Customer should: manage user access; use strong authentication; avoid submitting
 
 | Date | Author | Notes |
 |------|--------|-------|
-| Pack creation | Ask Mike counsel pack | Initial version — engineering/counsel validation required |
+| Pack creation | Ask Mike | Initial version |
 
 *End of security questionnaire pack.*

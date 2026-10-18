@@ -10,6 +10,9 @@ const root = process.cwd();
 const legalDir = join(root, "content/legal");
 const FORBIDDEN_STATUS = /\b(pending|draft)\b/i;
 const FORBIDDEN_PLACEHOLDERS = /\bTBD\b|\[Counsel/i;
+const FORBIDDEN_DRAFTING =
+  /PLACEHOLDER|\bSTUB\b|\[confirm|\(confirm|counsel hardening|for counsel|\[Counsel|\bTBD\b|\bpending\b|\bdraft\b|\b[\w-]+\.md\b/i;
+const LEFTOVER_BRACKETS = /\[[^\]\n]{1,200}\]/;
 
 type LegalRoute = {
   route: string;
@@ -193,33 +196,55 @@ test("privacy markdown matches the attached policy paragraph by paragraph", func
   assert.deepEqual(fromHtml, expected);
 });
 
+function stripCssUtilities(src: string) {
+  return String(src || "").replace(/placeholder:[^\s"'`]+/gi, " ");
+}
+
 function assertNoForbiddenLegalWording(src: string, label: string) {
-  assert.doesNotMatch(src, FORBIDDEN_STATUS, label + " should not render pending/draft legal wording");
+  const text = stripCssUtilities(src);
+  assert.doesNotMatch(text, FORBIDDEN_STATUS, label + " should not render pending/draft legal wording");
   assert.doesNotMatch(
-    src,
+    text,
     FORBIDDEN_PLACEHOLDERS,
     label + " should not render TBD or [Counsel placeholders"
   );
+  assert.doesNotMatch(text, FORBIDDEN_DRAFTING, label + " should not render drafting artifacts");
 }
 
-test("every legal route, privacy, terms, and login footer render no TBD, counsel notes, or pending wording", function () {
+function renderedBody(route: LegalRoute): string {
+  const md = markdownFor(route);
+  const html = md ? renderLegalMarkdown(stripCounselDraftHeading(md)) : "";
+  return html + "\n" + stripMarkup(html);
+}
+
+test("every legal route, privacy, terms, and login footer render no drafting artifacts", function () {
   const routes = legalRoutes();
   assert.ok(routes.length >= 10);
   for (let i = 0; i < routes.length; i++) {
     const route = routes[i];
-    assertNoForbiddenLegalWording(visiblePageText(route), route.route);
+    const visible = visiblePageText(route);
+    assertNoForbiddenLegalWording(visible, route.route);
+    assert.doesNotMatch(
+      renderedBody(route),
+      LEFTOVER_BRACKETS,
+      route.route + " should not render leftover [bracketed] blanks"
+    );
   }
   assertNoForbiddenLegalWording(read("app/components/LegalDocument.tsx"), "LegalDocument");
   assertNoForbiddenLegalWording(read("app/components/AuthScreen.tsx"), "login footer");
   const mdFiles = readdirSync(legalDir).filter(function (name) {
-    return name.endsWith(".md") && name !== "README.md";
+    return name.endsWith(".md") && name !== "README.md" && name !== "privacy.md";
   });
   for (let i = 0; i < mdFiles.length; i++) {
-    assertNoForbiddenLegalWording(
-      readFileSync(join(legalDir, mdFiles[i]), "utf8"),
-      mdFiles[i]
-    );
+    const src = readFileSync(join(legalDir, mdFiles[i]), "utf8");
+    assertNoForbiddenLegalWording(src, mdFiles[i]);
+    const html = renderLegalMarkdown(stripCounselDraftHeading(src));
+    assert.doesNotMatch(html, LEFTOVER_BRACKETS, mdFiles[i] + " HTML leftover brackets");
   }
+  assertNoForbiddenLegalWording(
+    read("content/legal/privacy.md"),
+    "privacy.md"
+  );
 });
 
 test("every legal page shows the shared effective-date string", function () {

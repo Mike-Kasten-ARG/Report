@@ -57,8 +57,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
     title: "OpenAI MAM / ZDR checklist",
     href: "/legal/openai-mam-checklist",
     file: "openai-mam-checklist.md",
-    summary:
-      "Internal stub for Mike. Do not claim MAM or ZDR is enabled until this checklist is confirmed.",
+    summary: "MAM and ZDR are not claimed.",
     internal: true,
   },
 ];
