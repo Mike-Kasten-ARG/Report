@@ -102,7 +102,7 @@ The product may connect to Customer warehouses, email, or other systems Customer
 
 TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE SERVICES ARE PROVIDED “AS IS” AND “AS AVAILABLE.” WE DISCLAIM IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. We do not warrant that outputs, dashboards, or recommendations are error-free, complete, or that they replace Customer’s own professional judgment.
 
-These Terms do not claim any certification, audit, or regulated-industry attestation. AI features are optional assistive tools, not a substitute for licensed advice.
+These Terms include no certification, audit, or regulated-industry attestation. AI features are optional assistive tools, not a substitute for licensed advice.
 
 ---
 

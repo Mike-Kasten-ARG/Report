@@ -7,12 +7,6 @@
 
 ---
 
-## How to use
-
-Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 / ISO / pen-test completion unless evidence exists.
-
----
-
 ### 1. Company & product
 
 | Q | Answer |
@@ -62,7 +56,7 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 |---|---------|
 | Secure development | Reasonable secure coding practices for company stage; dependency updates. |
 | Vulnerability management | Critical issues prioritized; contact info@mcubedbi.net for coordinated disclosure. |
-| Pen test | **Not claimed.** No customer-facing claim of a recent independent penetration test unless a report exists and is shared under NDA. |
+| Pen test | **Not claimed.** |
 | Bug bounty | **Not claimed**. |
 
 ---
@@ -137,7 +131,7 @@ Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 
 | SOC 2 | **None claimed.** See [Security certifications](/legal/certifications) |
 | ISO 27001 | **None claimed.** |
 | HIPAA / BAA | **Not claimed** unless separately executed — default product not marketed as HIPAA |
-| PCI DSS | **Not claimed** (do not store cardholder data unless product explicitly supports and is assessed) |
+| PCI DSS | **Not claimed** |
 | GDPR readiness | [DPA](/legal/dpa) and [Subprocessors](/legal/subprocessors) pages describe processing and transfers; no certification implied |
 
 ---
