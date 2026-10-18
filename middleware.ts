@@ -15,6 +15,7 @@ import {
   hasSignedOutMarker,
   loginGateRedirect,
   SIGNED_OUT_COOKIE,
+  signedOutBlocksPath,
 } from "./app/lib/auth/signOutCookies";
 import { firstAllowedProductHref, gatedProductIdForPath } from "./app/lib/products";
 import { isPublicLegalPath } from "./app/lib/legal/publicPaths";
@@ -82,10 +83,15 @@ const authMiddleware = auth((req) => {
   }
 
   const user = req.auth && req.auth.user;
-  const loggedIn = !!(user && (user.userId || user.username));
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
   const isMaster = !!(user && user.isMaster);
   const signedOut = hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value);
+  const sessionLoggedIn = !!(user && (user.userId || user.username));
+  // 251f846: leftover Demo JWT still set req.auth on GET `/` because the marker
+  // only hid /login. Treat those requests as logged-out until the marker expires.
+  const loggedIn =
+    sessionLoggedIn &&
+    !signedOutBlocksPath({ path: path, method: req.method, signedOut: signedOut });
 
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
     const gate = loginGateRedirect({
