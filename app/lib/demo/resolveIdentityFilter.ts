@@ -17,7 +17,8 @@ export function collectDistinctLabels(rowSets: unknown[], key = "label"): string
   const out: string[] = [];
   const seen: Record<string, true> = {};
   for (let s = 0; s < rowSets.length; s++) {
-    const list = Array.isArray(rowSets[s]) ? rowSets[s] : [];
+    const raw = rowSets[s];
+    const list: unknown[] = Array.isArray(raw) ? raw : [];
     for (let i = 0; i < list.length; i++) {
       const row = list[i] as Record<string, unknown> | null;
       const label = String((row && (row[key] != null ? row[key] : row.label)) || "").trim();
