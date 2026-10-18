@@ -10,7 +10,8 @@ export const CRM_CONTACTS_CACHE_KIND = "crm-contacts";
 export const CRM_TODAY_CACHE_KIND = "crm-today";
 export const CRM_ACTIVITY_CACHE_KIND = "crm-activity";
 export const CRM_QUOTES_CACHE_KIND = "crm-quotes";
-export const MIKES_360_CACHE_KIND = "mikes-360";
+/** Bumped off `mikes-360` so Demo/live sessions drop pre-#389 8-row quote tables. */
+export const MIKES_360_CACHE_KIND = "mikes-360-v2";
 
 export const LIST_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 

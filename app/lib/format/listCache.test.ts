@@ -42,6 +42,8 @@ test("list cache suffixes and Demo keys stay isolated", function () {
   assert.ok(CRM_ACTIVITY_CACHE_KIND);
   assert.ok(CRM_QUOTES_CACHE_KIND);
   assert.ok(MIKES_360_CACHE_KIND);
+  assert.notEqual(MIKES_360_CACHE_KIND, "mikes-360");
+  assert.match(MIKES_360_CACHE_KIND, /^mikes-360-v2$/);
 });
 
 test("list cache round-trips the last CRM page without leaking Demo", function () {

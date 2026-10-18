@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { mikes360LoadMode } from "./assemble";
-import { entitySelectedOn360Url, errorFrom360Payload, progressive360Urls, withSkipNarrative } from "./use360Load";
+import { entitySelectedOn360Url, errorFrom360Payload, merge360, progressive360Urls, withSkipNarrative } from "./use360Load";
 
 test("withSkipNarrative adds the flag to an empty query", function () {
   assert.equal(withSkipNarrative(""), "?skipNarrative=1");
@@ -103,4 +103,52 @@ test("errorFrom360Payload surfaces top-level error and empty-chooser errors[]", 
   assert.equal(errorFrom360Payload({ identity: { name: "Acme" }, errors: ["AR failed"] }), null);
   assert.equal(errorFrom360Payload({ partial: "core", errors: ["slice"] }), null);
   assert.equal(errorFrom360Payload({ error: "Product core failed", identity: { product: "A" } }), "Product core failed");
+});
+
+function quotePanel(count: number, kpis?: { openQuotes: number; openQuoted: number }) {
+  const recent = [];
+  for (let i = 0; i < count; i++) recent.push({ quoteNum: "Q0700" + String(40 + i) });
+  return {
+    ok: true,
+    error: "",
+    data: {
+      kpis: kpis || { openQuotes: 12, openQuoted: 60000 },
+      recent: recent,
+      matching: count,
+      truncated: false,
+    },
+  };
+}
+
+test("merge360 slices replace an 8-row cached quotes table with all 12 open quotes", function () {
+  const cached = {
+    identity: { cust: "0007287" },
+    quotes: quotePanel(8),
+    sources: [{ label: "Open Quotes", href: "/open-order-dash/quotes" }],
+  };
+  const slices = {
+    partial: "slices",
+    quotes: quotePanel(12),
+  };
+  const merged = merge360(cached, slices);
+  assert.equal(merged.quotes.data.recent.length, 12);
+  assert.equal(merged.quotes.data.recent[11].quoteNum, "Q070051");
+  assert.equal(merged.partial, "full");
+});
+
+test("merge360 core does not wipe a longer quotes table before slices arrive", function () {
+  const cached = {
+    identity: { cust: "0007287", name: "Centrifugal" },
+    quotes: quotePanel(12),
+    sources: [{ label: "Quotes", href: "/open-order-dash/quotes" }],
+  };
+  const core = {
+    partial: "core",
+    identity: { cust: "0007287", name: "Centrifugal" },
+    quotes: quotePanel(0, { openQuotes: 0, openQuoted: 0 }),
+    sources: [{ label: "Quotes", href: "/open-order-dash/quotes" }],
+  };
+  const merged = merge360(cached, core);
+  assert.equal(merged.quotes.data.recent.length, 12);
+  assert.equal(merged.identity.name, "Centrifugal");
 });
