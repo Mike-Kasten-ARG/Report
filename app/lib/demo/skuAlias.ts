@@ -1,16 +1,16 @@
 /**
  * Demo SKU / prod disguise.
  *
- * Brand prefixes (3M, KRALOY, MCAL) become the same unique product-line CODE
- * used in filters (VALE-3F9A) plus the remainder of the SKU. Invert is
- * deterministic from product-line candidates (module-level, not request bind).
+ * Brand prefixes (3M, KRALOY, MCAL) become the unique product-line-style CODE
+ * (VALE-3F9A) plus the remainder of the SKU. The reverse map is built from
+ * the full set of prefixes we disguise — product lines and non-line brand
+ * tokens — so invert is deterministic (module-level, per tenant).
  */
 
 import { normalizeAliasKey } from "./aliases";
 import {
   DEMO_UNKNOWN_PRODUCT_LINE,
-  isDemoProductLineAlias,
-  overlayProductLineAlias,
+  overlayProductLineAliasForCandidates,
   peekRememberedProductLineCandidates,
   resolveInformProductLine,
 } from "./productLineAlias";
@@ -22,8 +22,8 @@ function str(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }
 
-export function rememberedProductLineCodes(): string[] {
-  const rows = peekRememberedProductLineCandidates();
+export function rememberedProductLineCodes(companyTag?: string | null): string[] {
+  const rows = peekRememberedProductLineCandidates(companyTag);
   return Array.isArray(rows) ? rows : [];
 }
 
@@ -70,7 +70,7 @@ export function splitDemoSku(sku: string): { alias: string; rest: string } | nul
   const alias = m[1].toUpperCase();
   const rest = m[2] || "";
   if (rest && !/^[-/\s]/.test(rest)) return null;
-  if (!isDemoProductLineAlias(alias)) return null;
+  if (!/^[A-Z]+-[0-9A-F]{4,}$/.test(alias)) return null;
   return { alias: alias, rest: rest };
 }
 
@@ -78,24 +78,29 @@ export function isDemoSkuAlias(value: string): boolean {
   return !!splitDemoSku(value);
 }
 
-/** Forward SKU for Demo display / hrefs. Prefix uses overlayProductLineAlias. */
-export function overlaySkuAlias(sku: string, candidates?: string[] | null): string {
+function prefixList(candidates?: string[] | null, companyTag?: string | null): string[] {
+  if (Array.isArray(candidates) && candidates.length) return candidates;
+  return rememberedProductLineCodes(companyTag);
+}
+
+/** Forward SKU for Demo display / hrefs. Prefix uses the same map invert will use. */
+export function overlaySkuAlias(sku: string, candidates?: string[] | null, companyTag?: string | null): string {
   const raw = str(sku);
   if (!raw) return raw;
   if (raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") return raw;
   if (isDemoSkuAlias(raw)) return raw;
-  const list = Array.isArray(candidates) && candidates.length ? candidates : rememberedProductLineCodes();
+  const list = prefixList(candidates, companyTag);
   const hit = list.length ? findLongestPrefix(raw, list) : null;
-  if (hit) return overlayProductLineAlias(hit.prefix) + hit.rest;
-  const seg = splitSkuBrandPrefix(raw);
-  if (seg.prefix) return overlayProductLineAlias(seg.prefix) + seg.rest;
-  return overlayProductLineAlias(raw);
+  const prefix = hit ? hit.prefix : splitSkuBrandPrefix(raw).prefix;
+  const rest = hit ? hit.rest : splitSkuBrandPrefix(raw).rest;
+  if (!prefix) return overlayProductLineAliasForCandidates(raw, list);
+  return overlayProductLineAliasForCandidates(prefix, list) + rest;
 }
 
 /**
  * Invert a Demo SKU. With candidates (Demo path), only alias-shaped values
- * map back; real warehouse SKUs become DEMO_UNKNOWN_SKU. Without candidates
- * (non-Demo) the token is passed through.
+ * map back through the prefix reverse map; real warehouse SKUs become
+ * DEMO_UNKNOWN_SKU. Without candidates (non-Demo) the token is passed through.
  */
 export function resolveInformSku(query: string, candidates?: string[] | null): string {
   const key = str(query);
@@ -136,4 +141,26 @@ export function skuBrandPrefix(sku: string): string {
 
 export function normalizeSkuKey(value: string): string {
   return normalizeAliasKey(value);
+}
+
+/** Unique prefixes disguised from warehouse product codes + explicit line codes. */
+export function collectSkuPrefixes(productCodes: string[], extraLines?: string[] | null): string[] {
+  const out: string[] = [];
+  const seen: Record<string, true> = {};
+  function add(raw: string) {
+    const prefix = str(raw);
+    if (!prefix) return;
+    const k = normalizeAliasKey(prefix);
+    if (!k || seen[k]) return;
+    seen[k] = true;
+    out.push(prefix);
+  }
+  const extras = Array.isArray(extraLines) ? extraLines : [];
+  for (let i = 0; i < extras.length; i++) add(extras[i]);
+  for (let i = 0; i < productCodes.length; i++) {
+    const code = str(productCodes[i]);
+    if (!code) continue;
+    add(splitSkuBrandPrefix(code).prefix);
+  }
+  return out;
 }

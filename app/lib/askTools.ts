@@ -37,7 +37,7 @@ import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFi
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
 import { decodeSkuParam } from "./demo/skuAlias";
-import { loadProductLineCandidates, peekProductLineCandidates } from "./demo/resolveIdentityFilter";
+import { loadProductLineCandidates, peekProductLineCandidates, peekSkuPrefixCandidates } from "./demo/resolveIdentityFilter";
 import { sessionDemoEnabled } from "./demo/session";
 import {
   applyScorecardWhyDownHouse,
@@ -155,7 +155,9 @@ function scopedProduct(ctx: AskContext, args: Record<string, unknown>) {
 function decodeAskSku(value: string, companyTag?: string | null): string {
   const raw = String(value || "").trim();
   if (!raw || raw.toLowerCase() === "all") return raw;
-  const cached = peekProductLineCandidates(companyTag == null ? null : companyTag);
+  const cached =
+    peekSkuPrefixCandidates(companyTag == null ? null : companyTag) ||
+    peekProductLineCandidates(companyTag == null ? null : companyTag);
   if (!cached) return raw;
   return decodeSkuParam(raw, cached);
 }

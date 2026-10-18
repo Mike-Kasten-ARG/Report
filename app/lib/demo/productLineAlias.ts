@@ -222,22 +222,49 @@ export function resetProductLineAliasMapForTests() {
   current.map = {};
   current.toAlias = {};
   fallbackSlot = emptySlot();
-  rememberedCandidates = null;
+  resetRememberedProductLineCandidatesForTests();
 }
 
-/** Last warehouse candidate list from loadProductLineCandidates. Overlay/SKU prefix use only. */
-let rememberedCandidates: string[] | null = null;
+/** Per-tenant warehouse candidate / SKU-prefix list. Overlay and invert only. */
+const rememberedByTenant: Record<string, string[]> = {};
 
-export function rememberProductLineCandidates(rows: string[] | null | undefined) {
-  rememberedCandidates = Array.isArray(rows) ? rows.slice() : null;
+export function tenantRememberKey(companyTag?: string | null): string {
+  return companyTag == null ? "" : String(companyTag);
 }
 
-export function peekRememberedProductLineCandidates(): string[] | null {
-  return rememberedCandidates;
+export function rememberProductLineCandidates(companyTag: string | null | undefined, rows?: string[] | null) {
+  const key = tenantRememberKey(companyTag);
+  if (!Array.isArray(rows)) {
+    delete rememberedByTenant[key];
+    return;
+  }
+  rememberedByTenant[key] = rows.slice();
+}
+
+export function peekRememberedProductLineCandidates(companyTag?: string | null): string[] | null {
+  const rows = rememberedByTenant[tenantRememberKey(companyTag)];
+  return rows ? rows.slice() : null;
 }
 
 export function resetRememberedProductLineCandidatesForTests() {
-  rememberedCandidates = null;
+  const keys = Object.keys(rememberedByTenant);
+  for (let i = 0; i < keys.length; i++) delete rememberedByTenant[keys[i]];
+}
+
+/** Forward CODE for a warehouse token using the same collision-resolved map invert will use. */
+export function overlayProductLineAliasForCandidates(code: string, candidates?: string[] | null): string {
+  const raw = String(code == null ? "" : code).trim();
+  if (!raw) return raw;
+  if (!Array.isArray(candidates) || !candidates.length) return overlayProductLineAlias(raw);
+  const map = buildProductLineAliasMap(candidates);
+  const want = normalizeAliasKey(raw);
+  const keys = Object.keys(map);
+  for (let i = 0; i < keys.length; i++) {
+    const alias = keys[i];
+    if (!alias || alias !== alias.toUpperCase()) continue;
+    if (normalizeAliasKey(map[alias]) === want) return alias;
+  }
+  return overlayProductLineAlias(raw);
 }
 
 export function peekDecodedProductLine(alias: string): string {

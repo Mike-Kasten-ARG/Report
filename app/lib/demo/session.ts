@@ -11,8 +11,10 @@ export async function sessionDemoEnabled(): Promise<boolean> {
 
 export async function demoPayload<T>(data: T): Promise<T> {
   if (data == null) return data;
-  const enabled = await sessionDemoEnabled();
-  return enabled ? applyDemoOverlay(data) : data;
+  const session = await auth();
+  if (!demoEnabledFromUser(session && session.user)) return data;
+  const tag = session && session.user ? String(session.user.tenantCompanyTag || "") : "";
+  return applyDemoOverlay(data, undefined, undefined, tag || null);
 }
 
 export async function demoJson(data: unknown, init?: ResponseInit): Promise<NextResponse> {

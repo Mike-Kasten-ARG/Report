@@ -399,9 +399,11 @@ export function overlayProductLine(stableId: string): string {
   return demoAlias("productLine", id);
 }
 
+let overlayCompanyTag: string | null = null;
+
 /** Display SKU: disguise the brand prefix via the product-line CODE (invertible). */
 export function overlaySku(sku: string): string {
-  return overlaySkuAlias(sku);
+  return overlaySkuAlias(sku, rememberedProductLineCodes(overlayCompanyTag), overlayCompanyTag);
 }
 
 export function overlayEmail(stableId: string): string {
@@ -506,7 +508,7 @@ function rememberCustomerName(out: IdentityDictEntry[], raw: unknown, stableId?:
 function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = []): IdentityDictEntry[] {
   if (data == null) return out;
   if (out.length === 0) {
-    const remembered = rememberedProductLineCodes();
+    const remembered = rememberedProductLineCodes(overlayCompanyTag);
     for (let r = 0; r < remembered.length; r++) rememberProductLineCode(out, remembered[r]);
   }
   if (Array.isArray(data)) {
@@ -907,7 +909,7 @@ function overlayHrefIdentity(value: string): string {
       skuVal
         .split(",")
         .map(function (part) {
-          return overlaySkuAlias(part);
+          return overlaySku(part);
         })
         .filter(Boolean)
         .join(",")
@@ -1629,17 +1631,28 @@ function walkDemoOverlay<T>(data: T, parentCustId?: string, parentAccountName?: 
  * free-text (Brief drivers/text, detail, why) using identities harvested from
  * subject/stamp/catalogs. Mentions of a stamped account keep overlayCustomerName(id).
  */
-export function applyDemoOverlay<T>(data: T, parentCustId?: string, parentAccountName?: string): T {
-  const bindings = collectCustomerAliasBindings(data);
-  if (parentCustId && parentAccountName) {
-    collectCustomerAliasBindings({ cust: parentCustId, name: parentAccountName }, bindings);
-  }
-  return withCustomerAliasBindings(bindings, function () {
-    const overlaid = walkDemoOverlay(data, parentCustId, parentAccountName);
-    const dict = collectIdentityDictionary(data);
-    dict.sort(function (a, b) {
-      return b.raw.length - a.raw.length;
+export function applyDemoOverlay<T>(
+  data: T,
+  parentCustId?: string,
+  parentAccountName?: string,
+  companyTag?: string | null
+): T {
+  const prevTag = overlayCompanyTag;
+  overlayCompanyTag = companyTag == null ? null : String(companyTag);
+  try {
+    const bindings = collectCustomerAliasBindings(data);
+    if (parentCustId && parentAccountName) {
+      collectCustomerAliasBindings({ cust: parentCustId, name: parentAccountName }, bindings);
+    }
+    return withCustomerAliasBindings(bindings, function () {
+      const overlaid = walkDemoOverlay(data, parentCustId, parentAccountName);
+      const dict = collectIdentityDictionary(data);
+      dict.sort(function (a, b) {
+        return b.raw.length - a.raw.length;
+      });
+      return applyIdentityDictionary(overlaid, dict) as T;
     });
-    return applyIdentityDictionary(overlaid, dict) as T;
-  });
+  } finally {
+    overlayCompanyTag = prevTag;
+  }
 }

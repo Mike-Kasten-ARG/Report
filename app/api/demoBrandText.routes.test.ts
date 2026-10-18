@@ -8,7 +8,7 @@ import { afterEach, before, mock, test } from "node:test";
 import { parseYearMonth } from "../lib/parseYearMonth";
 import { overlayProductLine } from "../lib/demo/overlay";
 import { overlayProductLineAlias } from "../lib/demo/productLineAlias";
-import { DEMO_UNKNOWN_SKU, overlaySkuAlias } from "../lib/demo/skuAlias";
+import { DEMO_UNKNOWN_SKU, collectSkuPrefixes, overlaySkuAlias } from "../lib/demo/skuAlias";
 import { readHandlerResponse } from "../lib/auth/salesmanScopeRouteHarness";
 
 async function resetCaches() {
@@ -17,6 +17,9 @@ async function resetCaches() {
 }
 
 const REAL_BRANDS = ["3M", "AMAZON", "ABB", "KRALOY", "MCAL", "RACO", "SIEMENS", "EATON", "HUBBELL"];
+const PRODUCT_LINES = ["3M", "AMAZON", "ABB", "SIEMENS", "EATON", "HUBBELL"];
+const SKU_PRODS = ["3M-1700-3/4X60FT", "KRALOY-44", "KRALOY", "MCAL-100", "RACO-900"];
+const SKU_PREFIXES = collectSkuPrefixes(SKU_PRODS, PRODUCT_LINES);
 
 type SqlCall = { strings: string[]; values: unknown[] };
 const sqlCalls: SqlCall[] = [];
@@ -56,12 +59,17 @@ function boundNeedle(values: unknown[], needles: string[]) {
 
 function rowsForSql(sqlText: string, values: unknown[]) {
   if (/SELECT DISTINCT/i.test(sqlText) && /PROD\.LINE/i.test(sqlText) && !/PRICE\.GROUP/i.test(sqlText)) {
-    return REAL_BRANDS.map(function (label) {
+    return PRODUCT_LINES.map(function (label) {
       return { label: label };
     });
   }
   if (/SELECT DISTINCT/i.test(sqlText) && /PRICE\.GROUP/i.test(sqlText)) {
     return [{ label: "AMAZON" }];
+  }
+  if (/SELECT DISTINCT/i.test(sqlText) && /as label/i.test(sqlText) && /d\."PROD"/i.test(sqlText) && !/PROD\.LINE/i.test(sqlText)) {
+    return SKU_PRODS.map(function (label) {
+      return { label: label };
+    });
   }
   if (/sales_ytd/i.test(sqlText)) {
     const line = boundNeedle(values, REAL_BRANDS.concat(["__demo_unknown_pline__"]));
@@ -71,7 +79,13 @@ function rowsForSql(sqlText: string, values: unknown[]) {
     return [{ sales_ytd: 0, sales_lytd: 0, gp_ytd: 0, gp_lytd: 0, invoices: 0, skus: 0, customers: 0 }];
   }
   if (/PROD\.DESC/i.test(sqlText) || /as prod_desc/i.test(sqlText) || /d\."PROD"/i.test(sqlText)) {
-    const sku = boundNeedle(values, ["3M-1700-3/4X60FT", DEMO_UNKNOWN_SKU, overlaySkuAlias("3M-1700-3/4X60FT", REAL_BRANDS)]);
+    const sku = boundNeedle(values, [
+      "3M-1700-3/4X60FT",
+      "KRALOY-44",
+      DEMO_UNKNOWN_SKU,
+      overlaySkuAlias("3M-1700-3/4X60FT", SKU_PREFIXES),
+      overlaySkuAlias("KRALOY-44", SKU_PREFIXES),
+    ]);
     if (sku === DEMO_UNKNOWN_SKU) return [];
     return [
       {
@@ -216,7 +230,7 @@ test("Demo product-line 360 follow-ups and identity hide real brand codes", asyn
 
 test("Demo invoice line drilldown hides SKU prefixes and treats a real SKU as unknown", async function () {
   const aliasAmazon = overlayProductLineAlias("AMAZON");
-  const aliasSku = overlaySkuAlias("3M-1700-3/4X60FT", REAL_BRANDS);
+  const aliasSku = overlaySkuAlias("3M-1700-3/4X60FT", SKU_PREFIXES);
   sessionBox.current = demoSession();
   const lines = await readHandlerResponse(
     await handlers.drilldown!(req("/api/drilldown", "dash=invoice&metric=lines&productLine=" + aliasAmazon))
@@ -248,4 +262,18 @@ test("Demo invoice line drilldown hides SKU prefixes and treats a real SKU as un
   assert.equal(sqlHasValue(DEMO_UNKNOWN_SKU), true);
   assert.equal(sqlHasValue("3M-1700-3/4X60FT"), false);
   assert.equal((Array.isArray(real.body.rows) ? real.body.rows : []).length, 0);
+});
+
+test("Demo invert of a non-product-line SKU prefix (KRALOY) hits the warehouse code", async function () {
+  const alias = overlaySkuAlias("KRALOY-44", SKU_PREFIXES);
+  assert.equal(alias.indexOf("KRALOY"), -1);
+  assert.equal(PRODUCT_LINES.indexOf("KRALOY"), -1);
+  sessionBox.current = demoSession();
+  const decoded = await readHandlerResponse(
+    await handlers.drilldown!(req("/api/drilldown", "dash=invoice&metric=lines&product=" + encodeURIComponent(alias)))
+  );
+  assert.equal(decoded.status, 200, JSON.stringify(decoded.body && decoded.body.error));
+  assert.equal(sqlHasValue("KRALOY-44"), true);
+  assert.equal(sqlHasValue(alias), false);
+  assert.equal(sqlHasValue(DEMO_UNKNOWN_SKU), false);
 });

@@ -487,7 +487,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
         const args = parseArgs(call.function && call.function.arguments);
         const rawResult = await runAskTool(name, ctx, args);
-        let result = overlayDemo ? applyDemoOverlay(rawResult) : rawResult;
+        let result = overlayDemo ? applyDemoOverlay(rawResult, undefined, undefined, ctx.companyTag || null) : rawResult;
         if (overlayDemo) {
           result = Object.assign({}, result, {
             sources: overlayAskLinkList(result.sources),

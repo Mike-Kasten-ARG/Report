@@ -14,17 +14,26 @@ import {
 } from "./overlay";
 import { parseYearMonth } from "../parseYearMonth";
 import type { SalesmanScope } from "../auth/salesmanFilter";
-import { decodeProductLineList, decodeProductLineParam, rememberProductLineCandidates } from "./productLineAlias";
-import { decodeSkuList, decodeSkuParam } from "./skuAlias";
+import {
+  decodeProductLineList,
+  decodeProductLineParam,
+  rememberProductLineCandidates,
+  resetRememberedProductLineCandidatesForTests,
+  tenantRememberKey,
+} from "./productLineAlias";
+import { collectSkuPrefixes, decodeSkuList, decodeSkuParam } from "./skuAlias";
 import { sessionDemoEnabled } from "./session";
 
 const CANDIDATE_TTL_MS = 60_000;
 const candidateCache: Record<string, { at: number; rows: string[] }> = {};
+const skuPrefixCache: Record<string, { at: number; rows: string[] }> = {};
 
 export function resetProductLineCandidateCacheForTests() {
   const keys = Object.keys(candidateCache);
   for (let i = 0; i < keys.length; i++) delete candidateCache[keys[i]];
-  rememberProductLineCandidates(null);
+  const skuKeys = Object.keys(skuPrefixCache);
+  for (let i = 0; i < skuKeys.length; i++) delete skuPrefixCache[skuKeys[i]];
+  resetRememberedProductLineCandidatesForTests();
 }
 
 export function peekProductLineCandidates(companyTag?: string | null): string[] | null {
@@ -127,13 +136,48 @@ export async function loadProductLineCandidates(companyTag?: string | null): Pro
   const key = companyTag == null ? "" : String(companyTag);
   const hit = candidateCache[key];
   if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) {
-    rememberProductLineCandidates(hit.rows);
+    if (!peekSkuPrefixCandidates(key)) rememberProductLineCandidates(key, hit.rows);
     return hit.rows;
   }
   const rows = await loadProductLineCandidatesFromDb(companyTag == null ? null : companyTag);
   candidateCache[key] = { at: Date.now(), rows: rows };
-  rememberProductLineCandidates(rows);
+  if (!peekSkuPrefixCandidates(key)) rememberProductLineCandidates(key, rows);
   return rows;
+}
+
+export function peekSkuPrefixCandidates(companyTag?: string | null): string[] | null {
+  const key = tenantRememberKey(companyTag);
+  const hit = skuPrefixCache[key];
+  if (!hit || Date.now() - hit.at >= CANDIDATE_TTL_MS) return null;
+  return hit.rows;
+}
+
+export async function loadSkuPrefixCandidates(companyTag?: string | null): Promise<string[]> {
+  const key = tenantRememberKey(companyTag);
+  const hit = skuPrefixCache[key];
+  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) {
+    rememberProductLineCandidates(key, hit.rows);
+    return hit.rows;
+  }
+  const tag = companyTag == null ? null : companyTag;
+  const [lines, prods] = await Promise.all([loadProductLineCandidates(tag), loadDistinctProdCodes(tag)]);
+  const rows = collectSkuPrefixes(prods, lines);
+  skuPrefixCache[key] = { at: Date.now(), rows: rows };
+  rememberProductLineCandidates(key, rows);
+  return rows;
+}
+
+async function loadDistinctProdCodes(tag: string | null): Promise<string[]> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label
+    FROM public.nte_invoice_d d
+    WHERE 1=1
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+      AND (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+    ORDER BY 1
+  `;
+  return collectDistinctLabels([rows]);
 }
 
 async function loadProductLineCandidatesFromDb(tag: string | null): Promise<string[]> {
@@ -206,7 +250,7 @@ export async function resolveDemoSkuFilter(
   const raw = String(value || "").trim();
   if (!raw || raw.toLowerCase() === "all") return value == null ? null : value;
   if (!(await sessionDemoEnabled())) return value == null ? null : value;
-  return decodeSkuParam(raw, await loadProductLineCandidates(companyTag == null ? null : companyTag));
+  return decodeSkuParam(raw, await loadSkuPrefixCandidates(companyTag == null ? null : companyTag));
 }
 
 export async function applyDemoSkuDecode<
@@ -220,7 +264,7 @@ export async function applyDemoSkuDecode<
   const hasSku = !!(parsed.sku && parsed.sku !== "all");
   if (!hasProduct && !hasSku) return parsed;
   if (!(await sessionDemoEnabled())) return parsed;
-  const candidates = await loadProductLineCandidates(companyTag == null ? null : companyTag);
+  const candidates = await loadSkuPrefixCandidates(companyTag == null ? null : companyTag);
   const next = Object.assign({}, parsed);
   if (parsed.products && parsed.products.length) {
     next.products = decodeSkuList(parsed.products, candidates);
@@ -246,11 +290,12 @@ export async function resolveDemoInventoryQuery<
   const hasLine = !!(q.lines && q.lines.length) || !!(q.priceGroups && q.priceGroups.length);
   if (!hasSku && !hasLine) return q;
   if (!(await sessionDemoEnabled())) return q;
-  const candidates = await loadProductLineCandidates(q.companyTag == null ? null : q.companyTag);
+  const lineCandidates = await loadProductLineCandidates(q.companyTag == null ? null : q.companyTag);
+  const skuCandidates = hasSku ? await loadSkuPrefixCandidates(q.companyTag == null ? null : q.companyTag) : [];
   const next = Object.assign({}, q);
-  if (q.lines && q.lines.length) next.lines = decodeProductLineList(q.lines, candidates);
-  if (q.priceGroups && q.priceGroups.length) next.priceGroups = decodeProductLineList(q.priceGroups, candidates);
-  if (q.products && q.products.length) next.products = decodeSkuList(q.products, candidates);
+  if (q.lines && q.lines.length) next.lines = decodeProductLineList(q.lines, lineCandidates);
+  if (q.priceGroups && q.priceGroups.length) next.priceGroups = decodeProductLineList(q.priceGroups, lineCandidates);
+  if (q.products && q.products.length) next.products = decodeSkuList(q.products, skuCandidates);
   return next;
 }
 
