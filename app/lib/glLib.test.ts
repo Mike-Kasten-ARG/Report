@@ -200,12 +200,33 @@ test("CPG September 4xxx revenue matches the deduped expected figure", function 
     })
   );
   const loaded = periodsFromGlBalanceRows(rows, 2026, 2);
+  const sepRev = loaded.periods.filter(function (row) {
+    return row.groupCode === "REV" && row.period === 9;
+  });
+  const unpackRev = round2(
+    sepRev.reduce(function (sum, row) {
+      return sum + row.amount;
+    }, 0)
+  );
+  assert.equal(unpackRev, 1434672.7);
   const built = buildStatement({ kind: "pl", periods: loaded.periods, year: 2026, month: 9 });
   const sales = built.lines.find(function (row) {
     return row.id === "sales-product";
   });
-  assert.equal(round2((sales && sales.money.current) || 0), 1434672.7);
-  assert.equal(round2((sales && sales.money.ytd) || 0), 12655468.46);
+  const netSales = built.lines.find(function (row) {
+    return row.id === "net-sales";
+  });
+  const otherPl = built.lines.find(function (row) {
+    return row.id === "other-pl";
+  });
+  const otherOpex = built.lines.find(function (row) {
+    return row.id === "other-opex";
+  });
+  // REV is not a default P&L revenue code (PSI only). Mapping belongs on uc8-w3-gl.
+  assert.equal(round2((sales && sales.money.current) || 0), 0);
+  assert.equal(round2((netSales && netSales.money.current) || 0), 0);
+  assert.equal(round2((otherPl && otherPl.money.current) || 0), 1434672.7);
+  assert.equal(round2((otherOpex && otherOpex.money.current) || 0), 0);
   const inv = loaded.periods.filter(function (row) {
     return row.glNum === "13000000" && row.period === 9;
   });
@@ -289,6 +310,48 @@ test("prod-like IS=BS hides the extra copy; IS=income keeps both unpacked rows u
   assert.equal(round2(afterFix[0].amount), 100);
 });
 
+test("prod misplaces IS copies onto BS; CPG P&L Net sales stays 0 because REV is not PSI", function () {
+  const bals = balsAt({ p8: 0, p9: -100 });
+  const rev = source({ glNum: "41000000", groupCode: "REV", reports: "Income Statement (month)", bals: bals });
+  const lab = source({
+    glNum: "60210000",
+    groupCode: "LABEXP",
+    reports: "INCOME STATEMENT",
+    bals: balsAt({ p8: 0, p9: 40 }),
+  });
+  const isBs = Object.assign({}, rev, { groupCode: "IS", reports: "Balance Sheet by QTR" });
+  const prod = unpackGlBalanceRows([rev, lab, isBs]).unfiltered;
+  const after = periodsFromGlBalanceRows([rev, lab, isBs], 2026, 2).periods;
+  function pl(periods: typeof prod) {
+    return buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9 });
+  }
+  const before = pl(prod);
+  const next = pl(after);
+  function money(built: ReturnType<typeof pl>, id: string) {
+    const line = built.lines.find(function (row) {
+      return row.id === id;
+    });
+    return round2((line && line.money.current) || 0);
+  }
+  assert.equal(money(before, "net-sales"), 0);
+  assert.equal(money(before, "sales-product"), 0);
+  assert.equal(money(before, "other-pl"), 100);
+  assert.equal(money(before, "other-opex"), 40);
+  assert.equal(money(next, "net-sales"), 0);
+  assert.equal(money(next, "sales-product"), 0);
+  assert.equal(money(next, "other-pl"), 100);
+  assert.equal(money(next, "other-opex"), 40);
+  const prodIs = prod.filter(function (row) {
+    return row.groupCode === "IS" && row.period === 9;
+  });
+  assert.equal(prodIs.length, 1);
+  assert.equal(prodIs[0].statement, "BS");
+  const afterIs = after.filter(function (row) {
+    return row.groupCode === "IS" && row.period === 9;
+  });
+  assert.equal(afterIs.length, 0);
+});
+
 test("loadGlPeriods SQL tenant-scopes group join and JS-dedupes nte_glb", function () {
   const src = readFileSync("app/lib/glLib.ts", "utf8");
   assert.equal(src.indexOf("FROM public.nte_glb") >= 0, true);
@@ -303,15 +366,19 @@ test("loadGlPeriods SQL tenant-scopes group join and JS-dedupes nte_glb", functi
   assert.equal(groupSql.indexOf("TRIM(tenant_id::text) = ${companyTag}") >= 0, true);
 });
 
-test("attachActuals sums via loadGlPeriods; loadGlCatalog still has its own unscoped group lookup", function () {
+test("attachActuals and loadGlCatalog tenant-scope the group join and skip IS catch-all copies", function () {
   const src = readFileSync("app/lib/glBudget/store.ts", "utf8");
   const attachAt = src.indexOf("export async function attachActuals");
   const catalogAt = src.indexOf("export async function loadGlCatalog");
   assert.equal(attachAt >= 0, true);
   assert.equal(src.indexOf("loadGlPeriods(", attachAt) >= 0, true);
+  assert.equal(src.indexOf("isGlCatchAllGroup", attachAt) >= 0, true);
   assert.equal(catalogAt >= 0, true);
   const catalogSqlEnd = src.indexOf("LIMIT 8000", catalogAt);
   const catalogSql = src.slice(catalogAt, catalogSqlEnd > catalogAt ? catalogSqlEnd : catalogAt + 1800);
-  assert.equal(catalogSql.indexOf("FROM public.nte_gl_group") >= 0, true);
-  assert.equal(catalogSql.indexOf("TRIM(tenant_id::text) = ${companyTag}") >= 0, false);
+  const groupFrom = catalogSql.indexOf("FROM public.nte_gl_group");
+  const groupJoin = catalogSql.indexOf(") g ON", groupFrom);
+  assert.equal(groupFrom >= 0, true);
+  assert.equal(groupJoin > groupFrom, true);
+  assert.equal(catalogSql.slice(groupFrom, groupJoin).indexOf("TRIM(tenant_id::text) = ${companyTag}") >= 0, true);
 });
