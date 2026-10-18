@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { todayEt } from "./clock";
@@ -10,8 +10,12 @@ import {
   invoiceEmailSubject,
 } from "./document";
 import { evaluateSendGates } from "./gates";
-import { nextDueAfter, nextInvoiceNumber, periodDates } from "./prA";
-import { canAccessMcubedArAdmin, requireMcubedArAdmin } from "./requireMcubedArAdmin";
+import { nextInvoiceNumber, nextRunDate, periodDates, type ArSql } from "./prA";
+import {
+  canAccessMcubedArAdmin,
+  requireMcubedArAdmin,
+  setMcubedArAuthForTests,
+} from "./requireMcubedArAdmin";
 import { dryRunPayload, runMcubedAr } from "./run";
 import { sendInvoiceExplicit } from "./send";
 import { createMemoryStore } from "./store";
@@ -43,6 +47,7 @@ before(function () {
 });
 
 after(function () {
+  setMcubedArAuthForTests(null);
   for (let i = 0; i < ENV_KEYS.length; i++) {
     const key = ENV_KEYS[i];
     if (prevEnv[key] == null) delete process.env[key];
@@ -101,7 +106,7 @@ function mockFetch() {
       return new Response(JSON.stringify({ id: "re_test_1" }), { status: 200 });
     }
     if (method === "GET" && url.indexOf("https://api.resend.com/emails/") === 0) {
-      return new Response(JSON.stringify({ id: "re_test_1", last_event: "sent" }), { status: 200 });
+      return new Response(JSON.stringify({ id: "re_test_1", last_event: "delivered" }), { status: 200 });
     }
     throw new Error("unexpected fetch " + method + " " + url);
   };
@@ -117,10 +122,10 @@ function jan18Et() {
 }
 
 test("periodDates quarterly from 10/18 and monthly catch-up", function () {
-  const q = periodDates(mgTemplate(), "2027-04-18");
+  const q = periodDates({ cycle: "quarterly", startDate: "2026-10-18", anchorDay: 18 }, "2027-04-18");
   assert.deepEqual(
     q.map(function (row) {
-      return [row.period_start, row.period_end];
+      return [row.periodStart, row.periodEnd];
     }),
     [
       ["2026-10-18", "2027-01-17"],
@@ -128,14 +133,14 @@ test("periodDates quarterly from 10/18 and monthly catch-up", function () {
       ["2027-04-18", "2027-07-17"],
     ]
   );
-  assert.equal(nextDueAfter("2026-10-18", "quarterly", 18), "2027-01-18");
-  const monthly = periodDates(
-    { start_date: "2026-01-31", anchor_day: 31, cycle: "monthly" },
-    "2026-03-31"
+  assert.equal(
+    nextRunDate({ cycle: "quarterly", startDate: "2026-10-18", anchorDay: 18 }, ["2026-10-18"]),
+    "2027-01-18"
   );
+  const monthly = periodDates({ cycle: "monthly", startDate: "2026-01-31", anchorDay: 31 }, "2026-03-31");
   assert.deepEqual(
     monthly.map(function (row) {
-      return row.period_start;
+      return row.periodStart;
     }),
     ["2026-01-31", "2026-02-28", "2026-03-31"]
   );
@@ -162,7 +167,7 @@ test("period/catch-up uses America/New_York today", async function () {
     fetchImpl: mockFetch().impl,
   });
   assert.equal(later.created.length, 1);
-  assert.equal(later.created[0].period_start, "2026-10-18");
+  assert.equal(later.created[0].periodStart, "2026-10-18");
 });
 
 test("acceptance fixture: MG $2,400 quarterly on 2026-10-18 ET", async function () {
@@ -177,18 +182,21 @@ test("acceptance fixture: MG $2,400 quarterly on 2026-10-18 ET", async function 
   assert.equal(result.today, "2026-10-18");
   assert.equal(result.created.length, 1);
   const invoice = result.created[0];
-  assert.equal(invoice.mcbi_number, "MCBI-000001");
-  assert.equal(invoice.invoice_date, "2026-10-18");
-  assert.equal(invoice.period_start, "2026-10-18");
-  assert.equal(invoice.period_end, "2027-01-17");
-  assert.equal(invoice.amount_cents, 240000);
+  assert.equal(invoice.mcbiNumber, "MCBI-000001");
+  assert.equal(invoice.invoiceDate, "2026-10-18");
+  assert.equal(invoice.periodStart, "2026-10-18");
+  assert.equal(invoice.periodEnd, "2027-01-17");
+  assert.equal(invoice.amountCents, 240000);
   assert.equal(result.sent.length, 1);
   assert.equal(result.sent[0].to_email, TEST_TO);
   assert.equal(result.sent[0].status, "sent");
   assert.equal(result.sent[0].resend_id, "re_test_1");
-  assert.equal(result.sent[0].delivery_status, "sent");
+  assert.equal(result.sent[0].delivery_status, "delivered");
   assert.ok(result.sent[0].delivery_checked_at);
-  assert.equal(nextDueAfter(invoice.period_start, "quarterly", 18), "2027-01-18");
+  assert.equal(
+    nextRunDate({ cycle: "quarterly", startDate: "2026-10-18", anchorDay: 18 }, [invoice.periodStart || ""]),
+    "2027-01-18"
+  );
   const posts = fetchMock.calls.filter(function (row) {
     return row.method === "POST";
   });
@@ -245,10 +253,10 @@ test("catch-up on 2027-01-18 ET creates both due periods", async function () {
     fetchImpl: mockFetch().impl,
   });
   assert.equal(result.created.length, 2);
-  assert.equal(result.created[0].mcbi_number, "MCBI-000001");
-  assert.equal(result.created[1].mcbi_number, "MCBI-000002");
-  assert.equal(result.created[1].period_start, "2027-01-18");
-  assert.equal(result.created[1].period_end, "2027-04-17");
+  assert.equal(result.created[0].mcbiNumber, "MCBI-000001");
+  assert.equal(result.created[1].mcbiNumber, "MCBI-000002");
+  assert.equal(result.created[1].periodStart, "2027-01-18");
+  assert.equal(result.created[1].periodEnd, "2027-04-17");
 });
 
 test("claim prevents a double send", async function () {
@@ -261,7 +269,7 @@ test("claim prevents a double send", async function () {
   });
   const email = await store.findEmailByInvoice(generated.created[0].id);
   assert.ok(email);
-  await store.saveEmailLog({ ...email!, status: "pending", error: null });
+  await store.saveEmailLog({ ...email!, status: "pending", error: null, attempts: 0 });
   const first = await store.claimEmailLog(email!.id);
   const second = await store.claimEmailLog(email!.id);
   assert.ok(first);
@@ -356,30 +364,33 @@ test("dry run writes nothing", async function () {
 });
 
 test("guard 403 for tenant admin, salesman, Demo, and Master+demo-mode", async function () {
-  assert.equal(canAccessMcubedArAdmin({ isMaster: false, userType: "tenant_admin", userId: "t1" }), false);
-  assert.equal(canAccessMcubedArAdmin({ isMaster: false, userType: "salesman", userId: "s1" }), false);
+  assert.equal(canAccessMcubedArAdmin({ isMaster: false, userId: "t1" }), false);
+  assert.equal(canAccessMcubedArAdmin({ isMaster: false, userId: "s1" }), false);
   assert.equal(canAccessMcubedArAdmin({ isMaster: false, forceDemo: true, demoMode: true, username: "Demo" }), false);
   assert.equal(canAccessMcubedArAdmin({ isMaster: true, forceDemo: false, demoMode: true, userId: "m1" }), false);
   assert.equal(canAccessMcubedArAdmin({ isMaster: true, forceDemo: false, demoMode: false, userId: "m1" }), true);
 
   async function denied(user: Parameters<typeof canAccessMcubedArAdmin>[0]) {
-    const result = await requireMcubedArAdmin(async function () {
-      return { user: user } as never;
+    setMcubedArAuthForTests(async function () {
+      return { user: user };
     });
+    const result = await requireMcubedArAdmin();
     assert.equal(result.ok, false);
     if (result.ok) return;
     assert.equal(result.response.status, 403);
     assert.deepEqual(await result.response.json(), { error: "Forbidden" });
   }
-  await denied({ isMaster: false, userType: "tenant_admin", userId: "t1", username: "pat" });
-  await denied({ isMaster: false, userType: "salesman", userId: "s1", username: "sam" });
+  await denied({ isMaster: false, userId: "t1", username: "pat" });
+  await denied({ isMaster: false, userId: "s1", username: "sam" });
   await denied({ isMaster: false, forceDemo: true, demoMode: true, userId: "d1", username: "Demo" });
   await denied({ isMaster: true, forceDemo: false, demoMode: true, userId: "m1", username: "master" });
 
-  const allowed = await requireMcubedArAdmin(async function () {
-    return { user: { isMaster: true, forceDemo: false, demoMode: false, userId: "m1", username: "master" } } as never;
+  setMcubedArAuthForTests(async function () {
+    return { user: { isMaster: true, forceDemo: false, demoMode: false, userId: "m1", username: "master" } };
   });
+  const allowed = await requireMcubedArAdmin();
   assert.equal(allowed.ok, true);
+  setMcubedArAuthForTests(null);
 });
 
 test("PDF and HTML render required invoice fields", function () {
@@ -388,7 +399,7 @@ test("PDF and HTML render required invoice fields", function () {
     source: "template" as const,
     tenant_id: "tenant-mg",
     customer_name: "MG",
-    customer_key: "tenant-mg|mg",
+    customer_key: "tenant-mg",
     mcbi_number: "MCBI-000001",
     external_inv_no: null,
     amount_cents: 240000,
@@ -423,7 +434,7 @@ test("PDF and HTML render required invoice fields", function () {
   assert.equal(formatArAmountCents(240000), "$2,400.00");
 });
 
-test("send response email shape includes delivery_status and delivery_checked_at", async function () {
+test("send response email shape uses InvoiceEmail camelCase", async function () {
   const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
   const fetchMock = mockFetch();
   const result = await runMcubedAr({
@@ -434,9 +445,11 @@ test("send response email shape includes delivery_status and delivery_checked_at
   });
   const shape = serializeArEmail(result.sent[0]);
   assert.ok(shape);
-  assert.equal(shape!.delivery_status, "sent");
-  assert.ok(shape!.delivery_checked_at);
-  assert.equal(shape!.resend_id, "re_test_1");
+  assert.equal(shape!.status, "sent");
+  assert.equal(shape!.deliveryStatus, "delivered");
+  assert.equal(shape!.resendId, "re_test_1");
+  assert.equal(shape!.toEmail, TEST_TO);
+  assert.ok(shape!.sentAt);
 });
 
 test("delivery refresh updates non-terminal last_event and swallows retrieve errors", async function () {
@@ -456,7 +469,8 @@ test("delivery refresh updates non-terminal last_event and swallows retrieve err
     env: sendEnv(),
     fetchImpl: impl,
   });
-  assert.equal(first.sent[0].delivery_status, "delivery_delayed");
+  assert.equal(first.sent[0].delivery_status, null);
+  assert.ok(first.sent[0].delivery_checked_at);
   lastEvent = "delivered";
   const refreshed = await runMcubedAr({
     now: oct18Et(),
@@ -482,26 +496,20 @@ test("delivery refresh updates non-terminal last_event and swallows retrieve err
   assert.equal(still && still.delivery_status, "delivered");
 });
 
-test("nextInvoiceNumber claims via UPDATE RETURNING", async function () {
+test("nextInvoiceNumber claims via tagged-template UPDATE RETURNING", async function () {
   let nextNo = 1;
-  const tx = {
-    async query<T>() {
-      const claimed = nextNo;
-      nextNo += 1;
-      return [{ claimed: claimed, next_no: nextNo }] as T[];
-    },
+  const tx: ArSql = async function (_strings, ..._values) {
+    const claimed = nextNo;
+    nextNo += 1;
+    return [{ claimed: claimed }];
   };
   assert.equal(await nextInvoiceNumber(tx), "MCBI-000001");
   assert.equal(await nextInvoiceNumber(tx), "MCBI-000002");
 });
 
-test("wiring: schema ALTER, cron, admin guard, and PR A shims", function () {
-  const schema = readFileSync(join(ROOT, "app/lib/mcubedAr/schema.sql"), "utf8");
-  assert.match(schema, /ALTER TABLE public\.mcubed_ar_email_log/);
-  assert.match(schema, /ADD COLUMN IF NOT EXISTS delivery_status text/);
-  assert.match(schema, /ADD COLUMN IF NOT EXISTS delivery_checked_at timestamptz/);
-  assert.doesNotMatch(schema, /ALTER TABLE\s+\S*nte_/i);
-  assert.doesNotMatch(schema, /^\s*CREATE TABLE/m);
+test("wiring: no B schema ALTER, cron, admin guard, and PR A shims", function () {
+  assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/schema.sql")), false);
+  assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/index.ts")), false);
 
   const vercel = readFileSync(join(ROOT, "vercel.json"), "utf8");
   assert.match(vercel, /\/api\/cron\/mcubed-ar/);
@@ -524,10 +532,22 @@ test("wiring: schema ALTER, cron, admin guard, and PR A shims", function () {
   const prA = readFileSync(join(ROOT, "app/lib/mcubedArRun/prA.ts"), "utf8");
   const guard = readFileSync(join(ROOT, "app/lib/mcubedArRun/requireMcubedArAdmin.ts"), "utf8");
   const runSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/run.ts"), "utf8");
-  assert.match(prA, /TODO\(PR A\): replace with app\/lib\/mcubedAr\//);
-  assert.match(guard, /TODO\(PR A\): replace with app\/lib\/mcubedAr\//);
-  assert.match(runSrc, /periodDates/);
+  assert.match(prA, /TODO\(PR A\): replace with app\/lib\/mcubedAr/);
+  assert.match(guard, /TODO\(PR A\): replace with app\/lib\/mcubedAr/);
+  assert.match(prA, /export async function generateDueInvoices/);
+  assert.match(prA, /export function sendGateForEmail/);
+  assert.match(prA, /export function parseAllowlist/);
+  assert.match(prA, /export function todayEt/);
+  assert.match(prA, /export function periodDates/);
+  assert.match(prA, /export function nextRunDate/);
+  assert.match(prA, /export async function nextInvoiceNumber/);
+  assert.match(prA, /export function formatInvoiceNumber/);
+  assert.match(runSrc, /generateDueInvoices\(today, \{ dryRun:/);
+  assert.match(runSrc, /sendGateForEmail|evaluateSendGates/);
+  assert.doesNotMatch(runSrc, /periodDates\(/);
   assert.doesNotMatch(prA, /TODO\(backend\)/);
   assert.doesNotMatch(guard, /TODO\(backend\)/);
   assert.doesNotMatch(runSrc, /TODO\(backend\)/);
+  assert.doesNotMatch(prA, /NTE_/);
+  assert.doesNotMatch(runSrc, /NTE_/);
 });

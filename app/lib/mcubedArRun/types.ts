@@ -1,3 +1,5 @@
+import { customerKey, formatInvoiceNumber } from "./prA";
+
 export const MCUBED_AR_ISSUER = "M Cubed Business Insights LLC";
 export const MCUBED_AR_FROM = "M Cubed Business Insights <info@mcubedbi.net>";
 export const MCUBED_AR_REPLY_TO = "info@mcubedbi.net";
@@ -66,18 +68,13 @@ export type ArEmailLog = {
   delivery_checked_at: string | null;
 };
 
+export type { EmailDeliveryStatus, InvoiceEmail } from "./prA";
 export type ArEmailShape = {
-  id: string;
-  invoice_id: string;
-  to_email: string;
   status: ArEmailStatus;
-  resend_id: string | null;
-  error: string | null;
-  attempts: number;
-  sent_at: string | null;
-  delivery_status: string | null;
-  delivery_checked_at: string | null;
-  label?: string;
+  deliveryStatus: string | null;
+  resendId: string | null;
+  toEmail: string;
+  sentAt: string | null;
 };
 
 export type PlannedInvoice = {
@@ -97,34 +94,24 @@ export type ArTx = {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
 };
 
-export function formatMcbiNumber(n: number) {
-  const num = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
-  return "MCBI-" + String(num).padStart(6, "0");
-}
+export { formatInvoiceNumber as formatMcbiNumber };
 
 export function emailIdempotencyKey(invoiceId: string) {
   return "mcubed-ar-" + String(invoiceId || "").trim();
 }
 
 export function customerKeyFor(template: Pick<ArTemplate, "tenant_id" | "customer_name">) {
-  return String(template.tenant_id || "").trim() + "|" + String(template.customer_name || "").trim().toLowerCase();
+  return customerKey(template.tenant_id, template.customer_name);
 }
 
 export function serializeArEmail(row: ArEmailLog | null | undefined): ArEmailShape | null {
   if (!row) return null;
-  const held = row.status === "held";
   return {
-    id: row.id,
-    invoice_id: row.invoice_id,
-    to_email: row.to_email,
     status: row.status,
-    resend_id: row.resend_id,
-    error: row.error,
-    attempts: row.attempts,
-    sent_at: row.sent_at,
-    delivery_status: row.delivery_status,
-    delivery_checked_at: row.delivery_checked_at,
-    label: held ? HELD_CPO_LABEL : undefined,
+    deliveryStatus: row.delivery_status,
+    resendId: row.resend_id,
+    toEmail: row.to_email,
+    sentAt: row.sent_at,
   };
 }
 

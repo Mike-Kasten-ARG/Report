@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { Pool } from "@neondatabase/serverless";
 import { getSql } from "../db";
-import { nextInvoiceNumber } from "./prA";
+import { nextInvoiceNumber, type ArSql } from "./prA";
 import {
   customerKeyFor,
   emailIdempotencyKey,
@@ -14,6 +14,18 @@ import {
   type ArTemplate,
   type ArTx,
 } from "./types";
+
+function queryToArSql(query: ArTx["query"]): ArSql {
+  return async function (strings: TemplateStringsArray, ...values: unknown[]) {
+    let textSql = strings[0] || "";
+    const params: unknown[] = [];
+    for (let i = 0; i < values.length; i++) {
+      params.push(values[i]);
+      textSql += "$" + (i + 1) + (strings[i + 1] || "");
+    }
+    return query(textSql, params);
+  };
+}
 
 export type NewInvoiceDraft = {
   template: ArTemplate;
@@ -187,7 +199,7 @@ export function createPostgresStore(): ArStore {
     async insertInvoiceOnConflictDoNothing(draft: NewInvoiceDraft) {
       const template = draft.template;
       return withPgTx(async function (tx) {
-        const mcbi = await nextInvoiceNumber(tx);
+        const mcbi = await nextInvoiceNumber(queryToArSql(tx.query));
         const id = randomUUID();
         const rows = await tx.query(
           "INSERT INTO mcubed_ar_invoices (id, source, tenant_id, customer_name, customer_key, mcbi_number, external_inv_no, amount_cents, invoice_date, period_start, period_end, template_id, status, paid_date, paid_ledger_id) VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $9, $10, $11, $12, NULL, NULL) ON CONFLICT (template_id, period_start) DO NOTHING RETURNING *",
@@ -343,7 +355,7 @@ export function createMemoryStore(seed?: {
     async insertInvoiceOnConflictDoNothing(draft: NewInvoiceDraft) {
       const existing = await store.findInvoiceByPeriod(draft.template.id, draft.period_start);
       if (existing) return null;
-      const mcbi = await nextInvoiceNumber(memoryTx);
+      const mcbi = await nextInvoiceNumber(queryToArSql(memoryTx.query));
       const row: ArInvoice = {
         id: randomUUID(),
         source: "template",

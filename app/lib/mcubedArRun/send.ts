@@ -1,6 +1,6 @@
 import { captureDeliveryStatus } from "./delivery";
 import { buildInvoicePdf } from "./document";
-import { evaluateSendGates, type GateEnv } from "./gates";
+import { sendGateForEmail, type GateEnv } from "./gates";
 import { resendConfigured, sendInvoiceEmail, type FetchLike } from "./mail";
 import type { ArStore } from "./store";
 import {
@@ -80,13 +80,12 @@ export async function sendInvoiceExplicit(opts: {
   let email = await opts.store.findEmailByInvoice(invoice.id);
   const toEmail = (email && email.to_email) || (template && template.recipient_email) || "";
   if (!toEmail) return { ok: false, status: 400, error: "Recipient email is required" };
-  const gate = evaluateSendGates({
-    env: opts.env || process.env,
-    template: template,
-    invoice: invoice,
-    recipientEmail: toEmail,
-    explicit: true,
-  });
+  const allow = sendGateForEmail(toEmail, opts.env || process.env);
+  const gate = {
+    send: allow === "allowed",
+    held: allow === "held",
+    reason: allow === "held" ? HELD_CPO_LABEL : null,
+  };
   if (!email) {
     email = await opts.store.insertEmailLog({
       invoice_id: invoice.id,

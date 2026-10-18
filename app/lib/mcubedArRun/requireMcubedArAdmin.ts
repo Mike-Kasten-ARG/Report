@@ -1,52 +1,132 @@
-// TODO(PR A): replace with app/lib/mcubedAr/...
+// TODO(PR A): replace with app/lib/mcubedAr/
 import { NextResponse } from "next/server";
-import { auth } from "../../../auth";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import {
+  ASK_MIKE_ADMIN_DENIED_HREF,
+  ASK_MIKE_ADMIN_LOGIN_HREF,
+} from "../auth/askMikeAdmin";
+import { requireMasterAdmin } from "../auth/sessionTenant";
+import { DEMO_COOKIE } from "../demo/persist";
+import { isForcedDemoUser } from "../demo/forceFlag";
+import { resolveSessionDemoMode } from "../demo/sessionFlag";
 
-export type McubedArAdminUser = {
-  userId?: string | null;
-  username?: string | null;
-  isMaster?: boolean;
-  is_master?: boolean;
-  forceDemo?: boolean;
-  force_demo?: boolean;
-  demoMode?: boolean;
-  demo_mode?: boolean;
-  userType?: string | null;
+export type McubedArAdmin = {
+  userId: string;
+  username: string;
 };
 
-export type McubedArAdminOk = { ok: true; userId: string; username: string };
-export type McubedArAdminDeny = { ok: false; response: NextResponse };
-export type McubedArAdminResult = McubedArAdminOk | McubedArAdminDeny;
+export type McubedArAccessUser = {
+  userId?: unknown;
+  username?: unknown;
+  name?: unknown;
+  isMaster?: unknown;
+  is_master?: unknown;
+  forceDemo?: unknown;
+  force_demo?: unknown;
+  demoMode?: unknown;
+};
 
-function boolish(value: unknown) {
-  if (value === true || value === 1) return true;
-  const s = String(value == null ? "" : value).trim().toLowerCase();
-  return s === "t" || s === "true" || s === "1" || s === "yes" || s === "y";
+type AuthSession = { user?: McubedArAccessUser } | null;
+type AuthReader = () => Promise<AuthSession>;
+
+let authReaderForTests: AuthReader | null = null;
+let demoCookieForTests: string | null | undefined = undefined;
+
+export function setMcubedArAuthForTests(reader: AuthReader | null) {
+  authReaderForTests = reader;
 }
 
-/** isMaster && !forceDemo && !demoMode. Tenant admin, salesman, Demo, and Master+demo-mode are denied. */
-export function canAccessMcubedArAdmin(user?: McubedArAdminUser | null) {
+export function setMcubedArDemoCookieForTests(value: string | null | undefined) {
+  demoCookieForTests = value;
+}
+
+function readDemoCookieRaw(): string | null | undefined {
+  if (demoCookieForTests !== undefined) return demoCookieForTests;
+  try {
+    const raw = cookies().get(DEMO_COOKIE)?.value;
+    return raw == null ? null : String(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function readSession(): Promise<AuthSession> {
+  if (authReaderForTests) return authReaderForTests();
+  const { auth } = await import("../../../auth");
+  return (await auth()) as AuthSession;
+}
+
+export function canAccessMcubedArAdmin(
+  user: McubedArAccessUser | null | undefined,
+  cookieValue?: string | null
+): boolean {
   if (!user) return false;
-  const isMaster = boolish(user.isMaster) || boolish(user.is_master);
-  const forceDemo = boolish(user.forceDemo) || boolish(user.force_demo);
-  const demoMode = boolish(user.demoMode) || boolish(user.demo_mode);
-  return isMaster && !forceDemo && !demoMode;
+  const isMaster = !!(user.isMaster || user.is_master);
+  if (!isMaster) return false;
+  if (
+    isForcedDemoUser({
+      forceDemo: !!user.forceDemo,
+      force_demo: !!user.force_demo,
+      username: user.username == null ? "" : String(user.username),
+      name: user.name == null ? "" : String(user.name),
+    })
+  ) {
+    return false;
+  }
+  const resolved = resolveSessionDemoMode({
+    isMaster: true,
+    forceDemo: !!(user.forceDemo || user.force_demo),
+    tokenDemoMode: user.demoMode,
+    cookieValue: cookieValue,
+  });
+  return !resolved.demoMode;
 }
 
-export async function requireMcubedArAdmin(
-  readSession: typeof auth = auth
-): Promise<McubedArAdminResult> {
+function forbidden() {
+  return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+}
+
+export async function requireMcubedArAdmin(): Promise<
+  { ok: true; userId: string; username: string } | { ok: false; response: NextResponse }
+> {
+  if (authReaderForTests) {
+    const session = await readSession();
+    const user = session && session.user;
+    if (!user || !(user.userId || user.username)) {
+      return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+    }
+    if (!canAccessMcubedArAdmin(user, readDemoCookieRaw())) {
+      return { ok: false, response: forbidden() };
+    }
+    return {
+      ok: true,
+      userId: String(user.userId || ""),
+      username: String(user.username || ""),
+    };
+  }
+  const gated = await requireMasterAdmin();
+  if (!gated.ok) return gated;
+  const session = await readSession();
+  const user = (session && session.user) || {
+    userId: gated.userId,
+    username: gated.username,
+    isMaster: true,
+    forceDemo: gated.tenant ? !!gated.tenant.forceDemo : false,
+  };
+  if (!canAccessMcubedArAdmin(user, readDemoCookieRaw())) {
+    return { ok: false, response: forbidden() };
+  }
+  return { ok: true, userId: gated.userId, username: gated.username };
+}
+
+export async function requireMcubedArAdminPage() {
   const session = await readSession();
   const user = session && session.user;
   if (!user || !(user.userId || user.username)) {
-    return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+    redirect(ASK_MIKE_ADMIN_LOGIN_HREF);
   }
-  if (!canAccessMcubedArAdmin(user)) {
-    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  if (!canAccessMcubedArAdmin(user, readDemoCookieRaw())) {
+    redirect(ASK_MIKE_ADMIN_DENIED_HREF);
   }
-  return {
-    ok: true,
-    userId: String(user.userId || ""),
-    username: String(user.username || ""),
-  };
 }

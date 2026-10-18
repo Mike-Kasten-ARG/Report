@@ -1,4 +1,5 @@
 import { fetchResendLastEvent, type FetchLike } from "./mail";
+import { terminalDeliveryStatus } from "./prA";
 import { DELIVERY_REFRESH_BATCH, isTerminalDelivery, type ArEmailLog } from "./types";
 import type { ArStore } from "./store";
 
@@ -20,7 +21,7 @@ export async function captureDeliveryStatus(opts: {
     const checked = (opts.now || new Date()).toISOString();
     const next: ArEmailLog = {
       ...opts.email,
-      delivery_status: got.lastEvent || opts.email.delivery_status,
+      delivery_status: terminalDeliveryStatus(got.lastEvent) || opts.email.delivery_status,
       delivery_checked_at: checked,
     };
     return opts.store.saveEmailLog(next);
