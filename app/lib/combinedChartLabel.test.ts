@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  combinedChartFill,
   combinedChartLabel,
   combinedCustomerChartLabel,
   combinedProductChartLabel,
+  tenantChartColor,
+  tenantChartLegendItems,
 } from "./combinedChartLabel";
 
 test("combined chart labels prefix tenant tag; single-tenant stays unchanged", function () {
@@ -32,5 +35,25 @@ test("Top Customers / Top Products charts use combined labels in the UI", functi
   for (let i = 0; i < files.length; i++) {
     const src = readFileSync(files[i], "utf8");
     assert.match(src, /combinedCustomerChartLabel|combinedProductChartLabel/, files[i]);
+    assert.match(src, /combinedChartFill/, files[i]);
+    assert.match(src, /TenantChartLegend/, files[i]);
   }
+});
+
+test("combined chart data carries a stable tenant color; single-tenant data does not", function () {
+  const fallback = "#c2185b";
+  assert.equal(tenantChartColor("cpg"), tenantChartColor("CPG"));
+  assert.equal(tenantChartColor("bf"), tenantChartColor("BF"));
+  assert.notEqual(tenantChartColor("cpg"), tenantChartColor("bf"));
+  assert.equal(tenantChartColor(""), null);
+  assert.equal(combinedChartFill({ name: "Acme" }, fallback), fallback);
+  assert.equal(combinedChartFill({ tenantTag: "cpg" }, fallback), tenantChartColor("cpg"));
+  assert.equal(combinedChartFill({ tenantTag: "bf" }, fallback), tenantChartColor("bf"));
+  assert.deepEqual(tenantChartLegendItems([{ name: "Acme" }]), []);
+  const legend = tenantChartLegendItems([{ tenantTag: "bf" }, { tenantTag: "cpg" }, { tenantTag: "bf" }]);
+  assert.equal(legend.length, 2);
+  assert.equal(legend[0].tag, "bf");
+  assert.equal(legend[1].tag, "cpg");
+  assert.equal(legend[0].color, tenantChartColor("bf"));
+  assert.equal(legend[1].color, tenantChartColor("cpg"));
 });
