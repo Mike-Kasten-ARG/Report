@@ -795,6 +795,80 @@ test("shared overdue collections and brief AR fields overlay without leaking cus
   assert.equal(payload.overdue[0].total, 40000);
 });
 
+test("ledger Open AR warning text is unchanged; per-customer prediction is still disguised", function () {
+  const forecast =
+    "Prediction: Open AR $7.90M has $5.67M past due (72%) — collections pressure is already on the books.";
+  const realName = "JW ELECTRIC CORP";
+  const cust = "0004419";
+  const disguised = overlayCustomerName(cust);
+  const leaked = overlayCustomerName("collections:open-ar");
+  assert.equal(leaked, "Juniper Lighting Co");
+  assert.notEqual(disguised, realName);
+
+  const payload = applyDemoOverlay({
+    mikeBrief: {
+      nteCustomerId: null,
+      accountName: null,
+      drivers: ["Forecast (not a fact): " + forecast],
+      text: forecast,
+    },
+    predictionGroups: [
+      {
+        type: "collections",
+        typeLabel: "Collections risk",
+        items: [
+          {
+            id: "collections:open-ar",
+            kind: "prediction",
+            title: "Forecast collections risk · open AR",
+            forecast: forecast,
+            nteCustomerId: null,
+            accountName: null,
+            subject: { kind: "ledger", key: "open-ar", name: "Open AR" },
+            metrics: { openAr: 7900000, overdue: 5670000 },
+          },
+          {
+            id: "collections:" + cust,
+            kind: "prediction",
+            title: "Forecast collections risk · " + realName,
+            forecast:
+              "Prediction: " +
+              realName +
+              " looks like aging is accelerating — new invoices are still landing while older balances sit past due.",
+            nteCustomerId: cust,
+            accountName: realName,
+            subject: { kind: "customer", key: cust, name: realName },
+            metrics: { openAr: 88500, overdue: 40000 },
+          },
+        ],
+      },
+    ],
+  });
+
+  const company = payload.predictionGroups[0].items[0];
+  assert.equal(company.forecast, forecast);
+  assert.equal(company.title, "Forecast collections risk · open AR");
+  assert.equal(company.subject.kind, "ledger");
+  assert.equal(company.subject.name, "Open AR");
+  assert.equal(company.id, "collections:open-ar");
+  assert.equal(JSON.stringify(company).indexOf(leaked), -1);
+  assert.equal(payload.mikeBrief.drivers[0], "Forecast (not a fact): " + forecast);
+  assert.equal(payload.mikeBrief.text, forecast);
+  assert.equal(payload.mikeBrief.nteCustomerId, null);
+  assert.equal(payload.mikeBrief.accountName, null);
+
+  const customer = payload.predictionGroups[0].items[1];
+  const escaped = disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert.equal(customer.subject.key, cust);
+  assert.equal(customer.subject.name, disguised);
+  assert.equal(customer.accountName, disguised);
+  assert.equal(customer.nteCustomerId, cust);
+  assert.equal(customer.title.indexOf(realName), -1);
+  assert.equal(customer.forecast.indexOf(realName), -1);
+  assert.match(customer.title, new RegExp(escaped));
+  assert.match(customer.forecast, new RegExp(escaped));
+});
+
 test("demo overlay never ALTERs warehouse tables", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);

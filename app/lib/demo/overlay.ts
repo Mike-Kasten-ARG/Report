@@ -681,8 +681,20 @@ function customerStableId(obj: Record<string, unknown>): string {
     str(obj.accountId) ||
     str(obj.accountNumber) ||
     str(obj.account_number) ||
-    (str(obj.id).indexOf("customer-") === 0 || str(obj.id).indexOf("product-") === 0 ? "" : str(obj.id))
+    (str(obj.id).indexOf("customer-") === 0 ||
+    str(obj.id).indexOf("product-") === 0 ||
+    isNonCustomerPredictionId(str(obj.id))
+      ? ""
+      : str(obj.id))
   );
+}
+
+/** `type:subjectKey` prediction ids (collections:open-ar). Not a customer unless the kind is. */
+function isNonCustomerPredictionId(id: string): boolean {
+  const colon = id.indexOf(":");
+  if (colon <= 0) return false;
+  const kind = id.slice(0, colon).toLowerCase();
+  return kind !== "customer" && kind !== "account" && kind !== "customer-line";
 }
 
 function isCustomerish(obj: Record<string, unknown>): boolean {
@@ -1061,13 +1073,15 @@ function predictionCustomerId(obj: Record<string, unknown>): string {
 function predictionAccountName(obj: Record<string, unknown>): string {
   const subject = predictionSubject(obj);
   if (!subject) return "";
+  const kind = str(subject.kind);
   const raw = str(subject.name);
-  if (str(subject.kind) === "customer-line") {
+  if (kind === "customer-line") {
     const sep = " · ";
     const at = raw.indexOf(sep);
     return at >= 0 ? raw.slice(0, at) : raw;
   }
-  return raw;
+  if (kind === "customer" || kind === "account") return raw;
+  return "";
 }
 
 function overlayRecord(
