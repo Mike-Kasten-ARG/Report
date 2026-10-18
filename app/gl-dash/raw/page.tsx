@@ -86,7 +86,7 @@ export default function GlRawPage() {
             onChange={(v) => setParam("report", v)}
           />
           <FilterMultiSelect
-            title="GROUP"
+            title="Group"
             values={query.groups}
             options={data?.groups || []}
             allLabel="All groups"

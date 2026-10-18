@@ -186,7 +186,7 @@ export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBun
         confidencePct: score,
         drivers: [
           String(matching) + " still-open POs past request/promise (or aged 14+ days)",
-          openValue ? "Open value on the late list " + moneyLabel(openValue) : "Open value not mapped on nte_po_h",
+          openValue ? "Open value on the late list " + moneyLabel(openValue) : "Open value is not available on this book",
           bundle.late && bundle.late.ruleNote ? String(bundle.late.ruleNote).split(" TODO")[0] : "Late inbound rule from Purchasing",
         ],
         action: "Work Purchasing late inbound — expedite or reset promise dates.",

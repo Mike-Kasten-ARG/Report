@@ -104,6 +104,6 @@ test("dashboard payload exposes current month backfill when day-1 was missed", f
 
 test("MoM delta formatting", function () {
   assert.deepEqual(momDelta(110, 100), { abs: 10, pct: 10 });
-  assert.equal(formatMomValue(12500, "money"), "$12.50K");
+  assert.equal(formatMomValue(12500, "money"), "$13K");
   assert.ok(String(formatDelta(110, 100, "count")).indexOf("+10") === 0);
 });

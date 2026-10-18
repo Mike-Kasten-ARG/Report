@@ -183,10 +183,10 @@ const DEMAND_COLUMNS: DrillColumn[] = [
 ];
 
 const CELL_COLUMNS: DrillColumn[] = [
-  { key: "prod", label: "PROD#" },
-  { key: "warehouse", label: "WHSE" },
+  { key: "prod", label: "Product" },
+  { key: "warehouse", label: "Warehouse" },
   { key: "rank", label: "Overall rank" },
-  { key: "whseRank", label: "WHSE rank" },
+  { key: "whseRank", label: "Warehouse rank" },
   { key: "productLine", label: "Product line" },
   { key: "vendor", label: "Primary vendor" },
   ...DEMAND_COLUMNS,
@@ -202,7 +202,7 @@ const CELL_COLUMNS: DrillColumn[] = [
 ];
 
 const PRODUCT_COLUMNS: DrillColumn[] = [
-  { key: "prod", label: "PROD#" },
+  { key: "prod", label: "Product" },
   { key: "warehouses", label: "Warehouse" },
   { key: "rank", label: "Overall rank" },
   { key: "vendor", label: "Primary vendor" },
@@ -229,7 +229,7 @@ const PRODUCT_COLUMNS: DrillColumn[] = [
 ];
 
 const WEEKLY_COLUMNS: DrillColumn[] = [
-  { key: "prod", label: "PROD#" },
+  { key: "prod", label: "Product" },
   { key: "week", label: "Week", format: "date" },
   { key: "units", label: "Units shipped", format: "number" },
   { key: "sales", label: "Sales $", format: "money" },
@@ -309,9 +309,9 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   for (let i = 0; i < rolled.length; i++) prodSet[rolled[i].prod] = true;
 
   const filters: string[] = [];
-  if (q.products.length) filters.push("PROD#: " + q.products.join(", "));
-  if (q.ranks.length) filters.push("Rank: " + q.ranks.join(", "));
-  if (q.warehouses.length) filters.push("WHSE: " + q.warehouses.join(", "));
+  if (q.products.length) filters.push("Product: " + q.products.join(", "));
+  if (q.ranks.length) filters.push("Overall Rank: " + q.ranks.join(", "));
+  if (q.warehouses.length) filters.push("Warehouse: " + q.warehouses.join(", "));
   if (linesOther) filters.push("Product line: Other");
   else if (q.lines.length) filters.push("Product line: " + q.lines.join(", "));
   if (vendorsOther) filters.push("Vendor: Other");

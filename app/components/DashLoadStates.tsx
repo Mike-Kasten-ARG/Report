@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { formatAsOf, formatDateTime, formatRelativeTime } from "../lib/format/display";
+import { formatAsOf, formatRelativeTime, hasClockTime } from "../lib/format/display";
+import { LocalTimestamp } from "./LocalTimestamp";
 
 export function KpiSkeleton({ tall }: { tall?: boolean }) {
   return (
@@ -81,18 +82,41 @@ export function DataTimestamp({
   refreshing?: boolean;
   extra?: string;
 }) {
-  const asOfLabel = asOf ? formatAsOf(asOf, "") : "";
-  const calcLabel = calculatedAt ? formatDateTime(calculatedAt) : "";
+  const asOfHasClock = asOf ? hasClockTime(asOf) : false;
+  const asOfLabel = asOf && !asOfHasClock ? formatAsOf(asOf, "") : "";
   const cacheRel = cachedAt ? formatRelativeTime(cachedAt) : "";
-  const parts: string[] = [];
-  if (asOfLabel) parts.push(asOfLabel);
-  if (calcLabel) parts.push("calculated " + calcLabel);
-  if (cachedAt && refreshing) parts.push("cached brief · refreshing");
-  else if (cachedAt && cacheRel) parts.push("cached " + cacheRel);
-  if (extra) parts.push(extra);
+  const extras: string[] = [];
+  if (cachedAt && refreshing) extras.push("cached brief · refreshing");
+  else if (cachedAt && cacheRel) extras.push("cached " + cacheRel);
+  if (extra) extras.push(extra);
+  const bits: ReactNode[] = [];
+  if (asOf && asOfHasClock) {
+    bits.push(
+      <span key="asof">
+        As of <LocalTimestamp value={asOf} />
+      </span>
+    );
+  } else if (asOfLabel) {
+    bits.push(<span key="asof">{asOfLabel}</span>);
+  }
+  if (calculatedAt) {
+    bits.push(
+      <span key="calc">
+        calculated <LocalTimestamp value={calculatedAt} />
+      </span>
+    );
+  }
+  for (let i = 0; i < extras.length; i++) {
+    bits.push(<span key={"extra-" + i}>{extras[i]}</span>);
+  }
+  const out: ReactNode[] = [];
+  for (let i = 0; i < bits.length; i++) {
+    if (i) out.push(" · ");
+    out.push(bits[i]);
+  }
   return (
     <p className="text-sm text-m-text-muted mb-2 leading-relaxed" data-testid="data-timestamp">
-      {parts.join(" · ")}
+      {out}
     </p>
   );
 }

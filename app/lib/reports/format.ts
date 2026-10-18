@@ -6,7 +6,7 @@ import type { ValueFormat } from "./types";
 export function money(value: unknown) {
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
-  return formatSignedMoney(n, { compact: Math.abs(n) >= 1000, digits: 0 });
+  return formatSignedMoney(n, { compact: true, digits: 0 });
 }
 
 export function pct(value: unknown, alreadyPercent = false) {

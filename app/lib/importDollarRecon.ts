@@ -752,7 +752,7 @@ async function loadInventoryRow(opts: {
       "inventory",
       "SUM(nte_inventory_value *stock_value)",
       "Inventory Dash warehouse unpivot",
-      "nte_inventory_value is not on Neon."
+      "Inventory valuation is not loaded for this company."
     );
   }
   const cols = colNames(opts.schema.byTable[table] || []);
@@ -771,7 +771,7 @@ async function loadInventoryRow(opts: {
       "inventory",
       "nte_inventory_value stock_value",
       "Inventory Dash warehouse unpivot",
-      "No *stock_value columns on nte_inventory_value."
+      "No stock-value columns were found on the inventory book."
     );
   }
   const tenantCol = pickTenantColumn(cols);
@@ -913,7 +913,7 @@ async function loadGlRow(opts: {
 }): Promise<DollarReconRow> {
   const table = findSchemaTable(opts.schema.byTable, "nte_glb");
   if (!table) {
-    return incompleteGlRow("SUM(nte_glb debits)", "SUM(nte_glb credits)", "Required GL data is missing. nte_glb is not on Neon.");
+    return incompleteGlRow("SUM(nte_glb debits)", "SUM(nte_glb credits)", "Required GL data is missing. The GL book is not loaded for this company.");
   }
   const cols = colNames(opts.schema.byTable[table] || []);
   const tenantCol = pickTenantColumn(cols);
@@ -954,9 +954,9 @@ async function loadGlRow(opts: {
   const yearCol = pickNamedColumn(cols, ["fiscal_year", "year", "fy"]);
   if (!periodCols.length) {
     return incompleteGlRow(
-      "nte_glb debit/credit or perNN_end_bal",
+      "GL debit/credit or period-end balances",
       "Ask Mike GL balance-sheet trial balance",
-      "Required GL data is missing. nte_glb has no debit/credit or period-end balance columns."
+      "Required GL data is missing. The GL book has no debit/credit or period-end balance columns."
     );
   }
 
@@ -1007,7 +1007,7 @@ async function loadGlRow(opts: {
     return glBooksRowFrom({
       debitTotal: null,
       creditTotal: null,
-      erpSource: "nte_glb balance-sheet end bals",
+      erpSource: "GL balance-sheet ending balances",
       askMikeSource: "Ask Mike GL balance-sheet trial balance",
       failed: true,
     });
@@ -1015,7 +1015,7 @@ async function loadGlRow(opts: {
   const rows = queried.rows;
   if (!rows.length) {
     return incompleteGlRow(
-      "nte_glb balance-sheet end bals",
+      "GL balance-sheet ending balances",
       "Ask Mike GL balance-sheet trial balance",
       "Required GL data is missing. No GL rows returned for this tenant."
     );
@@ -1132,7 +1132,7 @@ export async function loadImportDollarRecon(opts: {
       qtyCols: QTY_OPEN_COLS,
       priceCols: NET_PRICE_COLS,
       erpSource: "SUM(nte_so_h.open_amt | ord_val)",
-      askMikeSource: "Open Order Dash SUM(QTY.OPEN × NET.PRICE) on nte_so_d",
+      askMikeSource: "Open Order Dash SUM(QTY.OPEN × NET.PRICE)",
     }),
     loadOpenBookRow({
       query: opts.query,
@@ -1147,7 +1147,7 @@ export async function loadImportDollarRecon(opts: {
       qtyCols: QTY_OPEN_COLS.concat(["QTY.BO"]),
       priceCols: ["PRICE", "NET.PRICE", "UNIT.COST", "unit_cost"],
       erpSource: "SUM(nte_po_h.OPEN.AMT)",
-      askMikeSource: "Purchasing Dash open-qty × price on nte_po_d",
+      askMikeSource: "Purchasing dash open quantity × price",
     }),
     loadGlRow({ query: opts.query, schema: opts.schema, companyTag: companyTag }),
   ]);

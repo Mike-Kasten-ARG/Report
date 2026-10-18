@@ -12,7 +12,7 @@ import {
 export const OPS_WAREHOUSE_QTY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
 
 export const OPS_WAREHOUSE_RULE =
-  "Readiness joins last-90-day invoiced backorders (and live SO backorders) to nte_inventory_status. Exception SKUs are recently backordered with OH=0, avail≤0, or short vs available. Aged rows are open SO lines with QTY.BO still short after 14+ days.";
+  "Readiness compares recent backorders to current warehouse stock. Exception SKUs were recently backordered and now have no on-hand, no available, or not enough stock. Aged rows are open order lines still short after 14+ days.";
 
 export const OPS_WAREHOUSE_CORE_QUERY_CONTRACT = {
   usesRegexpReplace: false,

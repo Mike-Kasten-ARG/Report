@@ -47,7 +47,7 @@ function defaultCell(key: string, value: unknown): string {
   const n = finiteNumber(value);
   if (n != null && (typeof value === "number" || /^-?\d+(\.\d+)?$/.test(String(value).trim()))) {
     if (/amt|amount|sales|gp|ext|value|money|freight|balance|cost|billed|damage|openAmt|shortValue/i.test(key)) {
-      return formatSignedMoney(n, { compact: Math.abs(n) >= 1000, digits: 2 });
+      return formatSignedMoney(n, { compact: true });
     }
     return formatSignedNumber(n, { digits: Math.abs(n) >= 100 ? 0 : 1 });
   }

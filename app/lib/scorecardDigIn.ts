@@ -157,7 +157,7 @@ type WeightedRow = {
 };
 
 function compactMoney(n: number) {
-  return formatMoney(n, { compact: true, digits: 2, empty: "$0" });
+  return formatMoney(n, { compact: true, empty: "$0" });
 }
 
 function signedPct(value: number, unit: string) {

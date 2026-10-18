@@ -42,7 +42,7 @@ function CycleTooltip({ active, payload }: { active?: boolean; payload?: any[] }
       <p className="font-semibold text-white">Invoice {row.orderNum}</p>
       <p className="text-m-text mt-1">{row.customer}</p>
       <p className="text-m-text-muted mt-1">
-        {Number(row.days || 0).toFixed(0)} days · WHSE {row.warehouse || "—"}
+        {Number(row.days || 0).toFixed(0)} days · Warehouse {row.warehouse || "—"}
         {row.writer ? " · " + row.writer : ""}
       </p>
     </div>

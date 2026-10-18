@@ -39,7 +39,7 @@ function GmroiTooltip({ active, payload, tone }: { active?: boolean; payload?: a
     const series = payload[0].dataKey === "variable" ? "Variable Demand" : "Uniform Demand";
     return (
       <div className="rounded-md border border-m-border bg-m-dark px-3 py-2 text-xs shadow-lg">
-        <p className="font-semibold text-white">OVERALL.RANK {row.rank || "—"}</p>
+        <p className="font-semibold text-white">Rank {row.rank || "—"}</p>
         <p className="text-m-text-muted mt-0.5">{series}</p>
         <p className="text-green-400 mt-1.5">Uniform {row.uniformLabel || fmtTurns(row.uniform, false)}</p>
         <p className="text-orange-400">Variable {row.variableLabel || fmtTurns(row.variable, false)}</p>
@@ -52,7 +52,7 @@ function GmroiTooltip({ active, payload, tone }: { active?: boolean; payload?: a
       <p className="font-semibold text-white truncate">
         #{row.skuRank || "—"} {row.label || "Unknown"}
       </p>
-      {row.overallRank ? <p className="text-m-text-muted mt-0.5">OVERALL.RANK {row.overallRank}</p> : null}
+      {row.overallRank ? <p className="text-m-text-muted mt-0.5">Rank {row.overallRank}</p> : null}
       {row.vendor ? <p className="text-m-text-muted truncate">{row.vendor}</p> : null}
       <p className="text-white mt-1.5">GMROI {fmtTurns(value == null ? row.gmroi : Number(value), false)}</p>
       <p className="text-m-text-muted mt-0.5">

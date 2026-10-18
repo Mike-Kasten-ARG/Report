@@ -3,17 +3,20 @@ import { test } from "node:test";
 import {
   formatAsOf,
   formatCard,
+  formatCount,
   formatDate,
   formatDateISO,
   formatDateLong,
   formatDateRange,
   formatDays,
+  formatLocalDateTime,
   formatMoney,
   formatMoneyCompact,
   formatMoneyExact,
   formatMonth,
   formatNumber,
   formatPct,
+  formatShortDate,
   parseDateParts,
   pickAsOfStamp,
   sanitizeCalendarYear,
@@ -36,11 +39,13 @@ test("money never emits $- and supports signed vs accounting", function () {
 
 test("compact money uses consistent K/M precision", function () {
   assert.equal(formatMoneyCompact(48000), "$48K");
+  assert.equal(formatMoneyCompact(25000), "$25K");
   assert.equal(formatMoneyCompact(1250000), "$1.25M");
   assert.equal(formatMoneyCompact(97271139.23), "$97.27M");
   assert.equal(formatMoneyCompact(-48000), "-$48K");
   assert.equal(formatMoneyCompact(-891.95), "-$892");
   assert.equal(formatMoneyCompact(500), "$500");
+  assert.equal(formatMoneyCompact(1456.87), "$1,457");
   assert.equal(String(formatMoneyCompact(-12.5)).indexOf("$-"), -1);
   assert.equal(formatMoneyExact(-891.95), "-$891.95");
   assert.equal(String(formatMoneyExact(-891.95)).indexOf("$-"), -1);
@@ -51,10 +56,42 @@ test("percent, count, days, and card formats stay precise", function () {
   assert.equal(formatPct(18.3, { alreadyPercent: true, digits: 1 }), "18.3%");
   assert.equal(formatNumber(1234), "1,234");
   assert.equal(formatNumber(-40, { digits: 2 }), "-40.00");
+  assert.equal(formatCount(5170), "5,170");
+  assert.equal(formatCount(5170).indexOf("K"), -1);
   assert.equal(formatDays(1), "1 day");
   assert.equal(formatDays(15), "15 days");
   assert.equal(formatCard("accounting", -36.61), "($36.61)");
   assert.equal(formatCard("pct", 0.2), "20.0%");
+});
+
+test("counts stay full integers; compact K/M is for currency only", function () {
+  assert.equal(formatCount(5170), "5,170");
+  assert.equal(formatCount(1400), "1,400");
+  assert.equal(formatCount(2100), "2,100");
+  assert.equal(formatCount(5.17e3), "5,170");
+  assert.equal(String(formatCount(1400)).indexOf("K"), -1);
+  assert.equal(formatNumber(85000), "85,000");
+  assert.equal(formatNumber(170000), "170,000");
+  assert.equal(String(formatCount(5170)).indexOf("K"), -1);
+  assert.equal(formatMoneyCompact(5170), "$5,170");
+  assert.equal(formatMoneyCompact(1456.87), "$1,457");
+  assert.equal(formatMoneyCompact(25000), "$25K");
+  assert.equal(String(formatMoneyCompact(25000)).indexOf(".00K"), -1);
+  assert.equal(formatMoneyCompact(1250000), "$1.25M");
+});
+
+test("formatLocalDateTime shows readable local time, not a raw ISO/GMT string", function () {
+  const stamp = "2026-10-17T23:45:00.000Z";
+  const label = formatLocalDateTime(stamp, "—", "America/New_York");
+  assert.equal(label, "Oct 17, 2026, 7:45 PM");
+  assert.equal(label.indexOf("GMT"), -1);
+  assert.equal(label.indexOf("T23:45"), -1);
+  assert.equal(label.indexOf("2026-10-17T"), -1);
+  const dumped = "Sat Oct 17 2026 23:45:00 GMT+0000 (Coordinated Universal Time)";
+  const fromDump = formatLocalDateTime(dumped, "—", "America/New_York");
+  assert.equal(fromDump, "Oct 17, 2026, 7:45 PM");
+  assert.equal(fromDump.indexOf("GMT"), -1);
+  assert.equal(formatLocalDateTime("2026-10-17"), "Oct 17, 2026");
 });
 
 test("months render as Jan 2024 never 24-01", function () {
@@ -74,6 +111,10 @@ test("dates never leak raw JS Date dumps", function () {
   const dumped = "Tue Mar 04 2025 00:00:00 GMT+0000 (Coordinated Universal Time)";
   assert.equal(formatDate(dumped), "Mar 4, 2025");
   assert.equal(formatDate(dumped).indexOf("GMT"), -1);
+  assert.equal(formatShortDate("2026-08-24"), "Aug 24");
+  assert.equal(formatShortDate("2026-08-24T00:00:00.000Z"), "Aug 24");
+  assert.equal(formatShortDate("Mon Aug 24 2026 00:00:00 GMT+0000 (Coordinated Universal Time)"), "Aug 24");
+  assert.equal(formatShortDate("Mon Aug 24 2026 00:00:00 GMT+0000 (Coordinated Universal Time)").indexOf("GMT"), -1);
   assert.ok(parseDateParts(dumped));
   assert.equal(
     scrubJsDateDumps("Due " + dumped + " before it slips."),

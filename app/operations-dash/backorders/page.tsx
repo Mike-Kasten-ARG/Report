@@ -108,7 +108,7 @@ export default function OpsBackordersPage() {
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
-        <ChartContainer title="Total Backorder Qty by WHSE">
+        <ChartContainer title="Total Backorder Qty by Warehouse">
           <div className="h-64">
             {!(data?.byWarehouse || []).length ? (
               <p className="text-sm text-m-text-muted">No backorder qty for this filter.</p>

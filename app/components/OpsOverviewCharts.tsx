@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import ChartContainer from "./ChartContainer";
 import { compactCount } from "./OpenOrderControls";
+import { formatMonth } from "../lib/format/display";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -31,13 +32,18 @@ export default function OpsOverviewCharts({
   return (
     <>
       <ChartContainer title="Fill & Back Order Rates" loading={!!filling && !(rates || []).length}>
-        <p className="text-[10px] text-m-text-muted mb-2">Y-axis is 0–100%. Power BI’s 400% BO axis is not copied.</p>
+        <p className="text-[10px] text-m-text-muted mb-2">Rates are shown from 0–100%.</p>
         <div className="h-64">
           {!(rates || []).length ? (
             <p className="text-sm text-m-text-muted">No invoice lines for this filter.</p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={rates} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <LineChart
+                data={(rates || []).map(function (row) {
+                  return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth) });
+                })}
+                margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+              >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis dataKey="yearmonth" tick={TICK} />
                 <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
@@ -53,13 +59,18 @@ export default function OpsOverviewCharts({
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-6">
         <ChartContainer title="Avg Order Age" loading={!!filling && !(orderAge || []).length}>
-          <p className="text-[10px] text-m-text-muted mb-2">Average days open by order YearMonth on the live SO extract.</p>
+          <p className="text-[10px] text-m-text-muted mb-2">Average days open by order month on live sales orders.</p>
           <div className="h-64">
             {!(orderAge || []).length ? (
               <p className="text-sm text-m-text-muted">No open orders for this filter.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={orderAge} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <AreaChart
+                  data={(orderAge || []).map(function (row) {
+                    return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth) });
+                  })}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="yearmonth" tick={TICK} />
                   <YAxis tick={TICK} />
@@ -76,7 +87,12 @@ export default function OpsOverviewCharts({
               <p className="text-sm text-m-text-muted">No invoices for this filter.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={invoices} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <AreaChart
+                  data={(invoices || []).map(function (row) {
+                    return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth) });
+                  })}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="yearmonth" tick={TICK} />
                   <YAxis tick={TICK} tickFormatter={(v) => compactCount(Number(v))} />

@@ -6,6 +6,7 @@ import ChartContainer from "../../components/ChartContainer";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
+import { AsOfStamp } from "../../components/LocalTimestamp";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 
@@ -71,7 +72,7 @@ export default function InventoryValuePage() {
         <h1 className="text-2xl font-bold text-white">Inventory Value</h1>
         <div className="flex flex-wrap items-end gap-3">
           <FilterMultiSelect
-            title="OVERALL.RANK"
+            title="Overall Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"
@@ -80,7 +81,7 @@ export default function InventoryValuePage() {
             onChange={(v) => setList("rank", v)}
           />
           <FilterMultiSelect
-            title="PROD#"
+            title="Product"
             values={query.products}
             options={catalogs.products || []}
             allLabel="All products"
@@ -107,7 +108,7 @@ export default function InventoryValuePage() {
             onChange={(v) => setList("priceGroup", v)}
           />
           <FilterMultiSelect
-            title="WHSE"
+            title="Warehouse"
             values={query.warehouses}
             options={catalogs.warehouses || []}
             allLabel="All warehouses"
@@ -116,7 +117,7 @@ export default function InventoryValuePage() {
             onChange={(v) => setList("warehouse", v)}
           />
           <FilterMultiSelect
-            title="PRIMARY.VENDOR"
+            title="Primary Vendor"
             values={query.vendors}
             options={catalogs.vendors || []}
             allLabel="All vendors"
@@ -127,10 +128,10 @@ export default function InventoryValuePage() {
         </div>
       </div>
       <p className="text-sm text-m-text-muted mb-6">
-        {query.rankLabel} · {query.lineLabel} · as of {data?.asOf || "snapshot"}
+        {query.rankLabel} · {query.lineLabel} · <AsOfStamp value={data?.asOf} />
       </p>
       <p className="text-[11px] text-m-text-muted mb-6">
-        Avg / peak weekly demand are unweighted means across distinct products (warehouse qty is summed first). Line and vendor come from invoice history — they are not on the inventory extracts. Tiny product-line slices are grouped as Other.
+        Average and peak weekly demand are unweighted means across distinct products (warehouse quantity is summed first). Line and vendor come from invoice history. Tiny product-line slices are grouped as Other.
       </p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -161,7 +162,7 @@ export default function InventoryValuePage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <ChartContainer title="Total Value by PROD.LINE">
+        <ChartContainer title="Total Value by Product Line">
           <DonutChart
             rows={data?.valueByLine || []}
             format="money"

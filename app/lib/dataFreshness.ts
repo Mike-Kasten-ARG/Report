@@ -415,10 +415,44 @@ async function maxFromTable(opts: {
   }
 }
 
+const SOURCE_LABELS: Array<{ re: RegExp; label: string }> = [
+  { re: /nte_invoice_d/i, label: "Invoice lines" },
+  { re: /nte_invoice/i, label: "Invoices" },
+  { re: /nte_so_/i, label: "Sales orders" },
+  { re: /nte_inventory_status/i, label: "Inventory status" },
+  { re: /nte_inventory/i, label: "Inventory" },
+  { re: /nte_po_receipt/i, label: "Receipts" },
+  { re: /nte_po_/i, label: "Purchase orders" },
+  { re: /nte_accounting_open_ar/i, label: "AR" },
+  { re: /nte_accounting_open_ap/i, label: "AP" },
+  { re: /nte_quotes/i, label: "Quotes" },
+  { re: /nte_glb|nte_gl_/i, label: "GL" },
+  { re: /nte_customer/i, label: "Customers" },
+  { re: /sync_log|watermark|etl_log|load_log|extract_log/i, label: "Sync" },
+];
+
+/** Map a warehouse source/table string to a customer label. Empty if it only named tables. */
+export function freshnessSourceLabel(source: unknown, empty = ""): string {
+  const text = String(source == null ? "" : source).trim();
+  if (!text) return empty;
+  const labels: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < SOURCE_LABELS.length; i++) {
+    if (!SOURCE_LABELS[i].re.test(text)) continue;
+    const label = SOURCE_LABELS[i].label;
+    if (seen[label]) continue;
+    seen[label] = true;
+    labels.push(label);
+  }
+  if (labels.length) return labels.join(", ");
+  if (/nte_|public\.|inform/i.test(text)) return empty;
+  return text;
+}
+
 function domainNote(kind: FreshnessKind | null, missing: boolean) {
-  if (missing) return "This extract table is not on Neon for this tenant.";
-  if (kind === "load" || kind === "watermark") return "Extract load timestamp from Inform NTE → Neon.";
-  if (kind === "as-of") return "No load watermark on this table — latest business date in the extract.";
+  if (missing) return "This book is not loaded for this company.";
+  if (kind === "load" || kind === "watermark") return "Latest load time for this book.";
+  if (kind === "as-of") return "Latest book date — no separate load time on this snapshot.";
   return "";
 }
 
@@ -428,24 +462,30 @@ export function summarizeSource(opts: {
   domains: FreshnessDomainRow[];
 }) {
   if (opts.sourceMode === "empty" || !opts.overall) {
-    return "No Inform NTE load watermark or domain timestamps were found on Neon.";
+    return "No update time was found for this company.";
   }
   if (opts.sourceMode === "watermark") {
-    return "Sync watermark " + opts.overall.source;
+    return "Last successful sync.";
   }
   const refs: string[] = [];
   const seen: Record<string, boolean> = {};
+  function add(source: string) {
+    const label = freshnessSourceLabel(source);
+    if (!label || seen[label]) return;
+    seen[label] = true;
+    refs.push(label);
+  }
   for (let i = 0; i < opts.domains.length; i++) {
     const stamp = opts.domains[i].stamp;
     if (!stamp || stamp.kind !== (opts.sourceMode === "load-column" ? "load" : "as-of")) continue;
-    if (seen[stamp.source]) continue;
-    seen[stamp.source] = true;
-    refs.push(stamp.source);
+    add(stamp.source);
   }
+  add(opts.overall.source);
+  const named = refs.length ? refs.join(", ") : "";
   if (opts.sourceMode === "load-column") {
-    return "MAX of extract load columns: " + (refs.length ? refs.join(", ") : opts.overall.source);
+    return named ? "Latest load time from " + named + "." : "Latest load time.";
   }
-  return "As-of fallback MAX of business dates: " + (refs.length ? refs.join(", ") : opts.overall.source);
+  return named ? "Latest book date from " + named + "." : "Latest book date.";
 }
 
 export async function loadDataFreshness(opts: {

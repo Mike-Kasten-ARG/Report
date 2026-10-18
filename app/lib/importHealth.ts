@@ -351,7 +351,7 @@ export function healthBanner(status: ImportHealthStatus): { tone: "ok" | "stale"
         FRESHNESS_STALE_HOURS +
         " hours, or a job has been running longer than " +
         RUNNING_STALE_HOURS +
-        " hours. Calendar book-through alone is not Fresh. Confirm tonight’s Inform NTE job finished before trusting live dashboards.",
+        " hours. Calendar book-through alone is not Fresh. Confirm tonight’s warehouse sync finished before trusting live dashboards.",
     };
   }
   if (status === "running") {

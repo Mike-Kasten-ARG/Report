@@ -338,14 +338,14 @@ export default function CustomerVarianceSection({
               <span className="text-white/80">{period.priorLabel}</span>
             </p>
           ) : (
-            <p className="text-sm text-m-text-muted mt-1">Invoice line EXT for this customer. Periods labeled after load.</p>
+            <p className="text-sm text-m-text-muted mt-1">Invoice line amount for this customer. Periods labeled after load.</p>
           )}
         </div>
         {total ? (
           <p className="text-[11px] text-m-text-muted">
             {total.products} SKUs · {total.productLines} lines
             {total.invoices ? " · " + total.invoices + " YTD invoices" : ""}
-            {" · LINE.EXT"}
+            {" · Line amount"}
           </p>
         ) : null}
       </div>

@@ -21,8 +21,8 @@ export const RETURNS_CORE_QUERY_CONTRACT = {
   deferChartsAndCatalogs: true,
 };
 
-function todoNote(todos) {
-  return todos.length ? todos.join(" ") : "";
+function todoNote(_todos) {
+  return "";
 }
 
 /**

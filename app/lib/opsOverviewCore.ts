@@ -7,7 +7,7 @@ import { emptyOpsOverviewChrome } from "./opsOverviewMode";
 export const OPS_QTY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
 
 export const OPS_OVERVIEW_RULE =
-  "Fill = qty shipped ÷ qty ordered, clamped 0–100% (not the broken Power BI card). Backorder rate = QTY.BO ÷ ORIG.ORD.QTY. Invoice counts come from nte_invoice_h. Avg order age is days open on the live nte_so_h extract (invoices have no order date).";
+  "Fill rate is quantity shipped ÷ quantity ordered, shown from 0–100%. Backorder rate is quantity backordered ÷ quantity ordered. Invoice counts are booked invoices. Average order age is days open on live sales orders."
 
 export const OPS_CORE_QUERY_CONTRACT = {
   usesRegexpReplace: false,

@@ -100,7 +100,7 @@ export function planUserMappings(opts: {
     if (!slsman) {
       return {
         ok: false,
-        error: "Manager sees the full tenant, but the table keys on slsman. No Inform codes were found on nte_so_h / nte_invoice_h for this tenant.",
+        error: "Manager sees the full tenant, but no salesperson codes were found for this company.",
       };
     }
     return { ok: true, rows: [{ slsman: slsman, role: "manager" }] };
@@ -109,7 +109,7 @@ export function planUserMappings(opts: {
   if (!codes.length) {
     return {
       ok: false,
-      error: "Salesperson needs at least one Inform slsman from nte_so_h / nte_invoice_h. Do not invent codes.",
+      error: "Salesperson needs at least one salesperson code from this company's books. Do not invent codes.",
     };
   }
   const rows: PlannedMappingRow[] = [];

@@ -15,7 +15,8 @@ import { DashPageSkeleton } from "./DashLoadStates";
 import KPICard from "./KPICard";
 import { formatDelta, formatMomValue } from "../lib/mom/format";
 import { monthLabel } from "../lib/mom/clock";
-import { formatDate, formatDateTime } from "../lib/format/display";
+import { formatDate } from "../lib/format/display";
+import { LocalTimestamp } from "./LocalTimestamp";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
@@ -196,7 +197,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
         <div className="bg-m-card border border-m-border rounded-lg p-6 mb-6">
           <p className="text-white font-medium mb-1">No snapshot for {monthLabel(month || (data && data.currentMonthKey) || "")}</p>
           <p className="text-sm text-m-text-muted">
-            Auto-capture runs on the 1st (America/New_York) after the overnight extract, and retries on the 2nd if day-1 was
+            Auto-capture runs on the 1st (America/New_York) after the overnight load, and retries on the 2nd if day-1 was
             missed. Use <span className="text-white">Capture current as this month</span> to freeze live {sectionTitle(section)}{" "}
             KPIs as this month&apos;s snapshot.
           </p>
@@ -209,7 +210,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
             {" · "}
             {selected.captureKind === "backfill" ? "backfill" : "day-1 auto"}
             {" · captured "}
-            {formatDateTime(selected.capturedAt)}
+            <LocalTimestamp value={selected.capturedAt} />
           </p>
 
           {previewHref ? (

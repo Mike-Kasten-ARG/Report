@@ -21,19 +21,17 @@ import Drillable from "../../components/Drillable";
 import { GmroiRankGroupChart } from "../../components/GmroiCharts";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
+import { AsOfStamp } from "../../components/LocalTimestamp";
 import { UiError } from "../../components/UiStates";
+import { formatShortDate } from "../../lib/format/display";
 import { fmtAcct } from "../../lib/glFormat";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function weekLabel(iso: string) {
-  const parts = String(iso || "").split("-");
-  const month = parseInt(parts[1] || "0", 10);
-  const day = parts[2] || "";
-  return (MONTHS[month - 1] || iso) + " " + day;
+  return formatShortDate(iso, String(iso || ""));
 }
 
 function fmtTurns(value: number | null, infinite: boolean) {
@@ -59,7 +57,7 @@ function RankTable({
       <table className="w-full text-xs min-w-[20rem]">
         <thead>
           <tr className="border-b border-m-border text-m-text-muted">
-            <th className="text-left py-1.5 pr-2 font-medium">OVERALL.RANK</th>
+            <th className="text-left py-1.5 pr-2 font-medium">Overall Rank</th>
             <th className="text-right py-1.5 px-2 font-medium">Uniform Demand</th>
             <th className="text-right py-1.5 pl-2 font-medium">Variable Demand</th>
           </tr>
@@ -165,7 +163,7 @@ export default function InventoryOverviewPage() {
         <h1 className="text-2xl font-bold text-white">Inventory</h1>
         <div className="flex flex-wrap items-end gap-3">
           <FilterMultiSelect
-            title="PROD#"
+            title="Product"
             values={query.products}
             options={catalogs.products || []}
             allLabel="All products"
@@ -174,7 +172,7 @@ export default function InventoryOverviewPage() {
             onChange={(v) => setList("product", v)}
           />
           <FilterMultiSelect
-            title="WHSE"
+            title="Warehouse"
             values={query.warehouses}
             options={catalogs.warehouses || []}
             allLabel="All warehouses"
@@ -215,7 +213,7 @@ export default function InventoryOverviewPage() {
             onChange={(v) => setParam("demand", v)}
           />
           <FilterMultiSelect
-            title="OVERALL.RANK"
+            title="Overall Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"
@@ -226,7 +224,7 @@ export default function InventoryOverviewPage() {
         </div>
       </div>
       <p className="text-sm text-m-text-muted mb-6">
-        {query.warehouseLabel} · as of {data?.asOf || "snapshot"} · year/month sidebar ignored (as-of extract, not a dated ledger)
+        {query.warehouseLabel} · <AsOfStamp value={data?.asOf} /> · Current snapshot; month filter doesn't apply
       </p>
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading ranks, cover, and top SKUs…</p> : null}
@@ -241,7 +239,7 @@ export default function InventoryOverviewPage() {
         <KPICard
           title="Products"
           value={Number(kpis.productCount || 0).toLocaleString("en-US")}
-          subtitle="Distinct PROD#"
+          subtitle="Distinct products"
           drilldown={{ dash: "inventory", metric: "invProducts" }}
         />
         <KPICard
@@ -274,7 +272,7 @@ export default function InventoryOverviewPage() {
         <div className="xl:col-span-7">
           <ChartContainer title="Shipped demand (last 12 weeks)">
             <p className="text-[10px] text-m-text-muted mb-2">
-              No forward forecast in NTE_INVENTORY_VALUE / STATUS. This is actual invoice shipments.
+              Actual invoice shipments for the last 12 weeks — not a forecast.
             </p>
             <div className="h-64">
               {!series.length ? (
@@ -305,7 +303,7 @@ export default function InventoryOverviewPage() {
         </div>
         <div className="xl:col-span-5">
           <ChartContainer title="Weeks of cover (SKU count)">
-            <p className="text-[10px] text-m-text-muted mb-2">OH ÷ avg weekly demand. Substitute for the Power BI forecast sparkline.</p>
+            <p className="text-[10px] text-m-text-muted mb-2">On hand ÷ average weekly demand.</p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
@@ -340,7 +338,7 @@ export default function InventoryOverviewPage() {
       <div className="mb-6">
         <ChartContainer title="Inventory Analysis — GMROI by rank (annualized)">
           <p className="text-[10px] text-m-text-muted mb-2">
-            Gross margin return on inventory $ by OVERALL.RANK. Green = Uniform Demand, orange = Variable. Click a bar
+            Gross margin return on inventory $ by rank. Green = Uniform Demand, orange = Variable. Click a bar
             to dig in.
           </p>
           <GmroiRankGroupChart
@@ -368,7 +366,7 @@ export default function InventoryOverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <ChartContainer title="Top 10 Products — OH by PROD#">
+        <ChartContainer title="Top 10 Products — On Hand">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -392,7 +390,7 @@ export default function InventoryOverviewPage() {
             </ResponsiveContainer>
           </div>
         </ChartContainer>
-        <ChartContainer title="Top 10 Products — $ by PROD#">
+        <ChartContainer title="Top 10 Products — Value">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart

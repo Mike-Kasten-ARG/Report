@@ -68,9 +68,9 @@ const EMPTY_MAPPING: Mapping = {
 
 const MAP_FIELDS: { key: Exclude<keyof Mapping, "fieldKind">; label: string; required?: boolean; note: string }[] = [
   { key: "budgetName", label: "Budget", note: "Header name. Skip if you pick an existing budget below." },
-  { key: "fiscalYear", label: "Fiscal year", note: "Matches nte_glb.fiscal_year / ReportingPeriod.fiscalYear." },
-  { key: "glNum", label: "GL account", note: "nte_glb.gl_num / /api/gl glNum" },
-  { key: "groupCode", label: "Group / dimension", note: "nte_glb.group / /api/gl groupCode" },
+  { key: "fiscalYear", label: "Fiscal year", note: "Matches the ledger fiscal year." },
+  { key: "glNum", label: "GL account", note: "General-ledger account number." },
+  { key: "groupCode", label: "Group / dimension", note: "Ledger group or dimension." },
   { key: "field", label: "Field (account or group)", note: "Use when the file has one mixed field column" },
   { key: "glDesc", label: "Description", note: "Optional account name — used to suggest a GL map" },
   { key: "period", label: "Period", note: "1-12, P1-P12, month name, or YYYY-MM. Skip for wide month columns." },

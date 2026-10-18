@@ -104,7 +104,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
                   <Link href={quote.soHref} className="text-m-accent hover:underline">
                     SO {quote.soOrderNum}
                   </Link>
-                  {quote.convertedEntryDate ? " on " + quote.convertedEntryDate : ""}.                   Read-only from the booked sales-order extract.
+                  {quote.convertedEntryDate ? " on " + quote.convertedEntryDate : ""}. Read-only from the booked sales order.
                 </p>
               ) : (
                 <p className="mt-2 text-sm text-m-text-muted">Converted, but no SO order number is on the bridge row.</p>
@@ -140,16 +140,16 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
                   </dd>
                   <p className="mt-0.5 text-xs text-m-text-muted">
                     {bookedSo && !bookedSo.found
-                      ? "SO extract is gone — order $ is unknown, not $0. Conversion still stands."
+                      ? "The sales order is no longer open — order $ is unknown, not $0. Conversion still stands."
                       : bookedSo && bookedSo.found
                         ? "Booked sales-order dollars."
-                        : "SO extract missing — order $ is unknown, not $0."}
+                        : "Sales-order dollars are missing — order $ is unknown, not $0."}
                   </p>
                 </div>
               </dl>
               {bookedSo && !bookedSo.found ? (
                 <p className="mt-2 text-sm text-m-text-muted">
-                  SO {bookedSo.orderNum} is no longer on the open sales-order extract. The conversion still stands.
+                  SO {bookedSo.orderNum} is no longer an open sales order. The conversion still stands.
                 </p>
               ) : null}
             </section>
