@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildGmroi, gmroiExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { GMROI_RULE, parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { demoJson } from "../../../lib/demo/session";
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag });
+    const q = await resolveDemoInventoryQuery(Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag }));
     const format = parseExportFormat(request);
     const bundle = await loadInventoryBundle(companyTag);
 

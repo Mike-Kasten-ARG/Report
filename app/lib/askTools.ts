@@ -36,7 +36,8 @@ import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
-import { loadProductLineCandidates, peekProductLineCandidates } from "./demo/resolveIdentityFilter";
+import { decodeSkuParam } from "./demo/skuAlias";
+import { loadProductLineCandidates, peekProductLineCandidates, peekSkuPrefixCandidates } from "./demo/resolveIdentityFilter";
 import { sessionDemoEnabled } from "./demo/session";
 import {
   applyScorecardWhyDownHouse,
@@ -126,7 +127,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     priceGroup: decodeAskProductLine(overrideFilter(ctx.priceGroup || "", args.priceGroup), ctx.companyTag),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
-    product: overrideFilter(ctx.product || "", args.product),
+    product: decodeAskSku(overrideFilter(ctx.product || "", args.product), ctx.companyTag),
     allowedTabs: ctx.allowedTabs,
     isMaster: ctx.isMaster,
     scope: ctx.scope,
@@ -145,7 +146,20 @@ function scopedVendor(ctx: AskContext, args: Record<string, unknown>) {
 }
 
 function scopedProduct(ctx: AskContext, args: Record<string, unknown>) {
-  return argText(args, "product") || argText(args, "prod") || (ctx.product && ctx.product !== "all" ? String(ctx.product).trim() : "");
+  const raw =
+    argText(args, "product") || argText(args, "prod") || (ctx.product && ctx.product !== "all" ? String(ctx.product).trim() : "");
+  if (!raw) return "";
+  return decodeAskSku(raw, ctx.companyTag);
+}
+
+function decodeAskSku(value: string, companyTag?: string | null): string {
+  const raw = String(value || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return raw;
+  const cached =
+    peekSkuPrefixCandidates(companyTag == null ? null : companyTag) ||
+    peekProductLineCandidates(companyTag == null ? null : companyTag);
+  if (!cached) return raw;
+  return decodeSkuParam(raw, cached);
 }
 
 function scopedProductLine(ctx: AskContext, args: Record<string, unknown>) {

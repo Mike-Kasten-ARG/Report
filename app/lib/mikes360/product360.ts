@@ -325,7 +325,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const sliceCalls = async function () {
     const invReq = scopedRequest(opts.request, "/api/inventory/overview", filters, { prod: product });
     return Promise.all([
-      loadInvoiceDrilldown(invoiceReq, { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
+      loadInvoiceDrilldown(invoiceReq, {
+        salesmanScope: resolve360SalesmanScope(opts.salesmanScope),
+        skuAlreadyDecoded: true,
+      }).catch(function (e: any) {
         return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
       }),
       (async function () {

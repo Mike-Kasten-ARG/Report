@@ -522,6 +522,41 @@ test("product-line filter lists alias values and overlay display labels", functi
   assert.notEqual(payload.productLines[1].label, "ABB");
 });
 
+test("Demo overlay rewrites follow-ups, drill subtitles, SKUs, and descriptions", function () {
+  const payload = applyDemoOverlay({
+    selectedProductLine: "AMAZON",
+    identity: { name: "AMAZON", letter: "A", skus: 2, customers: 1 },
+    mikeBrief: {
+      followUps: [
+        { label: "Line health", question: "How healthy is product line AMAZON and what should I do next?" },
+      ],
+      drivers: ["Top SKU 3M-1700-3/4X60FT"],
+    },
+    subtitle: "2026-01-01 to 2026-10-18 · Product Line: AMAZON",
+    title: "Invoice lines",
+    inventory: {
+      topValue: [{ prod: "3M-1700-3/4X60FT", prodDesc: "3M vinyl tape", value: 99 }],
+    },
+    rows: [
+      { prod: "KRALOY", prodDesc: "KRALOY conduit", salesman: "CHAIM KLEIN", vendor: "RACO", lineExt: 8 },
+      { prod: "MCAL-100", prodDesc: "MCAL fitting", lineExt: 10 },
+    ],
+    hrefs: { lines: "/invoice-dash/drilldown?metric=lines&productLine=AMAZON&product=3M-1700-3/4X60FT" },
+  });
+  const json = JSON.stringify(payload);
+  ["AMAZON", "3M", "KRALOY", "MCAL", "RACO", "CHAIM"].forEach(function (brand) {
+    assert.equal(json.indexOf(brand), -1, "leaked " + brand);
+  });
+  assert.ok(payload.mikeBrief.followUps[0].question.indexOf(overlayProductLineAlias("AMAZON")) >= 0);
+  assert.ok(payload.subtitle.indexOf(overlayProductLineAlias("AMAZON")) >= 0);
+  assert.equal(payload.inventory.topValue[0].prod, overlaySku("3M-1700-3/4X60FT"));
+  assert.equal(payload.rows[0].prod, overlaySku("KRALOY"));
+  const href = decodeURIComponent(payload.hrefs.lines);
+  assert.ok(href.indexOf(overlayProductLineAlias("AMAZON")) >= 0);
+  assert.ok(href.indexOf(overlaySku("3M-1700-3/4X60FT")) >= 0);
+  assert.equal(payload.inventory.topValue[0].value, 99);
+});
+
 test("purchasing top-vendor chart labels overlay; dollars stay real", function () {
   const payload = applyDemoOverlay({
     topVendors: [

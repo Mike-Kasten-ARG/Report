@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildOverview, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag });
+    const q = await resolveDemoInventoryQuery(Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag }));
     const bundle = await loadInventoryBundle(companyTag);
     return demoJson(buildOverview(bundle, q));
   } catch (e: any) {

@@ -1,5 +1,6 @@
 import { isForcedDemoUser } from "./forceFlag";
 import { isDemoProductLineAlias, overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
+import { overlaySkuAlias, rememberedProductLineCodes, skuBrandPrefix } from "./skuAlias";
 import {
   applyCustomerAliasMentions,
   collectCustomerAliasBindings,
@@ -31,7 +32,7 @@ export {
   isLedgerOrCompanyKey,
   normalizeAliasKey,
 } from "./aliases";
-export { overlayProductLinePickerLabel } from "./productLineAlias";
+export { overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
 
 /**
  * Demo Mode overlay (Master toggle or forced customer-demo login).
@@ -398,18 +399,11 @@ export function overlayProductLine(stableId: string): string {
   return demoAlias("productLine", id);
 }
 
-/** Display-only SKU. Filter/href keys stay real at the call site. */
+let overlayCompanyTag: string | null = null;
+
+/** Display SKU: disguise the brand prefix via the product-line CODE (invertible). */
 export function overlaySku(sku: string): string {
-  const raw = str(sku);
-  if (!raw) return raw;
-  const h = demoHash("sku:" + normKey(raw));
-  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const prefix =
-    letters[h % letters.length] +
-    letters[Math.floor(h / letters.length) % letters.length] +
-    letters[Math.floor(h / (letters.length * letters.length)) % letters.length];
-  const digits = raw.match(/(\d{2,})[A-Za-z0-9]*$/);
-  return prefix + "-" + (digits ? digits[1] : String(100 + (h % 900)));
+  return overlaySkuAlias(sku, rememberedProductLineCodes(overlayCompanyTag), overlayCompanyTag);
 }
 
 export function overlayEmail(stableId: string): string {
@@ -479,13 +473,14 @@ type IdentityReplace = {
   fakeByRaw: Map<string, string>;
 };
 
-function rememberIdentityName(state: IdentityDictState, raw: unknown, fake: string) {
+function rememberIdentityName(state: IdentityDictState, raw: unknown, fake: string, minLen = 4) {
   const name = str(raw);
-  if (name.length < 4) return;
+  if (name.length < minLen) return;
   if (/^\d+$/.test(name)) return;
   const lower = name.toLowerCase();
   if (lower === "unknown" || lower === "all" || lower === "open ar") return;
   if (isDemoCompanyDisplayName(name) || isDemoSalesmanDisplayName(name)) return;
+  if (isDemoProductLineAlias(name)) return;
   const mapped = str(fake);
   if (!mapped || mapped === name) return;
   const existing = state.byRaw.get(name);
@@ -496,6 +491,19 @@ function rememberIdentityName(state: IdentityDictState, raw: unknown, fake: stri
   }
   state.byRaw.set(name, state.entries.length);
   state.entries.push({ raw: name, fake: mapped });
+}
+
+function rememberProductLineCode(state: IdentityDictState, raw: unknown) {
+  const name = str(raw);
+  if (!name || isDemoProductLineAlias(name)) return;
+  rememberIdentityName(state, name, overlayProductLineAlias(name), 2);
+}
+
+function rememberSkuPrefixes(state: IdentityDictState, raw: unknown) {
+  const sku = str(raw);
+  if (!sku) return;
+  const prefix = skuBrandPrefix(sku);
+  if (prefix) rememberProductLineCode(state, prefix);
 }
 
 function rememberCustomerName(state: IdentityDictState, raw: unknown, stableId?: string) {
@@ -509,7 +517,12 @@ function rememberCustomerName(state: IdentityDictState, raw: unknown, stableId?:
  * stamp nteCustomerId + accountName: mentions keep overlayCustomerName(id).
  */
 function collectIdentityDictionary(data: unknown, state?: IdentityDictState): IdentityDictEntry[] {
+  const created = !state;
   const out = state || { entries: [], byRaw: new Map<string, number>() };
+  if (created) {
+    const remembered = rememberedProductLineCodes(overlayCompanyTag);
+    for (let r = 0; r < remembered.length; r++) rememberProductLineCode(out, remembered[r]);
+  }
   if (data == null || isDateValue(data)) return out.entries;
   if (Array.isArray(data)) {
     for (let i = 0; i < data.length; i++) collectIdentityDictionary(data[i], out);
@@ -551,6 +564,20 @@ function collectIdentityDictionary(data: unknown, state?: IdentityDictState): Id
   if (typeof obj.vendorName === "string") {
     rememberIdentityName(out, obj.vendorName, overlayVendorName(str(obj.vendor) || obj.vendorName));
   }
+  if (typeof obj.vendor === "string" && !looksLikeCustNum(obj.vendor)) {
+    rememberIdentityName(out, obj.vendor, overlayVendorName(obj.vendor), 2);
+  }
+  if (typeof obj.productLine === "string") rememberProductLineCode(out, obj.productLine);
+  if (typeof obj.prodLine === "string") rememberProductLineCode(out, obj.prodLine);
+  if (typeof obj.priceGroup === "string") rememberProductLineCode(out, obj.priceGroup);
+  if (typeof obj.selectedProductLine === "string") rememberProductLineCode(out, obj.selectedProductLine);
+  if (typeof obj.name === "string" && (isProductLineIdentity(obj) || obj.selectedProductLine != null || obj.productLine != null)) {
+    rememberProductLineCode(out, obj.name);
+  }
+  if (typeof obj.prod === "string") rememberSkuPrefixes(out, obj.prod);
+  if (typeof obj.product === "string") rememberSkuPrefixes(out, obj.product);
+  if (typeof obj.sku === "string") rememberSkuPrefixes(out, obj.sku);
+  if (typeof obj.prodDesc === "string") rememberSkuPrefixes(out, obj.prodDesc);
   if (isStringArray(obj.customers)) {
     for (let i = 0; i < obj.customers.length; i++) rememberCustomerName(out, obj.customers[i]);
   }
@@ -634,8 +661,10 @@ function compileIdentityReplace(dict: IdentityDictEntry[]): IdentityReplace | nu
   const fakeByRaw = new Map<string, string>();
   const parts: string[] = [];
   for (let i = 0; i < sorted.length; i++) {
-    fakeByRaw.set(sorted[i].raw, sorted[i].fake);
-    parts.push(escapeRegExp(sorted[i].raw));
+    const raw = sorted[i].raw;
+    fakeByRaw.set(raw, sorted[i].fake);
+    const escaped = escapeRegExp(raw);
+    parts.push(raw.length < 4 ? "(?<![A-Za-z0-9$])" + escaped + "(?![A-Za-z0-9])" : escaped);
   }
   return { re: new RegExp(parts.join("|"), "g"), fakeByRaw: fakeByRaw };
 }
@@ -904,6 +933,22 @@ function overlayHrefIdentity(value: string): string {
     );
     changed = true;
   }
+  const skuKeys = ["product", "prod", "sku"];
+  for (let s = 0; s < skuKeys.length; s++) {
+    const skuVal = params.get(skuKeys[s]);
+    if (!skuVal) continue;
+    params.set(
+      skuKeys[s],
+      skuVal
+        .split(",")
+        .map(function (part) {
+          return overlaySku(part);
+        })
+        .filter(Boolean)
+        .join(",")
+    );
+    changed = true;
+  }
   if (!changed) return raw;
   const qs = params.toString();
   return qs ? path + "?" + qs : path;
@@ -1071,6 +1116,11 @@ const PROSE_KEYS: Record<string, true> = {
   why: true,
   subtitle: true,
   description: true,
+  prodDesc: true,
+  prod_desc: true,
+  question: true,
+  metric: true,
+  prompt: true,
 };
 
 const EMAIL_KEYS: Record<string, true> = {
@@ -1595,9 +1645,14 @@ function overlayRecord(
         continue;
       }
     }
-    if (key === "sku" && typeof value === "string" && value.trim()) {
-      if (str(obj.product) || (str(obj.key) && str(obj.key) !== value)) {
-        out[key] = overlaySku(value);
+    if ((key === "sku" || key === "prod") && typeof value === "string" && value.trim()) {
+      out[key] = overlaySku(value);
+      continue;
+    }
+    if (key === "product" && typeof value === "string" && value.trim()) {
+      const rawProduct = str(value);
+      if (rawProduct && rawProduct !== "bi" && rawProduct !== "crm" && rawProduct !== "collections") {
+        out[key] = overlaySku(rawProduct);
         continue;
       }
     }
@@ -1630,14 +1685,25 @@ function walkDemoOverlay<T>(data: T, parentCustId?: string, parentAccountName?: 
  * free-text (Brief drivers/text, detail, why) using identities harvested from
  * subject/stamp/catalogs. Mentions of a stamped account keep overlayCustomerName(id).
  */
-export function applyDemoOverlay<T>(data: T, parentCustId?: string, parentAccountName?: string): T {
-  const bindings = collectCustomerAliasBindings(data);
-  if (parentCustId && parentAccountName) {
-    collectCustomerAliasBindings({ cust: parentCustId, name: parentAccountName }, bindings);
+export function applyDemoOverlay<T>(
+  data: T,
+  parentCustId?: string,
+  parentAccountName?: string,
+  companyTag?: string | null
+): T {
+  const prevTag = overlayCompanyTag;
+  overlayCompanyTag = companyTag == null ? null : String(companyTag);
+  try {
+    const bindings = collectCustomerAliasBindings(data);
+    if (parentCustId && parentAccountName) {
+      collectCustomerAliasBindings({ cust: parentCustId, name: parentAccountName }, bindings);
+    }
+    return withCustomerAliasBindings(bindings, function () {
+      const overlaid = walkDemoOverlay(data, parentCustId, parentAccountName);
+      const compiled = compileIdentityReplace(collectIdentityDictionary(data));
+      return applyIdentityDictionary(overlaid, compiled) as T;
+    });
+  } finally {
+    overlayCompanyTag = prevTag;
   }
-  return withCustomerAliasBindings(bindings, function () {
-    const overlaid = walkDemoOverlay(data, parentCustId, parentAccountName);
-    const compiled = compileIdentityReplace(collectIdentityDictionary(data));
-    return applyIdentityDictionary(overlaid, compiled) as T;
-  });
 }
