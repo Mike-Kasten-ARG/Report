@@ -19,6 +19,7 @@ import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
 import { resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
 import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
 import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
+import { expireSignedOutMarkerInStore, jwtMayWriteDemoCookie } from "./app/lib/auth/signOutCookies";
 import { cookies } from "next/headers";
 
 function membershipRoleForTenant(memberships: MembershipTenant[], tenantId: string | null) {
@@ -246,6 +247,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     ...authConfig.callbacks,
     async jwt({ token, user, trigger, session }) {
       if (user) {
+        try {
+          expireSignedOutMarkerInStore(cookies());
+        } catch {
+          /* GET / pages cannot always mutate cookies */
+        }
         token.userId = user.userId;
         token.username = user.username;
         token.isMaster = user.isMaster;
@@ -275,7 +281,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         cookieValue: readDemoCookieRaw(),
       });
       token.demoMode = resolved.demoMode;
-      if (resolved.shouldWriteCookie) writeDemoCookie(resolved.demoMode);
+      if (
+        resolved.shouldWriteCookie &&
+        jwtMayWriteDemoCookie({
+          hasUser: !!user,
+          trigger: trigger,
+          userId: token.userId,
+          username: token.username,
+        })
+      ) {
+        writeDemoCookie(resolved.demoMode);
+      }
       if (trigger === "update" && session && typeof session === "object") {
         if (!("tenantId" in session)) return token;
         const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
