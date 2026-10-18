@@ -20,6 +20,7 @@ import {
   classifyGlBooksVariance,
   glBooksStatusLabel,
   glBooksVariance,
+  moneyToCents,
   type DollarReconStatus,
 } from "./importDollarRecon";
 import { latestActualsFiscalPeriod } from "./glAsOf";
@@ -931,6 +932,11 @@ export function buildStatement(opts: {
   };
 }
 
+function centsMoney(n: number) {
+  const v = moneyToCents(n) / 100;
+  return v === 0 ? 0 : v;
+}
+
 function emptyRecon(status: DollarReconStatus, note: string): StatementRecon {
   return {
     status: status,
@@ -965,7 +971,7 @@ function bsRecon(
         : "Assets do not equal liabilities + equity + current-year net income within 0.1%.",
     netIncome: ni,
     incomeSummary: le,
-    difference: books.variance,
+    difference: centsMoney(books.variance),
     differencePct: books.percent,
   };
 }
@@ -994,7 +1000,7 @@ function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): Sta
         : "Net income does not tie to Income Summary within 0.1%. Open Mapping to place unmapped or misclassified accounts.",
     netIncome: ni,
     incomeSummary: incomeSummaryYtd,
-    difference: ni - incomeSummaryYtd,
+    difference: centsMoney(ni - incomeSummaryYtd),
     differencePct: books.percent,
   };
 }
