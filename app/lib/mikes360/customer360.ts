@@ -91,7 +91,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     };
   }
 
-  const scorecardExtra = { customer: customer, single: "1" };
+  // Selection only — score against the same full peer book as the customer scorecard.
+  const scorecardExtra = { customer: customer };
   const invoiceReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "invoice",
     metric: "invoices",

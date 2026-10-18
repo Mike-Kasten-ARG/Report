@@ -3,8 +3,11 @@ import { NextResponse } from "next/server";
 import {
   CUSTOMER_SCORE_METRIC_IDS,
   buildCustomerScore,
+  customerPeerPercentiles,
   parseCustomerScoreWeightsFromSearch,
   percentileRank,
+  pickSelectedCustomerScorecard,
+  scoreCustomerPeerBook,
   type CustomerScoreMetricId,
 } from "../../lib/customerScorecard";
 import { getSql, parseYearMonth } from "../../lib/db";
@@ -93,8 +96,9 @@ export async function GET(request: Request) {
     scanStart = minIso(scanStart, trendBounds.start);
     scanEnd = maxIso(scanEnd, trendBounds.end);
     const customer = emptyToNull(searchParams.get("customer"));
-    const singleOnly = searchParams.get("single") === "1";
-    const customerMatch = singleOnly ? customer : null;
+    // Always score the full filter-matched book, then pick `customer`. Shrinking
+    // SQL to one row made Customer 360 rank that account 1 of 1.
+    const customerMatch = null;
     const weights = parseCustomerScoreWeightsFromSearch(searchParams);
     const w0s = windows[0].start;
     const w0e = windows[0].end;
@@ -334,72 +338,16 @@ export async function GET(request: Request) {
     }
 
     const keys = Object.keys(peers);
-    const salesVals: number[] = [];
-    const gpVals: number[] = [];
-    const growthVals: number[] = [];
-    const onTimeVals: number[] = [];
-    const conversionVals: number[] = [];
-
-    for (let i = 0; i < keys.length; i++) {
-      const row = peers[keys[i]];
-      if (row.sales > 0) salesVals.push(row.sales);
-      if (row.gpPct != null && row.sales >= 1000) gpVals.push(row.gpPct);
-      if (row.ytd !== 0 || row.lytd !== 0) growthVals.push(row.growth);
-      if (row.onTimePct != null && row.paid >= 3) onTimeVals.push(row.onTimePct);
-      if (row.conversionPct != null && row.quotes >= 3) conversionVals.push(row.conversionPct);
-    }
-
-    const salesSorted = collect(salesVals);
-    const gpSorted = collect(gpVals);
-    const growthSorted = collect(growthVals);
-    const onTimeSorted = collect(onTimeVals);
-    const conversionSorted = collect(conversionVals);
+    const peerList = [];
+    for (let i = 0; i < keys.length; i++) peerList.push(peers[keys[i]]);
+    const book = scoreCustomerPeerBook(peerList, weights);
+    const scored = book.scored;
+    const byScore = book.byScore;
+    const peerCounts = book.peerCounts;
 
     function percentilesFor(row: PeerRow): Record<CustomerScoreMetricId, number | null> {
-      return {
-        sales: row.sales > 0 && salesSorted.length ? percentileRank(salesSorted, row.sales) : null,
-        gpPct: row.gpPct != null && gpSorted.length ? percentileRank(gpSorted, row.gpPct) : null,
-        growth: (row.ytd !== 0 || row.lytd !== 0) && growthSorted.length ? percentileRank(growthSorted, row.growth) : null,
-        onTime: row.onTimePct != null && onTimeSorted.length ? percentileRank(onTimeSorted, row.onTimePct) : null,
-        conversion: row.conversionPct != null && conversionSorted.length ? percentileRank(conversionSorted, row.conversionPct) : null,
-      };
+      return customerPeerPercentiles(row, book.metricValues);
     }
-
-    const peerCounts: Record<CustomerScoreMetricId, number> = {
-      sales: salesSorted.length,
-      gpPct: gpSorted.length,
-      growth: growthSorted.length,
-      onTime: onTimeSorted.length,
-      conversion: conversionSorted.length,
-    };
-
-    const scored: { cust: string; name: string; sales: number; score: number }[] = [];
-    for (let i = 0; i < keys.length; i++) {
-      const row = peers[keys[i]];
-      const built = buildCustomerScore({
-        percentiles: percentilesFor(row),
-        weights: weights,
-        peers: peerCounts,
-        raw: {
-          sales: row.sales,
-          gpPct: row.gpPct,
-          growth: row.growthPct != null ? row.growthPct : row.growth,
-          onTime: row.onTimePct,
-          conversion: row.conversionPct,
-        },
-      });
-      scored.push({ cust: row.cust, name: row.name, sales: row.sales, score: built.score });
-    }
-
-    scored.sort(function (a, b) {
-      if (b.sales !== a.sales) return b.sales - a.sales;
-      return a.name < b.name ? -1 : 1;
-    });
-
-    const byScore = scored.slice().sort(function (a, b) {
-      if (b.score !== a.score) return b.score - a.score;
-      return b.sales - a.sales;
-    });
 
     const format = parseExportFormat(request);
     if (format) {
@@ -450,10 +398,8 @@ export async function GET(request: Request) {
       });
     }
 
-    let selectedKey = customer;
-    if (!selectedKey || !peers[selectedKey]) {
-      selectedKey = scored.length ? scored[0].cust : null;
-    }
+    const picked = pickSelectedCustomerScorecard(book, customer);
+    const selectedKey = picked ? picked.selected.cust : null;
 
     const customers = scored.map(function (row) {
       return { cust: row.cust, name: row.name };
@@ -531,11 +477,11 @@ export async function GET(request: Request) {
     const momHint = "Last month compares this calendar month to the prior calendar month.";
     const sixHint = "Last 6 months compares this calendar month to the score from 6 months ago.";
 
-    if (!selectedKey || !peers[selectedKey]) {
+    if (!picked || !selectedKey || !peers[selectedKey]) {
       return demoJson({
         weights: weights,
         vsLabel: ytd.vsLabel,
-        peers: keys.length,
+        peers: book.peers,
         customers: customers,
         selected: null,
         mom: { delta: null, priorScore: null, priorLabel: null, hint: momHint },
@@ -546,27 +492,8 @@ export async function GET(request: Request) {
     }
 
     const selectedRow = peers[selectedKey];
-    const selectedPct = percentilesFor(selectedRow);
-    const built = buildCustomerScore({
-      percentiles: selectedPct,
-      weights: weights,
-      peers: peerCounts,
-      raw: {
-        sales: selectedRow.sales,
-        gpPct: selectedRow.gpPct,
-        growth: selectedRow.growthPct != null ? selectedRow.growthPct : selectedRow.growth,
-        onTime: selectedRow.onTimePct,
-        conversion: selectedRow.conversionPct,
-      },
-    });
-
-    let rank = 0;
-    for (let i = 0; i < byScore.length; i++) {
-      if (byScore[i].cust === selectedKey) {
-        rank = i + 1;
-        break;
-      }
-    }
+    const built = picked.selected;
+    const rank = picked.rank;
 
     const metrics: Record<string, any> = {};
     for (let i = 0; i < CUSTOMER_SCORE_METRIC_IDS.length; i++) {
@@ -591,7 +518,7 @@ export async function GET(request: Request) {
     return demoJson({
       weights: weights,
       vsLabel: ytd.vsLabel,
-      peers: keys.length,
+      peers: book.peers,
       customers: customers,
       selected: {
         cust: selectedRow.cust,

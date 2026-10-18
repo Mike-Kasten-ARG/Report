@@ -305,6 +305,185 @@ export function buildCustomerScore(options: {
   };
 }
 
+/** Facts the customer scorecard and Customer 360 both rank against. */
+export type CustomerPeerScoreFacts = {
+  cust: string;
+  name: string;
+  sales: number;
+  gpPct: number | null;
+  ytd: number;
+  lytd: number;
+  growth: number;
+  growthPct: number | null;
+  onTimePct: number | null;
+  paid: number;
+  conversionPct: number | null;
+  quotes: number;
+};
+
+export type ScoredCustomerPeer = {
+  cust: string;
+  name: string;
+  sales: number;
+  score: number;
+  usableWeight: number;
+  metrics: Record<CustomerScoreMetricId, CustomerScoreMetricResult>;
+};
+
+export type CustomerPeerMetricValues = {
+  sales: number[];
+  gpPct: number[];
+  growth: number[];
+  onTime: number[];
+  conversion: number[];
+};
+
+export type CustomerPeerBook = {
+  scored: ScoredCustomerPeer[];
+  byScore: ScoredCustomerPeer[];
+  peerCounts: Record<CustomerScoreMetricId, number>;
+  metricValues: CustomerPeerMetricValues;
+  peers: number;
+};
+
+function collectSorted(values: number[]) {
+  return values.slice().sort(function (a, b) {
+    return a - b;
+  });
+}
+
+/** Percentiles versus the full peer book — never a one-row subset. */
+export function customerPeerPercentiles(
+  row: CustomerPeerScoreFacts,
+  metricValues: CustomerPeerMetricValues
+): Record<CustomerScoreMetricId, number | null> {
+  return {
+    sales: row.sales > 0 && metricValues.sales.length ? percentileRank(metricValues.sales, row.sales) : null,
+    gpPct: row.gpPct != null && metricValues.gpPct.length ? percentileRank(metricValues.gpPct, row.gpPct) : null,
+    growth:
+      (row.ytd !== 0 || row.lytd !== 0) && metricValues.growth.length
+        ? percentileRank(metricValues.growth, row.growth)
+        : null,
+    onTime:
+      row.onTimePct != null && metricValues.onTime.length ? percentileRank(metricValues.onTime, row.onTimePct) : null,
+    conversion:
+      row.conversionPct != null && metricValues.conversion.length
+        ? percentileRank(metricValues.conversion, row.conversionPct)
+        : null,
+  };
+}
+
+function peerMetricValues(peers: CustomerPeerScoreFacts[]): CustomerPeerMetricValues {
+  const salesVals: number[] = [];
+  const gpVals: number[] = [];
+  const growthVals: number[] = [];
+  const onTimeVals: number[] = [];
+  const conversionVals: number[] = [];
+  for (let i = 0; i < peers.length; i++) {
+    const row = peers[i];
+    if (row.sales > 0) salesVals.push(row.sales);
+    if (row.gpPct != null && row.sales >= 1000) gpVals.push(row.gpPct);
+    if (row.ytd !== 0 || row.lytd !== 0) growthVals.push(row.growth);
+    if (row.onTimePct != null && row.paid >= 3) onTimeVals.push(row.onTimePct);
+    if (row.conversionPct != null && row.quotes >= 3) conversionVals.push(row.conversionPct);
+  }
+  return {
+    sales: collectSorted(salesVals),
+    gpPct: collectSorted(gpVals),
+    growth: collectSorted(growthVals),
+    onTime: collectSorted(onTimeVals),
+    conversion: collectSorted(conversionVals),
+  };
+}
+
+/**
+ * Score every customer against the same peer population the scorecard uses.
+ * Callers must pass the full filter-matched book, then pick the selected row.
+ */
+export function scoreCustomerPeerBook(
+  peers: CustomerPeerScoreFacts[],
+  weights: CustomerScoreWeights
+): CustomerPeerBook {
+  const metricValues = peerMetricValues(peers);
+  const peerCounts: Record<CustomerScoreMetricId, number> = {
+    sales: metricValues.sales.length,
+    gpPct: metricValues.gpPct.length,
+    growth: metricValues.growth.length,
+    onTime: metricValues.onTime.length,
+    conversion: metricValues.conversion.length,
+  };
+
+  const scored: ScoredCustomerPeer[] = [];
+  for (let i = 0; i < peers.length; i++) {
+    const row = peers[i];
+    const built = buildCustomerScore({
+      percentiles: customerPeerPercentiles(row, metricValues),
+      weights: weights,
+      peers: peerCounts,
+      raw: {
+        sales: row.sales,
+        gpPct: row.gpPct,
+        growth: row.growthPct != null ? row.growthPct : row.growth,
+        onTime: row.onTimePct,
+        conversion: row.conversionPct,
+      },
+    });
+    scored.push({
+      cust: row.cust,
+      name: row.name,
+      sales: row.sales,
+      score: built.score,
+      usableWeight: built.usableWeight,
+      metrics: built.metrics,
+    });
+  }
+
+  scored.sort(function (a, b) {
+    if (b.sales !== a.sales) return b.sales - a.sales;
+    return a.name < b.name ? -1 : 1;
+  });
+
+  const byScore = scored.slice().sort(function (a, b) {
+    if (b.score !== a.score) return b.score - a.score;
+    return b.sales - a.sales;
+  });
+
+  return {
+    scored: scored,
+    byScore: byScore,
+    peerCounts: peerCounts,
+    metricValues: metricValues,
+    peers: peers.length,
+  };
+}
+
+/** Selected customer's row in the already-ranked full book. Rank M is the peer count. */
+export function pickSelectedCustomerScorecard(
+  book: CustomerPeerBook,
+  selectedKey: string | null | undefined
+): { selected: ScoredCustomerPeer; rank: number; peers: number } | null {
+  const key = selectedKey ? String(selectedKey).trim() : "";
+  let selected: ScoredCustomerPeer | null = null;
+  if (key) {
+    for (let i = 0; i < book.byScore.length; i++) {
+      if (book.byScore[i].cust === key) {
+        selected = book.byScore[i];
+        break;
+      }
+    }
+  }
+  if (!selected) selected = book.scored.length ? book.scored[0] : null;
+  if (!selected) return null;
+  let rank = 0;
+  for (let i = 0; i < book.byScore.length; i++) {
+    if (book.byScore[i].cust === selected.cust) {
+      rank = i + 1;
+      break;
+    }
+  }
+  return { selected: selected, rank: rank, peers: book.peers };
+}
+
 function emptyMetric(id: CustomerScoreMetricId): CustomerScoreMetricResult {
   return {
     id: id,
