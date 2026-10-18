@@ -48,7 +48,7 @@ export type ArStore = {
   }): Promise<ArEmailLog>;
   findEmailByInvoice(invoiceId: string): Promise<ArEmailLog | null>;
   findEmailById(id: string): Promise<ArEmailLog | null>;
-  claimEmailLog(id: string): Promise<ArEmailLog | null>;
+  claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]): Promise<ArEmailLog | null>;
   saveEmailLog(row: ArEmailLog): Promise<ArEmailLog>;
   listSendableEmails(): Promise<ArEmailLog[]>;
   listDeliveryRefreshBatch(limit: number): Promise<ArEmailLog[]>;
@@ -224,9 +224,18 @@ export function createPostgresStore(): ArStore {
       });
     },
     async insertEmailLog(input) {
+      const existing = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [input.invoice_id]);
+      if (existing[0]) {
+        const rows = await sqlQuery(
+          "UPDATE mcubed_ar_email_log SET to_email = $2, status = $3, error = $4 WHERE invoice_id = $1 RETURNING *",
+          [input.invoice_id, input.to_email, input.status, input.error || null]
+        );
+        writes += 1;
+        return mapEmail(rows[0] || existing[0]);
+      }
       const id = randomUUID();
       const rows = await sqlQuery(
-        "INSERT INTO mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at) VALUES ($1, $2, $3, $4, $5, NULL, $6, 0, NULL, NULL, NULL) RETURNING *",
+        "INSERT INTO mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at) VALUES ($1, $2, $3, $4, $5, NULL, $6, 0, NULL, NULL, NULL) ON CONFLICT (idempotency_key) DO UPDATE SET to_email = EXCLUDED.to_email, status = EXCLUDED.status, error = EXCLUDED.error RETURNING *",
         [id, input.invoice_id, input.to_email, emailIdempotencyKey(input.invoice_id), input.status, input.error || null]
       );
       writes += 1;
@@ -243,10 +252,11 @@ export function createPostgresStore(): ArStore {
       const rows = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE id = $1", [id]);
       return rows[0] ? mapEmail(rows[0]) : null;
     },
-    async claimEmailLog(id: string) {
+    async claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]) {
+      const allowed = fromStatuses && fromStatuses.length ? fromStatuses : (["pending", "failed"] as ArEmailStatus[]);
       const rows = await sqlQuery(
-        "UPDATE mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1 WHERE id = $1 AND status IN ('pending', 'failed') RETURNING *",
-        [id]
+        "UPDATE mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1 WHERE id = $1 AND status = ANY($2::text[]) RETURNING *",
+        [id, allowed]
       );
       if (!rows[0]) return null;
       writes += 1;
@@ -378,6 +388,17 @@ export function createMemoryStore(seed?: {
       return row;
     },
     async insertEmailLog(input) {
+      for (let i = 0; i < state.emails.length; i++) {
+        if (state.emails[i].invoice_id !== input.invoice_id) continue;
+        state.emails[i] = {
+          ...state.emails[i],
+          to_email: input.to_email,
+          status: input.status,
+          error: input.error || (input.status === "held" ? HELD_CPO_LABEL : null),
+        };
+        state.writes += 1;
+        return cloneEmail(state.emails[i]);
+      }
       const row: ArEmailLog = {
         id: randomUUID(),
         invoice_id: input.invoice_id,
@@ -407,11 +428,12 @@ export function createMemoryStore(seed?: {
       }
       return null;
     },
-    async claimEmailLog(id: string) {
+    async claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]) {
+      const allowed = fromStatuses && fromStatuses.length ? fromStatuses : (["pending", "failed"] as ArEmailStatus[]);
       for (let i = 0; i < state.emails.length; i++) {
         const row = state.emails[i];
         if (row.id !== id) continue;
-        if (row.status !== "pending" && row.status !== "failed") return null;
+        if (allowed.indexOf(row.status) < 0) return null;
         row.status = "sending";
         row.attempts += 1;
         state.writes += 1;

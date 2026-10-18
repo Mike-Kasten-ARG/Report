@@ -507,6 +507,149 @@ test("nextInvoiceNumber claims via tagged-template UPDATE RETURNING", async func
   assert.equal(await nextInvoiceNumber(tx), "MCBI-000002");
 });
 
+test("one email_log row per invoice even after rerun and explicit send", async function () {
+  const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
+  const fetchMock = mockFetch();
+  const first = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  const again = await sendInvoiceExplicit({
+    invoiceId: first.created[0].id,
+    store: store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(store.state.emails.length, 1);
+  assert.equal(again.ok, false);
+  if (!again.ok) assert.equal(again.status, 409);
+});
+
+test("claim-time gate re-check holds a pending row when AUTOSEND is off", async function () {
+  const invoice = {
+    id: "inv-pending",
+    source: "template" as const,
+    tenant_id: "tenant-mg",
+    customer_name: "MG",
+    customer_key: "tenant-mg",
+    mcbi_number: "MCBI-000001",
+    external_inv_no: null,
+    amount_cents: 240000,
+    invoice_date: "2026-10-18",
+    period_start: "2026-10-18",
+    period_end: "2027-01-17",
+    template_id: "tmpl-mg",
+    status: "open" as const,
+    paid_date: null,
+    paid_ledger_id: null,
+  };
+  const store = createMemoryStore({
+    templates: [mgTemplate()],
+    invoices: [invoice],
+    emails: [
+      {
+        id: "em-pending",
+        invoice_id: invoice.id,
+        to_email: TEST_TO,
+        idempotency_key: "mcubed-ar-" + invoice.id,
+        status: "pending",
+        resend_id: null,
+        error: null,
+        attempts: 0,
+        sent_at: null,
+        delivery_status: null,
+        delivery_checked_at: null,
+      },
+    ],
+    nextNo: 2,
+  });
+  const fetchMock = mockFetch();
+  const result = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: { ...sendEnv(), MCUBED_AR_AUTOSEND: "" },
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.created.length, 0);
+  assert.equal(result.sent.length, 0);
+  assert.equal(result.heldEmails.length, 1);
+  assert.equal(result.heldEmails[0].status, "held");
+  assert.equal(store.state.emails.length, 1);
+  assert.equal(
+    fetchMock.calls.filter(function (row) {
+      return row.method === "POST";
+    }).length,
+    0
+  );
+});
+
+test("explicit send may claim a held row once the allowlist passes", async function () {
+  const invoice = {
+    id: "inv-held",
+    source: "manual" as const,
+    tenant_id: "tenant-mg",
+    customer_name: "MG",
+    customer_key: "tenant-mg",
+    mcbi_number: "MCBI-000009",
+    external_inv_no: "EXT-1",
+    amount_cents: 240000,
+    invoice_date: "2026-10-18",
+    period_start: "2026-10-18",
+    period_end: "2027-01-17",
+    template_id: "tmpl-mg",
+    status: "open" as const,
+    paid_date: null,
+    paid_ledger_id: null,
+  };
+  const store = createMemoryStore({
+    templates: [mgTemplate()],
+    invoices: [invoice],
+    emails: [
+      {
+        id: "em-held",
+        invoice_id: invoice.id,
+        to_email: TEST_TO,
+        idempotency_key: "mcubed-ar-" + invoice.id,
+        status: "held",
+        resend_id: null,
+        error: HELD_CPO_LABEL,
+        attempts: 0,
+        sent_at: null,
+        delivery_status: null,
+        delivery_checked_at: null,
+      },
+    ],
+    nextNo: 10,
+  });
+  const fetchMock = mockFetch();
+  const result = await sendInvoiceExplicit({
+    invoiceId: invoice.id,
+    store: store,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.email.status, "sent");
+    assert.equal(result.email.resend_id, "re_test_1");
+  }
+  assert.equal(store.state.emails.length, 1);
+  assert.equal(
+    fetchMock.calls.filter(function (row) {
+      return row.method === "POST";
+    }).length,
+    1
+  );
+});
+
 test("wiring: no B schema ALTER, cron, admin guard, and PR A shims", function () {
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/schema.sql")), false);
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/index.ts")), false);

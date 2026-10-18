@@ -102,7 +102,7 @@ export async function sendInvoiceExplicit(opts: {
   if (email.status === "sent") {
     return { ok: false, status: 409, error: "Invoice already sent", email: email };
   }
-  const claimed = await opts.store.claimEmailLog(email.id);
+  const claimed = await opts.store.claimEmailLog(email.id, ["pending", "failed", "held"]);
   if (!claimed) {
     const latest = await opts.store.findEmailById(email.id);
     return { ok: false, status: 409, error: "Send already in progress", email: latest || email };
