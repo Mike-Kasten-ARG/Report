@@ -8,6 +8,7 @@ import {
   OPEN_QUOTE_TABLE_LIMIT,
   QUOTE_DASHBOARD_DAYS_LEFT_SQL,
   QUOTE_DASHBOARD_STATUS_SQL,
+  QUOTE_DASHBOARD_TODAY_SQL,
   accumulateQuoteDashboardKpis,
   clipOpenQuoteTable,
   outstandingQuoteTotals,
@@ -197,7 +198,11 @@ test("quotes API and quote drilldown share the dashboard open CASE", function ()
   assert.match(read("app/lib/mikes360/customerBrief.ts"), /openQuoteSales/);
   assert.match(read("app/lib/mikes360/salesmanBrief.ts"), /openQuoteSales/);
   assert.match(brief, /converted = false/);
-  assert.match(brief, /exp_date >= CURRENT_DATE/);
+  assert.equal(QUOTE_DASHBOARD_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
+  assert.match(brief, new RegExp("exp_date >= " + escapeRegExp(QUOTE_DASHBOARD_TODAY_SQL)));
+  assert.match(brief, new RegExp("exp_date <= \\(" + escapeRegExp(QUOTE_DASHBOARD_TODAY_SQL) + " \\+ 14\\)"));
+  assert.doesNotMatch(brief, /exp_date >= CURRENT_DATE/);
+  assert.doesNotMatch(brief, /CURRENT_DATE \+ 14/);
   assert.doesNotMatch(api, /ALTER\s+TABLE/i);
   assert.doesNotMatch(drill, /ALTER\s+TABLE/i);
 });
