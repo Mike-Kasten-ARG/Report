@@ -195,6 +195,7 @@ test("Customer 360 scores the selected account against the scorecard peer book",
   assert.match(route, /const customerMatch = null/);
   assert.doesNotMatch(route, /singleOnly \? customer/);
   assert.match(route, /demoJson/);
-  assert.match(page, /selected && selected\.score != null \? Number\(selected\.score\)\.toFixed\(1\) : "—"/);
-  assert.match(page, /"— of " \+ data\.scorecard\.peers/);
+  assert.match(page, /presentCustomerScorecard/);
+  assert.match(page, /Couldn't load — Retry|Couldn&apos;t load/);
+  assert.match(page, /scorecardView\.status === "unscored"/);
 });

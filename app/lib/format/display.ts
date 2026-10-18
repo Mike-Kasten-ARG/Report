@@ -220,7 +220,20 @@ function withSanitizedYear(parts: DateParts | null): DateParts | null {
   return { year: year, month: month, day: day };
 }
 
+function unwrapDateish(value: unknown, depth = 0): unknown {
+  if (value == null || value === "" || depth > 4) return value;
+  if (value instanceof Date) return value;
+  if (typeof value !== "object") return value;
+  const rec = value as { value?: unknown };
+  if (!Object.prototype.hasOwnProperty.call(rec, "value")) return value;
+  const inner = rec.value;
+  if (inner == null || inner === "") return value;
+  return unwrapDateish(inner, depth + 1);
+}
+
 export function parseDateParts(value: unknown): DateParts | null {
+  const raw = unwrapDateish(value);
+  if (raw !== value) return parseDateParts(raw);
   if (value == null || value === "") return null;
   if (value instanceof Date) {
     if (isNaN(value.getTime())) return null;
@@ -337,7 +350,15 @@ export function formatShortDate(value: unknown, empty = "—"): string {
 
 export function formatDate(value: unknown, empty = "—"): string {
   if (value == null || value === "") return empty;
+  const raw = unwrapDateish(value);
+  if (raw !== value) return formatDate(raw, empty);
   const text = String(value).trim();
+  if (text === "[object Object]") {
+    const nested = parseDateParts(value);
+    if (nested && nested.day) return monthName(nested.month) + " " + Number(nested.day) + ", " + nested.year;
+    if (nested) return formatMonth(nested, empty);
+    return empty;
+  }
   if (JS_DATE_DUMP.test(text)) {
     const parsed = parseDateParts(text);
     if (parsed && parsed.day) {
@@ -370,6 +391,8 @@ export function formatDateTime(value: unknown, empty = "—"): string {
 }
 
 function toInstant(value: unknown): Date | null {
+  const raw = unwrapDateish(value);
+  if (raw !== value) return toInstant(raw);
   if (value == null || value === "") return null;
   if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
   const text = String(value).trim();

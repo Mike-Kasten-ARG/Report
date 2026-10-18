@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  applyCustomerAliasMentions,
+  canonicalCustomerAliasKey,
+  collectCustomerAliasBindings,
+  demoAlias,
+  demoCustomerAlias,
+  demoHash,
+  normalizeAliasKey,
+  withCustomerAliasBindings,
+} from "./aliases";
+import { applyDemoOverlay, overlayCustomerName, resolveInformCustomer } from "./overlay";
+
+test("normalizeAliasKey trims and lower-cases", function () {
+  assert.equal(normalizeAliasKey("  0000189 "), "0000189");
+  assert.equal(normalizeAliasKey("M.R.  ELECTRIC"), "m.r. electric");
+  assert.equal(demoHash("cust:0000189"), demoHash("cust:0000189"));
+});
+
+test("demoAlias is stable per kind+key and distinct across kinds", function () {
+  assert.equal(demoAlias("customer", "0000189"), demoAlias("customer", "0000189"));
+  assert.equal(demoAlias("customer", "0000189"), overlayCustomerName("0000189"));
+  assert.notEqual(demoAlias("customer", "0000189"), demoAlias("vendor", "0000189"));
+  assert.notEqual(demoAlias("salesman", "H"), demoAlias("customer", "H"));
+  assert.match(demoAlias("productLine", "WIRE"), /^[A-Z]+$/);
+});
+
+test("demoCustomerAlias maps cust_num and the real name to the same alias", function () {
+  const cust = "0000189";
+  const real = "M.R. ELECTRIC";
+  const fromNum = demoCustomerAlias(cust);
+  const fromPair = demoCustomerAlias(real, { custNum: cust, name: real });
+  assert.equal(fromNum, fromPair);
+  assert.equal(canonicalCustomerAliasKey(real, { custNum: cust }), normalizeAliasKey(cust));
+  assert.notEqual(fromNum, real);
+});
+
+test("360 payload, brief/risks, variance, and scorecard share one Demo alias", function () {
+  const cust = "0000189";
+  const real = "M.R. ELECTRIC";
+  const alias = overlayCustomerName(cust);
+  const payload = applyDemoOverlay({
+    selectedCustomer: cust,
+    identity: { cust: cust, name: real, letter: "A", letterLabel: "Top of the peer book" },
+    mikeBrief: {
+      health: "Strained",
+      headline: real + " is behind peers.",
+      text: "Call " + real + " this week.",
+      drivers: [real + " YTD is soft."],
+      risks: [
+        {
+          id: "score",
+          title: "Scorecard slide at " + real,
+          metric: "Peer rank",
+          why: real + " dropped versus the book.",
+          href: "/executive-scorecards/customer?customer=" + cust,
+        },
+      ],
+    },
+    scorecard: { selected: { cust: cust, name: real, score: 41, ytd: 672000 } },
+    variance: {
+      customer: cust,
+      customerName: real,
+      products: [{ sku: "A", label: "A", ytd: 10, lytd: 20 }],
+    },
+  });
+
+  const names = [
+    payload.identity.name,
+    payload.scorecard.selected.name,
+    payload.variance.customerName,
+  ];
+  for (let i = 0; i < names.length; i++) {
+    assert.equal(names[i], alias);
+    assert.notEqual(names[i], real);
+  }
+  const blob = JSON.stringify(payload);
+  assert.equal(blob.indexOf(real), -1);
+  assert.equal(payload.mikeBrief.headline.indexOf(alias) >= 0, true);
+  assert.equal(payload.mikeBrief.text.indexOf(alias) >= 0, true);
+  assert.equal(payload.mikeBrief.drivers[0].indexOf(alias) >= 0, true);
+  assert.equal(payload.mikeBrief.risks[0].title.indexOf(alias) >= 0, true);
+  assert.equal(payload.mikeBrief.risks[0].why.indexOf(alias) >= 0, true);
+  const unique = names.filter(function (n, idx) {
+    return names.indexOf(n) === idx;
+  });
+  assert.equal(unique.length, 1);
+
+  assert.equal(resolveInformCustomer(alias, [cust, real]), cust);
+  assert.equal(resolveInformCustomer(real, [real, cust]), real);
+  assert.equal(resolveInformCustomer(alias, [real, cust]), cust);
+});
+
+test("bindings collected from a payload make overlayCustomerName(name) match cust_num", function () {
+  const bindings = collectCustomerAliasBindings({
+    identity: { cust: "0000189", name: "M.R. ELECTRIC" },
+  });
+  assert.equal(bindings.nameToCust["m.r. electric"], "0000189");
+  const inside = withCustomerAliasBindings(bindings, function () {
+    return overlayCustomerName("M.R. ELECTRIC");
+  });
+  assert.equal(inside, overlayCustomerName("0000189"));
+  assert.notEqual(overlayCustomerName("M.R. ELECTRIC"), overlayCustomerName("0000189"));
+  const mentioned = withCustomerAliasBindings(bindings, function () {
+    return applyCustomerAliasMentions("Call M.R. ELECTRIC this week.");
+  });
+  assert.equal(mentioned.indexOf(overlayCustomerName("0000189")) >= 0, true);
+  assert.equal(mentioned.indexOf("M.R. ELECTRIC"), -1);
+});

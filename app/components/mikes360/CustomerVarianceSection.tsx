@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { compactMoney } from "../OpenOrderControls";
 import { formatMoney } from "../../lib/format/display";
-import { UiEmpty, UiError, UiLoading } from "../UiStates";
+import { UiEmpty, UiLoading } from "../UiStates";
+import { Mikes360Retry } from "./shell";
 import {
   filterVarianceRows,
   sortVarianceRows,
@@ -266,18 +267,29 @@ export default function CustomerVarianceSection({
   apiHref,
   filters,
   chrome = "360",
+  enabled = true,
+  onRetryCore,
 }: {
   apiHref: string;
   filters?: Filters;
   chrome?: "360" | "crm";
+  /** Wait until 360 core has finished so this scan does not compete with the peer-book query. */
+  enabled?: boolean;
+  onRetryCore?: () => void;
 }) {
   const [data, setData] = useState<CustomerVariancePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const url = apiHref + (apiHref.indexOf("?") >= 0 ? "" : querySuffix(filters));
 
   useEffect(
     function () {
+      if (!enabled) {
+        setLoading(true);
+        setError(null);
+        return;
+      }
       const ac = new AbortController();
       setLoading(true);
       setError(null);
@@ -307,8 +319,15 @@ export default function CustomerVarianceSection({
         ac.abort();
       };
     },
-    [url]
+    [url, enabled, retryNonce]
   );
+
+  function retryVariance() {
+    setRetryNonce(function (n) {
+      return n + 1;
+    });
+    if (onRetryCore) onRetryCore();
+  }
 
   const total = data && data.customerTotal;
   const period = data && data.period;
@@ -350,7 +369,7 @@ export default function CustomerVarianceSection({
         ) : null}
       </div>
 
-      {error ? <UiError title="Variance" error={error} /> : null}
+      {error ? <Mikes360Retry label="variance" error={error} onRetry={retryVariance} /> : null}
       {loading && !data ? <UiLoading label="Loading variance" /> : null}
 
       {total && period ? (

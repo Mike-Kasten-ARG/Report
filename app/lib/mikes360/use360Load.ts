@@ -102,6 +102,7 @@ export function use360Load(url: string) {
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(
     function () {
@@ -132,7 +133,7 @@ export function use360Load(url: string) {
         setCachedAt(null);
         setFetchedAt(null);
         setData(function (prev: any) {
-          if (!prev) return entitySelectedOn360Url(url) ? {} : prev;
+          if (!prev) return null;
           return {
             customers: prev.customers || [],
             vendors: prev.vendors || [],
@@ -155,7 +156,7 @@ export function use360Load(url: string) {
           latest = merge360(latest, d);
           setData(latest);
           setFetchedAt(new Date().toISOString());
-          if (latest && !errorFrom360Payload(latest)) {
+          if (latest && !errorFrom360Payload(latest) && latest.scorecardLoad !== "error" && latest.salesLoad !== "error") {
             writeListCache(MIKES_360_CACHE_KIND, url, latest, demoOn);
             setFromCache(false);
           }
@@ -207,7 +208,7 @@ export function use360Load(url: string) {
         ac.abort();
       };
     },
-    [url]
+    [url, retryNonce]
   );
 
   return {
@@ -218,6 +219,11 @@ export function use360Load(url: string) {
     fromCache: fromCache,
     cachedAt: cachedAt,
     fetchedAt: fetchedAt,
+    retry: function () {
+      setRetryNonce(function (n) {
+        return n + 1;
+      });
+    },
   };
 }
 

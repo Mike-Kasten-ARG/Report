@@ -305,9 +305,9 @@ test("invoice drilldown camelCase name keys overlay; dollars and ids stay real",
   assert.equal(row.invoiceNum, "INV-1001");
   assert.equal(row.lineExt, 880.25);
   assert.equal(row.mdseAmt, 880.25);
-  assert.equal(row.custNm, overlayCustomerName(realCustomer));
+  assert.equal(row.custNm, overlayCustomerName("0000189"));
   assert.notEqual(row.custNm, realCustomer);
-  assert.equal(row.custName, overlayCustomerName(realCustomer));
+  assert.equal(row.custName, overlayCustomerName("0000189"));
   assert.notEqual(row.custName, realCustomer);
   assert.equal(row.salesman, overlaySalesmanName(realSalesman));
   assert.equal(row.slmnName, overlaySalesmanName(realSalesman));
@@ -315,9 +315,9 @@ test("invoice drilldown camelCase name keys overlay; dollars and ids stay real",
   assert.equal(row.slmn_name, overlaySalesmanName(realSalesman));
   assert.equal(row.vendor, overlayVendorName(realVendor));
   assert.equal(row.vendorNm, overlayVendorName(realVendor));
-  assert.equal(row.shipToName, overlayCustomerName(realCustomer));
-  assert.equal(row.ship_to_name, overlayCustomerName(realCustomer));
-  assert.equal(row.shiptoName, overlayCustomerName(realCustomer));
+  assert.equal(row.shipToName, overlayCustomerName("0000189"));
+  assert.equal(row.ship_to_name, overlayCustomerName("0000189"));
+  assert.equal(row.shiptoName, overlayCustomerName("0000189"));
   assert.equal(JSON.stringify(payload).indexOf(realCustomer), -1);
   assert.equal(JSON.stringify(payload).indexOf(realSalesman), -1);
   assert.equal(JSON.stringify(payload).indexOf(realVendor), -1);
@@ -331,7 +331,7 @@ test("Customer 360 variance and scorecard name fields overlay", function () {
     customerTotal: { ytd: 672000, invoices: 479, products: 400 },
   });
   assert.equal(variance.customer, "0000189");
-  assert.equal(variance.customerName, overlayCustomerName(real));
+  assert.equal(variance.customerName, overlayCustomerName("0000189"));
   assert.notEqual(variance.customerName, real);
   assert.equal(variance.customerTotal.ytd, 672000);
   const scorecard = applyDemoOverlay({
@@ -791,7 +791,7 @@ test("shared overdue collections and brief AR fields overlay without leaking cus
   assert.match(customer.forecast, new RegExp(disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal(customer.metrics.overdue, 40000);
 
-  assert.equal(payload.overdue[0].name, overlayCustomerName(realName));
+  assert.equal(payload.overdue[0].name, disguised);
   assert.equal(payload.overdue[0].total, 40000);
 });
 
@@ -826,17 +826,17 @@ test("Demo Returns customer rows and chart labels overlay; non-Demo payload is u
   assert.deepEqual(input, original);
   assert.equal(payload.rows[0].custNum, "0001001");
   assert.equal(payload.rows[0].returnSales, 4400);
-  assert.equal(payload.rows[0].customer, overlayCustomerName(real));
+  assert.equal(payload.rows[0].customer, overlayCustomerName("0001001"));
   assert.notEqual(payload.rows[0].customer, real);
   assert.equal(JSON.stringify(payload).indexOf(real), -1);
   assert.equal(JSON.stringify(payload).indexOf("A2K ELECTRIC"), -1);
   assert.equal(JSON.stringify(payload).indexOf("SHELBY ELECTRICAL"), -1);
   assert.equal(JSON.stringify(payload).indexOf("CHAIM KLEIN"), -1);
-  assert.equal(payload.topCustomers[0].label, overlayCustomerName(real));
+  assert.equal(payload.topCustomers[0].label, overlayCustomerName("0001001"));
   assert.equal(payload.topCustomers[0].value, 4400);
-  assert.equal(payload.needsAttention[0].title, overlayCustomerName(real));
+  assert.equal(payload.needsAttention[0].title, overlayCustomerName("0001001"));
   assert.equal(payload.needsAttention[0].href.indexOf(real), -1);
-  assert.equal(payload.catalogs.customers[0], overlayCustomerName(real));
+  assert.equal(payload.catalogs.customers[0], overlayCustomerName("0001001"));
   assert.deepEqual(original.catalogs.customers, [real, "A2K ELECTRIC"]);
   assert.equal(original.rows[0].customer, real);
 });
