@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { runAskQuestion } from "../../lib/ask/run";
-import { requireApiTenantTab } from "../../lib/auth/sessionTenant";
-import { requireApiTenantScope, requireSingleTenantScope } from "../../lib/tenant-scope";
+import { requireApiTenantTab, TenantAuthError } from "../../lib/auth/sessionTenant";
+import {
+  assertTenantTokenList,
+  requireApiTenantScope,
+  requireSingleTenantScope,
+  tenantTokensFromUnknown,
+} from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -21,15 +26,25 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiTenantTab(request, "ask-mike");
-    if (!scoped.ok) return scoped.response;
-    const gated = await requireApiTenantScope(request);
-    if (!gated.ok) return gated.response;
-    const single = requireSingleTenantScope(gated.scope);
-    if (!single.ok) return single.response;
     const body = await request.json().catch(function () {
       return {};
     });
+    const gated = await requireApiTenantScope(request);
+    if (!gated.ok) return gated.response;
+    try {
+      if (gated.tenant) {
+        await assertTenantTokenList(gated.tenant, tenantTokensFromUnknown(body));
+      }
+    } catch (e) {
+      if (e instanceof TenantAuthError) {
+        return NextResponse.json({ error: e.message }, { status: e.status });
+      }
+      throw e;
+    }
+    const scoped = await requireApiTenantTab(request, "ask-mike");
+    if (!scoped.ok) return scoped.response;
+    const single = requireSingleTenantScope(gated.scope);
+    if (!single.ok) return single.response;
     const result = await runAskQuestion({
       request: request,
       companyTag: scoped.companyTag,

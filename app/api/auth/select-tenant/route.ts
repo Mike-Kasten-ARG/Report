@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { auth } from "../../../../auth";
+import { getAuthSession } from "../../../lib/auth/sessionTenant";
 import {
   FORBIDDEN_TENANT,
+  loadSelectTenantMemberships,
   requestedSelectTenantValue,
   validateSelectTenantRequest,
 } from "../../../lib/auth/tenantSelection";
@@ -17,7 +18,7 @@ export const runtime = "nodejs";
  * and returns 403 {error:'Forbidden tenant'} BEFORE the client calls update().
  */
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getAuthSession();
   const user = session && session.user;
   if (!user || !user.userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
     body = null;
   }
   const requested = requestedSelectTenantValue(body);
-  const memberships = await listMembershipTenants(user.userId);
+  const memberships = await loadSelectTenantMemberships(user.userId, listMembershipTenants);
   const checked = validateSelectTenantRequest({
     requested: requested,
     memberships: memberships,

@@ -393,17 +393,13 @@ export function findAccessibleTenant(tenants: TenantRef[], requested: string | n
   return null;
 }
 
-export function requestTenantTokens(request: Request): string[] {
-  let search: URLSearchParams;
-  try {
-    search = new URL(request.url).searchParams;
-  } catch {
-    return [];
-  }
+export function tenantTokensFromUnknown(value: unknown): string[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const rec = value as Record<string, unknown>;
   const out: string[] = [];
   const seen: Record<string, boolean> = {};
   for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
-    const raw = str(search.get(TENANT_REQUEST_PARAM_KEYS[i]));
+    const raw = str(rec[TENANT_REQUEST_PARAM_KEYS[i]]);
     if (!raw) continue;
     const key = raw.toLowerCase();
     if (seen[key]) continue;
@@ -411,6 +407,16 @@ export function requestTenantTokens(request: Request): string[] {
     out.push(raw);
   }
   return out;
+}
+
+export function requestTenantTokens(request: Request): string[] {
+  let search: URLSearchParams;
+  try {
+    search = new URL(request.url).searchParams;
+  } catch {
+    return [];
+  }
+  return tenantTokensFromUnknown(Object.fromEntries(search.entries()));
 }
 
 export function requestedTenantFromSearch(search: URLSearchParams | null | undefined): string | null {
@@ -605,12 +611,10 @@ function assertTokensInAccess(tenants: TenantRef[], tokens: string[]): void {
   }
 }
 
-export async function assertRequestTenantParams(
+export async function assertTenantTokenList(
   session: SessionTenant | TenantScopeSession,
-  request: Request | null | undefined
+  tokens: string[]
 ): Promise<void> {
-  if (!request) return;
-  const tokens = requestTenantTokens(request);
   if (!tokens.length) return;
   const scoped: TenantScopeSession = {
     userId: str(session.userId),
@@ -626,6 +630,14 @@ export async function assertRequestTenantParams(
   };
   const accessible = await loadAccessibleTenants(scoped);
   assertTokensInAccess(accessible, tokens);
+}
+
+export async function assertRequestTenantParams(
+  session: SessionTenant | TenantScopeSession,
+  request: Request | null | undefined
+): Promise<void> {
+  if (!request) return;
+  await assertTenantTokenList(session, requestTenantTokens(request));
 }
 
 export async function resolveTenantScope(

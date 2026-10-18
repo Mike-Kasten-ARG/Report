@@ -15,6 +15,21 @@ export type SelectableMembership = {
   companyTag?: string | null;
 };
 
+type MembershipsReader = (userId: string) => Promise<SelectableMembership[]>;
+let membershipsReaderForTests: MembershipsReader | null = null;
+
+export function setSelectTenantMembershipsForTests(reader: MembershipsReader | null) {
+  membershipsReaderForTests = reader;
+}
+
+export async function loadSelectTenantMemberships(
+  userId: string,
+  fallback: (userId: string) => Promise<SelectableMembership[]>
+): Promise<SelectableMembership[]> {
+  if (membershipsReaderForTests) return membershipsReaderForTests(userId);
+  return fallback(userId);
+}
+
 export type SelectTenantOk = {
   ok: true;
   tenantSelection: string;
