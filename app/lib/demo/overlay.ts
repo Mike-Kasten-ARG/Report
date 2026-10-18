@@ -8,6 +8,7 @@ import {
   demoDealTitle,
   demoHash,
   demoSisterCompanyName,
+  isAggregateSubjectKind,
   isCustomerIdentityKind,
   isDemoCompanyDisplayName,
   isDemoSalesmanDisplayName,
@@ -22,6 +23,7 @@ export {
   demoAlias,
   demoCustomerAlias,
   demoHash,
+  isAggregateSubjectKind,
   isCustomerIdentityKind,
   isDemoCompanyDisplayName,
   isDemoSalesmanDisplayName,
@@ -253,8 +255,93 @@ export function resolveMappedName(
   return key;
 }
 
-export function resolveInformCustomer(query: string, candidates?: string[] | null): string {
-  return resolveMappedName(query, candidates, overlayCustomerName);
+export type CustomerCandidate = {
+  custNum?: string | null;
+  cust_num?: string | null;
+  name?: string | null;
+  label?: string | null;
+  cust_nm?: string | null;
+  cname?: string | null;
+};
+
+export type ResolvedInformCustomer = {
+  name: string;
+  custNum: string;
+};
+
+function coerceCustomerCandidates(
+  candidates?: Array<string | CustomerCandidate> | null
+): Array<{ custNum: string; name: string }> {
+  const list = Array.isArray(candidates) ? candidates : [];
+  const out: Array<{ custNum: string; name: string }> = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (item == null) continue;
+    if (typeof item === "string") {
+      const raw = str(item);
+      if (!raw) continue;
+      if (looksLikeCustNum(raw)) out.push({ custNum: raw, name: "" });
+      else out.push({ custNum: "", name: raw });
+      continue;
+    }
+    if (typeof item === "object") {
+      const rec = item as CustomerCandidate;
+      const custNum = str(rec.custNum || rec.cust_num);
+      const name = str(rec.name || rec.label || rec.cust_nm || rec.cname);
+      if (!custNum && !name) continue;
+      out.push({ custNum: custNum, name: name });
+    }
+  }
+  return out;
+}
+
+function resolvedCustomerPair(pair: { custNum: string; name: string }): ResolvedInformCustomer {
+  return { name: pair.name || pair.custNum, custNum: pair.custNum };
+}
+
+/**
+ * Map a Demo customer display name back to the warehouse name SQL filters on.
+ * Match order: exact name or cust_num; demoCustomerAlias(name, { custNum });
+ * then the legacy alias of the name (old links hashed the name alone).
+ */
+export function resolveInformCustomerPair(
+  query: string,
+  candidates?: Array<string | CustomerCandidate> | null
+): ResolvedInformCustomer {
+  const key = str(query);
+  if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") {
+    return { name: key, custNum: "" };
+  }
+  const list = coerceCustomerCandidates(candidates);
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].name === key || list[i].custNum === key) return resolvedCustomerPair(list[i]);
+  }
+  const lower = key.toLowerCase();
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].name.toLowerCase() === lower || list[i].custNum.toLowerCase() === lower) {
+      return resolvedCustomerPair(list[i]);
+    }
+  }
+  for (let i = 0; i < list.length; i++) {
+    const name = list[i].name;
+    const custNum = list[i].custNum;
+    if (!name && !custNum) continue;
+    if (demoCustomerAlias(name || custNum, { custNum: custNum || undefined, name: name || undefined }) === key) {
+      return resolvedCustomerPair(list[i]);
+    }
+  }
+  for (let i = 0; i < list.length; i++) {
+    const name = list[i].name;
+    if (name && overlayCustomerName(name) === key) return resolvedCustomerPair(list[i]);
+  }
+  return { name: key, custNum: "" };
+}
+
+export function resolveInformCustomer(
+  query: string,
+  candidates?: Array<string | CustomerCandidate> | null
+): string {
+  return resolveInformCustomerPair(query, candidates).name;
 }
 
 /** Writers and buyers are people names — same First Last mapper as salesmen. */
@@ -421,8 +508,15 @@ function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = [])
   const subj = predictionSubject(obj);
   if (subj) {
     const kind = str(subj.kind);
-    if (kind === "customer" || kind === "account" || kind === "customer-line") {
-      rememberCustomerName(out, predictionAccountName(obj), predictionCustomerId(obj));
+    if (!isAggregateSubjectKind(kind)) {
+      const nm = predictionAccountName(obj);
+      if (nm) {
+        if (isCustomerIdentityKind(kind)) {
+          rememberCustomerName(out, nm, predictionCustomerId(obj));
+        } else {
+          rememberIdentityName(out, nm, overlaySubjectIdentityName(kind, str(subj.key), nm));
+        }
+      }
     }
   }
   if (typeof obj.customer === "string") rememberCustomerName(out, obj.customer, id);
@@ -944,11 +1038,38 @@ function predictionCustomerId(obj: Record<string, unknown>): string {
   return "";
 }
 
+function overlaySubjectIdentityName(kind: string, key: string, name: string): string {
+  const k = str(kind);
+  const rawKey = str(key);
+  const rawName = str(name);
+  if (isAggregateSubjectKind(k) || isLedgerOrCompanyKey(rawName) || isLedgerOrCompanyKey(rawKey)) {
+    return rawName || rawKey;
+  }
+  if (k === "vendor") return overlayVendorName(rawKey || rawName);
+  if (k === "contact") return overlayContactName(rawKey || rawName);
+  if (k === "opportunity" || k === "quote") return overlayDealTitle(rawKey || rawName);
+  if (k === "salesman") return overlaySalesmanName(rawKey || rawName);
+  if (k === "customer-line") {
+    const id = rawKey.split("|")[0];
+    const disguised = overlayCustomerName(id || rawName);
+    const sep = " · ";
+    const at = rawName.indexOf(sep);
+    return at >= 0 ? disguised + rawName.slice(at) : disguised;
+  }
+  if (k === "customer" || k === "account" || k === "prospect") {
+    return overlayCustomerName(rawKey || rawName);
+  }
+  if (k) return demoAlias(k, rawKey || rawName);
+  return overlayCustomerName(rawName);
+}
+
 function predictionAccountName(obj: Record<string, unknown>): string {
   const subject = predictionSubject(obj);
   if (!subject) return "";
   const kind = str(subject.kind);
-  if (!isCustomerIdentityKind(kind)) return "";
+  if (isAggregateSubjectKind(kind) || isLedgerOrCompanyKey(subject.name) || isLedgerOrCompanyKey(subject.key)) {
+    return "";
+  }
   const raw = str(subject.name);
   if (kind === "customer-line") {
     const sep = " · ";
@@ -1279,6 +1400,10 @@ function overlayRecord(
     }
     if (key === "name" && typeof value === "string" && value.trim()) {
       const kind = str(obj.kind);
+      if (isAggregateSubjectKind(kind) || isLedgerOrCompanyKey(value) || isLedgerOrCompanyKey(obj.key)) {
+        out[key] = value;
+        continue;
+      }
       if (kind === "customer" || kind === "account") {
         out[key] = overlayCustomerName(str(obj.key) || custId || value);
         continue;
@@ -1289,6 +1414,10 @@ function overlayRecord(
         const sep = " · ";
         const at = value.indexOf(sep);
         out[key] = at >= 0 ? disguised + value.slice(at) : disguised;
+        continue;
+      }
+      if (kind && kind !== "prediction") {
+        out[key] = overlaySubjectIdentityName(kind, str(obj.key) || custId, value);
         continue;
       }
       if (isContactish(obj) && contactParts) {

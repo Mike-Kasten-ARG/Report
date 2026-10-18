@@ -17,8 +17,8 @@ import {
   type CustomerVarianceSoftness,
 } from "./customerVariance";
 
-/** Cold-load headroom. Postgres accepts milliseconds when the value has no unit. */
-export const VARIANCE_STATEMENT_TIMEOUT_MS = 60000;
+/** Under the route maxDuration=60. SET LOCAL in the same transaction as the query. */
+export const VARIANCE_STATEMENT_TIMEOUT = "55s";
 
 export type LoadCustomerVarianceOpts = {
   request: Request;
@@ -67,18 +67,16 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
   // Filter nte_invoice_h by tenant + date + cust_num first (existing
   // nte_invoice_h_tenant_inv_date_idx / nte_invoice_h_tenant_invoice_num_idx),
   // then join nte_invoice_d (nte_invoice_d_tenant_invoice_idx). SELECT only.
-  // set_config in this statement raises statement_timeout for the cold first load.
-  const rows = await sql`
-    WITH timeout AS (
-      SELECT set_config('statement_timeout', ${VARIANCE_STATEMENT_TIMEOUT_MS}::text, true) as cfg
-    ),
-    headers AS (
+  // SET LOCAL in the same neon transaction so statement_timeout actually applies.
+  const results = await sql.transaction([
+    sql`SET LOCAL statement_timeout = '55s'`,
+    sql`
+    WITH headers AS (
       SELECT
         h.inv_date::date as inv_date,
         NULLIF(TRIM(h.invoice_num), '') as invoice_num,
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), ${customer}) as customer_name
       FROM public.nte_invoice_h h
-      CROSS JOIN timeout
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
@@ -134,7 +132,9 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         - COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0)
       ) ASC
     LIMIT 1500
-  `;
+    `,
+  ]);
+  const rows = Array.isArray(results) ? results[1] : [];
 
   const products = Array.isArray(rows) ? rows : [];
   let invoices = 0;

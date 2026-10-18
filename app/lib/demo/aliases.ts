@@ -18,6 +18,8 @@
  *   — harvest (cust_num, name) pairs from a payload so free-text uses the same alias
  * - `applyCustomerAliasMentions(text, opts?)` — replace bound real names in prose
  * - `isCustomerIdentityKind(kind)` — customer / account / customer-line only
+ *   (cust_num binding; not the disguise gate)
+ * - `isAggregateSubjectKind(kind)` — ledger, rollup, or /-set$/ : no identity disguise
  * - `isLedgerOrCompanyKey(value)` — skip ledger/company ids such as collections:open-ar
  * - `isDemoCompanyDisplayName` / `isDemoSalesmanDisplayName` — already-overlaid guards
  *
@@ -192,9 +194,19 @@ const CUSTOMER_IDENTITY_KINDS: Record<string, true> = {
   "customer-line": true,
 };
 
-/** Only these prediction/subject kinds are customer identities. Ledger/company are not. */
+/** Only these prediction/subject kinds bind as customer identities (cust_num). Ledger/company are not. */
 export function isCustomerIdentityKind(kind: unknown): boolean {
   return !!CUSTOMER_IDENTITY_KINDS[str(kind)];
+}
+
+/**
+ * Aggregate / book subjects — never disguise. Everything else still gets an alias.
+ * `vendor-set`, `po-set`, ledger Open AR, rollups.
+ */
+export function isAggregateSubjectKind(kind: unknown): boolean {
+  const k = str(kind);
+  if (!k) return false;
+  return k === "ledger" || k === "rollup" || /-set$/.test(k);
 }
 
 /** Book/ledger ids such as `collections:open-ar` or `open-ar` — never hash as a customer. */

@@ -5,13 +5,15 @@ import { test } from "node:test";
 
 test("variance SQL filters headers by customer before joining lines; raises statement_timeout; no NTE DDL", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/mikes360/loadCustomerVariance.ts"), "utf8");
-  assert.match(src, /WITH timeout AS/);
-  assert.match(src, /set_config\('statement_timeout'/);
+  assert.match(src, /sql\.transaction\(\[/);
+  assert.match(src, /SET LOCAL statement_timeout = '55s'/);
+  assert.doesNotMatch(src, /WITH timeout AS/);
+  assert.doesNotMatch(src, /set_config\('statement_timeout'/);
   assert.match(src, /headers AS/);
   assert.match(src, /FROM public\.nte_invoice_h h/);
   assert.match(src, /FROM headers h/);
   assert.match(src, /INNER JOIN public\.nte_invoice_d d/);
-  assert.match(src, /export const VARIANCE_STATEMENT_TIMEOUT_MS = 60000/);
+  assert.match(src, /export const VARIANCE_STATEMENT_TIMEOUT = "55s"/);
   const headerAt = src.indexOf("FROM public.nte_invoice_h h");
   const lineJoinAt = src.indexOf('INNER JOIN public.nte_invoice_d d');
   assert.ok(headerAt >= 0 && lineJoinAt > headerAt, "header scan must come before the line join");

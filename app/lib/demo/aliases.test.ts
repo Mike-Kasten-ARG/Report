@@ -7,12 +7,18 @@ import {
   demoAlias,
   demoCustomerAlias,
   demoHash,
+  isAggregateSubjectKind,
   isCustomerIdentityKind,
   isLedgerOrCompanyKey,
   normalizeAliasKey,
   withCustomerAliasBindings,
 } from "./aliases";
-import { applyDemoOverlay, overlayCustomerName, resolveInformCustomer } from "./overlay";
+import {
+  applyDemoOverlay,
+  overlayCustomerName,
+  resolveInformCustomer,
+  resolveInformCustomerPair,
+} from "./overlay";
 
 test("normalizeAliasKey trims and lower-cases", function () {
   assert.equal(normalizeAliasKey("  0000189 "), "0000189");
@@ -34,6 +40,16 @@ test("ledger and company subjects are not customer identities", function () {
   assert.equal(isCustomerIdentityKind("customer-line"), true);
   assert.equal(isCustomerIdentityKind("ledger"), false);
   assert.equal(isCustomerIdentityKind("company"), false);
+  assert.equal(isCustomerIdentityKind("vendor"), false);
+  assert.equal(isCustomerIdentityKind("prospect"), false);
+  assert.equal(isAggregateSubjectKind("ledger"), true);
+  assert.equal(isAggregateSubjectKind("rollup"), true);
+  assert.equal(isAggregateSubjectKind("po-set"), true);
+  assert.equal(isAggregateSubjectKind("vendor-set"), true);
+  assert.equal(isAggregateSubjectKind("vendor"), false);
+  assert.equal(isAggregateSubjectKind("prospect"), false);
+  assert.equal(isAggregateSubjectKind("contact"), false);
+  assert.equal(isAggregateSubjectKind("opportunity"), false);
   assert.equal(isLedgerOrCompanyKey("collections:open-ar"), true);
   assert.equal(isLedgerOrCompanyKey("open-ar"), true);
   assert.equal(isLedgerOrCompanyKey("Open AR"), true);
@@ -116,9 +132,12 @@ test("360 payload, brief/risks, variance, and scorecard share one Demo alias", f
   });
   assert.equal(unique.length, 1);
 
-  assert.equal(resolveInformCustomer(alias, [cust, real]), cust);
-  assert.equal(resolveInformCustomer(real, [real, cust]), real);
-  assert.equal(resolveInformCustomer(alias, [real, cust]), cust);
+  const pairs = [{ custNum: cust, name: real }];
+  assert.equal(resolveInformCustomer(alias, pairs), real);
+  assert.equal(resolveInformCustomer(real, pairs), real);
+  const resolved = resolveInformCustomerPair(alias, pairs);
+  assert.equal(resolved.name, real);
+  assert.equal(resolved.custNum, cust);
 });
 
 test("bindings collected from a payload make overlayCustomerName(name) match cust_num", function () {
