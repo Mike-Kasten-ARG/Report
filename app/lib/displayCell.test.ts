@@ -19,7 +19,10 @@ test("wrong/raw labels become human headers", function () {
   assert.equal(displayLabel(null, "cust_num"), "Account #");
   assert.equal(displayLabel("undefined", "slsman"), "Salesman");
   assert.equal(displayLabel("PROD#"), "Product");
-  assert.equal(displayLabel("QTY.BO"), "Qty backordered");
+  assert.equal(displayLabel("QTY.BO"), "Qty Backordered");
   assert.equal(displayLabel("WHSE"), "Warehouse");
+  assert.equal(displayLabel("WRITER.NAME"), "Writer");
+  assert.equal(displayLabel("YEARMONTH"), "Month");
+  assert.equal(displayLabel("PRIMARY.VENDOR"), "Primary Vendor");
   assert.equal(displayLabel("Customer"), "Customer");
 });

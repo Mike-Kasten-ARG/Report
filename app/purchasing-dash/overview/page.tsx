@@ -156,7 +156,7 @@ export default function PurchasingOverviewPage() {
         <KPICard
           title="Open POs"
           value={kpiCount(kpis.openPoCount)}
-          subtitle="Still open on nte_po_h"
+          subtitle="Still open"
           drilldown={{ dash: "purchasing", metric: "poOpenCount" }}
         />
         <KPICard
@@ -170,7 +170,7 @@ export default function PurchasingOverviewPage() {
           value={kpiMoney(kpis.orderedValueYtd)}
           trend={kpis.orderedTrend}
           trendUp={kpis.orderedTrendUp}
-          subtitle="PO date on nte_po_h"
+          subtitle="By purchase-order date"
           drilldown={{ dash: "purchasing", metric: "poOrderedYtd" }}
         />
         <KPICard
@@ -178,13 +178,13 @@ export default function PurchasingOverviewPage() {
           value={kpiMoney(kpis.receivedValueYtd)}
           trend={kpis.receivedTrend}
           trendUp={kpis.receivedTrendUp}
-          subtitle="nte_po_receipts"
+          subtitle="By receipt date"
           drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }}
         />
         <KPICard
           title="% lines complete"
           value={pctLabel(kpis.pctLinesComplete)}
-          subtitle="From nte_po_d"
+          subtitle="From PO lines"
           drilldown={{ dash: "purchasing", metric: "poLinesComplete" }}
         />
         <KPICard

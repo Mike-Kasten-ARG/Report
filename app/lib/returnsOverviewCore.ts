@@ -22,7 +22,7 @@ export const RETURNS_CORE_QUERY_CONTRACT = {
 };
 
 function todoNote(todos) {
-  return todos.length ? todos.join(" ") : "";
+  return todos.length ? "Returns are invoice lines with a negative shipped quantity. Return reason codes are not on this book." : "";
 }
 
 /**

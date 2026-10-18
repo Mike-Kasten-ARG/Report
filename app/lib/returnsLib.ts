@@ -22,7 +22,7 @@ import {
 } from "./returnsQuery";
 
 function todoNote(todos: string[]) {
-  return todos.length ? todos.join(" ") : "";
+  return todos.length ? "Return reason codes are not available on this book." : "";
 }
 
 function sortRows(rows: any[], sortRaw: string | null) {

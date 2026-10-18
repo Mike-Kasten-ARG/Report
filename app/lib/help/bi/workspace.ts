@@ -12,7 +12,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Workspace is the file-cabinet section in the Settings group of the Ask Mike BI sidebar. It is always there for a signed-in tenant user. It does not change invoices, inventory, or CRM records. Home copy: Themes, Inform NTE import health, the workspace audit trail, and Help.",
+          text: "Workspace is the file-cabinet section in the Settings group of the Ask Mike BI sidebar. It is always there for a signed-in tenant user. It does not change invoices, inventory, or CRM records. Home copy: Themes, Import health, the workspace audit trail, and Help.",
         },
         {
           type: "ul",
@@ -54,7 +54,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Use this page to trust dashboards after the nightly sync. The page title is Import health. Times are America/New_York. The hero stamp is Inform NTE last updated, plus an overall pill: Healthy (fresh), Stale, Partial, or Failed. Per-domain cards cover Invoices, AR, AP, Inventory, Customers, Open orders, Purchasing, Quotes, GL, and CRM Inform when that warehouse is configured.",
+          text: "Use this page to trust dashboards after the nightly sync. The page title is Import health. Times show in your local time zone. The hero stamp is last updated, plus an overall pill: Healthy (fresh), Stale, Partial, or Failed. Per-domain cards cover Invoices, AR, AP, Inventory, Customers, Open orders, Purchasing, Quotes, GL, and CRM when that book is configured.",
         },
         {
           type: "ul",

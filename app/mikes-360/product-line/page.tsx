@@ -263,7 +263,7 @@ export default function ProductLine360Page() {
                 subtitle={
                   inventory && inventory.kpis && inventory.kpis.productCount != null
                     ? inventory.kpis.productCount + " SKUs on hand"
-                    : "As-of inventory extract"
+                    : "Current inventory snapshot"
                 }
               />
             </KpiLink>
@@ -322,7 +322,7 @@ export default function ProductLine360Page() {
               <MiniTable
                 empty="No billed SKUs in this product line filter."
                 columns={[
-                  { key: "product", label: "PROD#" },
+                  { key: "product", label: "Product" },
                   { key: "description", label: "Description" },
                   { key: "sales", label: "Sales", format: "money" },
                   { key: "gp", label: "GP $", format: "money" },
@@ -386,7 +386,7 @@ export default function ProductLine360Page() {
                 columns={[
                   { key: "invoiceNum", label: "Invoice #" },
                   { key: "invDate", label: "Date", format: "date" },
-                  { key: "prod", label: "PROD#" },
+                  { key: "prod", label: "Product" },
                   { key: "lineExt", label: "LINE.EXT", format: "money" },
                   { key: "vendor", label: "Vendor" },
                 ]}
@@ -403,9 +403,9 @@ export default function ProductLine360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No shorts on this product line in the as-of extract."
+                empty="No shorts on this product line in the current snapshot."
                 columns={[
-                  { key: "prod", label: "PROD#" },
+                  { key: "prod", label: "Product" },
                   { key: "rank", label: "Rank" },
                   { key: "shortQty", label: "Short qty" },
                   { key: "shortValue", label: "Short $", format: "money" },
@@ -426,7 +426,7 @@ export default function ProductLine360Page() {
               <MiniTable
                 empty="No GMROI rows for this product line."
                 columns={[
-                  { key: "prod", label: "PROD#" },
+                  { key: "prod", label: "Product" },
                   { key: "gmroi", label: "GMROI" },
                   { key: "turns", label: "Turns" },
                   { key: "value", label: "Stock $", format: "money" },

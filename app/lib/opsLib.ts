@@ -637,7 +637,7 @@ export async function loadWriters(q: OpsQuery) {
   return {
     catalogs: catalogs,
     ruleNote:
-      "Writer is COALESCE(writer_name, ord_entby). Orders = distinct invoices; lines = invoice detail rows. Monthly orders + lines is the productivity trend (not a second copy of the writer bars). Backorder rate is clamped 0–100%.",
+      "Writer is the order writer name. Orders are distinct invoices; lines are invoice line items. Monthly orders and lines show the productivity trend. Backorder rate is shown from 0–100%.",
     ordersByWriter: groupTopN(orderSlices, TOP_N),
     linesByWriter: groupTopN(lineSlices, TOP_N),
     monthly: monthly,

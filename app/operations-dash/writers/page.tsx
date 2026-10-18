@@ -85,7 +85,7 @@ export default function OpsWritersPage() {
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
-        <ChartContainer title="Orders Written by WRITER.NAME">
+        <ChartContainer title="Orders Written by Writer">
           <div style={{ height: Math.max(280, orders.length * 28) }}>
             {!orders.length ? (
               <p className="text-sm text-m-text-muted">No writers for this filter.</p>
@@ -102,7 +102,7 @@ export default function OpsWritersPage() {
             )}
           </div>
         </ChartContainer>
-        <ChartContainer title="Line Items Written by WRITER.NAME">
+        <ChartContainer title="Line Items Written by Writer">
           <div style={{ height: Math.max(280, lines.length * 28) }}>
             {!lines.length ? (
               <p className="text-sm text-m-text-muted">No line items for this filter.</p>

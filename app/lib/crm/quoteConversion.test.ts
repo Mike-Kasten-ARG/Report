@@ -81,7 +81,7 @@ test("SO $ and days stay blank when the extract or dates are missing — not sil
   });
   assert.equal(missingSo.convertedSoAmount, null);
   assert.equal(missingSo.medianDaysToConvert, null);
-  assert.match(orderValueHint(missingSo), /SO extract missing/);
+  assert.match(orderValueHint(missingSo), /Sales-order dollars are missing/);
   assert.match(timeToConvertHint(missingSo), /No usable quote date/);
 
   const ok = buildQuoteConversionIntel({

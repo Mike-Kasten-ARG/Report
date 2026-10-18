@@ -17,6 +17,7 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { AsOfStamp } from "../../components/LocalTimestamp";
 import { UiError } from "../../components/UiStates";
 import { formatMonth } from "../../lib/format/display";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
@@ -171,7 +172,7 @@ export default function ReturnsOverviewPage() {
         />
       </div>
       <p className="text-sm text-m-text-muted mb-6">
-        As of {windows.asOf || "—"}. Return lines are nte_invoice_d QTY.SHP &lt; 0, joined to nte_invoice_h. Sidebar year / month / salesman / branch apply.
+        <AsOfStamp value={windows.asOf} fallback="—" />. Return lines are invoice lines with a negative shipped quantity. Year, month, salesman, and branch filters apply.
       </p>
       {ruleNote}
 
@@ -181,25 +182,25 @@ export default function ReturnsOverviewPage() {
           value={kpiMoney(kpis.returnSales)}
           trend={kpis.returnTrend}
           trendUp={kpis.returnTrendUp}
-          subtitle="Abs LINE.EXT on return lines"
+          subtitle="Absolute extended amount on return lines"
           drilldown={{ dash: "returns", metric: "returnSales" }}
         />
         <KPICard
           title="% of sales"
           value={pctLabel(kpis.pctOfSales)}
-          subtitle="Vs positive QTY.SHP sales"
+          subtitle="Vs positive shipped sales"
           drilldown={{ dash: "returns", metric: "returnRate" }}
         />
         <KPICard
           title="Return lines"
           value={kpiCount(kpis.returnLines)}
-          subtitle="QTY.SHP < 0"
+          subtitle="Negative shipped quantity"
           drilldown={{ dash: "returns", metric: "returnLines" }}
         />
         <KPICard
           title="Return qty"
           value={kpiCount(kpis.returnQty)}
-          subtitle="Absolute QTY.SHP"
+          subtitle="Absolute shipped quantity"
           drilldown={{ dash: "returns", metric: "returnQty" }}
         />
         <KPICard
@@ -211,7 +212,7 @@ export default function ReturnsOverviewPage() {
         <KPICard
           title="Gross sales $"
           value={kpiMoney(kpis.grossSales)}
-          subtitle="Positive qty LINE.EXT"
+          subtitle="Positive shipped extended amount"
           drilldown={{ dash: "invoice", metric: "totalRevenue" }}
         />
       </div>

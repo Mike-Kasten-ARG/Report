@@ -18,6 +18,8 @@ import Drillable from "../../components/Drillable";
 import { GmroiRankGroupChart, GmroiSkuBars, toSkuBarRows } from "../../components/GmroiCharts";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
+import { AsOfStamp } from "../../components/LocalTimestamp";
+import { humanizeFieldLabel } from "../../lib/format/labels";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { fmtDio, fmtGmPct, fmtTurns } from "../../lib/inventoryRatios";
@@ -40,7 +42,7 @@ function RankTable({
       <table className="w-full text-xs min-w-[20rem]">
         <thead>
           <tr className="border-b border-m-border text-m-text-muted">
-            <th className="text-left py-1.5 pr-2 font-medium">OVERALL.RANK</th>
+            <th className="text-left py-1.5 pr-2 font-medium">{humanizeFieldLabel("OVERALL.RANK")}</th>
             <th className="text-right py-1.5 px-2 font-medium">Uniform Demand</th>
             <th className="text-right py-1.5 pl-2 font-medium">Variable Demand</th>
           </tr>
@@ -187,7 +189,7 @@ export default function InventoryGmroiPage() {
         <h1 className="text-2xl font-bold text-white">GMROI / Turns</h1>
         <div className="flex flex-wrap items-end gap-3">
           <FilterMultiSelect
-            title="OVERALL.RANK"
+            title="Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"
@@ -196,7 +198,7 @@ export default function InventoryGmroiPage() {
             onChange={(v) => setList("rank", v)}
           />
           <FilterMultiSelect
-            title="PROD#"
+            title="Product"
             values={query.products}
             options={catalogs.products || []}
             allLabel="All products"
@@ -205,7 +207,7 @@ export default function InventoryGmroiPage() {
             onChange={(v) => setList("product", v)}
           />
           <FilterMultiSelect
-            title="PROD.LINE"
+            title="Product Line"
             values={query.lines}
             options={catalogs.lines || []}
             allLabel="All product lines"
@@ -214,7 +216,7 @@ export default function InventoryGmroiPage() {
             onChange={(v) => setList("line", v)}
           />
           <FilterMultiSelect
-            title="WHSE"
+            title="Warehouse"
             values={query.warehouses}
             options={catalogs.warehouses || []}
             allLabel="All warehouses"
@@ -223,7 +225,7 @@ export default function InventoryGmroiPage() {
             onChange={(v) => setList("warehouse", v)}
           />
           <FilterMultiSelect
-            title="PRIMARY.VENDOR"
+            title="Primary Vendor"
             values={query.vendors}
             options={catalogs.vendors || []}
             allLabel="All vendors"
@@ -241,7 +243,7 @@ export default function InventoryGmroiPage() {
         </div>
       </div>
       <p className="text-sm text-m-text-muted mb-4">
-        {query.rankLabel} · {query.lineLabel} · as of {data?.asOf || "snapshot"} · year/month sidebar ignored
+        {query.rankLabel} · {query.lineLabel} · <AsOfStamp value={data?.asOf} /> · year and month filters do not apply
       </p>
 
       <div className="bg-m-card rounded-lg p-4 border border-m-border mb-6">
@@ -253,7 +255,7 @@ export default function InventoryGmroiPage() {
         <KPICard
           title="GMROI (annualized)"
           value={fmtTurns(kpis.gmroi, Boolean(kpis.gmroiInfinite))}
-          subtitle="12-week LINE.NET.GP$ × 52/12 ÷ stock value"
+          subtitle="12-week gross profit × 52/12 ÷ stock value"
           drilldown={{ dash: "inventory", metric: "gmroi" }}
         />
         <KPICard
@@ -265,7 +267,7 @@ export default function InventoryGmroiPage() {
         <KPICard
           title="Gross margin %"
           value={fmtGmPct(kpis.gmPct)}
-          subtitle="12-week LINE.NET.GP$ / LINE.EXT"
+          subtitle="12-week gross profit ÷ sales"
           drilldown={{ dash: "inventory", metric: "invGmPct" }}
         />
         <KPICard
@@ -280,13 +282,13 @@ export default function InventoryGmroiPage() {
         <KPICard
           title="12-week GMROI"
           value={fmtTurns(kpis.periodGmroi, Boolean(kpis.periodGmroiInfinite))}
-          subtitle="LINE.NET.GP$ / stock value (GL-shaped, not annualized)"
+          subtitle="Gross profit ÷ stock value (not annualized)"
           drilldown={{ dash: "inventory", metric: "periodGmroi" }}
         />
         <KPICard
           title="COGS turns"
           value={fmtTurns(kpis.cogsTurns, Boolean(kpis.cogsTurnsInfinite))}
-          subtitle="Annualized (LINE.EXT − LINE.NET.GP$) / stock value"
+          subtitle="Annualized (sales − gross profit) ÷ stock value"
           drilldown={{ dash: "inventory", metric: "invCogsTurns" }}
         />
         <KPICard
@@ -298,7 +300,7 @@ export default function InventoryGmroiPage() {
         <KPICard
           title="12-week GP $"
           value={compactMoney(kpis.gp12w || 0)}
-          subtitle="Invoice LINE.NET.GP$ on the 12-week window"
+          subtitle="Invoice gross profit on the 12-week window"
           drilldown={{ dash: "inventory", metric: "gmroi" }}
         />
       </div>
@@ -330,7 +332,7 @@ export default function InventoryGmroiPage() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
         <ChartContainer title="GMROI by rank (annualized)">
           <p className="text-[10px] text-m-text-muted mb-2">
-            Uniform vs Variable demand by OVERALL.RANK. Click a bar for SKU raw data.
+            Uniform vs Variable demand by rank. Click a bar for SKU raw data.
           </p>
           <GmroiRankGroupChart
             rows={data?.gmroiByRank || []}

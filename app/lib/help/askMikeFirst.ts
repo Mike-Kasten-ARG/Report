@@ -302,7 +302,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
             "Read the source chips under the answer (“from Purchasing overview”). They open the dash that produced the number.",
             "Next-step links are the same screens the Overview pages already drill into — use them instead of asking “where do I click?”",
             "Follow-ups work in the same chat. “Break that out by branch” is better than starting over.",
-            "Inventory and some warehouse numbers are as-of the last Inform NTE extract. Year/month filters do not apply there.",
+            "Inventory and some warehouse numbers are as of the latest snapshot. Year/month filters do not apply there.",
             "Workspace → Data freshness shows when this tenant’s extract landed. Mike does not narrate sync gaps.",
             "If the answer looks off, confirm you are on the right tenant, then open Data freshness, then open the named dash.",
           ],

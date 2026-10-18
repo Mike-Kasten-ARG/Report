@@ -149,7 +149,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         <p className="text-xs text-m-text-muted mb-3">
           Download every row matching these filters
           {capped ? `, capped at ${EXPORT_ROW_MAX.toLocaleString("en-US")} rows` : ", not just this page"}.
-          Large extracts can take a minute.
+          Large downloads can take a minute.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <a

@@ -3,11 +3,13 @@ import { test } from "node:test";
 import {
   formatAsOf,
   formatCard,
+  formatCount,
   formatDate,
   formatDateISO,
   formatDateLong,
   formatDateRange,
   formatDays,
+  formatLocalDateTime,
   formatMoney,
   formatMoneyCompact,
   formatMoneyExact,
@@ -51,10 +53,34 @@ test("percent, count, days, and card formats stay precise", function () {
   assert.equal(formatPct(18.3, { alreadyPercent: true, digits: 1 }), "18.3%");
   assert.equal(formatNumber(1234), "1,234");
   assert.equal(formatNumber(-40, { digits: 2 }), "-40.00");
+  assert.equal(formatCount(5170), "5,170");
+  assert.equal(formatCount(5170).indexOf("K"), -1);
   assert.equal(formatDays(1), "1 day");
   assert.equal(formatDays(15), "15 days");
   assert.equal(formatCard("accounting", -36.61), "($36.61)");
   assert.equal(formatCard("pct", 0.2), "20.0%");
+});
+
+test("counts stay full integers; compact K/M is for currency only", function () {
+  assert.equal(formatCount(5170), "5,170");
+  assert.equal(formatCount(5.17e3), "5,170");
+  assert.equal(String(formatCount(5170)).indexOf("K"), -1);
+  assert.equal(formatMoneyCompact(5170), "$5K");
+  assert.equal(formatMoneyCompact(1250000), "$1.25M");
+});
+
+test("formatLocalDateTime shows readable local time, not a raw ISO/GMT string", function () {
+  const stamp = "2026-10-17T23:45:00.000Z";
+  const label = formatLocalDateTime(stamp, "—", "America/New_York");
+  assert.equal(label, "Oct 17, 2026, 7:45 PM");
+  assert.equal(label.indexOf("GMT"), -1);
+  assert.equal(label.indexOf("T23:45"), -1);
+  assert.equal(label.indexOf("2026-10-17T"), -1);
+  const dumped = "Sat Oct 17 2026 23:45:00 GMT+0000 (Coordinated Universal Time)";
+  const fromDump = formatLocalDateTime(dumped, "—", "America/New_York");
+  assert.equal(fromDump, "Oct 17, 2026, 7:45 PM");
+  assert.equal(fromDump.indexOf("GMT"), -1);
+  assert.equal(formatLocalDateTime("2026-10-17"), "Oct 17, 2026");
 });
 
 test("months render as Jan 2024 never 24-01", function () {

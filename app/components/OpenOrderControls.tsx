@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import { overlayFilterOption } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
-import { formatMoney, formatNumber } from "../lib/format/display";
+import { formatCount, formatMoney, formatNumber } from "../lib/format/display";
+import { humanizeFieldLabel } from "../lib/format/labels";
 
 function optionValue(opt: unknown): string {
   if (opt == null) return "";
@@ -21,6 +22,10 @@ function optionIndex(options: unknown[], value: string): number {
     if (optionValue(options[i]) === value) return i;
   }
   return -1;
+}
+
+function filterTitle(title: string) {
+  return humanizeFieldLabel(title) || title;
 }
 
 function useFilterOptionLabel(title: string) {
@@ -61,8 +66,8 @@ export function FilterSelect({
   const optionLabel = useFilterOptionLabel(title);
   return (
     <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
-      {title}
-      <select value={value || "all"} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS} title={title}>
+      {filterTitle(title)}
+      <select value={value || "all"} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS} title={filterTitle(title)}>
         <option value="all">{allLabel}</option>
         {value && value !== "all" && optionIndex(options, value) === -1 ? (
           <option value={value}>{optionLabel(value)}</option>
@@ -170,7 +175,7 @@ export function FilterSearchSelect({
 
   return (
     <div ref={rootRef} className="relative flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">
-      {title}
+      {filterTitle(title)}
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -354,7 +359,7 @@ export function FilterMultiSelect({
         (fullWidth ? " w-full" : "")
       }
     >
-      {title}
+      {filterTitle(title)}
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -436,11 +441,11 @@ export function compactMoney(n: number) {
 }
 
 export function compactCount(n: number) {
-  return formatNumber(n, { compact: true, digits: 3, empty: "0" });
+  return formatCount(n, "0");
 }
 
 export function compactQty(n: number) {
-  return formatNumber(n, { compact: true, empty: "0" });
+  return formatNumber(n, { digits: 0, empty: "0" });
 }
 
 export function clip(text: string, n: number) {

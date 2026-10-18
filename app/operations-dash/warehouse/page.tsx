@@ -98,8 +98,8 @@ export default function OpsWarehousePage() {
         ) : (
           <PulseCard />
         )}
-        <KPICard title="On hand" value={compactQty(kpis.totalOh || 0)} subtitle="nte_inventory_status OH" />
-        <KPICard title="Committed / On PO" value={compactQty(kpis.totalCommitted || 0) + " / " + compactQty(kpis.totalOnPo || 0)} subtitle="comm_av · on_po" />
+        <KPICard title="On hand" value={compactQty(kpis.totalOh || 0)} subtitle="Current warehouse on hand" />
+        <KPICard title="Committed / On PO" value={compactQty(kpis.totalCommitted || 0) + " / " + compactQty(kpis.totalOnPo || 0)} subtitle="Committed vs on PO" />
       </div>
 
       <ChartContainer title="Warehouse heat — fill, BO, stock" loading={!!loading && !(data?.heat || []).length}>

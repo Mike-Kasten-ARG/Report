@@ -132,7 +132,7 @@ export function orderValueHint(intel: CrmQuoteConversionIntel | null | undefined
   if (!intel.convertedCount) return "No converted quotes — actual order $ is unknown, not $0.";
   if (!intel.convertedWithSo) {
     return (
-      "SO extract missing for " +
+      "Sales-order dollars are missing for " +
       intel.convertedCount +
       (intel.convertedCount === 1 ? " converted quote" : " converted quotes") +
       ". Conversion still stands; order $ is not $0."
@@ -140,7 +140,7 @@ export function orderValueHint(intel: CrmQuoteConversionIntel | null | undefined
   }
   const missing =
     intel.convertedWithoutSo > 0
-      ? " · " + intel.convertedWithoutSo + " converted without an open SO extract"
+      ? " · " + intel.convertedWithoutSo + " converted without an open sales order"
       : "";
   return (
     intel.convertedWithSo +

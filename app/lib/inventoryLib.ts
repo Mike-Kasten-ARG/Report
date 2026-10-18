@@ -484,7 +484,10 @@ export function productRollup(cells: WarehouseCell[], products: ProductMeta[]) {
 
 function fmtAsOf(asOf: string | null) {
   if (!asOf) return null;
-  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(asOf)) return asOf.slice(0, 10);
+  if (/GMT/i.test(asOf)) {
+    const dumped = new Date(asOf);
+    if (!isNaN(dumped.getTime())) return dumped.toISOString();
+  }
   return asOf;
 }
 
@@ -656,7 +659,7 @@ export function buildOverview(bundle: InventoryBundle, q: InventoryQuery) {
   return {
     asOf: fmtAsOf(bundle.asOf),
     ruleNote:
-      "Inventory extracts are as-of snapshots (no salesman, no forecast series). Uniform vs Variable is derived from the last 12 weeks of invoice shipments: Variable when peak ≥ 3× average or sales in 3 or fewer weeks.",
+      "Inventory is a current snapshot — salesman and year/month filters do not rewind stock. Uniform vs Variable comes from the last 12 weeks of shipments: Variable when peak is at least 3× average or sales landed in 3 or fewer weeks.",
     kpis: {
       totalValue: totalValue,
       productCount: productCount,

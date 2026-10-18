@@ -363,7 +363,7 @@ export default function UserMasterEditor(props: {
             <div className="card-shell-title">Tenants and roles</div>
             <p className="mt-2 text-xs text-m-text-muted mb-3">
               User type is Tenant Admin or Salesman. Tab checkboxes stay the existing page-level
-              grants. Salesman codes are Inform slsman values from nte_invoice_h.
+              grants. Salesman codes are the codes on this company&apos;s invoice book.
             </p>
             {props.mode === "create" ? (
               <div className="mb-4">
@@ -490,7 +490,7 @@ export default function UserMasterEditor(props: {
                         );
                       })}
                       {availableCodesFor(t.id).length === 0 ? (
-                        <span className="text-xs text-m-text-muted">No Inform salesman codes on nte_invoice_h / nte_so_h for this tenant.</span>
+                        <span className="text-xs text-m-text-muted">No salesman codes on this company&apos;s invoice or order book.</span>
                       ) : null}
                     </div>
                   ) : (

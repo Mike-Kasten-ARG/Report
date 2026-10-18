@@ -493,7 +493,7 @@ export const PRODUCT_360_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "tip",
           title: "As-of stock",
-          text: "On-hand and shorts are as-of the Inform NTE extract. Year/month in Filters do not rewind inventory. Sales cards still follow the sidebar window.",
+          text: "On-hand and shorts are as of the current inventory snapshot. Year/month in Filters do not rewind inventory. Sales cards still follow the sidebar window.",
         },
       ],
     },

@@ -31,7 +31,7 @@ export default function OpsOverviewCharts({
   return (
     <>
       <ChartContainer title="Fill & Back Order Rates" loading={!!filling && !(rates || []).length}>
-        <p className="text-[10px] text-m-text-muted mb-2">Y-axis is 0–100%. Power BI’s 400% BO axis is not copied.</p>
+        <p className="text-[10px] text-m-text-muted mb-2">Rates are shown from 0–100%.</p>
         <div className="h-64">
           {!(rates || []).length ? (
             <p className="text-sm text-m-text-muted">No invoice lines for this filter.</p>
@@ -53,7 +53,7 @@ export default function OpsOverviewCharts({
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-6">
         <ChartContainer title="Avg Order Age" loading={!!filling && !(orderAge || []).length}>
-          <p className="text-[10px] text-m-text-muted mb-2">Average days open by order YearMonth on the live SO extract.</p>
+          <p className="text-[10px] text-m-text-muted mb-2">Average days open by order month on live sales orders.</p>
           <div className="h-64">
             {!(orderAge || []).length ? (
               <p className="text-sm text-m-text-muted">No open orders for this filter.</p>

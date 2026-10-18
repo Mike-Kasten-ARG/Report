@@ -59,7 +59,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
             "AR Open / Paid — year, month, salesman, branch. AP Open / Payments — year, month, branch (salesman ignored).",
             "Purchasing — year/month drive YTD/MTD ordered and received. Branch applies. Salesman is ignored.",
             "GL — year and month (plus on-page Report / GROUP). P&L / Balance Sheet also follow Branch: All branches is the consolidated company statement; one branch recuts the same layout when the ledger is posted by branch. Not a salesman book.",
-            "Inventory Overview, Value, GMROI, Shorts — year/month ignored. As-of the Inform NTE extract, not a dated ledger. Product line and price group can still slice the page.",
+            "Inventory Overview, Value, GMROI, Shorts — year/month ignored. Stock is a current snapshot, not a dated ledger. Product line and price group can still slice the page.",
             "AR MoM, AP MoM, Inventory MoM — frozen snapshots with their own Month control. Prior months never recalculate.",
             "Scorecards and 360s — follow the invoice-style sidebar window. Product Line 360 needs a single line.",
           ],

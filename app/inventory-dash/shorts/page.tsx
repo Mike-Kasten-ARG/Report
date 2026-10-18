@@ -19,6 +19,7 @@ import DataTable from "../../components/DataTable";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
+import { AsOfStamp } from "../../components/LocalTimestamp";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import ExportButtons from "../../components/ExportButtons";
 
@@ -97,7 +98,7 @@ export default function InventoryShortsPage() {
         <h1 className="text-2xl font-bold text-white">Inventory Shorts</h1>
         <div className="flex flex-wrap items-end gap-3">
           <FilterMultiSelect
-            title="OVERALL.RANK"
+            title="Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"
@@ -106,7 +107,7 @@ export default function InventoryShortsPage() {
             onChange={(v) => setList("rank", v)}
           />
           <FilterMultiSelect
-            title="WHSE"
+            title="Warehouse"
             values={query.warehouses}
             options={catalogs.warehouses || []}
             allLabel="All warehouses"
@@ -133,7 +134,7 @@ export default function InventoryShortsPage() {
             onChange={(v) => setList("priceGroup", v)}
           />
           <FilterMultiSelect
-            title="PRIMARY.VENDOR"
+            title="Primary Vendor"
             values={query.vendors}
             options={catalogs.vendors || []}
             allLabel="All vendors"
@@ -151,7 +152,7 @@ export default function InventoryShortsPage() {
         </div>
       </div>
       <p className="text-sm text-m-text-muted mb-4">
-        What we do not have versus a 4-week peak-demand cover. As of {data?.asOf || "snapshot"}.
+        What we do not have versus a 4-week peak-demand cover. <AsOfStamp value={data?.asOf} />.
       </p>
 
       <div className="bg-m-card rounded-lg p-4 border border-m-border mb-6">

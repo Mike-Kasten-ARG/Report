@@ -210,8 +210,8 @@ export default function CrmUserMasterEditor() {
             <p className="card-shell-kicker">Ask Mike CRM</p>
             <div className="card-shell-title">Book role</div>
             <p className="mt-2 text-xs text-m-text-muted mb-3">
-              Reuses public.crm_user_salesman — salesperson / manager / master plus Inform codes.
-              Codes come from nte_so_h / nte_invoice_h (read-only).
+              Salesperson, manager, or master, plus salesman codes from this company&apos;s order and invoice book
+              (read-only).
             </p>
             <p className="text-xs text-m-text-muted mb-2">{user.book}</p>
             <label className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">CRM role</label>

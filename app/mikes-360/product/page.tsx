@@ -267,7 +267,7 @@ export default function Product360Page() {
               <KPICard
                 title="Stock value"
                 value={money(invKpis.totalValue)}
-                subtitle={invKpis.totalOnHand != null ? Math.round(Number(invKpis.totalOnHand) || 0) + " on hand" : "Inventory extract"}
+                subtitle={invKpis.totalOnHand != null ? Math.round(Number(invKpis.totalOnHand) || 0) + " on hand" : "Inventory snapshot"}
               />
             </KpiLink>
             <KpiLink href={hrefs.gmroi || "/inventory-dash/gmroi"}>
@@ -331,7 +331,7 @@ export default function Product360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No inventory extract rows for this SKU."
+                empty="No inventory rows for this SKU."
                 columns={[
                   { key: "label", label: "Warehouse" },
                   { key: "value", label: "Stock $", format: "money" },
