@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { formatLocalDateTime } from "../format/display";
 import { mikes360LoadMode } from "./assemble";
 import {
   apply360Fetch,
@@ -96,6 +97,30 @@ test("360 loading chrome uses layout skeletons and a visible timestamp", functio
   const kpis = readFileSync(join(process.cwd(), "app/api/kpis/route.ts"), "utf8");
   assert.match(kpis, /max_inv_date/);
   assert.match(kpis, /pickAsOfStamp/);
+});
+
+test("cached 360 as-of line shows the original cachedAt clock, never now or fetchedAt", function () {
+  const cachedAt = "2026-10-18T19:32:00.000Z";
+  const now = "2026-10-18T23:00:00.000Z";
+  const fetchedAt = "2026-10-18T23:00:00.000Z";
+  const cachedLabel = formatLocalDateTime(cachedAt, "—", "America/New_York");
+  const nowLabel = formatLocalDateTime(now, "—", "America/New_York");
+  assert.equal(cachedLabel, "Oct 18, 2026, 3:32 PM");
+  assert.notEqual(cachedLabel, nowLabel);
+  assert.notEqual(cachedLabel, formatLocalDateTime(fetchedAt, "—", "America/New_York"));
+
+  const dash = readFileSync(join(process.cwd(), "app/components/DashLoadStates.tsx"), "utf8");
+  const shell = readFileSync(join(process.cwd(), "app/components/mikes360/shell.tsx"), "utf8");
+  const customer = readFileSync(join(process.cwd(), "app/mikes-360/customer/page.tsx"), "utf8");
+  const salesman = readFileSync(join(process.cwd(), "app/mikes-360/salesman/page.tsx"), "utf8");
+  assert.match(dash, /cached <LocalTimestamp value=\{cachedAt\} \/>/);
+  assert.match(dash, /if \(refreshing\) bits\.push\(<span key="refresh">refreshing<\/span>\)/);
+  assert.doesNotMatch(dash, /cached brief/);
+  assert.doesNotMatch(dash, /formatRelativeTime/);
+  assert.match(shell, /calculatedAt=\{fromCache \? null : fetchedAt\}/);
+  assert.match(shell, /cachedAt=\{fromCache \? cachedAt : null\}/);
+  assert.match(customer, /<Mikes360Trust[\s\S]*cachedAt=\{cachedAt\}[\s\S]*fromCache=\{fromCache\}/);
+  assert.match(salesman, /<Mikes360Trust[\s\S]*cachedAt=\{cachedAt\}[\s\S]*fromCache=\{fromCache\}/);
 });
 
 test("mikes360LoadMode reads core and slices flags", function () {
