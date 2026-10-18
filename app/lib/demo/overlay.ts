@@ -1,10 +1,5 @@
 import { isForcedDemoUser } from "./forceFlag";
-import {
-  isDemoProductLineAlias,
-  overlayProductLineAlias,
-  overlayProductLinePickerLabel,
-  warmProductLineAliasMapsForCandidates,
-} from "./productLineAlias";
+import { isDemoProductLineAlias, overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
 import { overlaySkuAlias, rememberedProductLineCodes, skuBrandPrefix } from "./skuAlias";
 import {
   applyCustomerAliasMentions,
@@ -1699,8 +1694,6 @@ export function applyDemoOverlay<T>(
   const prevTag = overlayCompanyTag;
   overlayCompanyTag = companyTag == null ? null : String(companyTag);
   try {
-    const prefixes = rememberedProductLineCodes(overlayCompanyTag);
-    if (prefixes.length) warmProductLineAliasMapsForCandidates(prefixes, overlayCompanyTag);
     const bindings = collectCustomerAliasBindings(data);
     if (parentCustId && parentAccountName) {
       collectCustomerAliasBindings({ cust: parentCustId, name: parentAccountName }, bindings);
