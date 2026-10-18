@@ -3,15 +3,18 @@ import { test } from "node:test";
 import { applyDemoOverlay } from "./demo/overlay";
 import {
   compareNullableNumber,
+  coreWarehouseTotalsFromValueRows,
   fillAndSortDemandSeries,
   groupWarehouseDonut,
   lastDemandWeekStarts,
   normalizeWarehouseKey,
   normalizeWeekIso,
+  pickLatestInventoryValueRows,
+  slicesWarehouseTotalsFromValueRows,
   toDemandChartSeries,
   warehouseMatches,
 } from "./inventoryPresent";
-import { buildOverview } from "./inventoryLib";
+import { buildOverview, gmroiExportRows } from "./inventoryLib";
 import { fmtTurns, ratioOrInfinite, skuInventoryRatios } from "./inventoryRatios";
 import { mergeCoreSlices } from "./useCoreThenSlices";
 import type { InventoryBundle, WarehouseCell } from "./inventoryLib";
@@ -369,4 +372,76 @@ test("zero stock turnover is null / em dash, never Infinity, and sorts last", fu
     asc.map((row) => row.rank),
     ["B", "A", "D"]
   );
+});
+
+test("core and slices warehouse totals match when nte_inventory_value has whole-row duplicates", function () {
+  const rows = [
+    {
+      id: 1,
+      prod_num: "SKU-A",
+      loaded_at: "2026-10-01T00:00:00.000Z",
+      "01_stock_value": 3913006.96,
+      "02_stock_value": 36860.84,
+      "03_stock_value": 37482.51,
+      "01_oh": 10,
+      "02_oh": -85,
+      "03_oh": 8,
+    },
+    {
+      id: 2,
+      prod_num: " SKU-A ",
+      loaded_at: "2026-10-18T06:00:00.000Z",
+      "01_stock_value": 3913006.96,
+      "02_stock_value": 36860.84,
+      "03_stock_value": 37482.51,
+      "01_oh": 10,
+      "02_oh": -85,
+      "03_oh": 8,
+    },
+    {
+      id: 3,
+      prod_num: "SKU-B",
+      loaded_at: "2026-10-18T06:00:00.000Z",
+      "01_stock_value": 100,
+      "02_stock_value": 0,
+      "03_stock_value": 0,
+      "01_oh": 1,
+      "02_oh": 0,
+      "03_oh": 0,
+    },
+  ];
+  const naiveWh2 = rows.reduce((sum, row) => sum + Number(row["02_stock_value"] || 0), 0);
+  assert.ok(naiveWh2 > 36860.84, "summing every load inflates warehouse 2");
+  assert.equal(pickLatestInventoryValueRows(rows).length, 2);
+  const core = coreWarehouseTotalsFromValueRows(rows);
+  const slices = slicesWarehouseTotalsFromValueRows(rows);
+  assert.deepEqual(core, slices);
+  assert.equal(core.find((row) => row.label === "2")?.value, 36860.84);
+  assert.equal(core.find((row) => row.label === "1")?.value, 3913006.96 + 100);
+});
+
+test("gmroiExportRows keeps turns and GMROI numeric or null, not an em dash", function () {
+  const bundle: InventoryBundle = {
+    asOf: "2026-10-18",
+    cells: [
+      cell({ prod: "OK", warehouse: "1", value: 400, oh: 4, overallRank: "A" }),
+      cell({ prod: "ZERO", warehouse: "1", value: 0, oh: 0, overallRank: "D" }),
+    ],
+    products: [
+      product("OK", { overallRank: "A", demandType: "Uniform Demand", revenue12w: 1200, gp12w: 300 }),
+      product("ZERO", { overallRank: "D", demandType: "Variable Demand", revenue12w: 4470.09, gp12w: 900 }),
+    ],
+    weekly: [],
+  };
+  const exported = gmroiExportRows(bundle, EMPTY_Q);
+  const ok = exported.find((row: { prod: string }) => row.prod === "OK");
+  const zero = exported.find((row: { prod: string }) => row.prod === "ZERO");
+  assert.ok(ok);
+  assert.ok(zero);
+  assert.equal(typeof ok.turns, "number");
+  assert.equal(typeof ok.gmroi, "number");
+  assert.equal(zero.turns, null);
+  assert.equal(zero.gmroi, null);
+  assert.notEqual(zero.turns, "—");
+  assert.notEqual(zero.gmroi, "Infinity");
 });

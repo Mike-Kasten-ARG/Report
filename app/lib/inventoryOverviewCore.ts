@@ -5,9 +5,12 @@ import { skuInventoryRatios } from "./inventoryRatios";
 import {
   fillAndSortDemandSeries,
   groupWarehouseDonut,
+  INV_VALUE_DEDUP_SQL,
   normalizeWarehouseKey,
   normalizeWeekIso,
 } from "./inventoryPresent";
+
+export { INV_VALUE_DEDUP_SQL };
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every inventory / invoice row. */
 export const INV_CORE_MONEY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -17,6 +20,7 @@ export const INV_CORE_QUERY_CONTRACT = {
   usesCountDistinct: false,
   usesCreateIndex: false,
   hydratesWarehouseCells: false,
+  dedupesValueByProd: true,
   scansAllInvoiceDForAttributes: false,
   invDatePredicate: "h.inv_date::date",
   money: INV_CORE_MONEY_SQL,
@@ -82,8 +86,13 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."06_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val06,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."07_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val07,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."08_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val08
-      FROM public.nte_inventory_value v
-      WHERE (${tag}::text IS NULL OR TRIM(v.tenant_id::text) = ${tag})
+      FROM (
+        SELECT DISTINCT ON (TRIM(v.prod_num))
+          v.*
+        FROM public.nte_inventory_value v
+        WHERE (${tag}::text IS NULL OR TRIM(v.tenant_id::text) = ${tag})
+        ORDER BY TRIM(v.prod_num), v.loaded_at DESC NULLS LAST, v.id DESC
+      ) v
     `,
     sql`
       SELECT

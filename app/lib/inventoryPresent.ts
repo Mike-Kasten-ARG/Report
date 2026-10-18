@@ -137,6 +137,101 @@ export function groupWarehouseDonut(
   return rows;
 }
 
+export const INV_VALUE_WHSE_CODES = ["01", "02", "03", "04", "05", "06", "07", "08"] as const;
+
+/** Postgres DISTINCT ON grain + latest-load tie-break used by core inventory SUMs. */
+export const INV_VALUE_DEDUP_SQL = {
+  distinctOn: "DISTINCT ON (TRIM(v.prod_num))",
+  orderBy: "ORDER BY TRIM(v.prod_num), v.loaded_at DESC NULLS LAST, v.id DESC",
+};
+
+export type InventoryValueSnapshotRow = {
+  id?: unknown;
+  prod_num?: unknown;
+  loaded_at?: unknown;
+  [key: string]: unknown;
+};
+
+function stampMs(value: unknown): number {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.getTime();
+  const t = Date.parse(String(value == null ? "" : value));
+  return Number.isFinite(t) ? t : 0;
+}
+
+export function inventoryValueProdKey(prodNum: unknown): string {
+  const t = String(prodNum == null ? "" : prodNum).trim();
+  return t || "Unknown";
+}
+
+/** Same pick as DISTINCT ON (TRIM(prod_num)) ORDER BY loaded_at DESC, id DESC. */
+export function pickLatestInventoryValueRows<T extends InventoryValueSnapshotRow>(rows: T[]): T[] {
+  const byProd: Record<string, T> = {};
+  const keys: string[] = [];
+  for (let i = 0; i < (rows || []).length; i++) {
+    const row = rows[i];
+    const key = inventoryValueProdKey(row.prod_num);
+    const prev = byProd[key];
+    if (!prev) {
+      byProd[key] = row;
+      keys.push(key);
+      continue;
+    }
+    const a = stampMs(row.loaded_at);
+    const b = stampMs(prev.loaded_at);
+    if (a > b || (a === b && Number(row.id) > Number(prev.id))) byProd[key] = row;
+  }
+  return keys.map((key) => byProd[key]);
+}
+
+function moneyCell(row: InventoryValueSnapshotRow, code: string, kind: "oh" | "stock_value"): number {
+  const n = Number(row[code + "_" + kind]);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Core first-paint: one latest row per product, then sum warehouse columns. */
+export function coreWarehouseTotalsFromValueRows(rows: InventoryValueSnapshotRow[]): { label: string; value: number }[] {
+  const picked = pickLatestInventoryValueRows(rows);
+  const cells: { warehouse: string; value: number; oh: number }[] = [];
+  for (let i = 0; i < picked.length; i++) {
+    const row = picked[i];
+    for (let w = 0; w < INV_VALUE_WHSE_CODES.length; w++) {
+      const code = INV_VALUE_WHSE_CODES[w];
+      cells.push({
+        warehouse: normalizeWarehouseKey(code),
+        value: moneyCell(row, code, "stock_value"),
+        oh: moneyCell(row, code, "oh"),
+      });
+    }
+  }
+  return groupWarehouseDonut(cells, "value");
+}
+
+/**
+ * Slices path: last write wins per product+warehouse (inventoryLib cellMap).
+ * When rows are whole-row duplicates except id/loaded_at, this matches latest-row core.
+ */
+export function slicesWarehouseTotalsFromValueRows(rows: InventoryValueSnapshotRow[]): { label: string; value: number }[] {
+  const map: Record<string, { warehouse: string; value: number; oh: number }> = {};
+  for (let i = 0; i < (rows || []).length; i++) {
+    const row = rows[i];
+    const prod = inventoryValueProdKey(row.prod_num);
+    for (let w = 0; w < INV_VALUE_WHSE_CODES.length; w++) {
+      const code = INV_VALUE_WHSE_CODES[w];
+      const warehouse = normalizeWarehouseKey(code);
+      map[prod + "\t" + warehouse] = {
+        warehouse: warehouse,
+        value: moneyCell(row, code, "stock_value"),
+        oh: moneyCell(row, code, "oh"),
+      };
+    }
+  }
+  const cells: { warehouse: string; value: number; oh: number }[] = [];
+  for (const key in map) {
+    if (Object.prototype.hasOwnProperty.call(map, key)) cells.push(map[key]);
+  }
+  return groupWarehouseDonut(cells, "value");
+}
+
 /** Null / non-finite metrics sort after numbers in both directions. */
 export function compareNullableNumber(
   a: number | null | undefined,

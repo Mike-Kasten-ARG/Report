@@ -13,7 +13,7 @@ import {
   matchesList,
   type InventoryQuery,
 } from "./inventoryQuery";
-import { skuInventoryRatios, annualizedTurns, annualizedGmroi, fmtTurns } from "./inventoryRatios";
+import { skuInventoryRatios, annualizedTurns, annualizedGmroi } from "./inventoryRatios";
 import {
   compareNullableNumber,
   fillAndSortDemandSeries,
@@ -127,7 +127,13 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.val_raw), ',', ''), ' ', ''), '')::numeric, 0) as stock_value,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v.c2_cost_wh01), ',', ''), ' ', ''), '')::numeric, 0) as unit_cost,
         v.loaded_at
-      FROM public.nte_inventory_value v
+      FROM (
+        SELECT DISTINCT ON (TRIM(v.prod_num))
+          v.*
+        FROM public.nte_inventory_value v
+        WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+        ORDER BY TRIM(v.prod_num), v.loaded_at DESC NULLS LAST, v.id DESC
+      ) v
       CROSS JOIN LATERAL (
         VALUES
           ('01', v."01_oh", v."01_stock_value"),
@@ -825,10 +831,10 @@ export function gmroiExportRows(bundle: InventoryBundle, q: InventoryQuery) {
   const rolled = productRollup(filtered.cells, filtered.products);
   return sortGmroiRows(rolled.map(gmroiView), "desc").map((row) => ({
     ...row,
-    turns: fmtTurns(row.turns, row.turnsInfinite),
-    gmroi: fmtTurns(row.gmroi, row.gmroiInfinite),
-    periodGmroi: fmtTurns(row.periodGmroi, row.periodGmroiInfinite),
-    cogsTurns: fmtTurns(row.cogsTurns, row.cogsTurnsInfinite),
+    turns: row.turns,
+    gmroi: row.gmroi,
+    periodGmroi: row.periodGmroi,
+    cogsTurns: row.cogsTurns,
   }));
 }
 

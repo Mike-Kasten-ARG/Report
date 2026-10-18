@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { INV_CORE_MONEY_SQL, INV_CORE_QUERY_CONTRACT } from "./inventoryOverviewCore";
+import { INV_CORE_MONEY_SQL, INV_CORE_QUERY_CONTRACT, INV_VALUE_DEDUP_SQL } from "./inventoryOverviewCore";
 
 function readRepo(rel: string) {
   return fs.readFileSync(path.join(process.cwd(), rel), "utf8");
@@ -13,6 +13,7 @@ test("inventory core contract stays chrome-first and cheap", function () {
   assert.equal(INV_CORE_QUERY_CONTRACT.usesCountDistinct, false);
   assert.equal(INV_CORE_QUERY_CONTRACT.usesCreateIndex, false);
   assert.equal(INV_CORE_QUERY_CONTRACT.hydratesWarehouseCells, false);
+  assert.equal(INV_CORE_QUERY_CONTRACT.dedupesValueByProd, true);
   assert.equal(INV_CORE_QUERY_CONTRACT.scansAllInvoiceDForAttributes, false);
   assert.equal(INV_CORE_QUERY_CONTRACT.invDatePredicate, "h.inv_date::date");
   assert.equal(INV_CORE_MONEY_SQL.indexOf("REGEXP"), -1);
@@ -53,4 +54,17 @@ test("inventory core demand SQL orders by the week date, not a label", function 
   assert.equal(src.indexOf("ORDER BY week") >= 0, true);
   assert.equal(src.indexOf("fillAndSortDemandSeries") >= 0, true);
   assert.equal(src.indexOf("COUNT(DISTINCT"), -1);
+});
+
+test("inventory and brief core SUMs DISTINCT ON latest nte_inventory_value row per product", function () {
+  const inv = readRepo("app/lib/inventoryOverviewCore.ts");
+  const brief = readRepo("app/lib/executiveOverviewCore.ts");
+  const slices = readRepo("app/lib/inventoryLib.ts");
+  assert.equal(inv.indexOf(INV_VALUE_DEDUP_SQL.distinctOn) >= 0, true);
+  assert.equal(inv.indexOf(INV_VALUE_DEDUP_SQL.orderBy) >= 0, true);
+  assert.equal(brief.indexOf(INV_VALUE_DEDUP_SQL.distinctOn) >= 0, true);
+  assert.equal(brief.indexOf(INV_VALUE_DEDUP_SQL.orderBy) >= 0, true);
+  assert.equal(slices.indexOf(INV_VALUE_DEDUP_SQL.distinctOn) >= 0, true);
+  assert.equal(inv.indexOf("COUNT(DISTINCT"), -1);
+  assert.equal(brief.indexOf("COUNT(DISTINCT"), -1);
 });
