@@ -1,5 +1,6 @@
 import { getSql } from "../db";
 import { dashHref } from "../dashHref";
+import { loadOpenArPosition, sidebarArFilters, type OpenArPosition } from "../openArOverdue";
 import { makePrediction } from "./format";
 import { collectionsAcceleration, limitPredictions, moneyLabel, pctLabel } from "./rules";
 import type { Prediction, PredictContext } from "./types";
@@ -12,11 +13,46 @@ function href(ctx: PredictContext, path: string, extra?: Record<string, string>)
   );
 }
 
+export function companyCollectionsFromPosition(position: OpenArPosition, href: string): Prediction | null {
+  if (!position || !position.ready) return null;
+  if (!(position.arOverdue > 0 && position.arOverduePct >= 0.15)) return null;
+  return makePrediction({
+    type: "collections",
+    typeLabel: "Collections risk",
+    subjectKey: "open-ar",
+    title: "Forecast collections risk · open AR",
+    forecast:
+      "Open AR " +
+      moneyLabel(position.ar) +
+      " has " +
+      moneyLabel(position.arOverdue) +
+      " past due (" +
+      pctLabel(position.arOverduePct, 0) +
+      ") — collections pressure is already on the books.",
+    confidencePct: Math.min(92, 50 + position.arOverduePct * 50),
+    drivers: [
+      "Shared overdue source with AR Open · " +
+        moneyLabel(position.arOverdue) +
+        " overdue (" +
+        pctLabel(position.arOverduePct, 0) +
+        ")",
+    ],
+    action: "Work AR Open overdue invoices.",
+    href: href,
+    subject: { kind: "ledger", key: "open-ar", name: "Open AR" },
+    metrics: { openAr: position.ar, overdue: position.arOverdue },
+  });
+}
+
 export async function predictCollections(ctx: PredictContext): Promise<Prediction[]> {
   const sql = getSql();
   const companyTag = ctx.companyTag;
   const salesman = ctx.salesman && ctx.salesman !== "all" ? ctx.salesman : null;
   const branch = ctx.branch && ctx.branch !== "all" ? ctx.branch : null;
+  const position = await loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }));
+  if (!position.ready) {
+    throw new Error(position.error || "Collections overdue data unavailable");
+  }
   const rows = await sql`
     SELECT
       x.cust,
@@ -64,6 +100,8 @@ export async function predictCollections(ctx: PredictContext): Promise<Predictio
             WHEN TRIM(ar.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.invoice_date)::timestamp::date
             WHEN TRIM(ar.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
             WHEN TRIM(ar.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(ar.invoice_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+            WHEN TRIM(ar.invoice_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(ar.invoice_date) from '^[0-9]{8}'), 'YYYYMMDD')
             ELSE NULL
           END as inv_date,
           CASE
@@ -71,6 +109,8 @@ export async function predictCollections(ctx: PredictContext): Promise<Predictio
             WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(ar.due_date)::timestamp::date
             WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
             WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+            WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+            WHEN TRIM(ar.due_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(ar.due_date) from '^[0-9]{8}'), 'YYYYMMDD')
             ELSE NULL
           END as due_date
         FROM public.nte_accounting_open_ar ar
@@ -133,5 +173,7 @@ export async function predictCollections(ctx: PredictContext): Promise<Predictio
       })
     );
   }
+  const company = companyCollectionsFromPosition(position, href(ctx, "/ar-ap-dash/open", { overdue: "1" }));
+  if (company) out.unshift(company);
   return limitPredictions(out);
 }

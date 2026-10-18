@@ -38,4 +38,7 @@ test("forecast copy uses Confidence bands and kind labels", function () {
   assert.equal(formatForecastKind("ai"), "AI interpretation");
   assert.equal(COPY.insufficientData, "Insufficient data");
   assert.equal(COPY.forecast, "Forecast");
+  assert.equal(COPY.unavailableExceptions.indexOf("unavailable") >= 0, true);
+  assert.equal(COPY.unavailableOverdue.indexOf("unavailable") >= 0, true);
+  assert.equal(COPY.emptyExceptions.indexOf("No exceptions") >= 0, true);
 });

@@ -58,7 +58,7 @@ export default function OpsOverviewPage() {
             value={fmtPct(kpis.fillRate)}
             trend={kpis.fillTrend}
             trendUp={kpis.fillTrendUp}
-            subtitle="QTY.SHP ÷ ORIG.ORD.QTY, clamped 0–100%"
+            subtitle="Qty shipped ÷ qty ordered, 0–100%"
           />
         ) : (
           <PulseCard />
@@ -69,7 +69,7 @@ export default function OpsOverviewPage() {
             value={fmtPct(kpis.backorderRate)}
             trend={kpis.boTrend}
             trendUp={kpis.boTrendUp}
-            subtitle="QTY.BO ÷ ORIG.ORD.QTY, clamped 0–100%"
+            subtitle="Qty backordered ÷ qty ordered, 0–100%"
           />
         ) : (
           <PulseCard />
@@ -78,7 +78,7 @@ export default function OpsOverviewPage() {
           <KPICard
             title="Avg Order Age"
             value={kpis.avgOrderAge == null ? "—" : Number(kpis.avgOrderAge).toFixed(1)}
-            subtitle="Days open on live sales orders (nte_so_h)"
+            subtitle="Days open on live sales orders"
           />
         ) : (
           <PulseCard />

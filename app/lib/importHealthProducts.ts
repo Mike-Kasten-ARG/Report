@@ -101,7 +101,7 @@ export function classifyCrmProduct(input: {
   if (!licensed) {
     status = "not_licensed";
     note =
-      "Ask Mike CRM is not licensed for this tenant. Empty CRM INFORM / nte_customer does not fail Ask Mike BI or tenant overall.";
+      "Ask Mike CRM is not licensed for this tenant. A missing CRM customer book does not fail Ask Mike BI or tenant overall.";
   } else if (!configured) {
     status = "not_configured";
     note =

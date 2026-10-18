@@ -45,10 +45,15 @@ export const MONTH_LONG = [
 
 export type MoneyStyle = "signed" | "accounting";
 
+/** Compact K/M starts here so values like $1,457 stay readable. */
+export const COMPACT_MONEY_THRESHOLD = 10000;
+
+export const UNAVAILABLE_LABEL = "Not available";
+
 export type MoneyOpts = {
   style?: MoneyStyle;
   compact?: boolean;
-  /** Exact money defaults to 2. Compact under-$1k defaults to 0. */
+  /** Exact money defaults to 2. Compact K/M defaults to 0 for K and 2 for M. */
   digits?: number;
   empty?: string;
 };
@@ -107,8 +112,8 @@ export function formatMoney(value: unknown, opts?: MoneyOpts): string {
     const kDigits = opts.digits != null ? opts.digits : 0;
     const mDigits = opts.digits != null ? opts.digits : 2;
     if (abs >= 1000000) return withMoneySign(n, moneyBody(abs / 1000000, mDigits) + "M", style);
-    if (abs >= 1000) return withMoneySign(n, moneyBody(abs / 1000, kDigits) + "K", style);
-    return withMoneySign(n, moneyBody(abs, 0), style);
+    if (abs >= COMPACT_MONEY_THRESHOLD) return withMoneySign(n, moneyBody(abs / 1000, kDigits) + "K", style);
+    return withMoneySign(n, moneyBody(abs, kDigits), style);
   }
   const digits = opts && opts.digits != null ? opts.digits : 2;
   return withMoneySign(n, moneyBody(abs, digits), style);
@@ -138,7 +143,7 @@ export function formatNumber(value: unknown, opts?: NumberOpts): string {
 }
 
 export function formatCount(value: unknown, empty = "—") {
-  return formatNumber(value, { compact: true, empty: empty });
+  return formatNumber(value, { digits: 0, empty: empty });
 }
 
 export function formatQty(value: unknown, empty = "—") {
@@ -319,6 +324,17 @@ export function formatMonth(value: unknown, empty = "—"): string {
   return monthName(parts.month) + " " + String(parts.year);
 }
 
+/** Aug 24 — short axis / sparkline date, never a raw Date.toString() dump. */
+export function formatShortDate(value: unknown, empty = "—"): string {
+  const parts = parseDateParts(value);
+  if (!parts || parts.day == null) {
+    if (parts) return monthName(parts.month);
+    const text = String(value == null ? "" : value).trim();
+    return text ? text : empty;
+  }
+  return monthName(parts.month) + " " + Number(parts.day);
+}
+
 export function formatDate(value: unknown, empty = "—"): string {
   if (value == null || value === "") return empty;
   const text = String(value).trim();
@@ -350,19 +366,49 @@ export function formatDateISO(value: unknown, empty = ""): string {
 }
 
 export function formatDateTime(value: unknown, empty = "—"): string {
+  return formatLocalDateTime(value, empty, DISPLAY_TZ);
+}
+
+function toInstant(value: unknown): Date | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
+  const text = String(value).trim();
+  if (!text) return null;
+  const parsed = new Date(text);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function hasClockTime(value: unknown): boolean {
+  if (value instanceof Date) return true;
+  const text = String(value == null ? "" : value).trim();
+  if (!text) return false;
+  return /T\d{2}:\d{2}|GMT|\d{2}:\d{2}:\d{2}/i.test(text);
+}
+
+/**
+ * Readable local timestamp, e.g. "Oct 17, 2026, 7:45 PM".
+ * Pass `timeZone` in tests; omit it so Intl uses the viewer's zone.
+ * Date-only values stay calendar dates (no midnight clock).
+ */
+export function formatLocalDateTime(value: unknown, empty = "—", timeZone?: string): string {
   if (value == null || value === "") return empty;
-  if (value instanceof Date && isNaN(value.getTime())) return empty;
-  const raw = value instanceof Date ? value : new Date(String(value));
-  if (isNaN(raw.getTime())) return formatDate(value, empty);
-  return raw.toLocaleString(DISPLAY_LOCALE, {
-    timeZone: DISPLAY_TZ,
+  if (!hasClockTime(value)) {
+    const dateOnly = formatDate(value, "");
+    return dateOnly || empty;
+  }
+  const instant = toInstant(value);
+  if (!instant) return formatDate(value, empty);
+  const opts: Intl.DateTimeFormatOptions = {
     month: "short",
     day: "numeric",
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    timeZoneName: "short",
-  });
+  };
+  if (timeZone) opts.timeZone = timeZone;
+  const formatted = new Intl.DateTimeFormat(DISPLAY_LOCALE, opts).format(instant);
+  if (!formatted || /GMT|T\d{2}:\d{2}:\d{2}|Z$/i.test(formatted)) return empty;
+  return formatted;
 }
 
 export function formatDateRange(start: unknown, end: unknown, empty = "—"): string {

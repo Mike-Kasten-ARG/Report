@@ -12,13 +12,13 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Operations Dash is fill, backorders, and warehouse flow. Open it from Operations Dash. Landing page title is Fill & Rates (nav label Overview). Page filters include WHSE, WRITER.NAME, and YearMonth (that last one writes year + month back to the sidebar).",
+          text: "Operations Dash is fill, backorders, and warehouse flow. Open it from Operations Dash. Landing page title is Fill & Rates (nav label Overview). Page filters include Warehouse, Writer, and Month (that last one writes year + month back to the sidebar).",
         },
         {
           type: "ul",
           items: [
             "Overview (Fill & Rates) — Fill Rate and Backorder Rate for the MTD/YTD label, Avg Order Age. Fill = qty shipped ÷ qty ordered, clamped 0–100%.",
-            "Backorders — Order Flow & Back Orders. Qty by warehouse and product, backorder rate by YearMonth, open backorder lines (oldest first; may truncate).",
+            "Backorders — Order Flow & Back Orders. Qty by warehouse and product, backorder rate by month, open backorder lines (oldest first; may truncate).",
             "Writers — Writer Productivity: orders and lines by writer over time.",
             "Cycle Times — Order to ship typical days. Buckets: Same day, 1–3 days, 4–7 days, 8–30 days, Over 30. Outliers and monthly line counts.",
             "Warehouse — Warehouse Readiness: Fill from stock, Exception SKUs, On hand, Committed / On PO, warehouse heat, exception table (export).",
@@ -47,7 +47,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Set Filters, then WHSE / WRITER.NAME if you need a tighter slice.",
+            "Set Filters, then Warehouse / Writer if you need a tighter slice.",
             "Read Fill & Rates first. Chart skeletons while slices load are normal.",
             "Open Backorders for live SO lines. If the table says it is showing a subset, narrow warehouse.",
             "Use Warehouse for on-hand versus committed / on PO. Exception reasons are on the table, not in Ask Mike as a separate “reason code” file.",
@@ -63,7 +63,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Release a pick ticket or change a backorder in the ERP.",
-            "Treat Warehouse on-hand as a year/month rewind — stock pieces follow the extract, while fill rates follow the invoice/SO window.",
+            "Treat Warehouse on-hand as a year/month rewind — stock is a current snapshot, while fill rates follow the invoice and sales-order window.",
           ],
         },
       ],
@@ -97,7 +97,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Fill & Rates error banner. — Retry; confirm year/month. Then open Invoice Overview to confirm the tenant has shipments.",
-            "Backorder table truncated. — Narrow WHSE or writer.",
+            "Backorder table truncated. — Narrow warehouse or writer.",
             "Tab missing. — Operations Dash is a User Master grant.",
           ],
         },

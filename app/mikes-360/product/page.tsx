@@ -35,6 +35,7 @@ import {
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
+import { formatDate } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -202,7 +203,7 @@ export default function Product360Page() {
                 value={money(sales && sales.ytd)}
                 trend={trendText(sales && sales.growthPct, sales && sales.vsLabel ? sales.vsLabel : "LYTD")}
                 trendUp={!sales || sales.growthPct == null || sales.growthPct >= 0}
-                subtitle={sales && sales.invoices ? sales.invoices + " invoices" : "Invoice LINE.EXT"}
+                subtitle={sales && sales.invoices ? sales.invoices + " invoices" : "Invoice line amount"}
               />
             </KpiLink>
             <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
@@ -246,7 +247,7 @@ export default function Product360Page() {
               </div>
             </ChartContainer>
             <ChartContainer title="Monthly billed">
-              <p className="text-[10px] text-m-text-muted mb-2">Invoice LINE.EXT by month for this SKU in the current window.</p>
+              <p className="text-[10px] text-m-text-muted mb-2">Invoice line amount by month for this SKU in the current window.</p>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={(sales && sales.monthly) || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -267,7 +268,7 @@ export default function Product360Page() {
               <KPICard
                 title="Stock value"
                 value={money(invKpis.totalValue)}
-                subtitle={invKpis.totalOnHand != null ? Math.round(Number(invKpis.totalOnHand) || 0) + " on hand" : "Inventory extract"}
+                subtitle={invKpis.totalOnHand != null ? Math.round(Number(invKpis.totalOnHand) || 0) + " on hand" : "Inventory snapshot"}
               />
             </KpiLink>
             <KpiLink href={hrefs.gmroi || "/inventory-dash/gmroi"}>
@@ -277,7 +278,7 @@ export default function Product360Page() {
                 subtitle={
                   "Turns " +
                   ratioLabel(invKpis.turns, invKpis.turnsInfinite) +
-                  (inventory && inventory.asOf ? " · as of " + inventory.asOf : "")
+                  (inventory && inventory.asOf ? " · as of " + formatDate(inventory.asOf) : "")
                 }
               />
             </KpiLink>
@@ -295,7 +296,7 @@ export default function Product360Page() {
                 subtitle={
                   returns && returns.kpis && returns.kpis.pctOfSales != null
                     ? (Number(returns.kpis.pctOfSales) * 100).toFixed(1) + "% of billed"
-                    : "Return LINE.EXT"
+                    : "Return line amount"
                 }
               />
             </KpiLink>
@@ -331,7 +332,7 @@ export default function Product360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No inventory extract rows for this SKU."
+                empty="No inventory rows for this SKU."
                 columns={[
                   { key: "label", label: "Warehouse" },
                   { key: "value", label: "Stock $", format: "money" },
@@ -353,7 +354,7 @@ export default function Product360Page() {
                   { key: "invoiceNum", label: "Invoice #" },
                   { key: "invDate", label: "Date", format: "date" },
                   { key: "qty", label: "Qty" },
-                  { key: "lineExt", label: "LINE.EXT", format: "money" },
+                  { key: "lineExt", label: "Line Amount", format: "money" },
                   { key: "salesman", label: "Salesman" },
                 ]}
                 rows={(invoices && invoices.recent) || []}

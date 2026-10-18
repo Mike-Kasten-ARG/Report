@@ -336,7 +336,7 @@ export async function saveUserSalesmanScope(opts: {
     const checked = validateAssignedSalesmanCodes(opts.slsmanCodes, available);
     if (!checked.ok) throw new Error(checked.error);
     if (!checked.codes.length) {
-      throw new Error("Salesman users need at least one Inform slsman from nte_invoice_h / nte_so_h.");
+      throw new Error("Salesman users need at least one salesperson code from this company's books.");
     }
     codes = checked.codes;
   }

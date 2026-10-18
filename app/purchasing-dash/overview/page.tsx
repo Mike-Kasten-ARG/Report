@@ -18,24 +18,24 @@ import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { UiError } from "../../components/UiStates";
-import { formatMonth } from "../../lib/format/display";
+import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function pctLabel(rate: any) {
-  if (rate == null || !Number.isFinite(rate)) return "—";
+  if (rate == null || !Number.isFinite(rate)) return UNAVAILABLE_LABEL;
   return (rate * 100).toFixed(1) + "%";
 }
 
 function kpiMoney(value: any) {
-  if (value == null || !Number.isFinite(Number(value))) return "—";
+  if (value == null || !Number.isFinite(Number(value))) return UNAVAILABLE_LABEL;
   return compactMoney(Number(value));
 }
 
 function kpiCount(value: any) {
-  if (value == null || !Number.isFinite(Number(value))) return "—";
+  if (value == null || !Number.isFinite(Number(value))) return UNAVAILABLE_LABEL;
   return compactCount(Number(value));
 }
 
@@ -147,7 +147,7 @@ export default function PurchasingOverviewPage() {
       </div>
       <DataTimestamp
         asOf={windows.asOf}
-        extra="Sidebar year/month drive YTD/MTD ordered and received. Branch applies; salesman is ignored."
+        extra="Year and month set ordered and received totals. Branch applies."
       />
       {ruleNote}
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading vendors, monthly activity, and catalogs…</p> : null}
@@ -156,13 +156,13 @@ export default function PurchasingOverviewPage() {
         <KPICard
           title="Open POs"
           value={kpiCount(kpis.openPoCount)}
-          subtitle="Still open on nte_po_h"
+          subtitle="Still open"
           drilldown={{ dash: "purchasing", metric: "poOpenCount" }}
         />
         <KPICard
           title="Open PO $"
           value={kpiMoney(kpis.openPoValue)}
-          subtitle="open_value > 0 and/or status"
+          subtitle="Still open or not marked closed"
           drilldown={{ dash: "purchasing", metric: "poOpenValue" }}
         />
         <KPICard
@@ -170,7 +170,7 @@ export default function PurchasingOverviewPage() {
           value={kpiMoney(kpis.orderedValueYtd)}
           trend={kpis.orderedTrend}
           trendUp={kpis.orderedTrendUp}
-          subtitle="PO date on nte_po_h"
+          subtitle="By purchase-order date"
           drilldown={{ dash: "purchasing", metric: "poOrderedYtd" }}
         />
         <KPICard
@@ -178,13 +178,13 @@ export default function PurchasingOverviewPage() {
           value={kpiMoney(kpis.receivedValueYtd)}
           trend={kpis.receivedTrend}
           trendUp={kpis.receivedTrendUp}
-          subtitle="nte_po_receipts"
+          subtitle="By receipt date"
           drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }}
         />
         <KPICard
           title="% lines complete"
           value={pctLabel(kpis.pctLinesComplete)}
-          subtitle="From nte_po_d"
+          subtitle="From PO lines"
           drilldown={{ dash: "purchasing", metric: "poLinesComplete" }}
         />
         <KPICard

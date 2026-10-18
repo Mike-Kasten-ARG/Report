@@ -178,7 +178,7 @@ export const IMPORT_HEALTH_UI_MOCK: ImportHealthUiPayload = {
       activated: false,
       status: "not_licensed",
       summary: "Not licensed",
-      note: "Ask Mike CRM is not licensed for this tenant. Empty CRM INFORM / nte_customer does not fail Ask Mike BI or tenant overall.",
+      note: "Ask Mike CRM is not licensed for this tenant. A missing CRM customer book does not fail Ask Mike BI or tenant overall.",
     },
   },
   domains: [

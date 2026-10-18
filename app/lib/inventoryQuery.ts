@@ -7,10 +7,10 @@ export const VARIABLE_PEAK_RATIO = 3;
 export const VARIABLE_MAX_WEEKS_SOLD = 3;
 
 export const LACKING_RULE =
-  "Need = peak weekly demand × 4 cover weeks. Short = max(0, need − on hand − on PO − inbound transfers). Peak/avg weekly demand is company shipped qty from invoices over the last 12 weeks (not in the inventory extract). Unit cost is C2 cost WH01, else stock value ÷ on hand.";
+  "Need is peak weekly demand × 4 cover weeks. Short is need minus on hand, on PO, and inbound transfers (not below zero). Peak and average weekly demand come from the last 12 weeks of shipments. Unit cost is warehouse 1 cost, or stock value ÷ on hand.";
 
 export const GMROI_RULE =
-  "SKU/filter GMROI and turns use the as-of inventory extract plus the last 12 invoice weeks (same window as Overview). Turns = (12-week LINE.EXT × 52/12) / stock value — same formula as Inventory Analysis — Turnover. Annualized GMROI = (12-week LINE.NET.GP$ × 52/12) / stock value, which equals GM% × turns. 12-week GMROI = LINE.NET.GP$ / stock value (not annualized; same shape as GL Dash GMROI, which is YTD GL gross profit / GL inventory at company grain). Implied COGS = LINE.EXT − LINE.NET.GP$. DIO = 365 / sales turns. Year/month sidebar is ignored.";
+  "GMROI and turns use the current inventory snapshot plus the last 12 invoice weeks (same window as Overview). Turns = (12-week sales × 52/12) ÷ stock value. Annualized GMROI = (12-week gross profit × 52/12) ÷ stock value, which equals GM% × turns. 12-week GMROI is gross profit ÷ stock value (not annualized). Days inventory outstanding is 365 ÷ sales turns. Year and month filters do not apply.";
 
 function emptyToNull(value: string | null) {
   const text = (value || "").trim();

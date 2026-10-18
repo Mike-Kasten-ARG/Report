@@ -57,7 +57,7 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">SO {order.orderNum}</h1>
           <p className="mt-1 text-sm text-m-text-muted">
             Read-only booked sales order
-            {order.found ? "" : " — this SO is no longer on the open extract."}
+            {order.found ? "" : " — this sales order is no longer open."}
           </p>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Account">
@@ -117,7 +117,7 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
               </div>
             ) : (
               <p className="px-4 py-6 text-sm text-m-text-muted">
-                {order.found ? "No open lines on this sales order." : "Open-extract lines are not available for this SO."}
+                {order.found ? "No open lines on this sales order." : "Open lines are not available for this sales order."}
               </p>
             )}
           </div>

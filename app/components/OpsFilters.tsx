@@ -55,21 +55,21 @@ export default function OpsFilters({
   return (
     <div className="flex flex-wrap items-end gap-3">
       <FilterSelect
-        title="WHSE"
+        title="Warehouse"
         value={warehouse}
         options={warehouses || []}
         allLabel="All warehouses"
         onChange={(v) => setParam("warehouse", v)}
       />
       <FilterSelect
-        title="WRITER.NAME"
+        title="Writer"
         value={writer}
         options={writers || []}
         allLabel="All writers"
         onChange={(v) => setParam("writer", v)}
       />
       <FilterSelect
-        title="YearMonth"
+        title="Month"
         value={yearMonth}
         options={yearMonths || []}
         allLabel="All months"

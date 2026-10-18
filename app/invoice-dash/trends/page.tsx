@@ -15,6 +15,7 @@ import ChartContainer from "../../components/ChartContainer";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
@@ -28,7 +29,7 @@ const MIX_COLORS = {
 };
 
 function compactMoney(n: number) {
-  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
+  return formatMoney(n, { compact: true, empty: "$0" });
 }
 
 function formatPct(pct: number | null | undefined) {
@@ -187,12 +188,12 @@ export default function InvoiceTrends() {
   }));
   const heating = (trends?.heating || []).map((row: any) => ({
     ...row,
-    fullName: row.name,
+    fullName: invoiceSalesmanDrillValue(row) || row.name,
     name: row.name,
   }));
   const cooling = (trends?.cooling || []).map((row: any) => ({
     ...row,
-    fullName: row.name,
+    fullName: invoiceSalesmanDrillValue(row) || row.name,
     name: row.name,
   }));
   const customers = (trends?.customerSwings || []).map((row: any) => ({
@@ -284,11 +285,15 @@ export default function InvoiceTrends() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
         <ChartContainer title="Heating Up">
-          <p className="text-[10px] text-m-text-muted mb-2">Salesmen with the biggest dollar gain vs {vs}. Click for invoices.</p>
+          <p className="text-[10px] text-m-text-muted mb-2">
+            Salesmen with the biggest dollar gain {vs === "LYTD" ? "(YTD vs LYTD)" : "vs " + vs}. Click for invoices.
+          </p>
           <MoverChart rows={heating} positive={true} onSelect={(salesman) => go({ metric: "invoices", salesman })} />
         </ChartContainer>
         <ChartContainer title="Cooling Off">
-          <p className="text-[10px] text-m-text-muted mb-2">Salesmen with the biggest dollar drop vs {vs}. Click for invoices.</p>
+          <p className="text-[10px] text-m-text-muted mb-2">
+            Salesmen with the biggest dollar drop {vs === "LYTD" ? "(YTD vs LYTD)" : "vs " + vs}. Click for invoices.
+          </p>
           <MoverChart rows={cooling} positive={false} onSelect={(salesman) => go({ metric: "invoices", salesman })} />
         </ChartContainer>
       </div>

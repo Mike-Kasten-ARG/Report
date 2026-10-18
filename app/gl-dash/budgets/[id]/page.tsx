@@ -275,7 +275,7 @@ export default function GlBudgetDetailPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <KPICard title="Budget" value={fmtAcct(kpis?.totalBudget)} subtitle="Sum of imported lines" />
-        <KPICard title="Actual" value={fmtAcct(kpis?.totalActual)} subtitle="Joined from nte_glb via /api/gl keys" />
+        <KPICard title="Actual" value={fmtAcct(kpis?.totalActual)} subtitle="From the general ledger" />
         <KPICard
           title="Variance"
           value={fmtAcct(kpis?.variance)}

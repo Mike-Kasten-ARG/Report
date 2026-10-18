@@ -1,5 +1,6 @@
 import { COPY, formatForecastConfidence } from "../lib/copy/format";
-import { formatDateTime, formatRelativeTime } from "../lib/format/display";
+import { formatRelativeTime } from "../lib/format/display";
+import { LocalTimestamp } from "./LocalTimestamp";
 
 export type PredictionCredibilityItem = {
   confidence?: string;
@@ -46,7 +47,7 @@ export function PredictionCredibility({ item }: { item: PredictionCredibilityIte
       ) : null}
       {when ? (
         <p className="text-[10px] text-m-text-muted">
-          Last calculated {formatDateTime(when)}
+          Last calculated <LocalTimestamp value={when} />
           {formatRelativeTime(when) ? " · " + formatRelativeTime(when) : ""}
         </p>
       ) : null}

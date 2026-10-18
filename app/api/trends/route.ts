@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { getSql, parseYearMonth } from "../../lib/db";
+import { getSql } from "../../lib/db";
+import { parseInvoiceYearMonth, parseSlsmanCodesField } from "../../lib/invoiceSalesmanResolve";
 import { yoyYearWindow, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
-import { demoJson } from "../../lib/demo/session";
+import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,13 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const demoMode = await sessionDemoEnabled();
+    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = await parseInvoiceYearMonth(
+      request,
+      undefined,
+      scoped.salesmanScope,
+      { sql: sql, companyTag: companyTag, demoMode: demoMode }
+    );
     const yoy = yoyYearWindow();
     const ytd = ytdLytdWindow(year, month);
     const compareYear = ytd.compareYear;
@@ -89,6 +96,7 @@ export async function GET(request: Request) {
       sql`
         SELECT
           x.salesman,
+          STRING_AGG(DISTINCT x.slsman, ',' ORDER BY x.slsman) as slsman_codes,
           COALESCE(SUM(CASE WHEN x.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN x.amt ELSE 0 END), 0) as current_amt,
           COALESCE(SUM(CASE WHEN x.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN x.amt ELSE 0 END), 0) as previous_amt,
           COUNT(CASE WHEN x.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN 1 END) as current_count,
@@ -96,6 +104,7 @@ export async function GET(request: Request) {
         FROM (
           SELECT
             COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
+            NULLIF(TRIM(h.slsman), '') as slsman,
             h.inv_date::date as inv_date,
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
@@ -285,7 +294,11 @@ export async function GET(request: Request) {
     const salesmanMovers = salesmanRows
       .map((row: any) => {
         const mover = mapMover(row, "salesman");
-        return { ...mover, salesman: String(row.salesman || mover.name || "Unknown") };
+        return {
+          ...mover,
+          salesman: String(row.salesman || mover.name || "Unknown"),
+          slsmanCodes: parseSlsmanCodesField(row.slsman_codes),
+        };
       })
       .filter((row: any) => Math.abs(row.delta) >= 1000)
       .sort((a: any, b: any) => b.delta - a.delta);

@@ -311,3 +311,144 @@ export function trendScanBounds(windows: ScoreTrendWindow[]) {
   }
   return { start: start, end: end };
 }
+
+/**
+ * Shift a calendar ISO date back one year. Feb 29 clamps to Feb 28.
+ * Not used for Invoice Overview KPI "vs prior period" (see priorEquivalentPeriod).
+ */
+export function shiftIsoOneYear(iso: string): string {
+  const raw = String(iso || "").trim();
+  const y = parseInt(raw.slice(0, 4), 10);
+  const m = parseInt(raw.slice(5, 7), 10);
+  const d = parseInt(raw.slice(8, 10), 10);
+  if (!y || !m || !d) return raw;
+  return isoDay(y - 1, m, d);
+}
+
+/** Inclusive calendar-day count between two YYYY-MM-DD dates (UTC Y-M-D math). */
+export function inclusiveIsoDays(startDate: string, endDate: string): number {
+  const start = String(startDate || "").trim();
+  const end = String(endDate || "").trim();
+  const sy = parseInt(start.slice(0, 4), 10);
+  const sm = parseInt(start.slice(5, 7), 10);
+  const sd = parseInt(start.slice(8, 10), 10);
+  const ey = parseInt(end.slice(0, 4), 10);
+  const em = parseInt(end.slice(5, 7), 10);
+  const ed = parseInt(end.slice(8, 10), 10);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return 0;
+  const ms = Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd);
+  return Math.round(ms / 86400000) + 1;
+}
+
+/**
+ * Invoice Overview KPI "vs prior period".
+ *
+ * Choice: exact inclusive day-count arithmetic. The prior window is the same
+ * number of calendar days ending the day before `startDate`. That is always
+ * non-overlapping and of equal length.
+ *
+ * Calendar-aligned shift-by-range-length (e.g. 2024-01-01..2026-10-17 →
+ * 2021-01-01..2023-10-17) is non-overlapping but not equal length when a leap
+ * day sits in only one window (1020 vs 1021 days here). Month-end and leap
+ * days are handled by UTC Y-M-D day arithmetic — no year/month clamp — so
+ * Feb 29 and Jan 31 stay exact day counts instead of mapping onto a missing
+ * calendar date.
+ */
+export function priorEquivalentPeriod(startDate: string, endDate: string) {
+  const days = inclusiveIsoDays(startDate, endDate);
+  if (days <= 0) {
+    return { start: startDate, end: endDate };
+  }
+  const priorEnd = addIsoDaysUtc(startDate, -1);
+  const priorStart = addIsoDaysUtc(priorEnd, -(days - 1));
+  return { start: priorStart, end: priorEnd };
+}
+
+export const INVOICE_KPI_PRIOR_PERIOD_LABEL = "prior period";
+export const INVOICE_KPI_NO_PRIOR_LABEL = "No prior-period data";
+
+/** Normalize a SQL/Date/ISO value to YYYY-MM-DD, or null. */
+export function calendarIsoDay(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return isoDay(value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate());
+  }
+  const text = String(value).trim();
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[1] + "-" + m[2] + "-" + m[3] : null;
+}
+
+/**
+ * Prior window is incomplete when there is no invoice data, or the tenant's
+ * first invoice (MIN inv_date for the same KPI filters) is after priorStart.
+ * priorStart === first invoice date is complete (boundary).
+ */
+export function invoiceKpiPriorCoverage(priorStart: string, firstDataDate: string | null) {
+  const first = calendarIsoDay(firstDataDate);
+  return {
+    firstDataDate: first,
+    priorIncomplete: first == null || priorStart < first,
+  };
+}
+
+export function invoiceKpiCompareTooltip(
+  priorStart: string,
+  priorEnd: string,
+  coverage?: { firstDataDate: string | null; priorIncomplete: boolean }
+) {
+  const base = "Compared " + priorStart + " to " + priorEnd;
+  if (!coverage || !coverage.priorIncomplete) return base;
+  if (coverage.firstDataDate) return base + " — data starts " + coverage.firstDataDate;
+  return base + " — no invoice data";
+}
+
+export function invoiceKpiCompare(startDate: string, endDate: string) {
+  const prior = priorEquivalentPeriod(startDate, endDate);
+  return {
+    priorStart: prior.start,
+    priorEnd: prior.end,
+    vsLabel: INVOICE_KPI_PRIOR_PERIOD_LABEL,
+    tooltip: invoiceKpiCompareTooltip(prior.start, prior.end),
+  };
+}
+
+export function invoiceKpiCompareWithCoverage(
+  startDate: string,
+  endDate: string,
+  firstDataDate: string | null
+) {
+  const compare = invoiceKpiCompare(startDate, endDate);
+  const coverage = invoiceKpiPriorCoverage(compare.priorStart, firstDataDate);
+  return {
+    priorStart: compare.priorStart,
+    priorEnd: compare.priorEnd,
+    vsLabel: compare.vsLabel,
+    firstDataDate: coverage.firstDataDate,
+    priorIncomplete: coverage.priorIncomplete,
+    tooltip: invoiceKpiCompareTooltip(compare.priorStart, compare.priorEnd, coverage),
+  };
+}
+
+export function invoiceKpiTrend(
+  current: number,
+  previous: number,
+  compare: { vsLabel: string; tooltip: string; priorIncomplete: boolean }
+) {
+  if (compare.priorIncomplete) {
+    return {
+      text: INVOICE_KPI_NO_PRIOR_LABEL,
+      up: undefined as boolean | undefined,
+      title: compare.tooltip,
+    };
+  }
+  if (previous <= 0) {
+    return { text: undefined as string | undefined, up: undefined as boolean | undefined, title: undefined as string | undefined };
+  }
+  const pct = ((current - previous) / previous) * 100;
+  const rounded = Math.round(pct * 10) / 10;
+  return {
+    text: `${rounded >= 0 ? "+" : ""}${rounded}% vs ${compare.vsLabel}`,
+    up: rounded >= 0,
+    title: compare.tooltip,
+  };
+}

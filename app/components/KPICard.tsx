@@ -14,7 +14,10 @@ interface KPICardProps {
   exactValue?: string;
   trend?: string;
   trendUp?: boolean;
+  /** Hover text for the trend line (compared dates). */
+  trendTitle?: string;
   subtitle?: string;
+  subtitlePending?: boolean;
   drilldown?: DrilldownQuery;
   valueClassName?: string;
   /** Strongest ink for the 2-second exec number. */
@@ -28,7 +31,9 @@ export default function KPICard({
   exactValue,
   trend,
   trendUp,
+  trendTitle,
   subtitle,
+  subtitlePending,
   drilldown,
   valueClassName,
   tone = "secondary",
@@ -57,11 +62,20 @@ export default function KPICard({
         {hoverExact ? <span className="sr-only"> Exact {hoverExact}</span> : null}
       </p>
       {trend && (
-        <p className={`text-sm mt-1.5 ${trendUp ? "text-green-400" : "text-alert-critical"}`}>
+        <p
+          className={`text-sm mt-1.5 ${
+            trendUp === true ? "text-green-400" : trendUp === false ? "text-alert-critical" : "text-commentary"
+          }`}
+          title={trendTitle || undefined}
+        >
           {trend}
         </p>
       )}
-      {subtitle && <p className="text-xs text-commentary mt-1.5 leading-relaxed">{subtitle}</p>}
+      {subtitlePending ? (
+        <p className="ui-skel ui-skel-line w-3/4 mt-1.5" role="status" aria-label="Loading overdue" />
+      ) : subtitle ? (
+        <p className="text-xs text-commentary mt-1.5 leading-relaxed">{subtitle}</p>
+      ) : null}
       {drilldown && (
         <p className="mt-2 inline-flex items-center gap-0.5 text-[11px] text-drill">
           {COPY.viewRawData}

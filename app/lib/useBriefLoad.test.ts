@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import "./briefReadiness.test.ts";
 import {
   BRIEF_CORE_KPI_KEYS,
   BRIEF_SLICES_START_DELAY_MS,
@@ -8,6 +9,7 @@ import {
   withSkipNarrative,
 } from "./useBriefLoad";
 import { BRIEF_FILTERS_DEFER_MS, briefFiltersDeferMs } from "./executiveOverviewMode";
+import { isBriefCacheable, sanitizePartialBrief } from "./briefReadiness";
 
 test("withSkipNarrative adds the flag to an empty query", function () {
   assert.equal(withSkipNarrative(""), "?skipNarrative=1");
@@ -135,6 +137,62 @@ test("mergeBrief lets slices fill LMTD/LYTD onto core without wiping week sales"
   assert.equal(merged.lmtd, 18);
   assert.equal(merged.lytd, 90);
   assert.equal(merged.fillRate, 0.94);
+});
+
+test("cached full brief + incoming core keeps exceptions and does not flash empty", function () {
+  const cachedFull = {
+    partial: "full",
+    ytd: 23_060_000,
+    lytd: 19_560_000,
+    ytdVsLytdPct: 0.179,
+    ar: 7_900_000,
+    arOverdue: 5_610_000,
+    arOverduePct: 0.7095,
+    arOverdueReady: true,
+    exceptions: [{ id: "ar-overdue", title: "Overdue AR", metric: "$5.61M overdue" }],
+    exceptionsReady: true,
+    health: "Strained",
+    predictionGroups: [{ type: "collections", items: [{ forecast: "aging" }] }],
+    sections: {
+      arOverdue: "ready",
+      exceptions: "ready",
+      health: "ready",
+      growth: "ready",
+      forecasts: "ready",
+      collections: "ready",
+    },
+  };
+  const incomingCore = sanitizePartialBrief({
+    partial: "core",
+    ytd: 23_100_000,
+    ar: 7_900_000,
+    arOverdue: 5_610_000,
+    arOverduePct: 0.7095,
+    arOverdueReady: true,
+    exceptions: [],
+    health: "",
+  });
+  const merged = mergeBrief(cachedFull, incomingCore);
+  assert.equal(merged.ytd, 23_100_000);
+  assert.equal(merged.lytd, 19_560_000);
+  assert.equal(Array.isArray(merged.exceptions) && merged.exceptions.length >= 1, true);
+  assert.equal(merged.exceptions[0].id, "ar-overdue");
+  assert.equal(String(merged.health).indexOf("Healthy") === -1, true);
+  assert.notEqual(merged.exceptions.length, 0);
+});
+
+test("cached core-only brief is not written as a finished cache and stays pending", function () {
+  const cached = sanitizePartialBrief({
+    partial: "core",
+    ytd: 23_060_000,
+    ar: 7_900_000,
+    arOverdue: 0,
+    exceptions: [],
+    health: "Healthy",
+  });
+  assert.equal(isBriefCacheable(cached), false);
+  assert.equal(cached.exceptionsReady, false);
+  assert.equal(cached.arOverdue, null);
 });
 
 test("sidebar filters defer on Morning Brief so they do not contend with core SQL", function () {

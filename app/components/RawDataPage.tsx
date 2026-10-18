@@ -8,6 +8,7 @@ import DataTable from "./DataTable";
 import { EXPORT_ROW_MAX, formatDate, formatMoney, type DrilldownQuery } from "../lib/drilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
+import { humanizeFieldLabel } from "../lib/format/labels";
 
 function formatCell(format: string | undefined, value: any) {
   if (format === "money") return formatMoney(Number(value));
@@ -149,7 +150,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         <p className="text-xs text-m-text-muted mb-3">
           Download every row matching these filters
           {capped ? `, capped at ${EXPORT_ROW_MAX.toLocaleString("en-US")} rows` : ", not just this page"}.
-          Large extracts can take a minute.
+          Large downloads can take a minute.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <a
@@ -173,7 +174,13 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           <p className="text-xl font-bold text-white">{Number(totalRows).toLocaleString("en-US")}</p>
         </div>
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
-          <p className="text-xs text-m-text-muted">{data?.amountLabel || (data?.grain === "lines" ? "LINE.EXT" : "MDSE.AMT")}</p>
+          <p className="text-xs text-m-text-muted">
+            {data?.amountLabel
+              ? humanizeFieldLabel(data.amountLabel)
+              : data?.grain === "lines"
+                ? "Line Amount / Sales"
+                : "Merchandise Amount"}
+          </p>
           <p className="text-xl font-bold text-white">{formatTotal(data?.amountFormat, data?.totals?.revenue)}</p>
         </div>
         {data?.grain !== "lines" || data?.dash === "orders" || data?.dash === "quotes" || data?.dash === "ar-open" || data?.dash === "ar-paid" || data?.dash === "ap-open" || data?.dash === "ap-paid" || data?.dash === "inventory" ? (

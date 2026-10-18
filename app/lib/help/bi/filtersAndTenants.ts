@@ -59,7 +59,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
             "AR Open / Paid — year, month, salesman, branch. AP Open / Payments — year, month, branch (salesman ignored).",
             "Purchasing — year/month drive YTD/MTD ordered and received. Branch applies. Salesman is ignored.",
             "GL — year and month (plus on-page Report / GROUP). P&L / Balance Sheet also follow Branch: All branches is the consolidated company statement; one branch recuts the same layout when the ledger is posted by branch. Not a salesman book.",
-            "Inventory Overview, Value, GMROI, Shorts — year/month ignored. As-of the Inform NTE extract, not a dated ledger. Product line and price group can still slice the page.",
+            "Inventory Overview, Value, GMROI, Shorts — year/month ignored. Stock is a current snapshot, not a dated ledger. Product line and price group can still slice the page.",
             "AR MoM, AP MoM, Inventory MoM — frozen snapshots with their own Month control. Prior months never recalculate.",
             "Scorecards and 360s — follow the invoice-style sidebar window. Product Line 360 needs a single line.",
           ],
@@ -135,7 +135,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Wrong company. — Check Tenant in Filters. Mike never mixes tenants.",
-            "Filters (N active) after you thought you cleared. — Click Clear filters. Some pages also have local filters (Customer, Vendor, WHSE) that Clear filters does not wipe.",
+            "Filters (N active) after you thought you cleared. — Click Clear filters. Some pages also have local filters (Customer, Vendor, Warehouse) that Clear filters does not wipe.",
             "Salesman list empty after tenant switch. — Wait for / refresh. Lists load for the new tenant.",
             "Numbers look like last year. — Confirm Year is not a closed year, and Month is not still set from a drill.",
             "Inventory did not change when you picked a month. — Expected. Open Data freshness if the as-of date is old.",

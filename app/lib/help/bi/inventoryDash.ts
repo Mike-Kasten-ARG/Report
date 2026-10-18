@@ -4,7 +4,7 @@ export const INVENTORY_DASH_ARTICLE: HelpArticle = {
   slug: "inventory-dash",
   title: "Inventory Dash",
   summary:
-    "On-hand value, shorts, GMROI and turns, as-of the Inform NTE extract. Sidebar year and month are ignored on Overview, Value, GMROI, and Shorts. MoM is a frozen snapshot.",
+    "On-hand value, shorts, GMROI and turns, as of the current inventory snapshot. Sidebar year and month are ignored on Overview, Value, GMROI, and Shorts. MoM is a frozen snapshot.",
   sections: [
     {
       id: "what-it-is",
@@ -12,7 +12,7 @@ export const INVENTORY_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Inventory Dash is the stock book. Open it from Inventory Dash. Landing page is Inventory (Overview). The page says year/month sidebar ignored (as-of extract, not a dated ledger). Product line, price group, warehouse, vendor, and rank still slice the page.",
+          text: "Inventory Dash is the stock book. Open it from Inventory Dash. Landing page is Inventory (Overview). Year and month filters do not rewind stock. Product line, price group, warehouse, vendor, and rank still slice the page.",
         },
         {
           type: "ul",
@@ -28,7 +28,7 @@ export const INVENTORY_DASH_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "As-of, not a month ledger",
-          text: "Position value and shorts do not rewind when you pick last March in Filters. Check Workspace → Data freshness for when this tenant’s extract landed. Morning Brief’s Inventory value card is this same current position.",
+          text: "Position value and shorts do not rewind when you pick last March in Filters. Check Workspace → Data freshness for when this company’s data last landed. Morning Brief’s Inventory value card is this same current position.",
         },
       ],
     },
@@ -41,7 +41,7 @@ export const INVENTORY_DASH_ARTICLE: HelpArticle = {
           items: [
             "You need on-hand value, weeks of cover, shorts, or GMROI.",
             "Morning Brief Needs attention pointed at Inventory shorts.",
-            "Ask Mike for value + shorts in one question. Open the dash to filter by WHSE, PRIMARY.VENDOR, or OVERALL.RANK and export.",
+            "Ask Mike for value + shorts in one question. Open the dash to filter by Warehouse, Primary Vendor, or Rank and export.",
           ],
         },
       ],
@@ -53,7 +53,7 @@ export const INVENTORY_DASH_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Leave Year/Month alone for stock questions — they do not apply. Use Product Line, Price Group, PROD#, WHSE, rank, and vendor on the page.",
+            "Leave Year/Month alone for stock questions — they do not apply. Use Product Line, Price Group, Product, Warehouse, rank, and vendor on the page.",
             "On Overview, read Shipped demand (last 12 weeks) and Weeks of cover. Progressive “Loading ranks…” is normal.",
             "On Shorts, use Shortage $ by vendor and Incoming vs gap. Export if you need the list.",
             "On GMROI / Turns, remember this is SKU/stock GMROI — not the GL company ratio.",
@@ -86,7 +86,7 @@ export const INVENTORY_DASH_ARTICLE: HelpArticle = {
             {
               title: "Value and shorts",
               prompt: "What is inventory value and which SKUs are short?",
-              why: "Inventory Value plus Shorts, as-of the extract.",
+              why: "Inventory Value plus Shorts, as of the current snapshot.",
             },
             {
               title: "GMROI",

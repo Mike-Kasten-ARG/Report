@@ -568,17 +568,146 @@ test("why-down salesmen driver objects overlay; filter string arrays stay real",
 test("invoice variance by-salesman rows overlay display names", function () {
   const payload = applyDemoOverlay({
     by: "salesman",
-    rows: [{ id: "NATHAN WEISS", name: "NATHAN WEISS", current: 80, prior: 100, delta: -20 }],
+    rows: [{ id: "NATHAN WEISS", name: "NATHAN WEISS", slsmanCodes: ["CT", "H"], current: 80, prior: 100, delta: -20 }],
   });
   assert.equal(payload.rows[0].id, "NATHAN WEISS");
   assert.equal(payload.rows[0].name, overlaySalesmanName("NATHAN WEISS"));
   assert.notEqual(payload.rows[0].name, "NATHAN WEISS");
+  assert.deepEqual(payload.rows[0].slsmanCodes, [overlaySalesmanCode("CT"), overlaySalesmanCode("H")]);
+  assert.equal(payload.rows[0].slsmanCodes.indexOf("CT"), -1);
   assert.equal(payload.rows[0].delta, -20);
   const customers = applyDemoOverlay({
     by: "customer",
     rows: [{ id: "1001", name: "Acme Supply", current: 80, prior: 100, delta: -20 }],
   });
   assert.equal(customers.rows[0].name, overlayCustomerName("1001"));
+});
+
+test("Morning Brief prediction overlay disguises customer names in title, forecast, action, and subject", function () {
+  const realName = "JW ELECTRIC CORP";
+  const cust = "0004419";
+  const disguised = overlayCustomerName(cust);
+  assert.notEqual(disguised, realName);
+  assert.equal(demoEnabledFromUser({ username: "Demo", isMaster: false, demoMode: false }), true);
+  assert.equal(demoEnabledFromUser({ force_demo: true, username: "pat", isMaster: false, demoMode: false }), true);
+
+  const payload = applyDemoOverlay({
+    predictionGroups: [
+      {
+        type: "churn",
+        typeLabel: "Churn / at-risk customers",
+        items: [
+          {
+            title: "Forecast churn risk · " + realName,
+            forecast:
+              realName + " looks like emerging churn — last 90 days $2,349 versus a $54,819 prior baseline.",
+            action: "Open Customer 360 and call before the gap hardens.",
+            drivers: ["Last invoice 2026-01-15 · " + realName],
+            subject: { kind: "customer", key: cust, name: realName },
+            metrics: {
+              bucket: "emerging",
+              last90: 2349,
+              prior90: 54819,
+              exposure: 1053670,
+              materiality: 22458,
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const item = payload.predictionGroups[0].items[0];
+  const escaped = disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert.equal(item.subject.key, cust);
+  assert.equal(item.subject.name, disguised);
+  assert.equal(item.title.indexOf(realName), -1);
+  assert.equal(item.forecast.indexOf(realName), -1);
+  assert.equal(item.action.indexOf(realName), -1);
+  assert.equal(item.drivers[0].indexOf(realName), -1);
+  assert.match(item.title, new RegExp(escaped));
+  assert.match(item.forecast, new RegExp(escaped));
+  assert.match(item.drivers[0], new RegExp(escaped));
+  assert.equal(item.action, "Open Customer 360 and call before the gap hardens.");
+  assert.equal(item.metrics.exposure, 1053670);
+  assert.equal(item.metrics.bucket, "emerging");
+});
+
+test("shared overdue collections and brief AR fields overlay without leaking customer names", function () {
+  const realName = "JW ELECTRIC CORP";
+  const cust = "0004419";
+  const disguised = overlayCustomerName(cust);
+
+  const payload = applyDemoOverlay({
+    ar: 7900000,
+    arOverdue: 5610000,
+    arOverduePct: 0.7095,
+    arOverdueReady: true,
+    arOverdueError: null,
+    exceptionsReady: true,
+    sections: { arOverdue: "ready", collections: "ready", exceptions: "ready" },
+    exceptions: [
+      {
+        id: "ar-overdue",
+        title: "Overdue AR",
+        metric: "$5.61M overdue · 71%",
+        why: "Past-due invoices are sitting on the books.",
+        action: "Work AR Open overdue.",
+      },
+    ],
+    predictionGroups: [
+      {
+        type: "collections",
+        typeLabel: "Collections risk",
+        items: [
+          {
+            title: "Forecast collections risk · open AR",
+            forecast: "Open AR $7.90M has $5.61M past due (71%) — collections pressure is already on the books.",
+            action: "Work AR Open overdue invoices.",
+            drivers: ["Shared overdue source with AR Open · $5.61M overdue (71%)"],
+            subject: { kind: "ledger", key: "open-ar", name: "Open AR" },
+            metrics: { openAr: 7900000, overdue: 5610000 },
+          },
+          {
+            title: "Forecast collections risk · " + realName,
+            forecast:
+              realName +
+              " looks like aging is accelerating — new invoices are still landing while older balances sit past due.",
+            action: "Work AR Open overdue for this account before the next invoice ages.",
+            drivers: ["Open AR $88,500 · overdue $40,000 (45%)"],
+            subject: { kind: "customer", key: cust, name: realName },
+            metrics: { openAr: 88500, overdue: 40000 },
+          },
+        ],
+      },
+    ],
+    overdue: [{ name: realName, total: 40000, count: 3, pct: 45 }],
+  });
+
+  assert.equal(payload.ar, 7900000);
+  assert.equal(payload.arOverdue, 5610000);
+  assert.equal(payload.arOverduePct, 0.7095);
+  assert.equal(payload.arOverdueReady, true);
+  assert.equal(payload.exceptions[0].title, "Overdue AR");
+  assert.equal(payload.exceptions[0].metric, "$5.61M overdue · 71%");
+
+  const company = payload.predictionGroups[0].items[0];
+  assert.equal(company.subject.kind, "ledger");
+  assert.equal(company.subject.name, "Open AR");
+  assert.equal(company.metrics.overdue, 5610000);
+  assert.equal(company.title.indexOf(realName), -1);
+  assert.equal(company.forecast.indexOf(realName), -1);
+
+  const customer = payload.predictionGroups[0].items[1];
+  assert.equal(customer.subject.key, cust);
+  assert.equal(customer.subject.name, disguised);
+  assert.equal(customer.title.indexOf(realName), -1);
+  assert.equal(customer.forecast.indexOf(realName), -1);
+  assert.match(customer.title, new RegExp(disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(customer.forecast, new RegExp(disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.equal(customer.metrics.overdue, 40000);
+
+  assert.equal(payload.overdue[0].name, overlayCustomerName(realName));
+  assert.equal(payload.overdue[0].total, 40000);
 });
 
 test("demo overlay never ALTERs warehouse tables", function () {

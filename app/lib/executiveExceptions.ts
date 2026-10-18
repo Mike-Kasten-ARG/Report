@@ -193,9 +193,10 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
     });
   }
 
-  const arOverduePct = Number(input.arOverduePct) || 0;
-  const arOverdue = Number(input.arOverdue) || 0;
-  if (arOverduePct >= 0.15 && arOverdue > 0) {
+  const arOverdue = finiteNumberOrNull(input.arOverdue);
+  const arOverduePctRaw = finiteNumberOrNull(input.arOverduePct);
+  const arOverduePct = arOverduePctRaw == null ? null : arOverduePctRaw > 1 ? arOverduePctRaw / 100 : arOverduePctRaw;
+  if (arOverdue != null && arOverduePct != null && arOverduePct >= 0.15 && arOverdue > 0) {
     pushException(rows, {
       id: "ar-overdue",
       severity: Math.min(98, 48 + arOverduePct * 140),
@@ -316,6 +317,9 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
 }
 
 function pickPositive(input: any, exceptions: ExecutiveException[]) {
+  if (input && input.exceptionsReady === false) {
+    return "Mike is still looking at the books.";
+  }
   const ytdPct = yoySalesPct(input);
   if (ytdPct != null && ytdPct >= 0.03) {
     return "YTD sales are " + pctPoints(ytdPct, 1) + "% ahead of last year.";

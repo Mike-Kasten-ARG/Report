@@ -11,7 +11,7 @@ import { crmActivityNoteTypeLabel, type CrmActivityNote, type CrmLastTouch } fro
 import { fetchCrmActivity } from "../../lib/crm/activityClient";
 import { activityEmptyCopy } from "../../lib/crm/chromeLoad";
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF } from "../../lib/crm/nav";
-import { formatDateTime } from "../../lib/format/display";
+import { LocalTimestamp } from "../../components/LocalTimestamp";
 import { displayCompanyName, displayPersonName, displayText } from "../../lib/format/quality";
 import { demoCacheFlag } from "../../lib/format/dashCache";
 import { CRM_ACTIVITY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
@@ -27,7 +27,7 @@ function firstParam(value?: string | string[]): string {
 }
 
 function fmtStamp(value: string) {
-  return formatDateTime(value);
+  return <LocalTimestamp value={value} />;
 }
 
 export default function CrmActivityClient({

@@ -22,8 +22,8 @@ import {
 } from "./purchasingQuery";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 
-function todoNote(todos: string[]) {
-  return todos.length ? todos.join(" ") : "";
+function todoNote(_todos: string[]) {
+  return "";
 }
 
 function hIdent(schema, field: string) {
@@ -164,7 +164,7 @@ export async function loadPurchasingOverview(q, opts?) {
       windows,
       catalogs: emptyCatalogs(),
       todos,
-      ruleNote: todoNote(todos) || "Purchasing KPIs need nte_po_h / nte_po_d / nte_po_receipts.",
+      ruleNote: todoNote(todos) || "Purchase-order data is not available for this company.",
       kpis: {
         openPoCount: null,
         openPoValue: null,
@@ -429,9 +429,7 @@ export async function loadPurchasingOverview(q, opts?) {
       windows: { ...windows, asOf },
       catalogs: emptyCatalogs(),
       todos,
-      ruleNote:
-        "Open POs use open_value > 0 and/or a non-closed status on nte_po_h. YTD ordered uses PO date; YTD received uses nte_po_receipts. Salesman is ignored. " +
-        todoNote(todos),
+      ruleNote: "Open purchase orders are still open. Year-to-date ordered uses the purchase-order date; year-to-date received uses receipts.",
       kpiLabel: q.kpiLabel,
       vsLabel: q.vsLabel,
       kpis: {
@@ -549,9 +547,7 @@ export async function loadPurchasingOverview(q, opts?) {
       warehouses: uniqueSorted(labels(catalogRows, "whse")),
     },
     todos,
-    ruleNote:
-      "Open POs use open_value > 0 and/or a non-closed status on nte_po_h. YTD ordered uses PO date; YTD received uses nte_po_receipts. Salesman is ignored. " +
-      todoNote(todos),
+    ruleNote: "Open purchase orders are still open. Year-to-date ordered uses the purchase-order date; year-to-date received uses receipts.",
     kpiLabel: q.kpiLabel,
     vsLabel: q.vsLabel,
     kpis: {
@@ -718,7 +714,7 @@ export async function loadOpenPos(q) {
     totals: { matching, loaded: out.length, openValue: schema.h.openValue ? openSum : null },
     detail,
     ruleNote:
-      "Open = open_value > 0 and/or status not closed/complete/cancelled. " + todoNote(todos),
+      "Open purchase orders are still open or not marked closed, complete, or cancelled. " + todoNote(todos),
   };
 }
 
@@ -1073,7 +1069,7 @@ export async function loadReceipts(q) {
     monthly,
     rows,
     totals: { matching, loaded: rows.length },
-    ruleNote: "Receipt rows from nte_po_receipts. " + todoNote(todos),
+    ruleNote: "Receipt rows from posted purchase-order receipts. " + todoNote(todos),
   };
 }
 
@@ -1272,7 +1268,7 @@ export async function loadVendors(q) {
     todos,
     rows: out,
     catalogs: { vendors: names.slice(), buyers: [], warehouses: [] },
-    ruleNote: "Vendor rollup from nte_po_h plus receipts/lines when present. " + todoNote(todos),
+    ruleNote: "Vendor rollup from purchase orders, plus receipts and lines when present. " + todoNote(todos),
   };
 }
 
@@ -1386,7 +1382,7 @@ export async function loadLateInbound(q) {
     },
     totals: { matching, loaded: out.length, openValue: schema.h.openValue ? openSum : null },
     ruleNote:
-      "Late inbound = still-open POs past request/promise/est_del, else aged past " +
+      "Late inbound is still-open POs past the requested or estimated date, or aged past " +
       AGED_OPEN_DAYS +
       " days. " +
       todoNote(todos),

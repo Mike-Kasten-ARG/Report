@@ -255,7 +255,7 @@ export function validateAssignedSalesmanCodes(
         error:
           "Salesman code " +
           wanted[i] +
-          " is not a real Inform slsman on nte_invoice_h / nte_so_h for this tenant.",
+          " is not a salesperson code on this company's books.",
       };
     }
     codes.push(match);

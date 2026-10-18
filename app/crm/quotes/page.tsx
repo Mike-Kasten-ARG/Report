@@ -26,8 +26,8 @@ export default function CrmQuotesPage({
     <CrmOpportunitiesFrame>
       <CrmPageHeader title="Quotes">
         Warehouse quote book. Status is open, expired, or converted — converted wins when both are present.
-        Conversion KPIs count converted quotes, time to convert, expired quotes, and booked SO $ vs quote $ when
-        the extract is present.
+        Conversion KPIs count converted quotes, time to convert, expired quotes, and booked sales-order $ vs quote $ when
+        order dollars are on this book.
       </CrmPageHeader>
       <QuotesSearchForm q={q} status={status} owner={owner} />
       <p className="mt-4 text-sm text-m-text-muted">

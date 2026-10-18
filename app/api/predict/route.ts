@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
-import { resolveSessionCrmScope } from "../../lib/crm/accountsAuth";
 import { demoJson } from "../../lib/demo/session";
+import { resolveSessionCrmScope } from "../../lib/crm/accountsAuth";
 import { canAccessTab } from "../../lib/nav/tabs";
 import { parseYearMonth } from "../../lib/db";
 import { runCrmPredictions } from "../../lib/predictive/crm";

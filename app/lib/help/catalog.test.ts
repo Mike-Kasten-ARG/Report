@@ -413,7 +413,7 @@ test("Ask Mike BI Help copy stays end-user and off Hermes / secrets", function (
   assert.doesNotMatch(blob, /OPENAI_API_KEY/);
   assert.doesNotMatch(blob, /NTE_/);
   assert.doesNotMatch(blob, /productAccess|canAccessProduct|gatedProductId/);
-  assert.match(blob, /Inform NTE/);
+  assert.match(blob, /Import health/);
   assert.match(blob, /Troubleshooting/);
   assert.match(blob, /Predict/);
 });

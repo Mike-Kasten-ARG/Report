@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { BriefDrillChrome, BriefFollowUpChips, BriefKpiDrill } from "../components/BriefCardDrill";
-import { CardEmpty, CardLoading, KpiCardSkeleton } from "../components/chrome";
+import { CardEmpty, CardError, CardLoading, KpiCardSkeleton } from "../components/chrome";
 import KPICard from "../components/KPICard";
 import MorningBriefSubnav from "../components/MorningBriefSubnav";
 import {
@@ -34,6 +34,7 @@ import {
   formatUiDateRange,
 } from "../lib/copy/format";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
+import { briefSectionReady, briefSectionState } from "../lib/briefReadiness";
 import { briefYtdVsLytdPct, filterBriefExceptions } from "../lib/briefSalesGrade";
 import { useBriefLoad } from "../lib/useBriefLoad";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
@@ -119,12 +120,26 @@ export default function ExecutiveOverviewPage() {
     vendor: searchParams.get("vendor") || "",
     product: searchParams.get("product") || searchParams.get("prod") || "",
   });
-  const { data, loading, filling, error, fromCache, cachedAt, fetchedAt } = useBriefLoad(query.suffix);
+  const { data, loading, filling, error, fromCache, cachedAt, fetchedAt, slicesFailed } = useBriefLoad(query.suffix);
+  const sectionExtras = { filling: filling, slicesFailed: slicesFailed };
+  const exceptionsReady = briefSectionReady(data, "exceptions", sectionExtras);
+  const healthReady = briefSectionReady(data, "health", sectionExtras);
+  const growthReady = briefSectionReady(data, "growth", sectionExtras);
+  const arOverdueReady = briefSectionReady(data, "arOverdue", sectionExtras);
+  const arOverdueState = briefSectionState(data, "arOverdue", sectionExtras);
+  const forecastsState = briefSectionState(data, "forecasts", sectionExtras);
+  const exceptionsState = briefSectionState(data, "exceptions", sectionExtras);
 
   const w = data?.windows || {};
   const hrefs = data?.hrefs || {};
-  const ytdVsLytdPct = briefYtdVsLytdPct(data);
-  const exceptions = filterBriefExceptions(data?.exceptions, {
+  const ytdVsLytdPct = growthReady ? briefYtdVsLytdPct(data) : null;
+  const rawExceptions = Array.isArray(data?.exceptions) ? data.exceptions : [];
+  const visibleExceptions = exceptionsReady
+    ? rawExceptions
+    : rawExceptions.filter(function (row: { id?: string }) {
+        return row && row.id === "ar-overdue" && arOverdueReady;
+      });
+  const exceptions = filterBriefExceptions(visibleExceptions, {
     gradeLetter: data?.gradeLetter,
     gradeScore: data?.gradeScore,
     ytd: data?.ytd,
@@ -155,9 +170,9 @@ export default function ExecutiveOverviewPage() {
     { name: "YTD", thisSpan: data?.ytd || 0, priorSpan: data?.lytd || 0 },
   ];
   const brief = data?.mikeBrief || {};
-  const health = brief.health || data?.health || "";
-  const drivers = Array.isArray(brief.drivers) ? brief.drivers : [];
-  const actions = Array.isArray(brief.actions) ? brief.actions : [];
+  const health = healthReady ? brief.health || data?.health || "" : "";
+  const drivers = healthReady && Array.isArray(brief.drivers) ? brief.drivers : [];
+  const actions = healthReady && Array.isArray(brief.actions) ? brief.actions : [];
   const snap = {
     health: health,
     yesterday: data?.yesterday,
@@ -241,8 +256,9 @@ export default function ExecutiveOverviewPage() {
     );
   }
 
-  const forecastsReady = Array.isArray(data?.predictionGroups) && data.predictionGroups.length;
-  const showForecastSkeleton = !forecastsReady && (filling || (loading && !data));
+  const forecastsReady = forecastsState === "ready" && Array.isArray(data?.predictionGroups) && data.predictionGroups.length;
+  const showForecastSkeleton = forecastsState === "pending" && (filling || loading || !data);
+  const showForecastUnavailable = forecastsState === "unavailable" || forecastsState === "error";
 
   return (
     <div>
@@ -291,10 +307,12 @@ export default function ExecutiveOverviewPage() {
             <p className="text-sm text-commentary mt-2 italic">“{data?.question || "How healthy is my company?"}”</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {health ? (
+            {healthReady && health ? (
               <span className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold " + healthChipClass(health)}>
                 {health}
               </span>
+            ) : (loading || filling) && !healthReady ? (
+              <span className="inline-flex h-8 w-20 rounded-full ui-skel" role="status" aria-label="Loading health" />
             ) : null}
             <Link
               href={hrefs.salesScorecard || "/executive-scorecards/sales"}
@@ -337,7 +355,9 @@ export default function ExecutiveOverviewPage() {
           </div>
         </div>
         <p className="text-commentary text-base leading-relaxed mt-4">
-          {brief.headline || data?.mikeSays || "Mike is still looking at the books."}
+          {healthReady
+            ? brief.headline || data?.mikeSays || "Mike is still looking at the books."
+            : "Mike is still looking at the books."}
         </p>
         {drivers.length ? (
           <div className="mt-5">
@@ -386,15 +406,23 @@ export default function ExecutiveOverviewPage() {
         </div>
       </div>
 
-      {!data && (loading || filling) ? (
+      {exceptionsState === "error" || (slicesFailed && !exceptionsReady) ? (
+        <div className="mb-8">
+          <CardError kicker={COPY.needsAttention} error={COPY.unavailableExceptions} />
+        </div>
+      ) : !exceptionsReady && !exceptions.length ? (
         <div className="mb-8">
           <CardLoading kicker={COPY.needsAttention} rows={3} tone="alert" status="Reading the books…" />
         </div>
-      ) : !exceptions.length ? (
+      ) : exceptionsReady && !exceptions.length ? (
         <div className="mb-8">
           <CardEmpty kicker={COPY.needsAttention} icon="circle-check" tone="commentary">
             {COPY.emptyExceptions}
           </CardEmpty>
+        </div>
+      ) : !exceptions.length ? (
+        <div className="mb-8">
+          <CardLoading kicker={COPY.needsAttention} rows={3} tone="alert" status="Reading the books…" />
         </div>
       ) : (
       <div className="card-shell card-shell-alert mb-8">
@@ -438,7 +466,9 @@ export default function ExecutiveOverviewPage() {
                       {group.skipReason ? <p className="text-xs text-commentary mt-1">{group.skipReason}</p> : null}
                     </>
                   ) : !item ? (
-                    <p className="text-xs text-commentary mt-1">{COPY.emptyForecasts}</p>
+                    <p className="text-xs text-commentary mt-1">
+                      {group.type === "collections" ? COPY.unavailableForecasts : COPY.emptyForecasts}
+                    </p>
                   ) : (
                     <>
                       <p className="text-sm text-white/85 mt-1">{item.forecast}</p>
@@ -479,6 +509,10 @@ export default function ExecutiveOverviewPage() {
             status="Loading forecasts…"
           />
         </div>
+      ) : showForecastUnavailable ? (
+        <div className="mb-8">
+          <CardError kicker={COPY.forecasts} error={COPY.unavailableForecasts} />
+        </div>
       ) : null}
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
@@ -497,10 +531,15 @@ export default function ExecutiveOverviewPage() {
             title="Current AR"
             value={compactMoney(data?.ar || 0)}
             subtitle={
-              data?.ar
-                ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
-                : "Open receivables"
+              arOverdueState === "error"
+                ? COPY.unavailableOverdue
+                : arOverdueReady
+                  ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
+                  : data?.ar
+                    ? "Open receivables"
+                    : "Open receivables"
             }
+            subtitlePending={!arOverdueReady && arOverdueState !== "error"}
           />
         </BriefKpiDrill>
         <BriefKpiDrill drill={drills.ap} canAskMike={canAskMike}>
@@ -562,7 +601,7 @@ export default function ExecutiveOverviewPage() {
           <KPICard
             title="MTD"
             value={compactMoney(data?.mtd || 0)}
-            trend={hasPriorSales ? trendText(mtdVsLmtdPct, "LMTD") : undefined}
+            trend={hasPriorSales && growthReady ? trendText(mtdVsLmtdPct, "LMTD") : undefined}
             trendUp={(mtdVsLmtdPct || 0) >= 0}
             subtitle={mtdSub}
           />
@@ -578,7 +617,7 @@ export default function ExecutiveOverviewPage() {
           <KPICard
             title="YTD"
             value={compactMoney(data?.ytd || 0)}
-            trend={hasPriorSales ? trendText(ytdVsLytdPct, "LYTD") : undefined}
+            trend={hasPriorSales && growthReady ? trendText(ytdVsLytdPct, "LYTD") : undefined}
             trendUp={(ytdVsLytdPct || 0) >= 0}
             subtitle={ytdSub}
             tone="primary"

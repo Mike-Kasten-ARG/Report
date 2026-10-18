@@ -21,8 +21,8 @@ import {
   uniqueSorted,
 } from "./returnsQuery";
 
-function todoNote(todos: string[]) {
-  return todos.length ? todos.join(" ") : "";
+function todoNote(_todos: string[]) {
+  return "";
 }
 
 function sortRows(rows: any[], sortRaw: string | null) {

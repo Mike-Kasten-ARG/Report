@@ -33,6 +33,10 @@ const IDENTITY_ROUTES = [
   "app/api/trends/route.ts",
   "app/api/drilldown/route.ts",
   "app/api/quotes/customers/route.ts",
+  "app/api/executive-overview/route.ts",
+  "app/api/executive-overview/core/route.ts",
+  "app/api/executive-overview/custom/route.ts",
+  "app/api/predict/route.ts",
   "app/api/mikes-360/customer/route.ts",
   "app/api/mikes-360/customers/route.ts",
   "app/api/mikes-360/salesman/route.ts",
@@ -72,6 +76,21 @@ test("identity list/detail paths apply demo overlay", function () {
     const wired = /demoJson|demoPayload|applyDemoOverlay/.test(src);
     assert.equal(wired, true, rel + " must call demoJson/demoPayload/applyDemoOverlay");
   }
+});
+
+test("AR Open and Morning Brief success JSON go through demoJson, not raw NextResponse.json", function () {
+  const arOpen = read("app/api/ar/open/route.ts");
+  const brief = read("app/api/executive-overview/route.ts");
+  const briefCore = read("app/api/executive-overview/core/route.ts");
+  const predict = read("app/api/predict/route.ts");
+  assert.match(arOpen, /return demoJson\(\{/);
+  assert.match(arOpen, /overdue:\s*overdueTop/);
+  assert.match(brief, /return demoJson\(payload\)/);
+  assert.match(briefCore, /return demoJson\(payload\)/);
+  assert.match(predict, /return demoJson\(result\)/);
+  assert.doesNotMatch(arOpen, /return NextResponse\.json\(\{[\s\S]*overdue/);
+  assert.doesNotMatch(brief, /return NextResponse\.json\(payload\)/);
+  assert.doesNotMatch(briefCore, /return NextResponse\.json\(payload\)/);
 });
 
 test("BI Demo toggle is not on the wordmark row", function () {

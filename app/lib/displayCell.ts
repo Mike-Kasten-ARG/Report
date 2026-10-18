@@ -1,5 +1,7 @@
 /** Visible data-quality helpers for tables and report builder. Never emit null/undefined literals. */
 
+import { humanizeFieldLabel } from "./format/labels";
+
 const BLANK_TOKENS: Record<string, boolean> = {
   "": true,
   "-": true,
@@ -57,30 +59,28 @@ export function displayCell(value: unknown, formatted?: string): string {
 }
 
 export function humanizeKey(key?: string): string {
-  const raw = String(key || "").trim();
-  if (!raw) return "";
-  const mapped = LABEL_FIX[normToken(raw)] || LABEL_FIX[raw.toLowerCase()];
-  if (mapped) return mapped;
-  return raw
-    .replace(/[._]+/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/\s+/g, " ")
-    .replace(/\b\w/g, function (ch) {
-      return ch.toUpperCase();
-    })
-    .trim();
+  return humanizeFieldLabel(key);
+}
+
+function looksRawFieldKey(text: string): boolean {
+  if (!text) return false;
+  if (/[.#_]/.test(text)) return true;
+  if (text === text.toUpperCase() && /[A-Z]/.test(text) && text.length <= 24) return true;
+  return !!LABEL_FIX[normToken(text)];
 }
 
 export function displayLabel(label: unknown, key?: string): string {
   if (!isBlankDisplay(label)) {
     const text = String(label).trim();
-    const mapped = LABEL_FIX[normToken(text)];
-    if (mapped) return mapped;
+    if (looksRawFieldKey(text)) {
+      const mapped = humanizeFieldLabel(text) || LABEL_FIX[normToken(text)];
+      if (mapped) return mapped;
+    }
     if (key && text === key) {
-      const pretty = humanizeKey(key);
+      const pretty = humanizeFieldLabel(key);
       if (pretty) return pretty;
     }
     return text;
   }
-  return humanizeKey(key) || "Column";
+  return humanizeFieldLabel(key) || "Column";
 }

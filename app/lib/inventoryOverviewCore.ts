@@ -23,9 +23,14 @@ function num(value: unknown) {
 }
 
 function isoDay(value: unknown) {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
   const t = String(value == null ? "" : value).trim();
   if (!t) return "";
-  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(t)) return t.slice(0, 10);
+  if (/GMT/i.test(t)) {
+    const dumped = new Date(t);
+    if (!isNaN(dumped.getTime())) return dumped.toISOString();
+  }
+  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(t)) return t;
   return t;
 }
 
@@ -134,7 +139,7 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
     partial: "core",
     asOf: asOf,
     ruleNote:
-      "Inventory extracts are as-of snapshots (no salesman, no forecast series). Uniform vs Variable is derived from the last 12 weeks of invoice shipments: Variable when peak ≥ 3× average or sales in 3 or fewer weeks. " +
+      "Inventory is a current snapshot. Uniform vs Variable comes from the last 12 weeks of shipments: Variable when peak is at least 3× average or sales landed in 3 or fewer weeks. " +
       DEMAND_TYPE_NOTE,
     kpis: {
       totalValue: totalValue,

@@ -459,7 +459,7 @@ export function mapCsvRows(table: CsvTable, mapping: GlBudgetImportMapping, opti
         }
       }
       if (!found && !glNum) {
-        warnings.push("Group " + groupCode + " is not in nte_gl_group / nte_glb for this tenant");
+        warnings.push("Group " + groupCode + " is not in this company's GL book");
       }
     }
 

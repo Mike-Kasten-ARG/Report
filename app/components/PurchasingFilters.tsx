@@ -59,7 +59,7 @@ export default function PurchasingFilters({
         />
       ) : null}
       <FilterSelect
-        title="WHSE"
+        title="Warehouse"
         value={warehouse}
         options={warehouses || []}
         allLabel="All warehouses"

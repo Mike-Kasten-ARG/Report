@@ -12,7 +12,7 @@ export const PURCHASING_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Purchasing Dash is the PO and receipt book. Open it from Purchasing Dash. Landing page is Purchasing Overview. The subtitle says Sidebar year/month drive YTD/MTD ordered and received. Branch applies; salesman is ignored. Page filters: Vendor, Buyer, WHSE.",
+          text: "Purchasing Dash is the PO and receipt book. Open it from Purchasing Dash. Landing page is Purchasing Overview. Year and month set ordered and received totals. Branch applies. Page filters: Vendor, Buyer, Warehouse.",
         },
         {
           type: "ul",
@@ -49,7 +49,7 @@ export const PURCHASING_DASH_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "Set Year, Month, and Branch. Do not expect Salesman to change the PO book.",
-            "Add Vendor, Buyer, or WHSE on the page.",
+            "Add Vendor, Buyer, or Warehouse on the page.",
             "Start on Overview. Nothing flashing on open POs or receipts means the exception list is quiet.",
             "Click a PO on Open POs or Late inbound for the line/receipt panel.",
           ],

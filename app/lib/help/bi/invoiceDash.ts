@@ -17,7 +17,7 @@ export const INVOICE_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Overview — Total Revenue, Invoice Count, Avg Invoice Value, Active Customers, Gross Profit %, plus salesman and monthly charts. Money KPIs show compact values (for example $97.27M); hover or drill for the exact signed amount.",
+            "Overview — Total Revenue, Invoice Count, Avg Invoice Value, Active Customers, Gross Profit %, plus salesman and monthly charts. Money KPIs show compact values (for example $97.27M); hover or drill for the exact signed amount. Revenue and Invoice Count compare the displayed sidebar range to the immediately preceding span of equal length (same inclusive day count, ending the day before the range starts) and say vs prior period; hover the change for the compared dates. If that prior window starts before the tenant’s first invoice, the tiles say No prior-period data instead of a percent.",
             "Detail — Revenue, Invoices, Avg Value, GP %, monthly “Invoice Forecast” (actual monthly merchandise, not Predict), and month-to-month by year.",
             "Margin Report — Sales $ YTD, Margin $ / % YTD and MTD, monthly margin, top and bottom customers and products, Biggest GP$ drops.",
             "Trends — On Fire, Soft Spot, 3-Month Pace, Ticket Size, this year vs last year, Heating Up / Cooling Off salesmen, Customer Whales, invoice-size mix.",
@@ -76,7 +76,7 @@ export const INVOICE_DASH_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Comparisons: a single month uses LMTD (same calendar days last year). A full year or YTD uses LYTD (same span last year, stopping at as-of today in America/New_York when the year is still open). Variance MoM is MTD versus last-month-to-date.",
+          text: "Overview KPI tiles compare the displayed sidebar range to the prior period of equal length that ends the day before the range starts (exact inclusive day-count — not the same calendar dates one year earlier, which overlaps multi-year ranges, and not a calendar-aligned shift by range length, which can differ by a leap day). Label is vs prior period. Hover the change for the compared dates. When the prior window starts before the tenant’s first invoice date (MIN invoice date for the same tenant / branch / company / salesman filters), the tiles show No prior-period data with no green or red change — the tooltip still lists the compared dates and when data starts. Margin, Trends, Variance, and Mike's 360 keep YTD vs LYTD or LMTD (same calendar days last year; an open year stops at as-of today in America/New_York). Variance MoM is MTD versus last-month-to-date.",
         },
       ],
     },

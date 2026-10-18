@@ -133,4 +133,8 @@ export const COPY = {
   emptyForecasts: "No forecast signal from the current books.",
   ruleBasedConfidenceExplain:
     "Rule-based signal from recent sales consistency and volume, not a statistical probability.",
+  unavailableExceptions: "Needs attention is unavailable. The books did not finish loading.",
+  unavailableOverdue: "Overdue is unavailable.",
+  unavailableGrowth: "Growth versus last year is unavailable.",
+  unavailableForecasts: "Forecasts are unavailable.",
 };

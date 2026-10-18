@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 import { loadExecutiveOverviewCore } from "../../../lib/executiveOverviewCore";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
       companyTag: scoped.companyTag,
       salesmanScope: scoped.salesmanScope,
     });
-    return NextResponse.json(payload);
+    return demoJson(payload);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

@@ -63,8 +63,8 @@ export default function QuotesConversionPanel({
         <div>
           <h2 className="text-sm font-semibold text-white">Quote → order</h2>
           <p className="mt-0.5 text-xs text-m-text-muted">
-            Warehouse conversion from <code className="text-white/80">nte_quotes_converted</code>. Expired is
-            lost on this book — Inform has no lost letter. Opportunity Lost is a different number.
+            Conversion comes from quotes marked converted on this book. Expired counts as lost here.
+            Opportunity Lost is a different number.
           </p>
         </div>
       ) : null}
@@ -73,7 +73,7 @@ export default function QuotesConversionPanel({
           <Tile label="Converted" value="—" hint="Reading the quote book…" />
           <Tile label="Conversion rate" value="—" hint="Converted ÷ all quotes." />
           <Tile label="Time to convert" value="—" hint="Median days quote date → conversion date." />
-          <Tile label="Order $ vs quote $" value="—" hint="Booked SO ord_val where the extract is present." />
+          <Tile label="Order $ vs quote $" value="—" hint="Booked sales-order value when it is on this book." />
         </dl>
       ) : empty ? (
         <div className="ui-card px-4 py-4">
