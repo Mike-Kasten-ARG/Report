@@ -6,6 +6,7 @@ import {
   HELD_CPO_LABEL,
   MAX_SEND_ATTEMPTS,
   emailIdempotencyKey,
+  isoStamp,
   isTerminalDelivery,
   type ArEmailLog,
   type ArEmailStatus,
@@ -25,6 +26,7 @@ export type ArStore = {
   findEmailByInvoice(invoiceId: string): Promise<ArEmailLog | null>;
   findEmailById(id: string): Promise<ArEmailLog | null>;
   claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]): Promise<ArEmailLog | null>;
+  markEmailSent(input: { id: string; resendId: string; sentAt?: string | null; error?: string | null }): Promise<ArEmailLog>;
   saveEmailLog(row: ArEmailLog): Promise<ArEmailLog>;
   listSendableEmails(): Promise<ArEmailLog[]>;
   listDeliveryRefreshBatch(limit: number): Promise<ArEmailLog[]>;
@@ -45,10 +47,21 @@ function mapEmail(row: Record<string, unknown>): ArEmailLog {
     resend_id: row.resend_id == null || row.resend_id === "" ? null : text(row.resend_id),
     error: row.error == null || row.error === "" ? null : text(row.error),
     attempts: Number(row.attempts) || 0,
-    sent_at: row.sent_at == null || row.sent_at === "" ? null : text(row.sent_at),
+    sent_at: isoStamp(row.sent_at),
     delivery_status: row.delivery_status == null || row.delivery_status === "" ? null : text(row.delivery_status),
-    delivery_checked_at:
-      row.delivery_checked_at == null || row.delivery_checked_at === "" ? null : text(row.delivery_checked_at),
+    delivery_checked_at: isoStamp(row.delivery_checked_at),
+  };
+}
+
+function keepAcceptedSend(row: ArEmailLog, existing?: ArEmailLog | null): ArEmailLog {
+  const resend = text(row.resend_id) || (existing ? text(existing.resend_id) : "");
+  if (!resend) return { ...row, sent_at: isoStamp(row.sent_at), delivery_checked_at: isoStamp(row.delivery_checked_at) };
+  return {
+    ...row,
+    resend_id: resend,
+    status: "sent",
+    sent_at: isoStamp(row.sent_at) || (existing ? existing.sent_at : null),
+    delivery_checked_at: isoStamp(row.delivery_checked_at),
   };
 }
 
@@ -129,23 +142,48 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       writes += 1;
       return mapEmail(rows[0]);
     },
+    async markEmailSent(input) {
+      const sentAt = isoStamp(input.sentAt) || new Date().toISOString();
+      const rows = await sqlQuery(
+        sql,
+        "UPDATE mcubed_ar_email_log SET status = 'sent', resend_id = $2, sent_at = $3::timestamptz, error = $4 WHERE id = $1 RETURNING *",
+        [input.id, input.resendId, sentAt, input.error || null]
+      );
+      writes += 1;
+      if (rows[0]) return mapEmail(rows[0]);
+      return {
+        id: input.id,
+        invoice_id: "",
+        to_email: "",
+        idempotency_key: "",
+        status: "sent",
+        resend_id: input.resendId,
+        error: input.error || null,
+        attempts: 0,
+        sent_at: sentAt,
+        delivery_status: null,
+        delivery_checked_at: null,
+      };
+    },
     async saveEmailLog(row: ArEmailLog) {
+      const current = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE id = $1", [row.id]);
+      const next = keepAcceptedSend(row, current[0] ? mapEmail(current[0]) : null);
       const rows = await sqlQuery(
         sql,
         "UPDATE mcubed_ar_email_log SET status = $2, resend_id = $3, error = $4, attempts = $5, sent_at = $6, delivery_status = $7, delivery_checked_at = $8 WHERE id = $1 RETURNING *",
         [
-          row.id,
-          row.status,
-          row.resend_id,
-          row.error,
-          row.attempts,
-          row.sent_at,
-          row.delivery_status,
-          row.delivery_checked_at,
+          next.id,
+          next.status,
+          next.resend_id,
+          next.error,
+          next.attempts,
+          isoStamp(next.sent_at),
+          next.delivery_status,
+          isoStamp(next.delivery_checked_at),
         ]
       );
       writes += 1;
-      return rows[0] ? mapEmail(rows[0]) : row;
+      return rows[0] ? mapEmail(rows[0]) : keepAcceptedSend(next);
     },
     async listSendableEmails() {
       const rows = await sqlQuery(
@@ -243,26 +281,56 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
       }
       return null;
     },
-    async saveEmailLog(row: ArEmailLog) {
+    async markEmailSent(input) {
+      const sentAt = isoStamp(input.sentAt) || new Date().toISOString();
       for (let i = 0; i < memory.emailLog.length; i++) {
-        if (String(memory.emailLog[i].id) !== row.id) continue;
-        memory.emailLog[i] = {
-          ...memory.emailLog[i],
-          status: row.status,
-          resend_id: row.resend_id,
-          error: row.error,
-          attempts: row.attempts,
-          sent_at: row.sent_at,
-          delivery_status: row.delivery_status,
-          delivery_checked_at: row.delivery_checked_at,
-          to_email: row.to_email,
-        };
+        if (String(memory.emailLog[i].id) !== input.id) continue;
+        memory.emailLog[i].status = "sent";
+        memory.emailLog[i].resend_id = input.resendId;
+        memory.emailLog[i].sent_at = sentAt;
+        memory.emailLog[i].error = input.error || null;
         writes += 1;
-        return cloneEmail(row);
+        return mapEmail(memory.emailLog[i]);
       }
+      const row: ArEmailLog = {
+        id: input.id,
+        invoice_id: "",
+        to_email: "",
+        idempotency_key: "",
+        status: "sent",
+        resend_id: input.resendId,
+        error: input.error || null,
+        attempts: 0,
+        sent_at: sentAt,
+        delivery_status: null,
+        delivery_checked_at: null,
+      };
       memory.emailLog.push({ ...row });
       writes += 1;
       return cloneEmail(row);
+    },
+    async saveEmailLog(row: ArEmailLog) {
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        if (String(memory.emailLog[i].id) !== row.id) continue;
+        const next = keepAcceptedSend(row, mapEmail(memory.emailLog[i]));
+        memory.emailLog[i] = {
+          ...memory.emailLog[i],
+          status: next.status,
+          resend_id: next.resend_id,
+          error: next.error,
+          attempts: next.attempts,
+          sent_at: isoStamp(next.sent_at),
+          delivery_status: next.delivery_status,
+          delivery_checked_at: isoStamp(next.delivery_checked_at),
+          to_email: next.to_email,
+        };
+        writes += 1;
+        return mapEmail(memory.emailLog[i]);
+      }
+      const next = keepAcceptedSend(row);
+      memory.emailLog.push({ ...next, sent_at: isoStamp(next.sent_at), delivery_checked_at: isoStamp(next.delivery_checked_at) });
+      writes += 1;
+      return cloneEmail(keepAcceptedSend(next));
     },
     async listSendableEmails() {
       const out: ArEmailLog[] = [];

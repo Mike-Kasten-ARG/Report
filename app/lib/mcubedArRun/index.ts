@@ -36,4 +36,5 @@ export {
   MCUBED_AR_CONTACT,
   serializeArEmail,
   formatMcbiNumber,
+  isoStamp,
 } from "./types";

@@ -24,14 +24,16 @@ import {
 import { cronAuthorized } from "./cronAuth";
 import { autosendEnabled, evaluateSendGates } from "./gates";
 import { dryRunPayload, runMcubedAr } from "./run";
+import { captureDeliveryStatus, refreshDeliveryStatuses } from "./delivery";
 import { sendInvoiceExplicit } from "./send";
-import { createHarnessStore, createPostgresStore } from "./store";
+import { createHarnessStore, createPostgresStore, type ArStore } from "./store";
 import {
   HELD_CPO_LABEL,
   MAX_SEND_ATTEMPTS,
   MCUBED_AR_CONTACT,
   MCUBED_AR_ISSUER,
   MCUBED_AR_TERMS,
+  isoStamp,
   serializeArEmail,
 } from "./types";
 
@@ -711,8 +713,23 @@ test("cron Bearer CRON_SECRET is compared in constant time", function () {
   assert.equal(cronAuthorized(missing, { CRON_SECRET: secret }), false);
 });
 
+test("isoStamp converts Date, string, and null timestamps", function () {
+  const d = new Date("2026-10-18T16:00:00.000Z");
+  assert.equal(isoStamp(d), "2026-10-18T16:00:00.000Z");
+  assert.equal(isoStamp("2026-10-18T16:00:00.000Z"), "2026-10-18T16:00:00.000Z");
+  assert.equal(isoStamp(null), null);
+  assert.equal(isoStamp(""), null);
+  const locale = isoStamp(d.toString());
+  assert.ok(locale);
+  assert.match(locale!, /^\d{4}-\d{2}-\d{2}T/);
+  assert.doesNotMatch(locale!, /GMT/i);
+});
+
 test("createPostgresStore uses neon function form with no .query", async function () {
   const calls: { text: string; params: unknown[] }[] = [];
+  const sentAt = new Date("2026-10-18T16:00:00.000Z");
+  const checkedAt = new Date("2026-10-18T16:05:00.000Z");
+  const createdAt = new Date("2026-10-18T15:00:00.000Z");
   const row = {
     id: "e1",
     invoice_id: "inv-1",
@@ -722,22 +739,28 @@ test("createPostgresStore uses neon function form with no .query", async functio
     resend_id: null,
     error: null,
     attempts: 0,
-    sent_at: null,
+    sent_at: sentAt,
     delivery_status: null,
-    delivery_checked_at: null,
+    delivery_checked_at: checkedAt,
+    created_at: createdAt,
   };
   async function sql(text: string, params?: unknown[]) {
     assert.equal(typeof (sql as { query?: unknown }).query, "undefined");
     calls.push({ text: text, params: params || [] });
     if (text.indexOf("status = 'sending'") >= 0) {
-      return [{ ...row, status: "sending", attempts: 1 }];
+      return [{ ...row, status: "sending", attempts: 1, sent_at: sentAt, delivery_checked_at: checkedAt, created_at: createdAt }];
     }
-    return [row];
+    if (text.indexOf("status = 'sent'") >= 0) {
+      return [{ ...row, status: "sent", resend_id: params && params[1], sent_at: sentAt, delivery_checked_at: checkedAt, created_at: createdAt }];
+    }
+    return [{ ...row, sent_at: sentAt, delivery_checked_at: checkedAt, created_at: createdAt }];
   }
   const store = createPostgresStore({ sql: sql });
   const found = await store.findEmailById("e1");
   assert.equal(found && found.id, "e1");
-  assert.equal(calls.length, 1);
+  assert.equal(found && found.sent_at, "2026-10-18T16:00:00.000Z");
+  assert.equal(found && found.delivery_checked_at, "2026-10-18T16:05:00.000Z");
+  assert.doesNotMatch(found && found.sent_at ? found.sent_at : "", /GMT/i);
   const claimed = await store.claimEmailLog("e1");
   assert.ok(claimed);
   assert.equal(claimed && claimed.status, "sending");
@@ -745,7 +768,21 @@ test("createPostgresStore uses neon function form with no .query", async functio
   assert.match(calls[1].text, /attempts < 3/);
   await store.listSendableEmails();
   assert.match(calls[2].text, /resend_id IS NULL/);
-  assert.match(calls[2].text, /attempts < 3/);
+  const saved = await store.saveEmailLog({
+    ...claimed!,
+    status: "sent",
+    resend_id: "re_1",
+    sent_at: claimed!.sent_at,
+    delivery_checked_at: claimed!.delivery_checked_at,
+  });
+  assert.equal(saved.sent_at, "2026-10-18T16:00:00.000Z");
+  const write = calls.filter(function (row) {
+    return row.text.indexOf("SET status = $2") >= 0;
+  })[0];
+  assert.ok(write);
+  assert.equal(write.params[5], "2026-10-18T16:00:00.000Z");
+  assert.equal(write.params[7], "2026-10-18T16:05:00.000Z");
+  assert.doesNotMatch(String(write.params[5] || ""), /GMT/i);
 });
 
 test("send uses the constant From and does not require RESEND_FROM", async function () {
@@ -867,6 +904,142 @@ test("a row with resend_id is never reclaimed; delivery is re-polled instead", a
   assert.equal(latest && latest.delivery_status, "delivered");
 });
 
+function wrapStore(base: ArStore, overrides: Partial<ArStore>): ArStore {
+  return {
+    findTemplate: function (id) {
+      return base.findTemplate(id);
+    },
+    findInvoice: function (id) {
+      return base.findInvoice(id);
+    },
+    insertEmailLog: function (input) {
+      return base.insertEmailLog(input);
+    },
+    findEmailByInvoice: function (id) {
+      return base.findEmailByInvoice(id);
+    },
+    findEmailById: function (id) {
+      return base.findEmailById(id);
+    },
+    claimEmailLog: function (id, from) {
+      return base.claimEmailLog(id, from);
+    },
+    markEmailSent: function (input) {
+      return base.markEmailSent(input);
+    },
+    saveEmailLog: function (row) {
+      return base.saveEmailLog(row);
+    },
+    listSendableEmails: function () {
+      return base.listSendableEmails();
+    },
+    listDeliveryRefreshBatch: function (limit) {
+      return base.listDeliveryRefreshBatch(limit);
+    },
+    writeCount: function () {
+      return base.writeCount();
+    },
+    ...overrides,
+  };
+}
+
+test("a failure after Resend success keeps sent plus resend_id and is not reclaimed", async function () {
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const base = createHarnessStore(memory);
+  const created = await runMcubedAr({
+    now: oct18Et(),
+    store: base,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
+  });
+  const email = await base.findEmailByInvoice(created.created[0].id);
+  assert.ok(email);
+  await base.saveEmailLog({ ...email!, status: "pending", error: null, attempts: 0, resend_id: null });
+  const store = wrapStore(base, {
+    saveEmailLog: async function () {
+      throw new Error('time zone "gmt-0400" not recognized');
+    },
+  });
+  const fetchMock = mockFetch();
+  const result = await sendInvoiceExplicit({
+    invoiceId: created.created[0].id,
+    store: store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+    now: oct18Et(),
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.email.status, "sent");
+    assert.equal(result.email.resend_id, "re_test_1");
+  }
+  const stored = await base.findEmailByInvoice(created.created[0].id);
+  assert.equal(stored && stored.status, "sent");
+  assert.equal(stored && stored.resend_id, "re_test_1");
+  assert.equal(await store.claimEmailLog(stored!.id), null);
+  assert.equal((await store.listSendableEmails()).length, 0);
+  let posts = 0;
+  const cron = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv(),
+    fetchImpl: async function (input, init) {
+      const method = String((init && init.method) || "GET").toUpperCase();
+      if (method === "POST") {
+        posts += 1;
+        return new Response(JSON.stringify({ id: "re_dup" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ id: "re_test_1", last_event: "delivered" }), { status: 200 });
+    },
+  });
+  assert.equal(cron.sent.length, 0);
+  assert.equal(posts, 0);
+});
+
+test("delivery poll errors are caught and do not clear resend_id", async function () {
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const base = createHarnessStore(memory);
+  const created = await runMcubedAr({
+    now: oct18Et(),
+    store: base,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
+  });
+  const email = await base.findEmailByInvoice(created.created[0].id);
+  assert.ok(email);
+  const sent = await base.markEmailSent({
+    id: email!.id,
+    resendId: "re_poll",
+    sentAt: "2026-10-18T16:00:00.000Z",
+  });
+  const store = wrapStore(base, {
+    saveEmailLog: async function () {
+      throw new Error("delivery write failed");
+    },
+  });
+  const next = await captureDeliveryStatus({
+    email: sent,
+    store: store,
+    env: sendEnv(),
+    fetchImpl: mockFetch().impl,
+    now: oct18Et(),
+  });
+  assert.equal(next.status, "sent");
+  assert.equal(next.resend_id, "re_poll");
+  const refreshed = await refreshDeliveryStatuses({
+    store: store,
+    env: sendEnv(),
+    fetchImpl: mockFetch().impl,
+    now: oct18Et(),
+  });
+  assert.equal(refreshed.updated, 1);
+  const latest = await base.findEmailByInvoice(created.created[0].id);
+  assert.equal(latest && latest.status, "sent");
+  assert.equal(latest && latest.resend_id, "re_poll");
+});
+
 test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", function () {
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/prA.ts")), false);
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/requireMcubedArAdmin.ts")), false);
@@ -893,6 +1066,11 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.match(storeSrc, /await sql\(textSql, params\)/);
   assert.doesNotMatch(storeSrc, /sql\.query/);
   assert.match(storeSrc, /resend_id IS NULL AND attempts </);
+  assert.match(storeSrc, /isoStamp\(/);
+  const deliverySrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/delivery.ts"), "utf8");
+  assert.match(deliverySrc, /return await opts\.store\.saveEmailLog/);
+  const sendSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/send.ts"), "utf8");
+  assert.match(sendSrc, /markEmailSent/);
 
   const runRoute = readFileSync(join(ROOT, "app/api/admin/ar/run/route.ts"), "utf8");
   const sendRoute = readFileSync(join(ROOT, "app/api/admin/ar/invoices/[id]/send/route.ts"), "utf8");

@@ -10,6 +10,35 @@ export type SendResult =
   | { ok: true; email: ArEmailLog; created?: boolean }
   | { ok: false; status: number; error: string; email?: ArEmailLog };
 
+function errorMessage(err: unknown, fallback: string) {
+  return err && (err as Error).message ? (err as Error).message : fallback;
+}
+
+async function keepSent(opts: {
+  store: ArStore;
+  email: ArEmailLog;
+  resendId: string;
+  sentAt: string;
+  error?: string | null;
+}) {
+  try {
+    return await opts.store.markEmailSent({
+      id: opts.email.id,
+      resendId: opts.resendId,
+      sentAt: opts.sentAt,
+      error: opts.error || null,
+    });
+  } catch {
+    return {
+      ...opts.email,
+      status: "sent" as const,
+      resend_id: opts.resendId,
+      sent_at: opts.sentAt,
+      error: opts.error || null,
+    };
+  }
+}
+
 export async function sendClaimedEmail(opts: {
   store: ArStore;
   invoice: InvoiceRow;
@@ -19,6 +48,8 @@ export async function sendClaimedEmail(opts: {
   now?: Date;
 }) {
   const env = opts.env || process.env;
+  let acceptedId: string | null = null;
+  const sentAt = (opts.now || new Date()).toISOString();
   try {
     if (!resendConfigured(env)) {
       throw new Error("RESEND_API_KEY is not set");
@@ -31,27 +62,43 @@ export async function sendClaimedEmail(opts: {
       fetchImpl: opts.fetchImpl,
       pdf: pdf,
     });
-    const now = opts.now || new Date();
-    let row: ArEmailLog = {
-      ...opts.email,
-      status: "sent",
-      resend_id: sent.resendId || null,
-      error: null,
-      sent_at: now.toISOString(),
-    };
-    row = await opts.store.saveEmailLog(row);
-    if (row.resend_id) {
+    acceptedId = (sent.resendId || "").trim() || null;
+    if (!acceptedId) throw new Error("Resend did not return an id");
+    let row = await opts.store.markEmailSent({
+      id: opts.email.id,
+      resendId: acceptedId,
+      sentAt: sentAt,
+    });
+    try {
       row = await captureDeliveryStatus({
         email: row,
         store: opts.store,
         env: env,
         fetchImpl: opts.fetchImpl,
-        now: now,
+        now: opts.now,
+      });
+    } catch (bookkeepErr) {
+      row = await keepSent({
+        store: opts.store,
+        email: row,
+        resendId: acceptedId,
+        sentAt: sentAt,
+        error: errorMessage(bookkeepErr, "Delivery follow-up failed"),
       });
     }
-    return { email: row };
+    return { email: { ...row, status: "sent", resend_id: acceptedId } };
   } catch (err) {
-    const message = err && (err as Error).message ? (err as Error).message : "Send failed";
+    const message = errorMessage(err, "Send failed");
+    if (acceptedId) {
+      const kept = await keepSent({
+        store: opts.store,
+        email: opts.email,
+        resendId: acceptedId,
+        sentAt: sentAt,
+        error: message,
+      });
+      return { email: { ...kept, status: "sent", resend_id: acceptedId } };
+    }
     const failed = await opts.store.saveEmailLog({
       ...opts.email,
       status: "failed",
@@ -111,6 +158,9 @@ export async function sendInvoiceExplicit(opts: {
     fetchImpl: opts.fetchImpl,
     now: opts.now,
   });
+  if (result.email.resend_id || result.email.status === "sent") {
+    return { ok: true, email: result.email };
+  }
   if (result.email.status === "failed") {
     return { ok: false, status: 400, error: result.email.error || "Send failed", email: result.email };
   }

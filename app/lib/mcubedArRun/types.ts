@@ -41,6 +41,18 @@ export function emailIdempotencyKey(invoiceId: string) {
   return "mcubed-ar-" + String(invoiceId || "").trim();
 }
 
+/** Neon returns timestamptz as Date. Never String(date) — that writes locale TZ text Postgres rejects. */
+export function isoStamp(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  const text = String(value).trim();
+  if (!text) return null;
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? text : parsed.toISOString();
+}
+
 export function serializeArEmail(row: ArEmailLog | null | undefined) {
   if (!row) return null;
   return {

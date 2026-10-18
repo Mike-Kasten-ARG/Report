@@ -23,7 +23,7 @@ export async function captureDeliveryStatus(opts: {
       delivery_status: terminalDeliveryStatus(got.lastEvent) || opts.email.delivery_status,
       delivery_checked_at: checked,
     };
-    return opts.store.saveEmailLog(next);
+    return await opts.store.saveEmailLog(next);
   } catch {
     return opts.email;
   }
